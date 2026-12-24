@@ -1,5 +1,7 @@
+import LoomCore
+import LoomUI
+import PlatformServices
 import Foundation
-import LoomAppKit
 
 final class AIDuckRig {
     static var reducesMotion: () -> Bool = { false }
@@ -41,7 +43,7 @@ final class AIDuckRig {
     private var beak: SIMD2<Float>?
     private var remoteClient: AIDuckRemote?
     private var remoteGeneration = -1
-    var displayColorSpace: CGColorSpace? {
+    var displayColorSpace: LoomColorSpace? {
         didSet {
             guard !AIDuckRig.sameSpace(displayColorSpace, oldValue) else {
                 return
@@ -89,7 +91,7 @@ final class AIDuckRig {
         remoteClient?.close()
     }
 
-    static func sameSpace(_ lhs: CGColorSpace?, _ rhs: CGColorSpace?) -> Bool {
+    static func sameSpace(_ lhs: LoomColorSpace?, _ rhs: LoomColorSpace?) -> Bool {
         switch (lhs, rhs) {
         case (nil, nil):
             return true

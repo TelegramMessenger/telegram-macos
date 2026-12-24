@@ -1,6 +1,6 @@
 import FoundationUtils
 import TelegramIconsTheme
-import LoomAppKit
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import LoomCore; import LoomUI
@@ -23,9 +23,9 @@ extension ChatListLoomRows {
     static let repliesAvatar = "chatList:replies"
     static let archiveAvatar = "chatList:archive"
     private static let bannerIconPrefix = "chatList:bannerIcon:"
-    private static let bannerIcons = Atomic<[String: CGImage]>(value: [:])
+    private static let bannerIcons = Atomic<[String: LoomPixelImage]>(value: [:])
 
-    static func bannerIcon(_ key: String, image: CGImage) -> String {
+    static func bannerIcon(_ key: String, image: LoomPixelImage) -> String {
         let name = bannerIconPrefix + key + ":\(ObjectIdentifier(image).hashValue)"
         _ = bannerIcons.modify { current in
             var next = current.count > 16 ? [:] : current
@@ -84,7 +84,7 @@ extension ChatListLoomRows {
             return nil
         }
 
-        func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+        func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
             if id.hasPrefix(ShiftedTopicInlineMedia.prefix) {
                 let original = String(id.dropFirst(ShiftedTopicInlineMedia.prefix.count))
                 guard let media = avatars?.inlineMedia(original, size: size, tint: tint) else { return nil }
@@ -106,7 +106,7 @@ extension ChatListLoomRows {
             name.hasPrefix(mediaPreviewPrefix) || (!handlesLocally(name) && fallback?.appliesTransforms(name) == true)
         }
 
-        func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             if name.hasPrefix(mediaPreviewPrefix) {
                 return previewImages.loadImage(LoomMediaImages.name(name), size: size, scale: scale, options: options, update: update)
             }
@@ -114,7 +114,7 @@ extension ChatListLoomRows {
             return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
         }
 
-        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             if name.hasPrefix(mediaPreviewPrefix) {
                 return loadImage(name, size: size, scale: scale, options: LoomImageOptions(radius: 2), update: update)
             }
@@ -159,7 +159,7 @@ extension ChatListLoomRows {
             let side = max(1, size.width - inset)
             let canvas = size
             let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
-            let signal = peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: scale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> map { image, animated -> (CGImage?, Bool) in
+            let signal = peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: scale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> map { image, animated -> (LoomPixelImage?, Bool) in
                 guard let image else { return (nil, animated) }
                 return (RowImages.place(image, side: side, canvas: canvas, scale: scale), animated)
             } |> deliverOnMainQueue
@@ -167,7 +167,7 @@ extension ChatListLoomRows {
             return LoomImageRequest { disposable.dispose() }
         }
 
-        static func place(_ image: CGImage, side: CGFloat, canvas: CGSize, scale: CGFloat) -> CGImage? {
+        static func place(_ image: LoomPixelImage, side: CGFloat, canvas: CGSize, scale: CGFloat) -> LoomPixelImage? {
             let width = Int(ceil(canvas.width * scale)), height = Int(ceil(canvas.height * scale))
             guard width > 0, height > 0, let ctx = LoomRasterSpace.context(width: width, height: height, space: deviceColorSpace) else { return nil }
             ctx.scaleBy(x: scale, y: scale)
@@ -246,7 +246,7 @@ extension ChatListLoomRows {
 }
 
 extension ChatListRowItem {
-    public static func namedImages(icons: TelegramIconsTheme, upright: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
+    public static func namedImages(icons: TelegramIconsTheme, upright: @escaping (LoomPixelImage) -> LoomPixelImage?) -> [String: () -> LoomPixelImage?] {
         let keys: [(String, TelegramIconsTheme.Key, Bool)] = [
             ("ScrollUp", .chatScrollDown, false), ("ScrollUpActive", .chatScrollDownActive, false),
             ("OpenApps", .chatlist_apps, true), ("PinnedActive", .pinnedImageSelected, true),
@@ -268,7 +268,7 @@ extension ChatListRowItem {
             ("TopicClosedActive", .chatlist_forum_closed_topic_active, true), ("NoticeNext", .generalNext, false),
             ("NoticeClose", .modalClose, false),
         ]
-        var images: [String: () -> CGImage?] = [
+        var images: [String: () -> LoomPixelImage?] = [
             "icon.chatListAssistant": { ChatListBadgeTemplates.assistant },
             "icon.chatListGram": { ChatListBadgeTemplates.gram },
             "icon.chatListGramStar": { ChatListBadgeTemplates.gramStar },

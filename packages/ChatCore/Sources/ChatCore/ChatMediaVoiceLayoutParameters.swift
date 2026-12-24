@@ -1,10 +1,10 @@
 import Foundation
 import Colors
-import InputView
+import ChatInputText
 import TelegramCore
 import InAppSettings
 import Postbox
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 import TelegramContext
 import TelegramTheme
 import TelegramUtils

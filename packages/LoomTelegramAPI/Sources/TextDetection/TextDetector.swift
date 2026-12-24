@@ -52,15 +52,20 @@ public enum TextDetector {
         return merged + found[next...]
     }
 
+    public static func webAddress(_ written: String) -> String {
+        let hasScheme = written.contains("://") && !written.prefix(while: { $0 != ":" }).contains(where: { ".?/#".contains($0) })
+        return hasScheme ? written : "https://" + written
+    }
+
     static func address(_ written: String) -> String? {
-        let lowered = written.lowercased()
+        let web = webAddress(written)
         let complete: String
-        if lowered.hasPrefix("mailto:") || written.contains("://") && !written.prefix(while: { $0 != ":" }).contains(where: { ".?/#".contains($0) }) {
+        if written.lowercased().hasPrefix("mailto:") || web == written {
             complete = written
         } else if let sign = written.firstIndex(of: "@"), !written[..<sign].contains(where: { "/?#".contains($0) }) {
             complete = "mailto:" + written
         } else {
-            complete = "https://" + written
+            complete = web
         }
         return URL(string: complete)?.absoluteString
     }

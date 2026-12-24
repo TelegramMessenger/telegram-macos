@@ -4,22 +4,23 @@ import MediaDecodeSession
 import MediaDecodeValidation
 
 final class MediaDecodeSessionTests: XCTestCase {
-    private static let losslessVP9 = "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAASjEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEMTbuMU6uEHFO7a1OsggR67AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDgibCBELqBEJqBAhJUw2fUc3PRY8CLY8WIAAAAAAAAAAFnyJxFo4dFTkNPREVSRIePTGF2YyBsaWJ2cHgtdnA5Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMS4wMDAwMDAwMDAAH0O2dUMP54EAo8yBAACAgkmDQgAA8AD2ADgkHBgAAAAgAAB55fH///7QqZIl65Z2481067X1hv////2fk/////5fkJRYMTkznHESREDW0t6yzLVTQHYAo8iBAGQAhgBAkvABAAAACAAAbP8////0DTJEvXLO3Hmun+SmV1xD/////sDh/////ybYefUVGFvktBhsfn+SmV1xn/oAi5MhgoCjyIEAyACGAECS8AEAAAAIAABs/z///+9pdrAeA4cKYGif6AIuTIN////+sFv////+OfDz6iowt8loMNj8/yUyuuM/9AEXJkMFAKPIgQEsAIYAQJLwAQAAAAgAAGz/P///5Xk40HinHUVGFv++kjF16f////08V/////xJIefUVGFvktBhsfn+SmV1xn/oAi5MhgoAo8aBAZAAhgBAkvABAAAACAAAVy0f///h38EH8MpZqe2wryHSadFfw9/7R18/VBS////0UVB////4McKJ/aOvn6vz7R18/VAAo8qBAfSAgkmDQgAA8AD2ADgkHBgAAAAgAAB55fH/6xsqs60R2rE5M6lL7Nv////zo9/////vj4SiwYnJnOOIkiIGtpb1lmWqmgOwAKPFgQJYAIYAQJLwAQAAAAgAAFctH//xoqrT1ojtWJyZzjiJoXrhg8fzLetWODD////mGqD////upAUT+0dfP1fn2jr5+qAAo8aBArwAhgBAkvABAAAACAAAVy0f///lhKq09aI7Vicmc44iaF64YPH8y3rVjgw////5P+g////7aQKJ/aOvn6vz7R18/VAAo8aBAyAAhgBAkvABAAAACAAAVy0f///0GVRO/B2+S0GLO3HmunRX8Pf+0dfP1QUv///8ePQf///9kCFE/tHXz9X59o6+fqgAo/OBA4QAhgBAkvABAAAACAAAbP8////v+qWgbiSnRX8Pf+0dfP1S/////idL/////Whh59RUYW+S0GGx+f5KZXXGf+gCLkyCgr///xpfoWXZTP2z/9sRfjIXI9LvQx///9A/9lM8Dl/GQv9AA/swfcpX2U0AHFO7a6S7j7OBALeK94EB8YIBZfCBA7uRs4IB9LeL94EB8YIBZfCCAXc="
+    static let losslessVP9 = "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAASjEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEMTbuMU6uEHFO7a1OsggR67AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDgibCBELqBEJqBAhJUw2fUc3PRY8CLY8WIAAAAAAAAAAFnyJxFo4dFTkNPREVSRIePTGF2YyBsaWJ2cHgtdnA5Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMS4wMDAwMDAwMDAAH0O2dUMP54EAo8yBAACAgkmDQgAA8AD2ADgkHBgAAAAgAAB55fH///7QqZIl65Z2481067X1hv////2fk/////5fkJRYMTkznHESREDW0t6yzLVTQHYAo8iBAGQAhgBAkvABAAAACAAAbP8////0DTJEvXLO3Hmun+SmV1xD/////sDh/////ybYefUVGFvktBhsfn+SmV1xn/oAi5MhgoCjyIEAyACGAECS8AEAAAAIAABs/z///+9pdrAeA4cKYGif6AIuTIN////+sFv////+OfDz6iowt8loMNj8/yUyuuM/9AEXJkMFAKPIgQEsAIYAQJLwAQAAAAgAAGz/P///5Xk40HinHUVGFv++kjF16f////08V/////xJIefUVGFvktBhsfn+SmV1xn/oAi5MhgoAo8aBAZAAhgBAkvABAAAACAAAVy0f///h38EH8MpZqe2wryHSadFfw9/7R18/VBS////0UVB////4McKJ/aOvn6vz7R18/VAAo8qBAfSAgkmDQgAA8AD2ADgkHBgAAAAgAAB55fH/6xsqs60R2rE5M6lL7Nv////zo9/////vj4SiwYnJnOOIkiIGtpb1lmWqmgOwAKPFgQJYAIYAQJLwAQAAAAgAAFctH//xoqrT1ojtWJyZzjiJoXrhg8fzLetWODD////mGqD////upAUT+0dfP1fn2jr5+qAAo8aBArwAhgBAkvABAAAACAAAVy0f///lhKq09aI7Vicmc44iaF64YPH8y3rVjgw////5P+g////7aQKJ/aOvn6vz7R18/VAAo8aBAyAAhgBAkvABAAAACAAAVy0f///0GVRO/B2+S0GLO3HmunRX8Pf+0dfP1QUv///8ePQf///9kCFE/tHXz9X59o6+fqgAo/OBA4QAhgBAkvABAAAACAAAbP8////v+qWgbiSnRX8Pf+0dfP1S/////idL/////Whh59RUYW+S0GGx+f5KZXXGf+gCLkyCgr///xpfoWXZTP2z/9sRfjIXI9LvQx///9A/9lM8Dl/GQv9AA/swfcpX2U0AHFO7a6S7j7OBALeK94EB8YIBZfCBA7uRs4IB9LeL94EB8YIBZfCCAXc="
     private static let forbiddenVP8 = "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAM5EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEMTbuMU6uEHFO7a1OsggMQ7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAX14QDgibCBELqBEJqBAhJUw2fQc3PNY8CLY8WIAAAAAAAAAAFnyJhFo4dFTkNPREVSRIeLTGF2YyBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QanngQCjy4EAAIAwAwCdASoQABAAAEcIhYWIhYSIAgICdaoD+AIM/JkvDDBcAP7//waC0A4umLUenb/z5/+ObfHNvjm3/HNv/ewX3YL7sF/rYKObgQBkAPEBAAEQMAAYDYxRtzG7kDLIAP7uZGgAo5yBAMgA0QEAARAwABgJ09G3MbuQAgD+7iK3764Ao5uBASwAsQEABRAwABgAMCgYL+iNEP76g8keMuCjm4EBkACxAQAFEDAAGAAwKC/0AAQA/u4it++uAKOZgQH0ANEBAAUQMAAYDYxRtzG7kAIA/u4gAKOcgQJYANEBAAUQMAAYCdPRtzG7kAIA/u4it++uAKOdgQK8ALEBAAUQEBRgAMCgv9AAEAD+9H1UrOWLtQCjmYEDIADRAQAFEDAAGA2MUbcxu5ACAP7uIACj74EDhIBQAwCdASoQABAAAQcIhYWIhYSIBgICdaoD+AIM/JkxNwC4bcD+/sWbNwsRMkIEfG2R9/j/4g/iP+J/59r/5x3/5NvOeLn/0uUTp+lnT/GO3/q0H//+bh1lXI/2Af/MEr8g3ah/8btxhvvQABxTu2uku4+zgQC3iveBAfGCAWHwgQO7kbOCA4S3i/eBAfGCAWHwggE4"
     private static let forbiddenIVF = "REtJRgAAIABWUDkwEAAQAAoAAAABAAAAAQAAAAAAAABIAAAAAAAAAAAAAACCSYNCAADwAPYAOCQcGAAAACAAAHnl8f///tCpkiXrlnbjzXTrtfWG/////Z+T/////l+QlFgxOTOccRJEQNbS3rLMtVNAdgA="
     private static let side = 16
     private static let frameCount = 10
 
-    private struct Picture: Equatable {
+    struct Picture: Equatable {
         let pts: Int64
         let luma: [UInt8]
         let chroma: [UInt8]
     }
 
-    private static let pictures: [Picture] = (0 ..< frameCount).map { index in
+    static let pictures: [Picture] = (0 ..< frameCount).map { (index: Int) -> Picture in
         var luma = [UInt8](repeating: 0, count: side * side)
         for offset in 0 ..< luma.count {
-            luma[offset] = UInt8((16 + index * 20 + offset % side + offset / side * 2) % 236)
+            let position = offset % side + (offset / side) * 2
+            luma[offset] = UInt8((16 + index * 20 + position) % 236)
         }
         var chroma = [UInt8]()
         chroma.reserveCapacity(side * side / 2)
@@ -161,7 +162,7 @@ final class MediaDecodeSessionTests: XCTestCase {
         }
     }
 
-    func testPCMAudioKeepsEverySample() throws {
+    static func pcm() -> (Data, Data) {
         func little(_ value: Int, _ bytes: Int) -> Data {
             var data = Data()
             var next = value
@@ -191,6 +192,11 @@ final class MediaDecodeSessionTests: XCTestCase {
         wave.append(Data("data".utf8))
         wave.append(little(samples.count, 4))
         wave.append(samples)
+        return (wave, samples)
+    }
+
+    func testPCMAudioKeepsEverySample() throws {
+        let (wave, samples) = Self.pcm()
         try withSession(wave, video: false) { session in
             let session = try XCTUnwrap(session)
             var decoded = Data(), frame = MDSessionFrame()

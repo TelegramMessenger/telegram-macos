@@ -7,7 +7,7 @@ final class WalletLottieLayer: LoomLayerProvider {
     private static let lock = Bundle.module.url(forResource: "WalletCommentLock", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let gram = Bundle.module.url(forResource: "GramDiamondLight", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let staking = Bundle.module.url(forResource: "WalletStakingOk", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
-    private var current: (CGSize, Int, LottiePlayPolicy, CGColor)?
+    private var current: (CGSize, Int, LottiePlayPolicy, LoomColor)?
     let nativeContent: LoomHostLayer = SimpleLayer()
     private var player: AnimationPlayerContext?
     private var generation = 0
@@ -17,7 +17,7 @@ final class WalletLottieLayer: LoomLayerProvider {
         layer.actions = ["contents": NSNull(), "contentsScale": NSNull()]
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         let lock = element.style.image == "walletCommentLock", gram = element.style.image == "walletGramDiamond"
         guard size.width > 0, size.height > 0, let data = gram ? Self.gram : lock ? Self.lock : Self.staking else { return }
         let policy: LottiePlayPolicy

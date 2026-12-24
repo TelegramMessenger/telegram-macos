@@ -1,21 +1,33 @@
 import Foundation
 
+public struct PlatformVideoMessageDecoration {
+    public let watermark: PlatformImage
+    public let planeFrames: PlatformImage
+    public let planeFrameCount: Int
+
+    public init(watermark: PlatformImage, planeFrames: PlatformImage, planeFrameCount: Int) {
+        (self.watermark, self.planeFrames, self.planeFrameCount) = (watermark, planeFrames, planeFrameCount)
+    }
+}
+
+public enum PlatformVideoMessageEvent: Equatable {
+    case ready, prepared
+    case thumbnail(PlatformImage)
+    case level(Float, seconds: Double)
+    case ended(seconds: Double)
+    case failed(PlatformCameraFailure)
+}
+
+public protocol PlatformVideoMessageCapture: AnyObject {
+    var side: Int { get }
+    var preview: AnyObject { get }
+    func start()
+    func begin(_ path: String)
+    func end()
+    func stop()
+}
+
 public protocol PlatformVideoMessageMovies: AnyObject {
-    func audioSettings(bitrate: Int32) -> [String: Any]
-    func videoSettings(bitrate: Int32) -> [String: Any]
-    func writer(url: URL, callbackQueue: DispatchQueue, notify: @escaping (PlatformVideoMessageEvent) -> Void) -> PlatformVideoMessageWriter
-}
-
-public enum PlatformVideoMessageEvent {
-    case prepared
-    case finished
-    case failed(Error?)
-}
-
-public protocol PlatformVideoMessageWriter: AnyObject {
-    func prepare(videoFormat: AnyObject?, transform: Any, videoSettings: [String: Any]?, audioFormat: AnyObject?, audioSettings: [String: Any]?)
-    func append(pixelBuffer: AnyObject, presentationTime: Any)
-    func append(audio: AnyObject)
-    func finish()
-    var duration: TimeInterval { get }
+    func capture(videoKilobits: Int, audioKilobits: Int, on queue: DispatchQueue, decoration: @escaping () -> PlatformVideoMessageDecoration?, notify: @escaping (PlatformVideoMessageEvent) -> Void) -> PlatformVideoMessageCapture
+    func join(_ paths: [String], range: Range<Double>?, to path: String, completion: @escaping (Double?) -> Void) -> PlatformObservation
 }

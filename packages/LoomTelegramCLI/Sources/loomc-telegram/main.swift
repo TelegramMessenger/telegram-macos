@@ -1,4 +1,8 @@
+#if canImport(LoomCommandLine)
 import LoomCommandLine
+#else
+import LoomTools
+#endif
 import Foundation
 import LoomDeveloperClient
 import LoomCore
@@ -39,4 +43,9 @@ if arguments == ["docs", "loom-dev-mcp"] {
     print("Setup, pairing, worked example and security model: docs/loom/tools/loom-dev-mcp.md")
     exit(0)
 }
-LoomCommandLine.main(host: LoomCommandLine.Host(profile: profile, command: "loomc-telegram", overridesFolderName: "Telegram Loom Screens", stringsPath: "Telegram-Mac/en.lproj/Localizable.strings", preludeFlags: ["--prelude-telegram", "--host-prelude"]))
+let preludeFlags = ["--prelude-telegram", "--host-prelude"]
+#if canImport(LoomCommandLine)
+LoomCommandLine.main(host: LoomCommandLine.Host(profile: profile, command: "loomc-telegram", overridesFolderName: "Telegram Loom Screens", stringsPath: "Telegram-Mac/en.lproj/Localizable.strings", preludeFlags: preludeFlags))
+#else
+LoomPortableCommandLine.main(host: profile, command: "loomc-telegram", preludeFlags: preludeFlags)
+#endif

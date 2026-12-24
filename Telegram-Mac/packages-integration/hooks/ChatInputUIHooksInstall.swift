@@ -1,6 +1,5 @@
 import LoomCore; import QuartzCore
 import InstantPageRendering
-import LoomAppKit
 import SwiftSignalKit
 import RichTextEditorViews
 import ChatUI

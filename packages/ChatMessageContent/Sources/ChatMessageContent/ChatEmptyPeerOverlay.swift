@@ -18,7 +18,7 @@ import PlatformServices; import Colors; import FoundationUtils
 
 final class ChatEmptyPeerOverlay {
     private enum Asset {
-        case image(CGImage)
+        case image(LoomPixelImage)
         case photo(TelegramMediaImage)
         case video(TelegramMediaFile)
     }
@@ -343,7 +343,7 @@ private final class EmptyPeerStickerLayer: LoomLayerProvider {
         sticker.superview = view as? PlatformHost
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 
     func setPlayable(_ value: Bool) {
         let playable = value && context?.isLite(.emoji) == false && sticker.superview?.hostWindow?.isKeyWindow == true

@@ -4,6 +4,7 @@ import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 protocol ClientFolderRequests: LoomFolderSharingRequests {
     func check(_ slug: String) -> Signal<ChatFolderLinkContents, CheckChatFolderLinkError>
@@ -18,28 +19,6 @@ extension LoomFolderSharingEngine: ClientFolderRequests {
 
 final class ClientFolderSharing {
     private enum Content { case join(String, ChatFolderLinkContents), remove(ChatListFilter, [Peer], [PeerId]), links(ChatListFilter) }
-
-    private final class Backend: LoomAppDataBackend {
-        let hub = LoomAppDataHub()
-        private let backend: LoomAppDataAccountBackend
-        private let avatars: ClientAvatars
-
-        init(_ backend: LoomAppDataAccountBackend, _ avatars: ClientAvatars) { (self.backend, self.avatars) = (backend, avatars) }
-
-        func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { {} }
-
-        func startScoped(_ request: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { backend.startFolderSharing(request.fields, call, emit) ?? {} }
-
-        func startScoped(_ request: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void { startScoped(request, for: call) { emit($0.value) } }
-
-        func present(_ native: Any, for call: LoomCall) { for peer in native as? [Peer] ?? [] { _ = avatars.name(peer) } }
-
-        func setting(_ key: String) -> LoomAppSetting? { nil }
-
-        func perform(_ request: LoomActionRequest, _ call: LoomCall) { backend.performFolderSharing(request.fields, call) }
-
-        func write(_ request: LoomWriteRequest, _ call: LoomCall) { backend.writeFolderSharing(request.fields, call) }
-    }
 
     private final class Links {
         let changes = ValuePromise<[ExportedChatFolderLink]>(ignoreRepeated: true)
@@ -132,10 +111,10 @@ final class ClientFolderSharing {
         }
     }
 
-    private func backend(_ change: (inout LoomAppDataAccountHooks) -> Void) -> Backend {
-        var hooks = LoomAppDataAccountHooks(folderSharing: { [requests] _ in requests })
+    private func backend(_ change: (inout LoomAppDataAccountHooks) -> Void) -> LoomAppDataAccountBackend {
+        var hooks = LoomAppDataAccountHooks(avatars, sharing: requests)
         change(&hooks)
-        return Backend(LoomAppDataAccountBackend(engine, hooks), avatars)
+        return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }
 
     private func show(_ content: Content, _ exported: [ExportedChatFolderLink] = []) {
@@ -203,9 +182,9 @@ private extension ChatListFilter {
     }
 }
 
-private extension ClientPages {
-    func prompt(_ state: [String: Value], _ done: @escaping (Value) -> Void) {
+extension ClientPages {
+    func prompt(_ state: [String: Value], button: String = "Modal.Save", _ done: @escaping (Value) -> Void) {
         let screen = make("input.text", state) { [weak self] libraries in libraries.implementAction("navigate.back") { _, _ in self?.closeModal() } }
-        if let screen { show(screen, button: "Modal.Save", focus: ["text"], size: CGSize(width: 340, height: 200), isAbove: true, done) }
+        if let screen { show(screen, button: button, focus: ["text"], size: CGSize(width: 340, height: 200), isAbove: true, done) }
     }
 }

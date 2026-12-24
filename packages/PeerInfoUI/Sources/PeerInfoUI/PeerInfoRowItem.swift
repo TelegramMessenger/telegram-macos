@@ -1,5 +1,5 @@
 import PlatformServices
-import LoomAppKit; import PeerInfoLayout
+import Foundation; import PeerInfoLayout
 import Postbox
 import HostedRows
 import LoomCore
@@ -154,7 +154,7 @@ class PeerInfoRowItem: HostedRowItem {
         return customTheme?.backgroundColor ?? super.backdorColor
     }
 
-    init(_ initialSize: CGSize, height: CGFloat = 40.0, stableId: AnyHashable = arc4random(), type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true, customTheme: PeerInfoRowTheme? = nil) {
+    init(_ initialSize: CGSize, height: CGFloat = 40.0, stableId: AnyHashable = UInt32.random(in: .min ... .max), type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true, customTheme: PeerInfoRowTheme? = nil) {
         self.type = type
         _height = height
         self.outerInset = inset
@@ -217,7 +217,7 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
 
     var leadingIconSize: CGSize? { provider == nil ? icon?.systemSize : CGSize(width: 30, height: 30) }
 
-    init(_ initialSize: CGSize, stableId: AnyHashable = arc4random(), name: String, avatarPeer: Peer? = nil, provider: LoomRecord? = nil, icon: LoomPixelImage? = nil, nameColor: PlatformColor = theme.colors.text, type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, enabled: Bool = true, disabledAction: (() -> Void)? = nil, menuItems: (() -> [ContextMenuItem])? = nil, customTheme: PeerInfoRowTheme? = nil, boostLevelBadge: Int? = nil) {
+    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), name: String, avatarPeer: Peer? = nil, provider: LoomRecord? = nil, icon: LoomPixelImage? = nil, nameColor: PlatformColor = theme.colors.text, type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, enabled: Bool = true, disabledAction: (() -> Void)? = nil, menuItems: (() -> [ContextMenuItem])? = nil, customTheme: PeerInfoRowTheme? = nil, boostLevelBadge: Int? = nil) {
         self.avatarPeer = avatarPeer
         self.provider = provider
         self.boostLevelBadge = boostLevelBadge

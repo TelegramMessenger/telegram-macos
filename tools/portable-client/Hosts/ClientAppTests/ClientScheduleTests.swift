@@ -134,10 +134,10 @@ final class ClientScheduleTests: XCTestCase {
         try sample.settle("its message") { self.messages(sample, self.mira, isScheduled: true).contains { $0.text == "Good morning" && Int($0.timestamp) == later } }
         XCTAssertFalse(messages(sample, mira, isScheduled: false).contains { $0.text == "Good morning" })
         XCTAssertEqual(sample.app.window?.value("chat").fields?["title"], .string(text("Chat.Title.ScheduledMessages", sample)))
-        XCTAssertFalse(sample.shows("chat-menu"))
+        XCTAssertFalse(sample.shows("cluster|menu"))
         let list = try XCTUnwrap(sample.app.screens["history"]), rows = try XCTUnwrap(list.value("rows").asList)
         rows.compactMap { $0.fields?["k"] }.forEach { _ = list.emitted?("drawnRow", [$0, "reply"]) }
-        try sample.settle("the message in the chat") { sample.history?.isScheduled == false && sample.history?.message(answered.id) != nil && sample.shows("chat-menu") }
+        try sample.settle("the message in the chat") { sample.history?.isScheduled == false && sample.history?.message(answered.id) != nil && sample.shows("cluster|menu") }
     }
 
     func testAClosedPickerKeepsTheText() throws {
@@ -146,7 +146,7 @@ final class ClientScheduleTests: XCTestCase {
         try write("Not yet", sample)
         try sample.tap("send")
         try sample.settle("the time") { sample.sheet == self.text("ScheduleController.Title", sample) }
-        try sample.tap("modal-close")
+        try sample.tap("modal.left")
         try sample.settle("no sheet") { sample.sheet.isEmpty }
         XCTAssertEqual(sample.app.window?.value("draft"), "Not yet")
         XCTAssertEqual(messages(sample, mira, isScheduled: true).count, ClientSample.planned.count)
@@ -176,7 +176,7 @@ final class ClientScheduleTests: XCTestCase {
         XCTAssertEqual(messages(sample, mira, isScheduled: true).map(\.text), [ClientSample.planned[1].text])
         try choose(2, "Message.Context.Delete")
         try sample.settle("the question") { !sample.dialog.isEmpty }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("nothing planned") { self.messages(sample, self.mira, isScheduled: true).isEmpty }
         try sample.tap("scheduled-close")
         try sample.settle("the chat without the button") { sample.history?.isScheduled == false && sample.history?.isLoading == false && !sample.shows("scheduled") }
@@ -218,6 +218,21 @@ final class ClientScheduleTests: XCTestCase {
         try pickTime(sample)
         try sample.settle("the planned file") { self.messages(sample, self.mira, isScheduled: true).contains { ($0.media.first as? TelegramMediaFile)?.fileName == "music.mp3" } }
         XCTAssertEqual(attached(sample), [])
+    }
+
+    func testASuggestedStickerInTheListAsksForItsTime() throws {
+        let sample = try start()
+        func stickers(isScheduled: Bool) -> Int { messages(sample, mira, isScheduled: isScheduled).filter { ($0.media.first as? TelegramMediaFile)?.isSticker == true }.count }
+        let sent = stickers(isScheduled: false)
+        try openPlanned(sample)
+        sample.type("🦆")
+        try sample.settle("suggestions") { sample.app.window?.value("suggestions").asDouble ?? 0 > 0 }
+        sample.draw(5)
+        ["down", "right", "enter"].forEach { sample.press($0) }
+        try pickTime(sample)
+        try sample.settle("the planned sticker") { stickers(isScheduled: true) == 1 }
+        XCTAssertEqual(stickers(isScheduled: false), sent)
+        XCTAssertEqual(sample.app.window?.value("draft"), "")
     }
 
     func testDaysOfPlannedMessagesSayWhatTheyMean() throws {

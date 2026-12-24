@@ -1,5 +1,4 @@
 import QuartzCore
-import LoomAppKit
 import AssistantStudio
 import ColorPalette
 import ImageDecodeXPC

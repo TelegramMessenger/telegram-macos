@@ -1,11 +1,10 @@
 import XCTest
 import AppKit
-import InputTextView
+@testable import InputTextView
 import InputView
 import LoomCore
 import LoomUI
 import TelegramTheme
-import TGModernGrowingTextView
 import LoomAppKit; import Colors
 
 final class LoomInputControlPlaceholderTests: XCTestCase {
@@ -16,19 +15,15 @@ final class LoomInputControlPlaceholderTests: XCTestCase {
         let control = LoomInputControl(element, changed: { _ in })
         var fieldTheme = LoomTheme.light
         control.update(element, theme: fieldTheme, animated: false)
-        let growing = try XCTUnwrap(control.view.subviews.compactMap { $0 as? TGModernGrowingTextView }.first)
-        XCTAssertEqual(growing.inputView.insertionPointColor, theme.colors.indicatorColor.nsColor)
-        XCTAssertEqual(growing.linkColor, theme.colors.accent.nsColor)
+        let growing = try XCTUnwrap(control.native as? LoomPlainInputField)
+        XCTAssertEqual(growing.editor.caretColor, theme.colors.indicatorColor)
 
         fieldTheme.colors["fieldCaret"] = PlatformColor.white.cgColor
-        fieldTheme.colors["fieldLink"] = PlatformColor(0xff0000).cgColor
         control.update(element, theme: fieldTheme, animated: false)
-        XCTAssertEqual(growing.inputView.insertionPointColor.cgColor, PlatformColor.white.cgColor)
-        XCTAssertEqual(growing.linkColor.cgColor, PlatformColor(0xff0000).cgColor)
+        XCTAssertEqual(growing.editor.caretColor.cgColor, PlatformColor.white.cgColor)
 
         control.update(element, theme: .light, animated: false)
-        XCTAssertEqual(growing.inputView.insertionPointColor, theme.colors.indicatorColor.nsColor)
-        XCTAssertEqual(growing.linkColor, theme.colors.accent.nsColor)
+        XCTAssertEqual(growing.editor.caretColor, theme.colors.indicatorColor)
     }
 
     func testSecureFieldConfiguresItsCaretBeforeTypingAndWhenFocusReturns() throws {
@@ -90,8 +85,7 @@ final class LoomInputControlPlaceholderTests: XCTestCase {
         control.view.frame.size = size
 
         func placeholderColor() throws -> PlatformColor? {
-            let text = control.view.subviews.compactMap { $0 as? TGModernGrowingTextView }.first?.placeholderAttributedString
-            let attributed = try XCTUnwrap(text)
+            let attributed = try XCTUnwrap(control.placeholderLabel?.bridged)
             XCTAssertEqual(attributed.string, "Placeholder")
             return (attributed.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor).map { PlatformColor($0) }
         }

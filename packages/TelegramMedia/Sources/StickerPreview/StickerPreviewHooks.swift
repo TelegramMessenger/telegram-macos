@@ -1,5 +1,8 @@
 import TelegramContext
-import LoomAppKit
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
 
 public struct StickerPreviewHooks {
     public let presentStickerPreview: (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool

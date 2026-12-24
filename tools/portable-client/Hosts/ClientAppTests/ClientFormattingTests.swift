@@ -25,6 +25,14 @@ final class ClientFormattingTests: XCTestCase {
         XCTAssertEqual(untouched.entities, [])
     }
 
+    func testACodeBlockMayStartWithAnEmoji() {
+        for (text, code) in [("```🚀 deploy```", "🚀 deploy"), ("```\n🚀 deploy\n```", "🚀 deploy"), ("```🚀```", "🚀")] {
+            let block = Updated_ChatTextInputState(string: text).formatted
+            XCTAssertEqual(block.text, code)
+            XCTAssertEqual(block.entities, [MessageTextEntity(range: 0 ..< code.utf16.count, type: .Pre(language: ""))])
+        }
+    }
+
     func testMarkdownKeepsTheFormattingAroundIt() {
         let input = Updated_ChatTextInputState(string: "**Hello** world!", attributes: [.underline(10 ..< 15)])
         XCTAssertEqual(input.formatted, ClientFormattedText(text: "Hello world!", entities: [
@@ -36,6 +44,45 @@ final class ClientFormattingTests: XCTestCase {
     func testSpacesAroundTheMessageMoveItsFormatting() {
         let input = Updated_ChatTextInputState(string: " \n bold\n", attributes: [.bold(3 ..< 7)])
         XCTAssertEqual(input.formatted, ClientFormattedText(text: "bold", entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)]))
+    }
+
+    private func dates(_ input: Updated_ChatTextInputState, on: Bool = true) -> [String] {
+        let before = ClientComposer.findsDates
+        ClientComposer.findsDates = on
+        defer { ClientComposer.findsDates = before }
+        let formatted = input.formatted(dates: true)
+        return formatted.entities.compactMap { if case .FormattedDate = $0.type { (formatted.text as NSString).substring(with: NSRange($0.range)) } else { nil } }
+    }
+
+    func testDatesWithATimeAreFoundOnlyWhenTheSettingIsOn() {
+        let input = Updated_ChatTextInputState(string: "See you tomorrow at 18:30, Ada")
+        XCTAssertEqual(dates(input), ["tomorrow at 18:30"])
+        XCTAssertEqual(dates(input, on: false), [])
+        XCTAssertEqual(input.formatted.entities, [])
+    }
+
+    func testDatesKeepTheFormattingAroundThem() {
+        let text = "tomorrow at 18:30"
+        XCTAssertEqual(dates(Updated_ChatTextInputState(string: text, attributes: [.bold(0 ..< 17)])), [text])
+        XCTAssertEqual(dates(Updated_ChatTextInputState(string: "`\(text)`")), [])
+        let link = chatTextAttributes(from: TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 17, type: .TextUrl(url: "https://telegram.org"))]))
+        XCTAssertEqual(dates(Updated_ChatTextInputState(string: text, attributes: link)), [])
+    }
+
+    func testADateThatIsAlreadyInTheMessageStaysAsItIs() {
+        let entity = MessageTextEntity(range: 0 ..< 17, type: .FormattedDate(format: .full(timeFormat: .short, dateFormat: .short, dayOfWeek: false), date: 1_700_000_000))
+        let input = Updated_ChatTextInputState(string: "tomorrow at 18:30", attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: [entity])))
+        let before = ClientComposer.findsDates
+        ClientComposer.findsDates = true
+        defer { ClientComposer.findsDates = before }
+        XCTAssertEqual(input.formatted(dates: true).entities, input.formatted.entities)
+        XCTAssertEqual(input.formatted.entities.count, 1)
+    }
+
+    func testDatesFollowTheLanguage() {
+        for (language, text) in [("fr-FR", "demain à 18h30"), ("de", "morgen um 18:30"), ("uk", "завтра о 18:30"), ("ru", "завтра в 18:30"), ("fr", "tomorrow at 18:30")] {
+            XCTAssertEqual(ClientDateWords(language: language).dates(in: text).map(\.range), [0 ..< text.utf16.count], text)
+        }
     }
 
     func testSplitsLongMessageAtParagraphLineSpaceAndNeverInsideEmoji() {

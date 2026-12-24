@@ -168,22 +168,30 @@ extension XCTestCase {
 }
 
 extension DocumentImageImport where Image == NSImage {
-    convenience init(render: @escaping (Data, @escaping (NSImage?) -> Void) -> DocumentCancellation) {
-        let types = Set(NSBitmapImageRep.imageUnfilteredFileTypes().map { $0.lowercased() })
-        self.init(bitmap: Self.bitmap, isBitmapFile: { types.contains($0.pathExtension.lowercased()) }, render: render)
-    }
-
     convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient) {
-        self.init(faviconSize: faviconSize, scale: scale, allowSVG: allowSVG, client: client, bitmap: Self.bitmap) { value in
+        self.init(faviconSize: faviconSize, scale: scale, allowSVG: allowSVG, client: client) { value in
             value.makeImage().map { NSImage(cgImage: $0, size: value.size) }
         }
     }
+}
 
-    private static func bitmap(_ data: Data) -> NSImage? {
-        NSBitmapImageRep(data: data).map { representation in
-            let image = NSImage(size: representation.size)
-            image.addRepresentation(representation)
-            return image
+@available(macOS 12.0, *)
+extension DocumentMarkdownText.Component {
+    var nativeKind: PresentationIntent.Kind? {
+        switch block {
+        case .paragraph: return .paragraph
+        case let .header(level): return .header(level: level)
+        case .orderedList: return .orderedList
+        case .unorderedList: return .unorderedList
+        case let .listItem(ordinal): return .listItem(ordinal: ordinal)
+        case let .codeBlock(hint): return .codeBlock(languageHint: hint)
+        case .blockQuote: return .blockQuote
+        case .thematicBreak: return .thematicBreak
+        case let .table(columns): return .table(columns: columns.map { .init(alignment: [.left: .left, .center: .center, .right: .right][$0]!) })
+        case .tableHeaderRow: return .tableHeaderRow
+        case let .tableRow(index): return .tableRow(rowIndex: index)
+        case let .tableCell(index): return .tableCell(columnIndex: index)
+        case nil: return nil
         }
     }
 }

@@ -2,7 +2,6 @@ import Foundation
 import HTMLBubblePolicy
 import HostedRows
 import InputDataUI
-import LoomAppKit
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -173,18 +172,18 @@ final class TwidgetUnavailableRenderer: Renderer, ParsedMessageRenderer, Twidget
     var resizeAnchor: WidgetResizeAnchor?
     var selectedText: String? { return nil }
     var onTextSelectionChange: ((Bool) -> Void)?
-    var textSelectionColor: NSColor = .clear
+    func setSelectionColor(_ color: PlatformColor) {}
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) { return (0, 0, 0, 0) }
 
     private let screen: LoomEmbeddedScreen?
-    let view: NSView
+    let view: PlatformView
     private var destroyed = false
 
     init(width: CGFloat) {
-        let frame = NSRect(x: 0, y: 0, width: max(width, 1), height: Self.height)
+        let frame = CGRect(x: 0, y: 0, width: max(width, 1), height: Self.height)
         let screen = HTMLBubbleView.makeScreen(frame: frame, placeholder: true)
         self.screen = screen
-        self.view = screen?.view ?? NSView(frame: frame)
+        self.view = screen?.view ?? LoomHostView(frame: frame)
     }
 
     func load() {
@@ -238,13 +237,13 @@ final class TwidgetUnavailableRenderer: Renderer, ParsedMessageRenderer, Twidget
 }
 
 protocol TwidgetRendering: AnyObject {
-    var view: NSView { get }
+    var view: PlatformView { get }
     var preparesOffscreen: Bool { get set }
     var keepsTilesWhileHidden: Bool { get set }
     var resizeAnchor: WidgetResizeAnchor? { get set }
     var selectedText: String? { get }
     var onTextSelectionChange: ((Bool) -> Void)? { get set }
-    var textSelectionColor: NSColor { get set }
+    func setSelectionColor(_ color: PlatformColor)
     var colorMatrix: [Double]? { get set }
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) { get }
     func setVisible(_ visible: Bool)
@@ -254,6 +253,7 @@ protocol TwidgetRendering: AnyObject {
 }
 
 extension RemoteWidgetRenderer: TwidgetRendering {
+    func setSelectionColor(_ color: PlatformColor) { textSelectionColor = color.nsColor }
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) {
         return (framesShown, 0, 0, 0)
     }

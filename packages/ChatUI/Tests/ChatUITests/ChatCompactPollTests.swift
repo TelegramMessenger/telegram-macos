@@ -21,7 +21,7 @@ final class ChatCompactPollSolutionTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        LinkHooks.install(.init(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() },
+        LinkHooks.install(.init(callbackLink: { text, _ in text },
                                 openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
     }
 

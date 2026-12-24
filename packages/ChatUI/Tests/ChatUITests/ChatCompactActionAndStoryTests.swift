@@ -65,12 +65,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertFalse(ChatCompactActionCardItem.isActionCard(.setChatTheme(chatTheme: .emoticon("x"))))
 
             let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_830_010), resource: LocalFileMediaResource(fileId: 9_830_010), mimeType: "application/x-tgsticker", size: 100, attributes: [.Sticker(displayText: "\u{1F381}", packReference: nil, maskData: nil)])
-            let gift = StarGift.UniqueGift(id: 2, giftId: 1, title: "Plush Pepe", number: 1234, slug: "pepe-1234", owner: nil, attributes: [
-                .model(name: "Pepe", file: file, rarity: .rare, crafted: false),
-                .backdrop(name: "Azure", id: 1, innerColor: 0x2d8bd4, outerColor: 0x1b4f80, patternColor: 0x3fa0f0, textColor: 0xffffff, rarity: .uncommon),
-                .pattern(name: "Stars", file: file, rarity: .permille(20))
-            ], availability: .init(issued: 10, total: 100), giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil, valueAmount: nil,
-               valueCurrency: nil, valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil)
+            let gift = makeChatTestUniqueGift(file)
             let themeItem = try XCTUnwrap(makeActionItem(.setChatTheme(chatTheme: .gift(.unique(gift), [])), incoming: true, in: context))
             let themeCard = try XCTUnwrap(themeItem.drawnCard(width: 460))
             XCTAssertTrue(themeItem.pill == nil && themeCard.kind == .setTheme && themeItem.buttonText.attributedString.string == "View")

@@ -2,12 +2,13 @@ import Dispatch
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomSignalBridge
 import LoomUI
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import PlatformServices
 
-func presentLockdownActionConfirmation(for window: PlatformWindow, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
+public func presentLockdownActionConfirmation(for window: PlatformWindow, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
     guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
           let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": .string(title), "information": .string(LoomAsk.plainBounded(information, limit: LoomAsk.plainTextLimit)), "action": .string(action)],
                                              native: ["session": LockdownConfirmationSession(completion: completion)]) else { return }
@@ -89,18 +90,18 @@ final class ConfirmationSlider {
     private var displayOptionsObservation: PlatformObservation?
     var hostView: () -> LoomView? = { nil }
     private lazy var particleField = ConfirmationParticleField()
-    private lazy var particleSurface = LoomHostedMetalLayer(sprites: particleField.pipeline, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
+    private lazy var particleSurface = spriteSurface(particleField.pipeline, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
         self?.size = CGSize(width: size.width, height: max(0, size.height - ConfirmationParticles.overflow * 2))
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
-    private lazy var ashSurface = LoomHostedMetalLayer(sprites: particleField.pipeline, framebufferOnly: true) { [weak self] _ in
+    private lazy var ashSurface = spriteSurface(particleField.pipeline, framebufferOnly: true) { [weak self] _ in
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
-    private lazy var lockSurface = LoomHostedImageLayer { [weak self] _ in
+    private lazy var lockSurface = imageSurface { [weak self] _ in
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
     private let ticker = DisplayTicker()
-    private var trackSnapshot: (() -> CGImage?)?
+    private var trackSnapshot: (() -> LoomPixelImage?)?
     private let lockAnimation = ConfirmationLockAnimation()
     private let simulation = ConfirmationParticles()
     private let particleQueue = ConfirmationParticles.particleQueue
@@ -337,7 +338,7 @@ final class ConfirmationSlider {
 private final class ConfirmationLockAnimation {
     var updated: (() -> Void)?
     private var backingScale = 0
-    private var images: [CGImage?] = []
+    private var images: [LoomPixelImage?] = []
 
     private func prepare(scale: Int) {
         guard backingScale != scale else { return }
@@ -353,7 +354,7 @@ private final class ConfirmationLockAnimation {
         }
     }
 
-    func image(progress: CGFloat, scale: Int, reduced: Bool) -> CGImage? {
+    func image(progress: CGFloat, scale: Int, reduced: Bool) -> LoomPixelImage? {
         prepare(scale: scale)
         let fraction = min(max((progress - 0.02) / 0.78, 0), 1)
         let eased = reduced ? (progress >= 0.96 ? CGFloat(1) : 0) : pow(fraction, 0.45)

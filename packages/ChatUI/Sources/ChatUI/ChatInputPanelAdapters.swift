@@ -38,6 +38,7 @@ private let installChatInputPanelHooksOnce: Void = {
     hooks.processPasteboard = { InputPasteboardParser.proccess(pasteboard: $0, chatInteraction: $1, window: $2) }
     hooks.pasteboardRichText = InputPasteboardParser.richText
     hooks.launchVoiceSendFlight = { $0.voiceSendFlight?.launch(from: $1) ?? false }
+    hooks.makeWidgetCell = { InputContextLoomWidgetCell(widget: $0, reportedHeight: $1, viewport: $2, reported: $3) }
     hooks.isRecordingNavigationHit = ChatScreenLoomHost.isRecordingNavigationHit(in:at:)
     ChatInputPanelHooks.shared = hooks
 }()
@@ -91,16 +92,12 @@ extension ChatActionChipsLoom: ChatInputActionChipsHost {
         screen.isAttached ? screen.prefix : nil
     }
 
-    var actionChipsOverhangHeight: CGFloat {
-        overhang
-    }
-
     var actionChipsFadeDuration: Double {
         Self.fadeDuration
     }
 
-    func actionChipsFrame(field: NSRect) -> NSRect {
-        frame(field: field)
+    var actionChipsSize: NSSize {
+        contentSize
     }
 }
 
@@ -134,17 +131,11 @@ extension ChatControllerView {
         let loom = ChatVoiceTranscriptionLoom(context: context)
         hideTranscriptionView(animated: false)
         inputView.setTranscribing(true)
-        guard let loom, let document = inputView.document else { return nil }
+        guard let loom else { return nil }
         transcriptionLoom = loom
-        loom.show(in: document)
-        layoutTranscriptionLoom(transition: .immediate)
+        loom.show(in: inputView.document)
+        loom.updateLayout()
         return loom
-    }
-
-    func layoutTranscriptionLoom(transition: ContainedViewLayoutTransition) {
-        layoutDictationEnhanceLoom(transition: transition)
-        guard let loom = transcriptionLoom else { return }
-        loom.updateLayout(frame: inputView.transcriptionFrame(in: loom.screen.view.superview ?? inputView.view), transition: transition)
     }
 
     public func showDictationEnhanceLoom(_ loom: ChatDictationEnhanceLoom) -> Bool {
@@ -152,14 +143,9 @@ extension ChatControllerView {
             current.remove(animated: false)
         }
         dictationEnhanceLoom = loom
-        loom.fieldGap = dictationGap
-        loom.placement = { [weak screenLayout] field, anchor, size, scale, attached in
-            screenLayout?.dictation(field: field, anchor: anchor, size: size, scale: scale, attached: attached) ?? .zero
-        }
         loom.updateLocalizationAndTheme(theme: theme)
         loom.show(in: inputView)
         inputView.dictationEnhance = loom
-        layoutDictationEnhanceLoom(transition: .immediate)
         loom.animateIn()
         return true
     }
@@ -170,10 +156,5 @@ extension ChatControllerView {
         }
         guard loom.isShown else { return }
         loom.remove(animated: animated && window != nil)
-    }
-
-    func layoutDictationEnhanceLoom(transition: ContainedViewLayoutTransition) {
-        guard let loom = dictationEnhanceLoom, let container = loom.flowContainer else { return }
-        loom.updateLayout(field: inputView.transcriptionFrame(in: container), transition: transition)
     }
 }

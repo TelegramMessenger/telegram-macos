@@ -1,6 +1,9 @@
+import Foundation
+import LoomUI
+import PlatformServices
 import ImageDecodeXPC
 import AppAnalytics
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -32,7 +35,7 @@ private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStic
     |> deliverOnMainQueue
 }
 
-func presentStickerImageEditor(context: any AccountContextProtocol, window: Window, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney? = nil, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
+func presentStickerImageEditor(context: any AccountContextProtocol, window: HandlerWindow, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney? = nil, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
     let presentation = analyticsContext.beginPresentation()
     filePanel(with: photoExts + ["webp"], allowMultiple: false, for: window, presentation: filePanelPresentation(analyticsContext), cancelled: { journey?.cancel() }, completion: { paths in
         defer { withExtendedLifetime(presentation) {} }

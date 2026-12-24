@@ -1,5 +1,8 @@
 import ImageDecodeXPC; import LoomCore
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import LoomUI
 import PlatformServices
 import SwiftSignalKit

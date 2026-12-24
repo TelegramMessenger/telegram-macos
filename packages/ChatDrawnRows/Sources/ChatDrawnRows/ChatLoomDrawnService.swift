@@ -8,7 +8,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
-import TelegramMediaPlayer
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
@@ -382,7 +381,7 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
         name == Self.applicationIconName || name.hasPrefix(Self.prefix) || fallback?.handles(name) == true
     }
 
-    private static func applicationIcon(size: CGSize, scale: CGFloat) -> CGImage? {
+    private static func applicationIcon(size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         return Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: size.width * scale, height: size.height * scale))?.cgImage
     }
 
@@ -391,15 +390,15 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
         return fallback?.appliesTransforms(name) == true
     }
 
-    public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         loadImage(name, size: size, scale: scale, options: LoomImageOptions(), update: update)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == Self.applicationIconName {
             update(Self.applicationIcon(size: size, scale: scale), false)
             return nil
@@ -421,7 +420,7 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
             let color = topicColor?(item) ?? item.drawnTopicColor
             if let id = topic.info.icon, id != 0 {
                 let files = context.inlinePacksContext.load(fileId: id) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue
-                let signal = files |> mapToSignal { [weak self, weak row] file -> Signal<CGImage?, NoError> in
+                let signal = files |> mapToSignal { [weak self, weak row] file -> Signal<LoomPixelImage?, NoError> in
                     guard let file else { return .complete() }
                     if file.isAnimatedSticker || file.isVideoSticker || file.isWebm {
                         guard let self, let row else { return .complete() }

@@ -18,11 +18,13 @@ PLATFORM = "windows" if sys.platform == "win32" else "linux"
 
 SUITES = [
     {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
-    {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": [], "platform": "linux"},
+    {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
-    {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
+    {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma"]},
+    {"package": "TelegramXPC", "suite": "CodeHighlightXPCTests", "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "HighlightRecoveryTests", "submodules": []},
+    {"package": "TelegramXPC", "suite": "CodeHighlightFailurePolicyTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentMessagesTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentTextCoreTests", "submodules": ["packages/Loom"]},
@@ -33,12 +35,15 @@ SUITES = [
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeValidationTests", "submodules": []},
     {"package": "MediaDecodeXPC", "suite": "MediaCrashJournalTests", "submodules": []},
-    {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": []},
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
+    {"package": "LoomCompilerXPC", "suite": "LoomAssetHelperTests", "submodules": ["packages/Loom"], "optimized": False},
+    {"package": "LoomCompilerXPC", "suite": "LoomCompilerXPCTests", "submodules": ["packages/Loom"], "app_data": True},
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "submodules": ["packages/Loom"]},
+    {"package": "TelegramXPC", "suite": "AudioDecodeXPCTests", "submodules": ["packages/Loom"]},
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
+    {"package": "LoomPlugins", "suite": "LoomPluginsCoreTests", "submodules": ["packages/Loom"], "platform": "linux", "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
-    {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "platform": "linux", "optimized": False},
+    {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
     {"package": "ChatInputPanel", "suite": "ChatInputPanelTests", "submodules": []},
@@ -55,45 +60,48 @@ SUITES = [
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": []},
     {"package": "ModelPreviewUI", "suite": "ModelPreviewPolicyTests", "submodules": [], "optimized": False},
-    {"package": "Strings", "suite": "ColorLiteralsTests", "submodules": []},
+    {"package": "Strings", "suite": "ColorLiteralsTests", "submodules": ["packages/Loom"]},
     {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "submodules": []},
     {"package": "ImageCanvasUI", "suite": "PhotoEditingTests", "submodules": []},
     {"package": "ChatHeaderPanels", "suite": "CaptureRegionsTests", "submodules": []},
-    {"package": "ChatHeaderPanels", "suite": "CaptureExclusionTests", "submodules": []},
-    {"package": "ChatHeaderPanels", "suite": "HeaderStackFactsTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "CaptureExclusionTests", "submodules": ["packages/Loom"]},
     {"package": "ChatListUI", "suite": "StoryStripInputTests", "submodules": []},
     {"package": "RichTextEditorViews", "suite": "EditorButtonColorsTests", "submodules": [], "optimized": False},
     {"package": "RichTextEditorViews", "suite": "EditorButtonLayoutTests", "submodules": [], "optimized": False},
     {"package": "EntertainmentUI", "suite": "PickerHitTestTests", "submodules": []},
-    {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": [], "platform": "linux"},
-    {"package": "SettingsUI", "suite": "SettingsStateTests", "submodules": [], "platform": "linux"},
+    {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": []},
+    {"package": "SettingsUI", "suite": "SettingsStateTests", "submodules": []},
     {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
     {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
+    {"package": "TelegramCallsCore", "suite": "CallRulesTests", "submodules": [], "platform": "linux"},
     {"package": "CallVideoLayer", "suite": "CallVideoLayerTests", "submodules": [], "platform": "linux"},
     {"package": "ChatCore", "suite": "HistoryPointerTests", "submodules": []},
     {"package": "ChatCore", "suite": "DraftSavesTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "LinkProgressHitTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "ChatDrawnRulesTests", "submodules": []},
     {"package": "ChatCompactRows", "suite": "ChatCompactRulesTests", "submodules": []},
-    {"package": "PreviewSenderUI", "suite": "PreviewSenderRulesTests", "submodules": []},
-    {"package": "InputView", "suite": "InputViewTests", "submodules": [], "platform": "linux"},
-    {"package": "NeuralActivityViews", "suite": "NeuralActivityMotionTests", "submodules": [], "platform": "linux"},
-    {"package": "RichTextEditorViews", "suite": "EditorTextGeometryTests", "submodules": [], "platform": "linux"},
-    {"package": "InstantPageUI", "suite": "InstantPageStateTests", "submodules": [], "platform": "linux"},
-    {"package": "WalletUI", "suite": "WalletUITests", "submodules": [], "platform": "linux"},
+    {"package": "InputView", "suite": "InputViewTests", "submodules": []},
+    {"package": "NeuralActivityViews", "suite": "NeuralActivityMotionTests", "submodules": []},
+    {"package": "RichTextEditorViews", "suite": "EditorTextGeometryTests", "submodules": []},
+    {"package": "InstantPageUI", "suite": "InstantPageStateTests", "submodules": []},
+    {"package": "WalletUI", "suite": "WalletUITests", "submodules": []},
+    {"package": "NewsUI", "suite": "NewsRulesTests", "submodules": []},
     {"package": "PeerInfoUI", "suite": "PeerInfoLayoutTests", "submodules": []},
     {"package": "PeerInfoUI", "suite": "PeerInfoRulesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
     {"package": "Strings", "suite": "StringsTests", "submodules": []},
     {"package": "ChatExportUI", "suite": "ChatExportTests", "submodules": []},
-    {"package": "InstantPageRendering", "suite": "InstantPageRenderingTests", "submodules": []},
+    {"package": "InstantPageRendering", "suite": "InstantPageCoreTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "optimized": False},
     {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": []},
+    {"package": "Svg", "suite": "SvgTests", "submodules": [], "platform": "linux"},
     {"package": "Svg", "suite": "SvgPlaybackTests", "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "submodules": ["packages/Loom"], "platform": "linux"},
-    {"package": "AssistantStudio", "suite": "AssistantStudioTests", "submodules": [], "platform": "linux"},
+    {"package": "AIAssistantUI", "suite": "AssistantMotionTests", "submodules": []},
+    {"package": "AssistantStudio", "suite": "AssistantStudioTests", "submodules": []},
     {"package": "AvatarEditorUI", "suite": "AvatarEditorUITests", "submodules": []},
+    {"package": "StoriesUI", "suite": "StoryViewerPolicyTests", "submodules": []},
     {"package": "StoriesUI", "suite": "StoryRulesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "DataUsageUI", "suite": "DataUsageRulesTests", "submodules": []},
     {"package": "GroupCallScreenUI", "suite": "GroupCallScreenUITests", "submodules": [], "platform": "linux"},
@@ -102,12 +110,14 @@ SUITES = [
     {"package": "Loom", "suite": "LoomAudioPayloadTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "Loom3DPhysicsTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
-    {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": [], "platform": "linux"},
+    {"package": "TelegramMedia", "suite": "VideoTrimCoreTests", "submodules": []},
+    {"package": "TelegramMedia", "suite": "MediaPlaybackControlsTests", "submodules": []},
+    {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": []},
     {"package": "ChatCore", "suite": "AlbumGeometryTests", "submodules": []},
     {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
     {"package": "ChatMessageContent", "suite": "EmojiAnimationsTests", "submodules": []},
     {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": []},
-    {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": [], "platform": "linux"},
+    {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": []},
     {"package": "StatisticsUI", "suite": "StatisticsUITests", "submodules": ["packages/Loom"]},
     {"package": "ChatHeaderPanels", "suite": "PinnedPreviewReuseTests", "submodules": []},
     {"package": "GalleryUI", "suite": "GalleryRecognitionModelTests", "submodules": []},
@@ -119,12 +129,14 @@ SUITES = [
     {"package": "RingBuffer", "suite": "RingBufferTests", "submodules": []},
     {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "submodules": []},
     {"package": "ChatExportUI", "suite": "ExportArchiveTests", "submodules": []},
-    {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomTelegramAPI", "suite": "TextDetectionTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomToolsPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "WebAppUI", "suite": "BrowserShortcutTests", "submodules": []},
+    {"package": "PreviewSenderUI", "suite": "PreviewSenderRulesTests", "submodules": ["packages/Loom"], "optimized": False},
+    {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": ["packages/Loom"], "platform": "linux"},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -193,7 +205,12 @@ def closure(manifest, suite, platform):
     targets = {target["name"]: target for target in manifest["targets"]}
     if targets.get(suite, {}).get("type") != "test":
         raise SystemExit(f"{suite} is not a test target of {manifest['name']}")
-    found, products, packages, pending = set(), set(), set(), [suite]
+    return reachable(manifest, [suite], platform)
+
+
+def reachable(manifest, roots, platform):
+    targets = {target["name"]: target for target in manifest["targets"]}
+    found, products, packages, pending = set(), set(), set(), list(roots)
     while pending:
         name = pending.pop()
         if name in found:
@@ -287,10 +304,39 @@ def generate_app_data(cleanup):
     return copy
 
 
+def redirected(manifest, copies):
+    for name, copy in copies.items():
+        manifest = manifest.replace(f'"../{name}"', f'"../{copy}"')
+    return manifest
+
+
+def portable_dependency(source, manifest, wanted, platform):
+    offered = {product["name"]: product["targets"] for product in manifest["products"] if product["name"] in wanted}
+    roots = [target for targets in offered.values() for target in targets]
+    kept = json.dumps(sorted(offered), ensure_ascii=False)
+    return (portable_manifest(source + f"\nlet offeredProducts = package.products.filter {{ Set<String>({kept}).contains($0.name) }}\n", *reachable(manifest, roots, platform))
+            + "package.products = offeredProducts\n")
+
+
+def staged_app_data(entry, wanted, scratch, prefix, cleanup):
+    copies = {APP_DATA.name: generate_app_data(cleanup).name}
+    for name in entry.get("through", []):
+        package = ROOT / "packages" / name
+        copy = sibling_keeping_relative_paths(package, cleanup)
+        shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build", "Tests"))
+        source = redirected((package / "Package.swift").read_text(encoding="utf-8"), copies)
+        (copy / "Package.swift").write_text(portable_dependency(source, described(package, scratch, prefix), wanted, PLATFORM), encoding="utf-8")
+        copies[name] = copy.name
+    return copies
+
+
+def described(package, scratch, prefix):
+    return json.loads(subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE).stdout)
+
+
 def run(entry, scratch, prefix):
     package = ROOT / "packages" / entry["package"]
-    dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE)
-    targets, products, packages = closure(json.loads(dump.stdout), entry["suite"], PLATFORM)
+    targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
     report = scratch / (entry["suite"] + ".xml")
@@ -301,7 +347,7 @@ def run(entry, scratch, prefix):
         shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         manifest = (package / "Package.swift").read_text(encoding="utf-8")
         if entry.get("app_data"):
-            manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data(cleanup).name}"')
+            manifest = redirected(manifest, staged_app_data(entry, products, scratch, prefix, cleanup))
         (copy / "Package.swift").write_text(portable_manifest(manifest, targets, products, packages), encoding="utf-8")
         code = subprocess.run([*prefix, "swift", "test", "--enable-swift-testing", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
     count = executed(report)

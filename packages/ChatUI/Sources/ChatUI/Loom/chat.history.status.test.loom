@@ -370,7 +370,7 @@ test "poll option tracks and voters follow the chosen metrics" {
 
 test "The comments button reads Leave a Comment without comments and splits the grouped count into digits" {
     expect(commentsTexts(0) == ["Leave a Comment"])
-    expect(commentsTexts(1) == ["", "1", " Comments"])
+    expect(commentsTexts(1) == ["", "1", " Comment"])
     expect(commentsTexts(12) == ["", "1", "2", " Comments"])
     expect(commentsTexts(1234) == ["", "1", ",", "2", "3", "4", " Comments"])
     expect(commentsSplit("Comments", "5") == ["Comments"])

@@ -150,10 +150,6 @@ ptrdiff_t BMSurfaceCapacity(IOSurface *surface) {
     return size <= PTRDIFF_MAX && IOSurfaceGetBaseAddress(ref) ? (ptrdiff_t)size : -1;
 }
 
-bool BMSurfaceRangeValid(IOSurfaceRef surface, size_t offset, size_t count) {
-    return BMSurfaceBytes(surface, offset, count) != NULL;
-}
-
 bool BMSurfaceZero(IOSurfaceRef surface, size_t offset, size_t count) {
     uint8_t *target = BMSurfaceBytes(surface, offset, count);
     if (!target) return false;

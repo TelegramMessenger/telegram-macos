@@ -37,7 +37,8 @@ package = Package(
         .library(name: "ChatListUI", targets: ["ChatListUI"]),
     ],
     dependencies: [
-        .package(name: "LockdownMode", path: "../LockdownMode"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformMac", path: "../PlatformMac"),
     ] + deps.map { .package(name: $0.0, path: $0.1) } + [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -56,13 +57,13 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ChatListUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "ChatListUITests",
-            dependencies: [
+            dependencies: [.product(name: "PlatformMac", package: "PlatformMac"),
                 "ChatListUI",
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),

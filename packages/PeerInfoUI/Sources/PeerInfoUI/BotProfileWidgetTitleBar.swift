@@ -1,4 +1,4 @@
-import LoomAppKit
+import Foundation; import PlatformServices
 import TelegramCore
 import Postbox
 import TelegramContext
@@ -22,7 +22,7 @@ final class BotProfileWidgetTitleBar {
         screen.scrollElasticity = .none
         screen.pageExternalScroll = { _ in true }
         slot = LoomDocumentModalView.HostedControl(view: screen.view)
-        (screen.view as? View)?.isEventLess = true
+        (screen.view as? LoomHostView)?.isEventLess = true
         screen.loomView?.allowsHitTest = { [weak screen] point in
             guard let view = screen?.loomView, let pill = view.element(id: "pill") else { return false }
             return view.rect(of: pill).contains(point)

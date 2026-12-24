@@ -9,15 +9,21 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let assistantMotion: [Target] = [
+    .target(name: "AssistantMotion", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+    .testTarget(name: "AssistantMotionTests", dependencies: ["AssistantMotion", .product(name: "PlatformServices", package: "PlatformServices")]),
+]
+
 let package: Package
 if portableOnly {
 package = Package(
     name: "AIAssistantUI",
-    dependencies: [.package(path: "../Loom")],
-    targets: [
-        .target(name: "AIAssistantUI", dependencies: [.product(name: "LoomWireBytes", package: "Loom")],
+    dependencies: [.package(path: "../Loom"), .package(path: "../PlatformServices")],
+    targets: assistantMotion + [
+        .target(name: "AIAssistantUI", dependencies: ["AssistantMotion", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomWireBytes", package: "Loom"), "PlatformServices"],
                 path: "Sources/AIAssistantUI/DuckWire"),
-        .testTarget(name: "AIAssistantUITests", dependencies: ["AIAssistantUI"], path: "Tests/AIAssistantUITests/DuckWire"),
+        .target(name: "DuckMemory", path: "Tests/DuckMemory"),
+        .testTarget(name: "AIAssistantUITests", dependencies: ["AIAssistantUI", "DuckMemory", "PlatformServices"], path: "Tests/AIAssistantUITests/DuckWire"),
     ]
 )
 } else {
@@ -46,13 +52,14 @@ package = Package(
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: assistantMotion + [
         .target(
             name: "AIAssistantUI",
             dependencies: [
+                "AssistantMotion",
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

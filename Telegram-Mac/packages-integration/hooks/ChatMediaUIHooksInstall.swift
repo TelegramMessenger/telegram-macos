@@ -1,4 +1,3 @@
-import LoomAppKit
 import LoomUI
 import SwiftSignalKit
 import ChatUI
@@ -43,7 +42,6 @@ func installChatMediaUIHooks() {
         return true
     })
     ChatMediaUIHooks.install(hooks)
-    ChatComponentsHooks.detachedWindowReservedWidth = DetachedWindowControls.reservedWidth(in:)
     ChatModelPreviewHooks.install(ChatModelPreviewHooks(canPreview: { fileName, mimeType, fileSize in
         return ModelPreviewStore.shared.canPreview(fileName: fileName, mimeType: mimeType, fileSize: fileSize)
     }))

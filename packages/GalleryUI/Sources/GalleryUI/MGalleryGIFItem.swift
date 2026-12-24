@@ -16,7 +16,7 @@ final class MGalleryGIFContainerView {
     private(set) var player = MediaPlayerView(backgroundThread: true)
 
     let binding = MetaDisposable()
-    var rotation: CGImagePropertyOrientation? {
+    var rotation: GalleryTurn? {
         didSet { if oldValue != rotation { layout() } }
     }
 

@@ -3,6 +3,7 @@ import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 final class ClientTwoStep: LoomAppDataBackend {
     struct Step {
@@ -35,10 +36,6 @@ final class ClientTwoStep: LoomAppDataBackend {
     deinit { if holdsNew { credentials.proposed = "" } }
 
     func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { {} }
-
-    func setting(_ key: String) -> LoomAppSetting? { nil }
-
-    func present(_ native: Any, for call: LoomCall) {}
 
     func perform(_ request: LoomActionRequest, _ call: LoomCall) { perform(request, call) { ($1.origin as? Screen)?.text($0) ?? "" } }
 

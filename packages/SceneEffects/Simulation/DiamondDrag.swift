@@ -38,22 +38,3 @@ package struct DiamondDrag {
         return Sample(translation: translation, velocity: velocity, tapDirection: tap ? center.map { position.x < $0 ? -1 : 1 } : nil)
     }
 }
-
-package struct DiamondTranslation {
-    private var previous: CGPoint?
-
-    package init() {}
-
-    package mutating func delta(_ total: CGPoint, began: Bool, ended: Bool) -> CGPoint? {
-        if began { previous = .zero }
-        guard let last = previous else { return nil }
-        previous = ended ? nil : total
-        return CGPoint(x: total.x - last.x, y: total.y - last.y)
-    }
-
-    package mutating func cancel() -> Bool {
-        let active = previous != nil
-        previous = nil
-        return active
-    }
-}

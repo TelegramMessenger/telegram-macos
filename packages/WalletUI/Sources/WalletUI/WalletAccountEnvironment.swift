@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import LoomAppKit; import TelegramTheme
+import LoomCore; import LoomUI; import PlatformServices; import TelegramTheme
 
 public final class WalletAccountEnvironment: WalletUIEnvironment {
     private let context: any AccountContextProtocol
@@ -78,7 +78,7 @@ public final class WalletAccountEnvironment: WalletUIEnvironment {
         })
     }
 
-    public func presentDismissableAlert(window: Window, header: String?, text: String?, ok: String) -> () -> Void {
+    public func presentDismissableAlert(window: PlatformWindow, header: String?, text: String?, ok: String) -> () -> Void {
         showDismissableModalAlert(for: window, data: ModalAlertData(title: header, info: text ?? "", ok: ok), presentation: walletAlertPresentation)
     }
 

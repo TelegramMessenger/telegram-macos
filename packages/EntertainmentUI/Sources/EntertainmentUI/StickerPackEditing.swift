@@ -1,7 +1,7 @@
 import InAppSettings
 import LoomUI
 import AppAnalytics
-import LoomAppKit
+import Foundation; import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -349,7 +349,7 @@ public final class StickerSetMedia: LoomScreenLibrary {
     }
 
     func peek(_ call: LoomCall) {
-        guard let view = call.origin as? LoomView, let window = view.window as? Window else { return }
+        guard let view = call.origin as? LoomView, let window = view.hostWindow else { return }
         startModalPreviewHandle(PickerPressPreview(view: view, picker: .pack) { [weak self] in self?.media[$0] }, window: window, context: context)
     }
 

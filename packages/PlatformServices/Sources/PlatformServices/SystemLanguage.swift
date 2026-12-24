@@ -1,0 +1,77 @@
+import Foundation
+#if os(Windows)
+import WinSDK
+#endif
+
+public struct SystemLanguage: Equatable {
+    public static let current: SystemLanguage = {
+        #if os(Windows)
+        SystemLanguage(preferred: preferredNames(), formats: formatsName())
+        #elseif os(Linux)
+        SystemLanguage(environment: ProcessInfo.processInfo.environment)
+        #else
+        SystemLanguage(preferred: Locale.preferredLanguages, formats: Locale.current.identifier)
+        #endif
+    }()
+
+    public let identifier: String
+    public let formatsIdentifier: String
+
+    public var code: String { String(identifier.prefix { $0 != "-" }) }
+    public var locale: Locale { Locale(identifier: formatsIdentifier) }
+
+    public init(preferred names: [String], formats: String = "") {
+        let language = names.lazy.compactMap(Self.tag).first
+        identifier = language ?? "en"
+        formatsIdentifier = Self.tag(formats).flatMap(Self.region).map { Self.language(language ?? "en", in: $0) } ?? identifier
+    }
+
+    public init(environment: [String: String]) {
+        func value(_ category: String) -> String { ["LC_ALL", category, "LANG"].lazy.compactMap { environment[$0] }.first { !$0.isEmpty } ?? "" }
+        let messages = value("LC_MESSAGES")
+        let wanted = Self.tag(messages) == nil ? [] : (environment["LANGUAGE"] ?? "").split(separator: ":").map(String.init)
+        self.init(preferred: wanted + [messages], formats: value("LC_TIME"))
+    }
+
+    private static func tag(_ name: String) -> String? {
+        let parts = name.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+        let fields = (parts.first ?? "").prefix { $0 != "." }.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "_" || $0 == "-" }).map(String.init)
+        guard let language = fields.first?.lowercased(), 2 ... 3 ~= language.count,
+              fields.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } }) else { return nil }
+        let script = parts.count > 1 ? ["latin": "Latn", "cyrillic": "Cyrl"][parts[1].lowercased()] : nil
+        return ([language, script].compactMap { $0 } + fields.dropFirst()).joined(separator: "-")
+    }
+
+    private static func region(_ tag: String) -> String? {
+        tag.split(separator: "-").dropFirst().first { $0.count == 2 && $0.allSatisfy(\.isLetter) || $0.count == 3 && $0.allSatisfy(\.isNumber) }?.uppercased()
+    }
+
+    private static func language(_ tag: String, in region: String) -> String {
+        guard region != self.region(tag) else { return tag }
+        let fields = tag.split(separator: "-").map(String.init), moved = fields[0] + "-" + region
+        let named = fields.dropFirst().first { $0.count == 4 && $0.allSatisfy(\.isLetter) }
+        guard let script = named ?? script(tag), named != nil || script != self.script(moved) else { return moved }
+        return [fields[0], script, region].joined(separator: "-")
+    }
+
+    private static func script(_ tag: String) -> String? {
+        guard #available(macOS 13, *) else { return nil }
+        return Locale.Language(identifier: tag).script?.identifier
+    }
+
+    #if os(Windows)
+    private static func preferredNames() -> [String] {
+        var count: ULONG = 0, length: ULONG = 0
+        guard GetUserPreferredUILanguages(DWORD(MUI_LANGUAGE_NAME), &count, nil, &length), length > 0 else { return [] }
+        var text = [WCHAR](repeating: 0, count: Int(length))
+        guard GetUserPreferredUILanguages(DWORD(MUI_LANGUAGE_NAME), &count, &text, &length) else { return [] }
+        return text.split(separator: 0).map { String(decoding: $0, as: UTF16.self) }
+    }
+
+    private static func formatsName() -> String {
+        var text = [WCHAR](repeating: 0, count: Int(LOCALE_NAME_MAX_LENGTH))
+        guard GetUserDefaultLocaleName(&text, LOCALE_NAME_MAX_LENGTH) > 0 else { return "" }
+        return String(decoding: text.prefix { $0 != 0 }, as: UTF16.self)
+    }
+    #endif
+}

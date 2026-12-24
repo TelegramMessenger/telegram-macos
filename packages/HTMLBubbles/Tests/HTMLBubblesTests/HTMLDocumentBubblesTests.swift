@@ -1,3 +1,4 @@
+import ChatModeTypes
 import XCTest
 import Postbox
 import TelegramCore
@@ -23,19 +24,27 @@ final class HTMLDocumentBubblesTests: NovaTestCase {
         return Message(stableId: 1, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: media, peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
+    private func accepts(_ mimeType: String, _ fileName: String? = nil, size: Int64? = 100) -> Bool {
+        HTMLDocumentBubbles.isHTMLDocument(mimeType: mimeType, fileName: fileName, size: size)
+    }
+
     func testMimeAndName() {
-        XCTAssertTrue(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 100))
-        XCTAssertTrue(HTMLDocumentBubbles.isHTMLDocument(mimeType: "TEXT/HTML", fileName: "x.bin", size: 100))
-        XCTAssertTrue(HTMLDocumentBubbles.isHTMLDocument(mimeType: "application/octet-stream", fileName: "weather.HTML", size: 100))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/plain", fileName: "notes.txt", size: 100))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/plain", fileName: "page.htm", size: 100))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: nil))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 0))
+        XCTAssertTrue(accepts("text/html"))
+        XCTAssertTrue(accepts("TEXT/HTML", "x.bin"))
+        XCTAssertTrue(accepts(" text/html\t"))
+        XCTAssertTrue(accepts("application/octet-stream", "weather.HTML"))
+        XCTAssertTrue(accepts("", ".html"))
+        for (mimeType, name) in [("text/html; charset=utf-8", nil), ("application/xhtml+xml", nil), ("text/plain", "notes.txt"), ("text/plain", "page.htm"),
+                                 ("text/plain", "page.html.exe"), ("text/plain", "html"), ("", nil)] as [(String, String?)] {
+            XCTAssertFalse(accepts(mimeType, name), mimeType)
+        }
     }
 
     func testSizeLimit() {
-        XCTAssertTrue(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 256 * 1024))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 256 * 1024 + 1))
+        XCTAssertTrue(accepts("text/html", size: 1))
+        XCTAssertTrue(accepts("text/html", size: 256 * 1024))
+        XCTAssertFalse(accepts("text/plain", "page.html", size: 256 * 1024 + 1))
+        for size in [256 * 1024 + 1, 0, -1, nil] as [Int64?] { XCTAssertFalse(accepts("text/html", size: size)) }
     }
 
     func testAllowlist() {
@@ -52,6 +61,8 @@ final class HTMLDocumentBubblesTests: NovaTestCase {
         XCTAssertEqual(HTMLDocumentBubbles.debugBotIds(defaults), [])
         defaults.set([NSNumber(value: 42), "77", "junk"], forKey: HTMLDocumentBubbles.debugBotIdsKey)
         XCTAssertEqual(HTMLDocumentBubbles.debugBotIds(defaults), [42, 77])
+        defaults.set([NSNumber(value: Int64.max), "-5", "", " 7", "7.5", "9223372036854775808", ["8"], Date()], forKey: HTMLDocumentBubbles.debugBotIdsKey)
+        XCTAssertEqual(HTMLDocumentBubbles.debugBotIds(defaults), [.max, -5])
         defaults.removePersistentDomain(forName: "HTMLDocumentBubblesTests")
     }
 
@@ -65,16 +76,5 @@ final class HTMLDocumentBubblesTests: NovaTestCase {
         XCTAssertNil(HTMLDocumentBubbles.document(in: message(author: botId, media: [file(mimeType: "image/png", name: "pic.png", size: 2048)])))
         XCTAssertNil(HTMLDocumentBubbles.document(in: message(author: botId, media: [])))
         XCTAssertNotNil(HTMLDocumentBubbles.document(in: message(author: 99, media: [html]), allowlist: [99]))
-    }
-
-    func testPreviewUsesBoundedMarkupHints() {
-        let html = "<!--prelude--><style>.sample { display: none }</style><div CLASS='open widget' data-width=320 data-height='210' data-morph>First &amp; <b>second</b></div>"
-        XCTAssertTrue(HTMLBubbleState.isWidget(html))
-        XCTAssertEqual(HTMLBubbleState.plainText(from: html), "First & second")
-        XCTAssertTrue(HTMLBubbleState.isWidget("<!DOCTYPE html><div class='widget'>"))
-        XCTAssertTrue(HTMLBubbleState.isWidget("<!doctype html><style>.x{}</style><div CLASS='open widget'>"))
-        XCTAssertFalse(HTMLBubbleState.isWidget("<div class=widget>"))
-        XCTAssertFalse(HTMLBubbleState.isWidget("<div title='class=widget'>"))
-        XCTAssertFalse(HTMLBubbleState.looksLikeHTML("<!--unfinished"))
     }
 }

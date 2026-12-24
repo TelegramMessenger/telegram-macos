@@ -29,8 +29,8 @@ package struct ChatPeerSafety {
 }
 
 extension ChatPeerSafety {
-    package init(_ engine: TelegramEngine, blocked: BlockedPeersContext) {
-        self.init(blocks: { blocked.add(peerId: $0) |> `catch` { _ in .complete() } }, reports: { engine.peers.reportPeer(peerId: $0) },
+    package init(_ engine: TelegramEngine, blocked: @autoclosure @escaping () -> BlockedPeersContext) {
+        self.init(blocks: { blocked().add(peerId: $0) |> `catch` { _ in .complete() } }, reports: { engine.peers.reportPeer(peerId: $0) },
                   removes: { engine.peers.removePeerChat(peerId: $0, reportChatSpam: $1) })
     }
 }

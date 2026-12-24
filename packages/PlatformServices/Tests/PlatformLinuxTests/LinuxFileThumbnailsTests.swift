@@ -54,6 +54,39 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertTrue(bus.requests.isEmpty)
     }
 
+    func testOverlappingLookupsShareOnlyTheCurrentDecode() throws {
+        try store(.large, width: 256, height: 128)
+        var sizes: [CGSize?] = []
+        bus.onDecode = { [unowned self] in
+            self.bus.onDecode = nil
+            self.load(side: 96, scale: 2) { sizes.append($0?.size) }
+        }
+        load(side: 64, scale: 1) { sizes.append($0?.size) }
+        XCTAssertEqual(sizes, [CGSize(width: 64, height: 32), CGSize(width: 96, height: 48)])
+        XCTAssertEqual(bus.decoded, ["large:256"])
+        try store(.large, width: 256, height: 64)
+        XCTAssertEqual(request(side: 80, scale: 2)?.height, 64)
+        XCTAssertEqual(bus.decoded.count, 2)
+        XCTAssertTrue(bus.requests.isEmpty)
+    }
+
+    func testSharedInvalidDecodeResumesEachLookup() throws {
+        try store(.large, width: 257, height: 64)
+        bus.answers = false
+        var widths: [Int?] = []
+        bus.onDecode = { [unowned self] in
+            self.bus.onDecode = nil
+            self.load(side: 96, scale: 2) { widths.append($0?.width) }
+        }
+        load(side: 64, scale: 1) { widths.append($0?.width) }
+        XCTAssertEqual(bus.decoded, ["large:256"])
+        XCTAssertEqual(bus.requests.map(\.flavor), [.normal, .large])
+        try store(.normal, width: 128, height: 64)
+        try store(.large, width: 256, height: 64)
+        bus.finish.forEach { $0() }
+        XCTAssertEqual(widths, [128, 256])
+    }
+
     func testSmallPictureKeepsItsNaturalSize() throws {
         try store(.normal, width: 20, height: 10)
         XCTAssertEqual(try XCTUnwrap(request(side: 40, scale: 2)).size, CGSize(width: 10, height: 5))
@@ -200,6 +233,7 @@ private final class ThumbnailBus: LinuxThumbnailBus {
     var pictures: [String: LinuxThumbnailPicture] = [:]
     var decoded: [String] = []
     var requests: [LinuxThumbnailRequest] = []
+    var onDecode: (() -> Void)?
     var onRequest: () -> Void = {}
     var answers = true
     var finish: [() -> Void] = []
@@ -209,6 +243,7 @@ private final class ThumbnailBus: LinuxThumbnailBus {
 
     func decodeThumbnail(at path: String, maximumPixels: Int) -> LinuxThumbnailPicture? {
         decoded.append("\(((path as NSString).deletingLastPathComponent as NSString).lastPathComponent):\(maximumPixels)")
+        onDecode?()
         return pictures[path]
     }
 

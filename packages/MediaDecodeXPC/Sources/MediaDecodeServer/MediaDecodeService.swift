@@ -3,11 +3,10 @@ import IsolatedXPC
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
 import PlatformServices
-import XPC
 
 public enum MediaDecodeService {
     public static func run() -> Never {
-        XPCIsolatedHelper.run(.mediaDecode, willServe: { xpc_transaction_begin() }, messageWork: MediaDecodeHelperCore().answer)
+        XPCIsolatedHelper.run(.mediaDecode, holdsTransaction: true, messageWork: MediaDecodeHelperCore().answer)
     }
 }
 
@@ -19,12 +18,15 @@ final class MediaDecodeHelperCore {
     }()
 
     private let audioBudget = MediaDecodeSurfaceBudget(maximumBytes: 128 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
-    private let surfaceBudget = MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes, maximumResidentBytes: 448 << 20,
-                                                         residentBytes: { Int(clamping: MDDecoderResidentBytes()) })
+    private let surfaceBudget: MediaDecodeSurfaceBudget
     private let streamBudget = MediaDecodeStreamBudget(maximum: MediaDecodeLimits.maximumStreams, reservedForAudio: MediaDecodeLimits.audioReservedStreams)
     private let pictureBudget = MediaDecodeStreamBudget(maximum: maximumPictures)
     private let lock = NSLock()
     private var streams: [Int64: MediaDecodeHelperStream] = [:]
+
+    init(residentBytes: @escaping () -> Int = { Int(clamping: MDDecoderResidentBytes()) }) {
+        surfaceBudget = MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes, maximumResidentBytes: 448 << 20, residentBytes: residentBytes)
+    }
 
     func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<IsolatedMessage, IsolatedFailureCode> {
         guard let kind = MediaDecodeCommand.Kind(request.operation), let command = MediaDecodeCommand(kind, request.payload) else { return .failure(.malformedInput) }

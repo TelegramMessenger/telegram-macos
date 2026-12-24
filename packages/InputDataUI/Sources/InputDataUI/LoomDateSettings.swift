@@ -1,6 +1,6 @@
 import Foundation
 import LoomCore
-import ObjcUtils
+import FoundationUtils
 
 public enum LoomDateSettings {
     public static var value: Value {

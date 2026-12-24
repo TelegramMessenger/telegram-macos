@@ -12,7 +12,7 @@ public final class Appearance : ValueEquatable {
     public let language: TelegramLocalization
     public var presentation: TelegramPresentationTheme
     public let rightToLeft: Bool
-    public init(language: TelegramLocalization, presentation: TelegramPresentationTheme, rightToLeft: Bool = LoomNavigationStage.rightToLeft) {
+    public init(language: TelegramLocalization, presentation: TelegramPresentationTheme, rightToLeft: Bool = LoomInterfaceDirection.isRightToLeft) {
         self.language = language
         self.presentation = presentation
         self.rightToLeft = rightToLeft
@@ -83,7 +83,7 @@ final class AppearanceObservers {
     }
 
     private static func currentDay() -> Int32 {
-        var now: time_t = time_t(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+        var now: time_t = time_t(Date().timeIntervalSince1970)
         var timeinfo: tm = tm()
         localtime_r(&now, &timeinfo)
         return timeinfo.tm_year * 1000 + timeinfo.tm_yday
@@ -102,7 +102,11 @@ final class AppearanceObservers {
                 self.publish()
             }
         }
+        #if canImport(Darwin)
         let names: [Notification.Name] = [.NSCalendarDayChanged, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange]
+        #else
+        let names: [Notification.Name] = [.NSCalendarDayChanged, .NSSystemTimeZoneDidChange]
+        #endif
         notifications = names.map { name in
             notificationCenter.addObserver(forName: name, object: nil, queue: nil) { _ in update() }
         }
@@ -153,7 +157,7 @@ final class AppearanceObservers {
                 self.presentation = presentation
                 self.publish()
             })
-            directionObserver = notificationCenter.addObserver(forName: LoomNavigationStage.directionDidChange, object: nil, queue: nil) { [weak self] _ in
+            directionObserver = notificationCenter.addObserver(forName: LoomInterfaceDirection.didChange, object: nil, queue: nil) { [weak self] _ in
                 Queue.mainQueue().justDispatch {
                     self?.publish()
                 }

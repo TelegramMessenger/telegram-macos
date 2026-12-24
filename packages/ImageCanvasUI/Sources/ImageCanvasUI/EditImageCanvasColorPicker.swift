@@ -1,5 +1,4 @@
-import Foundation
-import LoomAppKit
+import Foundation; import LoomCore; import PlatformServices
 
 struct EditImageCanvasEyedropperHover {
     let location: NSPoint

@@ -32,7 +32,7 @@ enum ChatLoomDrawnReply {
         let colors = model.presentation.colors
         let main = ChatLoomTextBubble.color(colors.main)
         let scale = System.backingScale
-        var pictures: [(id: String, image: CGImage)] = []
+        var pictures: [(id: String, image: LoomPixelImage)] = []
         if let icon = model.quoteIcon {
             pictures.append(("quote", icon))
         }

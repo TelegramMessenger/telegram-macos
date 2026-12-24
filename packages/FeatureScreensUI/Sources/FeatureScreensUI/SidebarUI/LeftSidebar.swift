@@ -1,4 +1,4 @@
-import LoomAppKit
+import PlatformServices
 import Foundation
 import FeatureNavigation
 import InAppSettings
@@ -125,7 +125,7 @@ public final class LeftSidebar {
     private var rows: [Value] = [], premium = false
     private var facts = SidebarWindowFacts(atLeadingEdge: true, underWindowButtons: true, fullScreen: false, skinTitlebar: false)
     private var editIconName = ""
-    private var pushed: Value?, folderDrop: (any SidebarFolderDropTarget)?
+    private var pushed: Value?, folderDrop: (any SidebarFolderDropTarget)?, folderDropHost: AnyObject?
     public var ready: Signal<Bool, NoError> { firstRows.get() |> take(1) }
     static func folderImages(_ context: any AccountContextProtocol, fallback: LoomImageSource?) -> any LoomPeerAvatarSource {
         let images = LoomPeerAvatars.make(account: context.account, fallback: fallback)
@@ -167,8 +167,7 @@ public final class LeftSidebar {
                 },
                 selectionFrame: { [weak self, weak view] in view.flatMap { self?.session.selectedFolderFrame(in: $0) } }
             )
-            folderDrop = drop
-            view.hostDrop = drop
+            (folderDrop, folderDropHost) = (drop, view.acceptDrops(drop))
             view.onHostHide = { [weak drop] in drop?.exit() }
             view.onWindowChange = { [weak drop] change in if case .attachment(nil) = change { drop?.exit() } }
         }

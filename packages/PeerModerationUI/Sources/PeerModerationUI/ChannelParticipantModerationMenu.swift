@@ -1,5 +1,7 @@
 import Foundation
-import LoomAppKit
+import LoomCore
+import LoomUI
+import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -182,22 +184,22 @@ public func channelParticipantModerationMenuItems(context: any AccountContextPro
         }
         |> deliverOnMainQueue
 
-        _ = pendingToast(update, for: context.window).startStandalone(next: { result in
+        _ = pendingToast(update, for: context.hostWindow).startStandalone(next: { result in
             switch result {
             case .verified:
-                LoomAppUI.success(for: context.window, seconds: 3.0)
+                LoomAppUI.success(for: context.hostWindow, seconds: 3.0)
             case .unauthorized:
-                LoomAppUI.info(L.unscoped.unknownError, for: context.window)
+                LoomAppUI.info(L.unscoped.unknownError, for: context.hostWindow)
             case .unverified:
-                LoomAppUI.info(L.channelParticipant.controllerPermissionsUnverified, for: context.window)
+                LoomAppUI.info(L.channelParticipant.controllerPermissionsUnverified, for: context.hostWindow)
             }
         })
     }
 
     return moderationMenu.items(channel: channel, participant: participant, restrict: {
-        _ = pendingToast(authorizedParticipant, for: context.window).startStandalone(next: { participant in
+        _ = pendingToast(authorizedParticipant, for: context.hostWindow).startStandalone(next: { participant in
             guard let participant = participant else {
-                LoomAppUI.info(L.unscoped.unknownError, for: context.window)
+                LoomAppUI.info(L.unscoped.unknownError, for: context.hostWindow)
                 return
             }
             LoomScreens.present("peer.restricted", context: context, native: [

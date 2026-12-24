@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import InputDataUI
 import PlatformServices
 import LoomCore
 import FoundationUtils
@@ -15,7 +15,7 @@ private final class RefractiveVisualLayer: LoomLayerProvider {
         layer.addSublayer(diamondContainer)
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }
 
 final class RefractiveVisuals {
@@ -44,7 +44,7 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
     private var introEnded = false
     private var lightBackground = false
     private var snapshot: LoomElementSnapshot?
-    private var refractionRegion: LoomTextureRegion?
+    private var refractionRegion: TextureRegion?
 
     init(visuals: RefractiveVisuals) {
         self.visuals = visuals

@@ -141,15 +141,15 @@ final class JoinChatWebViewOperation {
         finished(self)
         if closeTab { owner?.closeJoinChatTab(uniqueId: uniqueId) }
         if error {
-            LoomAppUI.info(L.unscoped.unknownError, for: context.window)
+            LoomAppUI.info(L.unscoped.unknownError, for: context.hostWindow)
         } else if let result {
             switch result {
             case .approved:
-                LoomAppUI.success(for: context.window, seconds: 1.5)
+                LoomAppUI.success(for: context.hostWindow, seconds: 1.5)
             case .declined:
-                LoomAppUI.info(L.unscoped.unknownError, for: context.window)
+                LoomAppUI.info(L.unscoped.unknownError, for: context.hostWindow)
             case .queued:
-                LoomAppUI.toast(L.chat.sendJoinRequestInfo, title: L.chat.sendJoinRequestTitle, for: context.window)
+                LoomAppUI.toast(L.chat.sendJoinRequestInfo, title: L.chat.sendJoinRequestTitle, for: context.hostWindow)
             case .webView:
                 break
             }

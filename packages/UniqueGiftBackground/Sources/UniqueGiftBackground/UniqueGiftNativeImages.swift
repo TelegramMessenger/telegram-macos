@@ -25,25 +25,26 @@ public final class UniqueGiftGlyph {
     public init?(image: LoomPixelImage) {
         guard let pixels = PlatformImage(image).pixels,
               let mask = UniqueGiftGlyphMask(width: image.width, height: image.height, premultipliedRGBA: pixels.premultipliedRGBA),
-              let template = mask.whitePixels.image(in: LoomRasterSpace.sRGB) else { return nil }
+              let template = mask.whitePixels.image(in: UniqueGiftBackgroundKey.renderSpace(nil)) else { return nil }
         (self.mask, self.template) = (mask, template)
     }
 }
 
 extension UniqueGiftPixels {
     func image(in space: LoomColorSpace) -> LoomPixelImage? {
-        LoomBitmap.image(bgra, width: width, height: height, bytesPerRow: bytesPerRow, space: space)
+        #if canImport(CoreGraphics)
+        return LoomBitmap.image(bgra, width: width, height: height, bytesPerRow: bytesPerRow, space: space)
+        #else
+        return LoomPixelImage(width: width, height: height, bytesPerRow: bytesPerRow, pixels: bgra)
+        #endif
     }
 }
 
 extension UniqueGiftBackgroundRequest where Space == LoomColorSpace {
+    #if canImport(CoreGraphics)
     static func renderSpace(_ target: LoomColorSpace?) -> LoomColorSpace {
         guard let target, target.model == .rgb, target.supportsOutput else { return LoomRasterSpace.sRGB }
         return target
-    }
-
-    public func render(glyph: UniqueGiftGlyph?, placeholder: Bool = false) -> LoomPixelImage? {
-        UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: glyph?.mask, scale: scale, placeholder: placeholder, convert: converted)?.image(in: colorSpace)
     }
 
     private func converted(_ color: SIMD3<Double>) -> SIMD3<Double> {
@@ -51,6 +52,15 @@ extension UniqueGiftBackgroundRequest where Space == LoomColorSpace {
               let native = PlatformColor(red: CGFloat(color.x), green: CGFloat(color.y), blue: CGFloat(color.z)).cgColor.converted(to: colorSpace, intent: .defaultIntent, options: nil),
               let parts = native.components, parts.count == 4 else { return color }
         return SIMD3(Double(parts[0]), Double(parts[1]), Double(parts[2])).clamped(lowerBound: SIMD3(), upperBound: SIMD3(repeating: 1))
+    }
+    #else
+    static func renderSpace(_ target: LoomColorSpace?) -> LoomColorSpace { LoomColorSpace(name: LoomColorSpace.sRGB)! }
+
+    private func converted(_ color: SIMD3<Double>) -> SIMD3<Double> { color }
+    #endif
+
+    public func render(glyph: UniqueGiftGlyph?, placeholder: Bool = false) -> LoomPixelImage? {
+        UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: glyph?.mask, scale: scale, placeholder: placeholder, convert: converted)?.image(in: colorSpace)
     }
 }
 #endif

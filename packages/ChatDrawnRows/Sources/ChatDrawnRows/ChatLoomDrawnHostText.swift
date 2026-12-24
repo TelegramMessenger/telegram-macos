@@ -475,10 +475,10 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         store(.bundleImage(resource, tint), id: "\(prefix)bundle:\(resource.name):\(tint.map(key) ?? "-"):\(resource.resize)")
     }
 
-    private static var bundleArtworks: [String: CGImage] = [:]
+    private static var bundleArtworks: [String: LoomPixelImage] = [:]
     private static let bundleArtworkLimit = 64
 
-    public static func bundleArtwork(_ file: TelegramMediaFile, side: CGFloat, template: Bool) -> CGImage? {
+    public static func bundleArtwork(_ file: TelegramMediaFile, side: CGFloat, template: Bool) -> LoomPixelImage? {
         guard file.mimeType == "bundle/jpeg", let resource = file.resource as? LocalBundleResource else { return nil }
         let scale = System.backingScale
         let key = "\(resource.name):\(side)@\(scale):\(template ? "-" : resource.color.map(Self.key) ?? "-"):\(resource.resize)"
@@ -532,14 +532,14 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         !name.hasPrefix(Self.qualifiedImagePrefix) && fallback?.appliesTransforms(name) == true
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.qualifiedImagePrefix) {
             return pipeline.loadImage(name, size: size, scale: scale, update: update)
         }
         return fallback?.loadImage(name, size: size, scale: scale, update: update)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.qualifiedImagePrefix) {
             return pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
         }
@@ -550,7 +550,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         Self.lock.lock()
         let source = Self.sources[String(name.dropFirst("emoji:".count))]
         Self.lock.unlock()
-        let signal: Signal<CGImage?, NoError>
+        let signal: Signal<LoomPixelImage?, NoError>
         switch source {
         case let .avatar(peer):
             guard let context else { return nil }
@@ -569,7 +569,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
             deliver(nil, true)
             return nil
         }
-        var latest: CGImage?
+        var latest: LoomPixelImage?
         let disposable = (signal |> deliverOnMainQueue).start(next: { image in
             guard let image else { return }
             latest = image
@@ -578,7 +578,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         return { disposable.dispose() }
     }
 
-    public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         guard id.hasPrefix(Self.prefix) else { return fallback?.inlineMedia(id, size: size, tint: tint) }
         return emojiMedia(id, size: size, fitContents: false)
     }

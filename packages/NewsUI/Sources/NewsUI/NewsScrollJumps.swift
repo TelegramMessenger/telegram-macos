@@ -1,7 +1,7 @@
-import LoomAppKit; import PlatformServices
+import PlatformServices
 import LoomCore
 import LoomUI
-import PlatformMac
+import NewsRules
 
 #if DEBUG
 final class NewsScrollJumps {

@@ -76,7 +76,16 @@ private final class Logger {
 private enum System {
     static func updateScaleFactor(_ value: CGFloat) {}
 }
-private enum NSScreen { static let main: NSScreen? = nil; var backingScaleFactor: CGFloat { 1 } }
+private struct SharePlatform { struct Screen { let backingScaleFactor: CGFloat }; struct Screens { let main: Screen? }; let screens = Screens(main: nil) }
+private enum Platform { static let current = SharePlatform() }
+private enum Window { static func installLoomBridge() {} }
+private enum LoomCompilerClient { static func install() {} }
+private enum LoomImagePipeline {
+    static var deliverOnMain: (@escaping () -> Void) -> Void = { _ in }
+    static var redrawScope: (() -> Void) -> Void = { $0() }
+}
+private struct ImageDecodeMainDelivery { static let shared = Self(); func deliver(_ body: @escaping () -> Void) {} }
+private enum ImageDecodeRedraw { static func perform(_ body: () -> Void) { body() } }
 private enum ImageDecodeClient { static let shared = Self.self; static func prewarm() {} }
 private struct LottieRenderPool {
     static let shared: LottieRenderPool? = nil
@@ -159,6 +168,8 @@ private extension SEPasslockController {
 }
 
 final class ActualShareControllerTests: XCTestCase {
+    override class func setUp() { SessionSignals.install() }
+
     private var directory: URL!
     private var originalKey: Data!
 
@@ -245,7 +256,7 @@ final class ActualShareControllerTests: XCTestCase {
         let controller = SEPasslockController(status: .deviceKeyUnavailable, verificationQueue: Queue(name: "share.signal"), checkNextValue: { _ in .wrongPasscode }, retry: { recovered.fulfill(); return .ok }, cancelImpl: {})
         let view = controller.fixtureView
         XCTAssertEqual(view.recoveryText, "opening")
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        SessionSignals.send(.screensDidWake)
         wait(for: [recovered], timeout: 0.2)
         let delivered = expectation(description: "share signal delivered")
         DispatchQueue.main.async { delivered.fulfill() }
@@ -308,7 +319,7 @@ final class ActualShareControllerTests: XCTestCase {
         XCTAssertTrue(lock.fixtureView.isShowingRecovery)
         XCTAssertEqual(lock.fixtureView.recoveryText, "opening")
         XCTAssertEqual(ShareFixtureState.launches, 0)
-        lock.disappear()
+        lock.fixtureView.cancelImpl()
     }
 
     func testShareTerminalStatusesStillShowRecoveryImmediately() {
@@ -339,7 +350,7 @@ final class ActualShareControllerTests: XCTestCase {
         IntegrationDeviceKeys.keychain.copyFailure = nil
         let launched = expectation(description: "automatic metadata recovery launches")
         ShareFixtureState.onLaunch = { launched.fulfill() }
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        SessionSignals.send(.didWake)
         wait(for: [launched], timeout: 5)
         drain(controller)
         XCTAssertNil(controller.lock)
@@ -404,11 +415,12 @@ final class ActualShareControllerTests: XCTestCase {
         XCTAssertEqual(lock.fixtureView.recoveryText, "opening")
         IntegrationDeviceKeys.keychain.copyFailure = nil
         installBlockedProvider(controller: controller)
+        let focuses = lock.fixtureView.focusCount
         lock.fixtureView.retryImpl()
         lock.fixtureView.retryImpl()
         drain(controller)
         XCTAssertFalse(lock.fixtureView.isShowingRecovery)
-        XCTAssertEqual(lock.fixtureView.focusCount, 1)
+        XCTAssertEqual(lock.fixtureView.focusCount, focuses + 1)
         XCTAssertEqual(ShareFixtureState.launches, 0)
         let launched = expectation(description: "launch after recovery")
         ShareFixtureState.onLaunch = { launched.fulfill() }
@@ -466,10 +478,12 @@ final class ActualShareControllerTests: XCTestCase {
             ShareFixtureState.onPresentation = nil
             drain(controller)
             let lock = try XCTUnwrap(controller.lock)
-            lock.fixtureView.value.set(AppEncryptionParameters.defaultKey())
-            drain(controller)
-            XCTAssertEqual(ShareFixtureState.launches, 0)
-            XCTAssertEqual(lock.fixtureView.shakes, 1)
+            for (attempt, code) in [AppEncryptionParameters.defaultKey(), "0000"].enumerated() {
+                lock.fixtureView.value.set(code)
+                drain(controller)
+                XCTAssertEqual(ShareFixtureState.launches, 0)
+                XCTAssertEqual(lock.fixtureView.shakes, attempt + 1)
+            }
             let launched = expectation(description: "legacy passcode verified")
             ShareFixtureState.onLaunch = { launched.fulfill() }
             lock.fixtureView.value.set("1234")

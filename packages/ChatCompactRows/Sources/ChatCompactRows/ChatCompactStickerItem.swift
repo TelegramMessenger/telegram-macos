@@ -4,6 +4,7 @@ import ChatDrawnRows
 import ChatHistoryModel
 import InlineStickerLayer
 import Foundation; import InputTextView
+import PlatformServices
 import ChatModeTypes
 import Postbox
 import SwiftSignalKit

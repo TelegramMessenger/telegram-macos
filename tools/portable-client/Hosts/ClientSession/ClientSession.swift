@@ -50,31 +50,25 @@ public final class ClientSession {
     public let manager: AccountManager<TelegramAccountManagerTypes>
     public let state = Promise<State>(.loading)
 
-    private let root: String
-    private let testing: Bool
-    private let online: Bool
+    private let root: String, testing: Bool, online: Bool
     private let present: Signal<Bool, NoError>
     private let parameters: ValueBoxEncryptionParameters
     private let network: NetworkInitializationArguments
     private let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
-    private let records = MetaDisposable()
-    private let cleanup = MetaDisposable()
-    private let opening = MetaDisposable()
-    private let observing = MetaDisposable()
+    private let records = MetaDisposable(), cleanup = MetaDisposable(), opening = MetaDisposable(), observing = MetaDisposable()
     private let accountInfo = Promise<[AccountInfo]>([])
     private let active = Promise<(primary: Account?, accounts: [(AccountRecordId, Account)])>((nil, []))
     private var current: [AccountInfo] = []
     private var primary: AccountRecordId?
-    private var authorizing: UnauthorizedAccount?
+    private var authorizing: UnauthorizedAccount?, shortages: PlatformObservation?
 
-    public init(root: String, testing: Bool, version: String, device: String, online: Bool = true, present: Signal<Bool, NoError>? = nil, secrets: PlatformSecrets? = nil) throws {
+    public init(root: String, testing: Bool, version: String, device: String, online: Bool = true, present: Signal<Bool, NoError>? = nil, secrets: PlatformSecrets? = nil,
+                memory: PlatformMemoryPressure = Platform.current.memoryPressure) throws {
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
         guard let parameters = try ClientStorageKey.load(root: root, secrets: secrets, warn: { Logger.shared.log("Client", $0) }).parameters else {
             throw ClientSessionError("the storage key in \(root) is damaged")
         }
-        self.root = root
-        self.testing = testing
-        self.online = online
+        (self.root, self.testing, self.online) = (root, testing, online)
         self.present = present ?? .single(online)
         self.parameters = parameters
         self.network = NetworkInitializationArguments(
@@ -104,58 +98,28 @@ public final class ClientSession {
             accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}),
             encryptionParameters: parameters
         )
+        shortages = memory.observe(on: .main) { [weak self] _ in self?.releaseMemory() }
     }
 
-    public var apiId: Int32 {
-        return self.network.apiId
+    private func releaseMemory() {
+        for postbox in current.map(\.account.postbox) {
+            postbox.clearCaches()
+            postbox.releaseMemory()
+        }
+        manager.releaseMemory()
     }
 
-    public var apiHash: String {
-        return self.network.apiHash
-    }
+    public var apiId: Int32 { network.apiId }
+    public var apiHash: String { network.apiHash }
 
     deinit {
-        records.dispose()
-        cleanup.dispose()
-        opening.dispose()
-        observing.dispose()
-    }
-
-    private struct Record: Equatable {
-        let id: AccountRecordId
-        var order: Int32 = 0
-        var testing = false
-
-        init?(_ id: AccountRecordId, _ attributes: [TelegramAccountRecordAttribute]) {
-            self.id = id
-            for attribute in attributes {
-                switch attribute {
-                case .loggedOut: return nil
-                case let .sortOrder(value): order = value.order
-                case let .environment(value):
-                    if case .test = value.environment { testing = true }
-                default: break
-                }
-            }
-        }
-    }
-
-    private struct Records: Equatable {
-        let accounts: [Record]
-        let primary: AccountRecordId?
-        let auth: Record?
-    }
-
-    private static func available(_ records: [AccountRecord<TelegramAccountRecordAttribute>]) -> [Record] {
-        records.compactMap { Record($0.id, $0.attributes) }.sorted { ($0.order, $0.id) < ($1.order, $1.id) }
+        shortages?.cancel()
+        for disposable in [records, cleanup, opening, observing] { disposable.dispose() }
     }
 
     public func start() {
         cleanup.set(managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: methods, encryptionParameters: parameters).start())
-        let snapshots = manager.accountRecords() |> map { view in
-            Records(accounts: Self.available(view.records), primary: view.currentRecord?.id,
-                    auth: view.currentAuthAccount.flatMap { Record($0.id, $0.attributes) })
-        } |> distinctUntilChanged
+        let snapshots = manager.accountRecords() |> map(AccountEntries.init) |> distinctUntilChanged
         records.set((snapshots |> deliverOnMainQueue).start(next: { [weak self] in self?.update($0) }))
     }
 
@@ -169,16 +133,13 @@ public final class ClientSession {
     private func beginSignIn(keeping ids: [AccountRecordId]) {
         let environment: AccountEnvironment = testing ? .test : .production
         let _ = manager.transaction { transaction -> Void in
-            guard transaction.getCurrentAuth() == nil, Self.available(transaction.getRecords()).map(\.id) == ids else { return }
+            guard transaction.getCurrentAuth() == nil, AccountEntry.available(transaction.getRecords()).map(\.id) == ids else { return }
             _ = transaction.createAuth([.environment(AccountEnvironmentAttribute(environment: environment))])
         }.start()
     }
 
     public func switchToAccount(_ id: AccountRecordId) {
-        let _ = manager.transaction { transaction -> Void in
-            guard transaction.getCurrent()?.0 != id, Self.available(transaction.getRecords()).contains(where: { $0.id == id }) else { return }
-            transaction.setCurrentId(id)
-        }.start()
+        let _ = manager.transaction { $0.switchCurrent(to: id) }.start()
     }
 
     public func logout(_ id: AccountRecordId) {
@@ -186,7 +147,7 @@ public final class ClientSession {
         let _ = logoutFromAccount(id: id, accountManager: manager, alreadyLoggedOutRemotely: !online).start()
     }
 
-    private func update(_ snapshot: Records) {
+    private func update(_ snapshot: AccountEntries) {
         opening.set(nil)
         let retained = current.filter { info in snapshot.accounts.contains { $0.id == info.account.id } }
         if retained.count != current.count {
@@ -205,7 +166,7 @@ public final class ClientSession {
         }))
     }
 
-    private func observe(_ states: [State], _ snapshot: Records) {
+    private func observe(_ states: [State], _ snapshot: AccountEntries) {
         var accounts: [Account] = []
         var auth: UnauthorizedAccount?
         var completed: AccountRecordId?
@@ -232,7 +193,7 @@ public final class ClientSession {
         let target = completed ?? selected?.id
         if !stale.isEmpty || completed != nil || (target != nil && target != snapshot.primary) {
             let _ = manager.transaction { [stale, completed] transaction -> Void in
-                guard Self.available(transaction.getRecords()) == snapshot.accounts, transaction.getCurrent()?.0 == snapshot.primary,
+                guard AccountEntry.available(transaction.getRecords()) == snapshot.accounts, transaction.getCurrent()?.0 == snapshot.primary,
                       transaction.getCurrentAuth()?.id == snapshot.auth?.id else { return }
                 for id in stale { transaction.updateRecord(id) { _ in nil } }
                 if let completed, completed == snapshot.auth?.id {
@@ -293,11 +254,11 @@ public final class ClientSession {
         }))
     }
 
-    private func open(_ record: Record) -> Signal<State, NoError> {
+    private func open(_ record: AccountEntry) -> Signal<State, NoError> {
         func whenStorageIsReady(_ media: MediaBox, _ state: State) -> Signal<State, NoError> {
             combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in state }
         }
-        return accountWithId(accountManager: self.manager, networkArguments: self.network, id: record.id, encryptionParameters: self.parameters, supplementary: false, isSupportUser: false, rootPath: self.root, beginWithTestingEnvironment: record.testing, backupData: nil, auxiliaryMethods: methods, encryptsDatabase: true)
+        return accountWithId(accountManager: self.manager, networkArguments: self.network, id: record.id, encryptionParameters: self.parameters, supplementary: false, isSupportUser: false, rootPath: self.root, beginWithTestingEnvironment: record.isTesting, backupData: nil, auxiliaryMethods: methods, encryptsDatabase: true)
         |> mapToSignal { result -> Signal<State, NoError> in
             switch result {
             case .upgrading: return .complete()
@@ -310,7 +271,7 @@ public final class ClientSession {
 
     private static func finishSignIn(_ id: AccountRecordId, _ transaction: AccountManagerModifier<TelegramAccountManagerTypes>) {
         guard let auth = transaction.getCurrentAuth(), auth.id == id else { return }
-        let order = Int32(clamping: Int(available(transaction.getRecords()).last?.order ?? 0) + 1)
+        let order = Int32(clamping: Int(AccountEntry.available(transaction.getRecords()).last?.order ?? 0) + 1)
         transaction.updateRecord(id) { existing in
             existing ?? AccountRecord(id: id, attributes: auth.attributes + [.sortOrder(AccountSortOrderAttribute(order: order))], temporarySessionId: nil)
         }

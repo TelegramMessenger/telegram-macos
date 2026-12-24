@@ -1,8 +1,9 @@
+import LoomCore
 import Foundation
 import ImageDecodeXPC
 import LoomUI; import FoundationUtils
 
-func decodeMediaThumbnail(_ data: Data?, identity: String? = nil, maxPixelSize: Int = 150) -> CGImage? {
+func decodeMediaThumbnail(_ data: Data?, identity: String? = nil, maxPixelSize: Int = 150) -> LoomPixelImage? {
     guard let data, !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
           maxPixelSize >= 1, maxPixelSize <= ImageDecodeLimits.maximumSide else {
         return nil
@@ -12,7 +13,7 @@ func decodeMediaThumbnail(_ data: Data?, identity: String? = nil, maxPixelSize: 
     return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
 }
 
-public func decodeMediaImage(_ data: Data, identity: String? = nil, complete: Bool, maxPixelSize: CGFloat, transform: Bool = false) -> CGImage? {
+public func decodeMediaImage(_ data: Data, identity: String? = nil, complete: Bool, maxPixelSize: CGFloat, transform: Bool = false) -> LoomPixelImage? {
     guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
           maxPixelSize.isFinite, maxPixelSize >= 1, maxPixelSize <= CGFloat(ImageDecodeLimits.maximumSide) else {
         return nil
@@ -22,7 +23,7 @@ public func decodeMediaImage(_ data: Data, identity: String? = nil, complete: Bo
     return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
 }
 
-public func decodeFullMediaImage(_ data: Data, identity: String? = nil) -> CGImage? {
+public func decodeFullMediaImage(_ data: Data, identity: String? = nil) -> LoomPixelImage? {
     guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes else {
         return nil
     }
@@ -31,7 +32,7 @@ public func decodeFullMediaImage(_ data: Data, identity: String? = nil) -> CGIma
     return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
 }
 
-func decodeDisplayImage(_ data: ImageRenderData, fitting size: CGSize, scale: CGFloat, transform: Bool = false) -> CGImage? {
+func decodeDisplayImage(_ data: ImageRenderData, fitting size: CGSize, scale: CGFloat, transform: Bool = false) -> LoomPixelImage? {
     data.fullSizeData.flatMap { decodeMediaImage($0, identity: data.fullSizeIdentity, complete: data.fullSizeComplete, maxPixelSize: max(size.width, size.height) * scale, transform: transform) }
 }
 
@@ -44,15 +45,6 @@ public func snappedToBoundingSize(_ size: CGSize, _ arguments: TransformImageArg
         size.height = arguments.boundingSize.height
     }
     return size
-}
-
-func isOpaque(_ image: CGImage) -> Bool {
-    switch image.alphaInfo {
-    case .none, .noneSkipFirst, .noneSkipLast:
-        return true
-    default:
-        return false
-    }
 }
 
 func prefetchNeedsThumbnail(_ data: ImageRenderData, _ arguments: TransformImageArguments) -> Bool {

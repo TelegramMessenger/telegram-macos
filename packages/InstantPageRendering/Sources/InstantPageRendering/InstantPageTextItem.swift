@@ -8,24 +8,11 @@ import SwiftSignalKit
 import RangeSet
 
 import Postbox
-import InputView
+import ChatInputText
 
 
 
-import LoomCore; import LoomUI; import LoomAppKit
-
-public struct InstantPageUrlItem: Hashable {
-    public let url: String
-    public let webpageId: MediaId?
-    public let tonAddress: String?
-    
-    public init(url: String, webpageId: MediaId?, tonAddress: String? = nil) {
-        self.url = url
-        self.webpageId = webpageId
-        self.tonAddress = tonAddress
-    }
-
-}
+import LoomCore; import LoomUI
 
 public struct InstantPageTextMarkedItem {
     public let frame: CGRect
@@ -76,7 +63,7 @@ public struct InstantPageTextButtonItem {
 }
 
 public final class InstantPageTextLine {
-    public let line: TextLine
+    public let line: LoomShapedLine
     public let range: NSRange
     public let frame: CGRect
     public let strikethroughItems: [InstantPageTextStrikethroughItem]
@@ -93,7 +80,7 @@ public final class InstantPageTextLine {
 
     public var selectRect: CGRect = .zero
 
-    public init(line: TextLine, range: NSRange, frame: CGRect, strikethroughItems: [InstantPageTextStrikethroughItem], markedItems: [InstantPageTextMarkedItem], imageItems: [InstantPageTextImageItem], formulaItems: [InstantPageTextFormulaItem] = [], buttonItems: [InstantPageTextButtonItem] = [], anchorItems: [InstantPageTextAnchorItem], spoilerItems: [InstantPageTextSpoilerItem] = [], emojiItems: [InstantPageTextEmojiItem] = [], isRTL: Bool, characterRects: [CGRect]? = nil) {
+    public init(line: LoomShapedLine, range: NSRange, frame: CGRect, strikethroughItems: [InstantPageTextStrikethroughItem], markedItems: [InstantPageTextMarkedItem], imageItems: [InstantPageTextImageItem], formulaItems: [InstantPageTextFormulaItem] = [], buttonItems: [InstantPageTextButtonItem] = [], anchorItems: [InstantPageTextAnchorItem], spoilerItems: [InstantPageTextSpoilerItem] = [], emojiItems: [InstantPageTextEmojiItem] = [], isRTL: Bool, characterRects: [CGRect]? = nil) {
         self.line = line
         self.range = range
         self.frame = frame
@@ -112,7 +99,7 @@ public final class InstantPageTextLine {
 
 
 public final class InstantPageTextItem {
-    public var codeHighlight: InstantPageCodeHighlight?
+    public var codeHighlight: InstantPageCodeHighlight<LoomShapedLine>?
     public let text: InstantPageText
     public let label: LoomCoreTextBackend.Label
     public let lines: [InstantPageTextLine]
@@ -362,7 +349,7 @@ struct InstantPageTextLineMetrics {
     }
 }
 
-private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, typesetter: TextTypesetter, start: CFIndex, count: CFIndex, maxWidth: CGFloat) -> CFIndex {
+private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, start: Int, count: Int, maxWidth: CGFloat, line shape: (NSRange) -> LoomShapedLine) -> Int {
     if count <= 1 {
         return count
     }
@@ -382,12 +369,12 @@ private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, t
         return count
     }
     let tolerance = 1.0 / max(1.0, System.backingScale)
-    var line: TextLine?
+    var line: LoomShapedLine?
     for index in trailingStart ..< end {
         guard string.span(at: index)?.emoji != nil else {
             continue
         }
-        let resolvedLine = line ?? typesetter.line(NSRange(location: start, length: count))
+        let resolvedLine = line ?? shape(NSRange(location: start, length: count))
         line = resolvedLine
         let lowerX = resolvedLine.offset(at: index)
         let upperX = resolvedLine.offset(at: index + 1)
@@ -433,7 +420,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     let lineBoxTopInset = trueLineBox ? max(0.0, fontAscent - fontLineHeight) + scriptMetrics.extraAscent : 0.0
     let baselineToNextTopSlack = trueLineBox ? max(0.0, fontLineSpacing - 4.0) : 0.0
 
-    var lastIndex: CFIndex = 0
+    var lastIndex: Int = 0
     var currentLineOrigin = CGPoint(x: 0.0, y: lineBoxTopInset)
     
     var hasAnchors = false
@@ -441,12 +428,12 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     var maxImageHeight: CGFloat = 0.0
     var extraDescent: CGFloat = 0.0
     let text = string.string as NSString
-    var indexOffset: CFIndex?
+    var indexOffset: Int?
     while true {
         var workingLineOrigin = currentLineOrigin
         
         let currentMaxWidth = boundingWidth - workingLineOrigin.x
-        var lineCharacterCount: CFIndex
+        var lineCharacterCount: Int
         var hadIndexOffset = false
         if minimizeWidth {
             var end = lastIndex
@@ -459,10 +446,10 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
         } else {
             let suggestedLineBreak = instantPageLineBreakBeforeHangingEmoji(
                 string,
-                typesetter: typesetter,
                 start: lastIndex,
                 count: typesetter.lineBreak(from: lastIndex, width: currentMaxWidth),
-                maxWidth: currentMaxWidth
+                maxWidth: currentMaxWidth,
+                line: typesetter.line
             )
             if let offset = indexOffset {
                 lineCharacterCount = suggestedLineBreak + offset
@@ -523,7 +510,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
 
             for run in glyphRuns {
                 let cfRunRange = run.stringRange
-                let runRange = NSMakeRange(cfRunRange.location == kCFNotFound ? NSNotFound : cfRunRange.location, cfRunRange.length)
+                let runRange = NSMakeRange(cfRunRange.location < 0 ? NSNotFound : cfRunRange.location, cfRunRange.length)
                 string.forEachSpan(in: runRange) { span, range in
                     func inlineFrame(size: CGSize, ascent: CGFloat) -> CGRect {
                         let xOffset = line.offset(at: range.location)

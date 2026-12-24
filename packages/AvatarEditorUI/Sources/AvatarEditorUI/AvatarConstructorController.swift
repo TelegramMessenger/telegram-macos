@@ -1,7 +1,8 @@
+import PlatformServices
 import ColorPalette
 import Foundation
 import InputDataUI
-import LoomAppKit; import LoomCore
+import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -11,7 +12,7 @@ import TelegramCore
 import TelegramTheme
 import ThemeSettings
 
-public func presentAvatarConstructor(context: any AccountContextProtocol, for window: Window? = nil, deliver: @escaping (MediaObjectToAvatar) -> Void) {
+public func presentAvatarConstructor(context: any AccountContextProtocol, for window: PlatformWindow? = nil, deliver: @escaping (MediaObjectToAvatar) -> Void) {
     LoomScreens.present("avatar.constructor", context: context, native: ["peerId": context.peerId, "avatar": AvatarConstructorSession(context: context, videoSignal: deliver)], window: window)
 }
 

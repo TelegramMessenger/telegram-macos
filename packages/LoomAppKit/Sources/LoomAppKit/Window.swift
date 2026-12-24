@@ -5,11 +5,6 @@ import LoomUI
 import SwiftSignalKit
 import Strings
 
-public weak var mw: Window?
-public var mainWindow: Window {
-    guard let window = NSApp.keyWindow as? Window ?? NSApp.mainWindow as? Window ?? mw else { fatalError("window not found") }
-    return window
-}
 public class AppWindow: Window {
     #if DEBUG
     private var headlessPointer = NSPoint.zero
@@ -129,7 +124,6 @@ open class Window: NSWindow, PlatformNamedWindow {
     public weak var rootViewController: LoomController?
     public var undoHistory: UndoManager?
     public override var undoManager: UndoManager? { undoHistory ?? super.undoManager }
-    public var firstResponderFilter:(NSResponder?)->NSResponder? = { $0 }
     public var onToggleFullScreen:((Bool)->Void)? = nil
 
     public var isPushToTalkEquaivalent:((NSEvent)->Bool)?
@@ -140,7 +134,7 @@ open class Window: NSWindow, PlatformNamedWindow {
 
     public var acceptFirstMouse: Bool = true
 
-    public static func makeGroupCallWindow(rect: CGRect, minSize: CGSize, name: String) -> Window {
+    public static func makeCallWindow(rect: CGRect, minSize: CGSize, name: String, appearance: PlatformAppearance) -> Window {
         let window = Window(contentRect: rect, styleMask: [.fullSizeContentView, .borderless, .miniaturizable, .closable, .titled, .resizable], backing: .buffered, defer: true)
         window.minSize = minSize
         window.name = name
@@ -151,6 +145,9 @@ open class Window: NSWindow, PlatformNamedWindow {
         window.isReleasedWhenClosed = false
         window.isMovableByWindowBackground = true
         window.level = .normal
+        window.appearance = appearance.nsAppearance
+        window.initSaver()
+        if window.frame.width < rect.width || window.frame.height < rect.height { window.setFrame(rect, display: true) }
         return window
     }
 
@@ -494,7 +491,7 @@ open class Window: NSWindow, PlatformNamedWindow {
                 return false
             }
         }
-        return super.makeFirstResponder(self.firstResponderFilter(responder))
+        return super.makeFirstResponder(responder)
     }
 
     open override func becomeFirstResponder() -> Bool {
@@ -594,8 +591,8 @@ open class Window: NSWindow, PlatformNamedWindow {
     }
 
     public var textFieldOwner: AnyObject? { (firstResponder as? NSText)?.delegate }
-    public var isEditingText: Bool { (firstResponder as? NSTextView)?.isEditable == true }
-    public var hasTypedText: Bool { (firstResponder as? NSTextView)?.string.isEmpty == false }
+    public var isEditingText: Bool { hasEditableTextResponder }
+    public var hasTypedText: Bool { ((firstResponder as? NSTextInputClient)?.attributedSubstring(forProposedRange: NSRange(location: 0, length: 1), actualRange: nil)?.length ?? 0) > 0 }
     public var isComposingText: Bool { (firstResponder as? NSTextInputClient)?.hasMarkedText() == true }
 
     func routeKeyDown(_ event: NSEvent, isKeyWindow: () -> Bool) -> KeyHandlerResult {
@@ -719,10 +716,6 @@ open class Window: NSWindow, PlatformNamedWindow {
     public var _canBecomeMain = true
     open override var canBecomeMain: Bool {
         return _canBecomeMain
-    }
-
-    public var isFullScreen: Bool {
-        return styleMask.contains(.fullScreen)
     }
 
     private func updateToolbarVisibility() {

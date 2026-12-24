@@ -12,76 +12,45 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
     static let barKeys: Set<String> = ["back", "cluster", "title"]
     static let retireDelay: Double = 0.3
 
-    public let screen: LoomEmbeddedScreen
-    var view: LoomView { screen.view }
-    var frame: CGRect { pendingFrame?.frame ?? view.frame }
-    private let documentImages: ChatHeaderDocumentImages
+    public let view: LoomView
     private let parts = ChatHeaderDocumentParts()
     private var retiringParts: Set<String> = []
     private var skinObserver: Any?
     private var partImages: [String: LoomImageSource] = [:]
     private var records: [String: Value] = [:]
-    private var regions = ChatHeaderDocumentRegions()
     private var lastPill: LoomRecord?
-    private var lastBarInput: (bar: LoomRecord, height: CGFloat, background: Value, chatTheme: Bool)?
     private var result: LoomRecord?
     private weak var clusterPolicyHost: LoomRuntime?
     private var usesBundledClusterPolicy = false
     private var lastClusterActions: (Value, LoomRecord)?
     private lazy var bundledClusterPolicy: LoomRuntime? = {
-        let id = "chat.header.stack"
-        guard let url = ChatCoreBundle.bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"),
-              let data = try? Data(contentsOf: url),
-              let document = try? Document(data: data, limits: .bundled) else { return nil }
+        guard let document = try? LoomScreenSource.bundled(id: "chat.screen", bundle: ChatCoreBundle.bundle).bundledDocument() else { return nil }
         let runtime = LoomRuntime(document: document, trust: .app)
         runtime.delegate = self
         return runtime
     }()
-    private static var recentPlans: [(document: Document, facts: LoomRecord, plan: ChatHeaderInlineLayout)] = []
-    private static let recentPlanLimit = 8
-    private var latestPlan: (runtime: LoomRuntime, facts: LoomRecord, plan: ChatHeaderInlineLayout)?
-    private var stripMetrics: Value = LoomSkinHost.chatMetrics(for: "chat.header.stack")
+    private var stripMetrics: Value = LoomSkinHost.chatMetrics(for: "chat.screen")
     private var showsStatusDots = false
     private let customTitle: Bool
     private weak var backgroundPresentation: TelegramPresentationTheme?
     private var barBackground: Value = .null
-    private var lastStack: ChatHeaderDocumentStack?
-    private var lastInline: ChatHeaderDocumentInline?
     private let anchors = ChatHeaderDocumentAnchors()
     private var pressMonitor: PlatformObservation?
     private var endTrackedPress: (() -> Void)?
     private var selection: Value = .null
     private let selectionDisposable = MetaDisposable()
 
-    public internal(set) var popupPlacement: ChatHeaderPopupPlacement?
+    public let scene: ChatHeaderScene
     var onBarAction: ((LoomChatHeaderAction) -> Void)?
     var onWindowChange: ((LoomWindowChange) -> Void)?
 
-    init?(_ chatInteraction: ChatInteraction, environment: LoomUIEnvironment?, size: CGSize) {
-        guard let environment = environment ?? ChatHeaderLoomPanels.environment(chatInteraction) else { return nil }
-        let images = ChatHeaderDocumentImages(fallback: (chatInteraction.interactionContext as? LoomUIContextProviding)?.loomImages)
-        weak var owner: ChatHeaderDocumentView?
-        let frame = CGRect(origin: .zero, size: size)
-        guard let screen = LoomEmbeddedScreen(
-            .bundled(id: "chat.header.stack", bundle: ChatCoreBundle.bundle),
-            environment: environment,
-            account: chatInteraction.interactionContext,
-            frame: frame,
-            images: images,
-            media: { element, _ in owner?.parts.media(element) },
-            layers: { element in owner?.parts.hostedLayer(element) },
-            rendersInitially: false
-        ) else { return nil }
-        screen.account = chatInteraction.interactionContext
-        self.customTitle = chatInteraction.mode.customChatContents != nil
-        self.screen = screen
-        self.documentImages = images
-        owner = self
-        images.document = self
-        view.identifier = screen.source.id.map { .init(rawValue: $0) }
-        view.layer?.masksToBounds = false
-        view.hitTestRegions = []
-        screen.onEvent = { [weak self, weak chatInteraction] name, arguments in
+    init(_ chatInteraction: ChatInteraction, scene: ChatHeaderScene) {
+        self.scene = scene
+        view = scene.view
+        customTitle = chatInteraction.mode.customChatContents != nil
+        scene.sources.document = self
+        let forward = view.onEmit
+        view.onEmit = { [weak self, weak chatInteraction] name, arguments in
             if name == "headerResult", case let .record(record)? = arguments.first {
                 self?.result = record
             } else if let action = LoomChatHeaderAction(rawValue: name), let namespace = arguments.first?.asString {
@@ -107,29 +76,29 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
                 self?.pressGlass(arguments)
             } else if name == "trackHeaderPress" {
                 self?.trackPress(arguments)
+            } else {
+                forward?(name, arguments)
             }
         }
-        screen.view.keepsLayoutOnResize = true
-        screen.view.hostedLayerFilter = {
-            $0.style.image.hasPrefix("title:") || $0.style.image.hasPrefix("pinned:") || $0.style.image.hasPrefix("searchtag:")
-        }
+        let windowChanged = view.onWindowChange
         view.onWindowChange = { [weak self] change in
+            windowChanged?(change)
             guard let self else { return }
             if case let .attachment(window) = change {
                 if window == nil { self.stopTrackingPress() }
-                else if self.showsStatusDots { _ = self.screen.view.runtime.handle("statusDots", [.bool(true)]) }
+                else if self.showsStatusDots { _ = self.view.runtime.handle("statusDots", [.bool(true)]) }
             }
             self.onWindowChange?(change)
         }
         if customTitle {
-            screen.view.runtime.set("symbols", .list(ChatHeaderPanelsHooks.shared.scrambleSymbols.map(Value.string)))
+            view.runtime.set("symbols", .list(ChatHeaderPanelsHooks.shared.scrambleSymbols.map(Value.string)))
         }
-        if stripMetrics != .record(LoomRecord()) { screen.view.runtime.set("stripMetrics", stripMetrics) }
+        if stripMetrics != .record(LoomRecord()) { view.runtime.set("stripMetrics", stripMetrics) }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in self?.skinChanged() }
         selectionDisposable.set((chatInteraction.presentationUpdates |> map { Self.selectionValue($0.value) } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self, value != self.selection else { return }
             self.selection = value
-            self.refreshSelectionRegion()
+            _ = self.view.runtime.handle("headerSelection", [["selection": value]])
             self.flush()
         }))
     }
@@ -143,27 +112,21 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
         ]))
     }
 
-    private func refreshSelectionRegion() {
-        let region = request("headerSelection", ["selection": selection])?["region"]
-        regions.selection = ChatHeaderInlineLayout.bubble(region)
-        updateHitTestRegions()
-    }
-
     private func skinChanged() {
-        let next = LoomSkinHost.chatMetrics(for: "chat.header.stack")
+        let next = LoomSkinHost.chatMetrics(for: "chat.screen")
         guard next != stripMetrics else { return }
         stripMetrics = next
-        screen.view.runtime.set("stripMetrics", next)
-        view.superview?.needsLayout = true
+        view.runtime.set("stripMetrics", next)
+        view.needsLayout = true
     }
 
     func request(_ name: String, _ facts: LoomRecord) -> LoomRecord? {
-        request(name, facts, in: view.runtime)
+        request(name, [.record(facts)])
     }
 
-    private func request(_ name: String, _ facts: LoomRecord, in runtime: LoomRuntime) -> LoomRecord? {
+    private func request(_ name: String, _ arguments: [Value], in runtime: LoomRuntime? = nil) -> LoomRecord? {
         defer { result = nil }
-        return runtime.handle(name, [.record(facts)]) ? result : nil
+        return (runtime ?? view.runtime).handle(name, arguments) ? result : nil
     }
 
     public func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
@@ -193,7 +156,7 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
         }
         let facts = facts.merging(["clusterCommand": .string(command)])
         if !usesBundledClusterPolicy {
-            if case let .record(decision)? = request("headerPlan", facts, in: runtime)?["clusterPolicy"] {
+            if case let .record(decision)? = request("headerPlan", [.record(facts)], in: runtime)?["clusterPolicy"] {
                 return decision
             }
             usesBundledClusterPolicy = true
@@ -201,49 +164,21 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
         guard let bundledClusterPolicy else { return nil }
         let bar = runtime.value(of: "doc") ?? .null
         bundledClusterPolicy.set("doc", bar)
-        guard case let .record(decision)? = request("headerPlan", facts, in: bundledClusterPolicy)?["clusterPolicy"] else { return nil }
+        guard case let .record(decision)? = request("headerPlan", [.record(facts)], in: bundledClusterPolicy)?["clusterPolicy"] else { return nil }
         if let updated = bundledClusterPolicy.value(of: "doc"), updated != bar {
             runtime.set("doc", updated)
         }
         return decision
     }
 
-    func plan(_ facts: LoomRecord) -> ChatHeaderInlineLayout? {
-        let runtime = screen.view.runtime
-        let done: Value = if case let .record(bar)? = runtime.value(of: "doc") {
-            bar["done"] ?? .bool(false)
-        } else {
-            .bool(false)
-        }
-        let facts = facts.merging(["stripMetrics": stripMetrics, "done": done])
-        if let latestPlan, latestPlan.runtime === runtime, latestPlan.facts == facts { return latestPlan.plan }
-        guard let plan = sharedPlan(facts, runtime: runtime) else { return nil }
-        latestPlan = (runtime, facts, plan)
-        return plan
-    }
-
-    private func sharedPlan(_ facts: LoomRecord, runtime: LoomRuntime) -> ChatHeaderInlineLayout? {
-        if let index = Self.recentPlans.firstIndex(where: { $0.facts == facts && $0.document == runtime.document }) {
-            let recent = Self.recentPlans.remove(at: index)
-            Self.recentPlans.insert(recent, at: 0)
-            return recent.plan
-        }
-        guard let plan = request("headerPlan", facts).flatMap(ChatHeaderInlineLayout.init) else { return nil }
-        Self.recentPlans.insert((runtime.document, facts, plan), at: 0)
-        if Self.recentPlans.count > Self.recentPlanLimit { Self.recentPlans.removeLast() }
-        return plan
-    }
-
     func setStatusDots(_ active: Bool) {
         guard showsStatusDots != active else { return }
         showsStatusDots = active
-        _ = screen.view.runtime.handle("statusDots", [.bool(active)])
+        _ = view.runtime.handle("statusDots", [.bool(active)])
     }
 
     private var batchDepth = 0
     private var batchFlush = false
-    private var batchId = 0
-    private var pendingFrame: (frame: CGRect, transition: ContainedViewLayoutTransition)?
 
     func batch(_ body: () -> Void) {
         batchDepth += 1
@@ -253,14 +188,9 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
         prunePartImages()
         let flush = batchFlush
         batchFlush = false
-        batchId &+= 1
-        let resized = applyFrame()
-        if resized ? screen.view.hasPendingUpdate : flush {
-            screen.view.updateNow()
-        }
-        if resized || flush {
-            refreshAnchors()
-        }
+        guard flush || view.hasPendingUpdate else { return }
+        view.updateNow()
+        refreshAnchors()
     }
 
     private func flush() {
@@ -269,30 +199,13 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
             return
         }
         prunePartImages()
-        screen.view.updateNow()
+        view.updateNow()
         refreshAnchors()
     }
 
     func flushNow() {
         prunePartImages()
-        if !applyFrame() || screen.view.hasPendingUpdate {
-            screen.view.updateNow()
-        }
-    }
-
-    private func applyFrame() -> Bool {
-        guard let pendingFrame else { return false }
-        self.pendingFrame = nil
-        let size = view.bounds.size
-        pendingFrame.transition.updateFrame(view: view, frame: pendingFrame.frame)
-        return view.bounds.size != size
-    }
-
-    func updateFrame(_ frame: CGRect, transition: ContainedViewLayoutTransition) {
-        pendingFrame = (frame, transition)
-        if batchDepth == 0, applyFrame() {
-            refreshAnchors()
-        }
+        view.updateNow()
     }
 
     func attach(_ part: ChatHeaderLoomPanelView, key: String?) -> String {
@@ -333,7 +246,7 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
             guard let self, self.retiringParts.remove(key) != nil, self.parts[key] == nil else { return }
             self.removePart(key)
             guard self.records.removeValue(forKey: key) != nil else { return }
-            self.screen.view.runtime.set("parts", .record(self.records))
+            self.view.runtime.set("parts", .record(self.records))
         }
     }
 
@@ -349,28 +262,31 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
         parts.imageSources
     }
 
+    func media(_ element: Element) -> LoomNativeControl? { parts.media(element) }
+    func hostedLayer(_ element: Element) -> LoomHostedLayer? { parts.hostedLayer(element) }
+
     func set(_ part: ChatHeaderLoomPanelView, _ value: Value) {
         let key = part.documentKey
         guard !key.isEmpty else { return }
         if customTitle && key == "title" {
-            _ = screen.view.runtime.handle("setHeaderTitle", [value, .bool(view.window != nil)])
+            _ = view.runtime.handle("setHeaderTitle", [value, .bool(view.window != nil)])
         } else if Self.barKeys.contains(key) {
-            screen.view.runtime.set(key, value)
+            view.runtime.set(key, value)
         } else {
             guard records[key] != value else { return }
             records[key] = value
-            screen.view.runtime.set("parts", .record(records))
+            view.runtime.set("parts", .record(records))
         }
     }
 
     func updatePillStatus(_ status: String) {
         guard let lastPill else { return }
         updatePill(lastPill.merging(["value": .string(status)]))
-        if screen.view.hasPendingUpdate {
+        if view.hasPendingUpdate {
             if batchDepth > 0 {
                 batchFlush = true
             } else {
-                screen.view.updateNow()
+                view.updateNow()
             }
         }
     }
@@ -378,78 +294,28 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
     private func updatePill(_ pill: LoomRecord) {
         guard lastPill != pill else { return }
         lastPill = pill
-        screen.view.runtime.set("pillAX", .record(pill))
+        view.runtime.set("pillAX", .record(pill))
     }
 
-    private func updateHitTestRegions() {
-        let rects = regions.rects
-        if let viewport = popupPlacement?.viewport() {
-            let local = viewport.offsetBy(dx: -frame.minX, dy: -frame.minY)
-            view.hitTestRegions = rects.map { $0.intersection(local) }
-        } else {
-            view.hitTestRegions = rects
-        }
+    func claims(_ point: NSPoint) -> Bool {
+        request("headerClaims", [.double(point.x), .double(point.y)])?["claims"]?.isTruthy == true
     }
 
-    func update(bar: LoomRecord, height: CGFloat, pill: LoomRecord, presentation: TelegramPresentationTheme, transition: ContainedViewLayoutTransition) {
-        updatePill(pill)
+    func look(_ presentation: TelegramPresentationTheme) -> Value {
         if backgroundPresentation !== presentation {
             backgroundPresentation = presentation
-            let color = presentation.colors.background
-            barBackground = LoomColorComponents.rgbaList(color.sRGB)
+            barBackground = LoomColorComponents.rgbaList(presentation.colors.background.sRGB)
         }
-        let chatTheme = presentation !== theme
-        if let lastBarInput, lastBarInput == (bar, height, barBackground, chatTheme) {
-            updateHitTestRegions()
-            return
-        }
-        lastBarInput = (bar, height, barBackground, chatTheme)
-        regions.bar = bar.compactMap { ChatHeaderInlineLayout.bubble($0.value) }
-        updateHitTestRegions()
-        let motion = ChatHeaderLoomMotion.named(transition)
-        screen.view.runtime.set("doc", .record(bar.merging([
-            "on": .bool(true), "height": .double(Double(height)), "background": barBackground, "chatTheme": .bool(chatTheme), "dark": .bool(presentation.colors.isDark),
-            "duration": .double(motion.duration), "curve": .string(motion.curve),
-        ])))
-        if selection != .null { refreshSelectionRegion() }
-        flush()
+        return ["background": barBackground, "chatTheme": .bool(presentation !== theme), "dark": .bool(presentation.colors.isDark)]
     }
 
-    func update(stack: ChatHeaderDocumentStack, inline: ChatHeaderDocumentInline, preserveMotion: Bool = false) {
-        guard stack != lastStack || inline != lastInline else { return }
-        let facts: LoomRecord = [
-            "width": .double(Double(stack.frame?.width ?? 0)),
-            "stack": stack.record, "inline": inline.record, "preserve": .bool(preserveMotion),
-            "batch": batchDepth > 0 ? .int(batchId) : .null,
-        ]
-        if lastInline?.slot?.key != inline.slot?.key {
-            preparePanels(facts)
-        }
-        regions.stack = stack.frame
-        regions.inline = inline.frame
-        updateHitTestRegions()
-        lastStack = stack
-        lastInline = inline
-        _ = screen.view.runtime.handle("headerPanels", [.record(facts)])
-        if screen.view.hasPendingUpdate { flush() }
+    func placed(pill: LoomRecord) {
+        updatePill(pill)
+        if view.hasPendingUpdate { flush() }
     }
 
     func prepareRemoval(animated: Bool) {
-        preparePanels(["removal": .bool(true), "animated": .bool(animated)])
-    }
-
-    private func preparePanels(_ facts: LoomRecord) {
-        if request("headerPrepare", facts)?["flush"]?.isTruthy == true {
-            flushNow()
-        }
-    }
-
-    func stackKeys() -> [String] {
-        lastStack?.slots.map(\.key) ?? []
-    }
-
-    func applyPresentation(_ presentation: TelegramPresentationTheme?) {
-        screen.presentationOverride = presentation === theme ? nil : presentation
+        if request("headerRemoval", [.bool(animated)])?["flush"]?.isTruthy == true { flushNow() }
     }
 
     public func anchor(for id: String, slot: String = "action") -> LoomPresentationHost? {
@@ -473,18 +339,18 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
 
     private func pointerElementId(key: String) -> String? {
         guard let window = view.window else { return nil }
-        let point = screen.view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        guard screen.view.bounds.contains(point) else { return nil }
+        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard view.bounds.contains(point) else { return nil }
         let prefix = key + "|"
-        return screen.view.deepestElement(at: point, where: { $0.style.id.hasPrefix(prefix) })?.style.id
+        return view.deepestElement(at: point, where: { $0.style.id.hasPrefix(prefix) })?.style.id
     }
 
     private func pressGlass(_ arguments: [Value]) {
         guard arguments.count == 4, let id = arguments[0].asString, let phase = arguments[1].asString,
               let dx = arguments[2].asFiniteDouble, let dy = arguments[3].asFiniteDouble,
-              let element = screen.view.element(id: id) else { return }
+              let element = view.element(id: id) else { return }
         let transform = phase == "release" ? nil : LoomView.glassPressTransform(size: element.frame.size, stretch: CGPoint(x: dx, y: dy))
-        screen.view.pressGlass(id: id, transform: transform, motion: phase == "release" ? .liftOff : phase == "lift" ? .liftOn : .immediate)
+        view.pressGlass(id: id, transform: transform, motion: phase == "release" ? .liftOff : phase == "lift" ? .liftOn : .immediate)
     }
 
     private func trackPress(_ arguments: [Value]) {
@@ -492,12 +358,12 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
         stopTrackingPress(notify: false)
         guard arguments[2].isTruthy, let window = view.window, let down = Platform.current.input.nativeEvent,
               down.window === window, down.type == .leftMouseDown else { return }
-        let start = screen.view.convert(down.locationInWindow, from: nil)
+        let start = view.convert(down.locationInWindow, from: nil)
         endTrackedPress = { [weak self] in
             if kind == "call" {
-                self?.screen.handle("groupCallPressed", [.string(id), false])
+                self?.view.handle("groupCallPressed", [.string(id), false])
             } else {
-                self?.screen.handle("headerPress", [.string(id), .string(kind), false])
+                self?.view.handle("headerPress", [.string(id), .string(kind), false])
             }
         }
         pressMonitor = Platform.current.input.monitorLocal(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self, weak window] event in
@@ -505,14 +371,14 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
             if event.type == .leftMouseUp || self.view.window !== window {
                 self.stopTrackingPress()
             } else if event.window === window {
-                let point = self.screen.view.convert(event.locationInWindow, from: nil)
+                let point = self.view.convert(event.locationInWindow, from: nil)
                 if kind == "call" {
-                    let target = self.screen.view.deepestElement(at: point) {
+                    let target = self.view.deepestElement(at: point) {
                         $0.style.id == id + "open" || $0.style.id == id + "join" || $0.style.id == id + "timer"
                     }?.style.id ?? ""
-                    self.screen.handle("groupCallDrag", [.string(id), .string(target)])
+                    self.view.handle("groupCallDrag", [.string(id), .string(target)])
                 } else {
-                    self.screen.handle("headerDrag", [.string(id), .double(point.x - start.x), .double(point.y - start.y), false])
+                    self.view.handle("headerDrag", [.string(id), .double(point.x - start.x), .double(point.y - start.y), false])
                 }
             }
             return event
@@ -531,14 +397,5 @@ public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
         skinObserver.map(NotificationCenter.default.removeObserver)
         stopTrackingPress(notify: false)
         selectionDisposable.dispose()
-    }
-}
-
-extension ChatHeaderLoomMotion {
-    static func named(_ transition: ContainedViewLayoutTransition) -> ChatHeaderLoomMotion {
-        if case let .animated(duration, .spring) = transition {
-            return ChatHeaderLoomMotion(duration: duration, curve: "spring")
-        }
-        return ChatHeaderLoomMotion(transition)
     }
 }

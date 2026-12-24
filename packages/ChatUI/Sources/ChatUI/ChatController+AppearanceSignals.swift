@@ -110,7 +110,7 @@ extension ChatController {
         liveTranslate = translate
         follow(\.header.translate, translate.state |> map(Optional.init))
         show(translate.summarizeCompleted) { chat, messageId in
-            chat.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: chat.genericView.headerState.height))
+            chat.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: chat.genericView.panelsHeight))
         }
     }
 

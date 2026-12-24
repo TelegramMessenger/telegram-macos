@@ -1,6 +1,6 @@
 import Foundation
 import TelegramUtils
-import InputView
+import ChatInputText
 import Postbox
 import TelegramCore
 import TelegramLinks

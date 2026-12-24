@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import PlatformServices
 import WalletContext
 import SceneEffects
 import LoomCore
@@ -19,36 +19,13 @@ final class WalletAmountHeroLoom {
     }
 
     func layers(_ libraries: LoomLibraries) -> LoomHostedLayerFactory {
-        weak var scene: InteractiveDiamondHostedLayer?
-        libraries.bind.app.diamondTap { [self] x, _ in
-            #if arch(arm64)
-            scene?.tap(x: x)
-            #else
-            diamond?.hero.replay()
-            #endif
-        }
-        libraries.bind.app.diamondDrag { dx, dy, vx, vy, began, ended, _ in
-            scene?.drag(dx: dx, dy: dy, vx: vx, vy: vy, began: began, ended: ended)
-        }
-        return { element in
-            #if arch(arm64)
-            if element.style.image.hasPrefix("walletDiamond:") {
-                let canvas = WalletDiamondCanvas()
-                scene = canvas.scene
-                return canvas
-            }
-            #endif
-            return element.style.image.hasPrefix("walletStakingOk:") ? WalletLottieLayer() : nil
-        }
+        libraries.bind.app.diamondTap { [self] _, _ in diamond?.hero.replay() }
+        return { element in element.style.image.hasPrefix("walletStakingOk:") ? WalletLottieLayer() : nil }
     }
 
     var media: LoomNativeControlFactory {
         return { [self] element, _ in
-            #if arch(arm64)
-            guard element.style.image == "walletAmount.diamond" else { return nil }
-            #else
             guard element.style.image == "walletAmount.diamond" || element.style.image.hasPrefix("walletDiamond:") else { return nil }
-            #endif
             let control = WalletAmountDiamondControl()
             diamond = control
             return control
@@ -105,24 +82,3 @@ private final class WalletAmountDiamondControl: LoomNativePlaybackControl, LoomH
     }
     #endif
 }
-
-#if arch(arm64)
-private final class WalletDiamondCanvas: LoomLayerProvider {
-    let nativeContent: LoomHostLayer = SimpleLayer()
-    let scene = InteractiveDiamondHostedLayer()
-    var playsMedia: Bool { true }
-
-    init() { layer.addSublayer(scene.layer) }
-
-    func setPlayable(_ playable: Bool) { scene.setPlayable(playable) }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        guard case let .record(playback) = element.style.playback, let height = playback["canvas"]?.asDouble else { return }
-        let frame = CGRect(x: 0, y: (size.height - height) / 2, width: size.width, height: height)
-        if scene.layer.frame != frame {
-            withoutLayerActions { scene.layer.frame = frame }
-        }
-        scene.update(element, size: frame.size, scale: scale, space: space, theme: theme)
-    }
-}
-#endif

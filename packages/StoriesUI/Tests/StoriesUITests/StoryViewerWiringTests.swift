@@ -108,10 +108,10 @@ final class StoryViewerWiringTests: XCTestCase {
         var overlayHits: [KeyboardKey] = []
 
         for binding in StoryViewerLoomLibrary.keyBindings {
-            window.set(handler: { _ in
+            window.set(binding.key, binding.modifiers, with: owner, priority: .modal) { _ in
                 viewerHits.append(binding.name)
                 return .invoked
-            }, with: owner, for: binding.key, priority: .modal, modifierFlags: binding.modifiers)
+            }
         }
         window.set(handler: { event in
             if let key = event.keyPress.flatMap(KeyboardKey.init(rawValue:)) { overlayHits.append(key) }

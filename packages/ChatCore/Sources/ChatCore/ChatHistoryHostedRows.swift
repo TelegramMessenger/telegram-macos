@@ -3,7 +3,7 @@ import HostedRows
 import LoomUI
 
 open class ChatHistoryStickItem: HostedRowItem {
-    private let _stableId = Int64(arc4random())
+    private let _stableId = Int64(UInt32.random(in: .min ... .max))
     open override var stableId: AnyHashable {
         return _stableId
     }

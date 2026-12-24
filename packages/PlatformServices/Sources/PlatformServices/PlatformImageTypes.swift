@@ -48,5 +48,9 @@ private let mediaTypes: [(identifier: String, parent: String, extensions: [Strin
     ("public.movie", "public.audiovisual-content", []),
     ("public.mpeg-4", "public.movie", ["mp4"]),
     ("com.apple.quicktime-movie", "public.movie", ["mov", "qt"]),
+    ("com.apple.m4v-video", "public.movie", ["m4v"]),
+    ("org.matroska.mkv", "public.movie", ["mkv"]),
+    ("org.webmproject.webm", "public.movie", ["webm"]),
+    ("public.avi", "public.movie", ["avi"]),
     ("com.adobe.pdf", "public.data", ["pdf"]),
 ]

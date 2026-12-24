@@ -5,6 +5,25 @@ import PlatformServices
 @testable import VoiceRecording
 import XCTest
 
+private struct RecordedPackets: OpusPacketCodec {
+    let version: String
+    let lookahead: Int
+    let packets: [[UInt8]]
+
+    func makeEncoder() -> OpusPacketEncoder? { RecordedEncoder(lookahead, packets[...]) }
+    func makeDecoder() -> OpusPacketDecoder? { nil }
+}
+
+private final class RecordedEncoder: OpusPacketEncoder {
+    let lookahead: Int
+    private var packets: ArraySlice<[UInt8]>
+
+    init(_ lookahead: Int, _ packets: ArraySlice<[UInt8]>) { (self.lookahead, self.packets) = (lookahead, packets) }
+
+    func encode(_ samples: [Int16]) -> [UInt8]? { packets.popFirst() }
+    func copy() -> OpusPacketEncoder? { RecordedEncoder(lookahead, packets) }
+}
+
 final class RecorderTrimAndDataItemTests: XCTestCase {
     private var paths: [String] = []
 
@@ -20,6 +39,22 @@ final class RecorderTrimAndDataItemTests: XCTestCase {
         let path = NSTemporaryDirectory() + "\(name)-\(UUID().uuidString).ogg"
         self.paths.append(path)
         return path
+    }
+
+    func testTheSwiftWriterGivesTheSameFileForTheSamePackets() throws {
+        for seconds in [0.02, 0.98, 1, 1.02, 5.5, 63] {
+            let path = try self.encodedSource(seconds: seconds)
+            let original = try Data(contentsOf: URL(fileURLWithPath: path)), bytes = [UInt8](original)
+            let read = try XCTUnwrap(OggPackets(bytes)), head = read.packets[0], tags = read.packets[1]
+            let version = String(decoding: tags[12 ..< 12 + Int(tags[8])], as: UTF8.self)
+            let packets = RecordedPackets(version: version, lookahead: Int(head[10]) | Int(head[11]) << 8, packets: Array(read.packets.dropFirst(2)))
+            let serial = (0 ..< 4).reduce(UInt32(0)) { $0 | UInt32(bytes[14 + $1]) << ($1 * 8) }
+            let file = VoiceFile(path: self.temporaryPath("swift"))
+            let encoder = try XCTUnwrap(OggOpusVoiceCodec(packets: packets, serial: { serial }).encoder(into: file))
+            for _ in 0 ..< Int(seconds * 50) { XCTAssertTrue(encoder.write([UInt8](repeating: 0, count: 1920))) }
+            XCTAssertTrue(encoder.finish())
+            XCTAssertEqual(file.data, original, "\(seconds)")
+        }
     }
 
     private func encodedSource(seconds: Double) throws -> String {

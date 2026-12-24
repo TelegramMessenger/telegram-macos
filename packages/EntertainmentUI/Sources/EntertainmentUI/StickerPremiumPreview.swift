@@ -1,7 +1,6 @@
 import Foundation
 import InlineStickerLayer
 import LottiePlayer
-import LoomAppKit
 import LoomCore
 import LoomUI
 import TelegramCore
@@ -56,7 +55,7 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
     private let fetchMode: InlineStickerItemLayer.FetchMode
     private var sticker: InlineStickerItemLayer?
     private var badgeSampleRevision = 0
-    private var tint: CGColor?
+    private var tint: LoomColor?
     private var size: CGSize = .zero
 
     init(account: Account, file: TelegramMediaFile, playPolicy: LottiePlayPolicy = .loop, fetchMode: InlineStickerItemLayer.FetchMode = .always) {
@@ -78,7 +77,7 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
         sampleEditBadge(name: element.style.image, revision: Int(exactly: element.style.value) ?? 0)
     }
 
-    private func updateSticker(size: CGSize, color: CGColor?) {
+    private func updateSticker(size: CGSize, color: LoomColor?) {
         self.size = size
         tint = color
         sticker?.contentDidUpdate = nil
@@ -98,7 +97,7 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
         badgeSampleRevision = revision
         sticker.contentDidUpdate = nil
         guard revision > 0 else { return }
-        let send: (CGImage) -> Bool = { [weak self, weak sticker] image in
+        let send: (LoomPixelImage) -> Bool = { [weak self, weak sticker] image in
             guard let sample = stickerEditBadgeSample(PlatformImage(image)) else { return false }
             DispatchQueue.main.async { [weak self, weak sticker] in
                 guard let self, let sticker, self.sticker === sticker, self.badgeSampleRevision == revision,
@@ -108,7 +107,7 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
             return true
         }
         if let contents = sticker.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID,
-           send(contents as! CGImage) { return }
+           send(contents as! LoomPixelImage) { return }
         sticker.contentDidUpdate = { [weak sticker] image in
             if send(image) { sticker?.contentDidUpdate = nil }
         }

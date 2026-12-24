@@ -14,8 +14,10 @@ public protocol PlatformApplicationIcon: AnyObject {
 public protocol PlatformStatusItem: AnyObject {
     var onActivate: (() -> Void)? { get set }
     var onMenuAction: ((String) -> Void)? { get set }
+    var onMenuOpen: (() -> [PlatformStatusMenuItem])? { get set }
     func remove()
     func setIcon(_ icon: PlatformStatusIcon?)
+    func setImage(_ nativeImage: AnyObject?, isTemplate: Bool)
     func setTooltip(_ tooltip: String?)
     func setMenu(_ menu: [PlatformStatusMenuItem])
 }
@@ -29,7 +31,12 @@ public extension PlatformStatusItem {
         get { nil }
         set {}
     }
+    var onMenuOpen: (() -> [PlatformStatusMenuItem])? {
+        get { nil }
+        set {}
+    }
     func setIcon(_ icon: PlatformStatusIcon?) {}
+    func setImage(_ nativeImage: AnyObject?, isTemplate: Bool) {}
     func setTooltip(_ tooltip: String?) {}
     func setMenu(_ menu: [PlatformStatusMenuItem]) {}
 }
@@ -51,8 +58,10 @@ public struct PlatformStatusMenuItem: Equatable {
     public let isChecked: Bool
     public let isSeparator: Bool
     public let children: [PlatformStatusMenuItem]
+    public let image: PlatformStatusMenuImage?
 
-    public init(id: String, title: String, isEnabled: Bool = true, isChecked: Bool = false, children: [PlatformStatusMenuItem] = []) {
+    public init(id: String, title: String, isEnabled: Bool = true, isChecked: Bool = false, children: [PlatformStatusMenuItem] = [], nativeImage: AnyObject? = nil) {
+        self.image = nativeImage.map(PlatformStatusMenuImage.init)
         self.id = id
         self.title = title
         self.isEnabled = isEnabled
@@ -70,11 +79,17 @@ public struct PlatformStatusMenuItem: Equatable {
         self.isChecked = false
         self.isSeparator = true
         self.children = []
+        self.image = nil
     }
 
     public static func separator(id: String) -> PlatformStatusMenuItem {
         PlatformStatusMenuItem(separatorWithID: id)
     }
+}
+
+public struct PlatformStatusMenuImage: Equatable {
+    public let native: AnyObject
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.native === rhs.native }
 }
 
 public protocol PlatformAppearanceSource: AnyObject {

@@ -2,7 +2,7 @@ import FeatureNavigation
 import Foundation
 import ImageDecodeServer
 import ImageDecodeXPC
-import InputDataUI
+@testable import InputDataUI
 import LoomAppKit; import Colors
 import LoomUI
 import Postbox
@@ -78,9 +78,10 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         user.updateContactPhoto(nil, event: nil, type: .suggest)
         user.updateContactPhoto(nil, event: nil, type: .set)
         XCTAssertEqual(selected, 4)
-        let service = ImageDecodeService.headless(), decoder = ImageDecodeClient.shared
+        let service = ImageDecodeService.headless(), decoder = ImageDecodeClient.shared, id = "avatar.editimage"
         ImageDecodeClient.install(ImageDecodeClient { service })
-        defer { ImageDecodeClient.install(decoder) }
+        LoomScreenIndex.added[id] = LoomScreenEntry(source: .source("Rect()"), header: LoomScreenHeader(id: id))
+        defer { (LoomScreenIndex.added[id], _) = (nil, ImageDecodeClient.install(decoder)) }
         let opened = expectation(description: "The dropped photo opens in the editor")
         let editor = testUserArgs(context: AvatarEditorTestContext { opened.fulfill() }, peerId: peer)
         editor.updateContactPhoto(try XCTUnwrap(PlatformImage.empty.cgImage), event: nil, type: .set)

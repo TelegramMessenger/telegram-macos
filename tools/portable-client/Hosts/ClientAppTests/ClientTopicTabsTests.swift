@@ -66,12 +66,19 @@ final class ClientTopicTabsTests: XCTestCase {
     }
 
     func testTabsLeaveWithTheirForum() throws {
-        let sample = try opened(ClientSample.tabbed)
-        try sample.settle("tabs") { sample.shows("mf.1") }
-        try sample.tap(PeerAndThreadId(peerId: merged, threadId: nil).row)
-        try sample.settle("the other forum") { sample.history?.peerId == merged }
-        XCTAssertNil(sample.app.screens["topics"])
-        XCTAssertEqual(sample.app.window?.value("topics"), false)
+        for isScheduled in [false, true] {
+            let sample = try opened(ClientSample.tabbed)
+            try sample.settle("tabs") { sample.shows("mf.1") }
+            if isScheduled {
+                XCTAssertEqual(sample.app.window?.emitted?("scheduledOpened", []), true)
+                try sample.settle("the scheduled messages") { sample.history?.isScheduled == true }
+                XCTAssertNotNil(sample.app.screens["topics"])
+            }
+            try sample.tap(PeerAndThreadId(peerId: merged, threadId: nil).row)
+            try sample.settle("the other forum") { sample.history?.peerId == merged }
+            XCTAssertNil(sample.app.screens["topics"])
+            XCTAssertEqual(sample.app.window?.value("topics"), false)
+        }
     }
 
     func testTheSwitchShowsTheTopicsInPlaceOfTheChats() throws {

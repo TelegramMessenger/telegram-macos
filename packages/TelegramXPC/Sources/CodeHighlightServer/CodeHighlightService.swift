@@ -1,20 +1,89 @@
+#if os(macOS)
 import CodeHighlightBootstrap
+import IsolatedXPC
+#else
+import IsolatedProcess
+#endif
 import CodeHighlightCore
 import CodeHighlightTokenizerCore
 import Foundation
-import IsolatedXPC
 import PlatformServices
 
 public enum CodeHighlightService {
-    private static let tokenizer = Bundle.main.url(forResource: "grammars", withExtension: "dat")
-        .flatMap { try? Data(contentsOf: $0) }.flatMap(CodeHighlightTokenizer.init)
+    static let maximumGrammarBytes = 16 * 1024 * 1024
+
+    private static let tokenizer: CodeHighlightTokenizer? = {
+        #if os(macOS)
+        return Bundle.main.url(forResource: "grammars", withExtension: "dat")
+            .flatMap { try? Data(contentsOf: $0) }
+            .flatMap(CodeHighlightTokenizer.init)
+        #else
+        return loadTokenizer(from: grammarURLs())
+        #endif
+    }()
 
     public static func run() -> Never {
+        #if os(macOS)
         XPCIsolatedHelper.run(.codeHighlight, prepare: {
             _ = tokenizer
             _ = Bundle.main.preferredLocalizations
             code_highlight_bootstrap_prepare("CodeHighlightService")
         }, willServe: { _ = code_highlight_bootstrap_drop() }) { request, _ in answer(request.payload, tokenizer: tokenizer) }
+        #else
+        ProcessIsolatedHelper.run(.codeHighlight, prepare: {
+            _ = tokenizer
+        }) { request, _ in answer(request.payload, tokenizer: tokenizer) }
+        #endif
+    }
+
+    static func grammarURLs(bundle: Bundle = .main, executable: URL? = executableURL()) -> [URL] {
+        var candidates: [URL] = []
+        if let bundled = bundle.url(forResource: "grammars", withExtension: "dat") {
+            candidates.append(bundled)
+        }
+        #if !os(macOS)
+        let bundleSibling = bundle.bundleURL.appendingPathComponent("grammars.dat")
+        if !candidates.contains(bundleSibling) {
+            candidates.append(bundleSibling)
+        }
+        #endif
+        if let executable {
+            let sibling = executable.deletingLastPathComponent().appendingPathComponent("grammars.dat")
+            if !candidates.contains(sibling) {
+                candidates.append(sibling)
+            }
+        }
+        return candidates
+    }
+
+    static func executableURL() -> URL? {
+        #if os(Linux)
+        return URL(fileURLWithPath: "/proc/self/exe").resolvingSymlinksInPath()
+        #else
+        guard let argument = CommandLine.arguments.first, !argument.isEmpty else { return nil }
+        return URL(fileURLWithPath: argument).standardizedFileURL
+        #endif
+    }
+
+    static func loadGrammarData(from url: URL, maximumBytes: Int = maximumGrammarBytes) -> Data? {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              values.isSymbolicLink != true,
+              let size = values.fileSize,
+              size > 0,
+              size <= maximumBytes,
+              let data = try? Data(contentsOf: url), data.count <= maximumBytes else { return nil }
+        return data
+    }
+
+    static func loadTokenizer(from candidates: [URL], maximumBytes: Int = maximumGrammarBytes) -> CodeHighlightTokenizer? {
+        for url in candidates {
+            if let data = loadGrammarData(from: url, maximumBytes: maximumBytes),
+               let tokenizer = CodeHighlightTokenizer(grammarData: data) {
+                return tokenizer
+            }
+        }
+        return nil
     }
 
     static func answer(_ payload: Data, tokenizer: CodeHighlightTokenizer?) -> Result<Data, IsolatedFailureCode> {

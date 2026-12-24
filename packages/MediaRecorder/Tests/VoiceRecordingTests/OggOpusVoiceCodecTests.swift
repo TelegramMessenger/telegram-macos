@@ -101,6 +101,17 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
         XCTAssertNil(samples(Data(whole + whole)))
     }
 
+    func testALengthBelowZeroIsAnEmptyRecording() throws {
+        let packets = try XCTUnwrap(OggPackets([UInt8](try recording(0).0.data))).packets
+        for end in [Int64.min, -2, 100] {
+            var pages = OggPageWriter(serial: 1), data = Data()
+            for packet in packets { pages.add(packet, position: 0) }
+            pages.add([UInt8](repeating: 0, count: 1920), position: end, isLast: true)
+            while !pages.isEmpty { data += pages.nextPage() }
+            XCTAssertEqual(samples(data), [])
+        }
+    }
+
     func testAPausedRecordingCanBePlayedAndContinued() throws {
         let (file, encoder) = try recording(5000)
         XCTAssertTrue(encoder.pause())

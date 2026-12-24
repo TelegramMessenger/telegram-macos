@@ -74,7 +74,7 @@ final class ClientAccountSwitchTests: XCTestCase {
         XCTAssertEqual(window.count("menu"), 1)
         XCTAssertFalse(sample.shows("Open In Window"))
         try sample.tap("Remove Account")
-        try sample.tap("dialog-cancel")
+        try sample.tap("secondary")
         try sample.open("notifications", "Notifications")
         try sample.open("privateChats", "Private Chats")
         try sample.tap("Tomas Berg", button: 1)

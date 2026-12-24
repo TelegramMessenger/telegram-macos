@@ -1,12 +1,10 @@
 import Foundation
-import WidgetSandbox
 import AppAnalytics
 import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices
 import TelegramCore
 import TelegramContext
-import TelegramCallsCore
 import ChatModeTypes
 import ChatHistoryModel
 import ThemeSettings
@@ -78,9 +76,9 @@ public enum ChatPollSource {
 }
 
 public enum ChatGroupCallJoinResult {
-    case success(any GroupCallContextProtocol)
+    case success(any GroupCallHandle)
     case fail
-    case samePeer(any GroupCallContextProtocol)
+    case samePeer(any GroupCallHandle)
 }
 
 public struct ChatOnchainGiftOfferActions {
@@ -94,7 +92,6 @@ public struct ChatOnchainGiftOfferActions {
 public struct ChatNavigationHooks {
     public var showPremiumGift: (any AccountContextProtocol, PeerId, PeerId, Int32, String?, Bool) -> Void = { _, _, _, _, _, _ in }
     public var showStarsAccount: (any AccountContextProtocol) -> Void = { _ in }
-    public var openMarkdownDocument: (any AccountContextProtocol, FileMediaReference) -> Disposable? = { _, _ in nil }
     public var showGiftTransaction: (any AccountContextProtocol, EnginePeer?, StarsContext.State.Transaction, ChatGiftTransactionPurpose, StarGiftReference?) -> Void = { _, _, _, _, _ in }
     public var showCollectibleGift: (any AccountContextProtocol, StarGift.UniqueGift, StarsContext.State.Transaction?, ChatGiftTransactionPurpose?, Bool, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _, _, _ in }
 
@@ -102,16 +99,18 @@ public struct ChatNavigationHooks {
     public var onchainGiftOfferDetails: (StarGiftOnchainOffer, Int32) -> String = { _, _ in "" }
 
     public var widgetWalletAvailable: (any AccountContextProtocol) -> Bool = { _ in false }
-    public var openWidgetWallet: (any AccountContextProtocol, Message, WalletCall, @escaping (Result<WidgetRequestAnswer, WidgetRequestFailure>) -> Void) -> Void = { _, _, _, complete in complete(.failure(.notAllowed)) }
     public var showCalendar: (ChatInteraction, Date, () -> Void, @escaping (Date) -> Void) -> Bool = { _, _, _, _ in false }
     public var showDateSelector: (any AccountContextProtocol, Date?, Int32?, ChatDateSelectorMode, @escaping (Date, Int32?) -> Void, String?, AnalyticsContext) -> Void = { _, _, _, _, _, _, _ in }
-    public var pushGroupsInCommon: (any AccountContextProtocol, PeerId, AnalyticsContext) -> Void = { _, _, _ in }
     public func pushGroupsInCommonObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
-        withChatPresentation(context, peerId, inherited: analyticsContext) { pushGroupsInCommon(context, peerId, $0) }
+        withChatPresentation(context, peerId, inherited: analyticsContext) {
+            LoomScreens.open("profile.groupsincommon", context: context, state: ["peerId": .string(String(peerId.toInt64())), "standalone": true], native: ["analyticsContext": $0], presentation: .push)
+        }
     }
-    public var pushMessageStats: (any AccountContextProtocol, MessageId, AnalyticsContext) -> Void = { _, _, _ in }
     public func pushMessageStatsObserved(_ context: any AccountContextProtocol, _ message: Message, analyticsContext: AnalyticsContext) {
-        withChatPresentation(context, message.id.peerId, inherited: message.containsSecretMedia ? Analytics.shared.unresolvedContext() : analyticsContext) { pushMessageStats(context, message.id, $0) }
+        withChatPresentation(context, message.id.peerId, inherited: message.containsSecretMedia ? Analytics.shared.unresolvedContext() : analyticsContext) {
+            let id = message.id, peerId = id.peerId.toInt64()
+            LoomScreens.open("statistics.message", context: context, state: ["peerId": .string(String(peerId)), "postId": .string("message:\(peerId):\(id.namespace):\(id.id)")], native: ["analyticsContext": $0], presentation: .push)
+        }
     }
     public var chatExportMenuTitle: () -> String = { "" }
     public var showChatExport: (any AccountContextProtocol, Peer) -> Void = { _, _ in }
@@ -176,9 +175,8 @@ public struct ChatNavigationHooks {
     public var roundToStandardQuality: (Int) -> Int = { $0 }
     public var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Disposable = { _, _, _ in EmptyDisposable }
     public var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<ChatGroupCallJoinResult, NoError> = { _, _, _ in .single(.fail) }
-    public var showJoinVoiceChatAlert: (any AccountContextProtocol, GroupCallPanelData, Peer, @escaping () -> Void) -> Void = { _, _, _, _ in }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void) -> Void = { _, _, _ in }
-    public var applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void = { _, _ in }
+    public var applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallHandle) -> Void = { _, _ in }
     public var showNewTodo: (ChatInteraction, ChatTodoSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
     public var showNewPoll: (ChatInteraction, ChatPollSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
     public var showPollResult: (any AccountContextProtocol, Message, Data?) -> Void = { _, _, _ in }

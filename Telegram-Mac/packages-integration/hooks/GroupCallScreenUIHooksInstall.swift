@@ -1,8 +1,6 @@
 import ChatListUI
-import Cocoa
 import CallsUI
 import GroupCallScreenUI
-import InAppSettings
 import OnDeviceSpeech
 import TelegramMedia
 import TelegramTheme
@@ -18,11 +16,6 @@ extension LoomRichInputControl: @retroactive GroupCallRichInput {
 }
 
 extension DesktopCapturerWindow: @retroactive GroupCallDesktopCapturerPicker {
-    public var windowLevel: NSWindow.Level {
-        get { level }
-        set { level = newValue }
-    }
-
     public func orderFrontPicker() { orderFront(nil) }
 
     public func orderOutPicker() { orderOut(nil) }
@@ -31,8 +24,8 @@ extension DesktopCapturerWindow: @retroactive GroupCallDesktopCapturerPicker {
 extension GroupCallContext {
     var navigationLoomBinding: CallNavigationLoomContent.Binding {
         CallNavigationLoomContent.Binding(
-            facts: navigationHeaderFacts,
-            audioLevel: navigationHeaderAudioLevel,
+            facts: call.barFacts,
+            audioLevel: call.barLevel(isVisible: window.window.unoccluded),
             canBeRemoved: call.canBeRemoved,
             isFlat: call.sharedContext.isLite(.blur),
             open: { [weak self] in self?.present() },
@@ -55,16 +48,7 @@ func installGroupCallScreenUIHooks() {
     }, groupCallContext: { sharedContext in
         return sharedContext.concrete.groupCallContext
     })
-    hooks.callRoom = { context, session in
-        guard let context = context as? AccountContext else { return nil }
-        return context.loomAppData.callRoom(peer: session.data.call.peerId, state: { [weak session] count, update in
-            session?.subscribe(messages: count, update: update) ?? {}
-        }, levels: { [weak session] update in session?.subscribeLevels(update) ?? {} },
-        connection: { [weak session] update in session?.subscribeConnection(update) ?? {} },
-        perform: { [weak session] name, args in session?.perform(name, args) }, ban: { [weak session] peer, member in
-            session?.ban(peer, member)
-        })
-    }
+    hooks.callRoom = { ($0 as? AccountContext)?.loomAppData.callRoom }
     hooks.settingsSession = { context, input in
         guard let context = context as? AccountContext else { return nil }
         let call = input.call

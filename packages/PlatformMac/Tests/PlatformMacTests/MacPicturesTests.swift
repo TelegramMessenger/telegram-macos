@@ -102,6 +102,21 @@ final class MacPicturesTests: XCTestCase {
         XCTAssertNil(pictures.program("not a program"))
     }
 
+    func testNeutralVignetteAndGrainKeepAnUnboundedColor() throws {
+        let solid = pictures.color(PlatformColor(red: 1, green: 0, blue: 0))
+        XCTAssertEqual(try bytes(solid.applying(.vignetteAndGrain(vignette: 0, grain: 0))), try bytes(solid))
+    }
+
+    func testVignetteAndGrainApplyInSequence() throws {
+        let dark = try bytes(source.applying(.vignetteAndGrain(vignette: 1, grain: 0)))
+        let light = try bytes(source.applying(.vignetteAndGrain(vignette: -1, grain: 0)))
+        let textured = try bytes(source.applying(.vignetteAndGrain(vignette: 1, grain: 1)))
+
+        XCTAssertLessThan(dark[1], 255)
+        XCTAssertGreaterThan(light[0], 0)
+        XCTAssertNotEqual(textured, dark)
+    }
+
     func testEveryEffectMatchesItsCoreImageFilter() throws {
         let image = CIImage(cgImage: try XCTUnwrap(ramp.cgImage))
         let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])

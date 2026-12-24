@@ -1,8 +1,8 @@
 import Foundation
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import Postbox
 import TelegramCore
-import InAppSettings
+import InAppSettings; import InputDataUI
 import TelegramTheme
 import TelegramUtils
 
@@ -184,7 +184,7 @@ public enum PeerListMode : Equatable {
 func peersListNavigationBarLeftPosition(sidebar: Bool, isFilterEmpty: Bool, mode: PeerListMode, splitState: SplitViewState) -> CGFloat {
     if sidebar && !isFilterEmpty { return 0 }
     if case .forum = mode { return 0 }
-    return splitState != .minimisize ? Window.controlsInset : 0
+    return splitState != .minimisize ? windowControlsInset() : 0
 }
 
 func mergePeerListInputActivities(current: PeerListState.InputActivities?, next activities: [PeerActivitySpace: [PeerListState.InputActivities.Activity]]) -> PeerListState.InputActivities? {

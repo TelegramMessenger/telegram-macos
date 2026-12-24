@@ -15,8 +15,7 @@ extension CGRect {
     }
 
     public func covers(_ point: CGPoint) -> Bool {
-        let area = normalized
-        return point.x >= area.origin.x && point.x < NSMaxX(area) && point.y >= area.origin.y && point.y < NSMaxY(area)
+        point.x >= origin.x && point.y >= origin.y && point.x < NSMaxX(self) && point.y < NSMaxY(self)
     }
 
     func combined(with other: CGRect) -> CGRect {
@@ -33,5 +32,25 @@ extension CGRect {
         let x = max(a.origin.x, b.origin.x), y = max(a.origin.y, b.origin.y)
         let w = min(NSMaxX(a), NSMaxX(b)) - x, h = min(NSMaxY(a), NSMaxY(b)) - y
         return w < 0 || h < 0 ? .missing : NSMakeRect(x, y, w, h)
+    }
+}
+
+extension Optional where Wrapped == CGRect {
+    public func matches(_ other: CGRect?) -> Bool {
+        switch (self, other) {
+        case (nil, nil): return true
+        case let (a?, b?): return NSEqualRects(a, b)
+        default: return false
+        }
+    }
+}
+
+extension Optional where Wrapped == CGPoint {
+    public func matches(_ other: CGPoint?) -> Bool {
+        switch (self, other) {
+        case (nil, nil): return true
+        case let (a?, b?): return NSEqualPoints(a, b)
+        default: return false
+        }
     }
 }

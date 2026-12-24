@@ -78,11 +78,17 @@ pub extern "C" fn pc_hash_create(kind: i32) -> *mut Hash {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pc_hash_update(hash: *mut Hash, data: *const u8, length: usize) {
+    if hash.is_null() {
+        return;
+    }
     unsafe { (*hash).update(input(data, length)) }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pc_hash_finish(hash: *mut Hash, out: *mut u8) {
+    if hash.is_null() {
+        return;
+    }
     let mut digest = [0u8; 64];
     let len = unsafe { Box::from_raw(hash) }.finish_into(&mut digest);
     if !out.is_null() {
@@ -142,12 +148,18 @@ pub struct HmacContext {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn CCHmacInit(context: *mut HmacContext, algorithm: u32, key: *const u8, length: usize) {
+    if context.is_null() {
+        return;
+    }
     let state = Hmacs::new(algorithm, unsafe { input(key, length) });
     unsafe { (*context).state = state.map_or(std::ptr::null_mut(), |state| Box::into_raw(Box::new(state)).cast()) };
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn CCHmacUpdate(context: *mut HmacContext, data: *const u8, length: usize) {
+    if context.is_null() {
+        return;
+    }
     if let Some(state) = unsafe { (*context).state.cast::<Hmacs>().as_mut() } {
         state.update(unsafe { input(data, length) });
     }
@@ -155,17 +167,25 @@ pub unsafe extern "C" fn CCHmacUpdate(context: *mut HmacContext, data: *const u8
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn CCHmacFinal(context: *mut HmacContext, out: *mut u8) {
+    if context.is_null() {
+        return;
+    }
     let state = unsafe { std::mem::replace(&mut (*context).state, std::ptr::null_mut()) }.cast::<Hmacs>();
     if state.is_null() {
         return;
     }
     let mut digest = [0u8; 64];
     let len = unsafe { Box::from_raw(state) }.finish_into(&mut digest);
-    unsafe { output(out, len) }.copy_from_slice(&digest[..len]);
+    if !out.is_null() {
+        unsafe { output(out, len) }.copy_from_slice(&digest[..len]);
+    }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn CCHmac(algorithm: u32, key: *const u8, key_length: usize, data: *const u8, length: usize, out: *mut u8) {
+    if out.is_null() {
+        return;
+    }
     if let Some(mut state) = Hmacs::new(algorithm, unsafe { input(key, key_length) }) {
         state.update(unsafe { input(data, length) });
         let mut digest = [0u8; 64];
@@ -176,7 +196,7 @@ pub unsafe extern "C" fn CCHmac(algorithm: u32, key: *const u8, key_length: usiz
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn CCKeyDerivationPBKDF(algorithm: u32, password: *const u8, password_length: usize, salt: *const u8, salt_length: usize, prf: u32, rounds: u32, out: *mut u8, length: usize) -> i32 {
-    if algorithm != 2 || rounds == 0 || length == 0 {
+    if algorithm != 2 || rounds == 0 || length == 0 || out.is_null() {
         return PARAM_ERROR;
     }
     let (password, salt, out) = unsafe { (input(password, password_length), input(salt, salt_length), output(out, length)) };
@@ -832,6 +852,13 @@ mod tests {
                 CCHmacUpdate(&mut ctx, msg.as_ptr(), 17);
                 CCHmacUpdate(&mut ctx, msg[17..].as_ptr(), msg.len() - 17);
                 CCHmacFinal(&mut ctx, streamed.as_mut_ptr());
+                pc_hash_update(std::ptr::null_mut(), msg.as_ptr(), msg.len());
+                pc_hash_finish(std::ptr::null_mut(), std::ptr::null_mut());
+                CCHmacInit(std::ptr::null_mut(), alg, key.as_ptr(), key.len());
+                CCHmacUpdate(std::ptr::null_mut(), msg.as_ptr(), msg.len());
+                CCHmacFinal(std::ptr::null_mut(), std::ptr::null_mut());
+                CCHmac(alg, key.as_ptr(), key.len(), msg.as_ptr(), msg.len(), std::ptr::null_mut());
+                assert_eq!(CCKeyDerivationPBKDF(2, key.as_ptr(), key.len(), msg.as_ptr(), msg.len(), 3, 1, std::ptr::null_mut(), 32), PARAM_ERROR);
             }
             assert_eq!(one, streamed);
         }

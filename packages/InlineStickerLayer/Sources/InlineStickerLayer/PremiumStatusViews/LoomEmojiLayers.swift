@@ -6,8 +6,8 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import InputView
-import LoomAppKit
+import ChatInputText
+import PlatformServices
 import LoomCore
 import LoomUI
 import LottiePlayer
@@ -145,7 +145,7 @@ public final class LoomAnimatedEmoji: LoomHostedArtwork {
     }
 
     public override func playbackChanged() { sticker.isPlayable = isPlayable && canPlay() }
-    public override func hostChanged() { sticker.superview = host }
+    public override func hostChanged() { sticker.superview = host as? PlatformHost }
 }
 
 public final class LoomStickerEffectLayer: LoomLayerProvider {

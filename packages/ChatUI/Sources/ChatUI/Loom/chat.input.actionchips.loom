@@ -6,7 +6,7 @@ meta acceptsFocus = false
 
 meta structuralAnimation = 0
 
-state c = ["w": 0, "h": 34, "vertical": false, "m": 0, "glass": true, "fade": false, "tint": nil, "chips": []]
+state c = ["w": 0, "h": 34, "vertical": false, "m": 0, "glass": true, "tint": nil, "chips": []]
 
 on chatInputActionChipsTap(id) {
     emit("partTap", "", id)
@@ -21,4 +21,3 @@ on update(value) {
 }
 
 ChatInputActionChipsPart(key: "", st: ["c": c])
-    .keyframes(opacity: c.fade ? [0, 1] : [], duration: 0.2, curve: "easeOut")

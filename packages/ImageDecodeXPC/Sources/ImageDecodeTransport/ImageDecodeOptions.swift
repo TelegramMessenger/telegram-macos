@@ -1,68 +1,5 @@
 import Foundation
-import IOSurface
-import IsolatedBulk
-import PlatformServices
-import PlatformRasterMac
-import BoundedMemory
 @_exported import ImageDecodeValidation
-
-public struct ImageDecodeColorSpace: Hashable {
-    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.profile == rhs.profile }
-    public func hash(into hasher: inout Hasher) { hasher.combine(profile) }
-
-    public let colorSpace: CGColorSpace
-    public let profile: Data
-
-    public init?(_ colorSpace: CGColorSpace) {
-        guard colorSpace.model == .rgb, colorSpace.numberOfComponents == 3,
-              let profile = colorSpace.copyICCData() as Data?, !profile.isEmpty,
-              profile.count <= ImageDecodeLimits.maximumColorSpaceBytes else { return nil }
-        self.colorSpace = colorSpace
-        self.profile = profile
-    }
-
-    public init?(iccData: Data) {
-        guard !iccData.isEmpty, iccData.count <= ImageDecodeLimits.maximumColorSpaceBytes,
-              let colorSpace = CGColorSpace(iccData: iccData as CFData),
-              colorSpace.model == .rgb, colorSpace.numberOfComponents == 3 else { return nil }
-        self.colorSpace = colorSpace
-        self.profile = iccData
-    }
-
-    public static let displayP3 = ImageDecodeColorSpace(ImageDecodeNamedColorSpace.displayP3.colorSpace)!
-}
-
-public enum ImageDecodeNamedColorSpace: Int, CaseIterable {
-    case sRGB = 1
-    case displayP3
-    case adobeRGB1998
-    case itur2020
-    case extendedLinearSRGB
-
-    public var colorSpace: CGColorSpace {
-        let name: CFString
-        switch self {
-        case .sRGB: name = CGColorSpace.sRGB
-        case .displayP3: name = CGColorSpace.displayP3
-        case .adobeRGB1998: name = CGColorSpace.adobeRGB1998
-        case .itur2020: name = CGColorSpace.itur_2020
-        case .extendedLinearSRGB: name = CGColorSpace.extendedLinearSRGB
-        }
-        return CGColorSpace(name: name)!
-    }
-
-    public var bitsPerComponent: Int { self == .sRGB ? 8 : 16 }
-    public var bytesPerPixel: Int { self == .sRGB ? 4 : 8 }
-    public var bitmapInfo: UInt32 {
-        if self == .sRGB { return ImageDecodeLimits.bitmapInfo }
-        return CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue | (self == .extendedLinearSRGB ? CGBitmapInfo.floatComponents.rawValue : 0)
-    }
-
-    public static func preserving(_ space: CGColorSpace?) -> ImageDecodeNamedColorSpace {
-        guard let space = space, space.model == .rgb else { return .sRGB }
-        return allCases.first { CFEqual($0.colorSpace, space) } ?? .extendedLinearSRGB
-    }
-}
 
 public struct ImageDecodeSVGSlot: Hashable {
     static let maximumBytes = 4 * 1024 * 1024
@@ -70,16 +7,6 @@ public struct ImageDecodeSVGSlot: Hashable {
     public let width: Int
     public let height: Int
     public let pattern: Bool
-
-    public init?(image: CGImage, pattern: Bool) {
-        guard ImageDecodeLimits.validOutput(width: image.width, height: image.height), image.width * image.height * 4 <= Self.maximumBytes else { return nil }
-        let count = image.width * image.height * 4
-        guard let pixels = image.bytes(in: ImageDecodeLimits.colorSpace, MacRasterLayout(bits: 8, info: ImageDecodeLimits.bitmapInfo), limit: count) else { return nil }
-        self.pixels = pixels
-        self.width = image.width
-        self.height = image.height
-        self.pattern = pattern
-    }
 
     init?(pixels: Data, width: Int, height: Int, pattern: Bool) {
         guard ImageDecodeLimits.validOutput(width: width, height: height), pixels.count == width * height * 4, pixels.count <= Self.maximumBytes else { return nil }
@@ -126,10 +53,10 @@ public struct ImageDecodeOptions: Hashable {
         self.format = format
     }
 
-    public init?(displayThumbnail maxPixelSize: CGFloat, colorSpace: CGColorSpace) {
+    public init?(displayThumbnail maxPixelSize: CGFloat, colorSpace: ImageDecodeNativeColorSpace) {
         guard maxPixelSize.isFinite, maxPixelSize >= 1, maxPixelSize <= CGFloat(ImageDecodeLimits.maximumSide) else { return nil }
         self.init(maxPixelSize: Int(maxPixelSize), thumbnail: true, transform: true)
-        if !CFEqual(colorSpace, ImageDecodeLimits.colorSpace) {
+        if colorSpace != ImageDecodeLimits.colorSpace {
             guard let space = ImageDecodeColorSpace(colorSpace) else { return nil }
             self.displayColorSpace = space
         }
@@ -139,7 +66,7 @@ public struct ImageDecodeOptions: Hashable {
 }
 
 public struct ImageDecodeResult {
-    public let image: CGImage?
+    public let image: ImageDecodeImage?
     public let properties: [String: Any]
     public let frameCount: Int
     public let typeIdentifier: String?
@@ -149,18 +76,8 @@ public struct ImageDecodeResult {
     public init?(_ reply: ImageDecodeReply, options: ImageDecodeOptions = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide), expectsPixels: Bool? = nil) {
         guard let layout = ImageDecodeLayout(reply, options: options, profile: options.displayColorSpace?.profile, expectsPixels: expectsPixels) else { return nil }
         let colorSpace = options.displayColorSpace?.colorSpace ?? layout.sourceColorSpace?.colorSpace ?? ImageDecodeLimits.colorSpace
-        if let surface = reply.surface {
-            IOSurfaceRemoveAllValues(surface)
-            image = ImageDecodeLimits.image(surface: surface, colorSpace: colorSpace, opaque: reply.opaque)
-            guard image != nil else { return nil }
-        } else if reply.pixelCount != nil {
-            let bits = layout.bitsPerComponent
-            guard let pixels = reply.copyPixels(), let provider = CGDataProvider(data: pixels as CFData) else { return nil }
-            image = CGImage(width: reply.pixelWidth, height: reply.pixelHeight, bitsPerComponent: bits, bitsPerPixel: layout.bytesPerPixel * 8, bytesPerRow: reply.rowBytes, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: ImageDecodeLimits.imageBitmapInfo(opaque: reply.opaque, namedColorSpace: bits == 8 ? nil : layout.sourceColorSpace)), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-            guard image != nil else { return nil }
-        } else {
-            image = nil
-        }
+        image = reply.image(layout, colorSpace: colorSpace)
+        guard image != nil || !reply.hasPixels else { return nil }
         properties = layout.properties
         frameCount = reply.count
         typeIdentifier = reply.type
@@ -174,34 +91,6 @@ public struct ImageDecodeResult {
     }
 }
 
-struct ImageDecodeAttachments {
-    var surface: IOSurface?
-    private var carried: IsolatedBulkMessage?
-
-    static func read(_ message: IsolatedMessage) -> (Data, Self)? {
-        guard let parts = IsolatedBulkMessage(message),
-              ImageDecodeLimits.validReplyPayload(byteCount: parts.count, hasSurface: parts.surface != nil) else { return nil }
-        var attachments = Self()
-        attachments.surface = parts.surface
-        attachments.carried = parts.count > 0 ? parts : nil
-        return (parts.head, attachments)
-    }
-
-    var count: Int? { carried?.count }
-    func copyPixels() -> Data? { carried?.copyBytes() }
-
-    func message(head: Data, pixels: Data?) -> IsolatedMessage {
-        IsolatedMessage(head: head, bulk: pixels ?? Data(), surface: surface)
-    }
-}
-
-extension ImageDecodeReply {
-    public var surface: IOSurface? {
-        get { attachments.surface }
-        set { attachments.surface = newValue }
-    }
-}
-
 struct ImageDecodeLayout {
     let properties: [String: Any]
     let sourceColorSpace: ImageDecodeNamedColorSpace?
@@ -210,8 +99,8 @@ struct ImageDecodeLayout {
     var bytesPerPixel: Int { bitsPerComponent / 2 }
 
     init?(_ reply: ImageDecodeReply, options: ImageDecodeOptions, profile: Data?, expectsPixels: Bool?) {
-        let maximumPixelSize = options.maxPixelSize, hasPixels = reply.surface != nil || reply.pixelCount != nil
-        guard maximumPixelSize > 0, maximumPixelSize <= ImageDecodeLimits.maximumSide, reply.surface == nil || reply.pixelCount == nil,
+        let maximumPixelSize = options.maxPixelSize, hasPixels = reply.hasPixels
+        guard maximumPixelSize > 0, maximumPixelSize <= ImageDecodeLimits.maximumSide, reply.hasOneCarrier,
               ImageDecodeLimits.validSource(width: reply.width, height: reply.height), ImageDecodeLimits.validFrameCount(reply.count),
               (1 ... 8).contains(reply.orientation), expectsPixels.map({ $0 == hasPixels }) ?? true,
               reply.type.map({ $0.utf8.count <= 256 }) ?? true, !options.preserveSourceColorSpace || profile == nil,
@@ -242,28 +131,21 @@ struct ImageDecodeLayout {
         } else {
             bitsPerComponent = sourceColorSpace?.bitsPerComponent ?? 8
         }
+        #if canImport(IOSurface)
         if let surface = reply.surface {
             guard bytesPerPixel == 4, ImageDecodeLimits.validSurface(surface), surface.width <= maximumPixelSize, surface.height <= maximumPixelSize else { return nil }
-        } else if let count = reply.pixelCount {
+        }
+        #endif
+        if let count = reply.pixelCount {
             guard ImageDecodeLimits.validPixels(width: reply.pixelWidth, height: reply.pixelHeight, bytesPerPixel: bytesPerPixel, rowBytes: reply.rowBytes, byteCount: count, maximumPixelSize: maximumPixelSize) else { return nil }
         }
     }
 }
 
 extension ImageDecodeLimits {
-    public static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
-    public static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-
-    public static func imageBitmapInfo(opaque: Bool, namedColorSpace: ImageDecodeNamedColorSpace? = nil) -> UInt32 {
-        let value = namedColorSpace?.bitmapInfo ?? bitmapInfo
-        guard opaque else { return value }
-        let alpha: CGImageAlphaInfo = (namedColorSpace?.bytesPerPixel ?? 4) == 4 ? .noneSkipFirst : .noneSkipLast
-        return (value & ~CGBitmapInfo.alphaInfoMask.rawValue) | alpha.rawValue
-    }
-
     public static func bytesPerRow(width: Int, bytesPerPixel: Int = 4) -> Int {
         precondition(width > 0 && width <= maximumSide)
-        return IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, (width * bytesPerPixel + 63) & ~63)
+        return alignedRow((width * bytesPerPixel + 63) & ~63)
     }
 
     public static func thumbnailMaximum(width: Int, height: Int, requested: Int, bytesPerPixel: Int = 4) -> Int? {
@@ -279,18 +161,6 @@ extension ImageDecodeLimits {
             maximum -= 1
         }
         return maximum
-    }
-
-    public static func validSurface(_ surface: IOSurface) -> Bool {
-        validSurface(width: surface.width, height: surface.height, pixelFormat: surface.pixelFormat,
-                     bytesPerElement: surface.bytesPerElement, planeCount: surface.planeCount,
-                     rowBytes: surface.bytesPerRow, allocationSize: surface.allocationSize)
-    }
-
-    public static func image(surface: IOSurface, colorSpace: CGColorSpace = ImageDecodeLimits.colorSpace, opaque: Bool = false) -> CGImage? {
-        guard validSurface(surface), let pixels = BMSurfaceCreateReadOnlyBytes(surface, surface.bytesPerRow * surface.height) else { return nil }
-        guard let provider = CGDataProvider(data: pixels) else { return nil }
-        return CGImage(width: surface.width, height: surface.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: imageBitmapInfo(opaque: opaque)), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     public static func filteredProperties(_ properties: [String: Any], depth: Int = 0, skippingInvalidProperties: Bool = false) -> [String: Any]? {

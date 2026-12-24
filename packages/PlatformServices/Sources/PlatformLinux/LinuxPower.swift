@@ -74,18 +74,24 @@ public final class LinuxPower: PlatformPower {
         var remaining = 0.0, total = 0.0
         for pack in packs {
             func value(_ key: String) -> Double? { pack[key].flatMap({ Double($0) }) }
-            let energy = pack["ENERGY_FULL"] != nil
-            let unit = energy ? "ENERGY" : "CHARGE"
-            guard let now = value("\(unit)_NOW"), let full = value("\(unit)_FULL"), now >= 0, full > 0 else { return nil }
+            func reading(_ threshold: String) -> (String, Double, Double)? {
+                for unit in ["ENERGY", "CHARGE"] {
+                    if let now = value("\(unit)_NOW"), let full = value("\(unit)_\(threshold)") { return (unit, now, full) }
+                }
+                return nil
+            }
+            guard let (unit, now, full) = reading("FULL") ?? reading("FULL_DESIGN") else { return nil }
+            let empty = value("\(unit)_EMPTY") ?? value("\(unit)_EMPTY_DESIGN") ?? 0
+            guard now >= 0, empty >= 0, full > empty else { return nil }
             let scale: Double
-            if energy || packs.count == 1 {
+            if unit == "ENERGY" || packs.count == 1 {
                 scale = 1
             } else {
                 guard let voltage = value("VOLTAGE_MIN_DESIGN"), voltage > 0 else { return nil }
                 scale = voltage / 1_000_000
             }
-            remaining += min(now, full) * scale
-            total += full * scale
+            remaining += (min(max(now, empty), full) - empty) * scale
+            total += (full - empty) * scale
         }
         return PlatformBattery(percent: (10_000 * remaining / total).rounded() / 100)
     }

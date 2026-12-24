@@ -22,6 +22,26 @@
                ReferencedContainer = "container:packages/StoriesUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "StoryRulesTests"
+               BuildableName = "StoryRulesTests"
+               BlueprintName = "StoryRulesTests"
+               ReferencedContainer = "container:packages/StoriesUI">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "StoryViewerPolicyTests"
+               BuildableName = "StoryViewerPolicyTests"
+               BlueprintName = "StoryViewerPolicyTests"
+               ReferencedContainer = "container:packages/StoriesUI">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

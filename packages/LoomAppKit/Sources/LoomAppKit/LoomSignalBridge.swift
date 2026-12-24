@@ -1,17 +1,13 @@
 import AppKit
-@_exported import LoomCore
+@_exported import LoomCore; @_exported import LoomSignalBridge
 @_exported import LoomUI
 @_exported import PlatformLoom
-@_exported import PlatformMac
+import PlatformMac
 @_exported import PlatformServices
 import ColorPalette; import Strings
 import SwiftSignalKit
 
 extension LoomView: @retroactive MacWidgetSurface {}
-
-extension HandlerPriority: ValueComparable {
-    public func isValueLess(than rhs: HandlerPriority) -> Bool { rawValue < rhs.rawValue }
-}
 
 private final class ControllerSignalBox {
     let ready = Promise<Bool>()
@@ -64,29 +60,15 @@ public extension LoomView {
 public extension LoomSections {
     @_disfavoredOverload func handleScrollEvent(_ event: PlatformInputEvent) -> Bool { (event as? LoomInputEvent).map { handleScrollEvent($0) } == true }
 }
-public protocol HostedPage: AnyObject {
-    var pageHost: LoomHost { get }
-}
-
-public protocol PageStripSource: AnyObject {
-    func pageIdentifier(for object: Any) -> String
-    func pageFrame(for object: Any) -> CGRect
-    func makePage(for identifier: String) -> HostedPage
-    func prepare(_ page: HostedPage, for object: Any)
-    func pageTransitionBegan()
-    func pageSelectionChanged(to index: Int)
-    func pageTransitionEnded()
-}
-
-public final class HostedPageStrip: NSPageController, NSPageControllerDelegate {
+public final class HostedPageStrip: NSPageController, NSPageControllerDelegate, PageStrip {
     private weak var source: PageStripSource?
     private let cache = NSCache<NSString, NSViewController>()
     private let pages = NSMapTable<NSViewController, AnyObject>.weakToStrongObjects()
     public var selectedPage: HostedPage? { pages.object(forKey: selectedViewController) as? HostedPage }
 
-    public func install(in slot: LoomLayerSlot, source: PageStripSource, cacheLimit: Int) {
+    public func install(in host: LoomHost, source: PageStripSource, cacheLimit: Int) {
         self.source = source
-        view = slot.view
+        host.appKitView.map { view = $0 }
         cache.countLimit = cacheLimit
         transitionStyle = .horizontalStrip
         delegate = self
@@ -134,7 +116,6 @@ public final class HostedPageStrip: NSPageController, NSPageControllerDelegate {
     #endif
 }
 
-public protocol LoomPageFocusing: AnyObject { func firstResponder() -> LoomFocusTarget? }
 public extension LoomController {
     var _window: Window? { get { storedWindow as? Window } set { storedWindow = newValue } }
     var window: Window? { hostWindow as? Window }
@@ -168,6 +149,130 @@ public extension Window {
         window.minSize = minimum
         return window
     }
+
+    static func makeDialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> Window {
+        let window = Window(contentRect: content.frame, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.title = title
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        if #available(macOS 10.14, *) { window.appearance = .init(named: isDark ? .darkAqua : .aqua) }
+        window.backgroundColor = background.nsColor
+        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        window.standardWindowButton(.zoomButton)?.isHidden = true
+        window.contentView = content
+        return window
+    }
+
+    static func makePickerWindow(_ content: LoomScreenHost, name: String, size: CGSize) -> Window {
+        let origin = Platform.current.screens.main.map {
+            CGPoint(x: $0.frame.minX + floorToScreenPixels(System.backingScale, ($0.frame.width - size.width) / 2), y: $0.frame.minY + floorToScreenPixels(System.backingScale, ($0.frame.height - size.height) / 2))
+        } ?? .zero
+        let window = Window(contentRect: CGRect(origin: origin, size: size), styleMask: [.fullSizeContentView, .borderless, .closable, .titled], backing: .buffered, defer: true)
+        window.minSize = size
+        window.name = name
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .visible
+        window.animationBehavior = .alertPanel
+        window.isReleasedWhenClosed = false
+        window.isMovableByWindowBackground = true
+        window.isOpaque = true
+        window.level = .normal
+        window.toolbar = NSToolbar(identifier: "window")
+        window.toolbar?.showsBaselineSeparator = false
+        window.initSaver()
+        window.contentView = content.view
+        return window
+    }
+
+    static func makeGalleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> Window {
+        let window = Window(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen?.nativeScreen)
+        window.colorSpace = nil
+        window.contentView?.wantsLayer = true
+        window.level = .popUpMenu
+        window.title = title
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        return window
+    }
+
+    static func makePlaybackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: Window?) -> Window {
+        let window = Window(contentRect: frame, styleMask: [.fullSizeContentView, .borderless], backing: .buffered, defer: true, screen: screen.nativeScreen)
+        window.keyRoutingParent = parent
+        window.colorSpace = nil
+        window.isReleasedWhenClosed = false
+        window.isOpaque = true
+        window.hasShadow = false
+        window.level = .screenSaver
+        return window
+    }
+
+    func refocus() { applyResponderIfNeeded() }
+    var exposure: Signal<Bool, NoError> { combineLatest(visibility, takeOcclusionState) |> map { [weak self] _, _ in self?.isExposed == true } }
+
+    var unoccluded: Signal<Bool, NoError> { takeOcclusionState |> map { $0.contains(.visible) } }
+    var isPinned: Bool { get { level == .popUpMenu } set { level = newValue ? .popUpMenu : .normal } }
+
+    func styleForCall() {
+        isOpaque = true
+        level = .normal
+        applyChrome(.standard)
+    }
+
+    func hostCall(_ page: LoomScreenHost) -> LoomNavigationHost {
+        let navigation = LoomNavigationHost(LoomScreenHost.self, page, self)
+        navigation._frameRect = CGRect(origin: .zero, size: frame.size)
+        navigation.alwaysAnimate = true
+        navigation.viewWillAppear(false)
+        animationBehavior = .none
+        if isVisible { attachCall(navigation) }
+        return navigation
+    }
+
+    func attachCall(_ content: LoomScreenHost) {
+        let view = content.view
+        view.layer?.cornerRadius = 20
+        if #available(macOS 10.15, *) { view.layer?.cornerCurve = .continuous }
+        view.alphaValue = 1
+        view.frame = contentView?.frame ?? .zero
+        contentView = view
+    }
+
+    func detachCall() {
+        contentView?.removeFromSuperview()
+        contentView = nil
+    }
+
+    func contentPoint(of event: PlatformInputEvent) -> CGPoint? {
+        guard let contentView else { return nil }
+        let point = contentView.convert(event.locationInWindow, from: nil)
+        return CGPoint(x: point.x, y: contentView.isFlipped ? point.y : contentView.bounds.height - point.y)
+    }
+
+    func afterFullScreen(_ action: @escaping () -> Void) {
+        toggleFullScreen(nil)
+        _windowDidExitFullScreen = action
+    }
+
+    func presentCall<Flight: LoomWindowFlight>(_ flight: Flight.Type, _ content: LoomScreenHost, source: LoomWindowSource?, completion: @escaping () -> Void) -> Flight? {
+        alphaValue = 1
+        return LoomWindowTransitionHost.present(flight, window: self, content: content.view, source: source, cornerRadius: 20, attach: { [weak self] in self?.attachCall(content) }, completion: completion)
+    }
+
+    func dismissCall<Flight: LoomWindowFlight>(_ flight: Flight.Type, _ content: LoomScreenHost, source: LoomWindowSource?, completion: @escaping () -> Void) {
+        LoomWindowTransitionHost.dismiss(flight, window: self, content: content.view, source: source, cornerRadius: 20, completion: completion)
+    }
+
+    func matchLevel(of window: PlatformWindow) { if let window = window as? NSWindow { level = window.level } }
+
+    func presentDialog(size: CGSize) {
+        setContentSize(size)
+        center()
+        Platform.current.application.activate(ignoringOtherApps: true)
+        makeKeyAndOrderFront(nil)
+    }
+
+    func hideDialog() { orderOut(nil) }
 
     func markDocumentEdited(_ edited: Bool) { isDocumentEdited = edited }
 
@@ -247,71 +352,6 @@ public extension Window {
 public extension WindowSaver {
     static func find(for window: Window) -> WindowSaver {
         find(name: window.name, frame: window.frame, isFullScreen: window.isFullScreen)
-    }
-}
-
-public extension LoomSpinnerBinding {
-    func hold() -> Disposable { ActionDisposable(action: holdToken()) }
-    func bind(_ work: Disposable) { bindCancel { work.dispose() } }
-    func track<T, E>(_ signal: Signal<T, E>, delay: Double) -> Signal<T, E> {
-        delayedProgress(signal, after: delay, immediate: delay == 0) { _ in self.hold() }
-    }
-}
-
-public func delayedProgress<T, E>(_ signal: Signal<T, E>, after delay: Double, immediate: Bool = false, show: @escaping (@escaping () -> Void) -> Disposable?) -> Signal<T, E> {
-    Signal { subscriber in
-        let work = MetaDisposable(), presentation = MetaDisposable()
-        let present = { presentation.set(show { work.dispose(); presentation.dispose() }) }
-        let start: Disposable = (immediate && Thread.isMainThread) ? { present(); return EmptyDisposable }() : (Signal<Void, NoError>.single(()) |> SwiftSignalKit.delay(delay, queue: .mainQueue())).startStandalone(next: present)
-        let finish = { start.dispose(); presentation.dispose() }
-        work.set((signal |> deliverOnMainQueue).start(next: subscriber.putNext, error: { finish(); subscriber.putError($0) }, completed: { finish(); subscriber.putCompletion() }))
-        return ActionDisposable { finish(); work.dispose() }
-    }
-}
-
-public func deliverOnImageDisplayQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> {
-    Signal { subscriber in
-        signal.start(next: { v in LoomImagePipeline.deliverOnMain { subscriber.putNext(v) } },
-                     error: { e in LoomImagePipeline.deliverOnMain { subscriber.putError(e) } },
-                     completed: { LoomImagePipeline.deliverOnMain { subscriber.putCompletion() } })
-    }
-}
-
-public extension ImageDataTransformation {
-    func rendered(_ arguments: TransformImageArguments) -> Signal<TransformImageResult, NoError> {
-        Signal { [self] subscriber in
-            let request = render(arguments) { result in
-                if let result { subscriber.putNext(result) }
-                subscriber.putCompletion()
-            }
-            return ActionDisposable { request.cancel() }
-        }
-    }
-}
-
-public extension LoomImageLoad {
-    func display(_ images: Signal<CGImage?, NoError>) {
-        load { update in
-            let sub = (images |> deliverOnImageDisplayQueue).start(next: { update($0, false) })
-            return LoomImageRequest { sub.dispose() }
-        }
-    }
-
-    func display(_ signal: Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments, cached: Signal<TransformImageResult?, NoError> = .single(nil), clear: Bool = true, animate: Bool = false, cacheImage: @escaping (TransformImageResult) -> Void = { _ in }) {
-        let protected = preventsCapture
-        load { update in
-            let results = (protected ? .single(nil) : cached) |> take(1) |> mapToSignal { cached -> Signal<TransformImageResult, NoError> in
-                if clear || cached?.image != nil { update(cached?.image, false) }
-                if cached?.highQuality == true, cached?.image != nil { return .complete() }
-                return signal |> mapToSignal { $0.rendered(arguments) }
-            }
-            let sub = (results |> deliverOnImageDisplayQueue).start(next: { result in
-                guard let image = result.image else { return }
-                if !protected { cacheImage(result) }
-                update(image, animate)
-            })
-            return LoomImageRequest { sub.dispose() }
-        }
     }
 }
 

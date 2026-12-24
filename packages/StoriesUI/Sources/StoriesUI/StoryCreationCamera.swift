@@ -1,9 +1,8 @@
 import Foundation
+import LoomCore
 import PlatformServices
 import SwiftSignalKit
 import TelegramUtils
-
-private final class StoryCameraPlaceholder {}
 
 enum StoryCameraCapture {
     case photo(StoryDraftFile)
@@ -62,7 +61,7 @@ struct StoryCameraRecording {
 }
 
 final class StoryCreationCamera {
-    let previewLayer: AnyObject
+    let previewLayer: LoomHostLayer?
     struct Capabilities {
         var canSwitch = false
         var alternateDeviceID: String?
@@ -93,7 +92,7 @@ final class StoryCreationCamera {
         self.recordsVideoNote = recordsVideoNote
         self.preferredDeviceID = preferredDeviceID
         self.allowsAudio = allowsAudio
-        self.previewLayer = platformCamera?.previewLayer ?? StoryCameraPlaceholder()
+        self.previewLayer = platformCamera?.previewLayer as? LoomHostLayer
         self.videoRecorder.onStarted = { [weak self] in self?.recordingDidStart() }
         self.videoRecorder.onFinished = { [weak self] file, duration in self?.recordingDidFinish(file, duration: duration) }
         platformCamera?.onRuntimeError = { [weak self] in

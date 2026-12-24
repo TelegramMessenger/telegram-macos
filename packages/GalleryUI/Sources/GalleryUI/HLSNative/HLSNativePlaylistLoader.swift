@@ -44,7 +44,7 @@ final class HLSNativePlaylistLoader {
     }
 
     func start() {
-        self.startTime = CFAbsoluteTimeGetCurrent()
+        self.startTime = Date.timeIntervalSinceReferenceDate
         let ordered = self.files.filter({ $0.level == self.startLevel }) + self.files.filter({ $0.level != self.startLevel })
         for file in ordered {
             let level = file.level
@@ -157,7 +157,7 @@ final class HLSNativePlaylistLoader {
             return
         }
         self.delivered.insert(level)
-        self.onLog?("playlist level=\(level) ms=\(Int((CFAbsoluteTimeGetCurrent() - self.startTime) * 1000.0))")
+        self.onLog?("playlist level=\(level) ms=\(Int((Date.timeIntervalSinceReferenceDate - self.startTime) * 1000.0))")
         self.onPlaylist?(level, playlist)
     }
 }

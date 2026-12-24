@@ -2,12 +2,13 @@ import Foundation
 import LoomCore
 import LoomTelegram
 import Postbox
+import PreviewSenderRules
 import TelegramContext
 
 final class MediaGroupPreviewRowItem: PreviewSenderItem {
     struct Tile: Encodable {
         let key: String
-        let facts: MediaPreviewRowItem.Facts
+        let facts: PreviewSenderFacts
         let x: CGFloat
         let y: CGFloat
         let w: CGFloat

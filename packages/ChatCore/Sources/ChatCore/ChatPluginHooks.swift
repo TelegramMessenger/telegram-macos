@@ -10,7 +10,7 @@ public enum ChatPluginHooks {
     public static var chatMenu: ((any AccountContextProtocol, PeerId) -> [ContextMenuItem])?
     public static var header: ((any AccountContextProtocol, PeerId, Peer?) -> LoomViewSlot?)?
     public static var hasSidePanel: ((any AccountContextProtocol, PeerId) -> Bool)?
-    public static var toggleSidePanel: ((any AccountContextProtocol, PeerId, LoomEmbeddedScreen, String) -> Void)?
+    public static var toggleSidePanel: ((any AccountContextProtocol, PeerId, LoomView, String) -> Void)?
     public static var inputAccessory: ((any AccountContextProtocol, PeerId, String) -> InputAccessory?)?
     public static var command: ((any AccountContextProtocol, PeerId, String) -> Bool)?
 }

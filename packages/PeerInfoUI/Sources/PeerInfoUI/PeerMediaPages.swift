@@ -1,4 +1,5 @@
 import AppAnalytics
+import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
@@ -8,7 +9,7 @@ import PeerInfoRules
 import PlatformServices
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import Foundation; import FoundationUtils
 import TelegramContext
 import TelegramCore
 import TelegramLinks
@@ -48,7 +49,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private let owner: PeerMediaOwner
     private let starGiftsProfile: ProfileGiftsContext?
     private var origin: AnalyticsContext
-    let interactions: any PeerInfoMediaChatInteraction
+    let interactions: ChatInteraction
     private let sources: PeerInfoMediaSources
     private var storyListContext: StoryListContext { sources.stories }
     private var archiveStoryListContext: StoryListContext? { sources.archive }
@@ -116,7 +117,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private weak var stripBar: PeerMediaLoomTabsBar?
     private weak var profileScreen: LoomScreenController?
     private weak var profileNavigationOwner: PeerInfoSession<Context>?
-    private weak var profileKeyWindow: Window?
+    private weak var profileKeyWindow: HandlerWindow?
     private var memberStatus: String?
     private var subtitleMode: PeerMediaCollectionMode?
     private var profileStatus: String?
@@ -149,7 +150,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         self.usesMediaDirectory = owner.hasMediaDirectory && mode == nil && (LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") ?? 0) != 0
         self.tabRequest = PeerMediaTabRequest(opening: mode.map { PeerMediaPendingTab(mode: $0, until: ProcessInfo.processInfo.systemUptime + 3) })
         self.origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
-        self.interactions = PeerInfoUIHooks.shared.makeMediaChatInteraction(context, peerId) ?? PeerInfoPlaceholderMediaChatInteraction(peerId: peerId)
+        self.interactions = ChatInteraction(chatLocation: .peer(peerId), context: context)
         self.interactions.inheritedAnalyticsContext = origin
         guard let sources = directory?.profile?.sources ?? PeerInfoUIHooks.shared.profileMedia?(context, peerId, isBot, owner.hasArchive) else { return nil }
         self.sources = sources
@@ -201,9 +202,14 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
                 didSelect(mode)
             }
         case "toggleSelection": toggleSelection()
-        case "forwardSelected": interactions.forwardSelectedOrShowRestrictionToast()
+        case "forwardSelected":
+            if interactions.presentation.canInvokeBasicActions.forward {
+                interactions.forwardSelectedMessages()
+            } else {
+                interactions.showRestrictionToast(PeerInfoUIHooks.shared.selectionRestriction(interactions.presentation))
+            }
         case "more": showMore()
-        case "deleteSelected": interactions.deleteSelectedMessages()
+        case "deleteSelected": interactions.deleteSelectedMessages(morphRegion: nil)
         case "toggleSearch":
             mode.flatMap { searchable(for: $0) }?.toggleSearch()
         case "searchMembers":
@@ -305,7 +311,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
 
     private func observeSelectionAndPeer() {
         let selection = interactions.presentationUpdates
-            |> map { Selection($0) }
+            |> map { Selection($0.value) }
             |> distinctUntilChanged
             |> deliverOnMainQueue
         selectionDisposable.set(selection.start(next: { [weak self] in self?.presentationChanged($0) }))
@@ -354,12 +360,11 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         let canDelete: Bool
         let canForward: Bool
 
-        init(_ presentation: PeerInfoMediaPresentation) {
-            ids = presentation.selectionState
+        init(_ presentation: ChatPresentationInterfaceState) {
+            ids = presentation.selectionState?.selectedIds
             isSelecting = presentation.isSelecting
-            isReporting = presentation.isReporting
-            canDelete = presentation.canDelete
-            canForward = presentation.canForward
+            isReporting = presentation.reportMode != nil
+            (canDelete, canForward) = presentation.canInvokeBasicActions
         }
     }
 
@@ -384,15 +389,15 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private func updateBasicActions(_ ids: Set<MessageId>?) {
         guard let ids, !ids.isEmpty else {
             selectionMessagesDisposable.set(nil)
-            interactions.updateBasicActions((false, false))
+            interactions.update { $0.withUpdatedBasicActions((false, false)) }
             return
         }
         let context = self.context
         selectionMessagesDisposable.set((sources.messages(Array(ids)) |> deliverOnMainQueue).start(next: { [weak self] messages in
             guard let self else { return }
             let interactions = self.interactions
-            let actions = peerMediaBasicActions(messages, selectedCount: ids.count, canDelete: { canDeleteMessage($0, account: context.account, chatLocation: interactions.chatLocation, mode: .history) && !isRichSharedMediaItem($0) }, canForward: { interactions.canForwardMessage($0) })
-            interactions.updateBasicActions((actions.delete && !ids.contains(where: isExpandedSharedMediaMessageId), actions.forward))
+            let actions = peerMediaBasicActions(messages, selectedCount: ids.count, canDelete: { canDeleteMessage($0, account: context.account, chatLocation: interactions.chatLocation, mode: .history) && !isRichSharedMediaItem($0) }, canForward: { canForwardMessage($0, chatInteraction: interactions) })
+            interactions.update { $0.withUpdatedBasicActions((actions.delete && !ids.contains(where: isExpandedSharedMediaMessageId), actions.forward)) }
         }))
     }
 
@@ -595,7 +600,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         let stories = PeerMediaMyStories.binding(shownProfileMode.flatMap { controllers[$0] })
         switch peerMediaNavigation.escape(selecting: interactions.presentation.isSelecting, showingStoryPage: stories != nil) {
         case .clearSelection:
-            interactions.clearSelection()
+            interactions.update { $0.withoutSelectionState() }
             return .invoked
         case .storyPage:
             return stories?.escapeKeyAction() ?? .rejected
@@ -656,18 +661,18 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     }
 
     private func updateProfileKeyHandler() {
-        let window = isProfileScreenPresented ? profileScreen?.view.window as? Window : nil
+        let window = isProfileScreenPresented ? profileScreen?.loomView?.handlerWindow : nil
         guard profileKeyWindow !== window else { return }
         removeProfileKeyHandler()
         profileKeyWindow = window
-        window?.set(handler: { [weak self] event in
+        window?.set(.Tab, nil, with: self, priority: .modal) { [weak self] event in
             guard let view = self?.screenProvider()?.loomView else { return .rejected }
             return view.handleTaking("key", [.string("tab"), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
-        }, with: self, for: .Tab, priority: .modal)
+        }
     }
 
     private func removeProfileKeyHandler() {
-        profileKeyWindow?.remove(object: self, for: .Tab)
+        profileKeyWindow?.removeAllHandlers(for: self)
         profileKeyWindow = nil
     }
 
@@ -776,15 +781,15 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             return
         }
         if interactions.presentation.selectionState != nil {
-            interactions.clearSelection()
+            interactions.update { $0.withoutSelectionState() }
         } else {
-            interactions.enterSelection()
+            interactions.update { $0.withSelectionState() }
         }
     }
 
     private func startSelection() {
         guard interactions.presentation.selectionState == nil else { return }
-        interactions.enterSelection()
+        interactions.update { $0.withSelectionState() }
     }
 
     private func setMainTab(_ index: Int) {
@@ -993,7 +998,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             theme.map { PeerInfoMediaColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground, grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) }
         }
         let native: [String: Any] = ["peerId": peerId, "embedded": isProfileIntended, "colors": mediaColors,
-            "analytics": origin, "interaction": interactions.underlying, "thread": threadInfo as Any]
+            "analytics": origin, "interaction": interactions, "thread": threadInfo as Any]
         switch mode {
         case .photoOrVideo, .gifs:
             let grid = mode == .photoOrVideo
@@ -1121,29 +1126,28 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
                 PeerInfoSession<Context>.push(navigation: navigation, context: context, peerId: peerId, threadInfo: threadInfo, analyticsContext: analyticsContext)
             }
         }
-        interactions.configureCallbacks(
-            forwardMessages: { messages in
-                LoomScreens.present("share.modal", context: context, native: ["forward": messages])
-            },
-            focusMessageId: { focusMessageId in
-                openChat(peerId, focusMessageId, Analytics.shared.unresolvedContext())
-            },
-            inlineAudioPlayer: { [weak self] controller in
-                let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
-                if !PeerInfoUIHooks.shared.showInlineAudioPlayerInChat(navigation, controller) {
-                    PeerInfoUIHooks.shared.showInlineAudioPlayer(controller, context)
-                }
-            },
-            openInfo: openInfo,
-            deleteMessages: { [weak self] messageIds in
-                guard let self, let peer = self.peer else { return }
-                peerMediaDeleteMessages(context: context, peer: peer, peerId: peerId, interactions: self.interactions, messageIds: messageIds, disposable: self.deleteDisposable)
+        interactions.forwardMessages = { messages in
+            LoomScreens.present("share.modal", context: context, native: ["forward": messages])
+        }
+        interactions.focusMessageId = { _, target, _ in
+            openChat(peerId, target, Analytics.shared.unresolvedContext())
+        }
+        interactions.inlineAudioPlayer = { [weak self] controller in
+            let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
+            if !PeerInfoUIHooks.shared.showInlineAudioPlayerInChat(navigation, controller) {
+                PeerInfoUIHooks.shared.showInlineAudioPlayer(controller, context)
             }
-        )
+        }
+        interactions.openInfo = { openInfo($0, $1, $2, $3, Analytics.shared.unresolvedContext()) }
+        interactions.openInfoWithAnalytics = openInfo
+        interactions.deleteMessages = { [weak self] messageIds, _ in
+            guard let self, let peer = self.peer else { return }
+            peerMediaDeleteMessages(context: context, peer: peer, peerId: peerId, interactions: self.interactions, messageIds: messageIds, disposable: self.deleteDisposable)
+        }
     }
 }
 
-func inheritPeerMediaAnalyticsContext(engine: TelegramEngine, peerId: PeerId, current: AnalyticsContext?, inherited: AnalyticsContext, interactions: any PeerInfoMediaChatInteraction, children: some Sequence<LoomScreenHost>, applyOrigin: (AnalyticsContext) -> Void) {
+func inheritPeerMediaAnalyticsContext(engine: TelegramEngine, peerId: PeerId, current: AnalyticsContext?, inherited: AnalyticsContext, interactions: ChatInteraction, children: some Sequence<LoomScreenHost>, applyOrigin: (AnalyticsContext) -> Void) {
     let source: AnalyticsContext
     if let current, current.isExcluded || !inherited.isExcluded {
         source = current

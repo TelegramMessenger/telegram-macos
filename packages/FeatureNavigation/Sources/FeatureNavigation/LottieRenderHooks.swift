@@ -12,16 +12,6 @@ public extension LottieFrameRenderer {
     }
 }
 
-public enum LottieFramePixels {
-    public static func fit(_ pixels: [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
-        guard width > 0, height > 0, Int(bytesPerRow) >= Int(width) * 4 else {
-            return false
-        }
-        let (length, overflow) = Int(bytesPerRow).multipliedReportingOverflow(by: Int(height))
-        return !overflow && pixels.count >= length
-    }
-}
-
 public struct LottieRenderHooks {
     public let makeRendererFromData: (Data, Int32?, Int) -> LottieFrameRenderer?
 

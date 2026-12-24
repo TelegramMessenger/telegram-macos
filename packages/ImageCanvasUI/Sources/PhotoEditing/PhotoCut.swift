@@ -16,7 +16,7 @@ public struct PhotoCut: Equatable, Sendable {
         let row = width.multipliedReportingOverflow(by: 4)
         guard width > 0, height > 0, !row.overflow, !row.partialValue.multipliedReportingOverflow(by: height).overflow else { return nil }
         let full = turn == .right || turn == .left ? (columns: height, rows: width) : (columns: width, rows: height)
-        let part = (crop ?? CGRect(x: 0, y: 0, width: full.columns, height: full.rows)).integral
+        let part = NSIntegralRect(Self.upright(crop ?? NSMakeRect(0, 0, CGFloat(full.columns), CGFloat(full.rows))))
         guard let x = Int(exactly: part.origin.x), let y = Int(exactly: part.origin.y),
               let columns = Int(exactly: part.size.width), let rows = Int(exactly: part.size.height),
               (1 ... full.columns).contains(columns), (1 ... full.rows).contains(rows),
@@ -25,7 +25,7 @@ public struct PhotoCut: Equatable, Sendable {
         (self.x, self.y, self.columns, self.rows) = (x, y, columns, rows)
     }
 
-    public var fullSize: CGSize { Self.size(CGSize(width: width, height: height), turned: turn) }
+    public var fullSize: CGSize { Self.size(NSMakeSize(CGFloat(width), CGFloat(height)), turned: turn) }
 
     public var transform: AffineTransform {
         let (cosine, sine): (CGFloat, CGFloat) = turn == .right ? (0, 1) : turn == .left ? (0, -1) : turn == .down ? (-1, 0) : (1, 0)
@@ -36,7 +36,7 @@ public struct PhotoCut: Equatable, Sendable {
     }
 
     public var frame: CGRect {
-        CGRect(x: CGFloat(x), y: fullSize.height - CGFloat(y + rows), width: CGFloat(columns), height: CGFloat(rows))
+        NSMakeRect(CGFloat(x), fullSize.height - CGFloat(y + rows), CGFloat(columns), CGFloat(rows))
     }
 
     public func pixels(_ source: [UInt8]) -> [UInt8]? {
@@ -67,18 +67,24 @@ public struct PhotoCut: Equatable, Sendable {
         }
     }
 
+    private static func upright(_ rect: CGRect) -> CGRect {
+        NSMakeRect(min(NSMinX(rect), NSMaxX(rect)), min(NSMinY(rect), NSMaxY(rect)), abs(NSWidth(rect)), abs(NSHeight(rect)))
+    }
+
     public static func size(_ size: CGSize, turned turn: Turn?) -> CGSize {
-        turn == .right || turn == .left ? CGSize(width: size.height, height: size.width) : size
+        turn == .right || turn == .left ? NSMakeSize(size.height, size.width) : size
     }
 
     public static func crop(_ selection: CGRect, from selectedSize: CGSize, to size: CGSize) -> CGRect? {
-        let values = [selection.minX, selection.minY, selection.width, selection.height, selectedSize.width, selectedSize.height, size.width, size.height]
-        guard values.allSatisfy(\.isFinite), selection.width > 0, selection.height > 0,
+        let selection = upright(selection), (x, y, width, height) = (NSMinX(selection), NSMinY(selection), NSWidth(selection), NSHeight(selection))
+        let values: [CGFloat] = [x, y, width, height, selectedSize.width, selectedSize.height, size.width, size.height]
+        guard values.allSatisfy({ $0.isFinite }), width > 0, height > 0,
               selectedSize.width > 0, selectedSize.height > 0, size.width > 0, size.height > 0 else { return nil }
         let scaleX = size.width / selectedSize.width, scaleY = size.height / selectedSize.height
-        let scaled = CGRect(x: selection.minX * scaleX, y: selection.minY * scaleY, width: selection.width * scaleX, height: selection.height * scaleY)
-        guard [scaled.minX, scaled.minY, scaled.maxX, scaled.maxY].allSatisfy(\.isFinite) else { return nil }
-        let clipped = scaled.intersection(CGRect(origin: .zero, size: size))
-        return clipped.isNull || clipped.isEmpty ? nil : clipped
+        let scaled = NSMakeRect(x * scaleX, y * scaleY, width * scaleX, height * scaleY)
+        let edges: [CGFloat] = [NSMinX(scaled), NSMinY(scaled), NSMaxX(scaled), NSMaxY(scaled)]
+        guard edges.allSatisfy({ $0.isFinite }) else { return nil }
+        let clipped = NSIntersectionRect(scaled, NSMakeRect(0, 0, size.width, size.height))
+        return NSIsEmptyRect(clipped) ? nil : clipped
     }
 }

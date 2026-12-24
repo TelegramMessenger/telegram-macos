@@ -9,6 +9,8 @@ extension ClientSample {
                                             botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
                                             profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
+    private static let commands = [BotCommand(text: "weather", description: "The forecast for the lake"), BotCommand(text: "wake", description: "Ring at a time you choose"), BotCommand(text: "map", description: "The way to the cabin")]
+
     private static func option(_ index: Int) -> Data { Data([UInt8(index)]) }
 
     static func poll(_ id: Int64, _ question: String, _ options: [(text: String, votes: Int32)], quiz: Int? = nil, multiple: Bool = false, isPublic: Bool = true, chosen: Set<Int> = [], closed: Bool = false, solution: String? = nil) -> TelegramMediaPoll {
@@ -33,6 +35,7 @@ extension ClientSample {
         let members = [people[0], people[1], people[2]].map(\.id) + [own.id, guide.id]
         transaction.updatePeerCachedData(peerIds: [trip]) { _, _ -> CachedPeerData? in
             CachedGroupData().withUpdatedParticipants(CachedGroupParticipants(participants: [.creator(id: people[0].id, rank: nil)] + members.dropFirst().map { .member(id: $0, invitedBy: people[0].id, invitedAt: now, rank: nil) }, version: 1))
+                .withUpdatedBotInfos([CachedPeerBotInfo(peerId: guide.id, botInfo: BotInfo(description: "", photo: nil, video: nil, commands: commands, menuButton: .commands, privacyPolicyUrl: nil, appSettings: nil, verifierSettings: nil))])
         }
         func reactions(_ values: [(MessageReaction.Reaction, Int32, Bool)], _ recent: [(Int, MessageReaction.Reaction)] = []) -> ReactionsMessageAttribute {
             ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: values.enumerated().map { MessageReaction(value: $1.0, count: $1.1, chosenOrder: $1.2 ? $0 : nil) },

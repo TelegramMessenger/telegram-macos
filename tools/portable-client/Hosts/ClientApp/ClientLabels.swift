@@ -1,9 +1,13 @@
 import ChatPollRules
 import ClientPlatform
+import CurrencyFormat
 import Foundation
+import FoundationUtils
 import LoomCore
+import PlatformServices
 import Postbox
 import TelegramCore
+import TelegramEngineBackend
 
 final class ClientLabels {
     private let strings: Environment
@@ -16,9 +20,8 @@ final class ClientLabels {
     private let day = DateFormatter()
     private let year = DateFormatter()
     private let grouped = NumberFormatter()
-    private let cash = NumberFormatter()
 
-    init(_ strings: Environment, events: ClientEvents, account: PeerId, locale: Locale = ClientLanguage.system.locale) {
+    init(_ strings: Environment, events: ClientEvents, account: PeerId, locale: Locale = SystemLanguage.current.locale) {
         self.strings = strings
         self.events = events
         self.account = account
@@ -34,8 +37,6 @@ final class ClientLabels {
         }
         grouped.locale = locale
         grouped.numberStyle = .decimal
-        cash.locale = grouped.locale
-        cash.numberStyle = .currency
     }
 
     static func useSystemTimeZone() {
@@ -63,12 +64,6 @@ final class ClientLabels {
 
     private func counted(_ key: String, _ count: Int) -> String {
         (strings.formatted(key, [.int(count)]) ?? "").replacingOccurrences(of: String(count), with: grouped.string(from: NSNumber(value: count)) ?? String(count))
-    }
-
-    func brief(_ count: Int) -> String {
-        guard count >= 1000 else { return String(count) }
-        let (size, unit): (Int, String) = count >= 1_000_000 ? (1_000_000, "M") : (1000, "K"), tenths = count * 10 / size
-        return tenths % 10 == 0 || tenths >= 1000 ? "\(tenths / 10)\(unit)" : "\(tenths / 10).\(tenths % 10)\(unit)"
     }
 
     func votes(_ poll: ChatPollRules) -> String {
@@ -129,10 +124,7 @@ final class ClientLabels {
     func money(_ amount: Int64, _ currency: String) -> String {
         if currency == "XTR" { return counted("Star.List.Item.Count", Int(amount)) }
         if currency == "TON" { return formatTonAmountText(amount) + " TON" }
-        cash.currencyCode = currency
-        let digits = events.fractions[currency] ?? 2
-        (cash.minimumFractionDigits, cash.maximumFractionDigits) = (digits, digits)
-        return cash.string(from: NSDecimalNumber(mantissa: amount.magnitude, exponent: Int16(-digits), isNegative: amount < 0)) ?? "\(amount) \(currency)"
+        return formatCurrencyAmount(amount, currency: currency)
     }
 
     func price(_ amount: CurrencyAmount) -> String { money(amount.amount.value, amount.currency == .ton ? "TON" : "XTR") }
@@ -140,15 +132,6 @@ final class ClientLabels {
     func grams(_ amount: Int64) -> String {
         let value = formatTonAmountText(amount, maxDecimalPositions: 3)
         return text(value == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", value)
-    }
-
-    func bytes(_ size: Int64) -> String {
-        var value = Double(max(0, size)), units = ["B", "KB", "MB", "GB", "TB"][...]
-        while units.count > 1, value >= 1024 || (Double(String(format: "%.1f", value)) ?? 0) >= 1024 {
-            value /= 1024
-            units.removeFirst()
-        }
-        return String(format: value == value.rounded() ? "%.0f " : "%.1f ", value) + (units.first ?? "")
     }
 
     func length(_ seconds: Int32) -> String {
@@ -162,7 +145,13 @@ final class ClientLabels {
 
     func event(_ message: Message) -> ClientEvent? {
         guard let action = message.media.lazy.compactMap({ $0 as? TelegramMediaAction }).first?.action else { return nil }
-        return worded(action, message).map { ClientEvent($0) } ?? composed(action, message) ?? ClientEvent(text("ChatList.UnsupportedMessage"))
+        var event = worded(action, message).map { ClientEvent($0) } ?? composed(action, message) ?? ClientEvent(text("ChatList.UnsupportedMessage"))
+        if !event.subject.isEmpty {
+            let source = message.attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first.flatMap { message.associatedMessages[$0.messageId]?.id }
+            if let source { event.link(event.subject, to: ClientLink.message(source), options: .backwards) }
+            if let author = message.author { event.link(person(author), to: ClientLink.person + String(author.id.toInt64())) }
+        }
+        return event
     }
 
     private func worded(_ action: TelegramMediaActionType, _ message: Message) -> String? {
@@ -172,9 +161,6 @@ final class ClientLabels {
         switch action {
         case let .addedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.AddedSelf", author) : text("Chat.Service.Group.AddedMembers1", author, names(ids))
         case let .removedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.RemovedSelf", author) : text("Chat.Service.Group.RemovedMembers1", author, names(ids))
-        case .pinnedMessageUpdated:
-            let pinned = message.attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first.flatMap { message.associatedMessages[$0.messageId] }
-            return text("Chat.Service.Group.UpdatedPinnedMessage1", author, pinned.map { brief($0) } ?? text("Messages.DeletedMessage"))
         case let .messageAutoremoveTimeoutUpdated(period, _):
             if group || channel {
                 let key = "Chat.Service." + (channel ? "Channel." : "Group.")
@@ -205,17 +191,9 @@ final class ClientLabels {
         }
     }
 
-    private func brief(_ message: Message) -> String {
-        let line = preview(message).replacingOccurrences(of: "\n", with: " ")
-        return line.count > 40 ? line.prefix(40) + "…" : line
-    }
-
     func kind(_ peer: Peer?) -> String { peer is TelegramGroup ? "group" : isGroup(peer) ? "supergroup" : peer is TelegramChannel ? "channel" : "user" }
 
-    func birthday(_ birthday: TelegramBirthday) -> String {
-        let at = Calendar(identifier: .gregorian).date(from: DateComponents(year: Int(birthday.year ?? 2000), month: Int(birthday.month), day: Int(birthday.day))) ?? Date()
-        return (birthday.year == nil ? day : year).string(from: at)
-    }
+    func birthday(_ birthday: TelegramBirthday) -> String { (birthday.year == nil ? day : year).string(from: birthday.dateForPicker ?? Date()) }
 
     func isOnline(_ view: PeerView) -> Bool {
         guard let peer = peerViewMainPeer(view), peer.id != account, case let .present(until)? = (view.peerPresences[peer.id] as? TelegramUserPresence)?.status else { return false }
@@ -356,6 +334,11 @@ extension EnginePeer {
         default: return ""
         }
     }
+}
+
+extension Peer {
+    var displayTitle: String { LoomTelegramReadHooks.current.peerDisplayTitle(self) }
+    var compactDisplayTitle: String { [(self as? TelegramUser)?.firstName ?? "", displayTitle].first { !$0.isEmpty } ?? " " }
 }
 
 extension TelegramPeerNotificationSettings {

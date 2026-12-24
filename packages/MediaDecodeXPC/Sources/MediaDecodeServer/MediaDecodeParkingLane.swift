@@ -20,7 +20,9 @@ final class MediaDecodeParkingLane<Answer> {
     private var phase = Phase.idle
     private var isAwaited = false
     private var cancelled = false
+    #if os(macOS)
     private var owner = BoardCrashMarker.current
+    #endif
 
     var isCancelled: Bool { condition.withLock { cancelled } }
 
@@ -28,13 +30,18 @@ final class MediaDecodeParkingLane<Answer> {
         condition.withLock {
             guard case .idle = phase, !cancelled else { return nil }
             phase = .running
-            queue.async(execute: BoardCrashMarker.carrying {
+            let work = {
                 let answer = job()
                 self.condition.withLock {
                     self.phase = .finished(answer)
                     self.condition.broadcast()
                 }
-            })
+            }
+            #if os(macOS)
+            queue.async(execute: BoardCrashMarker.carrying(work))
+            #else
+            queue.async { work() }
+            #endif
             return step()
         }
     }
@@ -55,7 +62,9 @@ final class MediaDecodeParkingLane<Answer> {
             while true {
                 if case let .supplied(bytes) = phase {
                     phase = .running
+                    #if os(macOS)
                     BoardCrashMarker.adopt(owner)
+                    #endif
                     return bytes
                 }
                 condition.wait()
@@ -78,7 +87,9 @@ final class MediaDecodeParkingLane<Answer> {
     }
 
     private func resume(with bytes: Data?) {
+        #if os(macOS)
         owner = BoardCrashMarker.current
+        #endif
         phase = .supplied(bytes)
         condition.broadcast()
     }

@@ -22,7 +22,7 @@ public enum ChatSilentSendShortcut {
         return peer.id != interaction.interactionContext.account.peerId
             && presentation.state == .normal
             && presentation.slowMode?.hasLocked != true
-            && presentation.recordingState == nil
+            && presentation.recording == nil
             && interaction.voiceTranscriptionStorage.map(ChatCoreHooks.shared.isVoiceTranscriptionActive) != true
     }
 

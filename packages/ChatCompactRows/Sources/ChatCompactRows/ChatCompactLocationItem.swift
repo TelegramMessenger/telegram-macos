@@ -143,7 +143,7 @@ public final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatR
         return super.makeSize(width, oldWidth: oldWidth)
     }
 
-    public var bubbleMask: (CGImage, PlatformEdgeInsets) {
+    public var bubbleMask: (LoomPixelImage, PlatformEdgeInsets) {
         messageBubbleMaskImage(incoming: leading, neighbors: neighbors)
     }
 

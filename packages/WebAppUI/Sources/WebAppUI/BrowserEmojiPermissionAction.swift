@@ -1,3 +1,4 @@
+import PlatformServices
 import Foundation
 import SwiftSignalKit
 import TelegramContext
@@ -5,7 +6,6 @@ import TelegramCore
 import TelegramUtils
 import Postbox
 import InputDataUI; import FeatureNavigation
-import LoomAppKit
 
 final class BrowserEmojiPermissionAction {
     private enum Phase {
@@ -18,7 +18,7 @@ final class BrowserEmojiPermissionAction {
         private let completion: (String) -> Void
         private let finished: (Request) -> Void
 
-        init(context: any AccountContextProtocol, bot: Peer, window: Window, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void, finished: @escaping (Request) -> Void) {
+        init(context: any AccountContextProtocol, bot: Peer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void, finished: @escaping (Request) -> Void) {
             self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
             super.init(window: window, canPresent: canPresent, phase: .permissions, terminalPhase: .finished)
         }
@@ -107,7 +107,7 @@ final class BrowserEmojiPermissionAction {
 
     private var request: Request?
 
-    func open(context: any AccountContextProtocol, bot: Peer, window: Window, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void) {
+    func open(context: any AccountContextProtocol, bot: Peer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void) {
         BrowserPageRequestSlot.begin(self, at: \.request, canPresent: canPresent) { finished in
             Request(context: context, bot: bot, window: window, canPresent: canPresent, completion: completion, finished: finished)
         }?.start()

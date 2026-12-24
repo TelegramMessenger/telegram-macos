@@ -1,6 +1,6 @@
 import Foundation
 import ImageDecodeXPC
-import TGGifConverter
+import PlatformServices
 
 final class IsolatedGifFrameSource {
     let frameCount: Int
@@ -31,16 +31,16 @@ final class IsolatedGifFrameSource {
 
     func close() { client = nil }
 
-    func frame(at index: Int) -> TGGifConverterFrame? {
+    func frame(at index: Int) -> PlatformMovieFrame? {
         var options = ImageDecodeOptions(maxPixelSize: maximumSide, frameIndex: index, thumbnail: false, transform: false)
         options.gifSession = true
         guard !Thread.isMainThread, !isCancelled(), index == decodedFrameCount, index < frameCount, let client = client,
               let result = client.decodeSynchronously(data, options: options, isCancelled: isCancelled),
               !isCancelled(), result.typeIdentifier == "com.compuserve.gif", result.frameCount == frameCount,
               let image = result.image, image.width == Int(size.width), image.height == Int(size.height),
-              let duration = result.gifFrameDuration else { return nil }
+              let duration = result.gifFrameDuration, let picture = Platform.current.image(image) else { return nil }
         decodedFrameCount += 1
-        return TGGifConverterFrame(image: image, duration: duration)
+        return PlatformMovieFrame(image: picture, seconds: duration)
     }
 }
 
@@ -52,11 +52,15 @@ public enum IsolatedGifConverter {
             return
         }
         defer { source.close() }
-        TGGifConverter.convertFrames(count: UInt(source.frameCount), size: source.size, exportPath: exportPath, frameProvider: { index in
-            guard !isCancelled() else { return nil }
-            let frame = source.frame(at: Int(index))
+        let result = Platform.current.mediaEditing?.writeMovie(frames: source.frameCount, size: source.size, to: URL(fileURLWithPath: exportPath), isCancelled: isCancelled) { index in
+            let frame = source.frame(at: index)
             if frame != nil { progress?(Double(source.decodedFrameCount) / Double(source.frameCount)) }
             return frame
-        }, completionHandler: completion, errorHandler: failure, cancelHandler: isCancelled)
+        }
+        switch result {
+        case .finished: completion(exportPath)
+        case .cancelled: break
+        case .failed, nil: failure()
+        }
     }
 }

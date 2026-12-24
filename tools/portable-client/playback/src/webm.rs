@@ -158,7 +158,6 @@ struct Budget {
     left: u64,
 }
 
-#[derive(Default)]
 struct Arena {
     data: Vec<u8>,
     frames: Vec<Range<usize>>,
@@ -177,17 +176,22 @@ impl Arena {
 }
 
 impl Budget {
-    fn frames(&mut self, packet: &[u8], arena: &mut Arena) -> Option<Range<usize>> {
+    fn frames(&mut self, root: &[u8], packet: &[u8], frames_out: &mut Vec<Range<usize>>) -> Option<Range<usize>> {
         if packet.len() > MAX_PACKET {
             return None;
         }
-        let start = arena.frames.len();
+        let start = frames_out.len();
+        let base = root.as_ptr().addr();
         let mut push = |frame: &[u8]| {
             self.largest = self.largest.max(declared_pixels(frame)?);
             self.left = self.left.checked_sub(self.largest)?;
-            let at = arena.data.len();
-            arena.data.extend_from_slice(if is_repeat(frame) { &frame[..1] } else { frame });
-            arena.frames.push(at..arena.data.len());
+            let slice = if is_repeat(frame) { &frame[..1] } else { frame };
+            let offset = slice.as_ptr().addr().checked_sub(base)?;
+            let end = offset.checked_add(slice.len())?;
+            if end > root.len() {
+                return None;
+            }
+            frames_out.push(offset..end);
             Some(())
         };
         if let Some((end, width, count)) = index(packet) {
@@ -205,7 +209,7 @@ impl Budget {
         } else {
             push(packet)?;
         }
-        Some(start..arena.frames.len())
+        Some(start..frames_out.len())
     }
 }
 
@@ -231,42 +235,46 @@ pub struct Webm {
 }
 
 impl Webm {
-    pub fn open(mut data: &[u8], edge: u32, fps: u32) -> Option<Self> {
+    pub fn open(data: Vec<u8>, edge: u32, fps: u32) -> Option<Self> {
         let (mut scale, mut ticks, mut time, mut track) = (1_000_000, None, 0, None);
         let (mut colours, mut alphas) = (Budget { largest: 0, left: MAX_PIXELS }, Budget { largest: 0, left: MAX_PIXELS });
-        let mut arena = Arena { data: Vec::with_capacity(data.len()), frames: Vec::new() };
+        let mut frames = Vec::new();
         let mut packets: Vec<Packet> = Vec::new();
-        while !data.is_empty() {
-            let (id, body) = element(&mut data)?;
-            let (mut block, extra) = match id {
-                INFO => {
-                    scale = child(body, TIMESTAMP_SCALE).map_or(scale, unsigned);
-                    ticks = child(body, DURATION).and_then(float);
+        {
+            let root = data.as_slice();
+            let mut cursor = root;
+            while !cursor.is_empty() {
+                let (id, body) = element(&mut cursor)?;
+                let (mut block, extra) = match id {
+                    INFO => {
+                        scale = child(body, TIMESTAMP_SCALE).map_or(scale, unsigned);
+                        ticks = child(body, DURATION).and_then(float);
+                        continue;
+                    }
+                    TRACKS => {
+                        track = Some(Track::find(body)?);
+                        continue;
+                    }
+                    TIMESTAMP => {
+                        time = unsigned(body);
+                        continue;
+                    }
+                    SIMPLE_BLOCK => (body, None),
+                    BLOCK_GROUP => (child(body, BLOCK)?, child(body, BLOCK_ADDITIONS).and_then(alpha)),
+                    _ => continue,
+                };
+                let track = track.as_ref()?;
+                if number(&mut block, false)? != track.number {
                     continue;
                 }
-                TRACKS => {
-                    track = Some(Track::find(body)?);
-                    continue;
+                let ([high, low, flags], picture) = block.split_first_chunk()?;
+                let start = time.checked_add_signed(i16::from_be_bytes([*high, *low]).into())?.checked_mul(scale)? / 1000;
+                let pause = start.checked_sub(packets.last().map_or(0, |packet| packet.start))?;
+                if flags & 6 != 0 || pause > MAX_PAUSE || packets.len() == MAX_PACKETS {
+                    return None;
                 }
-                TIMESTAMP => {
-                    time = unsigned(body);
-                    continue;
-                }
-                SIMPLE_BLOCK => (body, None),
-                BLOCK_GROUP => (child(body, BLOCK)?, child(body, BLOCK_ADDITIONS).and_then(alpha)),
-                _ => continue,
-            };
-            let track = track.as_ref()?;
-            if number(&mut block, false)? != track.number {
-                continue;
+                packets.push(Packet { start, colour: colours.frames(root, picture, &mut frames)?, alpha: extra.map_or(Some(0..0), |extra| alphas.frames(root, extra, &mut frames))? });
             }
-            let ([high, low, flags], picture) = block.split_first_chunk()?;
-            let start = time.checked_add_signed(i16::from_be_bytes([*high, *low]).into())?.checked_mul(scale)? / 1000;
-            let pause = start.checked_sub(packets.last().map_or(0, |packet| packet.start))?;
-            if flags & 6 != 0 || pause > MAX_PAUSE || packets.len() == MAX_PACKETS {
-                return None;
-            }
-            packets.push(Packet { start, colour: colours.frames(picture, &mut arena)?, alpha: extra.map_or(Some(0..0), |extra| alphas.frames(extra, &mut arena))? });
         }
         let (track, last) = (track?, packets.last()?.start);
         if packets.iter().any(|packet| packet.alpha.is_empty() != packets[0].alpha.is_empty()) {
@@ -287,7 +295,7 @@ impl Webm {
             colour_frame: Picture::default(),
             alpha_frame: Picture::default(),
             packets,
-            arena,
+            arena: Arena { data, frames },
             scratch: crate::video::ConvertScratch::default(),
             next: 0,
             shown: None,
@@ -336,7 +344,7 @@ mod tests {
     #[test]
     fn remaining_matches_emitted_frames_across_partial_reads_and_rewind() {
         let data = include_bytes!("../tests/media/sticker.webm");
-        let mut webm = Webm::open(data, 128, 30).unwrap();
+        let mut webm = Webm::open(data.to_vec(), 128, 30).unwrap();
         let bytes = webm.size.0 as usize * webm.size.1 as usize * 4;
         assert_eq!(webm.remaining(0), 30);
 

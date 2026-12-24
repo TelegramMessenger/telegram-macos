@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import InputDataUI
 import TelegramUtils
 import TelegramContext
@@ -8,6 +7,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import LoomUI
+import NewsRules
 import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramMedia
@@ -760,7 +760,7 @@ final class NewsFeedRows {
     func showPostMenu(_ key: Int) {
         guard let view, let item = postItem(key) else { return }
         let menu = self.menu(key)
-        var options = LoomMenuOptions(event: Platform.current.input.nativeEvent)
+        var options = LoomMenuOptions(event: Platform.current.input.currentEvent)
         menuShown = true
         options.onClose = { [weak self] in
             self?.menuShown = false
@@ -965,7 +965,7 @@ final class NewsFeedRows {
     }
 
     private func tapOrigin(key: Int, id: Int32) -> CGPoint? {
-        guard let view, let event = Platform.current.input.nativeEvent, event.window === view.window, event.type == .leftMouseUp || event.type == .leftMouseDown,
+        guard let view, let event = Platform.current.input.currentEvent, event.hostWindow === view.window, event.kind == .mouseUp || event.kind == .mouseDown,
               let element = element(NewsInterestsRowItem.chipElementId(key: key, id: id)) else { return nil }
         let rect = view.rect(of: element)
         let point = view.convert(event.locationInWindow, from: nil)
@@ -1137,7 +1137,7 @@ final class NewsFeedRows {
         return layout.body
     }
 
-    func openLink(atWindowPoint point: NSPoint, in window: Window) -> Bool {
+    func openLink(atWindowPoint point: NSPoint, in window: PlatformWindow) -> Bool {
         slots.allObjects.contains { $0.openLink(atWindowPoint: point, in: window) }
     }
 

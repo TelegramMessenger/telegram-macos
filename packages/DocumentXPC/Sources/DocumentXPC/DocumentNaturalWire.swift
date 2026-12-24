@@ -1,3 +1,4 @@
+#if canImport(CoreGraphics)
 import BoundedMemory
 import PlatformRasterMac
 import DocumentMessages
@@ -23,3 +24,4 @@ public enum DocumentNaturalWire {
         return DocumentPDFPage(imageSize: frame.metadata.imageSize, image: image, pageCount: frame.metadata.pageCount)
     }
 }
+#endif

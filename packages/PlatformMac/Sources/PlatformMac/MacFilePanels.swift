@@ -17,7 +17,8 @@ final class MacPanel: PlatformPanel {
 final class MacFilePanels: PlatformFilePanels {
     func mimeType(forExtension ext: String) -> String? {
         if #available(macOS 11.0, *) { return UTType(filenameExtension: ext)?.preferredMIMEType }
-        return nil
+        return UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, ext as CFString, nil)
+            .flatMap { UTTypeCopyPreferredTagWithClass($0.takeRetainedValue(), kUTTagClassMIMEType)?.takeRetainedValue() as String? }
     }
     func filenameExtension(forMIMEType type: String) -> String? {
         if #available(macOS 11.0, *) { return UTType(mimeType: type)?.preferredFilenameExtension }

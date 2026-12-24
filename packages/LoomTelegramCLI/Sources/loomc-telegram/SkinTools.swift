@@ -1,7 +1,7 @@
 import ContentDigest
 import Foundation
 import LoomCompiler
-import LoomCompilerServer
+import LoomCompilerCore
 import LoomCompilerXPC
 import LoomCore
 import LoomTelegram
@@ -33,7 +33,7 @@ enum SkinTools {
         var style: [String: Any] = [:]
         for layer in layers { style = LoomSkinCascade.merge(style, layer.object["style"] as? [String: Any] ?? [:]) }
         let tokens = (style["tokens"] as? [String: Any] ?? [:]).compactMapValues { $0 as? Int }
-        let composition = try LoomCompileService.composeSkin(layers.map { layer in
+        let composition = try LoomCompileHelper.composeSkin(layers.map { layer in
             let manifest = layer.object["manifest"] as? [String: Any] ?? [:]
             return LoomSkinLayer(id: layer.id, official: true, components: layer.object["components"] as? [String: String] ?? [:],
                                  versions: (manifest["contracts"] as? [String: Any] ?? [:]).compactMapValues { $0 as? Int })
@@ -185,7 +185,7 @@ enum SkinTools {
             do {
                 let input = try LoomSkinPackage.chain(layers)
                 guard input.count <= LoomSkinPackage.maxChainInput else { throw SkinError("Skin too large or compiler unavailable") }
-                return try LoomSkinPackage.compiled(try LoomCompileService.compiledSkin(input, build: build, checking: true), build: build)
+                return try LoomSkinPackage.compiled(try LoomCompileHelper.compiledSkin(input, build: build, checking: true), build: build)
             } catch {
                 guard let parent = LoomSkinPackage.missingParent(error), layers.count < LoomSkinContracts.maximumChain, named.insert(parent).inserted else { throw error }
                 let file = folder.appendingPathComponent(parent + ".tgskin")
@@ -226,3 +226,7 @@ enum SkinTools {
         FileHandle.standardOutput.write(try encoder.encode(contracts))
     }
 }
+
+#if !canImport(ObjectiveC)
+private func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows -> Result { try body() }
+#endif

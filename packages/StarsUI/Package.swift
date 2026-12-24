@@ -28,10 +28,9 @@ let package = Package(
         .library(name: "StarsUI", targets: ["StarsUI"]),
     ],
     dependencies: [
-        .package(name: "Stripe", path: "../../submodules/Stripe"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
@@ -39,11 +38,10 @@ let package = Package(
             name: "StarsUI",
             dependencies: [
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "Stripe", package: "Stripe"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/StarsUI",
             exclude: ["Loom"], resources: [.copy("Resources/GiftCraftSounds")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

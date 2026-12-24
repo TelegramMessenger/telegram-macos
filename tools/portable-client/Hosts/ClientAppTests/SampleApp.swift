@@ -9,7 +9,7 @@ import TelegramCore
 import XCTest
 
 final class SampleApp {
-    private static let parts = [("reactions", "reactions"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history"), ("topics", "topics")]
+    private static let parts = [("dialog", "dialog-page"), ("call", "call"), ("callbar", "callbar"), ("reactions", "reactions"), ("sheet", "sheet-page"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("suggestions", "suggestions"), ("chats", "chats"), ("seek", "seek"), ("selection", "selection"), ("history", "history"), ("topics", "topics")]
 
     let app: ClientApp
     let account: Account
@@ -30,7 +30,10 @@ final class SampleApp {
         try settle("settings") { shows("privacy") }
     }
 
-    deinit { try? FileManager.default.removeItem(at: root) }
+    deinit {
+        if Screen.colors?.path.hasPrefix(root.path) == true { Screen.colors = nil }
+        try? FileManager.default.removeItem(at: root)
+    }
 
     var page: Screen? { app.screens["page"] }
     var title: String { shown("page", "title") }
@@ -49,6 +52,10 @@ final class SampleApp {
 
     private func shown(_ part: String, _ name: String) -> String { app.window?.value(part).fields?[name]?.asString ?? "" }
 
+    func topic(_ id: Int64) -> MessageHistoryThreadData? {
+        awaited(account.postbox.transaction { $0.getMessageHistoryThreadInfo(peerId: ClientSample.forum.id, threadId: id)?.data.get(MessageHistoryThreadData.self) }) ?? nil
+    }
+
     func draw() {
         app.window?.frame(size, scale: 1, time: time)
         time += 0.1
@@ -65,7 +72,7 @@ final class SampleApp {
         var ids: Element?, shown: Element?
         screen?.root.forEachDescendant { element in
             if element.style.hidden { return }
-            if element.style.id == name { ids = ids ?? element } else if element.kind == .text ? element.style.text == name : element.style.image == name { shown = shown ?? element }
+            if element.style.id == name { ids = element } else if element.kind == .text ? element.style.text == name : element.style.image == name { shown = shown ?? element }
         }
         guard let found = ids ?? shown else { return nil }
         var pose = Painter.pose(found), parent = found.parent
@@ -101,10 +108,18 @@ final class SampleApp {
         return texts
     }
 
-    func texts() -> [String] {
+    func texts() -> [String] { ([app.window] + Array(app.screens.values)).flatMap { $0.map(texts) ?? [] } }
+
+    func texts(in screen: Screen) -> [String] {
         var texts: [String] = []
-        for screen in [app.window] + Array(app.screens.values) { screen?.root.forEachDescendant { texts.append($0.style.text) } }
+        screen.root.forEachDescendant { texts.append($0.style.text) }
         return texts
+    }
+
+    func images(in screen: Screen) -> [String] {
+        var images: [String] = []
+        screen.root.forEachDescendant { if !$0.style.image.isEmpty { images.append($0.style.image) } }
+        return images
     }
 
     func tap(_ name: String, button: UInt32 = 0) throws {
@@ -129,6 +144,11 @@ final class SampleApp {
         press(CGPoint(x: area.center.x - area.element.frame.width / 2 + row.center.x, y: area.center.y - area.element.frame.height / 2 + row.center.y))
     }
 
+    func corner(_ name: String) throws {
+        try settle(name) { shows(name) }
+        if let (element, center) = find(name) { press(CGPoint(x: center.x - element.frame.width / 2 + 4, y: center.y - element.frame.height / 2 + 4)) }
+    }
+
     private func press(_ point: CGPoint, _ button: UInt32 = 0) {
         app.window?.down(point, button: button, clicks: 1, modifiers: 0)
         app.window?.up(point, button: button, clicks: 1, modifiers: 0)
@@ -142,7 +162,7 @@ final class SampleApp {
 
     func back(_ title: String) throws { try open("page-close", title) }
 
-    func sheet(_ id: String, _ title: String, close: String = "modal-close", _ body: () throws -> Void = {}) throws {
+    func sheet(_ id: String, _ title: String, close: String = "modal.left", _ body: () throws -> Void = {}) throws {
         try tap(id)
         try settle(title) { sheet == title }
         try body()
@@ -172,6 +192,17 @@ final class SampleApp {
     func type(_ text: String) { app.window?.type(text) }
 
     func press(_ key: String) { app.window?.key(key, modifiers: 0) }
+}
+
+class SampleAppTests: XCTestCase {
+    private static var opened: SampleApp?
+
+    override class func tearDown() { opened = nil }
+
+    func sample() throws -> SampleApp {
+        if Self.opened == nil { Self.opened = try SampleApp(self) }
+        return try XCTUnwrap(Self.opened)
+    }
 }
 
 extension XCTestCase {

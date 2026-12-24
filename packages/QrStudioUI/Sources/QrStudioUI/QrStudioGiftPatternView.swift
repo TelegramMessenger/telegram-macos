@@ -209,7 +209,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
                 node.isUsed = true
                 node.layer.position = point
                 node.layer.opacity = Float(alpha * (0.55 + 0.45 * twinkle) * 0.42)
-                node.layer.transform = transform
+                node.layer.setAffineTransform(transform)
 
                 let light = shine * alpha * 0.85
                 if light > 0.01 {
@@ -217,7 +217,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
                     shineLayer.isHidden = false
                     shineLayer.position = point
                     shineLayer.opacity = Float(min(1.0, light))
-                    shineLayer.transform = transform
+                    shineLayer.setAffineTransform(transform)
                 } else if let shineLayer = node.shine, !shineLayer.isHidden {
                     shineLayer.isHidden = true
                 }
@@ -248,7 +248,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
                     let scale = spot.side * k * CGFloat(enter) / Self.modelSide
                     modelLayer.position = point
                     modelLayer.opacity = Float(alpha)
-                    modelLayer.transform = qrStudioSpriteTransform(scale: scale, degrees: spot.angle)
+                    modelLayer.setAffineTransform(qrStudioSpriteTransform(scale: scale, degrees: spot.angle))
                 }
             }
             for (key, modelLayer) in self.modelLayers where !usedKeys.contains(key) {

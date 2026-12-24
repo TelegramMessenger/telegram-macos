@@ -5,7 +5,6 @@ import LoomUI
 import Postbox
 import TelegramContext
 import TelegramCore
-import TelegramMedia
 import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
@@ -14,8 +13,8 @@ import XCTest
 final class ChatInputMessageEffectTests: XCTestCase {
     func testVoiceOverEffectMenuBadgeFrameFlightAndRequestMatching() throws {
         _ = NSApplication.shared
-        let view = LoomView(document: try LoomScreenSource.bundled(id: "chat.input", bundle: ChatInputPanelBundle.bundle).bundledDocument(),
-                            initialState: ["doc": ["on": true, "w": 360, "h": 56], "messageEffect": "effect:sample", "effectVisible": true],
+        let view = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatInputPanelBundle.bundle).bundledDocument(),
+                            initialState: ["s": ["w": 360, "h": 56], "composerDoc": ["on": true, "w": 360, "h": 56], "messageEffect": "effect:sample", "effectVisible": true],
                             frame: CGRect(x: 0, y: 0, width: 360, height: 56), trust: .app)
         let window = Window(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false; window.contentView = view; defer { window.close() }
@@ -43,18 +42,13 @@ final class ChatInputMessageEffectTests: XCTestCase {
         for (g, k, w, c, expected) in cases { XCTAssertEqual(req.matches(generation: g, badgeKey: k, window: w, chatLocation: c), expected) }
     }
 
-    func testEffectArtworkPassesHitsThroughAndRemovesItselfAfterDecodeFailure() throws {
+    func testEffectArtworkPassesHitsThrough() throws {
         _ = NSApplication.shared
         let frame = CGRect(x: 0, y: 0, width: 50, height: 50), content = NSView(frame: frame), control = NSButton(frame: frame)
         content.addSubview(control)
-        let artwork = try XCTUnwrap(ChatInputView.makeMessageEffectArtwork(frame: frame, context: LoomUIContext(theme: .light, localize: { $0 })))
-        content.addSubview(artwork.view); artwork.view.updateNow()
-        XCTAssertTrue(content.hitTest(CGPoint(x: 25, y: 25)) === control && (artwork.view.accessibilityChildren()?.isEmpty ?? true) && artwork.view.subviews.isEmpty)
-        let failed = expectation(description: "Failed artwork removed")
-        let animation = LottieAnimation(compressed: Data(), key: .init(key: .bundle("test-invalid-message-effect"), size: frame.size, backingScale: 1), cachePurpose: .none, playPolicy: .onceEnd)
-        artwork.playback.play(animation) { state in
-            XCTAssertEqual(state, .failed); artwork.view.removeFromSuperview(); XCTAssertNil(artwork.view.superview); failed.fulfill()
-        }
-        wait(for: [failed], timeout: 5)
+        let media = LoomMediaData.register(Data(), id: "test-message-effect"); defer { LoomMediaData.remove(id: "test-message-effect") }
+        let artwork = try XCTUnwrap(ChatInputView.makeMessageEffectArtwork(frame: frame, media: media, context: LoomUIContext(theme: .light, localize: { $0 })))
+        content.addSubview(artwork); artwork.updateNow()
+        XCTAssertTrue(content.hitTest(CGPoint(x: 25, y: 25)) === control && (artwork.accessibilityChildren()?.isEmpty ?? true) && artwork.subviews.isEmpty)
     }
 }

@@ -34,7 +34,7 @@ class MGalleryVideoItem: MGalleryItem {
             let view = self.playback.view
             self.applyMediaRotation(orientation, to: view) { turn in
                 view.rotation = GalleryVideoRotation(degrees: turn?.viewRotationDegrees ?? 0) { image in
-                    turn.flatMap { LoomImageTransform.undoOrientation($0, of: image) } ?? image
+                    turn.flatMap { LoomImageTransform.undoOrientation(rawValue: $0.rawValue, of: image) } ?? image
                 }
             }
         }))

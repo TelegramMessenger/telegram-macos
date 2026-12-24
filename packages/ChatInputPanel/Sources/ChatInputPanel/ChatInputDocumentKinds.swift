@@ -5,7 +5,7 @@ import LoomCore
 public enum ChatInputDocumentKinds {
     public static let recordingPanelID = "chat.input.recording.panel"
 
-    public static func hasRequiredDocuments(load: (String) -> Document? = document) -> Bool { load("chat.input") != nil && load(recordingPanelID) != nil }
+    public static func hasRequiredDocuments(load: (String) -> Document? = document) -> Bool { load("chat.screen") != nil && load(recordingPanelID) != nil }
 
     public static let ids = Dictionary(uniqueKeysWithValues: bindings.keys.map { ("chat.input.\($0)", $0) })
 
@@ -27,7 +27,7 @@ public enum ChatInputDocumentKinds {
     }
 
     private static let bindings: [String: [String: [String]]] = {
-        guard case let .record(parts)? = document("chat.input")?.state.first(where: { $0.name == "partBindings" })?.initial else { return [:] }
+        guard case let .record(parts)? = document("chat.screen")?.state.first(where: { $0.name == "partBindings" })?.initial else { return [:] }
         return parts.dictionary.compactMapValues { part in
             guard case let .record(events) = part else { return nil }
             return events.dictionary.compactMapValues { $0.asList?.compactMap(\.asString) }

@@ -1,5 +1,4 @@
 import MediaRecorder
-import LoomAppKit
 import InputDataUI
 
 func installVideoRecorderPresentationHooks() {

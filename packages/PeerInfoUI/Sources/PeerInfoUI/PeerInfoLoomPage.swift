@@ -1,6 +1,6 @@
 import Foundation
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomCore
 import LoomUI
 import InputDataUI
@@ -86,7 +86,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     var frame: NSRect { screen?.view.frame ?? initialFrame }
     var bounds: NSRect { NSRect(origin: .zero, size: frame.size) }
-    var window: Window? { screen?.view.window as? Window }
+    var window: (HandlerWindow & LoomHostWindow)? { screen?.view.hostWindow as? HandlerWindow & LoomHostWindow }
     var visibleRect: NSRect { screen?.view.visibleRect ?? .zero }
     var backingScaleFactor: CGFloat { screen?.view.window?.backingScaleFactor ?? System.backingScale }
     var isDynamicContentLocked = false
@@ -1229,7 +1229,7 @@ extension PeerInfoLoomPage {
         let executor = LinkHooks.shared.globalLinkExecutor()
         let resolved = linkValue.flatMap(executor.resolveLink)
         let title = linkValue.map { executor.localizeLinkCopy(executor.makeLinkType(($0, request.linkText ?? ""))) }
-        let translation = resolved == nil ? (view.window as? Window).flatMap { executor.translate?(selection?.text ?? sourceText, $0) } : nil
+        let translation = resolved == nil ? view.hostWindow.flatMap { executor.translate?(selection?.text ?? sourceText, $0) } : nil
         let items = LoomMenuHost.copyItems(linkTitle: title, resolved: resolved != nil, translation: translation) {
             if let resolved { Platform.current.pasteboard.copy(resolved) }
             else if let selection { copyToClipboard(selection.state) }

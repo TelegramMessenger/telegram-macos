@@ -18,7 +18,7 @@ final class CustomReactionEffectTests: XCTestCase {
         let inline = content.hosted()
         XCTAssertTrue(sizes.isEmpty)
         let expected = [CGSize(width: 16, height: 16), CGSize(width: 20, height: 20)]
-        for size in expected { host.add(size: size, position: .zero, content: content) }
+        for size in expected { host.add(size: size, position: .zero, color: nil, mask: nil, content: content) }
         XCTAssertEqual(sizes, expected)
         let sprites = try XCTUnwrap(host.layer.sublayers)
         XCTAssertEqual(sprites.count, 2)
@@ -28,7 +28,7 @@ final class CustomReactionEffectTests: XCTestCase {
 
     func testSpritesFollowEveryOpacityChange() throws {
         let host = LoomParticleHost()
-        host.add(size: CGSize(width: 8, height: 8), position: .zero)
+        host.add(size: CGSize(width: 8, height: 8), position: .zero, color: nil, mask: nil, content: nil)
         let sprite = try XCTUnwrap(host.layer.sublayers?.first)
         for opacity in [1, 0.4, 0.4, 0, 1] as [Float] {
             host.updateSprite(0, position: CGPoint(x: 3, y: 4), rotation: 0, scale: 1, opacity: opacity)

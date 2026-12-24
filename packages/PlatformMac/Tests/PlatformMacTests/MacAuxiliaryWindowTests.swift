@@ -16,6 +16,19 @@ final class MacAuxiliaryWindowTests: XCTestCase {
                                        characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: code))
     }
 
+    func testMediaWindowFloatsOnEverySpaceAndReportsHiding() throws {
+        let window = try make(.media)
+        XCTAssertEqual(window.frame, CGRect(x: 30, y: 40, width: 320, height: 240))
+        XCTAssertEqual(window.level, .modalPanel)
+        XCTAssertTrue(window.collectionBehavior.isSuperset(of: [.canJoinAllSpaces, .fullScreenAuxiliary]))
+        XCTAssertTrue(window.isMovableByWindowBackground && window.isResizable && !window.canBecomeKey && !window.hidesOnDeactivate)
+        var hidden = 0
+        window.onClose = { hidden += 1 }
+        window.hide()
+        XCTAssertEqual(hidden, 1)
+        window.onClose = nil
+    }
+
     func testKindsKeepTheirStyleAndStartHidden() throws {
         let panel = try make(.panel), dialog = try make(.dialog), window = try make(.window)
         XCTAssertEqual(panel.styleMask.intersection([.titled, .closable, .resizable, .utilityWindow]), [.titled, .closable, .resizable, .utilityWindow])
@@ -26,6 +39,19 @@ final class MacAuxiliaryWindowTests: XCTestCase {
             XCTAssertEqual(item.title, "Title")
             XCTAssertEqual(item.contentRect(forFrameRect: item.frame).size, CGSize(width: 320, height: 240))
         }
+    }
+
+    func testAnEffectWindowNeverTakesClicksOrFocusAndLeavesWithItsOwner() throws {
+        let effect = try make(.effect), owner = try make(.window), content = NSView()
+        XCTAssertTrue(effect.ignoresMouseEvents && !effect.canBecomeKey && !effect.canBecomeMain && !effect.isOpaque && !effect.hasShadow)
+        XCTAssertEqual(effect.level, .popUpMenu)
+        XCTAssertEqual(effect.frame, CGRect(x: 30, y: 40, width: 320, height: 240))
+        effect.content = content
+        effect.owner = owner
+        XCTAssertTrue(effect.parent === owner && content.window === effect)
+        effect.owner = nil
+        effect.hide()
+        XCTAssertTrue(effect.parent == nil && owner.childWindows?.isEmpty != false && !effect.isVisible)
     }
 
     func testContentLimitsFloatingAndFrameCallbacks() throws {

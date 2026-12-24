@@ -12,3 +12,8 @@ test "the window artwork uses its own media slot without the sticker preview" {
     expect(element("effect-window-artwork").frame.width == 200)
     expect(element("effect-window-artwork").frame.height == 200)
 }
+
+test "the window artwork shows the registered effect media" {
+    set(artworkOnly: true, width: 200, height: 200, media: "lottie:data:chat.input.effect.1")
+    expect(element("effect-window-artwork").exists)
+}

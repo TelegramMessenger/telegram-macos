@@ -8,7 +8,7 @@ public enum LoomTelegramModules {
         for name in names {
             let urls = LoomTelegramResources.candidates(name, "loom", folder: "modules")
             if let text = urls.lazy.compactMap({ try? String(contentsOf: $0, encoding: .utf8) }).first {
-                LoomHostModules.register("telegram:" + name, text: text)
+                LoomHostModules.register("telegram:" + name, text: LoomTelegramResources.normalized(text))
             }
         }
     }

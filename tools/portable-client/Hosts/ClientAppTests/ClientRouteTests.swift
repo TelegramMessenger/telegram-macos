@@ -1,6 +1,7 @@
 @testable import ClientApp
 import Foundation
 import Postbox
+import SettingsRules
 import TelegramCore
 import XCTest
 
@@ -77,7 +78,11 @@ final class ClientRouteTests: XCTestCase {
         let secret = Data(0 ..< 16), socks = ProxyServerSettings(host: "socks.example.com", port: 1080, connection: .socks5(username: "us+er name", password: "p&ss=w+rd"))
         let plain = ProxyServerSettings(host: "192.0.2.7", port: 1081, connection: .socks5(username: nil, password: nil))
         let mtproxy = ProxyServerSettings(host: "proxy.example.com", port: 443, connection: .mtp(secret: secret)), web = ProxyServerSettings(host: "relay.example.com", port: 443, connection: .web(secret: secret, path: "office"))
-        check([socks, plain, mtproxy, web].map { ($0.link, .proxy($0)) })
+        check([socks, plain, mtproxy, web].map { (ClientProxies.link($0), .proxy($0)) })
+        check(["a.example&server=b.example", "[2001:db8::1]", "прокси.example", "100%25.example"].map { host in
+            let server = ProxyServerSettings(host: host, port: 1080, connection: .socks5(username: nil, password: nil))
+            return (ClientProxies.link(server), .proxy(server))
+        })
         check([("https://t.me/socks?server=192.0.2.7&port=1081", .proxy(plain)), ("https://t.me/proxy?server=proxy.example.com&port=443&secret=000102030405060708090a0b0c0d0e0f", .proxy(mtproxy))])
     }
 

@@ -460,4 +460,22 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("```\na | b\n```\n--- | ---"))
         XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("a | b\n```\nc\n```\n--- | ---"))
     }
+
+    func testInlineMarkdownWantsPageKeepsItsLineBreaks() {
+        for (source, expected) in [
+            ("Text\n\n# Heading\n", true),
+            ("Text\r\n\n# Heading", true),
+            ("Text\r\n# Heading", false),
+            ("a | b\r\n--- | ---", false),
+            ("- one\n- two", true),
+            ("- one\r\n- two", false),
+            ("a |\u{301} b\n--- | ---", false),
+            ("- one\n\u{A0}```\n- two\n ```", false),
+            ("Один\n\u{3000}- два\n٣. три", true),
+            (String(repeating: "plain text\n", count: 500) + "$$x$$", true),
+            ("", false),
+        ] {
+            XCTAssertEqual(DocumentInlineMarkdownParser.wantsPage(source), expected, source.debugDescription)
+        }
+    }
 }

@@ -3,7 +3,7 @@ import XCTest
 import ChatModeTypes
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import Colors
 import TelegramContext
 import TelegramCore
 import InstantPageRendering

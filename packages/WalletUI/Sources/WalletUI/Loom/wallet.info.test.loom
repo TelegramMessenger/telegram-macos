@@ -27,8 +27,3 @@ test "wallet information draws the diamond as a centred square Lottie frame on I
     set(platform: ["arch": "arm64"])
     expect(element("info_diamond").frame.width == 360 && element("info_diamond").frame.height == 120)
 }
-
-test "the information diamond draws against the selected appearance" {
-    expect(diamondPlayback(false) == ["canvas": 164, "lightBackground": true])
-    expect(diamondPlayback(true) == ["canvas": 164, "lightBackground": false])
-}

@@ -3,7 +3,7 @@ import Foundation
 import PlatformServices
 import TelegramCore
 import SwiftSignalKit
-import FoundationUtils; import LoomAppKit; import LoomUI; import TelegramTheme
+import FoundationUtils; import LoomUI; import TelegramTheme
 import Postbox
 import ColorPalette
 import ThemeSettings

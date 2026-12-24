@@ -1,3 +1,4 @@
+import Foundation
 import PlatformServices
 import TelegramCore
 import Postbox

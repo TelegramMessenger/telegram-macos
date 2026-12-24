@@ -32,16 +32,23 @@ final class AudioDecodeXPCTests: XCTestCase {
 
     func testRealFilesRoundTripAndBadFilesAreRejected() throws {
         let helpers = HeadlessIsolatedHelpers(), client = client(on: helpers, answer)
-        for (data, ext) in [(Fixtures.wav, "WAV"), (Fixtures.m4a, "m4a"), (Fixtures.alac, "caf")] {
+        var files = [(Fixtures.wav, "WAV")]
+        #if os(macOS)
+        files += [(Fixtures.m4a, "m4a"), (Fixtures.alac, "caf")]
+        let brokenM4A = IsolatedFailureCode.malformedInput
+        #else
+        let brokenM4A = IsolatedFailureCode.unsupportedInput
+        #endif
+        for (data, ext) in files {
             XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try AudioDecoder.decode(data, fileExtension: ext).encoded())
         }
-        assertFailure(client, Fixtures.caf, is: .rejected(.unsupportedInput))
-        assertFailure(client, Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(repeating: 0x41, count: 200), "m4a", is: .rejected(.malformedInput))
+        assertFailure(client, Fixtures.wav, "caf", is: .rejected(.unsupportedInput))
+        assertFailure(client, Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(repeating: 0x41, count: 200), "m4a", is: .rejected(brokenM4A))
         assertFailure(client, Fixtures.wavHeader(dataBytes: 976_000) + Data(count: 976_000), is: .rejected(.resourceLimit))
         XCTAssertEqual(helpers.launchCount(of: IsolatedHelper.audioDecode.name), 1)
         assertFailure(client, Fixtures.wav, "mp3", is: .invalidRequest)
         assertFailure(client, Data(count: LoomAudioLimits.plugin.maxFileBytes + 1), is: .invalidRequest)
-        XCTAssertEqual(helpers.receivedPayloads(of: IsolatedHelper.audioDecode.name).count, 6)
+        XCTAssertEqual(helpers.receivedPayloads(of: IsolatedHelper.audioDecode.name).count, files.count + 3)
     }
 
     func testRepliesOfACompromisedHelperAreRefused() throws {

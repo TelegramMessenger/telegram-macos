@@ -25,11 +25,11 @@ package = Package(
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("TelegramMedia", "../TelegramMedia"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("ChatCore", "../ChatCore"),
     ("ChatDrawnRows", "../ChatDrawnRows"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("HTMLBubbles", "../HTMLBubbles"),
     ("HostedRows", "../HostedRows"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),
@@ -55,7 +55,6 @@ package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: compactRules + [
@@ -65,7 +64,7 @@ package = Package(
                 "ChatCompactRules",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"), .product(name: "InputView", package: "InputView"),
+                .product(name: "InputView", package: "InputView"),
             ] + deps.map { .product(name: $0.0, package: $0.0) },
             path: "Sources/ChatCompactRows",
             exclude: ["Loom"],

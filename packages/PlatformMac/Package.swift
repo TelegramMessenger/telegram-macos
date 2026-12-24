@@ -11,7 +11,8 @@ let package = Package(
         .library(name: "IsolatedBulk", targets: ["IsolatedBulk"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
-        .library(name: "PlatformColorMac", targets: ["PlatformColorMac"]),
+        .library(name: "PlatformAudioMac", targets: ["PlatformAudioMac"]),
+        .library(name: "PlatformColorMac", targets: ["PlatformColorMac"]), .library(name: "PlatformTextMac", targets: ["PlatformTextMac"]),
         .library(name: "PlatformDocumentMac", targets: ["PlatformDocumentMac"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
         .library(name: "PlatformModelMac", targets: ["PlatformModelMac"]),
@@ -28,8 +29,12 @@ let package = Package(
     targets: [
         .target(name: "AssetBytes", linkerSettings: [.linkedFramework("AVFoundation")]),
         .target(name: "PlatformColorMac", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "PlatformTextMac", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MacKeyboardLayout"),
         .target(name: "PlatformMacSystem"),
+        .target(name: "AudioDecodeNative", linkerSettings: [.linkedFramework("AudioToolbox")]),
+        .target(name: "PlatformAudioMac", dependencies: ["AudioDecodeNative"]),
+        .testTarget(name: "PlatformAudioMacTests", dependencies: ["AudioDecodeNative", "PlatformAudioMac"]),
         .target(name: "PlatformDocumentMac", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
         .target(
@@ -130,6 +135,7 @@ let package = Package(
                 "PlatformMac",
                 .product(name: "LoomUIShared", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
-            ]),
+            ],
+            resources: [.copy("AudioFixtures")]),
     ]
 )

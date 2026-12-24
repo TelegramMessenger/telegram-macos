@@ -1,6 +1,7 @@
+import LoomUI
 import Foundation
 import LoomCore
-import LoomAppKit
+import PlatformServices
 import TelegramTheme
 import TelegramContext
 import InputDataUI
@@ -32,7 +33,7 @@ final class AIProfileNavigation {
         for (key, handler) in observers { screen.observe(key, handler) }
     }
 
-    static func present(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], in window: Window) {
+    static func present(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], in window: PlatformWindow) {
         let navigation = AIProfileNavigation()
         var arguments = native
         arguments["navigation"] = navigation

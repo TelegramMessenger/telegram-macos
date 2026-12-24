@@ -85,7 +85,7 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
             renderSize = CGSize(width: max(1.0, (CGFloat(dimensions.width) * scale).rounded()), height: max(1.0, (CGFloat(dimensions.height) * scale).rounded()))
         }
     } else if file.mimeType != "image/webp", file.mimeType.hasPrefix("image/") {
-        guard let bytes = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(bytes as CFData, nil), let image = remoteImageSourceCreateImageAtIndex(source, 0, nil), let frame = qrStudioExportFrame(image, side: pixelSide, tint: tint) else {
+        guard let bytes = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(bytes), let image = remoteImageSourceCreateImageAtIndex(source, 0, nil), let frame = qrStudioExportFrame(image, side: pixelSide, tint: tint) else {
             return nil
         }
         return QrStudioExportSticker(frames: [frame], period: 0.0)

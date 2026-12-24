@@ -223,6 +223,32 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertFalse((alpha / "Strings+Alpha.swift").exists())
         self.assertTrue(ordinary.exists())
 
+    def test_a_target_declared_for_two_graphs_keeps_accessors_of_both(self):
+        self.catalog('"Demo.Title" = "Title";\n')
+        source = self.target("Demo")
+        (source / "Mac.swift").write_text("let title = L.demo.title\n")
+        (source / "Shared.swift").write_text("let shared = 1\n")
+        manifest = source.parent.parent / "Package.swift"
+        manifest.write_text(
+            'if mac { package = Package(targets: [.target(name: "Demo")]) } else {'
+            ' package = Package(targets: [.target(name: "Demo", exclude: ["Mac.swift", "Strings+Demo.swift"])]) }'
+        )
+        self.run_tool("gen")
+        self.assertIn("demo", (source / "Strings+Demo.swift").read_text())
+        self.run_tool("gen", "--check")
+
+    def test_a_conditional_target_dependency_is_not_a_target(self):
+        self.catalog('"Demo.Title" = "Title";\n')
+        source = self.target("Demo")
+        (source.parent / "Mac.swift").write_text("let title = L.demo.title\n")
+        (source.parent.parent / "ObjC").mkdir()
+        (source.parent.parent / "Package.swift").write_text(
+            'let package = Package(targets: [.target(name: "Helper", path: "ObjC"), .target(name: "Demo", dependencies:'
+            ' [.target(name: "Helper", condition: .when(platforms: [.macOS]))], path: "Sources")])'
+        )
+        self.run_tool("gen")
+        self.assertEqual([path.name for path in (source.parent.parent).rglob("Strings+*.swift")], ["Strings+Demo.swift"])
+
     def test_handwritten_strings_prefixed_source_keeps_accessor(self):
         self.catalog('"Demo.Title" = "Title";\n')
         source = self.target("Demo")

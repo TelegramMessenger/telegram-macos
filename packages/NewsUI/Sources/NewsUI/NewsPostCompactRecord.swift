@@ -2,6 +2,7 @@ import Foundation
 import TelegramTheme
 import LoomCore
 import LoomUI
+import NewsRules
 import TelegramUtils
 import Postbox
 import TelegramCore

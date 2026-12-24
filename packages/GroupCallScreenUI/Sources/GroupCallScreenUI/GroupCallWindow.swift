@@ -3,12 +3,12 @@ import CallVideoLayer
 import Foundation
 import ColorPalette
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import LoomUI; import PlatformServices; import Colors
 import TelegramCallsCore
 import TelegramContext
 import InputDataUI
 
-func makeGroupWindow(isStream: Bool) -> Window {
+func makeGroupWindow(isStream: Bool) -> CallWindow {
     let size = isStream ? GroupCallTheme.minFullScreenSize : GroupCallTheme.minSize
     var rect = CGRect(origin: CGPoint(x: 100, y: 100), size: size)
     if let screen = Platform.current.screens.main {
@@ -23,23 +23,15 @@ func makeGroupWindow(isStream: Bool) -> Window {
         )
         rect.origin = CGPoint(x: origin.x, y: origin.y)
     }
-    let window = Window.makeGroupCallWindow(rect: rect, minSize: size, name: "GroupCallWindow5")
-    window.appearance = darkPalette.appearance.nsAppearance
-    window.initSaver()
-    if window.frame.width < rect.width || window.frame.height < rect.height {
-        window.setFrame(rect, display: true)
-    }
-    return window
+    return callWindow(rect, minimum: size, name: "GroupCallWindow5", appearance: darkPalette.appearance)
 }
 
 public final class GroupCallWindow {
     public var navigation: LoomNavigationHost?
-    public var window: Window
-    public init(window: Window) {
+    public var window: CallWindow
+    public init(window: CallWindow) {
         self.window = window
-        window.isOpaque = true
-        window.level = .normal
-        window.applyChrome(.standard)
+        window.styleForCall()
     }
 }
 
@@ -51,12 +43,12 @@ public final class GroupCallContext {
     public let call: PresentationGroupCall
     private let presentDisposable = MetaDisposable()
     private let removeDisposable = MetaDisposable()
-    private var source: CallWindowSource?
+    private var source: WindowSource?
     private var presentTransition: CallWindowTransition?
     private let analyticsJoinTime: TimeInterval = Analytics.shared.now
     private var analyticsLeft = false
 
-    public init(call: PresentationGroupCall, peerMemberContextsManager: PeerChannelMemberCategoriesContextsManager, window: Window) {
+    public init(call: PresentationGroupCall, peerMemberContextsManager: PeerChannelMemberCategoriesContextsManager, window: CallWindow) {
         Analytics.shared.send(AnalyticsEvents.groupCallJoin(kind: call.isConference ? .conference : call.isStream ? .liveStream : .voiceChat))
         self.call = call
         self.window = .init(window: window)
@@ -65,13 +57,8 @@ public final class GroupCallContext {
         self.controller = page
         self.session = page == nil ? nil : session
         if let controller = page {
-            let navigation = LoomNavigationHost(LoomScreenHost.self, controller, window)
-            navigation._frameRect = CGRect(x: 0, y: 0, width: window.frame.width, height: window.frame.height)
-            navigation.alwaysAnimate = true
-            navigation.viewWillAppear(false)
+            let navigation = window.hostCall(controller)
             self.navigation = navigation
-            window.animationBehavior = .none
-            if window.isVisible { attachContent(navigation) }
             self.window.navigation = navigation
             navigation.viewDidAppear(false)
         } else {
@@ -100,27 +87,16 @@ public final class GroupCallContext {
         }
     }
 
-    public func present(source: CallWindowSource? = nil) {
+    public func present(source: WindowSource? = nil) {
         guard let controller else { return }
         presentDisposable.set((controller.ready.get() |> take(1)).start(completed: { [weak self] in
             self?.readyPresent(source: source)
         }))
     }
 
-    private func attachContent(_ screen: LoomScreenHost) {
-        let newView = screen.view
-        let window = self.window.window
-        newView.layer?.cornerRadius = 20
-        if #available(macOS 10.15, *) { newView.layer?.cornerCurve = .continuous }
-        newView.alphaValue = 1.0
-        newView.frame = window.contentView?.frame ?? .zero
-        window.contentView = newView
-    }
-
     private func readyClose(last: Bool = false) {
         if window.window.isFullScreen {
-            window.window.toggleFullScreen(nil)
-            window.window._windowDidExitFullScreen = { [weak self] in self?.invikeClose(last: last) }
+            window.window.afterFullScreen { [weak self] in self?.invikeClose(last: last) }
         } else {
             invikeClose(last: last || GroupCallScreenUIHooks.shared.getCrossAccountGroupCall(call.sharedContext) == nil)
         }
@@ -137,14 +113,13 @@ public final class GroupCallContext {
         var retained: GroupCallWindow? = window
         let clearIfLast = {
             if last {
-                retained?.window.contentView?.removeFromSuperview()
-                retained?.window.contentView = nil
+                retained?.window.detachCall()
                 retained?.navigation = nil
             }
             retained = nil
         }
         if window.window.isVisible, let navigation {
-            CallWindowTransition.dismiss(window: window.window, content: navigation.view, source: last ? source : nil, cornerRadius: 20, completion: clearIfLast)
+            window.window.dismissCall(CallWindowTransition.self, navigation, source: last ? source : nil, completion: clearIfLast)
         } else {
             clearIfLast()
         }
@@ -158,23 +133,19 @@ public final class GroupCallContext {
         return call.sharedContext.endGroupCall(terminate: false)
     }
 
-    private func readyPresent(source: CallWindowSource?) {
+    private func readyPresent(source: WindowSource?) {
         GroupCallScreenUIHooks.shared.updateCurrentGroupCallValue(call.sharedContext, self)
         guard presentTransition == nil, let navigation else { return }
         let window = self.window.window
-        let content = navigation.view
-        if content.window !== window { self.source = source }
-        window.alphaValue = 1
-        presentTransition = CallWindowTransition.present(window: window, content: content, source: source, cornerRadius: 20, attach: { [weak self] in
-            self?.attachContent(navigation)
-        }, completion: { [weak self] in
+        if navigation.view.window !== window { self.source = source }
+        presentTransition = window.presentCall(CallWindowTransition.self, navigation, source: source) { [weak self] in
             self?.presentTransition = nil
-        })
+        }
     }
 }
 
 public func applyGroupCallResult(_: any SharedAccountContextProtocol, _ result: GroupCallContext) {
     assert(Thread.isMainThread)
     GroupCallScreenUIHooks.shared.showGroupCall(result.call.sharedContext, result)
-    result.present(source: CallWindowSource.underCursor())
+    result.present(source: WindowSource.underCursor(fits: CallWindowTransition.fits))
 }

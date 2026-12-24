@@ -5,7 +5,7 @@ import LoomCore
 
 public struct ChatCompactStickerStamp {
     public struct Mark {
-        public let image: CGImage
+        public let image: LoomPixelImage
         public let frame: CGRect
     }
 
@@ -17,8 +17,8 @@ public struct ChatCompactStickerStamp {
     public let sending: CGRect?
     public let failed: CGRect?
 
-    public init(date: CGSize?, state: CGImage?, read: CGImage?, stateIsEnd: Bool, overlay: Bool, hasEffect: Bool, rightLead: CGFloat,
-         stake stakeParts: (icon: CGImage, text: CGSize)? = nil, sending: Bool = false, failed: CGSize? = nil) {
+    public init(date: CGSize?, state: LoomPixelImage?, read: LoomPixelImage?, stateIsEnd: Bool, overlay: Bool, hasEffect: Bool, rightLead: CGFloat,
+         stake stakeParts: (icon: LoomPixelImage, text: CGSize)? = nil, sending: Bool = false, failed: CGSize? = nil) {
         let size = ChatHistoryStatus.size
         let facts: Value = [
             "date": size(date), "state": size(state?.backingSize), "read": size(read?.backingSize), "stateIsEnd": .bool(stateIsEnd),
@@ -29,7 +29,7 @@ public struct ChatCompactStickerStamp {
         ]
         let plan = ChatHistoryStatus.plan("sticker", facts) ?? LoomRecord()
         func frame(_ key: String) -> CGRect? { ChatHistoryStatus.rect(plan[key]) }
-        func mark(_ image: CGImage?, _ key: String) -> Mark? {
+        func mark(_ image: LoomPixelImage?, _ key: String) -> Mark? {
             guard let image, let frame = frame(key) else { return nil }
             return Mark(image: image, frame: frame)
         }

@@ -1,6 +1,6 @@
 import ImageDecodeXPC; import PlatformServices
-import CanvasMetrics
-import LoomAppKit; import Colors; import FoundationUtils
+import CanvasMetrics; import InputDataUI
+import Colors; import FoundationUtils
 import LoomUI
 import ColorPalette
 import LoomCore
@@ -9,16 +9,16 @@ import TelegramTheme
 final class EditImageCanvasMedia: LoomImageSource {
     let cache = EditImageCanvasTextLayoutCache()
     let animator = EditImageCanvasStickerAnimator()
-    private let photo: CGImage?
+    private let photo: LoomPixelImage?
     private var touches: [EditImageDrawTouch] = []
     private var entities: [EditImageCanvasEntity] = []
-    private var frames: [Int64: CGImage] = [:]
+    private var frames: [Int64: LoomPixelImage] = [:]
     private var revisions: [Int64: Int] = [:]
     private var revision = 0
     private var sequence = 0
-    private var painting: CGImage?
+    private var painting: LoomPixelImage?
     private weak var host: LoomLayerHost?
-    var blurImage: CGImage? {
+    var blurImage: LoomPixelImage? {
         didSet {
             if oldValue !== blurImage { invalidatePaint() }
         }
@@ -27,7 +27,7 @@ final class EditImageCanvasMedia: LoomImageSource {
         didSet { updateStroke() }
     }
 
-    init(photo: CGImage? = nil) {
+    init(photo: LoomPixelImage? = nil) {
         self.photo = photo
         animator.updated = { [weak self] frames in
             guard let self else { return }
@@ -155,7 +155,7 @@ final class EditImageCanvasMedia: LoomImageSource {
         name == "photo" || name.hasPrefix("paint.") || name.hasPrefix("combined.") || name.hasPrefix("asset.") || name.hasPrefix("theme:")
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == "photo" {
             update(photo, false)
         } else if name.hasPrefix("theme:") {
@@ -296,7 +296,7 @@ final class EditImageCanvasArea {
     private var fillTimer: Timer? { willSet { fillTimer?.invalidate() } }
     private var gestureUndoPushed = false
 
-    init(size: CGSize, image: CGImage) {
+    init(size: CGSize, image: LoomPixelImage) {
         viewport = CanvasViewport(size: size, imageSize: image.size)
         self.drawView = EditImageCanvasMedia(photo: image)
         stage.layer.masksToBounds = true
@@ -336,7 +336,7 @@ final class EditImageCanvasArea {
 
     func attach(_ window: LoomHostWindow?) {
         drawView.animator.isActive = window != nil
-        session?.attachWindow(window as? Window)
+        session?.attachWindow(window as? HandlerWindow)
     }
 
     func resize(_ size: CGSize) {
@@ -911,7 +911,7 @@ final class EditImageCanvasArea {
         }
     }
 
-    func makeSnapshot(image: CGImage, state: EditImageCanvasState) -> CGImage? {
+    func makeSnapshot(image: LoomPixelImage, state: EditImageCanvasState) -> LoomPixelImage? {
         let size = contentFrame.size
         guard size.width > 0, size.height > 0 else { return nil }
         let media = EditImageCanvasMedia(photo: image)

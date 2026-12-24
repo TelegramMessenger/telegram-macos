@@ -3,7 +3,7 @@ import Postbox
 import TelegramCore
 import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
-import InputView
+import ChatInputText
 import CurrencyFormat
 import TelegramTheme
 import TelegramContext
@@ -13,7 +13,6 @@ import ChatModeTypes
 import ChatPermissions
 import ChatHistoryModel
 import TelegramMedia
-import TelegramCallsCore
 import AppAnalytics
 import FeatureNavigation
 import InputDataUI
@@ -1293,10 +1292,9 @@ public final class ChatInteraction {
                 }
             }
             let joinCall:(GroupCallPanelData)->Void = { [weak self] data in
-                if data.groupCall?.call.peerId != peerId, let peer = self?.peer {
-                    ChatNavigationHooks.shared.showJoinVoiceChatAlert(context, data, peer, { [weak self] in
-                        join(self, data)
-                    })
+                if data.joinedPeerId != peerId, let peer = self?.peer {
+                    LoomScreens.present("calls.joinvoicechat", context: context, state: ["callTitle": data.info?.title.map { .string($0) } ?? .null,
+                        "peerId": .string(String(peer.id.toInt64())), "participants": .int(data.participantCount)], window: context.window, onResult: { [weak self] _ in join(self, data) })
                 } else {
                     join(self, data)
                 }

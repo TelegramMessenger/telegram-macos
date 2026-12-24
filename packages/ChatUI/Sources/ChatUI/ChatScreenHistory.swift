@@ -79,37 +79,6 @@ extension ChatControllerView {
         if history.contentInsets.top != content { history.contentInsets = .init(top: content) }
     }
 
-    func mountHistory(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
-        updateHeaderInsets(screen, animated: transition.isAnimated)
-        guard let historyRect = screen.rect("history") else { return }
-        let previous = history.frame
-        if historyRect != previous {
-            let contentTopBefore = loomHistoryList.surfaceContentTop
-            let accessories = transition.isAnimated ? history.mountedViewportAccessories.map { view in
-                (view: view, position: (view.layer?.presentation() ?? view.layer)?.loomPosition)
-            } : []
-            transition.updateFrame(view: history.view, frame: historyRect)
-            if history.frame.origin != previous.origin {
-                history.updateEmptyFrame()
-                loomHistoryList.surfaceDidChange()
-            }
-            if case let .animated(duration, curve) = transition {
-                for accessory in accessories {
-                    guard let layer = accessory.view.layer, let from = accessory.position, case let to = layer.loomPosition, accessory.view.superview != nil else { continue }
-                    let offset = CGPoint(x: from.x - to.x, y: from.y - to.y)
-                    if offset != .zero {
-                        LoomHostMotion.host.play("slideFrom", [.double(Double(offset.x)), .double(Double(offset.y)), .double(duration), .string(curve.loomMotionCurve)], [.play("slide", on: layer)])
-                    }
-                }
-            }
-            if previous.height != historyRect.height, case let .animated(duration, curve) = transition,
-               let contentTopBefore, let contentTopAfter = loomHistoryList.surfaceContentTop {
-                let shift = contentTopBefore - contentTopAfter
-                loomHistoryList.slideContent(by: shift, duration: duration, curve: PlatformCurve(curve))
-            }
-        }
-    }
-
     func protectHistory() {
         for view in [history.view] + history.mountedViewportAccessories {
             view.protectFromCapture(isCopyProtectionEnabled)

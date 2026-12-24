@@ -1,3 +1,4 @@
+import PlatformServices
 import Foundation
 import InputDataUI
 import InputView
@@ -10,10 +11,9 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramContext
-import LoomAppKit
 
 public func openGiftCraft(context: any AccountContextProtocol, gift: StarGift.UniqueGift, profile: ProfileGiftsContext, pickFirst: Bool, demo: Bool,
-                   screen: LoomScreenController?, window: Window, source: LoomModalSource, outcome: @escaping (StarGift.UniqueGift?) -> Void) {
+                   screen: LoomScreenController?, window: PlatformWindow, source: LoomModalSource, outcome: @escaping (StarGift.UniqueGift?) -> Void) {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
     let media = GiftCraftMedia(context, gift, profile, pickFirst, demo, outcome)
     let document = LoomScreenSource.bundled(id: "stars.gift.craft", bundle: .module)

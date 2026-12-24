@@ -1,4 +1,4 @@
-import LoomAppKit; import Foundation
+import Foundation
 import InputDataUI
 import LoomCore
 import TelegramTheme
@@ -145,13 +145,13 @@ final class ChatListFolderDragPresentation {
     private let origin: ChatListFolderLoomSurface
     private var destination: (() -> CGRect?)?
     private var hiddenSurfaces: [ChatListFolderLoomSurface]
-    let image: CGImage
+    let image: LoomPixelImage
     let imageSize: NSSize
     private let size: NSSize
     var dragFrame: NSRect = .zero
     private var screenPoint: NSPoint = .zero
     private var state = ChatListFolderDragCompletion()
-    private var preview: FloatingPreview?
+    private var preview: FloatingPicture?
     private var timeout: Foundation.Timer?
     private var animationTimer: Foundation.Timer?
     private var playback: Playback?
@@ -161,7 +161,7 @@ final class ChatListFolderDragPresentation {
     var isPresenting: Bool { !invalidated }
     private var completed: ((Bool) -> Void)?
 
-    init?(origin: ChatListFolderLoomSurface, decorations: [ChatListFolderLoomSurface], ink: CGColor) {
+    init?(origin: ChatListFolderLoomSurface, decorations: [ChatListFolderLoomSurface], ink: LoomColor) {
         guard let frame = origin.frame, frame.width > 0, let image = origin.snapshot() else { return nil }
         let images = LoomSnapshotImages()
         images.set(image, for: "preview")
@@ -240,7 +240,7 @@ final class ChatListFolderDragPresentation {
 
     private func showPreview() {
         if dragFrame.isEmpty { dragFrame = NSRect(x: screenPoint.x - imageSize.width / 2, y: screenPoint.y - imageSize.height / 2, width: imageSize.width, height: imageSize.height) }
-        preview = FloatingPreview(image, frame: dragFrame)
+        preview = floatingPicture(image, frame: dragFrame)
     }
 
     private func targetFrame(added: Bool) -> NSRect? {

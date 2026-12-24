@@ -4,8 +4,9 @@ import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
-final class ClientSampleInvites: ClientInviteLinkBackend {
+final class ClientSampleInvites {
     private let account: Account
     private let avatars: ClientAvatars
     private var states: [String: LoomAppDataInviteLinkStore.State] = [:]
@@ -78,7 +79,30 @@ final class ClientSampleInvites: ClientInviteLinkBackend {
         account.postbox.transaction { $0.getPeer(id) }
     }
 
-    func inviteLinks(_ id: PeerId, adminId: PeerId?) -> Signal<LoomAppDataUpdate, NoError> {
+    func read(_ fields: LoomReadRequest.Fields) -> Signal<LoomAppDataUpdate, NoError>? {
+        switch fields {
+        case let .inviteLinks(id, adminId): return Int64(id).map { inviteLinks(PeerId($0), adminId: adminId.flatMap(Int64.init).map(PeerId.init)) }
+        case let .inviteLinkDetails(id, link): return Int64(id).map { inviteLinkDetails(PeerId($0), link: link) }
+        default: return nil
+        }
+    }
+
+    func write(_ fields: LoomWriteRequest.Fields, _ call: LoomCall) -> Bool {
+        func change(_ id: String, _ update: (PeerId) -> Value?) -> Bool {
+            if let answer = Int64(id).flatMap({ update(PeerId($0)) }) { call.reply(answer) } else { call.fail("failed") }
+            return true
+        }
+        switch fields {
+        case let .createInviteLink(id, spec): return change(id) { .string(create($0, LoomAppDataInviteRecords.createSpec(spec))) }
+        case let .editInviteLink(id, link, spec): return change(id) { edit($0, link: link, LoomAppDataInviteRecords.editSpec(spec)) ? .bool(true) : nil }
+        case let .revokeInviteLink(id, link) where !link.isEmpty: return change(id) { revoke($0, link: link) ? .null : nil }
+        case let .deleteInviteLink(id, link): return change(id) { delete($0, link: link) ? .null : nil }
+        case let .deleteRevokedInviteLinks(id, adminId): return change(id) { deleteAllRevoked($0, adminId: Int64(adminId).map(PeerId.init)) ? .null : nil }
+        default: return false
+        }
+    }
+
+    private func inviteLinks(_ id: PeerId, adminId: PeerId?) -> Signal<LoomAppDataUpdate, NoError> {
         let creator: Signal<Peer?, NoError> = adminId.map { peer($0) } ?? .single(nil)
         return combineLatest(promise(id, adminId: adminId).get(), peer(id), creator) |> map { [weak self, avatars] state, chat, creator in
             guard let self, let chat else { return LoomAppDataUpdate(.null) }
@@ -90,7 +114,7 @@ final class ClientSampleInvites: ClientInviteLinkBackend {
         }
     }
 
-    func inviteLinkDetails(_ id: PeerId, link: String) -> Signal<LoomAppDataUpdate, NoError> {
+    private func inviteLinkDetails(_ id: PeerId, link: String) -> Signal<LoomAppDataUpdate, NoError> {
         let prefix = "\(id.toInt64())|"
         let key = states.first { $0.key.hasPrefix(prefix) && $0.value.invitation(link) != nil }?.key
         guard let key else { return .single(LoomAppDataUpdate(.null)) }
@@ -116,11 +140,7 @@ final class ClientSampleInvites: ClientInviteLinkBackend {
         }
     }
 
-    func moreInviteLinks(_ id: PeerId, adminId: PeerId?) {}
-
-    func moreInviteImporters(_ id: PeerId, link: String, requested: Bool) {}
-
-    func create(_ id: PeerId, _ spec: LoomAppDataInviteRecords.CreateSpec) -> Signal<String?, NoError> {
+    private func create(_ id: PeerId, _ spec: LoomAppDataInviteRecords.CreateSpec) -> String {
         let url = "https://t.me/+sample-link-\(nextIndex)"
         nextIndex += 1
         let now = Int32(Date().timeIntervalSince1970)
@@ -131,12 +151,12 @@ final class ClientSampleInvites: ClientInviteLinkBackend {
             next.totalCount += 1
             return next
         }
-        return .single(url)
+        return url
     }
 
-    func edit(_ id: PeerId, link: String, _ spec: LoomAppDataInviteRecords.EditSpec) -> Signal<Bool, NoError> {
+    private func edit(_ id: PeerId, link: String, _ spec: LoomAppDataInviteRecords.EditSpec) -> Bool {
         guard let found = holding(id, link: link), case let .link(url, oldTitle, isPermanent, oldApproval, isRevoked, creatorId, date, startDate, oldExpire, oldLimit, count, requestedCount, pricing) = found.invitation else {
-            return .single(false)
+            return false
         }
         let title = spec.title.map { $0.isEmpty ? nil : $0 } ?? oldTitle
         let expireDate = spec.expireDate.map { $0 == 0 ? nil : $0 } ?? oldExpire
@@ -148,12 +168,12 @@ final class ClientSampleInvites: ClientInviteLinkBackend {
             if let index = next.list?.firstIndex(where: { $0.link == link }) { next.list?[index] = edited }
             return next
         }
-        return .single(true)
+        return true
     }
 
-    func revoke(_ id: PeerId, link: String) -> Signal<Void, ClientFailure> {
+    private func revoke(_ id: PeerId, link: String) -> Bool {
         guard let found = holding(id, link: link), case let .link(_, _, isPermanent, _, _, creatorId, date, _, _, _, _, _, _) = found.invitation else {
-            return .fail(.text("failed"))
+            return false
         }
         update(id, adminId: found.adminId) { state in
             if isPermanent {
@@ -163,22 +183,22 @@ final class ClientSampleInvites: ClientInviteLinkBackend {
             }
             return LoomAppDataInviteLinkStore.applyingUpdate(LoomAppDataInviteLinkStore.revoked(found.invitation), to: state)
         }
-        return .single(())
+        return true
     }
 
-    func delete(_ id: PeerId, link: String) -> Signal<Void, ClientFailure> {
-        guard let found = holding(id, link: link), found.invitation.isRevoked else { return .fail(.text("failed")) }
+    private func delete(_ id: PeerId, link: String) -> Bool {
+        guard let found = holding(id, link: link), found.invitation.isRevoked else { return false }
         update(id, adminId: found.adminId) { state in
             var next = state
             next.revokedList?.removeAll { $0.link == link }
             next.totalRevokedCount -= 1
             return next
         }
-        return .single(())
+        return true
     }
 
-    func deleteAllRevoked(_ id: PeerId, adminId: PeerId?) -> Signal<Void, ClientFailure> {
-        guard state(id, adminId: adminId).revokedList?.isEmpty == false else { return .fail(.text("failed")) }
+    private func deleteAllRevoked(_ id: PeerId, adminId: PeerId?) -> Bool {
+        guard state(id, adminId: adminId).revokedList?.isEmpty == false else { return false }
         update(id, adminId: adminId) { state in
             var next = state
             next.revokedList?.removeAll()
@@ -187,6 +207,6 @@ final class ClientSampleInvites: ClientInviteLinkBackend {
             next.revokedLoaded = true
             return next
         }
-        return .single(())
+        return true
     }
 }

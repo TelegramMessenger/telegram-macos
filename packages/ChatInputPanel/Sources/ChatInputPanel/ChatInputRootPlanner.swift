@@ -7,8 +7,8 @@ final class ChatInputRootPlanner: LoomRuntimeDelegate {
 
     private let language = ChatInputPlannerEnvironment()
     private lazy var standalone: LoomRuntime? = {
-        guard let document = ChatInputDocumentKinds.document("chat.input") else { return nil }
-        let runtime = LoomRuntime(document: document, trust: .app)
+        guard let document = ChatInputDocumentKinds.document("chat.screen") else { return nil }
+        let runtime = LoomRuntime(document: document, libraries: .standard, trust: .app)
         runtime.environment = language
         runtime.delegate = self
         return runtime
@@ -18,7 +18,7 @@ final class ChatInputRootPlanner: LoomRuntimeDelegate {
     func invalidate() { geometry.removeAll() }
 
     func receive(_ name: String, _ args: [Value]) {
-        if name == "screenResult", case let .record(record)? = args.first { result = record }
+        if name == "composerResult", case let .record(record)? = args.first { result = record }
     }
 
     func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { receive(name, args) }

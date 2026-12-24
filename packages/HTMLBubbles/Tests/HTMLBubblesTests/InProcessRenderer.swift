@@ -1,4 +1,5 @@
 import Cocoa
+import PlatformServices
 import WidgetSandbox
 import TwidgetRenderer
 @testable import HTMLBubbles
@@ -16,6 +17,7 @@ extension LiteHTMLWidgetRenderer: Renderer {
 }
 
 extension LiteHTMLWidgetRenderer: TwidgetRendering {
+    public func setSelectionColor(_ color: PlatformColor) { textSelectionColor = color.nsColor }
     public var colorMatrix: [Double]? {
         get { nil }
         set {}

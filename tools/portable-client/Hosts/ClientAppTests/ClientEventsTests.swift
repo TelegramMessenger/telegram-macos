@@ -29,6 +29,30 @@ final class ClientEventsTests: XCTestCase {
         }
     }
 
+    func testALineAboutAMessageLeadsToIt() throws {
+        let labels = try SamplePeers.labels(), message = ClientLink.message(MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 2)), person = ClientLink.person + String(ada.id.toInt64())
+        let bread = TelegramMediaTodo.Item(text: "Ada's bread", entities: [], id: 1), list = TelegramMediaTodo(flags: [], text: "Ada's list", textEntities: [], items: [bread])
+        let option = TelegramMediaPollOption(text: "Ada", entities: [], opaqueIdentifier: Data(), date: nil, addedBy: nil)
+        func check(_ action: TelegramMediaActionType, by author: Peer, _ replying: Media?, _ expected: [[String]], line: UInt = #line) {
+            let event = labels.event(SamplePeers.service(action, in: group, by: author, replying: replying))
+            XCTAssertEqual(event?.links.map { [String(event?.text[$0.words] ?? ""), $0.target] }, expected, event?.text ?? "", line: line)
+        }
+        check(.pinnedMessageUpdated, by: ada, list, [["☑️ Ada's list", message], ["Ada", person]])
+        check(.todoCompletions(completed: [1], incompleted: []), by: ada, list, [["'Ada's bread'", message], ["Ada", person]])
+        check(.todoAppendTasks([bread]), by: own, list, [["'Ada's bread'", message]])
+        check(.pollOptionAppended(option), by: ada, file, [["'Ada'", message], ["Ada", person]])
+        check(.pinnedMessageUpdated, by: ada, nil, [["Ada", person]])
+        check(.titleUpdated(title: "Ada"), by: ada, list, [])
+        let long = TelegramMediaTodo(flags: [], text: String(repeating: "word ", count: 9), textEntities: [], items: [])
+        XCTAssertEqual(labels.event(SamplePeers.service(.pinnedMessageUpdated, in: group, by: ada, replying: long))?.text, "Ada pinned \"☑️ word word word word word ...\"")
+    }
+
+    func testALinkToAMessageIsReadBack() {
+        let id = MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 77)
+        XCTAssertEqual(ClientLink.message(ClientLink.message(id)), id)
+        for link in ["message:1:0", "message:1:0:x", "message:1:0:2:3", "https://example.org/1:0:2"] { XCTAssertNil(ClientLink.message(link)) }
+    }
+
     func testChangesOfAChat() throws {
         let wallpaper = TelegramWallpaper.color(0xffffff)
         try check([
@@ -140,12 +164,10 @@ final class ClientEventsTests: XCTestCase {
         ], in: channel, by: channel)
     }
 
-    func testPricesFollowTheLanguage() throws {
-        let labels = try SamplePeers.labels("de_DE")
-        XCTAssertEqual(labels.money(1199, "USD"), "11,99\u{a0}$")
-        XCTAssertEqual(labels.money(500, "JPY"), "500\u{a0}¥")
-        for (currency, amount) in [("ALL", "1.000,00"), ("HUF", "1.000,00"), ("IQD", "100,000"), ("KHR", "100.000")] {
-            XCTAssertEqual(labels.money(100_000, currency).filter { $0.isNumber || $0 == "." || $0 == "," }, amount, currency)
+    func testPricesAreTheAppsInEveryLanguage() throws {
+        for language in ["en_US", "de_DE"] {
+            let labels = try SamplePeers.labels(language)
+            XCTAssertEqual([labels.money(1199, "USD"), labels.money(500, "JPY"), labels.money(119_900, "EUR")], ["$11.99", "¥500", "1\u{a0}199,00 €"])
         }
     }
 

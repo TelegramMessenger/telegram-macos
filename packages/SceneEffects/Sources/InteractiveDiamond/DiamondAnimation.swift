@@ -112,7 +112,6 @@ struct DiamondMotion {
     private static let pitchLimit: Float = 1.1
     private static let springFrequency: Float = 3 * 2 * .pi
     private static let springDamping: Float = 0.8
-    private static let tapUnlockSpeedMultiplier: Float = 1.4
 
     private(set) var yaw: Float = 0
     var externalYaw: Float = 0
@@ -157,33 +156,6 @@ struct DiamondMotion {
     private var timeSinceRelease: Float = 10
     private var tapRotation: TapRotation?
     private var entranceInterrupted = false
-
-    mutating func tap(direction: Float, speed: Float, mode: DiamondStyle.AnimationMode, time: Float, appearance: DiamondStyle.Appearance = .blue) -> Bool? {
-        guard !isDragging else { return nil }
-        let tapUnlockSpeed = abs(speed) * Self.tapUnlockSpeedMultiplier
-        let triggersBurst: Bool
-        if let tapRotation {
-            let remainingBoost = max(abs(tapRotation.boost), abs(tapRotation.velocity - speed))
-            let fastSpinSpeed = max(abs(tapRotation.velocity), abs(speed + tapRotation.boost))
-            if tapRotation.isFast && fastSpinSpeed > tapUnlockSpeed {
-                return nil
-            }
-            triggersBurst = !tapRotation.isFast && remainingBoost > 0.12
-        } else {
-            if mode == .entrance && !entranceInterrupted && speed != 0 {
-                let remainingBoost = DiamondEntrance.spinBoost * exp(-max(0, time) / DiamondEntrance.spinDecay)
-                if abs(speed) + remainingBoost > tapUnlockSpeed {
-                    return nil
-                }
-            }
-            triggersBurst = false
-        }
-        let interval: Float = 1 / 120
-        let currentVelocity = tapRotation?.velocity
-            ?? automaticTravel(from: time, to: time + interval, speed: speed, mode: mode, appearance: appearance) / interval * min(timeSinceRelease / 0.75, 1)
-        startRotation(direction: direction, velocity: currentVelocity + yawVelocity, isFast: triggersBurst)
-        return triggersBurst
-    }
 
     mutating func spin(_ velocity: Float, decay: Float) {
         spinVelocity += velocity

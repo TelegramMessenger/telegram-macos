@@ -16,19 +16,19 @@ import InputView
 
 final class ChatInputAccessoryProvider {
     private final class Images: LoomImageSource {
-        var quote, poll: CGImage?
+        var quote, poll: LoomPixelImage?
         var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         weak var context: (any AccountContextProtocol)?
         let thumbs = ChatInputAccessoryThumbs()
 
         func handles(_ name: String) -> Bool { name.hasPrefix("chatAccessory:") }
 
-        func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+        func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
             guard let emoji = emojis[id], let context else { return nil }
             return LoomAnimatedEmoji.make(InlineStickerItem(source: .attribute(emoji)), size: size, tint: tint, context: context)
         }
 
-        func loadImage(_ name: String, size _: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        func loadImage(_ name: String, size _: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             if name.hasPrefix("chatAccessory:thumb:") { return thumbs.load(name, scale: scale, update: update) }
             if name.hasPrefix("chatAccessory:quote:") { update(quote, false) }
             else if name.hasPrefix("chatAccessory:poll:") { update(poll, false) }

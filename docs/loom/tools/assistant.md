@@ -65,7 +65,7 @@ Open the bottom panel's **Plugin** tab to manage the full plugin project in the 
 | Piece | File |
 | --- | --- |
 | Editor streaming marks, AI caret, plain-file mode | `packages/Loom/Sources/LoomTools/Editor/EditorAssistantSupport.swift` |
-| Source-only `.loomplugin` archive writer, integrity hash & signing hook | `packages/LoomPlugins/Sources/LoomPlugins/PluginArchive.swift` |
+| Source-only `.loomplugin` archive writer, integrity hash & signing hook | `packages/LoomPlugins/Sources/LoomPluginsCore/PluginArchive.swift` |
 | Line diff & 60 Hz edit streamer | `packages/AssistantStudio/Sources/AssistantStudio/StudioDiff.swift` |
 | Draft edit undo ledger (`StudioEditLedger`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioEditLedger.swift` |
 | Tool input guard (`StudioToolGuard`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioToolGuard.swift` |

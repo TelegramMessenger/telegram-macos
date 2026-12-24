@@ -1,7 +1,8 @@
 import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit
+import LoomUI
+import PlatformServices
 import LoomTelegram
 import SwiftSignalKit
 import TelegramContext
@@ -29,7 +30,7 @@ public struct ComplicatedReport : Equatable {
     }
 }
 
-public func showComplicatedReport(context: any AccountContextProtocol, title: String, info: String?, header: String, data: ComplicatedReport, report: @escaping (ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>, window: Window? = nil) {
+public func showComplicatedReport(context: any AccountContextProtocol, title: String, info: String?, header: String, data: ComplicatedReport, report: @escaping (ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>, window: PlatformWindow? = nil) {
     _ = LoomScreens.present(
         "report.complicated",
         context: context,

@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import Postbox
 import TelegramCore
@@ -177,7 +178,7 @@ public final class HTMLWidgetStore {
             state = HTMLBubbleState(html: "", outgoing: outgoing, engine: .twidget, selfContained: true)
             if widget.height > 0 {
                 state.requestedHeight = CGFloat(widget.height)
-                state.heightHint = HTMLWidgetPayload.clampedHeight(CGFloat(widget.height))
+                state.heightHint = HTMLWidgetSize.clampedHeight(CGFloat(widget.height))
                 state.fixedHeight = state.heightHint
             }
             state.isWidgetMessage = true

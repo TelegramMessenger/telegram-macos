@@ -4,7 +4,7 @@ import ChatModeTypes
 import InAppSettings
 import InputDataUI
 import LoomCore
-import Colors
+import PlatformServices; import Colors
 import LoomTelegram
 import LoomUI
 import Postbox

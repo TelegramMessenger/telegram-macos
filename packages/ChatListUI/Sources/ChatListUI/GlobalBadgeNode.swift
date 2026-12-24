@@ -1,4 +1,4 @@
-import Foundation; import LoomAppKit
+import Foundation; import LoomCore
 import TelegramUtils
 import PlatformServices
 import SwiftSignalKit
@@ -52,7 +52,7 @@ public func forceUpdateStatusBarIconByDockTile(sharedContext: any SharedAccountC
     }
 }
 
-func statusBarIcon(_ unreadCount: Int, light: Bool, scale: CGFloat) -> CGImage? {
+func statusBarIcon(_ unreadCount: Int, light: Bool, scale: CGFloat) -> LoomPixelImage? {
     let icon = TelegramThemeHooks.shared.image(.statusIcon)
     let images = LoomSnapshotImages()
     images.set(icon.precomposed(.white, scale: scale), for: "icon")

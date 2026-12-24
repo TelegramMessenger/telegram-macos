@@ -106,6 +106,63 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         XCTAssertEqual(formulas.match(at: 999, maximumLength: 100)?.nextLine, 101_001)
     }
 
+    func testHTMLTagEndsWhereASearchOfItsOwnFindsTheEnd() {
+        var random = SeededGenerator(state: 2994)
+        let parts: [[Unicode.Scalar]] = ["<a", ">", "'", "\"", "''", "\"\"", " ", "é", "🙂", "\n"].map { Array($0.unicodeScalars) }
+        var found = 0, missing = 0
+        for _ in 0 ..< 20_000 {
+            let scalars = (0 ..< Int.random(in: 0 ... 14, using: &random)).flatMap { _ in parts.randomElement(using: &random) ?? [] }
+            let expected = (0 ... scalars.count).map { Former.tagEnd(scalars, from: $0) }
+            XCTAssertEqual(DocumentMarkdownHTML.tagEnds(scalars).map { $0 < 0 ? nil : Int($0) }, expected, "\(scalars)")
+            found += expected.filter { $0 != nil }.count
+            missing += expected.filter { $0 == nil }.count
+        }
+        XCTAssertGreaterThan(found, 10_000)
+        XCTAssertGreaterThan(missing, 10_000)
+    }
+
+    func testHTMLBlocks() {
+        for (html, blocks) in [
+            ("<p title='a > b'>One</p><p title=\"it's\">Two</p>", ["One", "Two"]),
+            ("<p title='a>One</p>Two", ["One", "Two"]), ("<p title='<b>One</p>'>Two", ["Two"]), ("a <b 'c' d", ["a <b 'c' d"]),
+            ("<pre>\r\n\n a\n\n b \r\n\n</pre>\n c", ["code: a\n\n b ", "c"]), ("<pre>\n\r\n</pre>", []), ("<pre>&#10;\na&#10;</pre>", ["code:a"]),
+            ("<pre>a<br>\nb<div>\n</div></pre>", ["code:a", "code:b"]), ("<pre>\n<!-- a -->\nb", ["code:b"]),
+            ("a<!-- b --> c <!-- d", ["a c"]), ("a<?b?>c<![CDATA[d]]>e<!doctype f>g<!h", ["aceg"]), ("a<!->b", ["a<!->b"]),
+            ("a<script>b</scripts></ SCRIPT></SCRIPT c>d<style>e", ["ad"]), ("a<script>b</script", ["a"]), ("a<script>b</", ["a"]),
+            ("<td>a<td>b<th>c</th></td>d", ["a b cd"]), ("<" + String(repeating: "b", count: 64) + ">a", ["a"]),
+            ("<" + String(repeating: "b", count: 65) + ">", ["<" + String(repeating: "b", count: 65) + ">"]),
+            ("&amp;&lt;&#65;&#x42;&#X43;&nbsp;&#0;&#xD800;&;&no;& a;", ["&<ABC\u{a0}&#0;&#xD800;&;&no;& a;"]),
+            ("&#" + String(repeating: "0", count: 29) + "65;", ["A"]), ("&#" + String(repeating: "0", count: 30) + "65;", ["&#" + String(repeating: "0", count: 30) + "65;"]),
+        ] as [(String, [String])] {
+            XCTAssertEqual(DocumentMarkdownHTML.blocks(html).map { ($0.code ? "code:" : "") + $0.text }, blocks, html)
+        }
+        for html in ["<div>" + String(repeating: "<a title=\"x> ", count: 40_000) + "</div>", "<div>" + String(repeating: "<b ", count: 60_000)] {
+            XCTAssertLessThanOrEqual(DocumentMarkdownHTML.blocks(html).reduce(0) { $0 + $1.text.utf16.count }, html.utf16.count)
+        }
+    }
+
+    func testHTMLReadsEachPartOnlyAFewTimes() {
+        for (part, end) in [("<a''", "'>'"), ("<a\"\"", "\">\""), ("<a'", ">"), ("<a ", ""), ("<", ""), ("</", ""), ("<pre>", ""), ("\n", "</pre>"), ("&", ""), ("&a", ""), ("<!-", ""), ("<!--", ""), ("<!a", ""), ("<?", ""), ("<![CDATA", ""), ("</s", ""), ("<script>", ""), ("</script ", ""), ("<" + String(repeating: "a", count: 70), "")] {
+            for start in ["", "<pre>", "<script>"] {
+                assertLinear("html " + start + part.debugDescription, part.count) { Counted(Array((start + String(repeating: part, count: $0) + end).unicodeScalars)) } scan: { _ = DocumentMarkdownHTML.blocks($0) }
+            }
+        }
+    }
+
+    func testSlowHTMLTakesAboutAsLongAsOrdinary() {
+        func work(_ html: String) -> Double {
+            let start = clock()
+            XCTAssertLessThan(DocumentMarkdownHTML.blocks(html).count, 20_000)
+            return Double(clock() - start)
+        }
+        let length = 200_000
+        let ordinary = "<p><a href=\"https://example.org\"><b>Some</b></a> words &amp; more</p>\n"
+        let expected = work(String(repeating: ordinary, count: length / ordinary.count))
+        for (start, part, end) in [("<div>", "<a''", "'>'"), ("<div>", "<a\"'\"", "'>'"), ("<pre>", "\n", "a</pre>"), ("<pre>a", "\n", "</pre>")] {
+            XCTAssertLessThan(work(start + String(repeating: part, count: length / part.count) + end), expected * 50, start + part.debugDescription)
+        }
+    }
+
     func testTablePatternDoesNotStepBack() {
         let text = String(repeating: " ", count: 2000) + "x"
         func callbacks(_ pattern: NSRegularExpression) -> Int {
@@ -177,6 +234,16 @@ private enum Former {
     }
 
     static func hasFormula(_ text: String) -> Bool { !ranges(parenthesis, text).isEmpty || !ranges(dollar, text).isEmpty }
+
+    static func tagEnd(_ scalars: [Unicode.Scalar], from start: Int) -> Int? {
+        var position = start
+        while let mark = scalars[position...].firstIndex(where: { $0 == ">" || $0 == "\"" || $0 == "'" }) {
+            if scalars[mark] == ">" { return mark + 1 }
+            guard let end = scalars[(mark + 1)...].firstIndex(of: scalars[mark]) else { return scalars[mark...].firstIndex(of: ">").map { $0 + 1 } }
+            position = end + 1
+        }
+        return nil
+    }
 
     static func accepts(_ latex: String) -> Bool {
         !latex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && latex.utf16.count <= 256

@@ -1,7 +1,10 @@
 import Strings
 import TelegramCore
 
-import LoomAppKit
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
 import TelegramContext
 
 

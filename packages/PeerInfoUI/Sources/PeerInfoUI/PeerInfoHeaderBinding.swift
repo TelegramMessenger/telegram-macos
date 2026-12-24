@@ -8,7 +8,7 @@ import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomCore
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import LoomTelegram
 import LoomUI
 import PeerInfoLayout

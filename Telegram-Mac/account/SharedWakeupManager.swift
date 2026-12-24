@@ -96,7 +96,7 @@ final class SharedWakeupManager {
             |> deliverOnMainQueue
             ringingStatesDisposables[account.id] = combine.start(next: { [weak self] state, initialData, allowedByHiddenChats, acceptedOnThisDevice in
                 guard let self else { return }
-                let conferenceSourceId = (self.sharedContext.getCrossAccountGroupCall()?.call as? PresentationGroupCallImpl)?.conferenceSource
+                let conferenceSourceId = self.sharedContext.getCrossAccountGroupCall()?.call.conferenceSource
                 switch incomingRingingAction(state.id, hasActiveCall: self.sharedContext.hasActiveCall, activeCallId: self.sharedContext.getCrossAccountCallSession()?.internalId, activeConferenceSourceId: conferenceSourceId, presentingId: self.presentingIncomingCallId, acceptedOnThisDevice: acceptedOnThisDevice) {
                 case .dropAsMissed:
                     account.callSessionManager.drop(internalId: state.id, reason: .missed, debugLog: .single(nil))

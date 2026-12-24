@@ -75,6 +75,17 @@ class ClosureTests(unittest.TestCase):
         self.assertIn('let portableProducts: Set<String> = ["画像"]', text)
         self.assertIn('let portablePackages: Set<String> = ["Данные"]', text)
 
+    def test_dependency_keeps_only_the_wanted_products_and_their_targets(self):
+        manifest = {"name": "Demo", "products": [{"name": "Client", "targets": ["Client"]}, {"name": "Server", "targets": ["Server"]}], "targets": [
+            target("Client", {"byName": ["Contract", None]}), target("Contract", {"product": ["Loom", "Loom", None, None]}),
+            target("Server", {"product": ["Mac", "MacPackage", None, None]}), target("ClientTests", {"byName": ["Client", None]}, kind="test"),
+        ]}
+        text = tool.portable_dependency("let package = 1", manifest, ["Client", "Unrelated"], "linux")
+        self.assertIn('Set<String>(["Client"]).contains', text)
+        self.assertIn('let portableTargets: Set<String> = ["Client", "Contract"]', text)
+        self.assertIn('let portablePackages: Set<String> = ["Loom"]', text)
+        self.assertTrue(text.endswith("package.products = offeredProducts\n"))
+
     def test_manifest_can_read_dependency_kinds(self):
         for version, expected in [("5.5", "5.6"), ("5.6", "5.6"), ("5.9", "5.9"), ("5.10", "5.10")]:
             text = tool.portable_manifest(f"// swift-tools-version:{version}\n", [], [], [])

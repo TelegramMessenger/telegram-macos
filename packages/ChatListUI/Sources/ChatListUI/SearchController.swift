@@ -1,5 +1,5 @@
 import PlatformServices; import Foundation
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -235,7 +235,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     typealias MessaagesSourceValue = SearchControllerMessaagesSourceValue
 
     private weak var screen: LoomScreenController?
-    private var window: Window? { screen?.window }
+    private var window: PlatformWindow? { screen?.window }
 
     static func binding(_ controller: LoomScreenHost?) -> ChatListSearchSession? {
         (controller as? LoomScreenController)?.hostObject("chatlist.search")
@@ -483,17 +483,17 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         searchMessagesState.set(.init(scope: searchScope, messages: .init(result: result, state: cursor), pageRequest: lastPageRequest))
     }
 
-    private func installLoomKeys(from old: Window?, to new: Window?) {
+    private func installLoomKeys(from old: HandlerWindow?, to new: HandlerWindow?) {
         old?.removeAllHandlers(for: self)
         guard let new else { return }
         for direction in [-1, 1] {
-            new.set(handler: { [weak self] event in
+            new.set(direction < 0 ? .UpArrow : .DownArrow, nil, with: self, priority: .modal) { [weak self] event in
                 guard let self, self.acceptsKey(event), self.highlightEnabled else { return .rejected }
                 if self.hasResultsForScope { self.loomSearch.moveHighlight(direction) }
                 return .invoked
-            }, with: self, for: direction < 0 ? .UpArrow : .DownArrow, priority: .modal)
+            }
         }
-        new.set(handler: { [weak self] event in
+        new.set(.Return, nil, with: self, priority: .modal) { [weak self] event in
             guard let self, self.acceptsKey(event) else { return .rejected }
             guard self.hasResultsForScope, !self.awaitingRows else {
                 self.pendingReturn = true
@@ -502,7 +502,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             if self.marked, self.loomSearch.keyboardSelection(first: false) == nil { return .rejected }
             self.openKeyboardSelection()
             return .invoked
-        }, with: self, for: .Return, priority: .modal)
+        }
     }
 
     private func acceptsKey(_ event: PlatformInputEvent) -> Bool {
@@ -516,9 +516,9 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
 
     private var searchFieldIsFirstResponder: Bool {
         if let field = owningSearchField {
-            return field.state == .Focus && (loomSearch.currentWindow ?? window)?.firstResponder === field.input
+            return field.state == .Focus && (loomSearch.currentWindow ?? context.window).focusTarget === field.input
         }
-        return window?.textFieldOwner is LoomSearchField
+        return context.window.textFieldOwner is LoomSearchField
     }
 
     func moveLoomSearchSelection(_ direction: Int, wraps: Bool) {

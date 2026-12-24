@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/TelegramMedia">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "InlineResultRulesTests"
+               BuildableName = "InlineResultRulesTests"
+               BlueprintName = "InlineResultRulesTests"
+               ReferencedContainer = "container:packages/TelegramMedia">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

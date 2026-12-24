@@ -3,7 +3,7 @@
 Bundled screens read account and app data, change allowed settings and run common actions through app-wide library functions, without a per-screen Swift library. A settings page, an info page or a list made only of these needs a `.loom` file, strings and a flow test, and nothing else.
 
 - **Core:** `packages/LoomTelegramAPI/Sources/LoomTelegramAPI/LoomAppData.swift`. It holds the function names, argument checks, the settings allow-list check and the shared subscription hub. It has no TelegramCore dependency, and its tests run in seconds (`LoomAppDataTests`).
-- **Engine backends:** `packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppData*.swift`, the only package that implements the layer over TelegramCore ([backends](../engine/telegram-api.md#backends)).
+- **Engine backends:** `packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppData*.swift`, the only package that implements the layer over TelegramCore ([backends](../engine/telegram-api.md#backends)).
   - `LoomAppDataAccountBackend` reads through `TelegramEngine` only. A read the engine lacks becomes a `TelegramEngine` extension in `TelegramEngine+LoomReads.swift`.
   - `LoomAppDataAppBackend` holds the settings allow-list and the app facts.
 - **App wiring:** `LoomAppDataInstall` in `Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift`, registered in `telegramLoomLibraries`. Each account has one backend (`AccountContext.loomAppData`), and the app has one.

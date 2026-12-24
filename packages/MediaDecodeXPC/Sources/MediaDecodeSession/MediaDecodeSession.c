@@ -1,4 +1,4 @@
-#include "MediaDecodeSession.h"
+#include "MediaDecodeInput.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/avstring.h>
 #include <libavutil/display.h>
 #include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
@@ -26,11 +27,25 @@ int32_t MDInputSinkWriteBytes(MDInputSink *sink, const uint8_t *bytes, int64_t l
     return count;
 }
 
-static int32_t MDInputReadBytes(MDInputRead read, void *context, int64_t offset, uint8_t *bytes, int32_t count) {
+int32_t MDInputReadBytes(MDInputRead read, void *context, int64_t offset, uint8_t *bytes, int32_t count) {
     MDInputSink sink = { bytes, count, 0 };
     int32_t result = read(context, offset, &sink, count);
     if (result < 0) return result;
     return result <= sink.written ? result : -1;
+}
+
+bool MDInputOptions(AVDictionary **options, bool webM) {
+    if (av_dict_set(options, "protocol_whitelist", "", 0) < 0) return false;
+#if defined(__linux__)
+    if (av_dict_set(options, "format_whitelist", webM ? "matroska" : "aac,mov,m4v,mp3,ogg,flac,wav,aiff,matroska,mpegts", 0) < 0 ||
+        av_dict_set(options, "codec_whitelist", "mjpeg,mjpegb,prores,mpeg4,h264,libvpx-vp9,vp9,hevc,libopus,opus,mp3,mp3float,aac,flac,alac,pcm_s16le,pcm_s24le,pcm_f32le,gsm_ms,vorbis,libdav1d", 0) < 0) {
+        av_dict_free(options);
+        return false;
+    }
+#else
+    (void)webM;
+#endif
+    return true;
 }
 
 #include "MediaDecodeThumbnailInput.h"
@@ -209,6 +224,7 @@ static bool open_stream_codec(MDSession *session, AVStream *stream, const MDSess
     bool prefersHardware = session->reserveWorking && session->video && !platformDecodes && options->hardware && platform && subsampled && estimate.hardware < estimate.software;
     if (session->reserveWorking && !reserve_working(session, platformDecodes || prefersHardware ? estimate.hardware : estimate.software, estimate.output)) return false;
     const AVCodec *codec = select_decoder(stream->codecpar->codec_id, options->hardware && session->video ? platform : NULL);
+    if (codec && session->format->codec_whitelist && !av_match_name(codec->name, session->format->codec_whitelist)) return false;
     for (int attempt = 0; codec && attempt < 2; attempt++) {
         bool requiresHardware = codec->id == AV_CODEC_ID_AV1 && strcmp(codec->name, "av1") == 0;
         const AVCodec *fallback = requiresHardware ? avcodec_find_decoder_by_name("libdav1d") : NULL;
@@ -312,7 +328,12 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
     session->format->io_open = refuse_nested_io;
     session->format->max_streams = 32;
     AVDictionary *formatOptions = NULL;
-    av_dict_set(&formatOptions, "protocol_whitelist", "", 0);
+#if defined(__linux__)
+    bool webM = options->webMThumbnail;
+#else
+    bool webM = false;
+#endif
+    if (!MDInputOptions(&formatOptions, webM)) goto failed;
     if (options->ignoreEditList) av_dict_set(&formatOptions, "ignore_editlist", "1", 0);
     if (thumbnail) {
         av_dict_set(&formatOptions, "use_mfra_for", "0", 0);
@@ -579,11 +600,16 @@ static MDSessionOutput output_video(MDSession *session, const AVCodecParameters 
     return result;
 }
 
+void MDSessionReleaseOutput(MDSession *session) {
+    if (!session) return;
+    av_frame_unref(session->outputFrame);
+    session->audioByteCount = 0;
+}
+
 int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
     if (!session || !output || session->failed) return MDDecodeError;
     memset(output, 0, sizeof(*output));
-    av_frame_unref(session->outputFrame);
-    session->audioByteCount = 0;
+    MDSessionReleaseOutput(session);
     AVStream *stream = session->format->streams[session->stream];
     for (int attempt = 0; attempt < 16384; attempt++) {
         int result = session->pendingFrame ? 0 : (session->platformDecodes ? session->platform->receive(session->platformContext, stream->codecpar, session->frame) : avcodec_receive_frame(session->codec, session->frame));
@@ -670,8 +696,7 @@ bool MDSessionSeek(MDSession *session, int64_t value, int32_t timescale) {
     avcodec_flush_buffers(session->codec);
     av_packet_unref(session->packet);
     av_frame_unref(session->frame);
-    av_frame_unref(session->outputFrame);
-    session->audioByteCount = 0;
+    MDSessionReleaseOutput(session);
     swr_free(&session->resampler);
     av_channel_layout_uninit(&session->resamplerLayout);
     session->resamplerFormat = AV_SAMPLE_FMT_NONE;

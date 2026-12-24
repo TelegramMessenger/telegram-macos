@@ -1,11 +1,11 @@
 import Foundation
+import InputDataUI
 import LoomCore
 import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramUtils
 import TgVoipWebrtc
-import LoomAppKit
 
 enum DesktopCaptureSelection {
     case desktop(DesktopCaptureSourceMac, DesktopCaptureSourceManagerMac)
@@ -178,14 +178,14 @@ final class DesktopCaptureSession {
         }
     }
 
-    func followVisibility(of window: Window) {
-        disposables.add(combineLatest(window.visibility, window.takeOcclusionState).start(next: { [weak self, weak window] _, _ in
+    func followVisibility(of window: HandlerWindow) {
+        disposables.add(window.exposure.start(next: { [weak self, weak window] _ in
             if let window { self?.updateVisibility(of: window) }
         }))
     }
 
-    func updateVisibility(of window: Window) {
-        self.setVisible(window.isVisible && window.occlusionState.contains(.visible))
+    func updateVisibility(of window: PlatformWindow) {
+        self.setVisible(window.isExposed)
     }
 
     func complete(_ value: Value, select: @escaping (VideoSourceMac, Bool) -> Void) {

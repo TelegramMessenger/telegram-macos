@@ -1,6 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomCore
+import NewsRules
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -18,7 +19,7 @@ extension NewsPost {
 public enum NewsLoomScreens {
     public static func pure(_ name: String, args: [Value]) -> Value {
         if name == "newsList.menu" { return args.first?.asInt.map(NewsHomeFeeds.liveMenu) ?? .list([]) }
-        if name == "newsHome.unreadCounts" { return NewsViewedStore.active?.unreadCounts(args) ?? .list([]) }
+        if name == "newsHome.unreadCounts" { return newsUnreadCounts(args) }
         return .null
     }
 
@@ -152,4 +153,12 @@ private func newsLanguagesMatch(_ lhs: String, _ rhs: String) -> Bool {
     guard l.base == r.base else { return false }
     guard let ls = l.script, let rs = r.script else { return true }
     return ls == rs
+}
+
+private func newsUnreadCounts(_ args: [Value]) -> Value {
+    guard let store = NewsViewedStore.active, let runs = args.first?.asList else { return .list([]) }
+    return .list(runs.map { run in
+        guard let pair = run.asList, pair.count == 2, let identities = pair[1].asList else { return .int(-1) }
+        return .int(store.unreadCount(identities.compactMap(\.asString)))
+    })
 }

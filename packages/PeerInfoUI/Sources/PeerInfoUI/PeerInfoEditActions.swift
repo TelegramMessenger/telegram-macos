@@ -1,5 +1,5 @@
 import PlatformServices
-import LoomAppKit; import PeerInfoLayout
+import Foundation; import PeerInfoLayout
 import InputDataUI
 import InputView
 import LoomCore

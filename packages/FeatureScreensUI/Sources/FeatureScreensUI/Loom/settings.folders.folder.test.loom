@@ -37,6 +37,14 @@ test "the avatar button removes an included chat" {
     expectCall("folderEditor.openPeer", args: ["201"], count: 1)
 }
 
+test "Tab goes from one chat to the next and never stops on the hidden remove button" {
+    focus("inc.101")
+    key("tab")
+    key("space")
+    expectCall("folderEditor.removeInclude", count: 0)
+    expectCall("folderEditor.openPeer", args: ["102"], count: 1)
+}
+
 test "a Premium folder accepts a colour from the palette" {
     tap("color.3")
     expectCall("folderEditor.setColor", args: [3], count: 1)

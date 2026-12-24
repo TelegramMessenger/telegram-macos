@@ -117,12 +117,6 @@ struct NewsAddedFeed: Equatable {
     var isResolved: Bool
 }
 
-struct NewsResolvedMessages {
-    let ids: [MessageId]
-    let messages: [MessageId: Message]
-    let peers: [PeerId: Peer]
-}
-
 func newsPreviewMedia(_ message: Message) -> Media? {
     if message.containsSecretMedia {
         return nil
@@ -139,14 +133,6 @@ func newsPreviewMedia(_ message: Message) -> Media? {
         }
     }
     return nil
-}
-
-private func newsPostIdentity(_ entry: EngineFeedEntry) -> String {
-    if let groupingKey = entry.groupingKey {
-        return "album_\(entry.peerId.toInt64())_\(groupingKey)"
-    }
-    let first = entry.messageIds[0]
-    return "post_\(entry.peerId.toInt64())_\(first.namespace)_\(first.id)"
 }
 
 private func newsPreview(_ messages: [Message]) -> (message: Message, media: Media)? {

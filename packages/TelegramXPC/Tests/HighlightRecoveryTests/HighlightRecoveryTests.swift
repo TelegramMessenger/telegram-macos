@@ -34,7 +34,7 @@ final class HighlightRecoveryTests: XCTestCase {
         let record = Array(UInt8(0)...31)
         for tail in 0..<32 {
             var state = HighlightRecovery()
-            let bytes = record + record + record.prefix(tail)
+            let bytes = record + record + Array(record.prefix(tail))
             XCTAssertEqual(state.restore(bytes: Array(bytes), length: UInt64(bytes.count)), tail != 0)
             XCTAssertEqual(state.snapshot, Data(record))
             XCTAssertTrue(state.contains(key: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", language: "c", now: 0))

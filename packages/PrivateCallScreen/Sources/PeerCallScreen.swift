@@ -1,7 +1,8 @@
+import LoomUI
+import PlatformServices
 import TelegramCore
 import SwiftSignalKit
 import CallVideoLayer
-import LoomAppKit
 import Foundation
 import Strings
 import AppAnalytics
@@ -9,7 +10,7 @@ import InputDataUI
 
 public final class PeerCallScreen {
     private var external: PeerCallArguments
-    private let screen: Window
+    private let screen: PeerCallWindow
 
     private let actionsDisposable = DisposableSet()
     private let audioLevelDisposable = MetaDisposable()
@@ -23,12 +24,12 @@ public final class PeerCallScreen {
     private var videoViewState: PeerCallVideoViewState = .init()
     private let presenter: PeerCallPresenter
     private var arguments: Arguments?
-    private var resizeObserver: NSObjectProtocol?
+    private var resizeObservation: PlatformObservation?
 
     private let isConference: Bool
-    private var occlusionObserver: NSObjectProtocol?
+    private lazy var occlusionWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.updateWindowVisibility() }
 
-    private var transitionSource: CallWindowSource?
+    private var transitionSource: WindowSource?
     private var presentTransition: CallWindowTransition?
     private var isHostedInTransition: Bool = false
     private var animatesWindow: Bool = false
@@ -71,15 +72,7 @@ public final class PeerCallScreen {
         self.external = external
         self.isConference = isConference
         let size = isConference ? NSMakeSize(380, 600) : NSMakeSize(720, 560)
-        let hostScreen = Platform.current.screens.main ?? Platform.current.screens.primary
-        let screenFrame = hostScreen?.visibleFrame ?? NSMakeRect(0, 0, size.width, size.height)
-        self.screen = Window(contentRect: NSMakeRect(floorToScreenPixels(screenFrame.minX + (screenFrame.width - size.width) / 2), floorToScreenPixels(screenFrame.minY + (screenFrame.height - size.height) / 2), size.width, size.height), styleMask: [.fullSizeContentView, .borderless, .resizable, .miniaturizable, .titled, .closable], backing: .buffered, defer: true, screen: hostScreen?.nativeScreen)
-        self.screen.minSize = size
-        self.screen.isOpaque = true
-        self.screen.backgroundColor = .black
-        self.screen.titlebarAppearsTransparent = true
-        self.screen.isMovableByWindowBackground = true
-        self.screen.isReleasedWhenClosed = false
+        self.screen = peerCallWindow(size)
         self.presenter = PeerCallPresenter(frame: NSMakeRect(0, 0, size.width, size.height))
         actionsDisposable.add(audioLevelDisposable)
         actionsDisposable.add(peerDisposable)
@@ -103,7 +96,7 @@ public final class PeerCallScreen {
         }))
     }
 
-    public var window: Window? {
+    public var window: PeerCallWindow? {
         return screen
     }
 
@@ -157,19 +150,15 @@ public final class PeerCallScreen {
         self.updatePeers()
 
         for (key, name) in [(KeyboardKey.Space, "space"), (.Return, "return"), (.Escape, "escape")] {
-            screen.set(handler: { [weak self] _ in
+            screen.set(key, nil, with: self, priority: .low) { [weak self] _ in
                 self?.presenter.loomSurface?.loomView?.handleTaking("windowKey", [.string(name)]) == true ? .invoked : .rejected
-            }, with: self, for: key)
+            }
         }
-        screen.set(mouseHandler: { [weak self] in self?.mouse(at: $0.locationInWindow) ?? .rejected }, with: self, for: .mouseMoved)
-        screen.set(mouseHandler: { [weak self] in self?.mouse(at: $0.locationInWindow) ?? .rejected }, with: self, for: .mouseExited)
-        screen.set(mouseHandler: { [weak self] in self?.mouse(at: $0.locationInWindow) ?? .rejected }, with: self, for: .mouseEntered)
-        self.occlusionObserver = NotificationCenter.default.addObserver(forName: Window.didChangeOcclusionStateNotification, object: screen, queue: .main, using: { [weak self] _ in
-            self?.updateWindowVisibility()
-        })
-        self.resizeObserver = NotificationCenter.default.addObserver(forName: Window.didResizeNotification, object: screen, queue: .main, using: { [weak self] _ in
-            self?.layoutContent()
-        })
+        for kind in [PlatformEventKind.mouseMoved, .mouseExited, .mouseEntered] {
+            screen.set(kind, with: self, priority: .low) { [weak self] in self?.mouse(at: $0.locationInWindow) ?? .rejected }
+        }
+        occlusionWatch.watch(screen)
+        resizeObservation = screen.observeResize { [weak self] in self?.layoutContent() }
         self.presenter.mountIfNeeded(arguments: arguments)
         self.updateWindowVisibility()
     }
@@ -188,7 +177,7 @@ public final class PeerCallScreen {
     }
 
     private func updateWindowVisibility() {
-        self.presenter.setWindowVisible(self.isHostedInTransition || self.screen.occlusionState.contains(.visible))
+        self.presenter.setWindowVisible(self.isHostedInTransition || occlusionWatch.state.isVisible)
     }
 
     private func applyState(_ state: PeerCallState, arguments: Arguments, animated: Bool) {
@@ -216,11 +205,7 @@ public final class PeerCallScreen {
             LoomModals.closeAll(in: screen)
             let isFullScreen = screen.isFullScreen
             if isFullScreen {
-                let window = self.screen
-                window._windowDidExitFullScreen = {
-                    window.orderOut(nil)
-                }
-                screen.toggleFullScreen(nil)
+                screen.afterFullScreen { [screen] in screen.orderOut(nil) }
             }
             self.presentTransition?.cancel()
             self.presentTransition = nil
@@ -228,7 +213,7 @@ public final class PeerCallScreen {
                 self.screen.orderOut(nil)
             } else if !isFullScreen, let content = self.presenter.loomSurface?.view {
                 self.isHostedInTransition = true
-                CallWindowTransition.dismiss(window: self.screen, content: content, source: self.transitionSource, cornerRadius: CallWindowTransition.windowCornerRadius, completion: { [weak self] in
+                self.screen.fold(content, source: self.transitionSource, completion: { [weak self] in
                     self?.isHostedInTransition = false
                     self?.updateWindowVisibility()
                 })
@@ -243,7 +228,7 @@ public final class PeerCallScreen {
         }
     }
 
-    public func show(source: CallWindowSource? = nil, animated: Bool = false) {
+    public func show(source: WindowSource? = nil, animated: Bool = false) {
 
         displayAwake.hold(true)
 
@@ -266,36 +251,25 @@ public final class PeerCallScreen {
         }
 
         if !self.animatesWindow || content.window === screen {
-            if !screen.isOnActiveSpace {
-                self.screen.alphaValue = 0
-                self.screen.makeKeyAndOrderFront(self)
-                self.screen.orderFrontRegardless()
-
-                self.screen.animator().alphaValue = 1
-            } else {
-                self.screen.makeKeyAndOrderFront(self)
-                self.screen.orderFrontRegardless()
-            }
-
-            screen.contentView = content
+            screen.comeForward()
+            screen.mount(content)
 
             self.layoutContent()
             self.presenter.updateAnimationsActivity()
             return
         }
 
-        self.screen.animationBehavior = .none
         self.transitionSource = source
         content.frame = NSMakeRect(0, 0, screen.frame.width, screen.frame.height)
         self.layoutContent()
         self.isHostedInTransition = true
         self.updateWindowVisibility()
 
-        self.presentTransition = CallWindowTransition.present(window: screen, content: content, source: source, cornerRadius: CallWindowTransition.windowCornerRadius, attach: { [weak self] in
+        self.presentTransition = screen.open(content, source: source, attach: { [weak self] in
             guard let self else {
                 return
             }
-            self.screen.contentView = content
+            self.screen.mount(content)
             self.layoutContent()
             self.presenter.updateAnimationsActivity()
         }, completion: { [weak self] in
@@ -311,12 +285,7 @@ public final class PeerCallScreen {
 
     private let displayAwake = PlatformDisplayAwake(reason: "Phone Call")
     deinit {
-        if let occlusionObserver = self.occlusionObserver {
-            NotificationCenter.default.removeObserver(occlusionObserver)
-        }
-        if let resizeObserver = self.resizeObserver {
-            NotificationCenter.default.removeObserver(resizeObserver)
-        }
+        resizeObservation?.cancel()
         actionsDisposable.dispose()
     }
 }

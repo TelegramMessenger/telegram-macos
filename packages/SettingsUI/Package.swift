@@ -9,12 +9,21 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let core = portableOnly ? ["NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore"] : ["SharedCore"]
+let rules: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")]
+    + core.map { .product(name: $0, package: portableOnly ? "TelegramEngine" : $0) }
+let rulesTargets: [Target] = portableOnly && engine.isEmpty ? [] : [
+    .target(name: "SettingsRules", dependencies: rules + ["SettingsState"]),
+    .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"]),
+]
+let rulesPackages: [Package.Dependency] = engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine), .package(path: "../Loom"), .package(path: "../LoomTelegramAPI")]
 let package: Package
 if portableOnly {
 package = Package(
     name: "SettingsUI",
-    dependencies: [.package(path: "../Strings")],
-    targets: [
+    dependencies: rulesPackages + [.package(path: "../Strings")],
+    targets: rulesTargets + [
         .target(name: "SettingsState"),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
         .target(name: "SettingsUI", dependencies: ["SettingsState", .product(name: "Strings", package: "Strings")],
@@ -60,14 +69,14 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: rulesTargets + [
         .target(name: "SettingsState"),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
         .target(
             name: "SettingsUI",
             dependencies: [
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
-                "AccountResetSupport", "SettingsState",
+                "AccountResetSupport", "SettingsRules", "SettingsState",
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -77,7 +86,7 @@ package = Package(
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
                 .product(name: "HiddenSpace", package: "HiddenChats"),
-                .product(name: "LoomDeveloperBridge", package: "LoomStore"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomDeveloperBridge", package: "LoomStore"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/SettingsUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -92,7 +101,7 @@ package = Package(
             name: "SettingsUIAccountResetTests",
             dependencies: [
                 .product(name: "LoomUI", package: "Loom"),
-                "AccountResetSupport", "SettingsUI",
+                "AccountResetSupport", "SettingsRules", "SettingsUI",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomPlugins", package: "LoomPlugins"),
                 .product(name: "LoomStore", package: "LoomStore"),

@@ -1,7 +1,6 @@
 import Foundation
 import SceneSimulation
 import FoundationUtils
-import LoomAppKit
 import LoomCore
 import LoomUI
 import InputDataUI
@@ -27,11 +26,11 @@ public final class CustomReactionEffect {
     private let disposable = MetaDisposable()
     private let player = LottieLayerPlayer(frame: .zero)
     private var playback = ScenePlayback<LottieAnimation>()
-    private lazy var lottie = LoomSizedLayer(layer: player.layer) { [weak self] size in
+    private lazy var lottie = sizedLayer(player.layer) { [weak self] size in
         guard let self, self.playback.resize(size) else { return }
         self.player.set(self.playback.content, reset: true)
     }
-    private let strike = LoomParticleHost()
+    private let strike = particleStage()
     private var file: TelegramMediaFile?
     private var finished = false
     private var zoomToken = 0

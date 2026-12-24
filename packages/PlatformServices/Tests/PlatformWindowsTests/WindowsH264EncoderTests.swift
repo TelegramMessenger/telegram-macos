@@ -103,6 +103,12 @@ final class WindowsH264EncoderTests: XCTestCase {
         }
     }
 
+    func testAHeaderThatWouldGrowTooLongStaysAsItIs() throws {
+        let padded = Self.sequence + [UInt8](repeating: 0, count: 60_000) + [0xFF]
+        let stream = try XCTUnwrap(WindowsH264Stream(header: [0, 0, 1] + padded + [0, 0, 1] + Self.picture))
+        XCTAssertEqual([UInt8](stream.decoderConfiguration(look: .init()).dropFirst(8).prefix(padded.count)), padded)
+    }
+
     func testStartCodesBecomeLengths() {
         let stream: [UInt8] = [0, 0, 0, 1, 9, 16, 0, 0, 0, 1] + Self.sequence + [0, 0, 1] + Self.picture + [0, 0, 1, 6, 5, 0, 0, 3, 1, 0, 0, 0, 1, 101, 7, 0, 0, 0]
         XCTAssertEqual([UInt8](WindowsH264Stream.lengthPrefixed(stream)), [0, 0, 0, 6, 6, 5, 0, 0, 3, 1, 0, 0, 0, 2, 101, 7])

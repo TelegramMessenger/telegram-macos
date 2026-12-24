@@ -3,7 +3,7 @@ import Foundation
 import InputDataUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -11,8 +11,8 @@ import TelegramUtils
 public typealias BoostChannelSource = FeatureNavigation.BoostChannelSource
 
 public struct BoostHooks {
-    public var selectGiveawayRecipients: (Window, any AccountContextProtocol, PeerId, String, Set<PeerId>, (() -> Void)?) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _ in .complete() }
-    public var selectGiveawayChannel: (Window, any AccountContextProtocol, Bool, [PeerId], String) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
+    public var selectGiveawayRecipients: (PlatformWindow, any AccountContextProtocol, PeerId, String, Set<PeerId>, (() -> Void)?) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _ in .complete() }
+    public var selectGiveawayChannel: (PlatformWindow, any AccountContextProtocol, Bool, [PeerId], String) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
     public init() {}
     private static var _shared: BoostHooks?
     public static let placeholder = BoostHooks()

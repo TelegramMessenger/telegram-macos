@@ -1,3 +1,5 @@
+use crate::boxes;
+use re_mp4::Mp4;
 use std::{
     collections::HashMap,
     io::{self, Read, Seek, SeekFrom},
@@ -8,6 +10,8 @@ pub const BLOCK: u64 = 256 << 10;
 pub const MAX_PROVIDED: usize = 4 << 20;
 const MAX_BLOCKS: usize = 192;
 const MAX_REQUEST: u64 = 2 << 20;
+const MAX_REWOUND: u64 = 64 << 20;
+const LEAST_REWOUND: u64 = 4 << 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Missing {
@@ -145,10 +149,11 @@ impl Blocks {
             return;
         }
         let grown = match self.last {
-            Some(last) if last.offset + last.length == offset => last.length * 2,
+            Some(last) if last.offset + last.length == offset => last.length.saturating_mul(2),
             _ => BLOCK,
         };
-        let length = grown.max(wanted.div_ceil(BLOCK) * BLOCK - offset).min(MAX_REQUEST).min(self.size - offset);
+        let aligned = wanted.checked_next_multiple_of(BLOCK).unwrap_or(self.size);
+        let length = grown.max(aligned.saturating_sub(offset)).min(MAX_REQUEST).min(self.size - offset);
         self.missing = Some(Missing { offset, length });
         self.last = self.missing;
     }
@@ -212,6 +217,36 @@ impl Seek for Reader {
     }
 }
 
+struct Boxes {
+    reader: Reader,
+    left: u64,
+}
+
+impl Read for Boxes {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        self.reader.read(out)
+    }
+}
+
+impl Seek for Boxes {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let from = self.reader.position();
+        let at = self.reader.seek(to)?;
+        if at < from {
+            self.left = self.left.checked_sub((from - at).max(LEAST_REWOUND)).ok_or(io::ErrorKind::InvalidData)?;
+        }
+        Ok(at)
+    }
+}
+
+pub fn movie(store: &Store, checked: &mut boxes::Total) -> Option<Mp4> {
+    if !boxes::fits(store, checked) {
+        return None;
+    }
+    let reader = Boxes { reader: Reader::new(store), left: MAX_REWOUND };
+    Mp4::read(boxes::Limited::new(reader, checked), store.size()).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,5 +297,15 @@ mod tests {
             assert_eq!(blocks.items[&1].1.as_ptr() as usize, kept_ptr);
             assert_eq!(blocks.items[&1].1[0], 201);
         }
+    }
+
+    #[test]
+    fn miss_handles_near_u64_max_size() {
+        let store = Store::new(u64::MAX);
+        let offset = u64::MAX - 1024;
+        assert!(store.range(offset, 1024).is_none());
+        let missing = store.missing().unwrap();
+        assert_eq!(missing.offset, (offset / BLOCK) * BLOCK);
+        assert_eq!(missing.offset + missing.length, u64::MAX);
     }
 }

@@ -7,7 +7,6 @@ meta structuralAnimation = 0
 state page = nil
 state searchRun = 0
 state side = nil
-state slide = nil
 state dissolveRun = 0
 state fade = nil
 
@@ -25,10 +24,6 @@ on searchShow() {
 
 on menuSideShow(width, height, leading) {
     side = ["kind": "show", "w": width, "h": height, "leading": leading, "n": side == nil ? 1 : side.n + 1]
-}
-
-on slideFrom(dx, dy, duration, curve) {
-    slide = ["dx": dx, "dy": dy, "duration": duration, "curve": curve, "n": slide == nil ? 1 : slide.n + 1]
 }
 
 on dissolve() {
@@ -81,8 +76,6 @@ func menuSide(s) = s.kind == "show"
        "y": map(sideScales(), k => -s.h / 2 * (1 - k))]
     : ["duration": 0.2, "opacity": map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), "scale": [], "x": [], "y": []]
 
-func slideTrack(from, s) = s.curve == "spring" ? map(clock(s.duration), t => from * (1 - springProgress(t, s.duration))) : [from, 0]
-
 ZStack(alignment: .topLeading) {
     if page != nil {
         let incoming = pageIncoming(page)
@@ -100,12 +93,6 @@ ZStack(alignment: .topLeading) {
                        opacity: map(clock(0.4), t => fadeProgress(t, 0.2)),
                        duration: 0.4, curve: "linear", restart: searchRun)
             .id("search.band")
-    }
-    if slide != nil {
-        Spacer().frame(width: 0, height: 0)
-            .keyframes(x: slideTrack(slide.dx, slide), y: slideTrack(slide.dy, slide), duration: slide.duration,
-                       curve: slide.curve == "spring" ? "linear" : slide.curve, restart: slide.n)
-            .id("slide")
     }
     if dissolveRun > 0 {
         Spacer().frame(width: 0, height: 0)

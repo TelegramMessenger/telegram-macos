@@ -1,4 +1,5 @@
 @testable import ClientApp
+import ClientTestSupport
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -12,14 +13,8 @@ final class ClientSampleSearchTests: XCTestCase {
 
     override func setUpWithError() throws {
         initializeAccountManagement()
-        let key = try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 1, count: 32))), salt = try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 2, count: 16)))
-        let opened = openPostbox(basePath: folder.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt),
-                                 timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: false, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-        postbox = try XCTUnwrap(wait(opened |> mapToSignal { result -> Signal<Postbox, NoError> in
-            guard case let .postbox(postbox) = result else { return .complete() }
-            return combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize()) |> map { _ in postbox }
-        }))
-        _ = wait(postbox.transaction { ClientSample.fill($0, own: ClientSample.accounts[0]) })
+        postbox = try XCTUnwrap(clientTestPostbox(folder))
+        _ = awaited(postbox.transaction { ClientSample.fill($0, own: ClientSample.accounts[0]) })
     }
 
     override func tearDown() {
@@ -27,23 +22,11 @@ final class ClientSampleSearchTests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private func wait<T>(_ signal: Signal<T, NoError>) -> T? {
-        let arrived = DispatchSemaphore(value: 0)
-        var value: T?
-        let running = (signal |> take(1)).start(next: {
-            value = $0
-            arrived.signal()
-        })
-        _ = arrived.wait(timeout: .now() + 30)
-        running.dispose()
-        return value
-    }
-
     private func find(_ change: (inout ClientSearchQuery) -> Void) -> [Message] {
         var query = ClientSearchQuery(), page: ClientSearchPage?, turns = 0
         change(&query)
         repeat {
-            let next = wait(ClientSample.search(postbox, query, after: page?.next))
+            let next = awaited(ClientSample.search(postbox, query, after: page?.next))
             XCTAssertGreaterThan(next?.messages.count ?? 0, page?.messages.count ?? -1)
             page = next
             turns += 1
@@ -52,7 +35,7 @@ final class ClientSampleSearchTests: XCTestCase {
     }
 
     func testEveryTabHasMatchingResultsNewestFirst() {
-        for tab in ClientSearchTab.allCases where tab != .chats {
+        for tab in ClientSearchTab.allCases where tab.tags != nil {
             let found = find { $0.tab = tab }
             XCTAssertFalse(found.isEmpty, "\(tab)")
             XCTAssertTrue(found.allSatisfy { $0.tags.isSuperset(of: tab.tags!) }, "\(tab)")
@@ -64,12 +47,14 @@ final class ClientSampleSearchTests: XCTestCase {
     func testLinksArriveInPages() throws {
         var query = ClientSearchQuery()
         query.tab = .links
-        let first = try XCTUnwrap(wait(ClientSample.search(postbox, query, after: nil)))
+        let first = try XCTUnwrap(awaited(ClientSample.search(postbox, query, after: nil)))
         XCTAssertEqual(first.messages.count, 40)
-        let second = try XCTUnwrap(wait(ClientSample.search(postbox, query, after: first.next)))
+        let second = try XCTUnwrap(awaited(ClientSample.search(postbox, query, after: first.next)))
         XCTAssertEqual(second.messages.prefix(40).map(\.id), first.messages.map(\.id))
-        XCTAssertEqual(second.messages.count, 55)
-        XCTAssertEqual(Set(second.messages.map(\.id)).count, 55)
+        XCTAssertEqual(second.messages.count, 56)
+        XCTAssertEqual(Set(second.messages.map(\.id)).count, 56)
+        let groupLinks = second.messages.filter { $0.id.peerId == group }.map(\.id.id)
+        XCTAssertEqual(groupLinks, [210, 202] + Array(stride(from: Int32(149), through: 2, by: -3)))
         XCTAssertNil(second.next)
     }
 
@@ -85,6 +70,12 @@ final class ClientSampleSearchTests: XCTestCase {
             $0.tab = .links
             $0.source = "privateChats"
         }.allSatisfy { $0.id.peerId != group })
+    }
+
+    func testATopicFindsOnlyItsOwnMessages() {
+        let forum = ClientSample.forum.id, everywhere = find { $0.limit(to: forum) }, topic = find { $0.limit(to: forum, thread: 3) }
+        XCTAssertEqual(topic.map(\.id), everywhere.filter { $0.threadId == 3 }.map(\.id))
+        XCTAssertTrue(!topic.isEmpty && topic.count < everywhere.count)
     }
 
     func testTextMatchesCaptionsAndFileNames() {

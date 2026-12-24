@@ -11,6 +11,7 @@ let package = Package(
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
@@ -24,6 +25,7 @@ let package = Package(
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),

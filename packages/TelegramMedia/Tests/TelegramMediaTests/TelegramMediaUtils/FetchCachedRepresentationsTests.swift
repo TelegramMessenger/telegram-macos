@@ -50,7 +50,7 @@ final class FetchCachedRepresentationsTests: XCTestCase {
         XCTAssertFalse(writeCachedImage(image, to: badURL, type: kUTTypePNG, quality: 0.4))
         XCTAssertFalse(FileManager.default.fileExists(atPath: badURL.path))
 
-        let path = try XCTUnwrap(writeCachedImageFile(image, type: kUTTypeJPEG, quality: 0.5, properties: nil))
+        let path = try XCTUnwrap(writeCachedImageFile(image, type: kUTTypeJPEG, quality: 0.5))
         defer { try? FileManager.default.removeItem(atPath: path) }
         XCTAssertTrue(path.hasPrefix(NSTemporaryDirectory()) && FileManager.default.fileExists(atPath: path))
         XCTAssertNil(writeCachedImageFile(image, directory: NSTemporaryDirectory() + "missing-\(UUID().uuidString)/", type: kUTTypePNG, quality: 0.4))

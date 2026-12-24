@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import LoomCore
 import LoomUI
 import TelegramMediaImages
 import TelegramMedia
@@ -26,11 +26,11 @@ final class InstantPageMediaImages: LoomImageSource {
         base.imageSize(name, scale: scale)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         tracked(name, base.loadImage(name, size: size, scale: scale, update: update))
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         tracked(name, base.loadImage(name, size: size, scale: scale, options: options, update: update))
     }
 

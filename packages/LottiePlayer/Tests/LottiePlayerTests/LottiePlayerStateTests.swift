@@ -51,7 +51,7 @@ final class LottiePlayerStateTests: XCTestCase {
         let animA = makeAnimation(id: "replace-a")
         let animB = makeAnimation(id: "replace-b")
 
-        view.set(animA, saveContext: false)
+        view.set(animA)
         var statesAfterB: [LottiePlayerState] = []
         let disposable = view.state.start(next: { state in
             statesAfterB.append(state)
@@ -59,7 +59,7 @@ final class LottiePlayerStateTests: XCTestCase {
         defer { disposable.dispose() }
 
         statesAfterB.removeAll()
-        view.set(animB, saveContext: false)
+        view.set(animB)
 
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
 
@@ -72,7 +72,7 @@ final class LottiePlayerStateTests: XCTestCase {
         let animA = makeAnimation(id: "nil-a")
         let animB = makeAnimation(id: "nil-b")
 
-        view.set(animA, saveContext: false)
+        view.set(animA)
         view.set(nil)
 
         var statesAfterB: [LottiePlayerState] = []
@@ -82,7 +82,7 @@ final class LottiePlayerStateTests: XCTestCase {
         defer { disposable.dispose() }
 
         statesAfterB.removeAll()
-        view.set(animB, saveContext: false)
+        view.set(animB)
 
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
 

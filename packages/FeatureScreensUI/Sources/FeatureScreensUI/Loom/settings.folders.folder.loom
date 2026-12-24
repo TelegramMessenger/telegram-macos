@@ -267,7 +267,7 @@ component FilterPeerRow(p, rowId, kind, removeTitle, last) {
                     Icon("theme:Icon_Pip_Close:white").opacity(hoveredAvatar == rowId ? 1 : 0)
                 }.spacing(0).justify(.center).pixelCenter().frame(width: 30, height: 30).pressOpacity(1).clip()
                     .onHover { hoveredAvatar = hovering ? rowId : (hoveredAvatar == rowId ? "" : hoveredAvatar) }
-                    .onTap { emit("removePeer", kind, p.id) }
+                    .onTap { emit("removePeer", kind, p.id) }.focusable(false)
                     .accessibility(l10n("VoiceOver.Common.Remove"), role: "button")
                     .id(rowId + ".remove")
             }.frame(width: 30, height: 30)

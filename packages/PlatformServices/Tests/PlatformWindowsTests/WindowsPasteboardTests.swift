@@ -319,6 +319,14 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(badMasks))
     }
 
+    func testABitmapOverTheLimitIsHalved() {
+        var dib = makeDIBHeader(size: 40, width: 3, height: -2, bitCount: 32, compression: 0)
+        dib.append(contentsOf: [10, 20, 30, 0, 20, 30, 40, 0, 1, 1, 1, 0, 30, 40, 50, 0, 41, 50, 60, 0, 1, 1, 1, 0])
+        XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 6), WindowsClipboardCodec.decodeDIBToPNG(dib))
+        XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 5),
+                       PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [45, 35, 25, 255]))
+    }
+
     func testMalformedDIBHeadersAndPixels() {
         var dib = makeDIBHeader(size: 40, width: 1, height: 1, bitCount: 32, compression: 0)
         dib.append(contentsOf: [1, 2, 3, 255])

@@ -1,11 +1,13 @@
 // swift-tools-version:5.9
 import PackageDescription
+import Foundation
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let speechLibrary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/speech-native/build").standardized.path
 let languages: Target = .target(
     name: "TranslationLanguages",
     dependencies: [
@@ -27,13 +29,13 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
-        .package(name: "DocumentXPC", path: "../DocumentXPC"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "DocumentXPC", path: "../DocumentXPC"), 
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         languages,
         languagesTests,
-        .target(name: "SpeechNative", linkerSettings: [.linkedLibrary("z")]),
+        .target(name: "SpeechNative", linkerSettings: [.unsafeFlags(["-L" + speechLibrary]), .linkedLibrary("telegram_speech"), .linkedLibrary("z")]),
         .target(
             name: "OnDeviceSpeech",
             dependencies: [
@@ -52,7 +54,7 @@ let package = Package(
                 "OnDeviceSpeech",
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "DocumentServer", package: "DocumentXPC"),
-                .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "SharedCore", package: "SharedCore"), 
             ],
             path: "Tests/OnDeviceSpeechTests"),
     ]

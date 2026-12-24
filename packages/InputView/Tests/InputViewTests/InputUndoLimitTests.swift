@@ -2,6 +2,7 @@ import LoomCore; import XCTest
 import Foundation
 import LoomUI
 @testable import InputView
+@testable import ChatInputText
 
 class InputUndoLimitTests: XCTestCase {
     func testUndoingTheFirstDraftRestoresThePlaceholderAndRedoHidesIt() throws {

@@ -20,7 +20,7 @@ extension AdminLogPage: LoomEncodableRecord {}
 final class ChannelEventLogHost: LoomBoundLibrary {
     let context: any AccountContextProtocol
     let peer: EnginePeer
-    let history: ChatEventLogHistoryHandle
+    let history: ChatEventLogHistoryHandle<LoomScreenConfiguration>
     private var entries: [String: ChannelAdminEventLogEntry] = [:]
     private var requestID = 0, focusTargets: [Int: ChatFocusTarget] = [:]
     private var audio: APController?
@@ -28,7 +28,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peer: EnginePeer = arguments.native("peer"),
-              let history = AppActions.perform(.chatMakeEventLogHistory, context, peer._asPeer()) else { return nil }
+              let history: ChatEventLogHistoryHandle<LoomScreenConfiguration> = AppActions.perform(.chatMakeEventLogHistory(), context, peer._asPeer()) else { return nil }
         (self.context, self.peer, self.history) = (context, peer, history)
     }
 

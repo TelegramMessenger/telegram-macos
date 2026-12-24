@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import TelegramContext; import ChatModeTypes
 import InputDataUI
 import AssistantStudio
@@ -37,9 +37,9 @@ public struct LoomDeveloperDictatorState: Equatable, Encodable {
 public enum LoomDeveloperHooks {
     public static var externalToolsEnabled = false
     public static var runHost: ((any AccountContextProtocol) -> LoomDeveloperRunHost?)?
-    public static var assistantContents: ((any AccountContextProtocol, Window, LoomDeveloperAssistantRequest) -> any ChatCustomContentsProtocol)?
+    public static var assistantContents: ((any AccountContextProtocol, PlatformWindow, LoomDeveloperAssistantRequest) -> any ChatCustomContentsProtocol)?
     public static var dictatorState: (() -> Signal<LoomDeveloperDictatorState, NoError>)?
-    public static var dictatorAction: ((any AccountContextProtocol, Window, String) -> Void)?
+    public static var dictatorAction: ((any AccountContextProtocol, PlatformWindow, String) -> Void)?
     public static var linkStudioProject: ((any AccountContextProtocol, String?, URL?, @escaping ([String], [String: Data], [String: Data]) -> Void) -> Void)?
     public static var screens: (() -> LoomDeveloperScreenHost?)?
     public static var screenCompletion: (() -> LoomCompletionData)?
@@ -89,7 +89,7 @@ final class LoomDeveloperWorkspace {
     private var assistantRevision = 0
     private var stopObservingTools: (() -> Void)?
 
-    private(set) weak var window: Window?
+    private(set) weak var window: DocumentWindow?
     var key: String?
     var path = "plugin.json"
     var skin: SkinProject? { didSet { TelegramSkins.shared.project = skin } }
@@ -168,7 +168,7 @@ final class LoomDeveloperWorkspace {
         stopObservingTools?()
     }
 
-    func attach(_ window: Window) {
+    func attach(_ window: DocumentWindow) {
         self.window = window
         window.markDocumentEdited(dirty)
         if let dictatorState = LoomDeveloperHooks.dictatorState {

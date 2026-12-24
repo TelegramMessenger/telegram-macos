@@ -1,11 +1,10 @@
 import LoomCore; import Foundation
-import LoomAppKit
 import TelegramCore
 import LoomUI; import PlatformServices; import FoundationUtils
 import Emoji
 import TelegramTheme
 import TelegramUtils
-import InputView
+import ChatInputText
 
 public enum InstantPageButtonUIIcon {
     case url
@@ -172,7 +171,7 @@ func instantPageInlineButtonAttachment(button: InstantPageButton, presentation: 
 
     let preservesBodyEmojiSize = presentation == .plain
 
-    func measure(_ label: InstantPageText) -> (line: TextLine, width: CGFloat, ascent: CGFloat, descent: CGFloat) {
+    func measure(_ label: InstantPageText) -> (line: LoomShapedLine, width: CGFloat, ascent: CGFloat, descent: CGFloat) {
         let line = label.label.line, metrics = line.metrics
         return (line, metrics.width, metrics.ascent, metrics.descent)
     }

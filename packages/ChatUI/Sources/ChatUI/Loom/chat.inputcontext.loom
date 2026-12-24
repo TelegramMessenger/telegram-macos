@@ -40,10 +40,13 @@ state inlineAudioPlayer = [:] from media.audio(count(visibleAudio) > 0)
 
 let popupGap = 10
 let popupRadius = 20
+let popupBleed = 24
 
 let popupDuration = 0.4
 
-func popupStage() = placing.inset == nil ? [field[0], region[1], field[2], region[3]]
+func popupClips() = region != nil && placing.above
+func popupSide() = popupClips() ? popupBleed : 0
+func popupStage() = placing.inset == nil ? [field[0], region[1], field[2], placing.above ? max(0, fieldTop()) : region[3]]
     : [region[0] + placing.inset, region[1], max(0, region[2] - 2 * placing.inset), region[3]]
 func fieldTop() = field[1] - region[1]
 func fieldBottom() = fieldTop() + field[3]
@@ -692,17 +695,29 @@ component SuggestionRows() {
         }
     }
 }
+component PopupClip() {
+    if popupClips() {
+        ZStack(alignment: .topLeading) { content }
+            .frame(width: stage[2] + 2 * popupBleed, height: stage[3])
+            .margin(leading: -popupBleed)
+            .clip()
+    } else {
+        content
+    }
+}
 ZStack(alignment: .topLeading) {
-    if shown() {
-        SuggestionsGlass(radius: popupRadius) {
-            SuggestionsScroll(radius: popupRadius) {
-                SuggestionRows()
-            }.geometry($suggestionGeometry).onChange { updateVisibleAudio() }
-                .id("suggestions-scroll").clip()
-        }.frame(width: region == nil ? nil : width, height: popupHeight(), maxWidth: region == nil ? "infinity" : nil, maxHeight: region == nil ? "infinity" : nil)
-            .margin(top: popupTop())
-            .transition(popupTravel() + "|" + popupTravel())
-            .animation(duration: motion.d, curve: motion.c)
-            .id("suggestions-surface")
+    PopupClip {
+        if shown() {
+            SuggestionsGlass(radius: popupRadius) {
+                SuggestionsScroll(radius: popupRadius) {
+                    SuggestionRows()
+                }.geometry($suggestionGeometry).onChange { updateVisibleAudio() }
+                    .id("suggestions-scroll").clip()
+            }.frame(width: region == nil ? nil : width, height: popupHeight(), maxWidth: region == nil ? "infinity" : nil, maxHeight: region == nil ? "infinity" : nil)
+                .margin(leading: popupSide(), top: popupTop())
+                .transition(popupTravel() + "|" + popupTravel())
+                .animation(duration: motion.d, curve: motion.c)
+                .id("suggestions-surface")
+        }
     }
 }.fillWidth().fillHeight()

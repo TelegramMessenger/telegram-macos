@@ -9,13 +9,6 @@ import TelegramTheme
 import TelegramUtils
 import TelegramContext
 
-@available(macOS 12.0, *)
-private let markdownSoftBreakInlineIntent = InlinePresentationIntent(rawValue: 1 << 6)
-@available(macOS 12.0, *)
-private let markdownHardBreakInlineIntent = InlinePresentationIntent(rawValue: 1 << 7)
-@available(macOS 12.0, *)
-private let markdownInlineHTMLInlineIntent = InlinePresentationIntent(rawValue: 1 << 8)
-
 private let markdownDefaultBlockImageDimensions = PixelDimensions(width: 1200, height: 900)
 private let markdownDefaultInlineImageDimensions = PixelDimensions(width: 18, height: 18)
 private let markdownFormulaPlaceholderRegex = try! NSRegularExpression(pattern: #"TGMDMATH\d+TGMD"#)
@@ -456,7 +449,7 @@ private func markdownPageResult(from markdown: DocumentMarkdownText, context: Ma
             if let current = nodesByIdentity[component.identity] {
                 node = current
             } else {
-                guard context.budget.registerIntentNode(), let kind = component.nativeKind else { return nil }
+                guard context.budget.registerIntentNode(), let kind = component.block else { return nil }
                 let created = MarkdownIntentNode(identity: component.identity, kind: kind)
                 nodesByIdentity[component.identity] = created
                 node = created
@@ -756,9 +749,9 @@ private func markdownInlineContent(from spans: [MarkdownSpan], context: Markdown
     for span in spans {
         guard !context.budget.isExceeded else { return nil }
         let text = span.text
-        let inlineIntent = span.run.inline == 0 ? nil : InlinePresentationIntent(rawValue: span.run.inline)
+        let inlineIntent = span.run.inline == 0 ? nil : DocumentMarkdownText.InlineStyle(rawValue: span.run.inline)
 
-        if let inlineIntent, inlineIntent.contains(markdownInlineHTMLInlineIntent), let directive = markdownHTMLDirective(for: text) {
+        if let inlineIntent, inlineIntent.contains(.inlineHTML), let directive = markdownHTMLDirective(for: text) {
             switch directive {
             case let .open(style):
                 htmlStyles.append(style)
@@ -778,7 +771,7 @@ private func markdownInlineContent(from spans: [MarkdownSpan], context: Markdown
 
         if consumeNextSoftBreak {
             consumeNextSoftBreak = false
-            if inlineIntent?.contains(markdownSoftBreakInlineIntent) == true, text == " " { continue }
+            if inlineIntent?.contains(.softBreak) == true, text == " " { continue }
         }
 
         if let image = context.resolveImage(span.run) {
@@ -859,9 +852,9 @@ private func markdownInlineTextSegments(from text: String, formulasByPlaceholder
 }
 
 @available(macOS 12.0, *)
-private func markdownApplyingInlineIntent(_ inlineIntent: InlinePresentationIntent?, to text: RichText) -> RichText {
+private func markdownApplyingInlineIntent(_ inlineIntent: DocumentMarkdownText.InlineStyle?, to text: RichText) -> RichText {
     guard let inlineIntent else { return text }
-    if inlineIntent.contains(markdownHardBreakInlineIntent) { return .plain("\n") }
+    if inlineIntent.contains(.lineBreak) { return .plain("\n") }
     var result = text
     if inlineIntent.contains(.stronglyEmphasized) { result = .bold(result) }
     if inlineIntent.contains(.emphasized) { result = .italic(result) }
@@ -1249,26 +1242,24 @@ private func markdownTrimTrailingCodeBlockNewline(_ spans: [MarkdownSpan]) -> [M
 }
 
 @available(macOS 12.0, *)
-private func markdownTableColumnAlignment(_ column: PresentationIntent.TableColumn) -> TableHorizontalAlignment {
-    switch column.alignment {
+private func markdownTableColumnAlignment(_ column: DocumentMarkdownText.Alignment) -> TableHorizontalAlignment {
+    switch column {
     case .left: return .left
     case .center: return .center
     case .right: return .right
-    @unknown default:
-        return .left
     }
 }
 
 @available(macOS 12.0, *)
 private final class MarkdownIntentNode {
     let identity: Int
-    let kind: PresentationIntent.Kind
+    let kind: DocumentMarkdownText.Block
     
     private(set) var children: [MarkdownIntentNode] = []
     private var childIdentities: Set<Int> = []
     var spans: [MarkdownSpan] = []
 
-    init(identity: Int, kind: PresentationIntent.Kind) {
+    init(identity: Int, kind: DocumentMarkdownText.Block) {
         self.identity = identity
         self.kind = kind
     }

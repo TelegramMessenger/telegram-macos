@@ -13,7 +13,6 @@ import TelegramMedia
 
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
 
 func storyAgentCaption(context: any AccountContextProtocol, target: Stories.PendingTarget, textState: ChatTextInputState, upload: @escaping (String) -> Void) {
     let peerId: PeerId

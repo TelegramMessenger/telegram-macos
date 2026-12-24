@@ -297,7 +297,7 @@ TLottieInstance *CreateInstance(NSData *json) {
 }
 
 - (void)renderFrameWithIndex:(int32_t)index into:(uint8_t *)buffer width:(int32_t)width height:(int32_t)height bytesPerRow:(int32_t)bytesPerRow {
-    if (![self renderFrameIfPossibleWithIndex:index into:buffer width:width height:height bytesPerRow:bytesPerRow] && width > 0 && height > 0 && bytesPerRow >= width * 4) {
+    if (![self renderFrameIfPossibleWithIndex:index into:buffer width:width height:height bytesPerRow:bytesPerRow] && width > 0 && height > 0 && (int64_t)bytesPerRow >= (int64_t)width * 4) {
         memset(buffer, 0, (size_t)bytesPerRow * (size_t)height);
     }
 }
@@ -313,29 +313,8 @@ TLottieInstance *CreateInstance(NSData *json) {
     return data;
 }
 
-- (BOOL)renderFrameWithIndex:(int32_t)index intoSurface:(IOSurfaceRef)surface offset:(size_t)offset width:(int32_t)width height:(int32_t)height bytesPerRow:(int32_t)bytesPerRow {
-    if (width <= 0 || height <= 0 || bytesPerRow <= 0 || (int64_t)bytesPerRow < (int64_t)width * 4) {
-        return NO;
-    }
-    const size_t stride = (size_t)bytesPerRow;
-    const size_t frameBytes = stride * (size_t)height;
-    const size_t allocation = IOSurfaceGetAllocSize(surface);
-    uint8_t *base = (uint8_t *)IOSurfaceGetBaseAddress(surface);
-    if (base == nullptr || offset > allocation || frameBytes > allocation - offset) {
-        return NO;
-    }
-    uint8_t *region = base + offset;
-    const size_t pixelBytes = (size_t)width * 4;
-    if (stride > pixelBytes) {
-        for (int32_t row = 0; row < height; row++) {
-            memset(region + (size_t)row * stride + pixelBytes, 0, stride - pixelBytes);
-        }
-    }
-    return [self renderFrameIfPossibleWithIndex:index into:region width:width height:height bytesPerRow:bytesPerRow];
-}
-
 - (BOOL)renderFrameIfPossibleWithIndex:(int32_t)index into:(uint8_t *)buffer width:(int32_t)width height:(int32_t)height bytesPerRow:(int32_t)bytesPerRow {
-    if (width <= 0 || height <= 0 || bytesPerRow < width * 4) {
+    if (width <= 0 || height <= 0 || (int64_t)bytesPerRow < (int64_t)width * 4) {
         return NO;
     }
     std::lock_guard<std::mutex> lock(_mutex);
@@ -371,8 +350,8 @@ TLottieInstance *CreateInstance(NSData *json) {
             memset(line, 0, (size_t)skipX * 4);
         }
         memcpy(line + (size_t)skipX * 4, _scratch.data() + (size_t)(y - skipY) * (size_t)fitWidth, (size_t)fitWidth * 4);
-        if (after < width) {
-            memset(line + (size_t)after * 4, 0, (size_t)(width - after) * 4);
+        if ((size_t)after * 4 < stride) {
+            memset(line + (size_t)after * 4, 0, stride - (size_t)after * 4);
         }
     }
     return YES;

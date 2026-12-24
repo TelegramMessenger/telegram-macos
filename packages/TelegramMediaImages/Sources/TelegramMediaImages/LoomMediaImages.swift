@@ -6,6 +6,7 @@ import SwiftSignalKit
 import TelegramTheme
 import LoomCore
 import LoomUI
+import PlatformServices
 
 public final class LoomMediaImages: LoomImageSource {
     public struct Item {

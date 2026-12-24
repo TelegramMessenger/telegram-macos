@@ -29,8 +29,8 @@ extension ChatCompactChrome {
         public let chat: Chat
         public let peer: Peer
         public let date: ChatHostSelectableText
-        public let state: CGImage?
-        public let read: CGImage?
+        public let state: LoomPixelImage?
+        public let read: LoomPixelImage?
         public let look: ChatHistoryStatus.Look
         public let right: ChatCompactRowGeometry.RightFrames
         public let channel: Channel?

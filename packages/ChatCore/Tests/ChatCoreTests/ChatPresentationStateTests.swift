@@ -88,12 +88,14 @@ final class ChatPresentationStateTests: XCTestCase {
         XCTAssertEqual(selected.withoutSelectionState(), state); XCTAssertEqual(selected.historyCount, 10); XCTAssertTrue(selected.canPinMessage); XCTAssertNil(state.selectionState)
     }
 
+    private final class Recording: ChatRecordingHandle {}
+
     func testChatStateEqualityPreservesPresentationAndIgnoresCallbacks() {
         let gift = ChatState.AdditionAction(icon: .channel_gift, action: { _, _ in }), suggestion = ChatState.AdditionAction(icon: .monoforum_suggestion, action: { _, _ in })
         let news = ChatState.NewsChannelData(peerId: .init(0), title: "News", isMember: true, isMuted: false, isInNews: true)
         let setup: ChatState = .setup(.init(title: "Title", text: "Text", actionTitle: "Open", action: {}))
         let cases: [[ChatState]] = [
-            [.normal], [.selecting], [.editing], [.recording(.init(autohold: true)), .recording(.init(autohold: false))],
+            [.normal], [.selecting], [.editing], [.recording(Recording()), .recording(Recording())],
             [.block("A")], [.block("B")], [.restricted("A")], [.restricted("B")], [.frozen({ _ in }), .frozen({ _ in })],
             [.action("A", { _ in }, right: nil, left: nil), .action("A", { _ in }, right: gift, left: suggestion),
              .action("A", { _ in }, right: gift, left: nil), .action("A", { _ in }, right: nil, left: gift)],

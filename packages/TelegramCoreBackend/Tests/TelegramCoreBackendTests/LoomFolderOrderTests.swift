@@ -1,6 +1,6 @@
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomFolderOrderTests: XCTestCase {
     func testMoveFollowsTheShownRowsWhereverAllChatsIsStored() {

@@ -1,7 +1,6 @@
 import XCTest
 import Postbox
 import TelegramCore
-import TgVoipWebrtc
 @testable import TelegramCallsCore
 
 final class CallPresentationTests: XCTestCase {
@@ -43,32 +42,5 @@ final class CallPresentationTests: XCTestCase {
         participant.ssrc = 25
         participant.peer = nil
         XCTAssertNil(participant.requestedPresentationVideoChannel(minQuality: .thumbnail, maxQuality: .full))
-    }
-
-    func testVideoSourcesCompareNativeSourceEqualityAndFailure() {
-        let camera = Source("camera")
-        let matchingCamera = Source("camera")
-        let screen = Source("screen")
-        let empty = VideoSources()
-        XCTAssertEqual(empty, VideoSources())
-        XCTAssertTrue(empty.isEmpty)
-        XCTAssertTrue(VideoSources(failed: true).isEmpty)
-        XCTAssertNotEqual(empty, VideoSources(failed: true))
-        XCTAssertNotEqual(empty, VideoSources(video: camera))
-        XCTAssertNotEqual(VideoSources(video: camera), empty)
-        XCTAssertNotEqual(VideoSources(screencast: screen), empty)
-        XCTAssertNotEqual(empty, VideoSources(screencast: screen))
-        XCTAssertEqual(VideoSources(video: camera, screencast: screen), VideoSources(video: matchingCamera, screencast: Source("screen")))
-        XCTAssertNotEqual(VideoSources(video: camera), VideoSources(video: screen))
-        XCTAssertNotEqual(VideoSources(screencast: camera), VideoSources(screencast: screen))
-    }
-
-    private final class Source: VideoSourceMac {
-        let key: String
-        init(_ key: String) { self.key = key }
-        func deviceIdKey() -> String { key }
-        func title() -> String { key }
-        func uniqueKey() -> String { key }
-        func isEqual(_ other: Any) -> Bool { (other as? VideoSourceMac)?.uniqueKey() == key }
     }
 }

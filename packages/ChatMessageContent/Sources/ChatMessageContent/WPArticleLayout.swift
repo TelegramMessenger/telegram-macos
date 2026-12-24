@@ -79,7 +79,7 @@ public class WPArticleLayout: WPLayout {
             let groupingKey = arc4random64()
             for i in 0 ..< instantMedias.count {
                 let media = instantMedias[i].media
-                let message = parent.withUpdatedMedia([media]).withUpdatedStableId(arc4random()).withUpdatedId(MessageId(peerId: chatInteraction.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i))).withUpdatedGroupingKey(groupingKey)
+                let message = parent.withUpdatedMedia([media]).withUpdatedStableId(UInt32.random(in: .min ... .max)).withUpdatedId(MessageId(peerId: chatInteraction.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i))).withUpdatedGroupingKey(groupingKey)
                 messages.append(message)
                 
                 weak var weakParameters:ChatMediaGalleryParameters?

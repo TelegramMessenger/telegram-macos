@@ -101,4 +101,15 @@ final class ExternalLinkTargetTests: XCTestCase {
             XCTAssertEqual(target.openURL, target.url, other)
         }
     }
+
+    func testAutologinTokenGoesOnlyToListedHosts() {
+        func apply(_ link: String, test: Bool = false) -> String? { autologinLink(link, token: "a b&c", domains: ["Translations.example.org", "example.org"], isTestServer: test) }
+        XCTAssertEqual(apply("https://example.org"), "https://example.org?autologin_token=a%20b%26c")
+        XCTAssertEqual(apply("HTTP://Translations.Example.org/en?x=1#part"), "https://Translations.Example.org/en?x=1&autologin_token=a%20b%26c#part")
+        XCTAssertEqual(apply("https://example.org/a?x=1", test: true), "https://example.org/a?x=1&autologin_token=a%20b%26c&_test=1")
+        for link in ["https://www.example.org", "https://example.org.evil.com", "https://evil.com/example.org", "https://example.org@evil.com", "https://user@example.org", "https://user:pw@example.org", "https://:pw@example.org", "ftp://example.org", "tg://example.org", "example.org/path", ""] {
+            XCTAssertNil(apply(link), link)
+        }
+        XCTAssertNil(autologinLink("https://example.org", token: "t", domains: [], isTestServer: false))
+    }
 }

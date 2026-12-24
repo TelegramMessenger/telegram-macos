@@ -1,4 +1,4 @@
-import LoomAppKit; import FoundationUtils; import Colors; import PlatformServices
+import InputDataUI; import LoomUI; import FoundationUtils; import Colors; import PlatformServices
 import Foundation
 import SwiftSignalKit
 import MediaPlayerCore
@@ -11,7 +11,9 @@ public enum PictureInPictureControlMode {
 }
 
 private final class PictureInPictureSession {
-    private let panel: FloatingMediaPanel
+    private let panel: PlatformAuxiliaryWindow
+    private let events: HandlerWindow
+    private let stage = LoomLayerSlot(interactive: true)
     let control: SVideoController
     private var videoSize: CGSize
     private let restoreRect: CGRect
@@ -32,32 +34,44 @@ private final class PictureInPictureSession {
         videoSize = size
         restoreRect = CGRect(origin: origin, size: control.view.frame.size)
         self.item = item
-        panel = FloatingMediaPanel(frame: CGRect(origin: origin, size: size), name: "pip", content: control.view)
-        panel.onDismiss = { [weak self] in self?.didDismiss() }
-        let events = panel.eventWindow
+        let frame = CGRect(origin: origin, size: size)
+        panel = Platform.current.application.makeAuxiliaryWindow(.media, contentRect: frame, title: "")!
+        events = popupWindow(frame)
+        let host = stage.view
+        host.frame = CGRect(origin: .zero, size: size)
+        host.layer?.cornerRadius = 4
+        if #available(macOS 10.15, *) { host.layer?.cornerCurve = .continuous }
+        panel.content = host
+        control.view.frame = host.bounds
+        host.addSubview(control.view)
+        stage.onResize = { [weak host, weak video = control.view] _ in
+            if let host, let video, video.superview === host { video.frame = host.bounds }
+        }
+        control.floating = (panel, events)
+        panel.onClose = { [weak self] in self?.didDismiss() }
         let cursorEvents: [PlatformEventKind] = [.mouseMoved, .mouseEntered]
         for event in cursorEvents {
-            events.set(mouseHandler: { _ in
+            events.set(event, with: self, priority: .low) { _ in
                 Platform.current.cursor.set(.arrow)
                 return .invoked
-            }, with: self, for: event, priority: .low)
+            }
         }
 
-        events.set(mouseHandler: { _ in .invoked }, with: self, for: .mouseExited, priority: .low)
+        events.set(.mouseExited, with: self, priority: .low) { _ in .invoked }
 
-        events.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
+        events.set(.mouseDown, with: self, priority: .low) { [weak self] event in
             if let self, event.clickCount == 2,
                Platform.current.application.windowHit(at: Platform.current.input.mouseLocation)?.window === self.panel,
                self.panel.host(at: event.locationInWindow) is MediaPlayerView {
                 self.hide()
             }
             return .invoked
-        }, with: self, for: .mouseDown, priority: .low)
+        }
 
-        events.set(mouseHandler: { [weak self] _ in
+        events.set(.mouseUp, with: self, priority: .low) { [weak self] _ in
             self?.findAndMoveToCorner()
             return .rejected
-        }, with: self, for: .mouseUp, priority: .low)
+        }
 
         let tracked = cursorEvents + [.mouseExited, .mouseDown, .mouseUp]
         let mask = tracked.reduce(UInt64(0)) { $0 | DesktopInputEvent.mask(for: $1) }
@@ -90,21 +104,22 @@ private final class PictureInPictureSession {
         videoSize = CGSize(width: videoSize.height, height: videoSize.width)
         guard panel.isVisible, let screen = Platform.current.screens.main else { return }
         updateSizeLimits(for: screen)
-        panel.setFrame(pipRotatedFrame(panel.frame), display: true, animate: true)
+        panel.glide(to: pipRotatedFrame(panel.frame))
     }
 
     func hide(animated: Bool = true) {
         if animated {
-            panel.contentView?._change(opacity: 0, animated: true, duration: 0.1, timingFunction: .linear)
+            stage.view._change(opacity: 0, animated: true, duration: 0.1, timingFunction: .linear)
             let frame = panel.frame
-            panel.setFrame(CGRect(x: frame.midX, y: frame.midY, width: 0, height: 0), display: true, animate: true)
+            panel.glide(to: CGRect(x: frame.midX, y: frame.midY, width: 0, height: 0))
         }
-        panel.orderOut(nil)
+        panel.hide()
     }
 
     private func didDismiss() {
-        panel.onDismiss = nil
-        panel.eventWindow.removeAllHandlers(for: self)
+        panel.onClose = nil
+        control.floating = nil
+        events.removeAllHandlers(for: self)
         eventLocalMonitor?.cancel()
         eventGlobalMonitor?.cancel()
         if window === self { window = nil }
@@ -115,7 +130,7 @@ private final class PictureInPictureSession {
     }
 
     func openGallery() {
-        panel.setFrame(restoreRect, display: true, animate: true)
+        panel.glide(to: restoreRect)
         hide(animated: false)
         showGalleryFromPip(item: item, gallery: viewer)
     }
@@ -131,25 +146,25 @@ private final class PictureInPictureSession {
 
     private func findAndMoveToCorner() {
         guard let visible = panel.visibleScreenFrame else { return }
-        panel.setFrame(pipAdjustedFrame(panel.frame, in: visible), display: true, animate: true)
+        panel.glide(to: pipAdjustedFrame(panel.frame, in: visible))
     }
 
     private func updateSizeLimits(for screen: PlatformScreen) {
         let limit = screen.frame.width * 0.3
         let bounds = CGSize(width: limit, height: limit)
         panel.aspectRatio = videoSize.fitted(bounds)
-        panel.minSize = videoSize.aspectFitted(bounds).aspectFilled(CGSize(width: 120, height: 120))
-        panel.maxSize = videoSize.aspectFitted(screen.frame.size)
+        panel.minimumContentSize = videoSize.aspectFitted(bounds).aspectFilled(CGSize(width: 120, height: 120))
+        panel.maximumContentSize = videoSize.aspectFitted(screen.frame.size)
     }
 
     func show() {
-        panel.makeKeyAndOrderFront(nil)
+        panel.show(makingKey: true)
         if let screen = Platform.current.screens.main {
             let limit = min(screen.frame.width * 0.3, 250)
             let initialSize = videoSize.aspectFilled(CGSize(width: limit, height: limit))
             updateSizeLimits(for: screen)
             let origin = pipOrigin(in: screen.frame, size: initialSize)
-            panel.setFrame(CGRect(origin: origin, size: initialSize), display: true, animate: true)
+            panel.glide(to: CGRect(origin: origin, size: initialSize))
         }
     }
 }

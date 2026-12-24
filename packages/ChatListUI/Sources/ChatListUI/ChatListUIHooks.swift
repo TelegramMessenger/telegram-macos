@@ -1,4 +1,4 @@
-import Foundation; import LoomAppKit
+import Foundation; import LoomCore; import PlatformServices
 import FeatureNavigation
 import AppAnalytics
 import LoomUI
@@ -30,11 +30,11 @@ public struct ChatListCrashReportCard {
     public let id: String
     public let title: String
     public let info: String
-    public let icon: CGImage?
+    public let icon: LoomPixelImage?
     public let action: () -> Void
     public let dismiss: () -> Void
 
-    public init(id: String, title: String, info: String, icon: CGImage?, action: @escaping () -> Void, dismiss: @escaping () -> Void) {
+    public init(id: String, title: String, info: String, icon: LoomPixelImage?, action: @escaping () -> Void, dismiss: @escaping () -> Void) {
         self.id = id
         self.title = title
         self.info = info

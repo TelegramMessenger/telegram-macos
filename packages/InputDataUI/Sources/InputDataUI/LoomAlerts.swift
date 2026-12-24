@@ -56,9 +56,8 @@ public struct ModalAlertData: Equatable {
         public enum Content { case loom(LoomRegion) }
         public var id: AnyHashable; public let content: Content; public var equalityId: AnyHashable { id }
         public init(id: AnyHashable, loom region: LoomRegion) { self.id = id; self.content = .loom(region) }
-        public static var tableRegionProvider: (([TableRow], TableColor?, ((String, [Value]) -> Void)?) -> LoomRegion)?
         public static func table(id: AnyHashable, rows: [TableRow], titleColor: TableColor? = nil, onEvent: ((String, [Value]) -> Void)? = nil) -> Footer {
-            Footer(id: id, loom: tableRegionProvider?(rows, titleColor, onEvent) ?? LoomRegion(source: .bundled(id: "alerts.table_footer", bundle: .module), height: 0))
+            Footer(id: id, loom: LoomAlertsBackend.makeTableFooterRegion(rows: rows, titleColor: titleColor, onEvent: onEvent))
         }
     }
     public struct RichText: Equatable {
@@ -106,21 +105,21 @@ public struct ModalAlertRequest {
 public enum AlertsLoomScreens {
     public static var environment: (TelegramPresentationTheme) -> LoomUIEnvironment? = { InputDataUIHooks.current?.loomEnvironment($0) }
     public static var loomBundle: Bundle { .module }
-    public static var makeAlert: ((ModalAlertRequest) -> LoomScreenLibrary?)?
+    public static var makeAlert: (ModalAlertRequest) -> LoomScreenLibrary? = { ModalAlertHostBackend.Session($0) }
 }
 
-public func showModalAlert(for window: Window, data: ModalAlertData, completion: @escaping (ModalAlertResult) -> Void, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil, presentation: TelegramPresentationTheme = theme, takeNewData: ((@escaping (ModalAlertData) -> Void) -> Void)? = nil) {
+public func showModalAlert(for window: PlatformWindow, data: ModalAlertData, completion: @escaping (ModalAlertResult) -> Void, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil, presentation: TelegramPresentationTheme = theme, takeNewData: ((@escaping (ModalAlertData) -> Void) -> Void)? = nil) {
     _ = presentModalAlert(for: window, data: data, completion: completion, cancel: cancel, onDeinit: onDeinit, presentation: presentation, takeNewData: takeNewData)
 }
 
 @discardableResult
-public func presentModalAlert(for window: Window, data: ModalAlertData, completion: @escaping (ModalAlertResult) -> Void, cancel: @escaping () -> Void, onDeinit: (() -> Void)?, presentation: TelegramPresentationTheme, takeNewData: ((@escaping (ModalAlertData) -> Void) -> Void)?) -> LoomScreenModal? {
+public func presentModalAlert(for window: PlatformWindow, data: ModalAlertData, completion: @escaping (ModalAlertResult) -> Void, cancel: @escaping () -> Void, onDeinit: (() -> Void)?, presentation: TelegramPresentationTheme, takeNewData: ((@escaping (ModalAlertData) -> Void) -> Void)?) -> LoomScreenModal? {
     let request = ModalAlertRequest(data: data, presentation: presentation, completion: completion, cancel: cancel, onDeinit: onDeinit, takeNewData: takeNewData)
-    guard let environment = AlertsLoomScreens.environment(presentation), let alert = AlertsLoomScreens.makeAlert?(request) else { return nil }
+    guard let environment = AlertsLoomScreens.environment(presentation), let alert = AlertsLoomScreens.makeAlert(request) else { return nil }
     return LoomScreens.present("alerts.modal", environment: environment, for: window, native: ["alert": alert, "presentation": presentation], style: .alert)
 }
 
-public func showDismissableModalAlert(for window: Window, data: ModalAlertData, presentation: TelegramPresentationTheme = theme, completion: @escaping (ModalAlertResult) -> Void = { _ in }, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil) -> () -> Void {
+public func showDismissableModalAlert(for window: PlatformWindow, data: ModalAlertData, presentation: TelegramPresentationTheme = theme, completion: @escaping (ModalAlertResult) -> Void = { _ in }, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil) -> () -> Void {
     let controller = presentModalAlert(for: window, data: data, completion: completion, cancel: cancel, onDeinit: onDeinit, presentation: presentation, takeNewData: nil)
     return { [weak controller] in controller?.close() }
 }
@@ -133,10 +132,9 @@ public struct ToastRequest {
 }
 
 public enum LoomToast {
-    public static var presentProvider: ((ToastRequest, PlatformWindow) -> (() -> Void)?)?
-    public static var presentSuccessProvider: ((PlatformWindow, LoomPixelImage, Double) -> (() -> Void)?)?
+    public static var presentProvider: ((ToastRequest, PlatformWindow) -> (() -> Void)?)? = LoomAlertsBackend.presentToast
     public static func present(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? { presentProvider?(request, window) }
-    public static func presentSuccess(for window: PlatformWindow, icon: LoomPixelImage, seconds: Double) -> (() -> Void)? { presentSuccessProvider?(window, icon, seconds) }
+    public static func presentSuccess(for window: PlatformWindow, icon: LoomPixelImage, seconds: Double) -> (() -> Void)? { LoomAlertsBackend.presentSuccessToast(for: window, icon: icon, seconds: seconds) }
 }
 
 public struct LoomAskHost {
@@ -148,7 +146,8 @@ public struct LoomAskHost {
 
 public enum ConfirmResult { case thrid, basic }
 
-private func recordFields(_ value: Value?) -> [String: Value] { if case let .record(r)? = value { return r.dictionary }; return [:] }
+func recordFields(_ value: Value?) -> [String: Value] { if case let .record(r)? = value { return r.dictionary }; return [:] }
+func nonEmpty(_ v: Value?) -> String? { guard let v, v != .null else { return nil }; let t = v.text; return t.isEmpty ? nil : t }
 
 public struct LoomAskAnswer {
     public let button: String, checked: Bool, dismissed: Bool
@@ -164,9 +163,7 @@ public enum LoomAsk {
     public static var palettes: [String: () -> TelegramPresentationTheme] = [:]
     public static var headerSources: [String: LoomScreenSource] = [:]
     public static let fieldLimit = 4_096, plainTextLimit = 16_384, plainTitleLimit = 256, plainDisclaimerLimit = 1_024, tableRowLimit = 32, headerHeightLimit: Double = 600
-    public static var presentProvider: ((PlatformWindow, Value, String, LoomImageSource?, ModalAlertData.Header?, LoomAskHost?, (() -> Void)?, @escaping (Value) -> Void) -> Void)?
-    public static var updateProvider: ((AnyObject, Value) -> Void)?
-    public static var anchorProvider: ((String, AnyObject) -> (view: LoomView, rect: NSRect)?)?
+    public static var presentProvider: ((PlatformWindow, Value, String, LoomImageSource?, ModalAlertData.Header?, LoomAskHost?, (() -> Void)?, @escaping (Value) -> Void) -> Void)? = LoomAlertsBackend.presentAsk
     public static func registerHeader(_ source: LoomScreenSource) { if let id = source.id { headerSources[id] = source } }
     public static func answer(button: String, checked: Bool, dismissed: Bool = false, text: String? = nil) -> Value {
         var m: [String: Value] = ["button": .string(button), "ok": .bool(button == "ok" || button == "third"), "checked": .bool(checked), "dismissed": .bool(dismissed)]
@@ -180,7 +177,6 @@ public enum LoomAsk {
         return (String(visible.prefix(limit)), true)
     }
     public static func plainBounded(_ text: String, limit: Int) -> String { let p = plain(text, limit: limit); return p.cut ? p.text + "…" : p.text }
-    private static func nonEmpty(_ v: Value?) -> String? { guard let v, v != .null else { return nil }; let t = v.text; return t.isEmpty ? nil : t }
     private static func hexColor(_ v: Value?) -> PlatformColor? { guard let t = nonEmpty(v), t.hasPrefix("#"), t.utf8.count == 7, let rgb = UInt32(t.dropFirst(), radix: 16) else { return nil }; return PlatformColor(rgb: rgb) }
     private static func tableColor(_ v: Value?) -> ModalAlertData.TableColor? {
         switch nonEmpty(v) { case "text": return .text; case "secondary": return .secondary; case "accent": return .accent; case "red": return .red; default: return hexColor(v).map { .fixed($0) } }
@@ -235,16 +231,10 @@ public enum LoomAsk {
         return data
     }
     public static func present(for window: PlatformWindow, spec: Value, appName: String, images: LoomImageSource?, header: ModalAlertData.Header? = nil, host: LoomAskHost? = nil, closed: (() -> Void)? = nil, reply: @escaping (Value) -> Void) {
-        if let p = presentProvider { p(window, spec, appName, images, header, host, closed, reply); return }
-        guard let window = window as? Window else { return }
-        var req = data(spec, appName: appName, images: images, host: host); if let header { req.header = header }
-        let sf = recordFields(spec), hasThird = nonEmpty(sf["third"]) != nil; var replied = false
-        let once: (Value) -> Void = { guard !replied else { return }; replied = true; reply($0) }
-        let palette = nonEmpty(sf["palette"]).flatMap { palettes[$0]?() } ?? theme
-        _ = presentModalAlert(for: window, data: req, completion: { let p = $0.selected[0] == true; once(answer(button: hasThird && p ? "third" : "ok", checked: !hasThird && p)) }, cancel: { once(answer(button: "cancel", checked: false)) }, onDeinit: { once(answer(button: "cancel", checked: false, dismissed: true)); closed?() }, presentation: palette, takeNewData: nil)
+        presentProvider?(window, spec, appName, images, header, host, closed, reply)
     }
-    public static func update(owner: AnyObject, spec: Value) { updateProvider?(owner, spec) }
-    public static func anchor(_ id: String, owner: AnyObject) -> (view: LoomView, rect: NSRect)? { anchorProvider?(id, owner) }
+    public static func update(owner: AnyObject, spec: Value) { LoomAlertsBackend.updateAsk(owner: owner, spec: spec) }
+    public static func anchor(_ id: String, owner: AnyObject) -> (view: LoomView, rect: NSRect)? { LoomAlertsBackend.anchorAsk(id: id, owner: owner) }
 }
 
 public enum LoomAppUI {
@@ -275,18 +265,18 @@ public enum LoomAppUI {
     }
 }
 
-public enum LockdownConfirmationEntry { public static var handler: ((Window, String, String, String, Bool, @escaping (Bool) -> Void) -> Void)? }
-public func confirmLockdownAction(for window: Window, title: String, information: String, action: String, useLoomCaption: Bool = true, completion: @escaping (Bool) -> Void) {
+public enum LockdownConfirmationEntry { public static var handler: ((PlatformWindow, String, String, String, Bool, @escaping (Bool) -> Void) -> Void)? }
+public func confirmLockdownAction(for window: PlatformWindow, title: String, information: String, action: String, useLoomCaption: Bool = true, completion: @escaping (Bool) -> Void) {
     guard let handler = LockdownConfirmationEntry.handler else { completion(false); return }
     handler(window, title, information, action, useLoomCaption, completion)
 }
 
-public func showProtectedCopyAlert(_ message: Message, for window: Window) {
+public func showProtectedCopyAlert(_ message: Message, for window: PlatformWindow) {
     if let peer = message.peers[message.id.peerId] {
         LoomAppUI.toast(message.paidContent != nil ? translate(key: "Context.CopyPaidMedia.Restricted", []) : protectedCopyText(peer), for: window)
     }
 }
-public func showProtectedCopyAlert(_ peer: Peer, for window: Window) { LoomAppUI.toast(protectedCopyText(peer), for: window) }
+public func showProtectedCopyAlert(_ peer: Peer, for window: PlatformWindow) { LoomAppUI.toast(protectedCopyText(peer), for: window) }
 private func protectedCopyText(_ peer: Peer) -> String {
     if peer.isGroup || peer.isSupergroup { return translate(key: "CopyRestricted.Group", []) }
     return translate(key: peer is TelegramUser ? "CopyRestricted.Chat" : "CopyRestricted.Channel", [])

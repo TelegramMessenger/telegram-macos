@@ -9,6 +9,7 @@ public enum PlatformPictureEffect {
     case decodeSRGB
     case colorCube(Data, dimension: Int)
     case toneCurve([Double])
+    case vignetteAndGrain(vignette: Double, grain: Double)
     case blur(sigma: CGFloat)
     case dissolve(PlatformPicture, amount: CGFloat)
     case maximum(PlatformPicture)

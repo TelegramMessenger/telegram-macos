@@ -42,7 +42,7 @@ public enum LoomSkinFolder {
             total += values.fileSize ?? 0
             guard total <= limit, files.count < maximumFiles else { throw Failure("Reduce the skin folder to \(limit) bytes.") }
             guard let text = String(data: try Data(contentsOf: url), encoding: .utf8) else { throw Failure("Save \(path) as UTF-8.") }
-            files[path] = text
+            files[path] = LoomTelegramResources.normalized(text)
         }
         for name in [single] + parts where manager.fileExists(atPath: folder.appendingPathComponent(name).path) {
             try add(folder.appendingPathComponent(name), as: name)

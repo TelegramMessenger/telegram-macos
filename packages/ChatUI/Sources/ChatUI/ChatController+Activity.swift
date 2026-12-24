@@ -1,13 +1,14 @@
 import ChatModeTypes
 import Foundation
 import InAppSettings
+import LoomTelegram
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
 
-struct ChatUnreadCounts: Equatable {
+struct ChatUnreadCounts: Equatable, LoomEncodableRecord {
     var messages: Int32 = 0
     var mentions: Int32 = 0
     var reactions: Int32 = 0

@@ -2,6 +2,9 @@ title "Telegram"
 meta background = "card"
 
 import text
+import ui
+import "./chat.header.part.bar.loom"
+import "./chat.header.part.layout.loom"
 
 state stage = "loading"
 state chat = nil
@@ -18,17 +21,24 @@ state forwarding = ""
 state sharing = ""
 state searching = false
 state folders = false
+state sidebar = false
 state contacts = nil
 state place = nil
 state search = ""
 state finding = false
+state leaving = false
+state seek = false
 state settings = false
 state page = nil
 state modal = nil
+state sheet = nil
 state reactions = []
 state keyboard = nil
 state topics = false
 state toast = ""
+state call = nil
+state selecting = false
+state suggestions = 0
 state viewport = ["width": 900, "height": 640]
 
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
@@ -36,7 +46,13 @@ func reactionsHeight() = count(reactions) > 0 ? 50 : 0
 func menuHeight() = min(reduce(menu ?? [], count(menu ?? []) > 0 ? 12 : 0, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16 - reactionsHeight())
 func menuTop() = max(8 + reactionsHeight(), min(menuAt.y, viewport.height - menuHeight() - 8))
 func keyboardHeight() = min(keyboard.height, 197)
-func covered() = menu != nil || dialog != nil || modal != nil
+let modalCorner = 20
+func dialogHeader(title) = ["title": title, "subtitle": "", "left": nil, "right": nil, "badge": nil, "hasActions": false, "slide": 0, "restart": 0, "corner": modalCorner]
+func modalHeader(title) = [...dialogHeader(title), "left": ["kind": "chrome", "image": "theme:Icon_Pip_Close:text", "label": l10n("Navigation.Close"), "width": 36, "title": "", "glass": nil, "close": true]]
+func modalFooter(m) = ["layout": "single", "height": modalFooterHeight, "inset": 10, "flowsBehind": false, "hidden": false, "shadow": false, "extra": "", "extraEnabled": true, "footerView": false,
+    "destructive": m.destructive, "enabled": m.enabled != false, "loading": m.loading == true, "label": m.button, "accept": m.loading == true ? "" : m.button, "subtitle": "", "busyLabel": ""]
+func calling() = call != nil && call.open == true
+func covered() = menu != nil || dialog != nil || sheet != nil || modal != nil || calling()
 func chatStatus() = (chat.connection ?? "") == "" ? chat.status : lower(l10n("Chat.ConnectingStatus." + chat.connection))
 func forwards() = quote != nil && quote.forward == true
 func carried() = sharing != "" ? sharing : forwarding
@@ -57,8 +73,18 @@ func submit() {
 
 func leaveSearch() {
     searching = false
+    leaving = false
     search = ""
     emit("searchClosed")
+}
+
+func topPart() = sheet != nil ? "sheet" : "modal"
+
+on headerButton(side) { emit("modalClosed", topPart()) }
+
+on accept() {
+    let top = sheet ?? modal
+    if top != nil && top.enabled != false && top.loading != true { emit("modalPrimary", topPart()) }
 }
 
 on escape() {
@@ -66,6 +92,10 @@ on escape() {
         emit("answered", "cancel")
     } else if menu != nil {
         emit("menuClosed")
+    } else if sheet != nil {
+        emit("modalClosed", "sheet")
+    } else if calling() {
+        emit("callHidden")
     } else if modal != nil {
         emit("modalClosed")
     } else if searching && finding {
@@ -73,7 +103,11 @@ on escape() {
         emit("escapeUnused")
     } else if page != nil {
         emit("pageClosed")
-    } else if quote != nil && chat != nil {
+    } else if selecting && carried() == "" {
+        emit("selectionDone")
+    } else if seek && chat != nil {
+        emit("seekClosed")
+    } else if quote != nil && chat != nil && !selecting {
         emit("quoteClosed")
     } else if carried() != "" {
         emit("forwardClosed")
@@ -88,6 +122,29 @@ on escape() {
         emit("placeBack")
     } else {
         emit("escapeUnused")
+    }
+}
+
+on find() {
+    if chat != nil && page == nil && !covered() { emit("search") }
+}
+
+func headerButton(id) = ["id": id, "icon": id, "w": 30, "h": 30]
+func clusterButtons() = selecting ? [[...headerButton("menu"), "icon": "done"]] : map((chat.callable == true ? ["call"] : []) + ["search", "menu"], id => headerButton(id))
+
+on clusterMenu(ns) {
+    if selecting {
+        emit("selectionDone")
+    } else {
+        emit("chatMenu")
+    }
+}
+
+on key(name) {
+    if name == "return" && sheet != nil && dialog == nil && menu == nil {
+        emit("modalPrimary", "sheet")
+    } else {
+        ui.pass()
     }
 }
 
@@ -152,12 +209,28 @@ component AttachedFiles() {
     }.frame(height: 76).fillWidth()
 }
 
-component DialogButton(title, primary = false, destructive = false, enabled = true) {
+component SheetFrame(part, sheet) {
+    let width = sheet.width ?? 440
+    let height = min(sheet.content == nil ? sheet.height ?? 560 : sheet.content + modalHeaderHeight + (sheet.button == "" ? 0 : modalFooterHeight), viewport.height - 40)
     ZStack {
-        TintedLabel(text: title, font: 13, ink: primary ? "accentText" : "text", weight: "medium").lineLimit(1).opacity(enabled ? 1 : 0.5)
-    }.frame(height: 36).fillWidth().cornerRadius(18).background(primary ? (destructive ? "red" : "accent") : "surface")
-        .hoverColor(primary ? (destructive ? "red@0.85" : "accent@0.85") : "track")
-        .accessibility(title, role: "button")
+        ZStack { ModalChromeDim() }.fillWidth().fillHeight().id(part + "-outside").onTap { emit("modalClosed", part) }
+        VStack(spacing: 0, alignment: .center) {
+            ModalChromeBox(corner: modalCorner) {
+                ModalChromeClip(width: width, height: height, corner: modalCorner) {
+                    VStack(spacing: 0) {
+                        ModalChromeHeader(header: sheet.closes != false ? modalHeader(sheet.title) : dialogHeader(sheet.title), height: modalHeaderHeight, titleOpacity: 1)
+                        if (sheet.notice ?? "") != "" {
+                            Label(text: sheet.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id(part + "-notice")
+                        }
+                        Media("screen:" + part).fillWidth().fillHeight().id(part + "-page")
+                        if sheet.button != "" {
+                            ZStack { ModalChromeFooter(f: modalFooter(sheet), width: width) }.fillWidth().id(part + "-primary")
+                        }
+                    }.frame(width: width, height: height).background("listBackground")
+                }
+            }.id(part)
+        }.justify(.center).pixelCenter("round").fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
 }
 
 ZStack(alignment: .topLeading) {
@@ -165,6 +238,9 @@ ZStack(alignment: .topLeading) {
         Media("screen:auth").fillWidth().fillHeight().id("auth")
     } else if stage == "main" {
         HStack(spacing: 0) {
+            if folders && sidebar && !searching && !settings && contacts == nil {
+                Media("screen:folders").frame(width: 80).fillHeight().id("folders")
+            }
             VStack(spacing: 0) {
                 if carried() != "" {
                     QuoteLine(title: l10n(sharing != "" ? "Modal.Share" : "Message.Context.Forward"), text: carried(), icon: "theme:Icon_MessageActionPanelForward:accent") {
@@ -200,18 +276,19 @@ ZStack(alignment: .topLeading) {
                 HStack(spacing: 8, alignment: .center) {
                     if searching {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("search-close")
-                            .onTap { leaveSearch() }
+                            .onPress { leaving = pressed }.onTap { leaveSearch() }
                     }
                     SearchInput(text: $search).fillWidth().disabled(covered()).id("search")
                         .onFocus {
                             finding = focused
                             if focused {
                                 searching = true
-                                emit("search", search)
+                                emit("found", search)
                             }
                         }
-                        .onChange { emit("search", search) }
+                        .onChange { emit("found", search) }
                     if !searching {
+                        Media("screen:create").frame(width: 30, height: 30).id("compose")
                         ZStack {
                             Icon(name: "theme:Icon_TabContacts:grayIcon").frame(width: 32, height: 32)
                         }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("PeerList.Title.Contacts"), role: "button").id("contacts-open")
@@ -222,7 +299,7 @@ ZStack(alignment: .topLeading) {
                             .onTap { emit("settings") }
                     }
                 }.padding(h: 10).frame(height: 50).fillWidth().id("top")
-                if folders && !searching { Media("screen:folders").frame(height: 40).fillWidth().id("folders") }
+                if folders && !sidebar && !searching { Media("screen:folders").frame(height: 40).fillWidth().id("folders") }
                 }
                 if searching {
                     Media("screen:search-tabs").fillWidth().frame(height: 30).id("search-tabs")
@@ -233,6 +310,8 @@ ZStack(alignment: .topLeading) {
                 }
             }.frame(width: 300).fillHeight()
             Divider().frame(width: 1).fillHeight()
+            VStack(spacing: 0) {
+            if call != nil && !calling() { Media("screen:callbar").frame(height: 47).fillWidth().id("callbar") }
             if page != nil {
                 VStack(spacing: 0) {
                     TitleBar(title: page.title, action: page.action) {
@@ -265,8 +344,9 @@ ZStack(alignment: .topLeading) {
                             }
                         }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap { emit("chatInfo") }
                         if chat.scheduled != true {
-                            IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
-                                .onTap { emit("chatMenu") }
+                            ChatHeaderGlass(width: headerClusterWidth(count(clusterButtons())), height: 40, tint: nil, appearance: nil) {
+                                HeaderCluster(p: ["buttons": clusterButtons(), "done": selecting, "duration": 0], width: headerClusterWidth(count(clusterButtons())), ns: "cluster|")
+                            }
                         }
                     }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
                     Divider().fillWidth()
@@ -274,15 +354,29 @@ ZStack(alignment: .topLeading) {
                         Media("screen:topics").frame(height: 40).fillWidth().id("topics")
                         Divider().fillWidth()
                     }
+                    if seek {
+                        Media("screen:seek").fillWidth().frame(height: 40).id("seek")
+                        Divider().fillWidth()
+                    }
                     ZStack(alignment: .bottomTrailing) {
                         Media("screen:history").fillWidth().fillHeight().id("history")
+                        if selecting {
+                            Rect().fill(.clear).fillWidth().fillHeight().id("selection-area")
+                                .onTap { emit("selectionPressed", x, y, contains(modifiers, "shift")) }.onScroll { emit("selectionScrolled", x, y, dx, dy, precise) }
+                                .onDrag { emit("selectionDragged", x, y, x + dx, y + dy, began, ended) }.dragThreshold(4)
+                            Media("screen:selection").fillWidth().frame(height: 52).id("selection")
+                        }
                         if newest != nil {
                             ChatNavigationTarget {
                                 ScrollToBottom(kind: "scroller", count: newest).margin(leading: 12, top: 12)
-                            }.frame(width: 64, height: 64).takesFocus(false).accessibility(l10n("VoiceOver.Common.ScrollToBottom"), role: "button", value: unreadLabel(newest))
+                            }.frame(width: 64, height: 64).margin(bottom: selecting ? 52 : 0).takesFocus(false).accessibility(l10n("VoiceOver.Common.ScrollToBottom"), role: "button", value: unreadLabel(newest))
                                 .transition("|fade/0.2/easeOut").id("newest").onTap { emit("newest") }
                         }
+                        if suggestions > 0 && !selecting {
+                            Media("screen:suggestions").fillWidth().frame(height: suggestions).margin(h: 12).id("suggestions")
+                        }
                     }.fillWidth().fillHeight()
+                    if !selecting {
                     Divider().fillWidth()
                     if quote != nil {
                         QuoteLine(title: quote.title, text: quote.text, icon: quote.icon) {
@@ -333,8 +427,10 @@ ZStack(alignment: .topLeading) {
                         }.padding(leading: 14, trailing: 14, bottom: 10).fillWidth().id("keyboard")
                     }
                     }
+                    }
                 }.fillWidth().fillHeight().dropKinds("files").onDrop { emit("dropped", files) }
             }
+            }.fillWidth().fillHeight()
         }.fillWidth().fillHeight()
     } else {
         ZStack {
@@ -353,22 +449,19 @@ ZStack(alignment: .topLeading) {
         }.padding(leading: 301, bottom: 72 + (chat != nil && keyboard != nil && keyboard.shown ? keyboardHeight() + 10 : 0)).justify(.end).fillWidth().fillHeight().disabled(true)
     }
     if modal != nil {
-        ZStack {
-            Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
-            VStack(spacing: 0) {
-                TitleBar(title: modal.title) {
-                    IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
-                        .onTap { emit("modalClosed") }
-                }
-                if (modal.notice ?? "") != "" {
-                    Label(text: modal.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id("modal-notice")
-                }
-                Media("screen:modal").fillWidth().fillHeight().id("modal-page")
-                if modal.button != "" {
-                    DialogButton(title: modal.button, primary: true, destructive: modal.destructive, enabled: modal.enabled != false).busy(modal.loading).margin(16).id("modal-primary").onTap { if modal.enabled != false { emit("modalPrimary") } }
-                }
-            }.frame(width: modal.width ?? 440, height: min(modal.height ?? 560, viewport.height - 40)).background("listBackground").cornerRadius(16).clip().id("modal")
+        SheetFrame(part: "modal", sheet: modal)
+    }
+    if calling() {
+        ZStack(alignment: .topLeading) {
+            Media("screen:call").fillWidth().fillHeight().id("call")
+            ZStack {
+                Icon(name: "theme:Icon_NavigationBack:white")
+            }.frame(width: 32, height: 32).margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("call-hide")
+                .onTap { emit("callHidden") }
         }.fillWidth().fillHeight()
+    }
+    if sheet != nil {
+        SheetFrame(part: "sheet", sheet: sheet)
     }
     if menu != nil {
         ZStack(alignment: .topLeading) {
@@ -386,24 +479,19 @@ ZStack(alignment: .topLeading) {
     }
     if dialog != nil {
         ZStack {
-            Rect().fill("#00000055").fillWidth().fillHeight().onTap {}
-            VStack(spacing: 0) {
-                if dialog.title != "" {
-                    Label(text: dialog.title, role: "headline").textAlign(.center).padding(bottom: 8)
-                }
-                Label(text: dialog.text).textAlign(.center).lineLimit(12)
-                VStack(spacing: 8) {
-                    if dialog.third != "" {
-                        DialogButton(title: dialog.third).onTap { emit("answered", "third") }
+            ZStack { ModalChromeDim() }.fillWidth().fillHeight().onTap {}
+            VStack(spacing: 0, alignment: .center) {
+                ModalChromeBox(corner: modalCorner) {
+                    ModalChromeClip(width: dialog.width, height: dialog.height + (dialog.title != "" ? modalHeaderHeight : 0), corner: modalCorner) {
+                        VStack(spacing: 0) {
+                            if dialog.title != "" {
+                                ModalChromeHeader(header: dialogHeader(dialog.title), height: modalHeaderHeight, titleOpacity: 1)
+                            }
+                            Media("screen:dialog").frame(width: dialog.width, height: dialog.height).id("dialog-page")
+                        }.background("modalContainer")
                     }
-                    HStack(spacing: 10) {
-                        if dialog.cancel != "" {
-                            DialogButton(title: dialog.cancel).id("dialog-cancel").onTap { emit("answered", "cancel") }
-                        }
-                        DialogButton(title: dialog.ok, primary: true, destructive: dialog.destructive).id("dialog-ok").onTap { emit("answered", "ok") }
-                    }.fillWidth()
-                }.padding(top: 20).fillWidth()
-            }.padding(20).frame(width: 320).background(.elevatedBackground).cornerRadius(20).id("dialog")
+                }.id("dialog")
+            }.justify(.center).pixelCenter("round").fillWidth().fillHeight()
         }.fillWidth().fillHeight()
     }
 }.fillWidth().fillHeight().geometry($viewport)

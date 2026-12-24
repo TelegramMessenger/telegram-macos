@@ -2,6 +2,7 @@ import Foundation
 import LoomCompiler
 import LoomCompilerContract
 import LoomCompilerCore
+import LoomCompilerXPC
 import LoomCore
 import PlatformServices
 import XCTest
@@ -174,6 +175,18 @@ final class LoomCompileHelperTests: XCTestCase {
         guard case let .failure(refusal)? = try edit(["op": "unwrap", "element": "title"]) else { return XCTFail("edited") }
         XCTAssertFalse(refusal.description.isEmpty)
         XCTAssertNil(LoomEditReply.decode(LoomEditReply.encode(.success(Data(count: 1025))), maximum: 1024))
-        XCTAssertEqual(send(.loomCompileSkin, LoomSkinRequest(build: 1, source: Data()).encode()), .failure(.rejected(.unsupportedInput)))
+    }
+
+    func testASkinCompilesAndARefusedOneSaysWhy() throws {
+        func skin(tokens: String) throws -> Result<Data, LoomCompileRefusal>? {
+            let source = Data(#"{"manifest":{"id":"sample","name":"Sample","author":"Test","version":1,"minimumBuild":10,"maximumBuild":20,"minimumLoom":1,"maximumLoom":10},"style":{"tokens":{\#(tokens)}}}"#.utf8)
+            let request = LoomSkinRequest(build: 15, source: try LoomSkinPackage.chain([(source, true)]))
+            return LoomEditReply.decode(try send(.loomCompileSkin, request.encode()).get(), maximum: LoomSkinPackage.maxReply)
+        }
+        let package = try LoomSkinPackage.compiled(try XCTUnwrap(skin(tokens: #""bubbleRadius":12"#)).get(), build: 15)
+        XCTAssertEqual(package.manifest.id, "sample")
+        guard case let .failure(refusal)? = try skin(tokens: #""unknownToken":1"#) else { return XCTFail("compiled") }
+        XCTAssertTrue(refusal.description.contains("Remove unknown token unknownToken"))
+        XCTAssertEqual(send(.loomCompileSkin, Data("broken".utf8)), .failure(.invalidRequest))
     }
 }

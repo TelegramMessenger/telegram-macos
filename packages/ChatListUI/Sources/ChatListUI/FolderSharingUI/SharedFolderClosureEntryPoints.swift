@@ -3,7 +3,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import LoomAppKit
+import Foundation; import LoomCore; import LoomUI; import PlatformServices
 
 public enum JoinCloudFolderMode {
     case join(slug: String, content: ChatFolderLinkContents)

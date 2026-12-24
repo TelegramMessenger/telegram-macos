@@ -126,7 +126,7 @@ component FileRow(item, separated) {
                         MediaTileClip(corners: [15, 15, 15, 15]) { Media("storage-video:\(item.id)").frame(width: 30, height: 30) }
                     }
                     AudioControl(item: item, interactive: !data.editing).pressScale(data.editing ? 1 : 1.03)
-                        .onTap { if data.editing { storageMedia.select(item.id, "toggle") } else { emit("preview", item.id) } }
+                        .onTap { if data.editing { storageMedia.select(item.id, "toggle") } else { emit("preview", item.id) } }.focusable(!data.editing)
                 } else {
                     RoundedPicture(name: item.art, radius: 5).frame(width: 40, height: 40).scale(0.75).offset(x: -5, y: -5).id("art.\(item.id)")
                 }

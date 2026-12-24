@@ -1,3 +1,4 @@
+import Foundation
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -32,7 +33,7 @@ public final class LoomPluginSurfaceView {
 
     func attachFloatingChrome(_ chrome: LoomPluginFloatingChrome) {
         floatingChrome = chrome
-        chrome.host.wantsLayer = true
+        chrome.host.adoptLayer(true)
         root.addSubview(chrome.host, positioned: .above, relativeTo: content)
         session.hostChrome = chrome
         root.needsLayout = true
@@ -40,8 +41,8 @@ public final class LoomPluginSurfaceView {
 
     func attachComposer(_ composer: LoomPluginComposer) {
         self.composer = composer
-        composerHost.wantsLayer = true
-        composerHost.layer?.masksToBounds = true
+        composerHost.adoptLayer(true)
+        composerHost.clipsContent(true)
         root.addSubview(composerHost, positioned: .above, relativeTo: content)
         root.addSubview(composer.view)
         composerHost.addSubview(composer.embeddedView)

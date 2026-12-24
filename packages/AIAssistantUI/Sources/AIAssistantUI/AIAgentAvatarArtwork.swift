@@ -1,4 +1,4 @@
-import LoomAppKit
+import PlatformServices
 import Foundation
 import LoomCore
 import LoomUI

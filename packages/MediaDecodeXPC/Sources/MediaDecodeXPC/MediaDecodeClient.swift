@@ -1,10 +1,27 @@
 import Foundation
-import CoreMedia
-import MediaDecodeTransport
 import PlatformServices
+#if canImport(CoreVideo)
+import CoreMedia
+import IOSurface
+#endif
 
 public extension MediaDecodeAudioFrame {
     var presentationTimeSeconds: Double { pts.seconds }
+}
+
+#if canImport(CoreVideo)
+public extension MediaDecodeAudioFrame {
+    var endTimeSeconds: Double { CMTimeAdd(pts, CMTime(value: CMTimeValue(sampleCount), timescale: CMTimeScale(sampleRate))).seconds }
+
+    func presentationSampleIndex(rate: Int32) -> Int64? {
+        pts.value == Int64.min ? nil : CMTimeConvertScale(pts, timescale: rate, method: .roundAwayFromZero).value
+    }
+}
+
+#endif
+
+public extension MediaDecodeInfo {
+    var durationSeconds: Double { duration.seconds }
 }
 
 public final class MediaDecodeStream {
@@ -13,10 +30,10 @@ public final class MediaDecodeStream {
     private let token: UUID
     private let replyQueue: DispatchQueue
     private let explicitReplyQueue: DispatchQueue?
-    private let audioBuffer: MediaDecodeAudioReadBuffer<MediaDecodeAudioFrame, CMTime>?
-    let readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, CMTime>?
+    private let audioBuffer: MediaDecodeAudioReadBuffer<MediaDecodeAudioFrame, MediaTime>?
+    let readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, MediaTime>?
 
-    init(client: MediaDecodeClient, token: UUID, info: MediaDecodeInfo, replyQueue: DispatchQueue? = nil, audioBuffer: MediaDecodeAudioReadBuffer<MediaDecodeAudioFrame, CMTime>? = nil, prefetchVideo: Bool = false) {
+    init(client: MediaDecodeClient, token: UUID, info: MediaDecodeInfo, replyQueue: DispatchQueue? = nil, audioBuffer: MediaDecodeAudioReadBuffer<MediaDecodeAudioFrame, MediaTime>? = nil, prefetchVideo: Bool = false) {
         self.client = client; self.token = token; self.info = info
         self.explicitReplyQueue = replyQueue; self.audioBuffer = audioBuffer
         self.replyQueue = replyQueue ?? DispatchQueue(label: "org.telegram.MediaDecode.stream-replies", qos: .userInteractive, autoreleaseFrequency: .workItem)
@@ -59,10 +76,10 @@ public final class MediaDecodeStream {
             replyQueue.async { completion(false) }
             return
         }
-        seek(to: CMTime(seconds: seconds, preferredTimescale: preferredTimescale), completion: completion)
+        seek(to: MediaTime(seconds: seconds, preferredTimescale: preferredTimescale), completion: completion)
     }
 
-    public func seek(to time: CMTime, completion: @escaping (Bool) -> Void) {
+    public func seek(to time: MediaTime, completion: @escaping (Bool) -> Void) {
         let replyQueue = self.replyQueue
         audioBuffer?.reset()
         if let readAhead {
@@ -93,8 +110,8 @@ public final class MediaDecodeClient {
     private enum Operation {
         case open((Result<MediaDecodeInfo, MediaDecodeError>) -> Void)
         case read((Result<MediaDecodeOutput?, MediaDecodeError>) -> Void)
-        case seek(CMTime, (Bool) -> Void)
-        case picture((Result<CVPixelBuffer, MediaDecodeError>) -> Void)
+        case seek(MediaTime, (Bool) -> Void)
+        case picture((Result<MediaPixelBuffer, MediaDecodeError>) -> Void)
 
         func fail(_ error: MediaDecodeError) {
             switch self {
@@ -139,9 +156,9 @@ public final class MediaDecodeClient {
         var initialVideo: MediaDecodeVideoFrame?
         var ahead: [Result<Batch?, MediaDecodeError>] = []
         var hasEnded = false
-        weak var readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, CMTime>?
+        weak var readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, MediaTime>?
         var recovery = MediaDecodeRecoveryBudget()
-        var discardBefore = CMTime.zero
+        var discardBefore = MediaTime.zero
         var released: [Int64] = []
         var releaseStamp: UInt64 = 0
         var releaseFlush: DispatchWorkItem?
@@ -158,7 +175,7 @@ public final class MediaDecodeClient {
 
         var readsAhead: Bool { !audio || size <= MediaDecodeClient.bufferedInputBytes }
 
-        var resumeTime: CMTime {
+        var resumeTime: MediaTime {
             get { bufferedAudio.resumeTime }
             set { bufferedAudio.resumeTime = newValue }
         }
@@ -265,7 +282,7 @@ public final class MediaDecodeClient {
         }
     }
 
-    private func perform(_ command: MediaDecodeCommand, for entry: Entry, completion: @escaping (MediaDecodeReply, IOSurface?) -> Void) {
+    private func perform(_ command: MediaDecodeCommand, for entry: Entry, completion: @escaping (MediaDecodeReply, MediaDecodeSurface?) -> Void) {
         entry.attempt &+= 1
         entry.isRequesting = true
         let attempt = entry.attempt
@@ -283,15 +300,16 @@ public final class MediaDecodeClient {
                 self.end(entry, MediaDecodeError(error))
             case let .success(message):
                 entry.isRequesting = false
-                guard let reply = MediaDecodeReply(message.data) else { return self.end(entry, .invalidReply) }
+                guard let frames = MediaDecodeFrames(message) else { return self.end(entry, .invalidReply) }
+                let reply = frames.reply
                 if entry.isClosing { return self.closeRemote(entry) }
                 if reply.status == .waiting, let need = reply.need { return self.supply(need, for: entry, completion: completion) }
-                completion(reply, message.attachments.surfaces.first as? IOSurface)
+                completion(reply, frames.surface)
             }
         }
     }
 
-    private func supply(_ need: MediaDecodeNeed, for entry: Entry, completion: @escaping (MediaDecodeReply, IOSurface?) -> Void) {
+    private func supply(_ need: MediaDecodeNeed, for entry: Entry, completion: @escaping (MediaDecodeReply, MediaDecodeSurface?) -> Void) {
         let attempt = entry.attempt
         let resume: (Data?) -> Void = { [weak self, weak entry] data in
             guard let self, let entry, self.entries[entry.token] === entry, entry.attempt == attempt else { return }
@@ -353,7 +371,7 @@ public final class MediaDecodeClient {
         }
     }
 
-    private func sendOpen(_ entry: Entry, completion: @escaping (MediaDecodeReply, IOSurface?) -> Void) {
+    private func sendOpen(_ entry: Entry, completion: @escaping (MediaDecodeReply, MediaDecodeSurface?) -> Void) {
         entry.id = Int64.random(in: 1 ... Int64.max)
         perform(.open(stream: entry.id, size: entry.size, audio: entry.audio, hardware: entry.hardware, ignoreEditList: entry.ignoreEditList), for: entry, completion: completion)
     }
@@ -529,15 +547,14 @@ public final class MediaDecodeClient {
         }
     }
 
-    private func video(_ values: [Int64], _ surface: IOSurface?, for entry: Entry) -> MediaDecodeVideoFrame? {
+    private func video(_ values: [Int64], _ surface: MediaDecodeSurface?, for entry: Entry) -> MediaDecodeVideoFrame? {
         guard !entry.audio, values.count == MediaDecodeReply.frameWords, let surface,
               MediaDecodeLimits.acceptsTime(value: values[0], timescale: values[2]), values[1] >= 0, MediaDecodeLimits.acceptsTime(value: values[1], timescale: values[2]),
               values[3] > 0, values[3] < Int64.max, (0 ... 3).contains(values[4]), (0 ... 3).contains(values[5]), (0 ... 4).contains(values[6]),
-              (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]), let pixelBuffer = MediaDecodeLimits.pixelBuffer(surface),
-              MediaDecodeVideoColor.attach(matrix: values[4], primaries: values[5], transfer: values[6], chromaLeft: values[8] == 1, to: pixelBuffer) else { return nil }
-        let lease = MediaDecodeFrameLease(client: self, token: entry.token, id: entry.id, frame: values[3])
-        CVBufferSetAttachment(pixelBuffer, "org.telegram.MediaDecode.lease" as CFString, lease, .shouldNotPropagate)
-        return MediaDecodeVideoFrame(pixelBuffer: pixelBuffer, pts: CMTime(value: values[0], timescale: Int32(values[2])), duration: CMTime(value: values[1], timescale: Int32(values[2])))
+              (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]),
+              let pixelBuffer = MediaDecodeFrames.buffer(surface, color: MediaPlaneBuffer.Color(matrix: values[4], primaries: values[5], transfer: values[6]), chromaLeft: values[8] == 1,
+                                                         lease: MediaDecodeFrameLease(client: self, token: entry.token, id: entry.id, frame: values[3])) else { return nil }
+        return MediaDecodeVideoFrame(pixelBuffer: pixelBuffer, pts: MediaTime(value: values[0], timescale: Int32(values[2])), duration: MediaTime(value: values[1], timescale: Int32(values[2])))
     }
 
     private func audio(_ reply: MediaDecodeReply, info: MediaDecodeInfo) -> Batch? {
@@ -546,7 +563,7 @@ public final class MediaDecodeClient {
         return .audio(frames, ended: reply.values[1] == 1)
     }
 
-    private func receiveFirst(_ reply: MediaDecodeReply, _ surface: IOSurface?, for entry: Entry, info: MediaDecodeInfo) -> Bool {
+    private func receiveFirst(_ reply: MediaDecodeReply, _ surface: MediaDecodeSurface?, for entry: Entry, info: MediaDecodeInfo) -> Bool {
         guard !reply.values.isEmpty else { return true }
         if entry.audio {
             guard case let .audio(frames, ended)? = audio(reply, info: info) else { return false }
@@ -576,7 +593,7 @@ public final class MediaDecodeClient {
         queue.async { self.begin(.read(completion), token) }
     }
 
-    fileprivate func seek(_ token: UUID, to time: CMTime, completion: @escaping (Bool) -> Void) {
+    fileprivate func seek(_ token: UUID, to time: MediaTime, completion: @escaping (Bool) -> Void) {
         queue.async {
             guard time.isNumeric, time.timescale > 0, time.value >= 0 else { return completion(false) }
             self.begin(.seek(time, completion), token)
@@ -639,7 +656,7 @@ public final class MediaDecodeClient {
         perform(.read(stream: entry.id, released: entry.takeReleased()), for: entry) { self.fetched($0, $1, for: entry) }
     }
 
-    private func fetched(_ reply: MediaDecodeReply, _ surface: IOSurface?, for entry: Entry) {
+    private func fetched(_ reply: MediaDecodeReply, _ surface: MediaDecodeSurface?, for entry: Entry) {
         entry.isFetching = false
         let result: Result<Batch?, MediaDecodeError>
         switch reply.status {
@@ -667,7 +684,7 @@ public final class MediaDecodeClient {
     }
 
     private func accept(_ frame: MediaDecodeVideoFrame, for entry: Entry) -> MediaDecodeOutput? {
-        let end = CMTimeAdd(frame.pts, frame.duration)
+        let end = frame.pts + frame.duration
         if entry.discardBefore > .zero, end <= entry.discardBefore { return nil }
         advance(entry, to: end)
         return .video(frame)
@@ -677,22 +694,22 @@ public final class MediaDecodeClient {
         let start = entry.discardBefore
         var frame = frame
         if start > .zero {
-            guard CMTimeAdd(frame.pts, frame.duration) > start else { return nil }
+            guard frame.pts + frame.duration > start else { return nil }
             if frame.pts < start {
-                let trim = max(0, Int(CMTimeConvertScale(CMTimeSubtract(start, frame.pts), timescale: Int32(frame.sampleRate), method: .roundTowardPositiveInfinity).value))
+                let trim = max(0, Int((start - frame.pts).roundedUp(timescale: Int32(frame.sampleRate))))
                 guard trim < frame.sampleCount else { return nil }
                 let count = frame.sampleCount - trim
                 frame = MediaDecodeAudioFrame(data: Data(frame.data.dropFirst(trim * frame.channels * 2)), sampleCount: count, sampleRate: frame.sampleRate, channels: frame.channels,
-                                              pts: CMTimeAdd(frame.pts, CMTime(value: Int64(trim), timescale: Int32(frame.sampleRate))),
-                                              duration: CMTime(value: Int64(count), timescale: Int32(frame.sampleRate)))
+                                              pts: frame.pts + MediaTime(value: Int64(trim), timescale: Int32(frame.sampleRate)),
+                                              duration: MediaTime(value: Int64(count), timescale: Int32(frame.sampleRate)))
             }
         }
-        advance(entry, to: CMTimeAdd(frame.pts, frame.duration))
+        advance(entry, to: frame.pts + frame.duration)
         entry.bufferedAudio.enableCachedReads()
         return .audio(frame)
     }
 
-    private func advance(_ entry: Entry, to end: CMTime) {
+    private func advance(_ entry: Entry, to end: MediaTime) {
         entry.recovery.progressed(from: entry.resumeTime, to: end)
         entry.resumeTime = end
         entry.discardBefore = .zero
@@ -752,7 +769,7 @@ public final class MediaDecodeClient {
         submit(command, file: file.handle, priority: .background, to: active) { result in
             switch result {
             case let .success(message):
-                guard let reply = MediaDecodeReply(message.data) else { return completion(.failure(.invalidReply)) }
+                guard let reply = MediaDecodeFrames(message)?.reply else { return completion(.failure(.invalidReply)) }
                 completion(reply.status == .facts ? .success(reply) : .failure(.rejected))
             case let .failure(error):
                 if error.isBlame { self.attribute(key: file.key, file: file) }
@@ -790,9 +807,9 @@ public final class MediaDecodeClient {
     }
 
     @discardableResult
-    public func firstFrame(input: MediaDecodeInputSource, size: Int64, identity: String, resourceIdentity: String? = nil, maximumSize: CGSize, completion: @escaping (Result<CVPixelBuffer, MediaDecodeError>) -> Void) -> MediaDecodeRequest {
+    public func firstFrame(input: MediaDecodeInputSource, size: Int64, identity: String, resourceIdentity: String? = nil, maximumSize: CGSize, completion: @escaping (Result<MediaPixelBuffer, MediaDecodeError>) -> Void) -> MediaDecodeRequest {
         let request = MediaDecodeRequest()
-        let deliver: (Result<CVPixelBuffer, MediaDecodeError>) -> Void = { result in
+        let deliver: (Result<MediaPixelBuffer, MediaDecodeError>) -> Void = { result in
             request.finish()
             if !request.isCancelled { completion(result) }
         }
@@ -854,14 +871,10 @@ public final class MediaDecodeClient {
         }
     }
 
-    private static func picture(_ values: [Int64], _ surface: IOSurface?, maximumSize: CGSize) -> CVPixelBuffer? {
-        guard let surface, surface.width <= Int(maximumSize.width), surface.height <= Int(maximumSize.height), surface.pixelFormat == kCVPixelFormatType_32BGRA,
-              let buffer = MediaDecodeLimits.pixelBuffer(surface), values.count == 3,
-              let sourceSize = MediaDecodeImages.validatedSourceSize(CGSize(width: MediaDecodeWire.double(values[1]), height: MediaDecodeWire.double(values[2]))),
-              let colorSpace = MediaDecodeImages.thumbnailColorSpace(values[0]) else { return nil }
-        CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, colorSpace, .shouldPropagate)
-        CVBufferSetAttachment(buffer, "org.telegram.MediaDecode.sourceSize" as CFString, [Double(sourceSize.width), Double(sourceSize.height)] as CFArray, .shouldPropagate)
-        return buffer
+    private static func picture(_ values: [Int64], _ surface: MediaDecodeSurface?, maximumSize: CGSize) -> MediaPixelBuffer? {
+        guard let surface, values.count == 3,
+              let sourceSize = MediaDecodeImages.validatedSourceSize(CGSize(width: MediaDecodeWire.double(values[1]), height: MediaDecodeWire.double(values[2]))) else { return nil }
+        return MediaDecodeFrames.picture(surface, colorSpace: values[0], sourceSize: sourceSize, maximumSize: maximumSize)
     }
 }
 
@@ -901,7 +914,7 @@ struct MediaDecodeRecoveryBudget {
         deadline.map { now >= $0 } ?? false
     }
 
-    mutating func progressed(from previous: CMTime, to next: CMTime) {
+    mutating func progressed(from previous: MediaTime, to next: MediaTime) {
         guard next.isNumeric, previous.isNumeric, next > previous else { return }
         deadline = nil
         attempts = 0
@@ -920,3 +933,9 @@ private final class MediaDecodeFrameLease {
 
     deinit { client.releaseFrame(token, id: id, frame: frame) }
 }
+
+#if !canImport(CoreVideo)
+extension MediaDecodeStream {
+    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) { seek(to: time?.mediaTime ?? .invalid, completion: completion) }
+}
+#endif

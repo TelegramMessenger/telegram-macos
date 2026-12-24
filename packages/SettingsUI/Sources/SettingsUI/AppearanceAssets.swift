@@ -191,8 +191,7 @@ public final class AppearanceAssets: LoomBoundLibrary {
     }
 
     func pickTheme(_ id: String, confirmed: Bool, call: LoomCall) {
-        if let source = defaults[id] { return apply(source, call: call) }
-        guard let source = TelegramSkins.shared.variants.first(where: { $0.name == id }).map(InstallThemeSource.local) ?? thumbnails.installSource(id) else { return call.reply() }
+        guard let source = defaults[id] ?? TelegramSkins.shared.variants.first(where: { $0.name == id }).map(InstallThemeSource.local) ?? thumbnails.installSource(id) else { return call.reply() }
         if case let .local(palette) = source, palette.parent.isMonochrome {
             MonochromeThemeIntroStore.markTried()
         }

@@ -27,7 +27,7 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         let slot = GalleryPageController.makePager()
         slot.view.frame = pageFrame
         window.contentView = slot.view
-        pager.install(in: slot, source: self, cacheLimit: 10)
+        pager.install(in: slot.view, source: self, cacheLimit: 10)
         pager.arrangedObjects = [2, 3, 4]
         pager.completeTransition()
         pager.selectedIndex = 1

@@ -3,14 +3,13 @@ import AppAnalytics
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit
 import TelegramContext
 import TelegramTheme
 
 enum EditVideoCropImages {
-    private static func source(_ still: CGImage) -> LoomImageSource {
+    private static func source(_ still: LoomPixelImage) -> LoomImageSource {
         let prefix = "videoCrop:still:"
-        var oriented: (name: String, image: CGImage?)?
+        var oriented: (name: String, image: LoomPixelImage?)?
         return LoomChainedImageSource(.prefix(prefix), fallback: nil, localTransforms: { _ in true }) { name, _, _, _, update in
             if oriented?.name != name {
                 let parts = name.dropFirst(prefix.count).split(separator: ":")
@@ -37,7 +36,7 @@ enum EditVideoCropImages {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
-    static func preview(_ still: CGImage, orientation: EditVideoOrientation, crop: CGRect?, completion: @escaping (EditVideoOrientation, CGRect?) -> Void) -> EditVideoPreview {
+    static func preview(_ still: LoomPixelImage, orientation: EditVideoOrientation, crop: CGRect?, completion: @escaping (EditVideoOrientation, CGRect?) -> Void) -> EditVideoPreview {
         EditVideoPreview(images: source(still), state: ["stillWidth": .int(still.width), "stillHeight": .int(still.height),
             "degrees": .int(orientation.degrees), "mirrored": .bool(orientation.mirrored), "selection": value(crop)]) { result in
             guard case let .record(r) = result else { return }
@@ -59,7 +58,7 @@ func editorSize(_ size: CGSize) -> [String: Value] {
 }
 
 final class EditVideoWindowAttachment {
-    private(set) weak var window: Window?
+    private(set) weak var window: HandlerWindow?
     private var observer: NSObjectProtocol?
 
     deinit { detach() }
@@ -70,16 +69,16 @@ final class EditVideoWindowAttachment {
     }
 
     func attach(
-        _ window: Window?,
+        _ window: HandlerWindow?,
         modal: @escaping () -> LoomScreenModal?,
         onResize: (() -> Void)? = nil,
-        onAttach: ((Window, AnyObject) -> Void)? = nil
+        onAttach: ((HandlerWindow, AnyObject) -> Void)? = nil
     ) {
         if self.window === window { return }
         detach()
         guard let window else { return }
         self.window = window
-        func applyResize(_ window: Window) {
+        func applyResize(_ window: HandlerWindow) {
             guard let size = Self.size(for: window) else { return }
             modal()?.modal?.resize(to: size, animated: false)
         }
@@ -119,7 +118,7 @@ final class EditVideoPreview: LoomScreenLibrary {
         screen.hostModal?.onAppear = { [weak self, weak screen] modal in
             self?.attachment.attach(modal.window ?? modal.modal?.window, modal: { [weak modal] in modal }) { window, owner in
                 guard self?.render == nil else { return }
-                window.set(handler: { _ in screen?.handle("rotate") == true ? .invoked : .rejected }, with: owner, for: .R, priority: .modal, modifierFlags: [.command])
+                window.set(.R, [.command], with: owner, priority: .modal) { _ in screen?.handle("rotate") == true ? .invoked : .rejected }
             }
         }
     }

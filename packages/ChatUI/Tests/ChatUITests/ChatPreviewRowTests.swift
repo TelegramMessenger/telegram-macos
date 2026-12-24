@@ -183,6 +183,15 @@ extension ChatHistoryMediaModeTests {
         pSurf.view.runtime.root.forEachDescendant { XCTAssertNotEqual($0.style.image, pThumb.name) }
     }
 
+    private func storyRingInk(_ view: LoomView) throws -> [Bool] {
+        let (bytes, width) = try ChatDecorationProbe.pixels(view, scale: 2), ring = view.rect(of: try XCTUnwrap(view.element(id: "preview-avatar-ring")))
+        return (0 ..< 12).map { step in
+            let angle = Double(step) * .pi / 6 + 0.1, x = Int((ring.midX + cos(angle) * (ring.width / 2 - 1)) * 2), y = Int((ring.midY + sin(angle) * (ring.width / 2 - 1)) * 2)
+            let pixel = bytes[(y * width + x) * 4 ..< (y * width + x) * 4 + 4].map(Int.init)
+            return pixel[3] == 255 && pixel[1] > pixel[0] + 40 && pixel[2] > pixel[0] + 40
+        }
+    }
+
     func testAvatarSurfacesMissingPeerAndFloatingStoryTransition() throws {
         let interaction = try previewInteraction(), stories = PeerStoryStats(totalCount: 1, unseenCount: 1, hasUnseenCloseFriends: false, hasLiveItems: false)
         let item = try previewItem(tagEntry(nil, renderType: .list), interaction: interaction), row = try previewView(item)
@@ -190,7 +199,7 @@ extension ChatHistoryMediaModeTests {
         let surface = try XCTUnwrap(avatarSurf()), art = try XCTUnwrap(surface.element(id: "preview-avatar"))
         XCTAssertTrue(try surface.nativeView(for: art) == nil && (XCTUnwrap(surface.element(id: "preview-avatar-image")).renderObject as? CALayer)?.sublayers?.isEmpty == false && surface.frame == CGRect(x: item.leftInset, y: 6, width: 36, height: 36) && !art.style.accessibilityLabel.isEmpty)
         rebind(row, try previewItem(tagEntry(nil, renderType: .list, storyStats: stories), interaction: interaction))
-        XCTAssertTrue(try avatarSurf() === surface && (XCTUnwrap(surface.element(id: "preview-avatar-ring")).renderObject as? CALayer)?.sublayers?.isEmpty == false)
+        XCTAssertTrue(try avatarSurf() === surface && !storyRingInk(surface).contains(false))
 
         let missing = try previewItem(tagEntry(nil, renderType: .list, storyStats: stories, hasAuthor: false), interaction: interaction)
         XCTAssertNil(missing.peer)
@@ -200,7 +209,8 @@ extension ChatHistoryMediaModeTests {
         fv.setFrameSize(CGSize(width: 36, height: 36)); floating.update(storyItem, peer: try XCTUnwrap(storyItem.peer))
         let container = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 120)), window = PreviewPointerWindow.host(container); defer { window.close() }
         fv.frame.origin = CGPoint(x: 14, y: 20); container.addSubview(fv); fv.updateNow()
-        let imgLayer = try XCTUnwrap(fv.element(id: "preview-avatar-image")?.renderObject as? CALayer), ringLayer = try XCTUnwrap(fv.element(id: "preview-avatar-ring")?.renderObject as? CALayer)
+        let imgLayer = try XCTUnwrap(fv.element(id: "preview-avatar-image")?.renderObject as? CALayer)
+        XCTAssertEqual(try storyRingInk(fv), Array(repeating: true, count: 12))
         XCTAssertTrue(try fv.subviews.isEmpty && XCTUnwrap(fv.element(id: "preview-avatar")).style.accessibilityRole == "button" && fv.hitTest(fv.convert(CGPoint(x: 18, y: 18), to: container)) === fv)
         var opened: [(MessageId, PeerId)] = []; interaction.openChatPeerStories = { id, p, _ in opened.append((id, p)) }
         fv.handle("activateAvatar", [.bool(true)])
@@ -209,7 +219,8 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(anchor.frame == CGRect(x: 3, y: 3, width: 30, height: 30) && anchor.hitTest(CGPoint(x: 8, y: 8)) == nil)
         let orig = anchor.convert(anchor.bounds, to: container); fv.frame.origin.y += 20
         XCTAssertEqual(anchor.convert(anchor.bounds, to: container), orig.offsetBy(dx: 0, dy: 20))
-        anchor.alphaValue = 0; CATransaction.flush(); XCTAssertTrue(imgLayer.isHidden && !ringLayer.isHidden)
+        anchor.alphaValue = 0; CATransaction.flush(); XCTAssertTrue(imgLayer.isHidden)
+        XCTAssertEqual(try storyRingInk(fv), Array(repeating: true, count: 12))
         anchor.alphaValue = 1; CATransaction.flush(); XCTAssertFalse(imgLayer.isHidden)
     }
 
@@ -218,7 +229,8 @@ extension ChatHistoryMediaModeTests {
         let attrs = [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 20 ..< 26, type: .TextUrl(url: "https://telegram.org"))])]
         let interaction = try previewInteraction(selects: true)
         var opened: [Any] = []
-        LinkHooks.install(.init(callbackLink: { v, _ in v }, globalLinkExecutor: { TextViewInteractions(processURL: { opened.append($0) }) }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, t in t }))
+        InputDataUIHooks.install(.init(mainWindow: { preconditionFailure() }, globalLinkExecutor: { TextViewInteractions(processURL: { opened.append($0) }) }))
+        LinkHooks.install(.init(callbackLink: { v, _ in v }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, t in t }))
         let entry = tagEntry(nil, renderType: .bubble, text: text, attributes: attrs)
         let item = try previewItem(entry, interaction: interaction), previewLabel = try XCTUnwrap(item.previewText as? TelegramTextLayout)
         var menuReqs: [Bool] = []; previewLabel.interactions.menuItems = { menuReqs.append($0 != nil); return .complete() }

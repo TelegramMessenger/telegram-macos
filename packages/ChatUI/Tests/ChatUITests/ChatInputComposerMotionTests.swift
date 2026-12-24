@@ -13,7 +13,7 @@ final class ChatInputComposerMotionTests: XCTestCase {
     func testTypingErasingAndRetypingKeepTheComposerMotionInPlace() throws {
         UITestBootstrap.install()
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 52)), env = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let document = try XCTUnwrap(ChatInputDocumentHost(environment: env, frame: root.bounds, textView: InputEditingSession(size: .zero))); root.addSubview(document.view)
+        let document = try ChatInputDocumentHost.inScene(env, size: root.bounds.size, frame: root.bounds); root.addSubview(document.view)
         var taps = 0
         let send = ChatInputPartScreen(kind: "sendcluster", state: [:], images: nil)
         send.onEvent = { event, _ in if event == "partTap" { taps += 1 } }; send.attach(to: document, role: "send")

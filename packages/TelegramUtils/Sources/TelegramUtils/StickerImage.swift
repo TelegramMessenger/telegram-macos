@@ -1,4 +1,4 @@
-import ObjcUtils
+import FastBlur; import Foundation
 import FoundationUtils
 import ImageDecodeXPC
 import Postbox
@@ -80,8 +80,8 @@ private func stickerDecodeOptions(_ identity: String?) -> ImageDecodeOptions {
     return options
 }
 
-private func decodedStickerImages(_ signal: Signal<ImageRenderData, NoError>, client: ImageDecodeClient = .shared) -> Signal<(ImageRenderData, CGImage?, CGImage?), NoError> {
-    func image(_ data: Data?, identity: String?) -> Signal<CGImage?, NoError> {
+private func decodedStickerImages(_ signal: Signal<ImageRenderData, NoError>, client: ImageDecodeClient = .shared) -> Signal<(ImageRenderData, LoomPixelImage?, LoomPixelImage?), NoError> {
+    func image(_ data: Data?, identity: String?) -> Signal<LoomPixelImage?, NoError> {
         guard let data else { return .single(nil) }
         let options = stickerDecodeOptions(identity)
         let cached = ImageDecodeCacheLookup.perform { client.decodeSynchronously(data, options: options)?.image }
@@ -104,15 +104,15 @@ private func decodedStickerImages(_ signal: Signal<ImageRenderData, NoError>, cl
 
 final class DecodedStickerImagesBox {
     private let lock = NSLock()
-    private var images: (fullSize: CGImage?, thumbnail: CGImage?)?
+    private var images: (fullSize: LoomPixelImage?, thumbnail: LoomPixelImage?)?
     private let client: ImageDecodeClient
 
-    init(fullSize: CGImage?, thumbnail: CGImage?, client: ImageDecodeClient = .shared) {
+    init(fullSize: LoomPixelImage?, thumbnail: LoomPixelImage?, client: ImageDecodeClient = .shared) {
         self.images = (fullSize, thumbnail)
         self.client = client
     }
 
-    func take(_ data: ImageRenderData) -> (fullSize: CGImage?, thumbnail: CGImage?)? {
+    func take(_ data: ImageRenderData) -> (fullSize: LoomPixelImage?, thumbnail: LoomPixelImage?)? {
         lock.lock()
         let taken = images
         images = nil

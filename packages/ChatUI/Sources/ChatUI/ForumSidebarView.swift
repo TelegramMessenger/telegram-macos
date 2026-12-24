@@ -18,7 +18,7 @@ final class ForumSidebarPage: LoomBoundLibrary {
     }
 
     func attach(_ page: LoomScreenController) {
-        let width = LoomSkinHost.token("peerSidebarWidth", screen: "chat.header.stack")
+        let width = LoomSkinHost.token("peerSidebarWidth", screen: "chat.screen")
         page._frameRect = NSMakeRect(0, 0, CGFloat(width ?? 358), 0)
         if width == nil { page.insets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 8) }
         func open<C: AccountContextProtocol>(_ context: C) { page.pageSession = ForumSidebarSession(context: context, page: page, directory: directory) }
@@ -64,7 +64,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
                 self.rows?.search(query: text.isEmpty ? nil : text, peerId: peerId)
             case "selectResult": self.rows?.selectSearchResult()
             case "closeDirectory": self.page?.navigationController?.modal?.close()
-            case "dismiss": self.owner?.genericView.handleForumSidebar(dismiss: true)
+            case "dismiss": self.owner?.genericView.screenHost.update("sidebar", .bool(false))
             case "navigate":
                 guard let owner = self.owner, let chat = owner.page else { return }
                 ChatUIHooks.shared.updateForumSidebarPane?(context, chat, self.page, owner.genericView.forumSidebarOpen)

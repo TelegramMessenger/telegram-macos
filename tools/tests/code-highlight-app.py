@@ -7,7 +7,7 @@ parser.add_argument("--scratch", type=Path, required=True)
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[2]
 args.scratch.mkdir(parents=True, exist_ok=True)
-bridge = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/CodeSyntax.swift").read_text()
+bridge = (repo / "packages/InstantPageRendering/Sources/InstantPageCore/CodeSyntax.swift").read_text()
 apply = bridge[bridge.index("    public typealias Highlight"):]
 protocol = (repo / "packages/TelegramXPC/Sources/CodeHighlightCore/CodeHighlightSpan.swift").read_text()
 kinds = protocol[protocol.index("public enum CodeHighlightTokenKind"):protocol.index("public enum CodeHighlightLimits")]
@@ -72,19 +72,19 @@ precondition(chatPalette.color(for: .variable) == .green)
 precondition(chatPalette.color(for: .important) == .orange)
 print("6 palette alias checks passed")
 '''
-presentation = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageCodeHighlight.swift").read_text()
+presentation = (repo / "packages/InstantPageRendering/Sources/InstantPageCore/InstantPageCodeHighlight.swift").read_text()
 view = (repo / "packages/ChatMessageContent/Sources/ChatMessageContent/ArticlePreview.swift").read_text()
-fields = view[view.index("    private var highlights:"):view.index("    private var highlightObserver:")]
+fields = view[view.index("    private var highlights:"):view.index("    private var highlightObserver:")].replace("<InstantPageTextLine>", "<CTLine>")
 refresh = view[view.index("    func refreshHighlights("):view.index("\n}\n", view.index("    func refreshHighlights("))]
 value_equatable = (repo / "packages/Strings/Sources/IdentifiedEquatable/ValueEquatable.swift").read_text()
-presentation = presentation.replace("import Strings\n", "")
+presentation = presentation.replace("import Strings\n", "").replace("package init", "init")
 source += "\n" + value_equatable + "\n" + presentation + "\nfinal class SyntheticHighlightRow: NSTableCellView {\n" + fields + refresh + r'''
     var invalidations = 0
     func refreshText(refreshCode: Bool) { self.needsDisplay = true }
     override var needsDisplay: Bool {
         didSet { invalidations += 1 }
     }
-    func configure(_ highlights: [InstantPageCodeHighlight]) {
+    func configure(_ highlights: [InstantPageCodeHighlight<CTLine>]) {
         self.highlights = highlights
     }
     func receive(_ keys: Set<InstantPageCodeHighlightKey>? = nil) {
@@ -115,7 +115,7 @@ func highlightedLines(_ color: NSColor) -> [CTLine] {
     let typesetter = CTTypesetterCreateWithAttributedString(highlighted)
     return ranges.map { CTTypesetterCreateLineWithOffset(typesetter, CFRange(location: $0.location, length: $0.length), 100.0) }
 }
-let presentationState = InstantPageCodeHighlight(key: key, complete: false) {
+let presentationState = InstantPageCodeHighlight<CTLine>(key: key, complete: false) {
     precondition(!Thread.isMainThread)
     lookupLock.lock()
     defer { lookupLock.unlock() }
@@ -152,7 +152,7 @@ for (plain, colored) in zip(originalLines, coloredLines) {
 row.receive([key])
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
 precondition(row.invalidations == 1 && lookups == 2)
-let beforeBind = InstantPageCodeHighlight(key: key, complete: false) {
+let beforeBind = InstantPageCodeHighlight<CTLine>(key: key, complete: false) {
     precondition(!Thread.isMainThread)
     return highlightedLines(.red)
 }
@@ -165,7 +165,7 @@ precondition(beforeBind.lines != nil)
 let started = DispatchSemaphore(value: 0)
 let resume = DispatchSemaphore(value: 0)
 var inFlightLookups = 0
-let inFlight = InstantPageCodeHighlight(key: key, complete: false) {
+let inFlight = InstantPageCodeHighlight<CTLine>(key: key, complete: false) {
     inFlightLookups += 1
     if inFlightLookups == 1 {
         started.signal()
@@ -185,7 +185,7 @@ resume.signal()
 waitUntil { firstSubscriber.invalidations == 1 && secondSubscriber.invalidations == 1 }
 precondition(inFlightLookups == 2)
 var admissionAttempts = 0
-let admissionRetry = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.005, 0.005, 0.005, 0.005]) {
+let admissionRetry = InstantPageCodeHighlight<CTLine>(key: key, complete: false, retryDelays: [0.005, 0.005, 0.005, 0.005]) {
     admissionAttempts += 1
     guard admissionAttempts >= 3 else { return nil }
     return highlightedLines(.red)
@@ -200,7 +200,7 @@ precondition(admissionAttempts == 3 && retryRow.invalidations == 1)
 let retryOwner = NSObject()
 var exhaustedAttempts = 0
 var exhaustedCallbacks = 0
-let exhausted = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.002, 0.002, 0.002, 0.002]) {
+let exhausted = InstantPageCodeHighlight<CTLine>(key: key, complete: false, retryDelays: [0.002, 0.002, 0.002, 0.002]) {
     exhaustedAttempts += 1
     return nil
 }
@@ -213,7 +213,7 @@ RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
 precondition(exhaustedAttempts == 5 && exhaustedCallbacks == 1)
 
 var deduplicatedCallbacks = 0
-let deduplicated = InstantPageCodeHighlight(key: key, complete: false, retryDelays: []) {
+let deduplicated = InstantPageCodeHighlight<CTLine>(key: key, complete: false, retryDelays: []) {
     return highlightedLines(.red)
 }
 for _ in 0 ..< 100 {
@@ -229,7 +229,7 @@ precondition(deduplicatedCallbacks == 1)
 var deadOwner: NSObject? = NSObject()
 weak var releasedOwner = deadOwner
 var abandonedAttempts = 0
-let abandoned = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.02, 0.02]) {
+let abandoned = InstantPageCodeHighlight<CTLine>(key: key, complete: false, retryDelays: [0.02, 0.02]) {
     abandonedAttempts += 1
     return nil
 }
@@ -241,7 +241,7 @@ precondition(releasedOwner == nil)
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
 precondition(abandonedAttempts == 1)
 
-var releasedState: InstantPageCodeHighlight? = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.02, 0.02]) { nil }
+var releasedState: InstantPageCodeHighlight<CTLine>? = InstantPageCodeHighlight<CTLine>(key: key, complete: false, retryDelays: [0.02, 0.02]) { nil }
 weak var weakState = releasedState
 releasedState!.refresh(owner: retryOwner) { _ in preconditionFailure("Released state received a callback") }
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.005))
@@ -250,7 +250,7 @@ precondition(weakState == nil)
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
 
 var replacedAttempts = 0
-let replaced = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.02, 0.02]) {
+let replaced = InstantPageCodeHighlight<CTLine>(key: key, complete: false, retryDelays: [0.02, 0.02]) {
     replacedAttempts += 1
     return nil
 }
@@ -282,10 +282,10 @@ for index in rows.indices { _ = table.view(atColumn: 0, row: index, makeIfNecess
 var submissions: [Double] = []
 var workerDurations: [Double] = []
 for sample in 0 ..< 40 {
-    var states: [InstantPageCodeHighlight] = []
+    var states: [InstantPageCodeHighlight<CTLine>] = []
     for index in 0 ..< rows.count {
         let rowKey = InstantPageCodeHighlightKey(code: base.string + "\(sample)-\(index)", language: "swift")
-        let state = InstantPageCodeHighlight(key: rowKey, complete: false) {
+        let state = InstantPageCodeHighlight<CTLine>(key: rowKey, complete: false) {
             let start = ProcessInfo.processInfo.systemUptime
             precondition(!Thread.isMainThread)
             let result = highlightedLines(.blue)

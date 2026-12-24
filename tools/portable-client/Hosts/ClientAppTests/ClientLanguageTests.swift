@@ -1,38 +1,15 @@
 @testable import ClientApp
+import PlatformServices
 import XCTest
 
 final class ClientLanguageTests: XCTestCase {
-    private func identifier(_ environment: [String: String]) -> String { ClientLanguage(environment: environment).identifier }
-
-    func testTheEnvironmentNamesTheLanguage() {
-        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8"]), "de-DE")
-        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8"]), "pt-BR")
-        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8", "LC_ALL": "uk_UA"]), "uk-UA")
-        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LC_ALL": ""]), "de-DE")
-        XCTAssertEqual(identifier(["LANG": "sr_RS.UTF-8@latin"]), "sr-Latn-RS")
-    }
-
-    func testTheLanguageListComesFirst() {
-        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LANGUAGE": "gsw:de"]), "gsw")
-        XCTAssertEqual(identifier(["LANG": "C.UTF-8", "LANGUAGE": "de"]), "en")
-    }
-
-    func testUnknownNamesFallBackToEnglish() {
-        for name in ["", "C", "C.UTF-8", "POSIX", "../../etc", "d e", "_DE"] { XCTAssertEqual(identifier(["LANG": name]), "en", name) }
-        XCTAssertEqual(identifier([:]), "en")
-        XCTAssertEqual(ClientLanguage(preferred: []).identifier, "en")
-    }
-
-    func testTheFirstPreferredLanguageIsUsed() {
-        let language = ClientLanguage(preferred: ["uk-UA", "en-US"])
-        XCTAssertEqual(language.identifier, "uk-UA")
-        XCTAssertEqual(language.code, "uk")
-    }
-
-    func testDatesFollowTheLanguage() throws {
+    func testDatesFollowTheLanguageAndTheRegion() throws {
         let summer: Int32 = 1_594_987_200
-        func heading(_ name: String) throws -> String { try SamplePeers.labels(ClientLanguage(preferred: [name]).identifier).heading(summer) }
-        XCTAssertEqual(try heading("en-US"), "July 17, 2020")
-        XCTAssertEqual(try heading("de-DE"), "17. Juli 2020")
+        for (language, formats, heading, brief) in [("en-US", "en-US", "July 17, 2020", "7/17/20"), ("en-US", "en-GB", "17 July 2020", "17/07/20"), ("en-US", "ru-RU", "17 July 2020", "17.07.20"),
+                                                    ("de-DE", "de-DE", "17. Juli 2020", "17.07.20"), ("de-DE", "", "17. Juli 2020", "17.07.20")] {
+            let labels = try SamplePeers.labels(SystemLanguage(preferred: [language], formats: formats).formatsIdentifier)
+            XCTAssertEqual(labels.heading(summer), heading, language + " " + formats)
+            XCTAssertEqual(labels.brief(summer), brief, language + " " + formats)
+        }
     }
 }

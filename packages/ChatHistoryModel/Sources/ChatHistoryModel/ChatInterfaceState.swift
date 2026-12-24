@@ -2,7 +2,7 @@ import Foundation
 import Strings
 import Postbox
 import TelegramCore
-import InputView
+import ChatInputText
 import TelegramContext
 import TelegramUtils
 import TelegramMediaImages

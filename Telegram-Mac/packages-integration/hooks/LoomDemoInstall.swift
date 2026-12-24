@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit; import Colors
+import Colors
 import ChatListUI
 import ChatUI
 import HiddenChats

@@ -18,7 +18,8 @@ package = Package(
         .library(name: "WalletUI", targets: ["WalletUI"]),
     ],
     dependencies: [
-        .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "FeatureNavigation", path: "../FeatureNavigation"), .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
@@ -39,7 +40,7 @@ package = Package(
     targets: [
         .target(
             name: "WalletUI",
-            dependencies: [
+            dependencies: [.product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
@@ -57,7 +58,7 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/WalletUI",
             exclude: ["Loom"], resources: [.copy("Resources/ChatListNoResults.tgs"), .copy("Resources/GramDiamondLight.tgs"), .copy("Resources/WalletCommentLock.tgs"), .copy("Resources/WalletTransactionKey.pdf"), .copy("Resources/WalletTransactionKeyLarge.pdf"), .copy("Resources/WalletAddressInfo.pdf"), .copy("Resources/WalletStakingEarnings.pdf"), .copy("Resources/WalletStakingOk.tgs"), .copy("Resources/WalletStakingWithdrawal.pdf"), .copy("Resources/WalletCardBrush.png"), .copy("Resources/WalletCardGlyph.png")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

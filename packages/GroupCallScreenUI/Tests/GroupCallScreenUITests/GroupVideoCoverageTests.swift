@@ -25,11 +25,7 @@ final class GroupVideoCoverageTests: XCTestCase {
         let video = PresentationCallVideoView(
             holder: NSObject(),
             view: NSView(),
-            setOnFirstFrameReceived: { _ in },
-            getOrientation: { .rotation0 },
-            getAspect: { 1 },
             setVideoContentMode: { _ in },
-            setOnOrientationUpdated: { _ in },
             setOnIsMirroredUpdated: { _ in },
             setIsPaused: { paused.append($0) },
             renderToSize: { size, animated in
@@ -70,11 +66,7 @@ final class GroupVideoCoverageTests: XCTestCase {
         let video = PresentationCallVideoView(
             holder: NSObject(),
             view: host,
-            setOnFirstFrameReceived: { _ in },
-            getOrientation: { .rotation0 },
-            getAspect: { 1 },
             setVideoContentMode: { _ in },
-            setOnOrientationUpdated: { _ in },
             setOnIsMirroredUpdated: { report = $0 },
             setIsPaused: { _ in },
             renderToSize: { _, _ in }

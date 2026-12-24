@@ -78,6 +78,9 @@ final class ChatScreenLoomTests: XCTestCase {
 
         let expected: [NSView] = [history.view, floating, input, header, popup, lower, upper]
         XCTAssertEqual(root.subviews.filter(expected.contains), expected)
+        let window = NSWindow(contentRect: owner.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = owner; defer { window.close() }
+        XCTAssertEqual((root.accessibilityChildren() ?? []).compactMap { $0 as? NSView }, [header, popup, history.view, floating, input, lower, upper])
         XCTAssertEqual(expected.map { $0.layer?.zPosition ?? 0 }, [-1, -1] + Array(repeating: 0, count: expected.count - 2))
         XCTAssertTrue(expected.allSatisfy { $0.nextResponder === root })
         for slot: ChatScreenSlot in [.history, .input, .header, .overlay] { XCTAssertNil(slots.control(named: slot.media)) }
@@ -102,40 +105,43 @@ final class ChatScreenLoomTests: XCTestCase {
         let slots = ChatScreenSlots(), bounds = NSMakeRect(0, 0, 600, 700), root = try chatScreenSlotRoot(bounds, slots: slots)
         slots.ensure(in: root)
         let layout = try XCTUnwrap(ChatScreenLoomLayout(view: root)), document = try LoomCompiler.compile("Rect().fillWidth().fillHeight()")
-        var facts = screenFacts; facts.w = 600; facts.themeSelector = true
+        var facts = screenFacts; facts.w = 600
         func place(_ duration: Double = 0) throws {
-            _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .null, .double(duration), "easeOut"])); root.updateNow()
+            _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .record([:]), .double(duration), "easeOut"])); root.updateNow()
         }
         func column() -> NSRect? { root.element(id: "screen.topics").map { root.rect(of: $0) } }
         let selector = LoomViewSlot(LoomView(document: document, frame: .zero))
         _ = layout.request("topics", [.record(["layout": "vertical"])])
-        try place()
-        slots.mount(selector, slot: .overlay, placement: .selector)
+        slots.show(selector, slot: .overlay, as: .selector); try place()
         XCTAssertEqual(column(), NSMakeRect(12, 62, 80, 628))
         XCTAssertEqual(selector.view.frame, NSMakeRect(0, 470, 600, 230))
-        facts.themeSelector = false; try place(0.2)
+        slots.show(nil, slot: .overlay, as: .selector); try place(0.2)
         XCTAssertEqual(column(), NSMakeRect(12, 62, 80, 576))
         _ = layout.request("topics", [.record([:])]); try place()
-        XCTAssertTrue(column() == nil && slots.contains(ObjectIdentifier(selector.view)))
+        XCTAssertTrue(column() == nil && !slots.contains(ObjectIdentifier(selector.view)))
     }
 
     private var screenFacts: ChatScreenFacts {
-        ChatScreenFacts(w: 800, h: 700, windowHeight: 760, shadowX: -280, shadowWidth: 1080, overflow: 0, barHeight: 62, headerHeight: 0, inset: 0, pinHeight: 0, minimumSearch: 0, inputHeight: 52, chipsHeight: 0, themeSelector: false, hasHistory: true, pinInline: false, search: false, composer: true, selecting: false, assistant: false, recording: false, blur: true, serviceBlur: false, scrollerBadge: 0, mentions: 0, reactions: 0, pollVotes: 0)
+        ChatScreenFacts(w: 800, h: 700, windowHeight: 760, shadowX: -280, shadowWidth: 1080, overflow: 0, barHeight: 62, inset: 0, border: 1, panels: [], animated: false, inputHeight: 52, chipsHeight: 0, hasHistory: true, selecting: false, assistant: false, recording: false, blur: true, serviceBlur: false)
     }
 
     func testScreenPlanReplaysPanelsResizeAndCounters() throws {
         let layout = try XCTUnwrap(ChatScreenLoomLayout())
-        var facts = screenFacts; facts.headerHeight = 44; facts.mentions = 1
-        func plan() throws -> LoomRecord { try XCTUnwrap(layout.request("resolve", [facts.loomValue, .null])) }
+        var facts = screenFacts; facts.panels = [["key": "p", "kind": "pinned"]]
+        func badges(_ mentions: Int32 = 0, reactions: Int32 = 0, pollVotes: Int32 = 0) {
+            _ = layout.request("unread", [ChatUnreadCounts(mentions: mentions, reactions: reactions, pollVotes: pollVotes).loomValue])
+        }
+        badges(1)
+        func plan() throws -> LoomRecord { try XCTUnwrap(layout.request("resolve", [facts.loomValue, .record([:])])) }
         func nav(_ plan: LoomRecord) -> [Value] { field(plan["chrome"] ?? .null, "nav")?.asList ?? [] }
         let first = try plan()
-        XCTAssertEqual([first.number("content"), first.number("stick"), first.rect("header")?.maxY], [106, 116, 106])
-        XCTAssertEqual(field(first["chrome"] ?? .null, "area"), ["w": 800.0, "top": 106.0, "overflow": 0.0])
-        facts.w = 480; facts.headerHeight = 88; facts.mentions = 0; facts.reactions = 2; facts.pollVotes = 1
+        XCTAssertEqual([first.number("content"), first.number("stick"), first.rect("header")?.maxY], [102, 112, 102])
+        XCTAssertEqual(field(first["chrome"] ?? .null, "area"), ["w": 800.0, "top": 102.0, "overflow": 0.0])
+        facts.w = 480; facts.panels = [["key": "p", "kind": "pinned"], ["key": "b", "kind": "botmanager"]]; badges(reactions: 2, pollVotes: 1)
         let narrow = try plan()
-        XCTAssertEqual([narrow.number("content"), narrow.rect("history")?.width, narrow.rect("header")?.height], [150, 480, 88])
+        XCTAssertEqual([narrow.number("content"), narrow.rect("input")?.width, narrow.rect("header")?.height], [142, 480, 80])
         XCTAssertEqual(nav(narrow).map { field($0, "id") }, [.string("reactions"), .string("pollVotes")])
-        facts.w = 800; facts.headerHeight = 44; facts.mentions = 1; facts.reactions = 0; facts.pollVotes = 0
+        facts.w = 800; facts.panels = [["key": "p", "kind": "pinned"]]; badges(1)
         XCTAssertEqual(try plan(), first)
         facts.inputHeight = 112
         XCTAssertEqual(try field(XCTUnwrap(nav(plan()).first), "y")?.asDouble, try field(XCTUnwrap(nav(first).first), "y")?.asDouble.map { $0 - 60 })

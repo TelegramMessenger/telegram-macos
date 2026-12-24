@@ -1,7 +1,7 @@
 import TelegramCore
 import Postbox
 import FoundationUtils
-import InputView
+import ChatInputText
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaImages

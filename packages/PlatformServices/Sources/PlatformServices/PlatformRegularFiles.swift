@@ -50,20 +50,41 @@ public extension PlatformServicing {
     var regularFiles: PlatformRegularFiles { PlatformRegularFiles() }
 }
 
+public extension URL {
+    var followingLinks: URL {
+        let target = resolvingSymlinksInPath()
+        #if os(Windows)
+        let share = URL(fileURLWithPath: "UNC").path + "/"
+        guard target.path.hasPrefix(share), !path.hasPrefix(share) else { return path.hasPrefix("//") ? self : target }
+        return URL(fileURLWithPath: "//" + target.path.dropFirst(share.count))
+        #else
+        return target
+        #endif
+    }
+
+    var displayPath: String {
+        #if os(Windows)
+        path.replacingOccurrences(of: "/", with: "\\")
+        #else
+        path
+        #endif
+    }
+}
+
 public struct PlatformRegularFiles {
-    public func readFile(_ url: URL, member: String? = nil, maximumBytes: Int) -> (bytes: [UInt8], isMember: Bool)? {
+    public func readFile(_ url: URL, member: String? = nil, maximumBytes: Int, followLinks: Bool = false) -> (bytes: [UInt8], isMember: Bool)? {
         guard url.isFileURL, !url.path.isEmpty, !url.path.utf8.contains(0), maximumBytes > 0 else { return nil }
         if let member {
             guard !member.isEmpty, member != ".", member != "..", !member.utf8.contains(where: { "/\\:\0".utf8.contains($0) }) else { return nil }
         }
-        return readFile(url.path, member, maximumBytes)
+        return readFile(url.path, member, maximumBytes, followLinks: followLinks)
     }
 
     public func resolvingParent(of file: URL) -> String? {
         guard file.isFileURL, !file.path.utf8.contains(0), !file.lastPathComponent.isEmpty else { return nil }
         let parent = file.deletingLastPathComponent()
         #if os(Windows)
-        return parent.resolvingSymlinksInPath().appendingPathComponent(file.lastPathComponent, isDirectory: false).path
+        return parent.followingLinks.appendingPathComponent(file.lastPathComponent, isDirectory: false).path
         #else
         var directory = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
         guard realpath(parent.path, &directory) != nil else { return nil }
@@ -92,6 +113,66 @@ public struct PlatformRegularFiles {
         DeleteFileW(Array(path.utf16) + [0])
         #else
         unlink(path)
+        #endif
+    }
+
+    public func readFile(_ path: String, range: (UInt64) -> Range<UInt64>) -> (bytes: [UInt8], length: UInt64)? {
+        guard !path.utf8.contains(0) else { return nil }
+        #if os(Windows)
+        guard let file = openFile(path, GENERIC_READ) else { return nil }
+        defer { CloseHandle(file.handle) }
+        let range = range(file.length)
+        var position = LARGE_INTEGER(), count: DWORD = 0
+        position.QuadPart = LONGLONG(range.lowerBound)
+        var bytes = [UInt8](repeating: 0, count: range.count)
+        guard SetFilePointerEx(file.handle, position, nil, DWORD(FILE_BEGIN)), ReadFile(file.handle, &bytes, DWORD(bytes.count), &count, nil) else { return nil }
+        return (Array(bytes.prefix(Int(count))), file.length)
+        #else
+        let descriptor = open(path, readFlags | O_NOFOLLOW)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_size >= 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
+        let range = range(UInt64(info.st_size))
+        var bytes = [UInt8](repeating: 0, count: range.count)
+        let count = pread(descriptor, &bytes, bytes.count, off_t(range.lowerBound))
+        guard count >= 0 else { return nil }
+        return (Array(bytes.prefix(count)), UInt64(info.st_size))
+        #endif
+    }
+
+    public func append(_ bytes: [UInt8], to path: String) -> Int? {
+        guard !path.utf8.contains(0) else { return nil }
+        #if os(Windows)
+        guard let file = openFile(path, DWORD(FILE_APPEND_DATA)) else { return nil }
+        defer { CloseHandle(file.handle) }
+        var count: DWORD = 0
+        return WriteFile(file.handle, bytes, DWORD(bytes.count), &count, nil) ? Int(count) : -1
+        #else
+        let descriptor = open(path, O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        return write(descriptor, bytes, bytes.count)
+        #endif
+    }
+
+    public func createPrivateDirectory(_ path: String) -> Bool {
+        guard !path.utf8.contains(0) else { return false }
+        #if os(Windows)
+        return CreateDirectoryW(Array(path.utf16) + [0], nil)
+        #else
+        return mkdir(path, 0o700) == 0
+        #endif
+    }
+
+    public func isOwnedDirectory(_ path: String) -> Bool {
+        guard !path.utf8.contains(0) else { return false }
+        #if os(Windows)
+        let attributes = GetFileAttributesW(Array(path.utf16) + [0])
+        return attributes != INVALID_FILE_ATTRIBUTES && attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 && attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0
+        #else
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) && info.st_uid == getuid()
         #endif
     }
 
@@ -129,8 +210,20 @@ public struct PlatformRegularFiles {
     }
 
     #if os(Windows)
-    private func readFile(_ path: String, _ member: String?, _ maximum: Int) -> (bytes: [UInt8], isMember: Bool)? {
-        let options = DWORD(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+    private func openFile(_ path: String, _ access: DWORD) -> (handle: HANDLE, length: UInt64)? {
+        guard let handle = CreateFileW(Array(path.utf16) + [0], access | DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil,
+                                      DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info),
+              info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY) == 0 else {
+            CloseHandle(handle)
+            return nil
+        }
+        return (handle, UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow))
+    }
+
+    private func readFile(_ path: String, _ member: String?, _ maximum: Int, followLinks: Bool = false) -> (bytes: [UInt8], isMember: Bool)? {
+        let options = DWORD(FILE_FLAG_BACKUP_SEMANTICS | (followLinks ? 0 : FILE_FLAG_OPEN_REPARSE_POINT))
         guard let handle = CreateFileW(Array(path.utf16) + [0], GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
                                       nil, DWORD(OPEN_EXISTING), options, nil), handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
@@ -150,9 +243,9 @@ public struct PlatformRegularFiles {
         return (bytes, false)
     }
     #else
-    private func readFile(_ path: String, _ member: String?, _ maximum: Int) -> (bytes: [UInt8], isMember: Bool)? {
+    private func readFile(_ path: String, _ member: String?, _ maximum: Int, followLinks: Bool = false) -> (bytes: [UInt8], isMember: Bool)? {
         let flags = readFlags | O_NOFOLLOW
-        let descriptor = open(path, flags)
+        let descriptor = open(path, followLinks ? readFlags : flags)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
         var info = stat()
@@ -242,6 +335,22 @@ public struct PlatformRegularFiles {
         var length: Int
         repeat { length = pread(descriptor, &buffer, count, position) } while length < 0 && errno == EINTR
         return length >= 0 ? length : nil
+    }
+
+    public func isSharedMemory(_ descriptor: Int32, size: ClosedRange<Int>) -> Bool {
+        #if os(macOS)
+        var info = pshm_fdinfo()
+        let expected = Int32(MemoryLayout<pshm_fdinfo>.size)
+        guard proc_pidfdinfo(getpid(), descriptor, PROC_PIDFDPSHMINFO, &info, expected) == expected else { return false }
+        return size.contains(Int(info.pshminfo.pshm_stat.vst_size))
+        #elseif os(Linux)
+        let getSeals: Int32 = 1034, shrinkSeal: Int32 = 0x0002
+        let seals = fcntl(descriptor, getSeals)
+        var info = stat()
+        return seals >= 0 && seals & shrinkSeal != 0 && fstat(descriptor, &info) == 0 && size.contains(Int(info.st_size))
+        #else
+        return false
+        #endif
     }
 
     public func readChunks(_ descriptor: Int32, size: Int64, consume: ([UInt8]) -> Void) -> Bool {

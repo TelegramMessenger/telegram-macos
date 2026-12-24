@@ -22,12 +22,14 @@ public struct WindowsH264Stream {
     }
 
     public func decoderConfiguration(look: PlatformVideoFrame.Look) -> Data {
-        let sequence = WindowsH264Sequence(sequence)?.unit(look: look) ?? sequence
+        let sequence = WindowsH264Sequence(sequence).map { $0.unit(look: look) }.flatMap { $0.count <= Int(UInt16.max) ? $0 : nil } ?? sequence
         func sized(_ unit: [UInt8]) -> [UInt8] { [UInt8(unit.count >> 8), UInt8(unit.count & 0xFF)] + unit }
         let samples: [UInt8] = Self.highProfiles.contains(sequence[1]) ? [0xFD, 0xF8, 0xF8, 0] : []
-        let prefix: [UInt8] = [1] + sequence[1 ... 3] + [0xFF, 0xE1]
-        let parameters = sized(sequence) + [1] + sized(picture)
-        return Data(prefix + parameters + samples)
+        var result: [UInt8] = [1, sequence[1], sequence[2], sequence[3], 0xFF, 0xE1]
+        result += sized(sequence)
+        result.append(1)
+        result += sized(picture)
+        return Data(result + samples)
     }
 
     public static func lengthPrefixed(_ stream: [UInt8]) -> Data {

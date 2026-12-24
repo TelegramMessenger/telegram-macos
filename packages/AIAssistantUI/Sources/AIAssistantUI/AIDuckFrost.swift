@@ -8,7 +8,7 @@ final class AIDuckFrost {
 
     private static let maskQueue = DispatchQueue(label: "telegram.ai-duck.frost-mask", qos: .userInitiated)
 
-    var stillSource: (AIDuckStyle, AIDuckPose) -> CGImage? = { style, pose in
+    var stillSource: (AIDuckStyle, AIDuckPose) -> LoomPixelImage? = { style, pose in
         return AIDuckRigStore.shared.still(style, pose)
     }
     var onChange: (() -> Void)?
@@ -16,11 +16,11 @@ final class AIDuckFrost {
     let size: CGSize
     private var applied: String?
     private(set) var pending: String?
-    private var ready: (request: String, mask: CGImage?)?
+    private var ready: (request: String, mask: LoomPixelImage?)?
     private var generation: UInt64 = 0
     private var last: (style: AIDuckStyle, pose: AIDuckPose, mirrored: Bool)?
     private var observer: NSObjectProtocol?
-    private(set) var mask: CGImage?
+    private(set) var mask: LoomPixelImage?
     private(set) var imageName = ""
     var isHidden = true {
         didSet {
@@ -42,7 +42,7 @@ final class AIDuckFrost {
         observer.map(NotificationCenter.default.removeObserver)
     }
 
-    private func apply(_ mask: CGImage, request: String) {
+    private func apply(_ mask: LoomPixelImage, request: String) {
         self.mask = mask
         applied = request
         publish()
@@ -57,7 +57,7 @@ final class AIDuckFrost {
         onChange?()
     }
 
-    func image(named name: String) -> CGImage? {
+    func image(named name: String) -> LoomPixelImage? {
         return name == imageName && !name.isEmpty ? mask : nil
     }
 
@@ -122,7 +122,7 @@ final class AIDuckFrost {
         ready = nil
     }
 
-    private func requestMask(_ still: CGImage, request: String, size: CGSize, mirrored: Bool) {
+    private func requestMask(_ still: LoomPixelImage, request: String, size: CGSize, mirrored: Bool) {
         guard pending != request else {
             return
         }
@@ -239,10 +239,10 @@ final class AIDuckFrost {
 
 final class AIDuckImages: LoomImageSource {
     private let prefix: String
-    private let image: (String) -> CGImage?
+    private let image: (String) -> LoomPixelImage?
     private let fallback: LoomImageSource?
 
-    init(prefix: String, image: @escaping (String) -> CGImage?, fallback: LoomImageSource? = nil) {
+    init(prefix: String, image: @escaping (String) -> LoomPixelImage?, fallback: LoomImageSource? = nil) {
         self.prefix = prefix
         self.image = image
         self.fallback = fallback
@@ -252,11 +252,11 @@ final class AIDuckImages: LoomImageSource {
         return name.hasPrefix(prefix) || fallback?.handles(name) == true
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         return fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(prefix) else {
             return fallback?.loadImage(name, size: size, scale: scale, update: update)
         }

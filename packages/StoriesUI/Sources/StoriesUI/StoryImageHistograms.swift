@@ -1,5 +1,5 @@
+import PlatformServices
 import Foundation
-import LoomAppKit
 
 enum StoryImageHistograms {
     static func bins(of image: PlatformImage) -> [[Int]]? {

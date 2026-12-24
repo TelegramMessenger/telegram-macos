@@ -16,9 +16,11 @@ let package = Package(
         .library(name: "LiveCaptions", targets: ["LiveCaptions"]),
         .library(name: "LiveCaptionsCore", targets: ["LiveCaptionsCore"]),
         .library(name: "LiveCaptionsServer", targets: ["LiveCaptionsServer"]),
+        .executable(name: "LiveCaptionsServiceRunner", targets: ["LiveCaptionsServiceRunner"]),
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
@@ -56,10 +58,15 @@ let package = Package(
                 "LiveCaptionsContract",
                 "LiveCaptionsCore",
                 "LiveCaptionsStreams",
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LiveCaptionsServer"),
+        .executableTarget(
+            name: "LiveCaptionsServiceRunner",
+            dependencies: ["LiveCaptionsServer"],
+            path: "Sources/LiveCaptionsServiceRunner"),
         .testTarget(
             name: "LiveCaptionsStreamsTests",
             dependencies: ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsStreams", .product(name: "PlatformServices", package: "PlatformServices")],
@@ -74,13 +81,20 @@ let package = Package(
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
-let portableOnly = true
+let portableOnly = !FileManager.default.fileExists(atPath: library + "/libtinyasr.a")
+package.dependencies.removeAll { $0.name == "PlatformMac" }
+for target in package.targets {
+    target.dependencies.removeAll {
+        guard case let .productItem(_, package, _, _) = $0 else { return false }
+        return package == "PlatformMac"
+    }
+}
 #endif
 
 if portableOnly {
-package.dependencies.removeAll { ["BoundedInflate", "PlatformMac"].contains($0.name) }
+package.dependencies.removeAll { ["BoundedInflate", "PlatformIsolation", "PlatformMac"].contains($0.name) }
 package.products.removeAll { $0.name != "LiveCaptions" }
-package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsCoreTests"].contains($0.name) }
+package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsCoreTests"].contains($0.name) }
 package.targets.append(.testTarget(
     name: "CallCaptionsEngineTests",
     dependencies: ["LiveCaptions"],

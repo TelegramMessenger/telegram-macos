@@ -1,0 +1,69 @@
+import PlatformServices
+import XCTest
+
+final class SystemLanguageTests: XCTestCase {
+    private func identifier(_ environment: [String: String]) -> String { SystemLanguage(environment: environment).identifier }
+    private func formats(_ language: String, _ region: String) -> String { SystemLanguage(preferred: [language], formats: region).formatsIdentifier }
+
+    func testTheEnvironmentNamesTheLanguage() {
+        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8"]), "de-DE")
+        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8"]), "pt-BR")
+        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8", "LC_ALL": "uk_UA"]), "uk-UA")
+        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LC_ALL": ""]), "de-DE")
+        XCTAssertEqual(identifier(["LANG": "sr_RS.UTF-8@latin"]), "sr-Latn-RS")
+    }
+
+    func testTheLanguageListComesFirst() {
+        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LANGUAGE": "gsw:de"]), "gsw")
+        XCTAssertEqual(identifier(["LANG": "C.UTF-8", "LANGUAGE": "de"]), "en")
+    }
+
+    func testUnknownNamesFallBackToEnglish() {
+        for name in ["", "C", "C.UTF-8", "POSIX", "../../etc", "d e", "_DE"] { XCTAssertEqual(identifier(["LANG": name]), "en", name) }
+        XCTAssertEqual(identifier([:]), "en")
+        XCTAssertEqual(SystemLanguage(preferred: []).identifier, "en")
+    }
+
+    func testTheFirstPreferredLanguageIsUsed() {
+        let language = SystemLanguage(preferred: ["uk-UA", "en-US"])
+        XCTAssertEqual(language.identifier, "uk-UA")
+        XCTAssertEqual(language.code, "uk")
+        XCTAssertEqual(language.formatsIdentifier, "uk-UA")
+    }
+
+    func testTheRegionOfTheFormatsLeavesTheLanguageAlone() {
+        let language = SystemLanguage(preferred: ["en-US"], formats: "ru-RU")
+        XCTAssertEqual(language.identifier, "en-US")
+        XCTAssertEqual(language.formatsIdentifier, "en-RU")
+        XCTAssertEqual(language.locale.regionCode, "RU")
+        XCTAssertEqual(formats("en-US", "en-GB"), "en-GB")
+        XCTAssertEqual(formats("en", "de-DE_phoneb"), "en-DE")
+        XCTAssertEqual(formats("es-ES", "es-419"), "es-419")
+        XCTAssertEqual(formats("ca-ES-valencia", "ca-ES"), "ca-ES-valencia")
+    }
+
+    func testAnotherRegionKeepsTheScript() {
+        XCTAssertEqual(formats("zh-CN", "zh-TW"), "zh-Hans-TW")
+        XCTAssertEqual(formats("zh-Hant-TW", "en-US"), "zh-Hant-US")
+        XCTAssertEqual(formats("sr-Latn-RS", "de-DE"), "sr-Latn-DE")
+    }
+
+    func testFormatsWithoutARegionFollowTheLanguage() {
+        for name in ["", "C", "POSIX", "ru", "../../RU", "en-US\r\nX"] { XCTAssertEqual(formats("en-US", name), "en-US", name) }
+    }
+
+    func testTheEnvironmentNamesTheRegionOfTheFormats() {
+        func formats(_ environment: [String: String]) -> String { SystemLanguage(environment: environment).formatsIdentifier }
+        XCTAssertEqual(formats(["LANG": "en_US.UTF-8", "LC_TIME": "ru_RU.UTF-8"]), "en-RU")
+        XCTAssertEqual(formats(["LANG": "en_US.UTF-8", "LC_TIME": "ru_RU.UTF-8", "LC_ALL": "de_DE.UTF-8"]), "de-DE")
+        XCTAssertEqual(formats(["LANG": "de_DE.UTF-8", "LANGUAGE": "en"]), "en-DE")
+        XCTAssertEqual(formats(["LANG": "en_US.UTF-8", "LC_TIME": "C.UTF-8"]), "en-US")
+    }
+
+    #if os(Windows)
+    func testWindowsNamesARegion() {
+        XCTAssertNotNil(SystemLanguage.current.locale.regionCode)
+        XCTAssertNotEqual(SystemLanguage.current.locale.regionCode, "001")
+    }
+    #endif
+}

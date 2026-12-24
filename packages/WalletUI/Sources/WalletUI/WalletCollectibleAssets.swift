@@ -1,5 +1,4 @@
 import Foundation; import PlatformServices
-import LoomAppKit
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -80,7 +79,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
 
     deinit { close() }
 
-    var window: Window { walletUIWindow(context, modal) }
+    var window: PlatformWindow { walletUIWindow(context, modal) }
 
     public func close() {
         isActive = false
@@ -407,7 +406,7 @@ extension WalletCollectibleAssets {
         }))
     }
 
-    static func confirmBinding(_ call: LoomCall, target: String, amount: Int64, cost: Int64, rates: Value, window: Window, completion: @escaping (Bool) -> Void) {
+    static func confirmBinding(_ call: LoomCall, target: String, amount: Int64, cost: Int64, rates: Value, window: PlatformWindow, completion: @escaping (Bool) -> Void) {
         guard let view = call.origin as? LoomView,
               view.handle("usernameBinding", [.string(target), .int(Int(amount)), .int(Int(cost)), rates]),
               let spec = view.runtime.value(of: "bindingAlert"), spec != .null else { return completion(false) }

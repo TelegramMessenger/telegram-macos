@@ -8,7 +8,7 @@ import ColorPalette
 import LoomCore
 import LoomUI
 
-final class ChatInputStateProvider: ChatInputMorphPanel {
+final class ChatInputStateProvider {
     private var facts = LoomRecord()
     private var additions: [(String, ChatState.AdditionAction)] = []
 
@@ -38,12 +38,10 @@ final class ChatInputStateProvider: ChatInputMorphPanel {
     private(set) weak var chatInteraction: ChatInteraction?
     private let context: any AccountContextProtocol
     private weak var document: ChatInputDocumentHost?
-    private var panel: ChatInputPartScreen?
+    private(set) var panel: ChatInputPartScreen?
     private(set) var content: ChatState?
     private var chatTheme: TelegramPresentationTheme?
     private var size: NSSize = .zero
-    private(set) var morphSlots: ChatInputGlassSlots?
-    private var morphGlassHidden = false
     private var progressAnimates = false
     private var pendingMotion: Value?
     private var actionPending = false
@@ -82,7 +80,6 @@ final class ChatInputStateProvider: ChatInputMorphPanel {
         let initial = content == nil
         content = next
         guard let next else {
-            morphSlots = nil
             facts = [:]
             additions = []
             removePanel(animated: false)
@@ -184,7 +181,7 @@ final class ChatInputStateProvider: ChatInputMorphPanel {
             "width": loomD(size.width), "height": loomD(size.height), "palette": palette, "standard": .bool(colors == TelegramTheme.theme.colors),
             "background": ChatInputRootGlassLoomHost.tintValue(colors.background.withAlphaComponent(0.4).cgColor),
             "accent": ChatInputRootGlassLoomHost.tintValue(colors.accent.cgColor), "appearance": .string(ChatInputRootGlassLoomHost.appearance(theme)),
-            "hidden": .bool(morphGlassHidden), "pending": .bool(actionPending), "menuPending": .bool(newsActions?.menuPending == true),
+            "pending": .bool(actionPending), "menuPending": .bool(newsActions?.menuPending == true),
             "motion": pendingMotion ?? ["duration": 0], "progress": .bool(progressAnimates)
         ]
         pendingMotion = nil
@@ -215,15 +212,6 @@ final class ChatInputStateProvider: ChatInputMorphPanel {
                 }
             }
         }
-        morphSlots = plan["bot"] == .bool(true) ? nil : ChatInputGlassSlots(
-            attach: ChatInputRootPlanner.rect(plan["left"]) ?? box, text: box, voice: ChatInputRootPlanner.rect(plan["right"]) ?? box
-        )
         inCATransaction(animated: animated) { panel.handle("update", [value]) }
-    }
-
-    func setMorphGlassHidden(_ hidden: Bool) {
-        guard morphGlassHidden != hidden else { return }
-        morphGlassHidden = hidden
-        push(animated: false)
     }
 }

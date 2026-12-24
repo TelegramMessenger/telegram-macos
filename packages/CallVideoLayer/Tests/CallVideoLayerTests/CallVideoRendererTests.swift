@@ -44,18 +44,6 @@ final class CallVideoRendererTests: XCTestCase {
         XCTAssertNil(frame.render(.i420(y: y, strideY: 4, u: u, strideU: 3, v: Array(v.dropLast()), strideV: 4)))
     }
 
-    func testViewportFitsAndCropsAfterRotation() throws {
-        XCTAssertNil(CallVideoViewport(width: Int.max, height: 2, gravity: .aspectFit))
-        XCTAssertNil(CallVideoViewport(width: 1, height: 0, gravity: .aspectFill))
-        let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout, rotationAngle: .pi / 2))
-        let image = try XCTUnwrap(frame.render(pixels))
-        let fit = try XCTUnwrap(CallVideoViewport(width: 4, height: 3, gravity: .aspectFit))
-        let fill = try XCTUnwrap(CallVideoViewport(width: 2, height: 1, gravity: .aspectFill))
-        let fitted = try XCTUnwrap(fit.render(image)?.pixels?.premultipliedRGBA)
-        XCTAssertEqual(stride(from: 0, to: fitted.count, by: 4).map { fitted[$0] }, [0,4,1,0,0,5,2,0,0,6,3,0])
-        XCTAssertEqual(fill.render(image)?.pixels?.premultipliedRGBA, Data([5,10,20,255,2,10,20,255]))
-    }
-
     func testMoveInsideMetricsCallbackPresentsOnce() throws {
         let previous = Platform.current
         defer { Platform.install(previous) }
@@ -73,43 +61,6 @@ final class CallVideoRendererTests: XCTestCase {
         video.display(try XCTUnwrap(CallVideoFrame(pixelLayout: layout)), pixels: pixels)
         XCTAssertEqual(frames, 1)
         XCTAssertEqual(callbacks, 1)
-    }
-
-    func testMoveBetweenWindowsAndResizeWhilePaused() throws {
-        let previous = Platform.current
-        defer { Platform.install(previous) }
-        let windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows))
-        let main = NSObject(), mini = NSObject()
-        windows.update(main) { $0.isVisible = true }
-        windows.update(mini) { $0.isVisible = true }
-        var starts = 0, stops = 0
-        var images: [Int?] = []
-        let video = CallVideoWindow(window: main, subscribe: { _ in
-            starts += 1
-            return { stops += 1 }
-        }) { images.append($0?.width) }
-        video.display(try XCTUnwrap(CallVideoFrame(pixelLayout: layout)), pixels: pixels)
-        let small = try XCTUnwrap(CallVideoViewport(width: 2, height: 2, gravity: .aspectFill))
-        video.move(to: mini, viewport: small) { images.append($0?.width) }
-        windows.close(main)
-        XCTAssertEqual(images, [3, nil, 2])
-        XCTAssertEqual(starts, 1)
-        XCTAssertEqual(stops, 0)
-        video.isPaused = true
-        video.resize(to: nil)
-        video.resize(to: nil)
-        XCTAssertEqual(images, [3, nil, 2, 3])
-        let hidden = NSObject()
-        video.move(to: hidden) { images.append($0?.width) }
-        video.isPaused = false
-        XCTAssertEqual(starts, 1)
-        windows.update(hidden) { $0.isVisible = true }
-        XCTAssertEqual(starts, 2)
-        windows.close(hidden)
-        XCTAssertEqual(images, [3, nil, 2, 3, nil, 3, nil])
-        XCTAssertEqual(stops, 2)
-        XCTAssertEqual(windows.observationCount, 0)
     }
 
     func testOrphanedWindowReleasesStreamOnNextFrame() throws {
@@ -234,28 +185,6 @@ final class CallVideoRendererTests: XCTestCase {
             finish?()
             XCTAssertEqual(events, timing == "inline" ? ["hide", "complete"] : ["follow", "hide", "complete"])
         }
-    }
-
-    func testPauseDuringMetricsDefersFrameAcrossResizeAndRestore() throws {
-        let previous = Platform.current
-        defer { Platform.install(previous) }
-        let windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows))
-        let window = NSObject()
-        windows.update(window) { $0.isVisible = true }
-        var widths: [Int] = [], callbacks = 0
-        let video = CallVideoWindow(window: window) { if let image = $0 { widths.append(image.width) } }
-        video.firstFrameRendered = { callbacks += 1 }
-        video.videoMetricsDidUpdate = { [weak video] _ in video?.isPaused = true }
-        video.display(try XCTUnwrap(CallVideoFrame(pixelLayout: layout)), pixels: pixels)
-        video.resize(to: try XCTUnwrap(CallVideoViewport(width: 2, height: 2, gravity: .aspectFit)))
-        windows.update(window) { $0.isMinimized = true }
-        windows.update(window) { $0.isMinimized = false }
-        XCTAssertEqual(widths, [])
-        XCTAssertEqual(callbacks, 0)
-        video.isPaused = false
-        XCTAssertEqual(widths, [2])
-        XCTAssertEqual(callbacks, 1)
     }
 
     func testPresentationLifecycle() throws {

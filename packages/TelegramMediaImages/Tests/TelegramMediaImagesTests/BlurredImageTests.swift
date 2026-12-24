@@ -1,3 +1,4 @@
+import PlatformMac
 import XCTest
 import CoreGraphics
 import PlatformServices

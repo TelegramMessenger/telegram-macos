@@ -1,3 +1,4 @@
+import Foundation
 import Postbox
 import SwiftSignalKit
 import FeatureNavigation
@@ -75,7 +76,7 @@ extension ChatController {
                 }
                 return
             }
-            ChatUIHooks.shared.showSendAudio(context, self.chatInteraction, morphRegion)
+            LoomScreens.present(LoomScreens.modal("peermedia.sendaudio", context: context, native: ["chatInteraction": self.chatInteraction]), for: context.window, morphRegion: morphRegion)
         }
     }
 

@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import LoomUI; import PlatformServices
 import Postbox
@@ -139,7 +140,7 @@ extension ChatController {
                     _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !threadData.isClosed).start()
                 }
                 actions["deleteTopic"] = {
-                    _ = ChatUIHooks.shared.removeChatInteractively(context, peerId, threadId, nil).start()
+                    _ = ChatCore.removeChatInteractively(context: context, peerId: peerId, threadId: threadId, offerDeleteForAll: true).start()
                 }
             }
         case let .customChatContents(contents):
@@ -307,7 +308,7 @@ extension ChatController {
             if chatInteraction.peerId == chatInteraction.interactionContext.peerId {
                 if openSavedDirectory() { return }
                 let context = chatInteraction.interactionContext
-                ChatUIHooks.shared.pushPeerMedia(nil, context, chatInteraction.peerId, nil, origin)
+                pushPeerMedia(from: nil, context: context, peerId: chatInteraction.peerId, thread: nil, inherited: origin)
             } else {
                 switch chatInteraction.chatLocation {
                 case let .peer(peerId):
@@ -337,7 +338,7 @@ extension ChatController {
 
     func removeChatInteractively() {
         let context = self.context
-        let signal = ChatUIHooks.shared.removeChatInteractively(context, chatInteraction.peerId, nil, chatInteraction.peer?.id) |> filter { $0 } |> mapToSignal { _ -> Signal<ChatLocation?, NoError> in
+        let signal = ChatCore.removeChatInteractively(context: context, peerId: chatInteraction.peerId, offerDeleteForAll: true) |> filter { $0 } |> mapToSignal { _ -> Signal<ChatLocation?, NoError> in
             return context.globalPeerHandler.get() |> take(1)
         } |> deliverOnMainQueue
 
@@ -360,7 +361,7 @@ extension ChatController {
                 case let .samePeer(callContext), let .success(callContext):
                     ChatNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
                     if case .samePeer = result, let joinHash {
-                        callContext.call.joinAsSpeakerIfNeeded(joinHash)
+                        callContext.joinAsSpeakerIfNeeded(joinHash)
                     }
                 default:
                     LoomAppUI.info(L.error.anError, for: context.window)
