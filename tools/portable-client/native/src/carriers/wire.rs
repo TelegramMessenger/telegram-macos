@@ -148,11 +148,69 @@ impl<O> Clone for Handle<O> {
     }
 }
 
+pub(super) struct ByteQueue {
+    data: Vec<u8>,
+    head: usize,
+}
+
+impl ByteQueue {
+    pub(super) fn new() -> Self {
+        Self { data: Vec::new(), head: 0 }
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.data.len() - self.head
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.head == self.data.len()
+    }
+
+    pub(super) fn as_slice(&self) -> &[u8] {
+        &self.data[self.head..]
+    }
+
+    pub(super) fn extend_from_slice(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+        if self.head == self.data.len() {
+            self.data.clear();
+            self.head = 0;
+        } else if self.head > 0
+            && self.data.capacity() - self.data.len() < bytes.len()
+            && self.head * 2 >= self.data.len()
+        {
+            let rest = self.data.len() - self.head;
+            self.data.copy_within(self.head.., 0);
+            self.data.truncate(rest);
+            self.head = 0;
+        }
+        self.data.extend_from_slice(bytes);
+    }
+
+    pub(super) fn consume(&mut self, count: usize) {
+        self.head += count;
+        if self.head >= self.data.len() {
+            self.data.clear();
+            self.head = 0;
+            if self.data.capacity() > (256 << 10) {
+                self.data.shrink_to(256 << 10);
+            }
+        } else if self.head >= (64 << 10) && self.head * 2 >= self.data.len() {
+            let rest = self.data.len() - self.head;
+            self.data.copy_within(self.head.., 0);
+            self.data.truncate(rest);
+            self.head = 0;
+        }
+    }
+}
+
 struct Link {
     socket: Option<mio::net::TcpStream>,
     tls: Option<ClientConnection>,
     until: Option<Instant>,
-    output: Vec<u8>,
+    output: ByteQueue,
     paused: bool,
     unread: bool,
 }
@@ -194,12 +252,13 @@ impl Link {
         let Some(socket) = &mut self.socket else { return Ok(()) };
         let mut taken = 0;
         let result = loop {
+            let pending = self.output.as_slice();
             let step = match &mut self.tls {
                 Some(tls) if tls.wants_write() => tls.write_tls(socket).map(|_| 0),
                 Some(tls) if tls.is_handshaking() => break Ok(()),
-                _ if taken == self.output.len() => break Ok(()),
-                Some(tls) => tls.writer().write(&self.output[taken..]),
-                None => socket.write(&self.output[taken..]),
+                _ if taken == pending.len() => break Ok(()),
+                Some(tls) => tls.writer().write(&pending[taken..]),
+                None => socket.write(&pending[taken..]),
             };
             match step {
                 Ok(count) => taken += count,
@@ -208,7 +267,7 @@ impl Link {
                 Err(_) => break Err(Failure::Lost),
             }
         };
-        self.output.drain(..taken);
+        self.output.consume(taken);
         *sent += taken;
         result
     }
@@ -291,7 +350,7 @@ impl<O: Send + 'static> Wire<O> {
             self.ready.push(Event::End(id, Some(Failure::Unreachable)));
             return id;
         }
-        self.links.insert(id, Link { socket: None, tls, until: Some(until), output: Vec::new(), paused: false, unread: false });
+        self.links.insert(id, Link { socket: None, tls, until: Some(until), output: ByteQueue::new(), paused: false, unread: false });
         id
     }
 
@@ -390,6 +449,41 @@ impl<O: Send + 'static> Wire<O> {
     fn end(&mut self, id: usize, failure: Option<Failure>) {
         if self.links.remove(&id).is_some() {
             self.ready.push(Event::End(id, failure));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ByteQueue;
+
+    #[test]
+    fn byte_queue_matches_vec_drain_across_compactions() {
+        let mut queue = ByteQueue::new();
+        let mut reference = Vec::new();
+        let mut seed = 0x1234_5678u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as usize
+        };
+        for step in 0..400 {
+            if step % 3 != 2 {
+                let len = if step % 37 == 0 { 96 << 10 } else { next() % 4096 };
+                let chunk: Vec<u8> = (0..len).map(|i| ((step + i) & 0xff) as u8).collect();
+                queue.extend_from_slice(&chunk);
+                reference.extend_from_slice(&chunk);
+            }
+            let take = if step % 29 == 0 {
+                reference.len()
+            } else {
+                (next() % 16_384).min(reference.len())
+            };
+            assert_eq!(queue.len(), reference.len());
+            assert_eq!(queue.is_empty(), reference.is_empty());
+            assert_eq!(&queue.as_slice()[..take], &reference[..take]);
+            queue.consume(take);
+            reference.drain(..take);
+            assert_eq!(queue.as_slice(), reference.as_slice());
         }
     }
 }
