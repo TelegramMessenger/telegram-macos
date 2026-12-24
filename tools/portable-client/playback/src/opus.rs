@@ -13,6 +13,7 @@ struct Stream {
 pub struct Opus {
     pub channels: usize,
     pub delay: u64,
+    passthrough: bool,
     streams: Vec<Stream>,
     scratch: Vec<i16>,
     mix: Vec<f32>,
@@ -94,7 +95,19 @@ impl Opus {
             });
             streams.push(Stream { weights: shares.collect(), decoder: OpusDecoder::new(RATE, sides).ok()? });
         }
-        (!streams.is_empty()).then(|| Self { channels: channels.min(2), delay, streams, scratch: vec![0; LONGEST_PACKET * 2], mix: Vec::new(), samples: Vec::new() })
+        let output_channels = channels.min(2);
+        let passthrough = streams.len() == 1
+            && ((output_channels == 1 && streams[0].weights.as_slice() == [[1., 0.]])
+                || (output_channels == 2 && streams[0].weights.as_slice() == [[1., 0.], [0., 1.]]));
+        (!streams.is_empty()).then(|| Self {
+            channels: output_channels,
+            delay,
+            passthrough,
+            streams,
+            scratch: if passthrough { Vec::new() } else { vec![0; LONGEST_PACKET * 2] },
+            mix: Vec::new(),
+            samples: if passthrough { Vec::with_capacity(LONGEST_PACKET * output_channels) } else { Vec::new() },
+        })
     }
 
     pub fn reset(&mut self) {
@@ -102,6 +115,12 @@ impl Opus {
     }
 
     pub fn decode(&mut self, packet: &[u8]) {
+        if self.passthrough {
+            self.samples.resize(LONGEST_PACKET * self.channels, 0);
+            let count = self.streams[0].decoder.decode(packet, &mut self.samples, false).unwrap_or(0);
+            self.samples.truncate(count * self.channels);
+            return;
+        }
         self.samples.clear();
         self.mix.clear();
         if self.add_streams(packet).is_some() {
@@ -129,5 +148,37 @@ impl Opus {
             }
         }
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opus_head(channels: u8) -> [u8; 19] {
+        let mut head = [0u8; 19];
+        head[..8].copy_from_slice(b"OpusHead");
+        head[8] = 1;
+        head[9] = channels;
+        head[12..16].copy_from_slice(&48_000u32.to_le_bytes());
+        head
+    }
+
+    #[test]
+    fn passthrough_matches_mix_path_for_mono_and_stereo() {
+        let packet = [0xf8u8, 0xff, 0xfe];
+        for channels in [1u8, 2u8] {
+            let head = opus_head(channels);
+            let mut fast = Opus::open(&head).unwrap();
+            let mut slow = Opus::open(&head).unwrap();
+            assert!(fast.passthrough);
+            slow.passthrough = false;
+            slow.scratch = vec![0; LONGEST_PACKET * 2];
+            for _ in 0..4 {
+                fast.decode(&packet);
+                slow.decode(&packet);
+                assert_eq!(fast.samples, slow.samples, "channels={channels}");
+            }
+        }
     }
 }

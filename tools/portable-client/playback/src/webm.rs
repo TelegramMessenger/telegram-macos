@@ -165,8 +165,14 @@ struct Arena {
 }
 
 impl Arena {
-    fn decode(&self, decoder: &mut Decoder, range: Range<usize>) -> Option<Option<Picture>> {
-        self.frames[range].iter().try_fold(None, |last, frame| Some(decoder.decode_frame(&self.data[frame.clone()]).ok()?.or(last)))
+    fn decode_into(&self, decoder: &mut Decoder, range: Range<usize>, out: &mut Picture) -> Option<bool> {
+        let mut shown = false;
+        for frame in &self.frames[range] {
+            if decoder.decode_frame_into(&self.data[frame.clone()], out).ok()? {
+                shown = true;
+            }
+        }
+        Some(shown)
     }
 }
 
@@ -216,6 +222,8 @@ pub struct Webm {
     packets: Vec<Packet>,
     colour: Decoder,
     alpha: Option<Decoder>,
+    colour_frame: Picture,
+    alpha_frame: Picture,
     arena: Arena,
     scratch: crate::video::ConvertScratch,
     next: usize,
@@ -226,7 +234,7 @@ impl Webm {
     pub fn open(mut data: &[u8], edge: u32, fps: u32) -> Option<Self> {
         let (mut scale, mut ticks, mut time, mut track) = (1_000_000, None, 0, None);
         let (mut colours, mut alphas) = (Budget { largest: 0, left: MAX_PIXELS }, Budget { largest: 0, left: MAX_PIXELS });
-        let mut arena = Arena::default();
+        let mut arena = Arena { data: Vec::with_capacity(data.len()), frames: Vec::new() };
         let mut packets: Vec<Packet> = Vec::new();
         while !data.is_empty() {
             let (id, body) = element(&mut data)?;
@@ -276,6 +284,8 @@ impl Webm {
             interval,
             colour: Decoder::new()?,
             alpha: if packets[0].alpha.is_empty() { None } else { Some(Decoder::new()?) },
+            colour_frame: Picture::default(),
+            alpha_frame: Picture::default(),
             packets,
             arena,
             scratch: crate::video::ConvertScratch::default(),
@@ -293,17 +303,18 @@ impl Webm {
             && let Some(packet) = self.packets.get(self.next)
         {
             self.next += 1;
-            let colour = self.arena.decode(&mut self.colour, packet.colour.clone())?;
-            let alpha = match &mut self.alpha {
-                Some(decoder) => self.arena.decode(decoder, packet.alpha.clone())?,
-                None => None,
+            let has_colour = self.arena.decode_into(&mut self.colour, packet.colour.clone(), &mut self.colour_frame)?;
+            let has_alpha = match &mut self.alpha {
+                Some(decoder) => self.arena.decode_into(decoder, packet.alpha.clone(), &mut self.alpha_frame)?,
+                None => false,
             };
             let is_due = packet.start >= from && self.shown.is_none_or(|shown| packet.start + 2000 >= shown + self.interval);
             if is_due
-                && let Some(colour) = colour
-                && (alpha.is_some() || packet.alpha.is_empty())
+                && has_colour
+                && (has_alpha || packet.alpha.is_empty())
             {
-                crate::video::convert_with_scratch(&colour, alpha.as_ref(), self.size, batch.push(packet.start), &mut self.scratch)?;
+                let alpha = has_alpha.then_some(&self.alpha_frame);
+                crate::video::convert_with_scratch(&self.colour_frame, alpha, self.size, batch.push(packet.start), &mut self.scratch)?;
                 self.shown = Some(packet.start);
             }
         }
