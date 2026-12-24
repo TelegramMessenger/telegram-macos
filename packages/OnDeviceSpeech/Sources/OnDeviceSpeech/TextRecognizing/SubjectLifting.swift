@@ -1,9 +1,14 @@
-#if os(macOS)
 import Foundation; import LoomCore; import LoomUI
-import SwiftSignalKit
-import libwebp
-import MacPixels
 import PlatformServices
+#if os(macOS)
+import MacPixels
+import SwiftSignalKit
+#else
+import Colors
+#endif
+
+@available(macOS 10.15, *)
+public final class TextRecognizing {}
 
 private func scaledImage(_ image: LoomPixelImage, side: Int = 512, outline: Bool = false) -> LoomPixelImage? {
     let sticker = SubjectSticker(width: image.width, height: image.height, side: side, outline: outline)
@@ -13,8 +18,12 @@ private func scaledImage(_ image: LoomPixelImage, side: Int = 512, outline: Bool
     return outline ? picture.image(adjusting: SubjectSticker.outline) : picture.image()
 }
 
+private func encoded(_ sticker: LoomPixelImage) -> Data? {
+    PlatformWebP.encode(PlatformImage(sticker), quality: 90)
+}
+
 public func stickerWebP(from image: LoomPixelImage) -> (data: Data, size: CGSize)? {
-    guard let scaled = scaledImage(image), let data = convertToWebP(scaled, 90) else { return nil }
+    guard let scaled = scaledImage(image), let data = encoded(scaled) else { return nil }
     return (data, scaled.pixelSize)
 }
 
@@ -30,10 +39,14 @@ public extension TextRecognizing {
         }
 
         public func stickerData(outline: Bool = false) -> Data? {
-            stickerImage(outline: outline).flatMap { convertToWebP($0, 90) }
+            stickerImage(outline: outline).flatMap(encoded)
         }
     }
+}
 
+#if os(macOS)
+@available(macOS 14.0, *)
+public extension TextRecognizing {
     private static let subjectQueue = Queue(name: "org.telegram.Vision.subject", qos: .userInitiated)
     
     static func prewarmSubjectLifting() {

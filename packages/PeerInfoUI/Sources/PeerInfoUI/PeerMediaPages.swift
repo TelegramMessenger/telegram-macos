@@ -631,9 +631,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
                 }
             }
             syncProfilePresentation(screen)
-            if let profile = profileNavigationOwner, navigationProvider()?.controller === profile {
-                profile.showNavigationBar(of: nil)
-            }
+            profileNavigationOwner?.showNavigationBar(of: nil)
             profileNavigationOwner = nil
         }
     }

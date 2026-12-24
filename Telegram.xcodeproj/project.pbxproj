@@ -1404,7 +1404,6 @@
 		278926CD27551B4800923087 /* common.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Telegram-Mac/common.xcconfig"; sourceTree = SOURCE_ROOT; };
 		278926CE27551B5600923087 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Telegram-Mac/Debug.xcconfig"; sourceTree = SOURCE_ROOT; };
 		278926CF2755222700923087 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Telegram-Mac/Release.xcconfig"; sourceTree = SOURCE_ROOT; };
-		278B89A42791938600ECF71C /* libwebp */ = {isa = PBXFileReference; lastKnownFileType = folder; name = libwebp; path = submodules/libwebp; sourceTree = "<group>"; };
 		279313532F6046D4009A2485 /* menu_tune_fork.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_tune_fork.tgs; sourceTree = "<group>"; };
 		2795578D2AB86A5C007EC996 /* libsharpyuv.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libsharpyuv.a; path = "core-xprojects/libwebp/build/libwebp/lib/libsharpyuv.a"; sourceTree = "<group>"; };
 		2796FF022742459500DA653C /* Svg */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Svg; path = packages/Svg; sourceTree = "<group>"; };
@@ -2809,7 +2808,6 @@
 				27D912FB28323A50007CF40F /* RangeSet */,
 				277C209627A2F6090070B3BF /* YuvConversion */,
 				277C209127A2F5680070B3BF /* ManagedFile */,
-				278B89A42791938600ECF71C /* libwebp */,
 				27D43DBD27919152006968A6 /* OpenSSLEncryptionProvider */,
 				27D43DB527918ABB006968A6 /* Mozjpeg */,
 				27ED5A692750CD4000BA55A7 /* FoundationUtils */,

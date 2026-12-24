@@ -59,16 +59,16 @@ private struct LinuxMemoryFiles {
     mutating func poll(_ shortages: PlatformMemoryShortages) {
         let (group, legacy) = groups
         let mounts = lines("/proc/self/mountinfo").filter { $0.contains(" - cgroup") }
-        let unified = group.map { directories(for: $0, legacy: false, mounts: mounts) } ?? []
+        let unified = group.map { directories(for: $0, mounts: mounts) } ?? []
         let pressure = unified.last?.firstReadable { stall($0 + "/memory.pressure") }
         let system = [stall("/proc/pressure/memory"), group == "/" ? pressure : nil].compactMap { $0 }
         let app = group == "/" ? nil : pressure
-        let legacyDirectories = legacy.map { directories(for: $0, legacy: true, mounts: mounts) } ?? []
+        let legacyDirectories = legacy.map { directories(for: $0.path, mounts: mounts, legacyID: $0.id) } ?? []
         let usesLegacy = !legacyDirectories.isEmpty
         var current: [Data: [Substring: UInt64]] = [:]
         var critical = false, warning = false
         for directory in usesLegacy ? legacyDirectories : unified {
-            guard let events = directory.firstReadable({ counters(at: $0, legacy: usesLegacy) }) else { continue }
+            guard let events = counters(in: directory, legacy: usesLegacy) else { continue }
             current[directory.id] = events
             func increased(_ key: Substring) -> Bool {
                 guard let old = previousEvents[directory.id]?[key], let new = events[key] else { return false }
@@ -84,13 +84,15 @@ private struct LinuxMemoryFiles {
         shortages.report([systemLevel, app?.level, event].compactMap { $0 }.max())
     }
 
-    private var groups: (unified: String?, memory: String?) {
-        var unified: String?, memory: String?
+    private var groups: (unified: String?, memory: (path: String, id: Data)?) {
+        var unified: String?, memory: (path: String, id: Data)?
         for line in lines("/proc/self/cgroup") {
             let fields = line.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
             guard fields.count == 3, fields[2].hasPrefix("/"), !fields[2].split(separator: "/").contains("..") else { continue }
             if fields[0] == "0", fields[1].isEmpty { unified = String(fields[2]) }
-            if fields[1].split(separator: ",").contains("memory"), fields[2] != "/" { memory = String(fields[2]) }
+            if fields[1].split(separator: ",").contains("memory"), fields[2] != "/", let hierarchy = UInt32(fields[0]), hierarchy > 0 {
+                memory = (String(fields[2]), Data(line.utf8))
+            }
         }
         return (unified, memory)
     }
@@ -107,7 +109,8 @@ private struct LinuxMemoryFiles {
         }
     }
 
-    private func directories(for group: String, legacy: Bool, mounts: [Substring]) -> [GroupDirectory] {
+    private func directories(for group: String, mounts: [Substring], legacyID: Data? = nil) -> [GroupDirectory] {
+        let legacy = legacyID != nil
         func path(_ field: Substring) -> String {
             field.replacingOccurrences(of: "\\040", with: " ").replacingOccurrences(of: "\\011", with: "\t")
                 .replacingOccurrences(of: "\\012", with: "\n").replacingOccurrences(of: "\\134", with: "\\")
@@ -124,7 +127,6 @@ private struct LinuxMemoryFiles {
             guard root == "/" || group.utf8.elementsEqual(root.utf8) || group.utf8.starts(with: (root + "/").utf8) else { continue }
             let depth = root.utf8.split(separator: 47).count
             mountPoints[depth].append(point)
-            if legacy { break }
         }
         var result: [GroupDirectory] = [], paths: [String] = []
         var unifiedID = "0::"
@@ -140,17 +142,27 @@ private struct LinuxMemoryFiles {
                 paths = (mounted + paths).filter { seen.insert(Data($0.utf8)).inserted }
             }
             guard !paths.isEmpty, !legacy || depth == components.count else { continue }
-            result.append(GroupDirectory(id: Data((legacy ? paths[0] : unifiedID).utf8), paths: paths))
+            result.append(GroupDirectory(id: legacyID ?? Data(unifiedID.utf8), paths: paths))
         }
         return result
     }
 
-    private func counters(at directory: String, legacy: Bool) -> [Substring: UInt64]? {
+    private func counters(in directory: GroupDirectory, legacy: Bool) -> [Substring: UInt64]? {
+        guard legacy else { return directory.firstReadable { counters(at: $0 + "/memory.events.local") } }
         var events: [Substring: UInt64] = [:]
-        if legacy, let count = lines(directory + "/memory.failcnt").first {
-            events["failcnt"] = UInt64(count)
+        events["failcnt"] = directory.firstReadable { lines($0 + "/memory.failcnt").first.flatMap { UInt64($0) } }
+        for path in directory.paths {
+            guard let control = counters(at: path + "/memory.oom_control") else { continue }
+            if events["under_oom"] == nil, let value = control["under_oom"], value <= 1 { events["under_oom"] = value }
+            events["oom_kill"] = events["oom_kill"] ?? control["oom_kill"]
+            if events["under_oom"] != nil, events["oom_kill"] != nil { break }
         }
-        for line in lines(directory + (legacy ? "/memory.oom_control" : "/memory.events.local")) {
+        return events.isEmpty ? nil : events
+    }
+
+    private func counters(at path: String) -> [Substring: UInt64]? {
+        var events: [Substring: UInt64] = [:]
+        for line in lines(path) {
             let pair = line.split(whereSeparator: \.isWhitespace)
             if pair.count == 2 { events[pair[0]] = UInt64(pair[1]) }
         }

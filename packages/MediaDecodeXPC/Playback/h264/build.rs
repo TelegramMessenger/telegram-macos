@@ -18,6 +18,10 @@ fn replaced(source: &str, count: usize, old: &str, new: &str) -> String {
     source.replace(old, new)
 }
 
+fn all_replaced(source: &str, changes: &[(&str, &str)]) -> String {
+    changes.iter().fold(source.to_owned(), |source, (old, new)| replaced(&source, 1, old, new))
+}
+
 fn in_decoding_order(decoder: &str) -> String {
     replaced(decoder, 2, "ReorderPicturesInDisplay (pDecContext, ppDst, pDstInfo);", ";")
 }
@@ -28,7 +32,7 @@ fn with_jumps(decoder: &str) -> String {
         ("if (!kbIdrFlag  &&", "if (!kbIdrFlag && !playback_h264_is_jump () &&"),
         ("} else if (pCurDq->sLayerInfo.sNalHeaderExt.bIdrFlag\n", "} else if ((pCurDq->sLayerInfo.sNalHeaderExt.bIdrFlag || playback_h264_is_jump ())\n"),
     ];
-    changes.iter().fold("bool playback_h264_is_jump ();\n".to_owned() + decoder, |source, (old, new)| replaced(&source, 1, old, new))
+    "bool playback_h264_is_jump ();\n".to_owned() + &all_replaced(decoder, &changes)
 }
 
 fn with_smoothed_skips(deblocking: &str) -> String {
@@ -40,8 +44,38 @@ fn with_kept_types(prediction: &str) -> String {
     replaced(prediction, 1, store, &format!("if (bSkipOrDirect) {store}"))
 }
 
-fn with_direct_references(reader: &str) -> String {
-    replaced(reader, 1, "int8_t iref = ref_idx_list[listIdx][i];", "int8_t iref = pCurDqLayer->pDec->pRefIndex[listIdx][iMbXy][g_kuiScan4[i << 2]];")
+const PLAIN_CHROMA: (&str, &str) = (
+    "pCurDqLayer->pChromaQp[iMbXy][0] = pCurDqLayer->pChromaQp[iMbXy][1] = 0;",
+    "for (int i = 0; i < 2; i++) pCurDqLayer->pChromaQp[iMbXy][i] = WELS_MAX (pCtx->pPps->iChromaQpIndexOffset[i], 0);",
+);
+
+fn with_exact_scales(slices: &str) -> String {
+    let changes = [
+        ("memset (pCurDqLayer->pChromaQp[iMbXy], 0, sizeof (pCurDqLayer->pChromaQp[iMbXy]));", PLAIN_CHROMA.1),
+        ("q < 51;", "q < 52;"),
+        ("g_kuiDequantCoeff[q][x & 0x07] :", "g_kuiDequantCoeff[q % 6][x & 0x07] :"),
+        ("g_kuiDequantCoeff[q][x & 0x07];", "g_kuiDequantCoeff[q % 6][x & 0x07];"),
+        ("pCtx->pDequant_coeff4x4[0][iQp][0] :", "pCtx->pDequant_coeff4x4[0][iQp][0] << iQp / 6 :"),
+    ];
+    all_replaced(&replaced(slices, 2, PLAIN_CHROMA.0, PLAIN_CHROMA.1), &changes)
+}
+
+fn with_exact_cabac(reader: &str) -> String {
+    let changes = [
+        PLAIN_CHROMA,
+        ("(int64_t)pDeQuantMul[0] >> 5", "((int64_t)pDeQuantMul[0] << uiQp / 6) >> 5"),
+        ("(int64_t)pDeQuantMul[pScanTable[j]] + 8", "((int64_t)pDeQuantMul[pScanTable[j]] << uiQp / 6) + 8"),
+    ];
+    all_replaced(reader, &changes)
+}
+
+fn with_exact_cavlc(reader: &str) -> String {
+    let changes = [
+        ("int8_t iref = ref_idx_list[listIdx][i];", "int8_t iref = pCurDqLayer->pDec->pRefIndex[listIdx][iMbXy][g_kuiScan4[i << 2]];"),
+        ("(int64_t) kpDequantCoeff[0]) >> 5", "((int64_t) kpDequantCoeff[0] << uiQp / 6)) >> 5"),
+        ("(iLevel[i] * kpDequantCoeff[j] + 8) >> 4", "(iLevel[i] * ((int64_t) kpDequantCoeff[j] << uiQp / 6) + 8) >> 4"),
+    ];
+    all_replaced(reader, &changes)
 }
 
 fn read(path: &Path) -> String {
@@ -92,13 +126,15 @@ fn main() {
         }
         _ => {}
     }
-    let changes: [(_, fn(&str) -> String); 6] = [
+    let changes: [(_, fn(&str) -> String); 8] = [
         ("rec_mb.cpp", with_fast_weights),
         ("welsDecoderExt.cpp", in_decoding_order),
         ("decoder_core.cpp", with_jumps),
         ("deblocking.cpp", with_smoothed_skips),
         ("mv_pred.cpp", with_kept_types),
-        ("parse_mb_syn_cavlc.cpp", with_direct_references),
+        ("decode_slice.cpp", with_exact_scales),
+        ("parse_mb_syn_cabac.cpp", with_exact_cabac),
+        ("parse_mb_syn_cavlc.cpp", with_exact_cavlc),
     ];
     let files = [&common, &core, &plus].into_iter().flat_map(|folder| sources(&folder.join("src"), "cpp")).filter(|path| !path.ends_with("decoder.cpp"));
     let files = files.map(|path| {
