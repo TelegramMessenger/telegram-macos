@@ -59,8 +59,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@null00x](https://github.com/null00x) | 1395 | Legend | 27 | 14 | 353 |
 | 21 | [@scarexx](https://github.com/scarexx) | 1339 | Legend | 49 | 17 | 154 |
 | 22 | [@Jevga22](https://github.com/Jevga22) | 1300 | Legend | 32 | 13 | 57 |
-| 23 | [@roxyash](https://github.com/roxyash) | 1176 | Legend | 20 | 11 | 6 |
-| 24 | [@Breakdownx](https://github.com/Breakdownx) | 1163 | Legend | 27 | 14 | 18 |
+| 23 | [@Breakdownx](https://github.com/Breakdownx) | 1188 | Legend | 28 | 14 | 18 |
+| 24 | [@roxyash](https://github.com/roxyash) | 1176 | Legend | 20 | 11 | 6 |
 | 25 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
 | 26 | [@fizicore](https://github.com/fizicore) | 1059 | Legend | 21 | 12 | 51 |
 | 27 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
