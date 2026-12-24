@@ -95,7 +95,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
         }
     }
 
-    public func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { InstantPageWebEmbed(embed).webView }
+    public func webEmbed(_ embed: PlatformWebEmbed) -> PlatformWebEmbedPage? { InstantPageWebEmbed(embed).webView }
 
     private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
     public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }

@@ -19,6 +19,7 @@
 - `url` is the address being loaded, otherwise the shown one.
 - A download ends with `.failed(.interrupted)`. A second window is never made: it arrives as `.newWindow`, sometimes with an empty address. `.window` can repeat what it last gave, `nil` too.
 - `canFind` is false where the engine has no search, as before macOS 11.
+- `Platform.current.webEmbed(_:)` shows the page embedded in an article in such a view on every platform with an engine; macOS keeps its own. Keep the returned page as long as its host is shown: dropping it closes the view. It is `nil` when the engine can't show the page, as in Lockdown on Windows.
 - `close()` ends all events and every load. A script, call or search that already runs may still answer once, or never. Dropping the view without `close()` ends the events only: the page runs until its native view is gone.
 
 ## Write an engine
@@ -34,6 +35,8 @@ Where an engine can't tell something, it reports the stricter reading:
 
 - `load` returns its `PlatformWebLoad` before `.decide` arrives. `.redirected` and `.committed` of this load bring the same object, a link, a reload or the history another one. Keep it alive until the load ends.
 - With `isLockedDown`, switch on the strictest mode the engine has, such as Lockdown Mode in WebKit. An engine without one answers every load with `.failed(.other, isCommitted: false)` and loads nothing.
+- Send `referrer` of a request as its `Referer` header.
+- With `scrollsVertically` off, leave a wheel that moves only up or down to what is around the page. An engine whose page takes the wheel itself may ignore it, as WebView2 does.
 - Without separate stores, `.profile` uses the shared one. A private store never becomes a permanent one: an engine without private mode answers every load with `.failed(.other, isCommitted: false)` and loads nothing.
 
 ### Order of events

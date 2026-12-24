@@ -5,13 +5,23 @@ import PlatformServices
 import LoomCore
 import LoomUI
 
+private final class InstantPageEmbedControl: LoomHostedControl {
+    private let page: PlatformWebEmbedPage
+
+    init?(_ page: PlatformWebEmbedPage) {
+        guard let host = page.host as? LoomHost else { return nil }
+        self.page = page
+        super.init(host)
+    }
+}
+
 struct InstantPageHostedEmbed {
     let url: String?
     let html: String?
     let enableScrolling: Bool
 
     func control(_ changed: @escaping (Value) -> Void) -> LoomNativeControl? {
-        (Platform.current.webHost(request(changed)) as? LoomHost).map { LoomHostedControl($0) }
+        Platform.current.webEmbed(request(changed)).flatMap { InstantPageEmbedControl($0) }
     }
 
     func request(_ changed: @escaping (Value) -> Void) -> PlatformWebEmbed {

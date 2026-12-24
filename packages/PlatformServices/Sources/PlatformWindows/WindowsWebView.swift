@@ -12,6 +12,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     private struct Visit {
         let load: WindowsWebLoad
         let isRequested: Bool
+        var referrer: String?
         var id: UInt64
         var isStarted = false
         var isCommitted = false
@@ -22,6 +23,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     private struct Request {
         let load: WindowsWebLoad
         let url: URL
+        let referrer: String?
     }
 
     private struct Approval {
@@ -63,10 +65,10 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         return (Array(entries.list[..<entries.current]), Array(entries.list[(entries.current + 1)...]))
     }
 
-    func load(_ request: PlatformWebRequest) -> PlatformWebLoad? { open(request.url) }
+    func load(_ request: PlatformWebRequest) -> PlatformWebLoad? { open(request.url, referrer: request.referrer) }
     func loadFile(_ url: URL) { _ = open(url) }
 
-    private func open(_ url: URL) -> PlatformWebLoad? {
+    private func open(_ url: URL, referrer: String? = nil) -> PlatformWebLoad? {
         guard isOpen else { return nil }
         let load = WindowsWebLoad()
         guard let page else {
@@ -77,11 +79,20 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
             later(0) { [weak self] in self?.send(.failed(.other, isCommitted: false)) }
             return load
         }
-        request = Request(load: load, url: url)
+        request = Request(load: load, url: url, referrer: referrer)
         move(to: url)
         dropQuestion()
-        if isOpen { page.navigate(to: url.absoluteString) }
+        if isOpen { navigate(to: url.absoluteString, referrer: referrer) }
         return load
+    }
+
+    private func navigate(to address: String, referrer: String?) {
+        guard let referrer else { page?.navigate(to: address); return }
+        let asked = question
+        call("Page.navigate", ["url": address, "referrer": referrer]) { [weak self] answer in
+            guard let self, answer == nil, asked == question else { return }
+            page?.navigate(to: address)
+        }
     }
 
     func reload() {
@@ -201,7 +212,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         endPrevious(.cancelled)
         let requested = request.flatMap { matches($0.url, navigation.url) ? $0 : nil }
         request = nil
-        return ask(navigation, Visit(load: requested?.load ?? WindowsWebLoad(), isRequested: requested != nil, id: navigation.id))
+        return ask(navigation, Visit(load: requested?.load ?? WindowsWebLoad(), isRequested: requested != nil, referrer: requested?.referrer, id: navigation.id))
     }
 
     private func endPrevious(_ error: PlatformWebLoadError) {
@@ -239,7 +250,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         guard isOpen, asked == question else { return }
         guard isAllowed, !navigation.hasBody else { return refuse(next) }
         approval = Approval(url: navigation.url, visit: next)
-        page?.navigate(to: navigation.url)
+        navigate(to: navigation.url, referrer: next.referrer)
     }
 
     private func refuse(_ next: Visit) {

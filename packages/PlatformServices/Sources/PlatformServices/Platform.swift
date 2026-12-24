@@ -61,7 +61,7 @@ public protocol PlatformServicing: AnyObject {
     func nativeImage(_ image: PlatformImage) -> AnyObject?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
-    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost?
+    func webEmbed(_ embed: PlatformWebEmbed) -> PlatformWebEmbedPage?
     func distanceString(meters: Double) -> String
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool
     func makeVideoTransfer() -> PlatformVideoTransfer?
@@ -108,7 +108,7 @@ public extension PlatformServicing {
     func nativeImage(_ image: PlatformImage) -> AnyObject? { nil }
     func nativeImage<Native: AnyObject>(_ image: PlatformImage, as type: Native.Type) -> Native? { nativeImage(image) as? Native }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
-    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { nil }
+    func webEmbed(_ embed: PlatformWebEmbed) -> PlatformWebEmbedPage? { webViews.flatMap { WebViewEmbedPage(embed, $0) } }
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool { false }
     func makeVideoTransfer() -> PlatformVideoTransfer? { nil }
     func makeVideoFramePool() -> PlatformVideoFramePool? { nil }
