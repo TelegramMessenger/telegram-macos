@@ -387,16 +387,7 @@ public enum DocumentInlineMarkdownParser {
     }
 
     private static func isFenceLine(_ line: Substring) -> Bool {
-        let scalars = line.unicodeScalars
-        var index = scalars.startIndex
-        while index < scalars.endIndex, isSpaceOnly(scalars[index]) {
-            index = scalars.index(after: index)
-        }
-        guard index < scalars.endIndex, scalars[index] == "`" else { return false }
-        index = scalars.index(after: index)
-        guard index < scalars.endIndex, scalars[index] == "`" else { return false }
-        index = scalars.index(after: index)
-        return index < scalars.endIndex && scalars[index] == "`"
+        line.unicodeScalars.drop(while: isSpaceOnly).starts(with: "```".unicodeScalars)
     }
 
     private static func isHeading(_ line: Substring) -> Bool {
@@ -415,15 +406,7 @@ public enum DocumentInlineMarkdownParser {
     }
 
     private static func hasDisplayMath(_ line: Substring) -> Bool {
-        if line.contains("$$") { return true }
-        let scalars = line.unicodeScalars
-        var index = scalars.startIndex
-        while index < scalars.endIndex, isSpaceOnly(scalars[index]) {
-            index = scalars.index(after: index)
-        }
-        guard index < scalars.endIndex, scalars[index] == "\\" else { return false }
-        index = scalars.index(after: index)
-        return index < scalars.endIndex && scalars[index] == "["
+        line.contains("$$") || line.unicodeScalars.drop(while: isSpaceOnly).starts(with: "\\[".unicodeScalars)
     }
 
     private static func isListItem(_ line: Substring) -> Bool {
@@ -467,26 +450,42 @@ public enum DocumentInlineMarkdownParser {
     }
 
     public static func wantsPage(_ input: String) -> Bool {
+        let bytes = input.utf8
+        var next: String.Index? = bytes.startIndex
         var inFence = false
         var listItems = 0
         var previousHadPipe = false
-        for line in input.split(separator: "\n", omittingEmptySubsequences: false) {
+        while let start = next {
+            var end = start
+            var previous: UInt8 = 0
+            var hasPipe = false
+            var hasMathMark = false
+            while end < bytes.endIndex {
+                let byte = bytes[end]
+                if byte == 10 && previous != 13 { break }
+                if byte == 124 { hasPipe = true }
+                if byte == 36 || byte == 92 { hasMathMark = true }
+                previous = byte
+                end = bytes.index(after: end)
+            }
+            let line = input[start ..< end]
+            next = end < bytes.endIndex ? bytes.index(after: end) : nil
             if isFenceLine(line) {
                 inFence.toggle()
                 continue
             }
             if inFence { continue }
-            if isHeading(line) || hasDisplayMath(line) || hasInlineFormula(line) {
+            if isHeading(line) || hasMathMark && (hasDisplayMath(line) || hasInlineFormula(line)) {
                 return true
             }
             if isListItem(line) {
                 listItems += 1
                 if listItems >= 2 { return true }
             }
-            if previousHadPipe && isTableSeparator(line) {
+            if previousHadPipe && hasPipe && isTableSeparator(line) {
                 return true
             }
-            previousHadPipe = line.contains("|")
+            previousHadPipe = hasPipe && line.contains("|")
         }
         return false
     }
