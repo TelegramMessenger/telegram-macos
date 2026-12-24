@@ -134,10 +134,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 95 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 96 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 97 | [@toolittlecakes](https://github.com/toolittlecakes) | 88 | Contributor | 5 | 0 | – |
-| 98 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
-| 99 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 100 | [@Reitar0](https://github.com/Reitar0) | 78 | Contributor | 9 | 1 | – |
-| 101 | [@lickovan2](https://github.com/lickovan2) | 78 | Contributor | 3 | 2 | – |
+| 98 | [@lickovan2](https://github.com/lickovan2) | 88 | Contributor | 4 | 2 | – |
+| 99 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
+| 100 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
+| 101 | [@Reitar0](https://github.com/Reitar0) | 78 | Contributor | 9 | 1 | – |
 | 102 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 103 | [@citr00n](https://github.com/citr00n) | 75 | Contributor | 9 | 0 | 13 |
 | 104 | [@tkorsi](https://github.com/tkorsi) | 75 | Contributor | 1 | 1 | – |
