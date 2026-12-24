@@ -1,8 +1,34 @@
 import AVFoundation
 import PlatformMac
+import PlatformServices
 import XCTest
 
 final class MacCaptureProtectionTests: XCTestCase {
+    @available(macOS 14.4, *)
+    private final class DisplayLayer: AVSampleBufferDisplayLayer {
+        var rendererQueries = 0
+
+        override var sampleBufferRenderer: AVSampleBufferVideoRenderer {
+            rendererQueries += 1
+            return super.sampleBufferRenderer
+        }
+    }
+
+    func testProtectedSeekFrameSkipsRendererEvenWithoutAnOwner() {
+        guard #available(macOS 14.4, *) else { return }
+        let layer = DisplayLayer()
+        let platform = Platform.current
+        XCTAssertNil(platform.makeVideoFrameDisplay(for: layer, sample: Int.self))
+        guard let display = platform.makeVideoFrameDisplay(for: layer, sample: CMSampleBuffer.self) else { return XCTFail() }
+        let empty = display.displayedFrame()
+        XCTAssertTrue(empty.readable)
+        XCTAssertNil(empty.id)
+        layer.preventsCapture = true
+        let queries = layer.rendererQueries
+        XCTAssertFalse(display.displayedFrame().readable)
+        XCTAssertEqual(layer.rendererQueries, queries)
+    }
+
     func testProtectedMaskResizesAndLeavesOtherMasksAlone() throws {
         guard #available(macOS 10.15, *) else { return }
         let service = MacPlatform().captureProtection

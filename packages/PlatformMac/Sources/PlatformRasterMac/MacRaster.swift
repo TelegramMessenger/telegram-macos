@@ -35,6 +35,8 @@ public enum MacRaster {
         context.textPosition = position
         CTLineDraw(CTLineCreateWithAttributedString(string), context)
     }
+
+    public static func surfaceID(_ surface: IOSurfaceRef) -> UInt32 { IOSurfaceGetID(surface) }
 }
 
 public extension CGImage {

@@ -73,4 +73,41 @@ final class PlatformVideoFrameTests: XCTestCase {
         XCTAssertEqual(size(.half), CGSize(width: 4, height: 2))
         XCTAssertEqual(size(.threeQuarters), CGSize(width: 2, height: 4))
     }
+
+    func testSeekFrameNeedsTheMatchingDisplayUntilTimeout() {
+        let frame = PlatformVideoFramePresentation(frameID: 17, enqueuedAt: 4)
+        func ready(_ time: Double, _ id: UInt32?) -> Bool {
+            frame.isReady(at: time, preventsCapture: false, displayedFrame: (true, id), isReadyForDisplay: unexpected(false))
+        }
+        XCTAssertTrue(ready(4, 17))
+        XCTAssertFalse(ready(4.1, nil))
+        XCTAssertFalse(ready(4.25.nextDown, 16))
+        XCTAssertTrue(frame.isReady(at: 4.25, preventsCapture: unexpected(false), displayedFrame: unexpected((true, nil)), isReadyForDisplay: unexpected(false)))
+    }
+
+    func testSeekFrameFallbackQueriesOnlyReadinessAfterOneFrame() {
+        XCTAssertNil(Platform.headless().makeVideoFrameDisplay(for: self, sample: Int.self))
+        let delay = 1.0 / 30.0
+        for id: UInt32? in [nil, 17] {
+            let frame = PlatformVideoFramePresentation(frameID: id, enqueuedAt: 0)
+            func ready(_ time: Double, _ ready: @autoclosure () -> Bool) -> Bool {
+                frame.isReady(at: time, preventsCapture: id != nil, displayedFrame: unexpected((true, id)), isReadyForDisplay: ready())
+            }
+            XCTAssertFalse(ready(delay.nextDown, unexpected(false)))
+            XCTAssertFalse(ready(delay, false))
+            XCTAssertTrue(ready(delay, true))
+            XCTAssertTrue(ready(0.25, unexpected(false)))
+        }
+    }
+
+    func testDisplayCanDisableReadbackAfterEnqueue() {
+        let frame = PlatformVideoFramePresentation(frameID: 17, enqueuedAt: 0)
+        XCTAssertFalse(frame.isReady(at: 0, preventsCapture: false, displayedFrame: (false, nil), isReadyForDisplay: unexpected(false)))
+        XCTAssertTrue(frame.isReady(at: 0.1, preventsCapture: false, displayedFrame: (false, nil), isReadyForDisplay: true))
+    }
+
+    private func unexpected<T>(_ value: T, file: StaticString = #filePath, line: UInt = #line) -> T {
+        XCTFail("Unexpected display query", file: file, line: line)
+        return value
+    }
 }
