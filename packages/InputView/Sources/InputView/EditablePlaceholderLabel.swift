@@ -25,10 +25,7 @@ final class EditablePlaceholderLabel {
         self.view = view
         view.acceptsFocus = false
         view.backgroundToken = "clear"
-        view.layer?.masksToBounds = false
-        if #available(macOS 14.0, *) {
-            view.clipsToBounds = false
-        }
+        view.clipsEditor(false)
         view.updateNow()
     }
 
@@ -71,5 +68,14 @@ final class EditablePlaceholderLabel {
     func resize(_ width: CGFloat) {
         guard let source else { return }
         update(source.text, width: width, lineLimit: source.lineLimit)
+    }
+}
+
+extension LoomView {
+    func clipsEditor(_ wanted: Bool) {
+        clipsContent(wanted)
+        #if canImport(AppKit)
+        if #available(macOS 14.0, *) { clipsToBounds = wanted }
+        #endif
     }
 }

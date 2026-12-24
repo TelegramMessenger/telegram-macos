@@ -22,49 +22,6 @@ public protocol LottieRendererBridge: AnyObject {
 
 public var makeLottieRenderer:((Data, PlatformColor?, Int32?)->LottieRendererBridge?)? = nil
 
-
-final class RenderAtomic<T> {
-    private var lock: pthread_mutex_t
-    private var value: T
-    
-    init(value: T) {
-        self.lock = pthread_mutex_t()
-        self.value = value
-        pthread_mutex_init(&self.lock, nil)
-    }
-    
-    deinit {
-        pthread_mutex_destroy(&self.lock)
-    }
-    
-    func with<R>(_ f: (T) -> R) -> R {
-        pthread_mutex_lock(&self.lock)
-        let result = f(self.value)
-        pthread_mutex_unlock(&self.lock)
-        
-        return result
-    }
-    
-    func modify(_ f: (T) -> T) -> T {
-        pthread_mutex_lock(&self.lock)
-        let result = f(self.value)
-        self.value = result
-        pthread_mutex_unlock(&self.lock)
-        
-        return result
-    }
-    
-    func swap(_ value: T) -> T {
-        pthread_mutex_lock(&self.lock)
-        let previous = self.value
-        self.value = value
-        pthread_mutex_unlock(&self.lock)
-        
-        return previous
-    }
-}
-
-
 public let lottieThreadPool: ThreadPool = ThreadPool(threadCount: 4, threadPriority: 1.0)
 private let webPThreadPool = ThreadPool(threadCount: 4, threadPriority: 1.0)
 public let lottieStateQueue = Queue(name: "lottieStateQueue", qos: .default)
@@ -854,7 +811,7 @@ private final class PlayerRenderer {
         
         let initialState = RendererState(container: player, currentFrame: currentFrame, startFrame: startFrame, endFrame: endFrame)
         
-        var stateValue:RenderAtomic<RendererState?>? = RenderAtomic(value: initialState)
+        var stateValue:Atomic<RendererState?>? = Atomic(value: initialState)
         let updateState:(_ f:(RendererState?)->RendererState?)->Void = { [weak stateValue] f in
             _ = stateValue?.modify(f)
         }
@@ -886,7 +843,7 @@ private final class PlayerRenderer {
             stateValue = nil
         }
         
-        let currentState:(_ state: RenderAtomic<RendererState?>?) -> RendererState? = { state in
+        let currentState:(_ state: Atomic<RendererState?>?) -> RendererState? = { state in
             return state?.with { $0 }
         }
         

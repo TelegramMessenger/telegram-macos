@@ -27,7 +27,6 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     public let view: LoomView
     public private(set) var frame: NSRect
-    public var barBounds: NSRect { frame.size.bounds }
 
     private var visibleBar: NSRect {
         frame.intersection(headerDocument.scene.viewport())
@@ -95,7 +94,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     private var badgeCount = 0
 
     private var menuAnchor: PlatformHost {
-        headerDocument.anchor(for: "cluster|menu", slot: "menu") ?? view
+        view.popoverAnchor(id: "cluster|menu", slot: "menu") ?? view
     }
 
     private var hasPluginSidePanel = false
@@ -125,7 +124,6 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
                 "menu": clusterPart.asset("menu", icons[.chat_header_actions]),
                 "done": clusterPart.asset("done", icons[.chat_header_done]),
             ]),
-            "orange": .string(PlatformColor(.systemOrange).loomSRGBHex),
             "infoVisible": .bool(infoVisible),
             "chats": .bool(showsChats), "saved": .bool(chatInteraction.peerId == chatInteraction.interactionContext.peerId),
             "customCall": .bool(icon != nil),
@@ -143,7 +141,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         case "custom":
             guard let index = route["index"]?.asInt, actions.indices.contains(index),
                   let anchor = route["anchor"]?.asString else { return }
-            actions[index].handler(headerDocument.anchor(for: anchor) ?? view, view.superview ?? view)
+            actions[index].handler(view.popoverAnchor(id: anchor, slot: "action") ?? view, view.superview ?? view)
             if route["refresh"]?.isTruthy == true { syncCluster() }
         case "call":
             callHandler?()
@@ -332,17 +330,13 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     private func updatePanelButtonImage() {
-        panelImage = hasPluginSidePanel ? TelegramThemeHooks.shared.image(.iconMonoforumToggle).precomposed((currentChatTheme ?? theme).colors.text) : nil
-        if hasPluginSidePanel, #available(macOS 11.0, *), let symbol = LoomImage(symbol: "puzzlepiece.fill", size: 6, weight: .bold) {
-            puzzleImage = symbol.precomposed(PlatformColor.white.cgColor)
-        } else {
-            puzzleImage = nil
-        }
+        panelImage = hasPluginSidePanel ? TelegramThemeHooks.shared.image(.iconMonoforumToggle).precomposed((currentChatTheme ?? theme).colors.text.cgColor) : nil
+        puzzleImage = hasPluginSidePanel ? Hosts.current.symbol("puzzlepiece.fill", color: .white, size: 6, weight: .bold) : nil
     }
 
     private func updateForumSidebarButtonImage() {
         func image(_ name: String) -> LoomPixelImage? {
-            (TelegramVectorIcons.named(name) ?? TelegramThemeHooks.shared.image(.iconMonoforumToggle)).precomposed((currentChatTheme ?? theme).colors.text, flipHorizontal: true)
+            (TelegramVectorIcons.named(name) ?? TelegramThemeHooks.shared.image(.iconMonoforumToggle)).precomposed((currentChatTheme ?? theme).colors.text.cgColor, flipHorizontal: true)
         }
         forumImage = image("Icon_MonoforumToggle")
         forumOpenImage = image("Icon_MonoforumToggleFilled")
@@ -393,12 +387,12 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     private func showClusterMenu() {
-        let event = Platform.current.input.nativeEvent
+        let event = Platform.current.input.currentEvent
         guard let menu = menuContextMenu?() else { return }
-        if let event, event.type == .leftMouseUp || event.type == .leftMouseDown {
+        if let event, event.kind == .mouseUp || event.kind == .mouseDown {
             LoomMenuHost.present(menu, event: event, for: menuAnchor)
-        } else if let window = view.window, let anchor = headerDocument.anchor(for: "cluster|menu") {
-            let point = anchor.convert(NSMakePoint(anchor.bounds.midX, anchor.bounds.midY), to: nil)
+        } else if let window = view.window, let button = view.element(id: "cluster|menu") {
+            let rect = view.rect(of: button), point = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
             if let event = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) {
                 LoomMenuHost.present(menu, event: event, for: menuAnchor)
             }
@@ -606,7 +600,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     public func claims(_ point: NSPoint) -> Bool {
-        headerDocument.claims(point) || view.claimsWindowDrag(at: point, within: visibleBar)
+        headerDocument.claims(point) || view.handlerWindow?.claimsDrag(view, at: point, within: visibleBar) == true
     }
 
     public func updateLayout(frame: NSRect, plan: LoomRecord) {

@@ -4,6 +4,7 @@ import FoundationUtils
 
 extension ChatInputTextView {
     public func caretlessSnapshot() -> LoomPixelImage? {
+        #if canImport(AppKit)
         let input = inputView
         let caretColor = input.caretColor
         input.caretColor = .clear
@@ -14,5 +15,8 @@ extension ChatInputTextView {
         }
         scrollView.layoutSubtreeIfNeeded()
         return scrollView.snapshotBitmap(in: scrollView.bounds)?.cgImage
+        #else
+        return nil
+        #endif
     }
 }

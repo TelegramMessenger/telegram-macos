@@ -17,21 +17,7 @@ public struct MacRasterLayout {
 }
 
 public enum MacRaster {
-    public typealias Image = CGImage
-    public typealias Color = CGColor
-    public typealias ColorSpace = CGColorSpace
-
     public static let readableImageTypes = CGImageSourceCopyTypeIdentifiers() as? [String] ?? []
-
-    public static func sRGBColor(components: [CGFloat]) -> Color? {
-        CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: components)
-    }
-
-    public static func image(pixels: Data, width: Int, height: Int, bytesPerRow: Int, space: ColorSpace, _ layout: MacRasterLayout = .bgra) -> Image? {
-        guard width > 0, height > 0, bytesPerRow >= width * (layout.bits / 2), bytesPerRow <= pixels.count / height,
-              let provider = CGDataProvider(data: pixels as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: layout.bits, bitsPerPixel: layout.bits * 4, bytesPerRow: bytesPerRow, space: space, bitmapInfo: CGBitmapInfo(rawValue: layout.info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-    }
 
     public static func restrictImageFormats(to types: [String]) -> Bool {
         guard #available(macOS 14.2, *) else { return false }
@@ -77,6 +63,22 @@ public enum MacRaster {
         return context.makeImage()
     }
 
+    public static func thumbnail(of data: Data, maximumDimension: Int) -> (width: Int, height: Int, pixels: Data)? {
+        guard maximumDimension > 0, let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maximumDimension,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let scale = min(1, Double(maximumDimension) / Double(max(image.width, image.height)))
+        let width = max(1, min(maximumDimension, Int((Double(image.width) * scale).rounded())))
+        let height = max(1, min(maximumDimension, Int((Double(image.height) * scale).rounded())))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let pixels = image.bytes(in: space, size: (width, height), limit: width * height * 4) else { return nil }
+        return (width, height, pixels)
+    }
+
     public static func draw(_ text: String, font: String, size: CGFloat, at position: CGPoint, in context: CGContext) {
         let attributes = [kCTFontAttributeName: CTFontCreateWithName(font as CFString, size, nil), kCTForegroundColorAttributeName: CGColor(gray: 0, alpha: 1)] as CFDictionary
         guard let string = CFAttributedStringCreate(nil, text as CFString, attributes) else { return }
@@ -85,67 +87,18 @@ public enum MacRaster {
     }
 
     public static func surfaceID(_ surface: IOSurfaceRef) -> UInt32 { IOSurfaceGetID(surface) }
-
-    public static func image(surface: SurfaceBytes.Buffer, space: CGColorSpace = CGColorSpaceCreateDeviceRGB()) -> CGImage? {
-        guard let provider = SurfaceBytes.dataProvider(surface, count: surface.bytesPerRow * surface.height) else { return nil }
-        return image(provider: provider, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, bgra: surface.pixelFormat == 0x42475241, space: space)
-    }
-
-    public static func image(pixels: NSData, offset: Int = 0, width: Int, height: Int, bytesPerRow: Int, bgra: Bool = false, space: CGColorSpace = CGColorSpaceCreateDeviceRGB()) -> CGImage? {
-        guard width > 0, height > 0, bytesPerRow >= width * 4, offset >= 0, offset <= pixels.length,
-              bytesPerRow <= (pixels.length - offset) / height else { return nil }
-        let data = Data(referencing: pixels)
-        guard let provider = CGDataProvider(data: data[offset ..< offset + bytesPerRow * height] as CFData) else { return nil }
-        return image(provider: provider, width: width, height: height, bytesPerRow: bytesPerRow, bgra: bgra, space: space)
-    }
-
-    private static func image(provider: CGDataProvider, width: Int, height: Int, bytesPerRow: Int, bgra: Bool, space: CGColorSpace) -> CGImage? {
-        let info = bgra ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: space, bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-    }
 }
 
 public extension SurfaceBytes {
-    static func alignedRow(bytes: Int) -> Int {
-        IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, bytes)
-    }
-
-    static func make(width: Int, height: Int, bytesPerElement: Int, bytesPerRow: Int, pixelFormat: UInt32) -> Buffer? {
-        IOSurface(properties: [.width: width, .height: height, .bytesPerElement: bytesPerElement, .bytesPerRow: bytesPerRow, .pixelFormat: pixelFormat])
-    }
-
-    @discardableResult
-    static func write(source: NSData, offset: Int, to surface: Buffer, at targetOffset: Int, count: Int) -> Bool {
-        guard offset >= 0, targetOffset >= 0, count >= 0, offset <= source.length, count <= source.length - offset,
-              contains(surface, offset: targetOffset, count: count) else { return false }
-        return BMSurfaceWrite(surface as IOSurfaceRef, targetOffset, source as CFData, offset, count)
-    }
-
-    @discardableResult
-    static func writeRows(source: NSData, offset: Int, sourceRow: Int, activeRow: Int, height: Int, to surface: Buffer, at targetOffset: Int, targetRow: Int) -> Bool {
-        guard offset >= 0, targetOffset >= 0, activeRow > 0, height > 0, sourceRow >= activeRow, targetRow >= activeRow,
-              offset <= source.length, sourceRow <= (source.length - offset) / height,
-              targetOffset <= surface.allocationSize, targetRow <= (surface.allocationSize - targetOffset) / height else { return false }
-        return BMSurfaceWriteRows(surface as IOSurfaceRef, targetOffset, targetRow, source as CFData, offset, sourceRow, activeRow, height)
-    }
-
-    static func pixelBuffer(_ surface: Buffer, attributes: [String: Any]? = nil) -> CVPixelBuffer? {
-        BMPixelBufferCreateWithSurface(surface, attributes as CFDictionary?)
-    }
-
-    @available(macOS 10.15, *)
-    static func recognitionPixelBuffer(_ surface: Buffer) -> CVPixelBuffer? {
-        guard surface.pixelFormat == kCVPixelFormatType_32RGBA || surface.pixelFormat == kCVPixelFormatType_32BGRA,
-              let buffer = pixelBuffer(surface),
-              CVPixelBufferGetWidth(buffer) == surface.width, CVPixelBufferGetHeight(buffer) == surface.height,
-              CVPixelBufferGetBytesPerRow(buffer) == surface.bytesPerRow, CVPixelBufferGetPixelFormatType(buffer) == surface.pixelFormat else { return nil }
-        CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, CGColorSpaceCreateDeviceRGB(), .shouldPropagate)
-        CVBufferSetAttachment(buffer, kCVImageBufferAlphaChannelModeKey, kCVImageBufferAlphaChannelMode_PremultipliedAlpha, .shouldPropagate)
-        return buffer
-    }
+    static func pixelBuffer(_ surface: Buffer) -> CVPixelBuffer? { BMPixelBufferCreateWithSurface(surface, nil) }
 }
 
 public extension CGImage {
+    func rows(rowBytes: Int, prefix: Data) -> Data? {
+        guard rowBytes > 0, height > 0, bytesPerRow >= rowBytes, let source = dataProvider?.data, bytesPerRow <= CFDataGetLength(source) / height else { return nil }
+        return HeapBytes.rows(of: source, sourceRow: bytesPerRow, rowBytes: rowBytes, rows: height, prefix: prefix)
+    }
+
     func bytes(in space: CGColorSpace, _ layout: MacRasterLayout = .rgba, size: (width: Int, height: Int)? = nil, bytesPerRow: Int? = nil, prefix: Data? = nil, limit: Int) -> Data? {
         let (width, height) = size ?? (self.width, self.height)
         let packed = width.multipliedReportingOverflow(by: layout.bits / 2)

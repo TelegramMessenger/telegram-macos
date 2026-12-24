@@ -83,6 +83,11 @@ final class PortalWorkspaceTests: XCTestCase {
             let observations = PlatformWorkspaceEvent.allCases.map { event in workspace.observe(event) { received.append(event) } }
             changes.forEach { unused.emit($0) }
             XCTAssertEqual(received, [])
+            used.emit(.locked(true))
+            XCTAssertEqual(workspace.isScreenLocked, true)
+            used.emit(.locked(false))
+            XCTAssertEqual(workspace.isScreenLocked, false)
+            received = []
             changes.forEach { used.emit($0) }
             XCTAssertEqual(received, [.willSleep, .didWake, .screensDidSleep, .screensDidWake,
                                       .sessionDidResignActive, .screenDidLock, .screenDidUnlock, .sessionDidBecomeActive])

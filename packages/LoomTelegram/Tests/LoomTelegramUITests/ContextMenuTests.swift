@@ -15,14 +15,7 @@ final class ContextMenuTests: XCTestCase {
     }
     """
 
-    func makeView() throws -> (LoomView, NSWindow) {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = view
-        view.updateNow()
-        return (view, window)
-    }
+    func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(source) }
 
     func row(_ view: LoomView, _ title: String) -> Element {
         var found: Element?

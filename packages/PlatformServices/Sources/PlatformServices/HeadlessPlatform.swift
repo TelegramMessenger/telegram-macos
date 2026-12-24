@@ -14,7 +14,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let notifications: PlatformNotifications
     let filePanels: PlatformFilePanels
     let sharing: PlatformSharing = HeadlessFilePanels()
-    let mediaControls: PlatformMediaControls = MemoryMediaControls()
+    let mediaControls: PlatformMediaControls
     let capturePermissions: PlatformCapturePermissions
     let captureDevices: PlatformCaptureDevices
     private let cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)?
@@ -23,10 +23,12 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let application: PlatformApplication
     let input: PlatformInput
     let network: PlatformNetwork
+    let passkeys: PlatformPasskeys
     let glass: PlatformGlassFactory = HeadlessGlass()
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
     let audio: PlatformAudio
+    let videoMedia: PlatformVideoMedia?
     let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
@@ -37,9 +39,10 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
          notifications: PlatformNotifications? = nil, mapSnapshots: PlatformMapSnapshots? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
-         network: PlatformNetwork? = nil,
+         network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
-         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil) {
+         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
+         mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -51,31 +54,32 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.captureDevices = captureDevices
         self.cameraSession = cameraSession
         self.videoSamples = videoSamples
+        self.mediaControls = mediaControls
         self.speech = speech
         self.audio = audio ?? UnavailableAudio()
+        self.videoMedia = videoMedia
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = input ?? application
         self.network = network ?? UnknownNetwork()
+        self.passkeys = passkeys ?? UnavailablePasskeys()
     }
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
-    func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime, offset: PlatformSampleTime) -> AnyObject? {
-        videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration, offset: offset)
-    }
-
-    func videoSampleTiming(of sample: AnyObject) -> (position: PlatformSampleTime, duration: PlatformSampleTime)? {
-        videoSamples?.videoSampleTiming(of: sample)
+    func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime) -> PlatformMediaSample? {
+        videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)
     }
 
     var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers }
 
-    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
-        (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay)
-    }
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay) }
+
+    func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { (videoSamples as? PlatformServicing)?.sampleVideoLayer(nativeLayer) }
+
+    func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { PortableAACEncoder(configuration: configuration) }
 
     func pasteboard(named name: String) -> PlatformPasteboard {
         lock.withLock {

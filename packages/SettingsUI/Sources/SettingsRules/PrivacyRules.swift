@@ -22,10 +22,10 @@ public enum SelectivePrivacySettingsKind: String, CaseIterable {
         }
     }
 
-    package var path: WritableKeyPath<AccountPrivacySettings, SelectivePrivacySettings> { target.path }
-    package var update: UpdateSelectiveAccountPrivacySettingsType { target.update }
+    public var path: WritableKeyPath<AccountPrivacySettings, SelectivePrivacySettings> { target.path }
+    public var update: UpdateSelectiveAccountPrivacySettingsType { target.update }
 
-    package var callSettings: Bool {
+    public var callSettings: Bool {
         switch self {
         case .voiceCalls, .voiceMessages, .gifts, .savedMusic: return true
         default: return false
@@ -34,14 +34,14 @@ public enum SelectivePrivacySettingsKind: String, CaseIterable {
 }
 
 public struct PrivacyRuleInput {
-    package let kind: SelectivePrivacySettingsKind
-    package let current: SelectivePrivacySettings
-    package let calls: SelectivePrivacySettings?
-    package let discovery: Bool?
-    package let global: GlobalPrivacySettings?
-    package let updated: ((PrivacyRuleChanges) -> Void)?
+    public let kind: SelectivePrivacySettingsKind
+    public let current: SelectivePrivacySettings
+    public let calls: SelectivePrivacySettings?
+    public let discovery: Bool?
+    public let global: GlobalPrivacySettings?
+    public let updated: ((PrivacyRuleChanges) -> Void)?
 
-    package init(kind: SelectivePrivacySettingsKind, current: SelectivePrivacySettings, calls: SelectivePrivacySettings? = nil, discovery: Bool? = nil, global: GlobalPrivacySettings? = nil, updated: ((PrivacyRuleChanges) -> Void)? = nil) {
+    public init(kind: SelectivePrivacySettingsKind, current: SelectivePrivacySettings, calls: SelectivePrivacySettings? = nil, discovery: Bool? = nil, global: GlobalPrivacySettings? = nil, updated: ((PrivacyRuleChanges) -> Void)? = nil) {
         (self.kind, self.current, self.calls, self.discovery, self.global, self.updated) = (kind, current, calls, discovery, global, updated)
     }
 
@@ -51,19 +51,19 @@ public struct PrivacyRuleInput {
     }
 }
 
-package struct PrivacyRule {
-    package enum Mode: String {
+public struct PrivacyRule {
+    public enum Mode: String {
         case everybody, contacts, nobody
     }
 
-    package let mode: Mode
-    package fileprivate(set) var allowed: [PeerId: SelectivePrivacyPeer] = [:]
-    package fileprivate(set) var denied: [PeerId: SelectivePrivacyPeer] = [:]
-    package fileprivate(set) var premium = false
-    package fileprivate(set) var bots = false
+    public let mode: Mode
+    public fileprivate(set) var allowed: [PeerId: SelectivePrivacyPeer] = [:]
+    public fileprivate(set) var denied: [PeerId: SelectivePrivacyPeer] = [:]
+    public fileprivate(set) var premium = false
+    public fileprivate(set) var bots = false
     private var closeFriends = false
 
-    package init(_ value: SelectivePrivacySettings, p2p: Bool = false) {
+    public init(_ value: SelectivePrivacySettings, p2p: Bool = false) {
         switch value {
         case let .enableEveryone(excluded):
             mode = .everybody
@@ -79,7 +79,7 @@ package struct PrivacyRule {
         }
     }
 
-    package func settings(_ mode: Mode) -> SelectivePrivacySettings {
+    public func settings(_ mode: Mode) -> SelectivePrivacySettings {
         switch mode {
         case .everybody:
             return .enableEveryone(disableFor: denied)
@@ -100,15 +100,15 @@ package struct PrivacyRule {
     }
 }
 
-package struct PrivacyRuleChanges: Equatable {
-    package var settings: SelectivePrivacySettings?
-    package var calls: SelectivePrivacySettings?
-    package var discovery: Bool?
-    package var global: GlobalPrivacySettings?
+public struct PrivacyRuleChanges: Equatable {
+    public var settings: SelectivePrivacySettings?
+    public var calls: SelectivePrivacySettings?
+    public var discovery: Bool?
+    public var global: GlobalPrivacySettings?
 
-    package var isEmpty: Bool { self == PrivacyRuleChanges() }
+    public var isEmpty: Bool { self == PrivacyRuleChanges() }
 
-    package func send(_ kind: SelectivePrivacySettingsKind, to privacy: TelegramEngine.Privacy) {
+    public func send(_ kind: SelectivePrivacySettingsKind, to privacy: TelegramEngine.Privacy) {
         if let discovery { _ = privacy.updatePhoneNumberDiscovery(value: discovery).startStandalone() }
         if let settings { _ = privacy.updateSelectiveAccountPrivacySettings(type: kind.update, settings: settings).startStandalone() }
         if let calls { _ = privacy.updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: calls).startStandalone() }
@@ -116,22 +116,22 @@ package struct PrivacyRuleChanges: Equatable {
     }
 }
 
-package struct PrivacyRuleEdit {
+public struct PrivacyRuleEdit {
     private static let gifts: [(String, TelegramDisallowedGifts)] = [("unlimited", .unlimited), ("limited", .limited), ("unique", .unique), ("premium", .premium), ("channel", .channel)]
 
-    package let input: PrivacyRuleInput
+    public let input: PrivacyRuleInput
     private var rule: PrivacyRule
     private var calls: PrivacyRule?
     private let savedCalls: SelectivePrivacySettings?
 
-    package init(_ input: PrivacyRuleInput) {
+    public init(_ input: PrivacyRuleInput) {
         self.input = input
         rule = PrivacyRule(input.current)
         calls = input.calls.map { PrivacyRule($0, p2p: true) }
         savedCalls = calls.map { $0.settings($0.mode) }
     }
 
-    package func peers(_ list: String) -> [PeerId: SelectivePrivacyPeer]? {
+    public func peers(_ list: String) -> [PeerId: SelectivePrivacyPeer]? {
         switch list {
         case "enable": return rule.allowed
         case "disable": return rule.denied
@@ -141,10 +141,10 @@ package struct PrivacyRuleEdit {
         }
     }
 
-    package func premium(_ list: String) -> Bool? { list == "enable" && input.kind == .groupInvitations ? rule.premium : nil }
-    package func bots(_ list: String) -> Bool? { list == "enable" && input.kind == .gifts ? rule.bots : nil }
+    public func premium(_ list: String) -> Bool? { list == "enable" && input.kind == .groupInvitations ? rule.premium : nil }
+    public func bots(_ list: String) -> Bool? { list == "enable" && input.kind == .gifts ? rule.bots : nil }
 
-    package mutating func set(_ list: String, _ peers: [PeerId: SelectivePrivacyPeer], chosen: Bool = false) {
+    public mutating func set(_ list: String, _ peers: [PeerId: SelectivePrivacyPeer], chosen: Bool = false) {
         let isMain = !list.hasPrefix("p2p."), enable = list.hasSuffix("enable")
         guard var target = isMain ? rule : calls else { return }
         let others = (enable ? target.denied : target.allowed).filter { peers[$0.key] == nil }
@@ -154,7 +154,7 @@ package struct PrivacyRuleEdit {
         if isMain { rule = target } else { calls = target }
     }
 
-    package func record(premium: Bool, phone: String?, hasBirthday: Bool, hasFallbackPhoto: Bool = false, fallbackAvatar: String? = nil, uploading: Bool = false) -> Value {
+    public func record(premium: Bool, phone: String?, hasBirthday: Bool, hasFallbackPhoto: Bool = false, fallbackAvatar: String? = nil, uploading: Bool = false) -> Value {
         func users(_ list: String) -> Value { selectivePrivacyPeerUsers(peers(list) ?? [:]) }
         let global = input.global
         return [
@@ -172,7 +172,7 @@ package struct PrivacyRuleEdit {
         ]
     }
 
-    package func changes(_ selection: LoomRecord, now: GlobalPrivacySettings? = nil) -> PrivacyRuleChanges {
+    public func changes(_ selection: LoomRecord, now: GlobalPrivacySettings? = nil) -> PrivacyRuleChanges {
         func mode(_ key: String) -> PrivacyRule.Mode? { selection[key].flatMap { PrivacyRule.Mode(rawValue: $0.text) } }
         func flag(_ key: String) -> Bool? { selection[key].flatMap { $0 == .null ? nil : $0.isTruthy } }
         var changes = PrivacyRuleChanges()
@@ -192,24 +192,24 @@ package struct PrivacyRuleEdit {
     }
 }
 
-package struct PrivacyFeeExceptions {
+public struct PrivacyFeeExceptions {
     private let initial: [PeerId: SelectivePrivacyPeer]
-    package var peers: [PeerId: SelectivePrivacyPeer]
-    package var changed: Bool { peers != initial }
-    package var settings: SelectivePrivacySettings? { changed ? .enableContacts(enableFor: peers, disableFor: [:], enableForPremium: false, enableForBots: false) : nil }
+    public var peers: [PeerId: SelectivePrivacyPeer]
+    public var changed: Bool { peers != initial }
+    public var settings: SelectivePrivacySettings? { changed ? .enableContacts(enableFor: peers, disableFor: [:], enableForPremium: false, enableForBots: false) : nil }
 
-    package init(_ original: SelectivePrivacySettings) {
+    public init(_ original: SelectivePrivacySettings) {
         if case let .enableContacts(peers, _, _, _) = original { initial = peers } else { initial = [:] }
         peers = initial
     }
 }
 
-package func selectivePrivacyPeerUsers(_ peers: [PeerId: SelectivePrivacyPeer]) -> Value {
+public func selectivePrivacyPeerUsers(_ peers: [PeerId: SelectivePrivacyPeer]) -> Value {
     .list(peers.values.map { .int($0.userCount) })
 }
 
 extension GlobalPrivacySettings.NonContactChatsPrivacy {
-    package var loomSelection: Value {
+    public var loomSelection: Value {
         switch self {
         case .everybody: return ["mode": "everyone", "price": 0, "nanos": 0]
         case .requirePremium: return ["mode": "contacts", "price": 0, "nanos": 0]
@@ -219,7 +219,7 @@ extension GlobalPrivacySettings.NonContactChatsPrivacy {
 }
 
 extension AccountPrivacySettings {
-    package var loomRecord: Value {
+    public var loomRecord: Value {
         var fields: [String: Value] = [
             "messageAutoremoveTimeout": messageAutoremoveTimeout.map { .int(Int($0)) } ?? .null,
             "accountRemovalTimeout": .int(Int(accountRemovalTimeout)), "messages": globalSettings.nonContactChatsPrivacy.loomSelection,
@@ -228,7 +228,7 @@ extension AccountPrivacySettings {
         return .record(LoomRecord(fields))
     }
 
-    package mutating func apply(_ changes: PrivacyRuleChanges, to kind: SelectivePrivacySettingsKind) {
+    public mutating func apply(_ changes: PrivacyRuleChanges, to kind: SelectivePrivacySettingsKind) {
         if let settings = changes.settings { self[keyPath: kind.path] = settings }
         if let calls = changes.calls { voiceCallsP2P = calls }
         if let discovery = changes.discovery { phoneDiscoveryEnabled = discovery }

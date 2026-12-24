@@ -77,7 +77,7 @@ The embedded engine reference (`loomc docs language`, [language.md](../../packag
 
 - `.muted` is the app's `listGrayText` (#6d6d71 in the day theme), darker than `.secondary`.
 - `"red.darker"` / `"accent.lighter"` are `NSColor.darker()` / `lighter()` of the token (HSB brightness ×0.85 / ×1.15).
-- Palette names are not all token names: the app's tokens (`LoomTheme.telegramColors` in `Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift`) map `redUI` to `red`, `greenUI` to `green`, `grayText` to `secondary` and `accentIcon` to `accentIcon`; the `peerAvatar*` palette colours are not tokens. An unknown token draws nothing and `theme.components` returns nil for it, with no error. The CLI's theme has no `accentIcon` or `grayIcon`, so `loom shot` leaves them blank.
+- Palette names are not all token names: the app's tokens (`ColorPalette.documentColors` in `packages/ColorPalette/Sources/ColorPalette/DocumentColors.swift`) map `redUI` to `red`, `greenUI` to `green`, `grayText` to `secondary` and `accentIcon` to `accentIcon`; the `peerAvatar*` palette colours are not tokens. An unknown token draws nothing and `theme.components` returns nil for it, with no error. The CLI's theme has no `accentIcon` or `grayIcon`, so `loom shot` leaves them blank.
 - `ceilShares()` divides available height as `ceil((height - insets) / n)` per card (as `DraggingView` drop cards).
 - `pixelCenter()` matches `floorToScreenPixels` centring; `pixelCenter("round")` matches `round((H - h) / 2)`.
 - Use `cornerRadius(r, curve: "continuous")` for the continuous corner curve.

@@ -10,13 +10,6 @@ private func paddedPresenceField(_ value: Int) -> String {
     (0 ... 9).contains(value) ? "0\(value)" : "\(value)"
 }
 
-private func localTime(_ timestamp: Int32) -> tm {
-    var t = time_t(timestamp)
-    var info = tm()
-    localtime_r(&t, &info)
-    return info
-}
-
 public func stringForTimestamp(day: Int32, month: Int32, year: Int32) -> String {
     "\(day).\(paddedPresenceField(Int(month))).\(paddedPresenceField(Int(year) - 100))"
 }
@@ -47,8 +40,8 @@ public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: T
         let difference = Int(timestamp) - Int(statusTimestamp)
         if difference < 59 { return (L.peer.statusJustNow, false, gray) }
         if difference < 3600 && !expanded { return (L.peer.statusMinAgo(max(difference / 60, 1)), false, gray) }
-        let timeinfo = localTime(statusTimestamp)
-        let timeinfoNow = localTime(timestamp)
+        let timeinfo = DateUtils.localTime(statusTimestamp)
+        let timeinfoNow = DateUtils.localTime(timestamp)
         let sameYear = timeinfo.tm_year == timeinfoNow.tm_year
         let today = sameYear && timeinfo.tm_yday == timeinfoNow.tm_yday
         if today && !expanded { return (L.lastSeen.hoursAgo(difference / 3600), false, gray) }
@@ -70,8 +63,8 @@ public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: T
 }
 
 public func stringForRelativeSymbolicTimestamp(relativeTimestamp: Int32, relativeTo timestamp: Int32, medium: Bool = false) -> String {
-    let timeinfo = localTime(relativeTimestamp)
-    let timeinfoNow = localTime(timestamp)
+    let timeinfo = DateUtils.localTime(relativeTimestamp)
+    let timeinfoNow = DateUtils.localTime(timestamp)
     if timeinfo.tm_year == timeinfoNow.tm_year && timeinfo.tm_yday == timeinfoNow.tm_yday {
         return L.time.todayAt(stringForShortTimestamp(hours: timeinfo.tm_hour, minutes: timeinfo.tm_min))
     }
@@ -113,7 +106,7 @@ public func stringForMediumDate(timestamp: Int32) -> String {
     }
     let time = LocalizedDateFormatting.shortTimeFormatter().string(from: date)
     if date.isTomorrow { return L.time.tomorrowAt(time) }
-    let timeinfo = localTime(timestamp)
+    let timeinfo = DateUtils.localTime(timestamp)
     let monthIndex = Int(timeinfo.tm_mon)
     guard mediumDateByMonth.indices.contains(monthIndex) else { return "" }
     return mediumDateByMonth[monthIndex]("\(timeinfo.tm_mday)", time)
@@ -127,7 +120,7 @@ public extension TelegramBirthday {
     var formatted: String { formatBirthdayToString(day: Int(day), month: Int(month), year: year.flatMap(Int.init)) ?? "" }
 }
 
-func formatBirthdayToString(day: Int, month: Int, year: Int?) -> String? {
+func formatBirthdayToString(day: Int, month: Int, year: Int?, locale: Locale = .current) -> String? {
     guard let utc = TimeZone(secondsFromGMT: 0) else { return nil }
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = utc
@@ -135,12 +128,12 @@ func formatBirthdayToString(day: Int, month: Int, year: Int?) -> String? {
     guard let date = calendar.date(from: DateComponents(year: dateYear, month: month, day: day)) else { return nil }
     let components = calendar.dateComponents([.year, .month, .day], from: date)
     guard components.year == dateYear, components.month == month, components.day == day else { return nil }
-    let dateFormatter = FormatterCache.dateFormatter(year == nil ? "birthday.day" : "birthday.date") { formatter in
-        formatter.locale = .current
+    let dateFormatter = FormatterCache.dateFormatter((year == nil ? "birthday.day." : "birthday.date.") + locale.identifier) { formatter in
+        formatter.locale = locale
         formatter.calendar = calendar
         formatter.timeZone = utc
         if year == nil {
-            formatter.dateFormat = "MMM d"
+            formatter.setLocalizedDateFormatFromTemplate("MMMd")
         } else {
             formatter.dateStyle = .medium
             formatter.timeStyle = .none

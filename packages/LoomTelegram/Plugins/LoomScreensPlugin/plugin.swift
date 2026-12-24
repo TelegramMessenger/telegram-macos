@@ -41,9 +41,8 @@ struct LoomScreensPlugin: BuildToolPlugin {
         while !queue.isEmpty {
             let next = queue.removeFirst()
             guard seen.insert(next.id).inserted else { continue }
-            if next.id == "loomtelegram" || next.displayName == "LoomTelegram" {
-                return next.directory.appending("Sources", "LoomTelegram", "Resources")
-            }
+            let resources = next.directory.appending("Sources", "LoomTelegram", "Resources")
+            if FileManager.default.fileExists(atPath: resources.string) { return resources }
             queue.append(contentsOf: next.dependencies.map(\.package))
         }
         return nil

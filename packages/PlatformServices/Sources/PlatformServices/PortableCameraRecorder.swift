@@ -5,16 +5,15 @@ public final class PortableCameraRecorder: PlatformCameraVideoRecorder {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
         let limit: Int64
         let run: Int
-        let soundRate: Int?
+        var sound: PortableMovieSound?
         var writer: PlatformMovieWriter?
         var format: PlatformMovieFormat?
         var startedAt: Int64?
         var lastFrame: Int64 = 0
         var frameLength = PortableCameraRecorder.usualFrame
-        var soundLength = 0
         var isStopping = false
 
-        init(limit: Int64, run: Int, soundRate: Int?) { (self.limit, self.run, self.soundRate) = (limit, run, soundRate) }
+        init(limit: Int64, run: Int, soundRate: Int?) { (self.limit, self.run, sound) = (limit, run, soundRate.map(PortableMovieSound.init)) }
 
         deinit { discard() }
 
@@ -34,9 +33,7 @@ public final class PortableCameraRecorder: PlatformCameraVideoRecorder {
     private static let shortest: Int64 = 200_000_000
     private static let usualFrame: Int64 = 33_333_333
     private static let longestFrame: Int64 = 100_000_000
-    private static let longestSoundDelay: Int64 = 300_000_000
     private static let longest = 86_400.0
-    private static let soundGap = 0.05
 
     public var onStarted: (() -> Void)?
     public var onFinished: ((URL?, Double) -> Void)?
@@ -63,6 +60,7 @@ public final class PortableCameraRecorder: PlatformCameraVideoRecorder {
             switch event {
             case let .frame(frame, time): self?.add(frame, at: time)
             case let .sound(bytes, time): self?.add(bytes, at: time)
+            case .silent: break
             case let .ended(run): if self?.take?.run == run { self?.finish() }
             }
         }
@@ -107,14 +105,14 @@ public final class PortableCameraRecorder: PlatformCameraVideoRecorder {
         switch writer.append(frame, at: stamp) {
         case .written:
             (take.frameLength, take.lastFrame) = (min(elapsed - take.lastFrame, Self.longestFrame), elapsed)
-            if !fill(take, until: elapsed - Self.longestSoundDelay) { fail() }
+            if !fill(take, until: elapsed - PortableMovieSound.longestDelay) { fail() }
         case .skipped: break
         case .failed: fail()
         }
     }
 
     private func begin(_ take: Take, with frame: PlatformVideoFrame, at time: Int64) {
-        let format = PlatformMovieFormat(frame, soundRate: take.soundRate)
+        let format = PlatformMovieFormat(frame, soundRate: take.sound?.rate)
         if take.writer == nil { (take.writer, take.format) = (makeWriter(take.url, format), format) }
         guard let writer = take.writer, take.format == format, let zero = Self.stamp(0) else { return fail() }
         switch writer.append(frame, at: zero) {
@@ -127,32 +125,13 @@ public final class PortableCameraRecorder: PlatformCameraVideoRecorder {
     }
 
     private func add(_ sound: [UInt8], at time: Int64) {
-        guard let take, let start = take.startedAt, let rate = take.soundRate, let writer = take.writer else { return }
-        let count = sound.count / 2
-        let gap = Self.samples(time - start, rate) - count - take.soundLength
-        let isFirst = take.soundLength == 0
-        let missed = isFirst ? min(max(0, -gap), count) : 0
-        let silence = isFirst || Double(gap) > Self.soundGap * Double(rate) ? max(0, gap) : 0
-        let room = max(0, Self.samples(take.end, rate) - take.soundLength)
-        let bytes = [UInt8](repeating: 0, count: min(silence, room) * 2) + sound.dropFirst(missed * 2).prefix(min(count, max(0, room - silence)) * 2)
-        if !write(bytes, to: writer, in: take) { fail() }
+        guard let take, let start = take.startedAt, let writer = take.writer else { return }
+        if take.sound?.add(sound, until: time - start, limit: take.end, to: writer) == false { fail() }
     }
 
     private func fill(_ take: Take, until time: Int64) -> Bool {
-        guard let rate = take.soundRate, let writer = take.writer else { return true }
-        while true {
-            let count = min(Self.samples(time, rate) - take.soundLength, rate), length = take.soundLength
-            guard count > 0 else { return true }
-            guard write([UInt8](repeating: 0, count: count * 2), to: writer, in: take) else { return false }
-            guard take.soundLength > length else { return true }
-        }
-    }
-
-    private func write(_ sound: [UInt8], to writer: PlatformMovieWriter, in take: Take) -> Bool {
-        guard !sound.isEmpty else { return true }
-        let answer = writer.append(sound: sound)
-        if answer == .written { take.soundLength += sound.count / 2 }
-        return answer != .failed
+        guard let writer = take.writer else { return true }
+        return take.sound?.fill(until: time, to: writer) != false
     }
 
     private func finish(at limit: Int64? = nil) {
@@ -179,5 +158,4 @@ public final class PortableCameraRecorder: PlatformCameraVideoRecorder {
     }
 
     private static func stamp(_ nanoseconds: Int64) -> PlatformVideoTime? { PlatformVideoTime(ticks: nanoseconds, timescale: Int32(second)) }
-    private static func samples(_ nanoseconds: Int64, _ rate: Int) -> Int { Int((Double(nanoseconds) * Double(rate) / Double(second)).rounded(.down)) }
 }

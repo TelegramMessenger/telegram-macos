@@ -1,4 +1,5 @@
 import Cocoa
+import ColorPalette
 import LoomAppKit; import Colors
 import TelegramIconsTheme
 import TelegramThemeShare
@@ -21,51 +22,7 @@ private extension Value {
 func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     let theme = presentation
     let colors = theme.colors
-    let map: [String: PlatformColor] = [
-        "text": colors.text,
-        "secondary": colors.grayText,
-        "listGray": colors.listGrayText,
-        "muted": colors.listGrayText,
-        "accent": colors.accent,
-        "accentText": colors.underSelectedColor,
-        "background": colors.listBackground,
-        "groupedBackground": colors.listBackground,
-        "card": colors.background,
-        "surface": colors.grayBackground,
-        "separator": colors.border,
-        "track": colors.grayForeground,
-        "progressTrack": colors.grayUI,
-        "disabledTrack": colors.grayTransparent,
-        "highlight": colors.grayHighlight,
-        "red": colors.redUI,
-        "green": colors.greenUI,
-        "link": colors.link,
-        "selection": colors.selectText,
-        "focus": colors.focusAnimationColor,
-        "grayIcon": colors.grayIcon,
-        "accentIcon": colors.accentIcon,
-        "indicator": colors.indicatorColor,
-        "accentSelect": colors.accentSelect,
-        "listSelection": colors.listSelectionBackground,
-        "listSelectionText": colors.listSelectionText,
-        "listSelectionGray": colors.listSelectionGrayText,
-        "accentHighlight": colors.accent.highlighted,
-        "white": .white,
-        "black": .black,
-        "clear": .clear,
-        "gray": colors.grayText,
-        "blue": colors.accent,
-        "orange": PlatformColor(0xff9500),
-        "purple": PlatformColor(0xaf52de),
-        "pink": PlatformColor(0xff2d55),
-        "indigo": PlatformColor(0x5856d6),
-        "teal": PlatformColor(0x30b0c7),
-        "yellow": PlatformColor(0xffcc00),
-    ]
-    var cg: [String: CGColor] = [:]
-    for (name, color) in map {
-        cg[name] = color.cgColor
-    }
+    var cg = colors.documentColors.mapValues(\.cgColor)
     LoomSkinThemeKeys.complete(&cg, dark: colors.isDark)
     let fonts: [String: (CGFloat, String)] = [
         "largeTitle": (18, "semibold"),

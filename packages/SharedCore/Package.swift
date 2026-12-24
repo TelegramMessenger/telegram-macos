@@ -37,7 +37,6 @@ let package = Package(
         .package(name: "LeanRuntime", path: "../../submodules/telegram-ios/third-party/lean-runtime"),
         .package(name: "LeanSyncCore", path: "../../submodules/telegram-ios/submodules/TelegramCore/SyncCore"),
         .package(name: "LegacyReachability", path: "../../submodules/telegram-ios/submodules/Reachability/LegacyReachability"),
-        .package(name: "libphonenumber", path: "../../submodules/telegram-ios/submodules/libphonenumber"),
         .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Localization", path: "../Localization"),
         .package(name: "Loom", path: "../Loom"),
@@ -67,7 +66,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "TGUIKit", dependencies: [.product(name: "LoomUIShared", package: "Loom")]),
-        .target(name: "LoomSignalBridge", dependencies: [.product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")]),
+        .target(name: "LoomSignalBridge", dependencies: [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")]),
         .target(
             name: "SharedCoreExports",
             path: "Sources/SharedCoreExports",
@@ -93,7 +92,6 @@ let package = Package(
                 .product(name: "LeanRuntime", package: "LeanRuntime", condition: mac),
                 .product(name: "LeanSyncCoreC", package: "LeanSyncCore"),
                 .product(name: "LegacyReachability", package: "LegacyReachability", condition: mac),
-                .product(name: "libphonenumber", package: "libphonenumber", condition: mac),
                 .product(name: "libwebp", package: "libwebp", condition: mac),
                 .product(name: "Localization", package: "Localization"),
                 .product(name: "ManagedFile", package: "ManagedFile"),
@@ -152,17 +150,21 @@ let engineModules = [
     "sqlcipher", "StringTransliteration", "SwiftSignalKit", "TelegramApi", "TelegramCore", "WebProxyTransport",
 ]
 let portableModules = [
-    "ColorPalette", "CurrencyFormat", "FoundationUtils", "InAppSettings", "Localization", "NumberPluralization", "Strings", "Svg", "TelegramIconsTheme",
+    "ColorPalette", "CurrencyFormat", "FoundationUtils", "ImageDecodeXPC", "InAppSettings", "Localization", "NumberPluralization", "Strings", "Svg", "TelegramIconsTheme",
     "TelegramMediaResources", "ThemeSettings",
 ]
 if portableOnly {
-    package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"])]
-    package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig")] + portableModules.map { .package(name: $0, path: "../" + $0) }
+    package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"]), .library(name: "LoomSignalBridge", targets: ["LoomSignalBridge"])]
+    package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig"), .package(name: "Loom", path: "../Loom")] + portableModules.map { .package(name: $0, path: "../" + $0) }
     package.targets = [
         .target(name: "TGUIKit"),
         .target(
+            name: "LoomSignalBridge",
+            dependencies: ["LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } + ["Colors", "IdentifiedEquatable", "Strings"].map { .product(name: $0, package: "Strings") }
+                + [.product(name: "SwiftSignalKit", package: "TelegramEngine")]),
+        .target(
             name: "SharedCore",
             dependencies: engineModules.map { .product(name: $0, package: "TelegramEngine") } + portableModules.map { .product(name: $0, package: $0) }
-                + [.product(name: "BuildConfig", package: "BuildConfig"), .product(name: "Colors", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings")]),
+                + [.product(name: "BuildConfig", package: "BuildConfig"), .product(name: "Colors", package: "Strings"), .product(name: "FastBlur", package: "FoundationUtils"), .product(name: "IdentifiedEquatable", package: "Strings")]),
     ]
 }

@@ -27,7 +27,8 @@ private final class PictureSpace {
     typealias Buffer = (bytes: [UInt8], conversion: Conversion)
     let output: PlatformColorSpace
     let linear: Bool
-    private var inputBytesLeft = PlatformPixels.byteLimit
+    let tiles = PictureTiles()
+    private var inputBytesLeft = 3 * PlatformPixels.byteLimit
     private var filterBytesLeft = 64 * 1024 * 1024
     private var filterSamplesLeft = 512 * 1024 * 1024
     private var buffers: [ObjectIdentifier: Buffer] = [:]
@@ -136,6 +137,37 @@ private struct PictureBitmap {
         return space.pixel(data, at: i, conversion)
     }
 
+    func readRow(_ first: Int, _ y: Int, _ line: inout [Ink]) {
+        let data = data, conversion = conversion, start = ((height - 1 - y) * width + first) * 4
+        guard conversion == .unchanged, !space.linear, line.count >= 4 else {
+            let table = PictureSpace.decoded, linear = space.linear
+            for i in line.indices {
+                let at = start + i * 4
+                if linear, data[at + 3] == 255 {
+                    line[i] = conversion.apply(table[Int(data[at])], table[Int(data[at + 1])], table[Int(data[at + 2])]) * PictureReduction.scale
+                } else {
+                    line[i] = pixel(first + i, y) * PictureReduction.scale
+                }
+            }
+            return
+        }
+        for block in stride(from: 0, to: line.count, by: 4) {
+            let i = min(block, line.count - 4), at = start + i * 4
+            guard at >= 0, at < data.count, data.count - at >= 16 else { return }
+            let b = SIMD16<UInt8>(data[at], data[at + 1], data[at + 2], data[at + 3], data[at + 4], data[at + 5], data[at + 6], data[at + 7],
+                                      data[at + 8], data[at + 9], data[at + 10], data[at + 11], data[at + 12], data[at + 13], data[at + 14], data[at + 15])
+            let pixels = (Ink(SIMD4<Int32>(Int32(b[0]), Int32(b[1]), Int32(b[2]), Int32(b[3]))), Ink(SIMD4<Int32>(Int32(b[4]), Int32(b[5]), Int32(b[6]), Int32(b[7]))),
+                          Ink(SIMD4<Int32>(Int32(b[8]), Int32(b[9]), Int32(b[10]), Int32(b[11]))), Ink(SIMD4<Int32>(Int32(b[12]), Int32(b[13]), Int32(b[14]), Int32(b[15]))))
+            (line[i], line[i + 1], line[i + 2], line[i + 3]) = pixels
+            if (pixels.0 + pixels.1 + pixels.2 + pixels.3).w < 1020 {
+                for k in i ..< i + 4 {
+                    let pixel = line[k], alpha = Ink(repeating: pixel.w)
+                    line[k] = pixel.replacing(with: alpha, where: pixel .> alpha)
+                }
+            }
+        }
+    }
+
     func sample(_ x: CGFloat, _ y: CGFloat) -> Ink {
         sampleGrid(x, y, width: width, height: height, pixel: pixel)
     }
@@ -160,6 +192,7 @@ private final class Picture: PlatformPicture {
     private static let maximumSamples = 256 * 1024 * 1024
     private let cost: Int
     private let prepare: (PictureSpace) -> Sample?
+    private var image: PlatformImage?
 
     init(_ extent: CGRect, cost: Int = 1, prepare: @escaping (PictureSpace) -> Sample?) {
         self.extent = extent
@@ -167,7 +200,26 @@ private final class Picture: PlatformPicture {
         self.prepare = cost <= Self.maximumNodes ? prepare : { _ in nil }
     }
 
+    convenience init(_ image: PlatformImage) {
+        self.init(NSMakeRect(0, 0, CGFloat(image.width), CGFloat(image.height))) { space in PictureBitmap(image, space: space)?.sample }
+        self.image = image
+    }
+
     static func unavailable(_ extent: CGRect) -> Picture { Picture(extent) { _ in nil } }
+
+    private static func reduced(_ source: @escaping Sample, _ extent: CGRect, by transform: AffineTransform, cost: Int, image: PlatformImage?, space: PictureSpace) -> Sample {
+        guard !extent.isUnbounded, !extent.isMissing, let inverse = transform.inverted() else { return source }
+        let bounds = extent.normalized, across = 1 / hypot(inverse.m11, inverse.m21), down = 1 / hypot(inverse.m12, inverse.m22)
+        guard min(across, down) < 0.9 else { return source }
+        let upright = max(abs(transform.m12), abs(transform.m21)) < 1e-6 * min(across, down), turned = max(abs(transform.m11), abs(transform.m22)) < 1e-6 * min(across, down)
+        func axis(_ lower: CGFloat, _ upper: CGFloat, _ scale: CGFloat, _ part: CGFloat, _ shift: CGFloat) -> PictureReductionAxis? {
+            let filters = scale < 0.9, isStraight = upright || turned, step = filters || isStraight ? scale : 1
+            return PictureReductionAxis(lower: lower, upper: upper, scale: step, offset: isStraight ? (part < 0 ? -shift : shift) : -lower * step, filters: filters)
+        }
+        guard let x = axis(NSMinX(bounds), NSMaxX(bounds), across, turned ? transform.m12 : transform.m11, turned ? transform.tY : transform.tX),
+              let y = axis(NSMinY(bounds), NSMaxY(bounds), down, turned ? transform.m21 : transform.m22, turned ? transform.tX : transform.tY) else { return source }
+        return PictureReduction(x: x, y: y, linear: space.linear, cost: cost, tiles: space.tiles, reserve: { space.reserveFilter(bytes: 0, samples: $0) }, source: source, readRow: image.flatMap { PictureBitmap($0, space: space)?.readRow }).sample
+    }
 
     func transformed(by transform: AffineTransform) -> PlatformPicture {
         guard let inverse = transform.inverted(),
@@ -184,8 +236,8 @@ private final class Picture: PlatformPicture {
             let x = corners.map(\.x).sorted(), y = corners.map(\.y).sorted()
             bounds = NSMakeRect(x[0], y[0], x[3] - x[0], y[3] - y[0])
         }
-        return Picture(bounds, cost: cost + 1) { [prepare] space in
-            guard let source = prepare(space) else { return nil }
+        return Picture(bounds, cost: cost + 1) { [extent, cost, image, prepare] space in
+            guard let source = prepare(space).map({ Self.reduced($0, extent, by: transform, cost: cost, image: image, space: space) }) else { return nil }
             return { x, y in
                 let p = inverse.transform(CGPoint(x: x, y: y))
                 return source(p.x, p.y)
@@ -200,8 +252,9 @@ private final class Picture: PlatformPicture {
               extent.size.width != 0, extent.size.height != 0, !extent.isUnbounded else { return Self.unavailable(bounds) }
         let sourceRect = extent.normalized
         let sx = sourceRect.size.width / size.width, sy = sourceRect.size.height / size.height
-        return Picture(bounds, cost: cost + 1) { [prepare] space in
-            guard let source = prepare(space) else { return nil }
+        let transform = AffineTransform(m11: 1 / sx, m12: 0, m21: 0, m22: 1 / sy, tX: -sourceRect.origin.x / sx, tY: -sourceRect.origin.y / sy)
+        return Picture(bounds, cost: cost + 1) { [cost, image, prepare] space in
+            guard let source = prepare(space).map({ Self.reduced($0, sourceRect, by: transform, cost: cost, image: image, space: space) }) else { return nil }
             return { x, y in
                 guard x >= 0, y >= 0, x < size.width, y < size.height else { return .zero }
                 return source(sourceRect.origin.x + x * sx, sourceRect.origin.y + y * sy)
@@ -401,8 +454,13 @@ private final class Picture: PlatformPicture {
             let y = NSMaxY(bounds) - CGFloat(row) - 0.5
             for column in 0..<width {
                 let c = space.bytes(source(bounds.origin.x + CGFloat(column) + 0.5, y))
-                for i in 0..<4 { scanline[column * 4 + i] = UInt8(clamping: Int(c[i].rounded())) }
+                let at = column * 4
+                scanline[at] = UInt8(clamping: Int(c.x.rounded()))
+                scanline[at + 1] = UInt8(clamping: Int(c.y.rounded()))
+                scanline[at + 2] = UInt8(clamping: Int(c.z.rounded()))
+                scanline[at + 3] = UInt8(clamping: Int(c.w.rounded()))
             }
+            guard !space.tiles.failed else { return nil }
             data.append(contentsOf: scanline)
         }
         return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: data, colorSpace: space.output))
@@ -473,10 +531,7 @@ public extension PlatformColor {
 
 final class HeadlessPictures: PlatformPictures {
     func picture(_ image: PlatformImage) -> PlatformPicture {
-        Picture(NSMakeRect(0, 0, CGFloat(image.width), CGFloat(image.height))) { space in
-            guard let bitmap = PictureBitmap(image, space: space) else { return nil }
-            return bitmap.sample
-        }
+        Picture(image)
     }
 
     func picture(ofNative source: AnyObject) -> PlatformPicture? { PlatformImage(memory: source).map(picture) }

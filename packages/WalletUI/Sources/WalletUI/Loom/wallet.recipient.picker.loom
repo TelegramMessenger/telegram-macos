@@ -9,7 +9,7 @@ component RecipientPicker(text, field, placeholder = nil) {
                 if placeholder == nil {
                     Icon(name: "theme:Icon_SearchField:grayIcon", size: 16).margin(leading: 14)
                 }
-                InputRow(text: text, id: field, placeholder: placeholder ?? l10n("SearchField.Search"), limit: 512).padding(trailing: 30)
+                InputRow(text: text, id: field, placeholder: placeholder ?? l10n("SearchField.Search"), limit: field == "address" ? 0 : 512).padding(trailing: 30)
             }.fillWidth()
         }
         content

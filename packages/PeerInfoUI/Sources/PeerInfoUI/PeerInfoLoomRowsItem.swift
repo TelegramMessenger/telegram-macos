@@ -309,7 +309,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         } else if let row = rows[target.row] as? TextAndLabelItem {
             row.openLink(target.value)
         } else if rows[target.row] is PeerInfoSectionTextItem {
-            LinkHooks.shared.globalLinkExecutor().processURL(target.value)
+            LinkHooks.shared.openLink(target.value)
         }
     }
 

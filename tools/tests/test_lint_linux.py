@@ -1,3 +1,4 @@
+import concurrent.futures
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -7,6 +8,8 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -61,10 +64,10 @@ class LintLinuxTests(unittest.TestCase):
         lint.Toolchain, lint.dump = self.originals
         self.directory.cleanup()
 
-    def dump(self, folder, linux, cache, *, macos=False):
+    def dump(self, folder, linux, cache, engine=None):
         manifest = Path(folder) / "manifest.json"
         mac_manifest = manifest.with_name("manifest-macos.json")
-        if macos and mac_manifest.exists():
+        if not linux and mac_manifest.exists():
             manifest = mac_manifest
         with manifest.open(encoding="utf-8") as handle:
             return json.load(handle)
@@ -85,6 +88,9 @@ class LintLinuxTests(unittest.TestCase):
             self.write(f"{folder}/{name}/{item.get('path') or 'Sources/' + item['name']}/File.swift", (sources or {}).get(item["name"], "import Foundation\n"))
 
     def package_with_hidden_mac_service(self):
+        view = unittest.mock.patch.object(lint, "HOST_VIEW", {"packages/Base"})
+        view.start()
+        self.addCleanup(view.stop)
         self.package("Base", [target("Base"), target("Service")], sources={"Service": "import AppKit\n"})
         manifest = Path(self.root) / "packages/Base/manifest.json"
         manifest.rename(manifest.with_name("manifest-macos.json"))
@@ -109,7 +115,21 @@ class LintLinuxTests(unittest.TestCase):
         self.assertEqual(lint.view(source, "Linux"), "#if false\n#elseif true\n#endif")
         self.assertEqual(lint.view(source, "macOS"), "#if true\n#elseif false\n#endif")
 
-    def test_a_package_that_takes_the_engine_is_read_with_its_mac_graph(self):
+    def test_a_manifest_that_asks_for_the_engine_gets_the_one_of_the_run(self):
+        folder = os.path.dirname(self.write("packages/Asks/Package.swift", "import PackageDescription\n"))
+        answers = []
+
+        def run(command, env, **_):
+            answers.append(env["TELEGRAM_ENGINE"])
+            return unittest.mock.Mock(returncode=0, stdout=json.dumps({"engine": env["TELEGRAM_ENGINE"]}))
+
+        dump = self.originals[1]
+        with unittest.mock.patch.dict(os.environ, {"TELEGRAM_ENGINE": "/stale"}), unittest.mock.patch.object(lint.subprocess, "run", run):
+            for engine in (None, "/engine", None, "/engine", "/other"):
+                self.assertEqual(dump(folder, True, self.cache, engine), {"engine": engine or ""})
+        self.assertEqual(answers, ["", "/engine", "/other"])
+
+    def test_every_host_reads_a_package_with_its_mac_graph(self):
         manifest = """// swift-tools-version:5.5
 import Foundation
 import PackageDescription
@@ -118,13 +138,14 @@ let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
-let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"]
 let package = Package(name: portableOnly ? "Portable" : "Mac")
 """
         self.write("packages/Base/Package.swift", manifest)
+        self.write("packages/Engine/Package.swift", manifest + 'let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"]\n')
         with unittest.mock.patch.dict(os.environ, {"LOOM_PORTABLE": "1"}):
-            for linux, name in ((False, "Mac"), (True, "Portable")):
-                self.assertEqual(self.originals[1](os.path.join(self.root, "packages/Base"), linux, self.cache)["name"], name)
+            for folder in ("packages/Base", "packages/Engine"):
+                for linux, name in ((False, "Mac"), (True, "Portable")):
+                    self.assertEqual(self.originals[1](os.path.join(self.root, folder), linux, self.cache)["name"], name, folder)
 
     def test_records_the_modules_that_compile_and_fails_when_one_stops(self):
         self.two_packages()
@@ -212,6 +233,25 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         self.run_lint("--update-baseline")
         self.assertEqual(self.recorded()["modules"], {"Wallet": ["Wallet"]})
 
+    def test_a_listed_native_library_is_used_through_the_headers_of_its_linux_build(self):
+        self.package("Wallet", [target("Library", kind="binary", path="Library.xcframework"), target("Wallet", {"byName": ["Library", None]})])
+        self.write(lint.ALLOW, json.dumps({"linux_libraries": {"Wallet/Library": "written in Rust"}}))
+        self.write("packages/Wallet/Sources/Library/module.modulemap", "module Library {}")
+        self.assertIn("Wallet/Wallet: compiles", self.run_lint("Wallet")[1])
+
+    def test_a_package_with_a_mac_library_is_read_with_its_mac_graph(self):
+        self.write("packages/Base/Package.swift", """// swift-tools-version:5.5
+import PackageDescription
+#if os(macOS)
+let library: Target = .binaryTarget(name: "Mac", path: "Mac.xcframework")
+#else
+let library: Target = .systemLibrary(name: "Portable", path: "Portable")
+#endif
+let package = Package(name: "Base", targets: [library])
+""")
+        for linux, name in ((False, "Mac"), (True, "Portable")):
+            self.assertEqual(self.originals[1](os.path.join(self.root, "packages/Base"), linux, self.cache)["targets"][0]["name"], name)
+
     def test_a_mac_only_module_does_not_count_but_blocks_its_users(self):
         self.package("Base", [target("Base"), target("Service")], sources={"Service": "import AppKit\n"})
         self.package("Feature", [target("Feature", product("Service", "Base"))], [("packages", "Base")])
@@ -222,14 +262,14 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         self.assertIn("Base/Service: Mac only: runs in an XPC service", output)
         self.assertIn("Feature/Feature: blocked by Service (Mac only)", output)
 
-    def test_a_visible_mac_only_entry_needs_no_macos_projection(self):
+    def test_a_visible_mac_only_entry_reads_its_package_once(self):
         self.two_packages()
         self.write(lint.ALLOW, json.dumps({"mac_only": {"Base/Base": "a Mac host"}}))
         with unittest.mock.patch.object(lint, "dump", wraps=self.dump) as dump:
             code, output = self.run_lint("Base", "--json")
         self.assertEqual(code, 0, output)
         self.assertEqual(json.loads(output)["packages"]["Base"]["Base"]["state"], "mac")
-        self.assertFalse(any(call.kwargs.get("macos") for call in dump.call_args_list))
+        self.assertEqual(sorted(os.path.basename(call.args[0]) for call in dump.call_args_list), ["Base", "Feature"])
 
     def test_a_hidden_mac_only_entry_is_valid_without_adding_it_to_the_linux_graph(self):
         self.package_with_hidden_mac_service()
@@ -305,6 +345,30 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         self.write("packages/Base/Sources/Base/File.swift", "import Foundation\npublic let changed = 1\n")
         self.run_lint()
         self.assertEqual(len(os.listdir(os.path.join(self.cache, "modules"))), 4)
+
+    def test_two_runs_at_once_compile_a_module_only_once(self):
+        self.two_packages()
+        graph = lint.Graph(self.root, self.cache)
+        key = next(key for key, module in graph.modules.items() if module.name == "Base")
+        compiled, started = [], threading.Barrier(2)
+
+        def compile_swift(checker, module, files, includes, output):
+            Path(output, "Base.swiftmodule").touch()
+            time.sleep(0.2)
+            compiled.append(output)
+            return {"state": "passed", "flags": ["-I" + output]}
+
+        def check(_):
+            checker = lint.Checker(graph, FakeToolchain("x86_64"), self.cache)
+            started.wait()
+            result = checker.check(key)
+            return result, os.listdir(result["flags"][0][2:])
+
+        with unittest.mock.patch.object(lint.Checker, "compile_swift", compile_swift), concurrent.futures.ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(check, range(2)))
+        self.assertEqual(len(compiled), 1)
+        self.assertEqual(results[0], results[1])
+        self.assertIn("Base.swiftmodule", results[0][1])
 
     def test_a_cached_c_module_moves_to_the_checkout_that_still_has_it(self):
         with unittest.mock.patch.object(FakeToolchain, "clang", "true"):

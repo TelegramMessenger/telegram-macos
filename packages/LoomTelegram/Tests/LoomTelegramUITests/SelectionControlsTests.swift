@@ -211,7 +211,7 @@ final class SelectionControlsTests: WindowTestCase {
         XCTAssertEqual((back.toValue as? NSValue)?.caTransform3DValue.m11 ?? 0, 0.2, accuracy: 1e-9)
         let info = view.accessibilityInfo(for: box, prefix: "")
         XCTAssertEqual(info.role, .checkBox)
-        XCTAssertEqual(info.value as? NSNumber, 0)
+        XCTAssertEqual(info.value, .state(false))
         layer.reset()
         XCTAssertNil(layer.mark.animationKeys())
         XCTAssertEqual(layer.mark.opacity, 0)
@@ -228,8 +228,8 @@ final class SelectionControlsTests: WindowTestCase {
         XCTAssertFalse(Flattener.isFlattenable(e))
         view.runtime.set("on", .bool(true))
         view.updateNow()
-        XCTAssertTrue(layer.selected)
-        XCTAssertEqual(view.accessibilityInfo(for: e, prefix: "").value as? NSNumber, 1)
+        XCTAssertEqual(layer.mark.opacity, 1)
+        XCTAssertEqual(view.accessibilityInfo(for: e, prefix: "").value, .state(true))
     }
 
     func testRadioHasRadioRole() throws {

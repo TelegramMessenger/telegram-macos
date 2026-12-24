@@ -3,6 +3,7 @@ import ChatHistoryModel
 import Foundation
 import InAppSettings
 import InputDataUI
+import InputView
 import LoomCore; import LoomTelegram; import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -88,7 +89,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
     func menu(_ rows: Value, _ call: LoomCall) {
         let items = LoomMenuHost.items(rows, custom: { [self] fields in
             if let text = fields["translate"]?.asString {
-                return LinkHooks.shared.globalLinkExecutor().translate?(text, context.window).map { [$0] } ?? []
+                return (LinkHooks.executor as? TextViewInteractions)?.translate?(text, context.window).map { [$0] } ?? []
             }
             guard let channel = peer._asPeer() as? TelegramChannel, channel.hasPermission(.banMembers), !channel.isChannel,
                   let event = fields["event"]?.asString.flatMap({ entries[$0] }), let id = fields["peer"]?.asString else { return [] }

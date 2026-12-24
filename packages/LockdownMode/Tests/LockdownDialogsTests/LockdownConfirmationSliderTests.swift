@@ -71,27 +71,3 @@ final class LockdownConfirmationSliderTests: XCTestCase {
         XCTAssertEqual(view.runtime.value(of: "shown"), .double(Double((frames - 1) % 120) / 120))
     }
 }
-
-enum AlertsTestTheme {
-    static func installIfNeeded() {
-        _ = NSApplication.shared
-        guard !(presentation is TelegramPresentationTheme) else { return }
-        let image = NSImage(size: CGSize(width: 16, height: 16), flipped: false) { rect in
-            NSColor.black.setFill()
-            rect.fill()
-            return true
-        }
-        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] {
-            (image.copy() as? NSImage)?.setName(name)
-        }
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(image) },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { setDefaultTheme(for: $0) },
-            liteMode: { .standart },
-            darkAppearance: { theme }
-        ))
-        let fixture = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())
-        telegramUpdateTheme(fixture, animated: false)
-    }
-}

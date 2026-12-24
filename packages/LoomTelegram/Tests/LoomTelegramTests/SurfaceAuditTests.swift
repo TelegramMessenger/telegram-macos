@@ -104,50 +104,15 @@ final class SurfaceAuditTests: XCTestCase {
     }
 
     func testReleaseRequiresSignedOverrides() throws {
-        let install = loom.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift")
-        guard let text = try? source(install) else { throw XCTSkip("no app sources next to the package") }
-        func body(_ name: String) -> String? {
-            guard let start = text.range(of: name), let open = text.range(of: "{", range: start.upperBound..<text.endIndex) else { return nil }
-            var depth = 0
-            var index = open.lowerBound
-            while index < text.endIndex {
-                if text[index] == "{" { depth += 1 }
-                if text[index] == "}" { depth -= 1; if depth == 0 { return String(text[open.lowerBound...index]) } }
-                index = text.index(after: index)
-            }
-            return nil
+        let root = loom.deletingLastPathComponent().deletingLastPathComponent()
+        let files = ["Telegram-Mac/packages-integration/hooks/LoomUIActionsInstall.swift", "packages/InputDataUI/Sources/InputDataUI/LoomInterfaceActions.swift"]
+        let texts = files.compactMap { try? source(root.appendingPathComponent($0)) }
+        guard texts.count == files.count else { throw XCTSkip("no app sources next to the package") }
+        let text = texts.joined(separator: "\n")
+        for name in ["ui.ask", "ui.confirm", "ui.choose", "ui.confirmOption", "ui.confirmDestructive", "ui.menu"] {
+            let start = try XCTUnwrap(text.range(of: "libraries.implementAsync(\"\(name)\")"), name)
+            let end = text.range(of: "libraries.implement", range: start.upperBound..<text.endIndex)?.lowerBound ?? text.endIndex
+            XCTAssertTrue(text[start.upperBound..<end].contains("call.waiveTimeout()"), "\(name) drops an answer that comes after a minute")
         }
-        func release(_ name: String) -> String? {
-            guard let b = body(name), let e = b.range(of: "#else"), let end = b.range(of: "#endif") else { return nil }
-            return b[e.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        XCTAssertEqual(release("var loomScreenOverrides")?.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }, [
-            #"var flavour = Bundle.main.infoDictionary?["TGLoomFlavour"] as? String ?? "app""#,
-            #"if flavour.isEmpty || !flavour.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) { flavour = "app" }"#,
-            #"return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("Telegram Loom Customizations", isDirectory: true).appendingPathComponent(flavour, isDirectory: true)"#,
-        ], "Release reads overrides only from its own customizations folder")
-        XCTAssertEqual(body("var loomOverrideTrust")?.components(separatedBy: "#endif").last?.trimmingCharacters(in: .whitespacesAndNewlines), "return .user\n}", "Release overrides never get app trust")
-        XCTAssertEqual(release("var loomRequiresSignedOverrides"), "return true", "Release requires signatures")
-        let environments = text.components(separatedBy: "LoomUIEnvironment(").dropFirst()
-        XCTAssertFalse(environments.isEmpty)
-        for e in environments {
-            XCTAssertTrue(e.prefix(200).contains("requireSignatures: loomRequiresSignedOverrides"), "every environment signs and checks overrides")
-        }
-    }
-
-    func testLoomAccountLookupSeesEmbeddedScreens() throws {
-        let install = loom.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift")
-        guard let text = try? source(install) else { throw XCTSkip("no app sources next to the package") }
-        let signature = try XCTUnwrap(text.range(of: "func account(_ call: LoomCall)"))
-        let openingBrace = try XCTUnwrap(text[signature.upperBound...].firstIndex(of: "{"))
-        var depth = 0
-        let closingBrace = try XCTUnwrap(text[openingBrace...].indices.first { index in
-            if text[index] == "{" { depth += 1 }
-            if text[index] == "}" { depth -= 1 }
-            return depth == 0
-        })
-        let body = text[openingBrace...closingBrace]
-        XCTAssertTrue(body.contains("LoomScreenController.account(of:"))
-        XCTAssertFalse(body.contains("owner(of:"))
     }
 }

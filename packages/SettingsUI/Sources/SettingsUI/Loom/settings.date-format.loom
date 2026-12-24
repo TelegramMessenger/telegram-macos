@@ -19,11 +19,15 @@ func clockTime(p, locale) {
         : padStart(str(p.hour), 2, "0") + ":" + minutes
 }
 
+func daysInYear(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365
+
+func dayDiff(p, q) = p.dayOfYear - q.dayOfYear - (p.year == q.year ? 0 : p.year + 1 == q.year ? daysInYear(p.year) : 1000)
+
 func lastSeenDate(ts, now, locale, zone) {
     let p = dateParts(ts, zone)
     let n = dateParts(floor(now), zone)
-    let diff = p.dayOfYear - n.dayOfYear
-    return p.year == n.year && (diff == 0 || diff == -1)
+    let diff = dayDiff(p, n)
+    return diff == 0 || diff == -1
         ? l10n(diff == 0 ? "Time.today" : "Time.yesterday") + " " + l10n("Time.at") + " " + clockTime(p, locale)
         : numericDate(p, locale)
 }
@@ -31,9 +35,8 @@ func lastSeenDate(ts, now, locale, zone) {
 func messageListDate(ts, now, locale, zone) {
     let p = dateParts(ts, zone)
     let n = dateParts(floor(now), zone)
-    let diff = p.dayOfYear - n.dayOfYear
-    return p.year != n.year ? numericDate(p, locale)
-        : diff == 0 ? clockTime(p, locale)
+    let diff = dayDiff(p, n)
+    return diff == 0 ? clockTime(p, locale)
         : diff < 0 && diff > -7 ? l10n(shortWeekdayKeys[p.weekday - 1])
         : numericDate(p, locale)
 }

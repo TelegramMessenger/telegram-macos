@@ -1,13 +1,26 @@
 import InAppSettings
+import InputDataUI
 import LocalAnimations
 import LoomCompiler
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import FeatureScreensUI
+
+private final class SidebarTestEnvironment: SidebarUIEnvironment {
+    var opened: [Int32] = []
+    var filterPredicates: Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError> { .never() }
+    func navigateToFilter(_ id: Int32) { opened.append(id) }
+    func showComposeMenu() {}; func openPeerInfo(_ id: PeerId) {}; func shareFolder(_ filter: ChatListFilter) {}; func deleteSharedFolder(_ filter: ChatListFilter) {}; func showFolderTagsPremium() {}
+    func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget { fatalError() }
+    func openSharedFolderLink(filter: ChatListFilter, link: ExportedChatFolderLink?, updated: @escaping (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void) {}
+    func peerCanBeSharedInFolder(_ peer: Peer) -> Bool { false }
+    func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {}
+}
 
 final class SidebarUITests: XCTestCase {
     private func peer(_ v: Int64) -> PeerId { testPeerId(Namespaces.Peer.CloudUser, v) }
@@ -62,9 +75,7 @@ final class SidebarUITests: XCTestCase {
         XCTAssertTrue(emoji?.offset == 0 && emoji?.length == 2 && emoji?.fileId == "7")
 
         let session = LeftSidebarSession(); session.state = SidebarState(tabs: [.allChats, filter(15)], selectedFilterId: 15)
-        let all = session.entry(.string("-1")), custom = session.entry(.string("15"))
-        XCTAssertTrue(all?.filter == .allChats && all?.selected == false && custom?.filter.sidebarId == 15 && custom?.selected == true)
-        for missing: Value? in [.string("999"), .string("abc"), .null, nil] { XCTAssertNil(session.entry(missing)) }
+        XCTAssertTrue(session.entry(-1) == .allChats && session.entry(15)?.sidebarId == 15 && session.entry(999) == nil)
         XCTAssertEqual(["edit", "editFolders", "addChats", "markRead", "mute", "unmute", "share", "delete"].map(SidebarMenuAction.init(rawValue:)), [.edit, .editFolders, .addChats, .markRead, .mute, .unmute, .share, .delete])
         XCTAssertNil(SidebarMenuAction(rawValue: "rename"))
     }
@@ -111,5 +122,49 @@ final class SidebarUITests: XCTestCase {
         let snapshot = try XCTUnwrap(view.renderedImage(ofElement: "folder.icon.-1", scale: 2)?.image)
         XCTAssertNil(SidebarFolderDropArtwork(id: "folder.2", view: view) { [snapshot, nil, snapshot] })
         try check([.allChats, shared], "3", shared)
+    }
+
+    func testFolderTapOpensItOnceAndSaysWhetherItIsAlreadyOpen() throws {
+        FeatureScreensTestTheme.install()
+        let navigation = SidebarTestEnvironment(), work = filter(2), shared = filter(3, shared: true)
+        var reported: [Bool] = []
+        let host = SidebarLoomScreens.host(FeatureTestAccountContext())
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.libraries = LoomTelegramLibraries.registry()
+        context.libraries.implementAction("foldersSidebar.select") { args, call in
+            guard args.count == 2, case let .bool(selected) = args[1], let id = Int32(args[0].text), let filter = host.sidebarEntry(call, id) else { return XCTFail("\(args)") }
+            reported.append(selected)
+            host.sidebarSelect(filter, selected, call)
+        }
+        let screen = try LoomScreenController(.bundled(id: "sidebar.folders", bundle: .module), environment: LoomUIEnvironment { context })
+        let session = screen.hostObject("foldersSidebar") { LeftSidebarSession(environment: navigation) }
+        screen._frameRect = CGRect(x: 0, y: 0, width: 80, height: 700); screen.loadViewIfNeeded()
+        let view = try XCTUnwrap(screen.loomView)
+        func show(_ tabs: [ChatListFilter], selected: Int32) {
+            session.state = SidebarState(tabs: tabs, selectedFilterId: selected)
+            let rows: [Value] = tabs.map { ["id": .string(String($0.sidebarId)), "title": "Folder", "icon": "", "all": .bool($0.isAllChats), "iw": 36, "ih": 30, "unread": 0] }
+            XCTAssertTrue(view.handle("update", [["rows": .list(rows), "selectedId": .string(String(selected)), "scale": 2, "premium": true]]))
+        }
+        func tap(_ id: Int32, alreadyOpen: Bool, line: UInt = #line) throws {
+            (reported, navigation.opened) = ([], [])
+            let row = try XCTUnwrap(view.element(id: "folder.\(id)"), line: line)
+            view.runtime.perform(action: try XCTUnwrap(row.style.onTap, line: line), on: row)
+            XCTAssertEqual(reported, [alreadyOpen], line: line); XCTAssertEqual(navigation.opened, [id], line: line)
+        }
+        show([.allChats, work, shared], selected: -1)
+        try tap(-1, alreadyOpen: true); try tap(2, alreadyOpen: false); try tap(3, alreadyOpen: false)
+        show([.allChats, work, shared], selected: 2)
+        try tap(2, alreadyOpen: true); try tap(-1, alreadyOpen: false)
+        view.focus(view.element(id: "folder.2"))
+        show([.allChats, shared, work], selected: 2)
+        XCTAssertEqual(view.focused?.style.id, "folder.2")
+        XCTAssertEqual(session.folderDropTargets(in: view).map { $0.1 }, ["folder.-1", "folder.3", "folder.2"])
+        XCTAssertEqual(session.selectedFolderFrame(in: view)?.0, work)
+        try tap(2, alreadyOpen: true)
+        show([.allChats, shared], selected: 2)
+        XCTAssertNil(session.selectedFolderFrame(in: view))
+        try tap(-1, alreadyOpen: false); try tap(3, alreadyOpen: false)
+        show([.allChats, shared], selected: 3)
+        try tap(3, alreadyOpen: true)
     }
 }

@@ -2,4 +2,4 @@ import DocumentPortableServer
 import DocumentXPC
 import IsolatedProcess
 
-ProcessIsolatedHelper.run(.document, work: PortableDocumentService.answer)
+ProcessIsolatedHelper.run(.document, prepare: PortableDocumentService.prepare, work: PortableDocumentService.answer)

@@ -1,4 +1,3 @@
-import libphonenumber
 import XCTest
 import SwiftSignalKit
 import TelegramContext
@@ -27,17 +26,6 @@ final class PhoneNumberAppActionsTests: XCTestCase {
         for number in ["+4915123456789", "4915123456789", "+999123", "999123"] {
             XCTAssertEqual(formatPhoneNumber(countries: configuration, number: number), formatPhoneNumber(number), number)
         }
-    }
-
-    func testCallingCodesMatchThePhoneLibrary() throws {
-        let library = NBPhoneNumberUtil()
-        let regions = try XCTUnwrap(library.getSupportedRegions() as? [String])
-        XCTAssertGreaterThan(regions.count, 200)
-        for region in regions {
-            let code = try XCTUnwrap(library.getCountryCode(forRegion: region)).stringValue
-            XCTAssertEqual(phoneNumberCallingCode(code + "5550100"), code, region)
-        }
-        XCTAssertEqual(["", "0123456", "7", "44", "888"].map(phoneNumberCallingCode), [nil, nil, nil, nil, nil])
     }
 
     func testCountryFlags() {

@@ -1,6 +1,6 @@
 import ColorPalette; import PlatformServices
 import Foundation
-import LoomAppKit; import Colors
+import Colors
 import TelegramTheme
 import LoomCore
 import LoomUI
@@ -98,21 +98,22 @@ public struct LoomMenuOptions {
         self.onClose = { menu.options.onClose?() }
     }
 
-    private static var cursorAppearanceKey = 0
-
-    private typealias Accessory = (owner: AnyObject, appear: () -> ((CGPoint) -> Void)?)
+    private final class Accessory {
+        let owner: AnyObject, appear: () -> ((CGPoint) -> Void)?
+        init(_ owner: AnyObject, _ appear: @escaping () -> ((CGPoint) -> Void)?) { (self.owner, self.appear) = (owner, appear) }
+    }
 
     public static func setCursorAppearance(_ owner: AnyObject, for view: PlatformHost, appear: @escaping () -> ((CGPoint) -> Void)?) {
-        objc_setAssociatedObject(view, &cursorAppearanceKey, (owner, appear), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        Hosts.current.attach(Accessory(owner, appear), to: view)
     }
 
     public static func cursorAppearance(for view: PlatformHost) -> AnyObject? {
-        (objc_getAssociatedObject(view, &cursorAppearanceKey) as? Accessory)?.owner
+        (Hosts.current.accessory(of: view) as? Accessory)?.owner
     }
 
     public static func topPanel(_ window: PlatformWindow) -> LoomMenuPresenter.TopPanel? {
-        guard let view = (window as? Window)?.contentView?.subviews.first else { return nil }
-        let accessory = objc_getAssociatedObject(view, &cursorAppearanceKey) as? Accessory
+        guard let host = window.contentHost?.subhosts.first, let view = host as? LoomHost else { return nil }
+        let accessory = Hosts.current.accessory(of: host) as? Accessory
         let cursor = accessory?.appear()
         var panel = LoomMenuPresenter.TopPanel(view: view, size: window.frame.size, extra: cursor == nil ? 0 : LoomMenuPresenter.topPanelOverlap, appear: cursor)
         panel.alignsToOuterFrame = accessory != nil
@@ -247,7 +248,7 @@ public enum LoomMenuDocument {
                 for view in levels.allObjects {
                     view.runtime.set("skin", skin)
                     view.update(theme: context)
-                    view.window?.appearance = theme.colors.appearance.nsAppearance
+                    Hosts.current.setAppearance(theme.colors.appearance, of: view.window)
                 }
             }
             presenter.onLevel = { [binding] view, _ in
@@ -302,9 +303,8 @@ public enum LoomMenuDocument {
     }
 
     public static func style(_ presentation: ColorPalette = theme.colors) -> LoomMenuPresenter.Style {
-        let glass = System.liquidGlass, blur = System.blurEnabled
+        let glass = Platform.current.glass.enabled, blur = Platform.current.glass.blurEnabled, dark = presentation.isDark
         let fill = presentation.backdropColor(nativeGlass: glass, blur: blur)
-        let dark = presentation.isDark
         let skin = LoomSkinHost.menu
         let background = (dark ? skin?.night : skin?.day)?["background"].flatMap(LoomSkinMenuStyle.color)
         return LoomMenuPresenter.Style(backdrop: background != nil ? .veil : glass ? .glass : blur ? .blur : .veil, dark: dark,
@@ -341,8 +341,8 @@ public extension LoomView {
             if let anchor = pending.options.anchor, anchor.hostWindow === window { return (event, anchor) }
             return (event, self)
         }
-        if let event = menuEvent ?? pressTapEvent?.appKitEvent { return (event, self) }
-        if LoomSkinHost.token("menuAtPointer", screen: "ui.menu") == 1, let event = activationEvent, event.window === window { return (event, self) }
+        if let event = (menuEvent as LoomInputEvent? ?? pressTapEvent)?.platformEvent { return (event, self) }
+        if LoomSkinHost.token("menuAtPointer", screen: "ui.menu") == 1, let event = (activationEvent as LoomInputEvent?)?.platformEvent, event.hostWindow === window { return (event, self) }
         if let current = Platform.current.input.currentEvent, current.hostWindow === window, current.kind == .mouseDown || current.kind == .rightMouseDown { return (current, self) }
         guard let element = activeElement else { return nil }
         return centeredMenuEvent(in: rect(of: element)).map { ($0, self) }
@@ -390,7 +390,7 @@ public extension LoomView {
             LoomView(document: document, context: context, initialState: state, images: options?.images, media: media, layers: options?.layers, trust: .app)
         }
         var trigger = presentation.event
-        if case let .record(position) = placement, let id = position["trailingAnchor"]?.asString, let button = element(id: id), let window {
+        if case let .record(position) = placement, let id = position["trailingAnchor"]?.asString, let button = element(id: id), let window = window as? HandlerWindow {
             let width = measuredWidth(), frame = rect(of: button)
             let inset = width + LoomMenuSurface.inset - 18 - CGFloat(position["anchorX"]?.asDouble ?? 0)
             let point = CGPoint(x: LoomView.interfaceRightToLeft ? frame.maxX + inset : frame.minX - inset, y: frame.minY + CGFloat(position["anchorY"]?.asDouble ?? 0))

@@ -1,6 +1,4 @@
-import AppKit
 import InputDataUI
-import LoomAppKit
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -29,8 +27,7 @@ final class LoomFocusStateTests: XCTestCase {
     private func turn() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 
     func testFocusStateFollowsTheFocusedFieldWhileTheScreenIsVisible() throws {
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }
         let screen = try makeScreen()
         screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200))
