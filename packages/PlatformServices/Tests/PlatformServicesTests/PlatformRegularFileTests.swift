@@ -190,6 +190,37 @@ final class PlatformRegularFileTests: XCTestCase {
         #endif
     }
 
+    func testFilesAndFoldersWorkAtEveryPathLength() throws {
+        for length in [240, 246, 247, 248, 249, 258, 259, 260, 261, 400] {
+            var parent = root.appendingPathComponent(String(length))
+            while length - parent.path.utf16.count > 202 { parent.appendPathComponent(String(repeating: "p", count: 100)) }
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+            let folder = parent.appendingPathComponent(String(repeating: "f", count: length - parent.path.utf16.count - 1)).path
+            let file = parent.appendingPathComponent(String(repeating: "d", count: length - parent.path.utf16.count - 1)).path
+            XCTAssertEqual([folder.utf16.count, file.utf16.count], [length, length])
+
+            XCTAssertTrue(files.createPrivateDirectory(folder), "\(length)")
+            XCTAssertFalse(files.createPrivateDirectory(folder), "\(length)")
+            XCTAssertTrue(files.isOwnedDirectory(folder), "\(length)")
+            XCTAssertFalse(files.isLink(folder), "\(length)")
+            XCTAssertEqual(files.withLockedDirectory(folder) { length }, length)
+            XCTAssertEqual(try files.openFolder(folder).kind, .folder, "\(length)")
+            try Data([1, 2]).write(to: URL(fileURLWithPath: folder).appendingPathComponent("member"))
+            XCTAssertEqual(files.readFile(URL(fileURLWithPath: folder), member: "member", maximumBytes: 2)?.bytes, [1, 2], "\(length)")
+            var members: [String: Data] = [:]
+            XCTAssertTrue(try files.openFolder(folder).forEachMember { name, open in members[name ?? ""] = try open()?.read(upTo: 9) })
+            XCTAssertEqual(members["member"], Data([1, 2]), "\(length)")
+
+            try Data([3]).write(to: URL(fileURLWithPath: file))
+            XCTAssertEqual(files.append([4, 5], to: file), 2, "\(length)")
+            XCTAssertEqual(files.readFile(file) { 1 ..< $0 }?.bytes, [4, 5], "\(length)")
+            XCTAssertEqual(files.readFile(URL(fileURLWithPath: file), maximumBytes: 3)?.bytes, [3, 4, 5], "\(length)")
+            XCTAssertEqual(try files.openFile(file).read(upTo: 9), Data([3, 4, 5]), "\(length)")
+            files.removeFile(file)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file), "\(length)")
+        }
+    }
+
     func testLinksAreNotFollowedWhenReadingOrRemoving() throws {
         let target = root.appendingPathComponent("target")
         let link = root.appendingPathComponent("TXT.rtf")
