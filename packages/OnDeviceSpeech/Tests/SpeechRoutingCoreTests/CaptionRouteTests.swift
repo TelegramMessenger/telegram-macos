@@ -1,5 +1,5 @@
 import XCTest
-@testable import OnDeviceSpeech
+@testable import SpeechRoutingCore
 
 final class CaptionRouteTests: XCTestCase {
     func testChangingUzbekScriptOnlyInvalidatesUzbekCaptions() throws {
@@ -19,5 +19,20 @@ final class CaptionRouteTests: XCTestCase {
 
         routing.variants["uz"] = "uz-Cyrl"
         XCTAssertEqual(routing.captionRoute(language: "uz"), cyrillic)
+    }
+
+    func testCaptionLanguageChangesRequireSupportedEvidence() throws {
+        let routing = SpeechRouting(groups: ["a": ["no"], "b": ["en"]], installed: ["a"])
+        let initial = try XCTUnwrap(routing.captionRoute(language: "nb-NO"))
+        XCTAssertEqual(initial, routing.startingCaptions(["en", "nn_NO"]))
+        var selection = CaptionLanguageSelection()
+        func check(_ code: String, _ seconds: Double) -> String? {
+            let verdict = SpeechLanguageVerdict(probabilities: [code: 0.95], speechSeconds: seconds)
+            return selection.route(verdict, remembered: "no", current: initial) { routing.route(for: $0, current: $1, sure: true) }?.languages.first
+        }
+        XCTAssertNil(check("en", 1))
+        XCTAssertNil(check("sk", 1.4))
+        XCTAssertEqual(check("en", 3), "en")
+        XCTAssertEqual(check("no", 7), "no")
     }
 }
