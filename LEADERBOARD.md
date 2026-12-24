@@ -96,7 +96,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 57 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 58 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |
 | 59 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 60 | [@korolevpavel](https://github.com/korolevpavel) | 428 | Core | 20 | 0 | 6 |
+| 60 | [@korolevpavel](https://github.com/korolevpavel) | 443 | Core | 21 | 0 | 6 |
 | 61 | [@Zeosp](https://github.com/Zeosp) | 418 | Core | 15 | 4 | 50 |
 | 62 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 63 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
