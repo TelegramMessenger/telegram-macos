@@ -9,7 +9,7 @@ import TelegramTheme
 final class DatabaseUpgradeImages: LoomImageSource {
     static let iconName = "app.icon"
     func handles(_ name: String) -> Bool { name == DatabaseUpgradeImages.iconName }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let icon = handles(name) ? Platform.current.application.icon?.nativeImage : nil
         update(icon.map { LoomImage($0).precomposed(scale: scale, zoom: (size.width > 0 ? size.width : 84) / $0.size.width) }, false)
         return nil

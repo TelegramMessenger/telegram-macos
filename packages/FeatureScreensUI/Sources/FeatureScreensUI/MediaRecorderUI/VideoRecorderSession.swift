@@ -1,6 +1,6 @@
-import AppAnalytics; import AVFoundation; import ChatModeTypes; import Foundation
+import AppAnalytics; import ChatModeTypes; import Foundation
 import InputDataUI; import LoomCore; import FoundationUtils
-import LoomTelegramAPI; import LoomUI; import MediaRecorder; import SwiftSignalKit; import TelegramMedia
+import LoomTelegramAPI; import LoomUI; import MediaRecorder; import PlatformServices; import SwiftSignalKit; import TelegramMedia
 import TelegramMediaImages
 
 final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
@@ -129,107 +129,66 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
 }
 
 final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
-    private struct PausedPreview {
-        let path: String, layer: AVPlayerLayer, itemRange: Range<Double>?
-        var trimRange: Range<Double>?
-        let endObserver: NSObjectProtocol
-    }
-    let capture = AVCaptureVideoPreviewLayer()
+    private let mediaPreview: (any PlatformVideoRecorderPreview)? = Platform.current.makeVideoRecorderPreview()
     private let placeholder = SimpleLayer()
     let finishedPlayer = GIFPlayer()
-    private var paused: PausedPreview?
-    private var seekGeneration = 0
+    private var pausedPath: String?
+    private var pausedTrimRange: Range<Double>?
+    var capture: AnyObject? { mediaPreview?.captureLayer }
     var nativeHost: LoomHost { finishedPlayer.slot.view }
     init() {
         finishedPlayer.sampleBufferLayer.isHidden = true
-        capture.videoGravity = .resizeAspectFill
-        capture.opacity = 0
-        capture.actions = ["opacity": NSNull()]
         finishedPlayer.layer.addSublayer(placeholder)
-        finishedPlayer.layer.addSublayer(capture)
+        mediaPreview?.installCapture(into: finishedPlayer.layer)
     }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         applySlot(element)
-        capture.frame = CGRect(origin: .zero, size: element.frame.size)
-        placeholder.frame = NSRect(x: capture.frame.midX - 150, y: capture.frame.midY - 150, width: 300, height: 300)
-        paused?.layer.frame = capture.frame
+        let frame = CGRect(origin: .zero, size: element.frame.size)
+        mediaPreview?.layout(frame: frame)
+        placeholder.frame = CGRect(x: frame.midX - 150, y: frame.midY - 150, width: 300, height: 300)
     }
-    func attach(_ session: AVCaptureSession) {
-        capture.session = session
-        if let connection = capture.connection, connection.isVideoMirroringSupported {
-            connection.automaticallyAdjustsVideoMirroring = false
-            connection.isVideoMirrored = true
-        }
+    func attach(_ session: AnyObject) {
+        mediaPreview?.attach(captureSession: session)
     }
     func showLive() {
         hideFinished()
-        capture.opacity = 1
-        let fade = ContainedViewLayoutTransition.animated(duration: 0.3, curve: .easeInEaseOut)
-        if let pausedLayer = removePausedPlayer() {
-            fade.updateAlpha(layer: pausedLayer, alpha: 0, completion: { [weak pausedLayer] _ in pausedLayer?.removeFromSuperlayer() })
-        } else {
-            fade.updateAlpha(layer: placeholder, alpha: 0)
+        pausedPath = nil
+        pausedTrimRange = nil
+        if mediaPreview?.showLive() != true {
+            ContainedViewLayoutTransition.animated(duration: 0.3, curve: .easeInEaseOut).updateAlpha(layer: placeholder, alpha: 0)
         }
     }
     func showPaused(_ path: String) {
         hideFinished()
-        (placeholder.opacity, capture.opacity) = (0, 0)
-        guard path != paused?.path else { return }
-        removePausedPlayer()?.removeFromSuperlayer()
-        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        let itemRange = (asset.tracks(withMediaType: .video).first?.timeRange).flatMap { times in
-            times.start.seconds.isFinite && times.end.seconds.isFinite && times.end.seconds > times.start.seconds ? times.start.seconds ..< times.end.seconds : nil
+        placeholder.opacity = 0
+        mediaPreview?.hideCapture()
+        if path != pausedPath {
+            pausedPath = path
+            pausedTrimRange = nil
         }
-        let item = AVPlayerItem(asset: asset), player = AVPlayer(playerItem: item)
-        player.actionAtItemEnd = .pause
-        let playerLayer = AVPlayerLayer(player: player)
-        playerLayer.videoGravity = .resizeAspectFill
-        playerLayer.backgroundColor = CGColor(gray: 0, alpha: 1)
-        playerLayer.frame = finishedPlayer.layer.bounds
-        finishedPlayer.layer.addSublayer(playerLayer)
-        let observer = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+        mediaPreview?.showPaused(path: path, in: finishedPlayer.layer, frame: finishedPlayer.layer.bounds) { [weak self] in
             guard let self else { return }
-            self.seekPreview(range: self.paused?.trimRange, to: self.paused?.trimRange?.lowerBound ?? 0, play: true)
+            self.seekPreview(range: self.pausedTrimRange, to: self.pausedTrimRange?.lowerBound ?? 0, play: true)
         }
-        paused = PausedPreview(path: path, layer: playerLayer, itemRange: itemRange, trimRange: nil, endObserver: observer)
-        player.play()
     }
-    func showFinished(_ path: String, thumbnail: CGImage?) {
-        removePausedPlayer()?.removeFromSuperlayer()
-        capture.removeFromSuperlayer()
+    func showFinished(_ path: String, thumbnail: LoomPixelImage?) {
+        pausedPath = nil
+        pausedTrimRange = nil
+        mediaPreview?.showFinished()
         finishedPlayer.set(data: AVGifData.dataFrom(path))
         finishedPlayer.sampleBufferLayer.isHidden = false
         placeholder.contents = thumbnail
         ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInEaseOut).updateAlpha(layer: placeholder, alpha: 0)
     }
     func seekPreview(range: Range<Double>?, to seconds: Double, play: Bool) {
-        guard let player = paused?.layer.player, let item = player.currentItem else { return }
-        paused?.trimRange = range
-        seekGeneration += 1
-        let (generation, duration, itemRange) = (seekGeneration, item.duration.seconds, paused?.itemRange)
-        item.forwardPlaybackEndTime = range.map { Self.clampedSeekTime($0.upperBound, duration: duration, itemRange: itemRange) } ?? .invalid
-        if range == nil { player.pause() }
-        guard item.status == .readyToPlay || play else { return }
-        player.seek(to: Self.clampedSeekTime(seconds, duration: duration, itemRange: itemRange), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
-            DispatchQueue.main.async { if finished, play, self?.seekGeneration == generation { player?.play() } }
-        }
+        pausedTrimRange = range
+        mediaPreview?.seekPaused(range: range, to: seconds, play: play)
     }
-    static func clampedSeekTime(_ seconds: Double, duration: Double, itemRange: Range<Double>?) -> CMTime {
-        var position = duration.isFinite && duration > 0 ? min(seconds, duration - 0.05) : seconds
-        if let itemRange { position = max(itemRange.lowerBound, min(position, itemRange.upperBound - 0.05)) }
-        return CMTime(seconds: max(0, position), preferredTimescale: 1000)
+    static func clampedSeekSeconds(_ seconds: Double, duration: Double, itemRange: Range<Double>?) -> Double {
+        PlatformVideoRecorderSeek.clampedSeekSeconds(seconds, duration: duration, itemRange: itemRange)
     }
     private func hideFinished() {
         finishedPlayer.set(data: nil)
         finishedPlayer.sampleBufferLayer.isHidden = true
     }
-    private func removePausedPlayer() -> AVPlayerLayer? {
-        seekGeneration += 1
-        guard let paused = self.paused else { return nil }
-        self.paused = nil
-        NotificationCenter.default.removeObserver(paused.endObserver)
-        paused.layer.player?.pause()
-        return paused.layer
-    }
-    deinit { removePausedPlayer()?.removeFromSuperlayer() }
 }

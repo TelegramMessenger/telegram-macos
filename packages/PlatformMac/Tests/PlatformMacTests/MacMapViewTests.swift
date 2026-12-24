@@ -90,4 +90,78 @@ final class MacMapViewTests: XCTestCase {
         XCTAssertEqual(native?.showsUserLocation, false)
         XCTAssertNil(native?.delegate)
     }
+
+    func testDisplayPropertiesAndCornerRadiusMask() throws {
+        let (map, native) = try makeMap()
+        map.showsZoomControls = true
+        map.showsBuildings = false
+        map.showsPitchControl = true
+        map.accessibilityLabel = "Venue"
+        map.isDark = true
+        XCTAssertTrue(native.showsZoomControls)
+        XCTAssertFalse(map.showsBuildings)
+        if #available(macOS 11.0, *) { XCTAssertTrue(native.showsPitchControl) }
+        XCTAssertEqual(native.accessibilityLabel(), "Venue")
+        if #available(macOS 10.14, *) {
+            XCTAssertEqual(native.appearance?.name, .darkAqua)
+        } else {
+            XCTAssertEqual(native.appearance?.name, .vibrantDark)
+        }
+        map.isDark = false
+        XCTAssertEqual(native.appearance?.name, .aqua)
+
+        map.cornerRadius = 12
+        XCTAssertEqual(native.layer?.mask?.cornerRadius, 12)
+        XCTAssertEqual(native.layer?.mask?.frame, native.bounds)
+        native.frame = CGRect(x: 0, y: 0, width: 200, height: 150)
+        XCTAssertEqual(native.layer?.mask?.frame, native.bounds)
+        map.cornerRadius = 0
+        XCTAssertNil(native.layer?.mask)
+    }
+
+    func testPinStylesAndActivation() throws {
+        let (map, native) = try makeMap()
+        var events: [PlatformMapEvent] = []
+        map.onEvent = { events.append($0) }
+        let coord = try XCTUnwrap(PlatformCoordinate(latitude: 25.2, longitude: 55.3))
+        map.setPin(coordinate: coord, style: .standard(image: nil, accessibilityLabel: "Location"))
+        let annotation = try XCTUnwrap(native.annotations.first { $0 is MKPointAnnotation })
+        let view = try XCTUnwrap(map.mapView(native, viewFor: annotation) as? MacMapPinView)
+        XCTAssertTrue(view.isAccessibilityElement())
+        XCTAssertEqual(view.accessibilityRole(), .button)
+        XCTAssertEqual(view.accessibilityLabel(), "Location")
+        XCTAssertTrue(view.accessibilityPerformPress())
+        XCTAssertEqual(events, [.pinActivated])
+        XCTAssertNil(map.mapView(native, viewFor: native.userLocation))
+
+        map.setPin(coordinate: coord, style: .liveAvatar(image: nil, accessibilityLabel: "Live"))
+        let liveView = try XCTUnwrap(map.mapView(native, viewFor: annotation) as? MacMapPinView)
+        XCTAssertEqual(liveView.accessibilityLabel(), "Live")
+        XCTAssertTrue(liveView.accessibilityPerformPress())
+        XCTAssertEqual(events, [.pinActivated, .pinActivated])
+
+        map.setPin(coordinate: coord, style: .standard(image: nil, accessibilityLabel: nil))
+        let passiveView = try XCTUnwrap(map.mapView(native, viewFor: annotation) as? MacMapPinView)
+        XCTAssertNotEqual(passiveView.accessibilityRole(), .button)
+
+        map.setPin(coordinate: nil, style: .standard(image: nil, accessibilityLabel: nil))
+        XCTAssertTrue(native.annotations.filter { $0 is MKPointAnnotation }.isEmpty)
+    }
+
+    func testUserDragEventEmitsUserDragged() throws {
+        _ = NSApplication.shared
+        let (map, native) = try makeMap()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 440), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(native)
+        defer { window.close() }
+        var events: [PlatformMapEvent] = []
+        map.onEvent = { events.append($0) }
+        let drag = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDragged, location: CGPoint(x: 100, y: 100), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        map.handleRegionWillChange(event: drag)
+        let outside = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDragged, location: CGPoint(x: 500, y: 500), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        map.handleRegionWillChange(event: outside)
+        map.handleRegionWillChange(event: nil)
+        XCTAssertEqual(events, [.regionWillChange, .userDragged, .regionWillChange, .regionWillChange])
+    }
 }

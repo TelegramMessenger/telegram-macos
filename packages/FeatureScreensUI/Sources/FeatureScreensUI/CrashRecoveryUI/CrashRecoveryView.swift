@@ -5,12 +5,12 @@ import LoomUI
 import ColorPalette
 import Localization
 
-private func recoveryImages(_ palette: ColorPalette) -> [String: CGImage] {
+private func recoveryImages(_ palette: ColorPalette) -> [String: LoomPixelImage] {
     let side = CrashRecoveryView.iconSize * System.backingScale
-    var images: [String: CGImage] = [:]
+    var images: [String: LoomPixelImage] = [:]
     images["recovery.icon"] = Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side, height: side))?.cgImage
     guard #available(macOS 11.0, *) else { return images }
-    func symbol(_ name: String, _ tint: PlatformColor) -> CGImage? {
+    func symbol(_ name: String, _ tint: PlatformColor) -> LoomPixelImage? {
         LoomImage(symbol: name, size: 22, weight: .semibold)?.precomposed(tint.cgColor)
     }
     images["download"] = symbol("arrow.down.circle.fill", palette.accent)

@@ -1,6 +1,6 @@
 {
   "frameworks": ["AVFAudio", "AVFoundation", "AVKit", "Accelerate", "AppKit", "ApplicationServices", "AudioToolbox", "AudioUnit", "CallKit", "Carbon", "CloudKit", "Cocoa", "CommonCrypto", "Compression", "Contacts", "ContactsUI", "CoreAudio", "CoreBluetooth", "CoreData", "CoreHaptics", "CoreLocation", "CoreMIDI", "CoreML", "CoreMedia", "CoreMediaIO", "CoreMotion", "CoreServices", "CoreSpotlight", "CoreVideo", "CoreWLAN", "CryptoKit", "CryptoTokenKit", "Darwin", "EventKit", "GameController", "GameplayKit", "IOKit", "IOSurface", "ImageIO", "Intents", "LocalAuthentication", "MapKit", "MediaPlayer", "Metal", "MetalFX", "MetalKit", "MetalPerformanceShaders", "ModelIO", "MultipeerConnectivity", "NaturalLanguage", "OSLog", "PDFKit", "Photos", "PhotosUI", "Quartz", "QuartzCore", "QuickLook", "QuickLookThumbnailing", "RealityKit", "SceneKit", "ScreenCaptureKit", "Security", "ServiceManagement", "ShazamKit", "SoundAnalysis", "Speech", "SpriteKit", "StoreKit", "SwiftUI", "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "UserNotificationsUI", "VideoToolbox", "Vision", "VisionKit", "WebKit", "XPC", "simd"],
-  "total": 44,
+  "total": 42,
   "packages": {
     "AvatarEditorUI": 1,
     "BoundedInflate": 3,
@@ -8,7 +8,6 @@
     "CallsUI": 1,
     "ChatHistoryModel": 1,
     "DocumentXPC": 6,
-    "FeatureScreensUI": 2,
     "ImageCanvasUI": 4,
     "ImageDecodeXPC": 2,
     "MediaDecodeXPC": 4,
@@ -34,8 +33,6 @@
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentIsolatedService.swift": ["IOSurface"],
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentPoison.swift": ["CommonCrypto"],
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentSubjectWire.swift": ["IOSurface"],
-    "packages/FeatureScreensUI/Sources/FeatureScreensUI/LocationUI/LocationPinAnnotationView.swift": ["MapKit"],
-    "packages/FeatureScreensUI/Sources/FeatureScreensUI/MediaRecorderUI/VideoRecorderSession.swift": ["AVFoundation"],
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasStickerAnimation.swift": ["AVFoundation"],
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoEditorSession.swift": ["AVFoundation"],
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoExport.swift": ["AVFoundation"],
@@ -75,7 +72,7 @@
   "objc": {
     "TelegramCallsCore": 1
   },
-  "apple_total": 1398,
+  "apple_total": 1380,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": 3,
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": 10,
@@ -183,11 +180,6 @@
     "packages/EntertainmentUI/Sources/EntertainmentUI/EntertainmentViewController.swift": 1,
     "packages/EntertainmentUI/Sources/EntertainmentUI/StickerGridMedia.swift": 3,
     "packages/EntertainmentUI/Sources/EntertainmentUI/StickerPremiumPreview.swift": 6,
-    "packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI/CrashRecoveryView.swift": 3,
-    "packages/FeatureScreensUI/Sources/FeatureScreensUI/LocationUI/LocationPinAnnotationView.swift": 6,
-    "packages/FeatureScreensUI/Sources/FeatureScreensUI/MediaRecorderUI/VideoRecorderSession.swift": 2,
-    "packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/DatabaseUpgradeOverlay.swift": 1,
-    "packages/FeatureScreensUI/Sources/FeatureScreensUI/WallpaperUI/WallpaperUploadRendering.swift": 6,
     "packages/GalleryUI/Sources/GalleryUI/GalleryCaptionSections.swift": 5,
     "packages/GalleryUI/Sources/GalleryUI/GalleryPageController.swift": 1,
     "packages/GalleryUI/Sources/GalleryUI/GalleryVideoPlayback.swift": 2,

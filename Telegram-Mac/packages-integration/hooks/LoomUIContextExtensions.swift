@@ -810,31 +810,33 @@ func makeStorySearchMapHost(coordinate: PlatformCoordinate, appearance: NSAppear
     StorySearchMap(coordinate: coordinate, appearance: appearance)
 }
 
-private final class StorySearchMap: NSObject, LoomHostProvider, MKMapViewDelegate {
-    private let map = MKMapView(frame: NSRect(x: 0, y: 0, width: 350, height: 200))
-    private let pin = MKPointAnnotation()
-
-    var nativeHost: LoomHost { map }
+private final class StorySearchMap: LoomHostProvider {
+    private let map: PlatformMapView
+    let nativeHost: LoomHost
 
     init(coordinate: PlatformCoordinate, appearance: NSAppearance?) {
-        super.init()
-        pin.coordinate = CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        map.appearance = appearance
+        guard let map = Platform.current.makeMapView(accessibilityLabel: ""), let host = map.host as? LoomHost else {
+            fatalError("Platform map view unavailable")
+        }
+        self.map = map
+        nativeHost = host
+        map.host.frame = CGRect(x: 0, y: 0, width: 350, height: 200)
+        if let appearance {
+            if #available(macOS 10.14, *) {
+                map.isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            } else {
+                map.isDark = appearance.name == .vibrantDark
+            }
+        }
         map.showsBuildings = false
         map.showsUserLocation = true
         map.showsZoomControls = true
-        map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.reuseIdentifier)
-        map.focusVenue(at: pin.coordinate)
-        map.delegate = self
-        map.addAnnotation(pin)
+        map.setPin(coordinate: coordinate, style: .standard(image: TelegramThemeHooks.shared.darkAppearance().icons[.locationMapPin], accessibilityLabel: nil))
+        map.focus(coordinate, span: 0.005, animated: false)
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        map.setAccessibilityLabel(element.style.accessibilityLabel)
-    }
-
-    func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-        guard annotation === pin else { return nil }
-        return mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.reuseIdentifier, for: annotation)
+        map.isDark = theme.isDark
+        map.accessibilityLabel = element.style.accessibilityLabel ?? ""
     }
 }

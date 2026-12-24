@@ -33,6 +33,7 @@ public protocol PlatformServicing: AnyObject {
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
     var videoMessageMovies: PlatformVideoMessageMovies? { get }
+    func makeVideoRecorderPreview() -> (any PlatformVideoRecorderPreview)?
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
     func makeStoryCamera() -> PlatformStoryCamera?
     func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock?
@@ -140,6 +141,7 @@ public extension PlatformServicing {
         #endif
     }
     var videoMessageMovies: PlatformVideoMessageMovies? { nil }
+    func makeVideoRecorderPreview() -> (any PlatformVideoRecorderPreview)? { nil }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
     func makeStoryCamera() -> PlatformStoryCamera? { nil }
     var modelPreview: PlatformModelPreview? { nil }

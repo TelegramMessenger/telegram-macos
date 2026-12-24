@@ -174,6 +174,7 @@ final class LocationMapControl: LoomHostedControl {
         case .regionWillChange: report("will")
         case .regionDidChange: report("did", pin: true)
         case .locationDenied: reportDenied(request: false)
+        case .pinActivated, .userDragged: break
         }
     }
 }
