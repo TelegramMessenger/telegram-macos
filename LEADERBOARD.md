@@ -55,8 +55,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@CBEPX](https://github.com/CBEPX) | 1688 | Legend | 27 | 17 | 12 |
 | 17 | [@Jevga22](https://github.com/Jevga22) | 1594 | Legend | 37 | 16 | 57 |
 | 18 | [@null00x](https://github.com/null00x) | 1545 | Legend | 29 | 16 | 353 |
-| 19 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
-| 20 | [@fizicore](https://github.com/fizicore) | 1457 | Legend | 28 | 17 | 51 |
+| 19 | [@fizicore](https://github.com/fizicore) | 1495 | Legend | 29 | 17 | 51 |
+| 20 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 21 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 22 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 1376 | Legend | 24 | 15 | – |
