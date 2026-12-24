@@ -174,13 +174,17 @@ private extension VP8Encoder {
         let averages = edges.map(\.average), side = edges[0].top.count
         return (0 ... 1).map { mode in
             var counts = [Int](repeating: 0, count: 32)
+            @inline(__always) func count(_ row: Row) {
+                for position in 0 ..< 4 { counts[min(31, Int(row[position]))] += 1 }
+            }
             for index in source.indices {
                 let plane = index / (side * side)
                 let prediction = edges[plane].prediction(mode, average: averages[plane], column: index % side, row: index / side % side)
                 let details = source[index].residual(from: prediction).map { VP8Block.magnitude($0) &>> 3 }
-                for row in [details.first, details.second, details.third, details.fourth] {
-                    for position in 0 ..< 4 { counts[min(31, Int(row[position]))] += 1 }
-                }
+                count(details.first)
+                count(details.second)
+                count(details.third)
+                count(details.fourth)
             }
             let most = counts.max() ?? 0
             return most > 1 ? 510 * (counts.lastIndex { $0 > 0 } ?? 1) / most : 0
