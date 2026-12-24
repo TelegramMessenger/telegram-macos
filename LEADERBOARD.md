@@ -71,7 +71,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 33 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 897 | Legend | 20 | 9 | 31 |
-| 35 | [@shttrkk](https://github.com/shttrkk) | 862 | Legend | 29 | 9 | 21 |
+| 35 | [@shttrkk](https://github.com/shttrkk) | 871 | Legend | 30 | 9 | 21 |
 | 36 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 37 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 38 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
