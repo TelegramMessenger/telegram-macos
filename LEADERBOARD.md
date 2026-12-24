@@ -65,9 +65,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@Sspozi](https://github.com/Sspozi) | 734 | Legend | 21 | 7 | – |
 | 27 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
 | 28 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 29 | [@Breakdownx](https://github.com/Breakdownx) | 654 | Legend | 16 | 8 | 3 |
-| 30 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 31 | [@CBEPX](https://github.com/CBEPX) | 622 | Legend | 8 | 5 | 9 |
+| 29 | [@CBEPX](https://github.com/CBEPX) | 660 | Legend | 9 | 5 | 9 |
+| 30 | [@Breakdownx](https://github.com/Breakdownx) | 654 | Legend | 16 | 8 | 3 |
+| 31 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 32 | [@Jevga22](https://github.com/Jevga22) | 620 | Legend | 20 | 6 | 57 |
 | 33 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
 | 34 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
