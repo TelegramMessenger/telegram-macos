@@ -85,6 +85,7 @@ SUITES = [
     {"package": "ChatDrawnRows", "suite": "LinkProgressHitTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "ChatDrawnRulesTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "BubbleTextTests", "submodules": ["packages/Loom"]},
+    {"package": "ChatDrawnRows", "suite": "RichMessageLayoutTests", "submodules": ["packages/Loom"]},
     {"package": "ChatCompactRows", "suite": "ChatCompactRulesTests", "submodules": []},
     {"package": "ChatCompactRows", "suite": "ReactionsLayoutTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "InputView", "suite": "InputViewTests", "submodules": []},

@@ -1,5 +1,5 @@
 {
-  "total": 267,
+  "total": 268,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -68,7 +68,7 @@
     "CallsMediaIsolation": ["CCallParts", "CallParts"],
     "ChatCompactRows": ["ChatCompactRules", "ReactionsLayout"],
     "ChatCore": ["AlbumGeometry", "ChatMessageRules", "DraftSaves", "HistoryPointer"],
-    "ChatDrawnRows": ["BubbleText", "ChatDrawnRules", "LinkProgressHit"],
+    "ChatDrawnRows": ["BubbleText", "ChatDrawnRules", "LinkProgressHit", "RichMessageLayout"],
     "ChatExportUI": ["ChatExport", "ExportArchive"],
     "ChatHeaderPanels": ["CaptureExclusion", "CaptureRegions", "PinnedPreviewReuse"],
     "ChatHistoryModel": ["ChatHistoryModel", "ChatTranslation"],

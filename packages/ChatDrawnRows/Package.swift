@@ -4,12 +4,14 @@ import PackageDescription
 
 let platformServices: Package.Dependency = .package(name: "PlatformServices", path: "../PlatformServices")
 let loom: Package.Dependency = .package(name: "Loom", path: "../Loom")
-let bubbleText: [Target.Dependency] = [
+let textLayout: [Target.Dependency] = [
     .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
 ]
 let drawnTargets: [Target] = [
-    .target(name: "BubbleText", dependencies: bubbleText),
-    .testTarget(name: "BubbleTextTests", dependencies: ["BubbleText"] + bubbleText),
+    .target(name: "RichMessageLayout", dependencies: textLayout),
+    .testTarget(name: "RichMessageLayoutTests", dependencies: ["RichMessageLayout"] + textLayout),
+    .target(name: "BubbleText", dependencies: textLayout),
+    .testTarget(name: "BubbleTextTests", dependencies: ["BubbleText"] + textLayout),
     .target(name: "ChatDrawnRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "ChatDrawnRulesTests", dependencies: ["ChatDrawnRules", .product(name: "PlatformServices", package: "PlatformServices")]),
     .target(name: "LinkProgressHit", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
@@ -41,7 +43,7 @@ package = Package(
     ],
     targets: drawnTargets + [
         .target(name: "ChatDrawnRows", dependencies: [
-            "BubbleText", "ChatDrawnRules", "LinkProgressHit", "LoomTelegram", "SharedCore", "ChatCore", "TelegramHelpers", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatModeTypes",
+            "BubbleText", "ChatDrawnRules", "LinkProgressHit", "RichMessageLayout", "LoomTelegram", "SharedCore", "ChatCore", "TelegramHelpers", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatModeTypes",
             "DocumentXPC", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "LocalAnimations",
             "TelegramContext", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground", .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
