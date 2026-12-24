@@ -37,7 +37,6 @@ let package = Package(
         .package(name: "LeanRuntime", path: "../../submodules/telegram-ios/third-party/lean-runtime"),
         .package(name: "LeanSyncCore", path: "../../submodules/telegram-ios/submodules/TelegramCore/SyncCore"),
         .package(name: "LegacyReachability", path: "../../submodules/telegram-ios/submodules/Reachability/LegacyReachability"),
-        .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Localization", path: "../Localization"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "ManagedFile", path: "../../submodules/telegram-ios/submodules/ManagedFile"),
@@ -92,7 +91,6 @@ let package = Package(
                 .product(name: "LeanRuntime", package: "LeanRuntime", condition: mac),
                 .product(name: "LeanSyncCoreC", package: "LeanSyncCore"),
                 .product(name: "LegacyReachability", package: "LegacyReachability", condition: mac),
-                .product(name: "libwebp", package: "libwebp", condition: mac),
                 .product(name: "Localization", package: "Localization"),
                 .product(name: "ManagedFile", package: "ManagedFile"),
                 .product(name: "MediaPreuploadRegistry", package: "MediaPreuploadRegistry"),
@@ -155,7 +153,7 @@ let portableModules = [
 ]
 if portableOnly {
     package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"]), .library(name: "LoomSignalBridge", targets: ["LoomSignalBridge"])]
-    package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig"), .package(name: "Loom", path: "../Loom")] + portableModules.map { .package(name: $0, path: "../" + $0) }
+    package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig"), .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")] + portableModules.map { .package(name: $0, path: "../" + $0) }
     package.targets = [
         .target(name: "TGUIKit"),
         .target(
@@ -166,5 +164,8 @@ if portableOnly {
             name: "SharedCore",
             dependencies: engineModules.map { .product(name: $0, package: "TelegramEngine") } + portableModules.map { .product(name: $0, package: $0) }
                 + [.product(name: "BuildConfig", package: "BuildConfig"), .product(name: "Colors", package: "Strings"), .product(name: "FastBlur", package: "FoundationUtils"), .product(name: "IdentifiedEquatable", package: "Strings")]),
+        .testTarget(
+            name: "LoomSignalBridgeTests",
+            dependencies: ["LoomSignalBridge", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")]),
     ]
 }

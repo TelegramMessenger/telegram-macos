@@ -118,11 +118,6 @@ final class PortablePageStrip: PageStrip {
     func invalidatePage(_ identifier: String) {
         cachedPages.removeValue(forKey: identifier)
         cacheOrder.removeAll { $0 == identifier }
-        if currentIdentifier == identifier {
-            removeCurrentView()
-            currentIdentifier = nil
-            selectedPage = nil
-        }
     }
 
     func animateSelection(to index: Int) {
@@ -135,9 +130,7 @@ final class PortablePageStrip: PageStrip {
         source.pageTransitionEnded()
     }
 
-    func completeTransition() {
-        source?.pageTransitionEnded()
-    }
+    func completeTransition() {}
 
     private func clearSelection() {
         removeCurrentView()
@@ -187,11 +180,9 @@ final class PortablePageStrip: PageStrip {
         cachedPages[identifier] = page
         touch(identifier)
         guard cacheLimit > 0 else { return }
-        while cacheOrder.count > cacheLimit {
-            let evicted = cacheOrder.removeFirst()
-            if evicted != currentIdentifier {
-                cachedPages.removeValue(forKey: evicted)
-            }
+        while cacheOrder.count > cacheLimit, let index = cacheOrder.firstIndex(where: { $0 != identifier }) {
+            let evicted = cacheOrder.remove(at: index)
+            cachedPages.removeValue(forKey: evicted)
         }
     }
 }

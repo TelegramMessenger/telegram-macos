@@ -7,7 +7,7 @@ import TelegramCore
 
 
 @available(macOS 10.15, *)
-public final class TextRecognizing {
+extension TextRecognizing {
     private static func coordinate(_ text: String) -> CGFloat {
         Float(text).map(CGFloat.init) ?? 0
     }
