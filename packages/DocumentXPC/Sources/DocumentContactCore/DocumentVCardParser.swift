@@ -586,8 +586,10 @@ private extension VCardText {
     }
 
     func isMark(_ mark: String) -> Bool {
-        guard let last, last | 0x20 == UInt8(ascii: "d"), count >= mark.utf8.count, count <= 2 * mark.utf8.count else { return false }
-        return string.uppercased() == mark
+        var line = self
+        while line.last == .space || line.last == .tab { line.removeLast() }
+        guard let last = line.last, last | 0x20 == UInt8(ascii: "d"), line.count >= mark.utf8.count, line.count <= 2 * mark.utf8.count else { return false }
+        return line.string.uppercased() == mark
     }
 
     func fields(skipping skipped: Skipped) -> [VCardText] {
