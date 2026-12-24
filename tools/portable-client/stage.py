@@ -105,6 +105,7 @@ DOCUMENTS = {
     "client.peer.edit": "tools/portable-client/Loom",
     **{f"peermedia.{name}": "packages/PeerMediaUI/Sources/PeerMediaUI/Loom" for name in ("window", "track")},
     **{f"settings.{name}": "packages/SettingsUI/Sources/SettingsUI/Loom" for name in ("editAccountInfo", "username")},
+    **{f"avatar.{name}": "packages/ImageCanvasUI/Sources/ImageCanvasUI/Loom" for name in ("editimage", "editimage.crop")},
 }
 ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
          **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "archive": "ArchiveAvatar", "file": "MessageFile", "remove": "CompactStreamingFetchingCancel"}.items()},
@@ -114,6 +115,8 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          **{f"theme:Icon_Sidebar_{name}:grayIcon": {"file": f"Icon_Sidebar_{name}.svg", "tint": "grayIcon"} for name in sorted(file.stem.removeprefix("Icon_Sidebar_") for file in (PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons").glob("Icon_Sidebar_*.svg"))},
          "theme:Icon_SharedFolder": {"file": "Icon_SharedFolder.svg"},
          "theme:Icon_Pip_Close:white": {"file": "Icon_Pip_Close.svg", "tint": "#ffffff"},
+         "icon.editAccountCamera": {"file": "Icon_AttachCamera.svg", "tint": "#ffffff"},
+         **{f"theme:Icon_EditImage{name}:white{shade}": {"file": f"Icon_EditImage{name}.svg", "tint": f"#ffffff{shade.replace(':', '@')}"} for name in ("Rotate", "Flip", "Draw", "Sizes") for shade in ("", ":0.8")},
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
          "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"},
          "icon.privacy.loginEmail": {"file": "Icon_PrivacySettings_Email.svg", "plate": "square:#ffffff:3:24"},

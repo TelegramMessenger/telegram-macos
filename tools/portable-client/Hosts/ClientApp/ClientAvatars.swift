@@ -1,3 +1,4 @@
+import CLoomHost
 import ClientSession
 import Foundation
 import LoomCore
@@ -20,6 +21,7 @@ final class ClientAvatars {
 
     func name(_ peer: Peer) -> String {
         let name = "peer:\(peer.id.toInt64())"
+        if let known = peers[name], known.smallProfileImage != peer.smallProfileImage { loom_host_redraw() }
         peers[name] = peer
         return name
     }

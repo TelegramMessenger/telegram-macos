@@ -1,4 +1,5 @@
 import Foundation
+import ImageDecodeIsolated
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -16,6 +17,7 @@ protocol ClientProfiles: AnyObject {
     func reorder(_ names: [TelegramPeerUsername], _ domain: AddressNameDomain) -> Signal<Never, ClientFailure>
     func setProfile(first: String?, last: String?, about: String?) -> Signal<Never, ClientFailure>
     func removeBirthday() -> Signal<Never, ClientFailure>
+    func setPhoto(_ photo: EncodedPhoto) -> Signal<Float, ClientFailure>
     func setInfo(_ id: PeerId, title: String?, about: String?) -> Signal<Never, ClientFailure>
     func setAccess(_ id: PeerId, _ access: ClientAccess) -> Signal<Never, ClientFailure>
     func revokeLink(_ id: PeerId) -> Signal<Never, ClientFailure>
@@ -40,6 +42,15 @@ final class ClientEngineProfiles: ClientProfiles {
     func setProfile(first: String?, last: String?, about: String?) -> Signal<Never, ClientFailure> { done(engine.accountData.updateProfile(firstName: first, lastName: last, about: about)) }
 
     func removeBirthday() -> Signal<Never, ClientFailure> { done(engine.accountData.updateBirthday(birthday: nil)) }
+
+    func setPhoto(_ photo: EncodedPhoto) -> Signal<Float, ClientFailure> {
+        let box = engine.account.postbox.mediaBox, resource = LocalFileMediaResource(fileId: .random(in: 1 ... .max), size: Int64(photo.jpeg.count))
+        box.storeResourceData(resource.id, data: photo.jpeg, synchronous: true)
+        return engine.accountData.updateAccountPhoto(resource: EngineMediaResource(resource), videoResource: nil, videoStartTimestamp: nil, markup: nil, mapResourceToAvatarSizes: { _, _ in .single([:]) })
+            |> map { if case let .progress(value) = $0 { value } else { 1 } }
+            |> mapError { _ in .text("UnknownError") }
+            |> afterDisposed { box.removeCachedResources([resource.id], force: true).start() }
+    }
 
     func setInfo(_ id: PeerId, title: String?, about: String?) -> Signal<Never, ClientFailure> {
         let titled = title.map { done(engine.peers.updatePeerTitle(peerId: id, title: $0)) } ?? .complete()

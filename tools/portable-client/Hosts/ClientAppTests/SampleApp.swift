@@ -9,7 +9,7 @@ import TelegramCore
 import XCTest
 
 final class SampleApp {
-    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
+    private static let parts = [("editor", "editor"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
 
     let app: ClientApp
     let account: Account

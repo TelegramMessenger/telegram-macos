@@ -199,6 +199,11 @@ final class ClientPages {
         app.show(["modal": .null])
     }
 
+    func cover(_ screen: Screen?) {
+        app.place(screen, "editor")
+        app.show(["editor": screen == nil ? .null : true])
+    }
+
     func handle(_ name: String) -> Bool {
         switch name {
         case "settings": showSettings()
@@ -211,6 +216,7 @@ final class ClientPages {
         case "pageAction": act()
         case "modalClosed": if modal?.screen.send("close") != true { closeModal() }
         case "modalPrimary": _ = modal?.screen.send("primary")
+        case "editorClosed": _ = app.screens["editor"]?.send("backdropCancel")
         default: return false
         }
         return true

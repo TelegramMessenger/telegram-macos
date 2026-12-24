@@ -64,7 +64,7 @@ final class ClientApp {
         }
         self.window = window
         Desktop.back = { [weak self] in self?.escape() ?? false }
-        Desktop.taken = { [weak self] in self?.scroll($0) ?? false }
+        Desktop.taken = { [weak self] in self?.accept($0) == true || self?.scroll($0) == true }
     }
 
     private func placeFocus() {
@@ -79,15 +79,20 @@ final class ClientApp {
 
     private var isEditing: Bool { window?.editing == true || screens.values.contains(where: \.editing) }
 
+    private func accept(_ name: String) -> Bool {
+        guard name == "enter", let editor = screens["editor"], let window, ["menu", "dialog"].allSatisfy({ window.value($0) == .null }) else { return false }
+        return editor.send("done")
+    }
+
     private func scroll(_ name: String) -> Bool {
         guard ["pageup", "pagedown"].contains(name), let window, let history = screens["history"], !screens.values.contains(where: \.editing) else { return false }
-        guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
+        guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal", "editor"].allSatisfy({ window.value($0) == .null }) else { return false }
         history.key(name, modifiers: 0)
         return true
     }
 
     private func escape() -> Bool {
-        if let settings = screens["settings"], settings.editing, let window, ["menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) {
+        if let settings = screens["settings"], settings.editing, let window, ["menu", "dialog", "modal", "editor"].allSatisfy({ window.value($0) == .null }) {
             settings.show(["query": ""])
             settings.key("escape", modifiers: 0)
             return true
@@ -192,7 +197,7 @@ final class ClientApp {
         window?.show(skinChromeState.merging([
             "stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
             "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
-            "settings": false, "settingsLayer": false, "drawer": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null,
+            "settings": false, "settingsLayer": false, "drawer": false, "page": .null, "modal": .null, "editor": .null, "searching": false, "search": "", "dialog": .null, "menu": .null,
         ]) { $1 })
     }
 

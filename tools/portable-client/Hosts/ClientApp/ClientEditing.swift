@@ -17,11 +17,12 @@ final class ClientEditing {
     private let avatars: ClientAvatars
     private let profiles: ClientProfiles
     private let birthdayRule: Signal<SelectivePrivacySettings?, NoError>
+    let photo: ClientPhoto
     private var usernames: [PeerId: [TelegramPeerUsername]] = [:]
     private var limit = 0
 
-    init(_ account: Account, engine: TelegramEngine, labels: ClientLabels, avatars: ClientAvatars, profiles: ClientProfiles, birthdayRule: Signal<SelectivePrivacySettings?, NoError>) {
-        (self.account, self.engine, self.labels, self.avatars, self.profiles, self.birthdayRule) = (account, engine, labels, avatars, profiles, birthdayRule)
+    init(_ account: Account, engine: TelegramEngine, labels: ClientLabels, avatars: ClientAvatars, profiles: ClientProfiles, birthdayRule: Signal<SelectivePrivacySettings?, NoError>, photo: ClientPhoto? = nil) {
+        (self.account, self.engine, self.labels, self.avatars, self.profiles, self.birthdayRule, self.photo) = (account, engine, labels, avatars, profiles, birthdayRule, photo ?? ClientPhoto(profiles))
     }
 
     private func domain(_ id: PeerId) -> AddressNameDomain { id == account.peerId ? .account : .peer(id) }
@@ -36,9 +37,9 @@ final class ClientEditing {
         switch fields {
         case .me: return .single(["id": .string(String(account.peerId.toInt64()))])
         case .profile:
-            return combineLatest(queue: .mainQueue(), view(account.peerId), birthdayRule, limits) |> map { [weak self, avatars] view, rule, limits in
+            return combineLatest(queue: .mainQueue(), view(account.peerId), birthdayRule, limits, photo.progress.get()) |> map { [weak self, avatars] view, rule, limits, upload in
                 self?.limit = Int(limits.plain.maxAboutLength)
-                return (peerViewMainPeer(view) as? TelegramUser).map { Self.profile($0, view.cachedData as? CachedUserData, avatar: avatars.name($0), birthdayRule: rule, limits) } ?? .null
+                return (peerViewMainPeer(view) as? TelegramUser).map { Self.profile($0, view.cachedData as? CachedUserData, avatar: avatars.name($0), birthdayRule: rule, limits, upload: upload) } ?? .null
             }
         case let .chat(id):
             return Int64(id).map { view(PeerId($0)) |> map { ["id": .string(id), "about": .string(($0.cachedData as? CachedGroupData)?.about ?? ($0.cachedData as? CachedChannelData)?.about ?? "")] } }
@@ -97,14 +98,14 @@ final class ClientEditing {
         .list(peer.usernames.map { ["username": .string($0.username), "active": .bool($0.flags.contains(.isActive)), "editable": .bool($0.flags.contains(.isEditable))] })
     }
 
-    static func profile(_ user: TelegramUser, _ cached: CachedUserData?, avatar: String, birthdayRule: SelectivePrivacySettings?, _ limits: Limits) -> Value {
+    static func profile(_ user: TelegramUser, _ cached: CachedUserData?, avatar: String, birthdayRule: SelectivePrivacySettings?, _ limits: Limits, upload: Float? = nil) -> Value {
         func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
         let birthday = cached?.birthday.map { ["day": .int(Int($0.day)), "month": .int(Int($0.month)), "year": $0.year.map { .int(Int($0)) } ?? .null] as Value } ?? .null
         let known: Value = cached.map { ["about": text($0.about), "birthday": birthday, "businessHoursTimeZoneId": .null, "businessLocationAddress": .null] } ?? .null
         let rule = birthdayRule.map { ["everybody": "enableEveryone", "contacts": "enableContacts", "nobody": "disableEveryone"][ClientRule($0).mode] ?? "" }
         return ["firstName": text(user.firstName), "lastName": text(user.lastName), "cachedProfile": known, "defaultAboutLimit": .int(Int(limits.plain.maxAboutLength)), "premiumAboutLimit": .int(Int(limits.premium.maxAboutLength)),
                 "premium": .bool(user.isPremium), "birthdayPrivacy": text(rule), "username": text(user.addressName), "usernames": .list(user.usernames.map { ["username": .string($0.username), "isActive": .bool($0.isActive)] }),
-                "phone": text(user.phone), "channel": .null, "avatar": .string(avatar), "nameColors": [], "uploadProgress": .null, "uploadStage": .null, "uploadImage": .null]
+                "phone": text(user.phone), "channel": .null, "avatar": .string(avatar), "nameColors": [], "uploadProgress": upload.map { .double(Double($0)) } ?? .null, "uploadStage": upload == nil ? .null : "photo", "uploadImage": .null]
     }
 
     static func check(_ status: AddressNameValidationStatus, _ name: String) -> Value {

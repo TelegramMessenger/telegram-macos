@@ -1,5 +1,6 @@
 @testable import ClientApp
 import Foundation
+import ImageDecodeIsolated
 import LoomCore
 import LoomTelegramAPI
 import Postbox
@@ -134,6 +135,7 @@ final class ClientEditingTests: SampleProfileTests {
         func check(_ name: String, _ domain: AddressNameDomain) -> Signal<AddressNameValidationStatus, NoError> { .single(.availability(.available)) }
         func setName(_ name: String?, _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { .fail(.text("UnknownError")) }
         func setActive(_ name: String, _ active: Bool, _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { .never() }
+        func setPhoto(_ photo: EncodedPhoto) -> Signal<Float, ClientFailure> { .never() }
         func reorder(_ names: [TelegramPeerUsername], _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { .never() }
         func removeBirthday() -> Signal<Never, ClientFailure> { .never() }
         func setAccess(_ id: PeerId, _ access: ClientAccess) -> Signal<Never, ClientFailure> { .never() }
@@ -240,6 +242,7 @@ final class ClientEditingTests: SampleProfileTests {
             func reorder(_ names: [TelegramPeerUsername], _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { note("order \(names.count) \(place(domain))") }
             func setProfile(first: String?, last: String?, about: String?) -> Signal<Never, ClientFailure> { note("profile \(first ?? "-") \(last ?? "-") \(about ?? "-")") }
             func removeBirthday() -> Signal<Never, ClientFailure> { note("birthday") }
+            func setPhoto(_ photo: EncodedPhoto) -> Signal<Float, ClientFailure> { .never() }
             func setInfo(_ id: PeerId, title: String?, about: String?) -> Signal<Never, ClientFailure> { note("info") }
             func setAccess(_ id: PeerId, _ access: ClientAccess) -> Signal<Never, ClientFailure> { note("access " + [access.forwarding, access.joinToSend, access.approve].map { $0.map { $0 ? "1" : "0" } ?? "-" }.joined()) }
             func revokeLink(_ id: PeerId) -> Signal<Never, ClientFailure> { note("link \(id.id._internalGetInt64Value())") }

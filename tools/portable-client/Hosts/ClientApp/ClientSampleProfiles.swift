@@ -1,4 +1,5 @@
 import Foundation
+import ImageDecodeIsolated
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -48,6 +49,18 @@ final class ClientSampleProfiles: ClientProfiles {
     func removeBirthday() -> Signal<Never, ClientFailure> {
         let own = account.peerId
         return edit { $0.updatePeerCachedData(peerIds: [own]) { ($1 as? CachedUserData)?.withUpdatedBirthday(nil) ?? $1 } }
+    }
+
+    func setPhoto(_ photo: EncodedPhoto) -> Signal<Float, ClientFailure> {
+        let own = account.peerId, box = account.postbox.mediaBox, size = PixelDimensions(width: Int32(photo.width), height: Int32(photo.height))
+        let steps = (1 ... 8).map { .single(Float($0) / 8) |> delay(0.25, queue: .mainQueue()) } as [Signal<Float, ClientFailure>]
+        let saved = edit { transaction in
+            let resource = LocalFileMediaResource(fileId: .random(in: 1 ... .max), size: Int64(photo.jpeg.count))
+            box.storeResourceData(resource.id, data: photo.jpeg, synchronous: true)
+            let image = TelegramMediaImageRepresentation(dimensions: size, resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
+            if let user = transaction.getPeer(own) as? TelegramUser { transaction.updatePeersInternal([user.withUpdatedPhoto([image])]) { $1 } }
+        }
+        return steps.reduce(.complete()) { $0 |> then($1) } |> then(saved |> map { _ in 1 })
     }
 
     func setInfo(_ id: PeerId, title: String?, about: String?) -> Signal<Never, ClientFailure> {
