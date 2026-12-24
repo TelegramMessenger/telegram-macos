@@ -238,6 +238,26 @@ final class FprintUserVerificationTests: XCTestCase {
         third.cancel()
     }
 
+    func testACancelledQueuedRequestWaitsForDeviceLookupToFinish() {
+        _ = verification.biometry
+        bus.holdsDevice = true
+        let first = verify("first "), second = verify("second "), third = verify("third ")
+        second.cancel()
+        XCTAssertEqual(bus.deviceReplies.count, 1)
+        XCTAssertEqual(bus.calls, [])
+        bus.holdsDevice = false
+        first.cancel()
+        XCTAssertEqual(bus.calls, ["claim reader"])
+        bus.deviceReplies.removeFirst()("old-reader")
+        XCTAssertEqual(bus.calls, ["claim reader"])
+        guard !bus.claims.isEmpty else { return third.cancel() }
+        bus.claims.removeFirst()(true)
+        bus.starts.removeFirst()(true)
+        bus.send("verify-match")
+        assertIdle(["third verified"], calls: ["claim reader", "start", "stop", "release"])
+        third.cancel()
+    }
+
     func testAStuckServiceStillAnswersEveryRequest() {
         let first = verify("first "), second = verify("second ")
         XCTAssertEqual(bus.calls, ["claim reader"])
@@ -246,6 +266,44 @@ final class FprintUserVerificationTests: XCTestCase {
         XCTAssertEqual(results, ["first failed", "second failed"])
         bus.claims.removeFirst()(true)
         assertIdle(["first failed", "second failed"], calls: ["claim reader", "release"])
+        first.cancel()
+        second.cancel()
+    }
+
+    func testCancellingDuringDeviceLookupLetsTheNextRequestStart() {
+        _ = verification.biometry
+        bus.holdsDevice = true
+        let first = verify("first ")
+        XCTAssertEqual(bus.deviceReplies.count, 1)
+        first.cancel()
+        bus.holdsDevice = false
+        let second = verify("second ")
+        XCTAssertEqual(bus.calls, ["claim reader"])
+        bus.deviceReplies.removeFirst()("old-reader")
+        XCTAssertEqual(bus.calls, ["claim reader"])
+        guard !bus.claims.isEmpty else { return second.cancel() }
+        bus.claims.removeFirst()(true)
+        bus.starts.removeFirst()(true)
+        bus.send("verify-match")
+        assertIdle(["second verified"], calls: ["claim reader", "start", "stop", "release"])
+        second.cancel()
+    }
+
+    func testADeviceLookupTimeoutLetsTheNextRequestStart() {
+        _ = verification.biometry
+        bus.holdsDevice = true
+        let first = verify("first ")
+        timers.values.first?()
+        XCTAssertEqual(results, ["first failed"])
+        bus.holdsDevice = false
+        let second = verify("second ")
+        XCTAssertEqual(bus.calls, ["claim reader"])
+        bus.deviceReplies.removeFirst()(nil)
+        guard !bus.claims.isEmpty else { return second.cancel() }
+        bus.claims.removeFirst()(true)
+        bus.starts.removeFirst()(true)
+        bus.send("verify-match")
+        assertIdle(["first failed", "second verified"], calls: ["claim reader", "start", "stop", "release"])
         first.cancel()
         second.cancel()
     }
