@@ -1,9 +1,14 @@
+#ifdef _WIN32
+#include <process.h>
+#else
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -42,6 +47,14 @@ static bool connect(milliseconds limit) {
     return connected[0] && connected[1];
 }
 
+#ifdef _WIN32
+static const char *program;
+
+static bool succeeds(int (*)(int), int value) {
+    const std::string limit = std::to_string(value);
+    return _spawnl(_P_WAIT, program, "engine_probe", limit.c_str(), nullptr) == 0;
+}
+#else
 static bool succeeds(int (*action)(int), int value) {
     const pid_t child = fork();
     if (child == 0) {
@@ -52,8 +65,18 @@ static bool succeeds(int (*action)(int), int value) {
     int status = 0;
     return child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
+#endif
 
-int main() {
+int main(int count, char **arguments) {
+#ifdef _WIN32
+    program = arguments[0];
+    if (count > 1) {
+        const int limit = std::atoi(arguments[1]);
+        const bool isConnected = connect(milliseconds(limit));
+        call_engine_prepare_to_quit();
+        std::exit(limit < 60000 || isConnected ? 0 : 1);
+    }
+#endif
     if (!succeeds([](int limit) { return connect(milliseconds(limit)) ? 0 : 1; }, 60000)) {
         std::cerr << "two calls don't connect" << std::endl;
         return 1;
@@ -64,5 +87,5 @@ int main() {
             return 1;
         }
     }
-    std::cout << "libcall_engine.so connects two calls, and a program can quit during them" << std::endl;
+    std::cout << "call_engine connects two calls, and a program can quit during them" << std::endl;
 }

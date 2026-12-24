@@ -3,10 +3,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(CALL_PARTS_BUILD)
-#define CALL_PARTS_API __attribute__((visibility("default")))
-#else
+#if !defined(CALL_PARTS_BUILD)
 #define CALL_PARTS_API
+#elif defined(_WIN32)
+#define CALL_PARTS_API __declspec(dllexport)
+#else
+#define CALL_PARTS_API __attribute__((visibility("default")))
 #endif
 
 #ifdef __cplusplus

@@ -9,6 +9,9 @@
 #include "v2/InstanceV2ReferenceImpl.h"
 
 #include <algorithm>
+#ifdef _WIN32
+#include "rtc_base/win32_socket_init.h"
+#endif
 
 namespace call_engine {
 
@@ -242,6 +245,10 @@ private:
 };
 
 void noteStart() {
+#ifdef _WIN32
+    static const auto *sockets = new webrtc::WinsockInitializer();
+    (void)sockets;
+#endif
     isStarted = true;
 }
 

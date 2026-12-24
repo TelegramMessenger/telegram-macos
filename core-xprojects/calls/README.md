@@ -1,6 +1,8 @@
-# Calls on Linux
+# Calls on Linux and Windows
 
 `calls.py` builds WebRTC (`submodules/tg_owt`) and tgcalls (`submodules/tgcalls`) for Linux x64 and arm64 as static libraries, without the Objective-C wrapper and Apple frameworks. From them it links `libcall_engine.so`, the one library the app needs. At the end it runs three programs: [probe.cpp](probe.cpp) is linked with every object of the two libraries and creates and destroys an instance of each call version, [engine_probe.cpp](engine_probe.cpp) connects two calls through `libcall_engine.so` and quits at 300 moments of a call, and [group_probe.cpp](group_probe.cpp) runs the group call tests of the Mac: members of group and conference calls talk through a small media server in the same process.
+
+`calls_windows.py` does the same on Windows x64 and makes `call_engine.dll` with its import library, see [Windows](#windows).
 
 ## Build
 
@@ -54,6 +56,40 @@ apt-get install -y --no-install-recommends qemu-user-static $(for name in libstd
 The target `probe` in [CMakeLists.txt](CMakeLists.txt) shows what a program needs: the definitions and include folders of `tg_owt` and the order of the libraries.
 
 The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, everything in `core-xprojects`, `packages/TelegramCallsCore/Sources/CCallEngine`, `packages/CallsMediaIsolation/Sources/CCallParts` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
+
+## Windows
+
+You need:
+
+- Visual Studio 2022 or its Build Tools with the C++ tools and a Windows SDK. The script finds them by itself, no developer prompt is needed.
+- Swift for Windows. Its clang compiles everything except tde2e, and its SDK has the zlib that is linked in.
+- Git for Windows. Its `perl` and `sh` run the configure scripts.
+- CMake, Ninja, Meson, NASM and GNU Make on the `PATH`.
+
+After the same submodule commands:
+
+```powershell
+python -B core-xprojects/calls/calls_windows.py <folder>
+$env:CLIENT_CALLS_LIBRARY = "<folder>/x64/lib"
+$env:PATH = "<folder>\x64\lib;$env:PATH"
+```
+
+Keep `<folder>` short, such as `C:\calls`: the paths of some sources are long.
+
+`lib` has `call_engine.dll` and `call_parts.dll` with their import libraries, and the static libraries. Nothing loads `call_parts.dll` yet, because the client starts the helper `CallPartsService` only on Linux. `include` has copies of the headers, because links need a privilege on Windows. The script reads the export tables of both and stops when one has a name without its prefix or a path of this machine. Then it runs the same three programs as on Linux. Windows has no `fork`, so `engine_probe.exe` starts itself again for each of the 300 moments.
+
+What differs from Linux:
+
+- [windows.cmake](windows.cmake) has the parts of WebRTC for Windows and [linux.cmake](linux.cmake) those for Linux. Everything else in [CMakeLists.txt](CMakeLists.txt) is shared.
+- All libraries use the Visual C++ runtime as DLLs, which [tools/package-app](../../tools/package-app/README.md) puts beside the program anyway.
+- tde2e is built by the Visual Studio compiler, because TDLib doesn't know `clang-cl`. Its generator needs no gperf here.
+- OpenSSL is built with `nmake`, which has no parallel jobs. The script starts several for separate objects.
+- The perl of Git has no `Locale::Maketext::Simple`, `ExtUtils::MakeMaker` and `Pod::Usage`. `windows/perl` has the few functions of them that OpenSSL's configure script calls. `windows/pkg-config` answers FFmpeg's question about Opus, and `windows/zlib.h` declares the functions of the zlib in the Swift SDK, which comes without a header.
+- Sound goes through WASAPI, cameras through DirectShow and screens through DXGI and GDI. WebRTC's capture through Windows.Graphics.Capture is left out: it needs a newer SDK than 10.0.22621.
+- arm64 isn't built yet.
+- Two builds work the same but don't give the same bytes.
+
+With 11 jobs on a laptop that was also doing other work, OpenSSL, the codecs, mozjpeg and tde2e took 13 minutes and everything 28.
 
 ## Only Opus
 
