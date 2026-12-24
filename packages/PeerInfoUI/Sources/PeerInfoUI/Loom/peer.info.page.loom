@@ -15,6 +15,7 @@ import "./peer.info.header-geometry.loom"
 
 meta background = "clear"
 meta structuralAnimation = 0
+meta lazyMargin = 0.5
 meta accessibilityLinkFrames = true
 meta scrollState = "pageScroll"
 meta tokensState = "fieldTokens"
@@ -905,7 +906,7 @@ func pageHoursCard(card) = card.hoursIndex == nil ? card
 component InfoCard(row, colored) {
     let card = pageHoursCard(row.card)
     let rows = infoRows(card)
-    let height = row.card.hoursIndex == nil ? reduce(rows, 0, (sum, r) => sum + r.height) : infoCardHeight(row.card)
+    let height = row.card.hoursIndex == nil ? sum(rows, r => r.height) : infoCardHeight(row.card)
     let part = all(row.card.rows, r => r.kind == "footer") ? "footer" : "section"
     ZStack(alignment: .topLeading) {
         ProfileSectionSurface(part: part, height: height, colored: colored)
@@ -999,7 +1000,7 @@ ZStack(alignment: .topLeading) {
                 } else {
                     AccessibleInfoCard(row: row, ax: row.ax.warning ?? row.ax.personalChannel ?? row.ax, colored: colored)
                 }
-            }
+            }.rowHeight(row.height)
             if memberKey != "" && count(sidebarMembers) > 0 && header.editing != true {
                 ProfileSectionSurface(part: "break", height: 9)
                 ZStack {
