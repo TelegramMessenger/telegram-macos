@@ -122,8 +122,7 @@ def view(source, system):
 def dump(folder, linux, cache):
     with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
         source = handle.read()
-    if linux or "TELEGRAM_ENGINE" in source:
-        source = view(source, "Linux" if linux else "macOS")
+    source = view(source, "Linux" if linux else "macOS")
     key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform]).encode()).hexdigest()
     stored = os.path.join(cache, "manifests", key + ".json")
     if os.path.isfile(stored):

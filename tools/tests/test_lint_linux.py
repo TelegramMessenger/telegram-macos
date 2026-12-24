@@ -116,6 +116,20 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
             for linux, name in ((False, "Mac"), (True, "Portable")):
                 self.assertEqual(self.originals[1](os.path.join(self.root, "packages/Base"), linux, self.cache)["name"], name)
 
+    def test_a_package_without_the_engine_is_read_with_its_mac_graph(self):
+        manifest = """// swift-tools-version:5.5
+import PackageDescription
+#if os(macOS)
+let name = "Mac"
+#else
+let name = "Other"
+#endif
+let package = Package(name: name)
+"""
+        self.write("packages/Base/Package.swift", manifest)
+        for linux, name in ((False, "Mac"), (True, "Other")):
+            self.assertEqual(self.originals[1](os.path.join(self.root, "packages/Base"), linux, self.cache)["name"], name)
+
     def test_records_the_modules_that_compile_and_fails_when_one_stops(self):
         self.two_packages()
         code, _ = self.run_lint("--update-baseline")
