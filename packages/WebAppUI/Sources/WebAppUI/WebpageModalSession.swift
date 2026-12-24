@@ -859,7 +859,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case "web_app_secure_storage_clear": handleStorage(.secure, operation: .clear, payload: json)
         case "web_app_secure_storage_restore_key":
             if let json, let requestId = json["req_id"] as? String, let botId = bot?.id, let key = json["key"] as? String {
-                _ = (WebAppSecureStorage.checkRestoreAvailability(context: context, botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] storedKeys in
+                _ = (WebAppSecureStorage.checkRestoreAvailability(account: .init(context), botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] storedKeys in
                     guard let self else { return }
                     if storedKeys.isEmpty {
                         self.sendEvent(name: "secure_storage_failed", payload: ["req_id": requestId, "error": "RESTORE_UNAVAILABLE"])
@@ -959,7 +959,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case .device:
             services.write(botId, key, value) |> mapError { if case .quotaExceeded = $0 { return .quota }; return .unknown }
         case .secure:
-            WebAppSecureStorage.setValue(context: context, botId: botId, key: key, value: value) |> mapError(StorageFailure.init)
+            WebAppSecureStorage.setValue(account: .init(context), botId: botId, key: key, value: value) |> mapError(StorageFailure.init)
         }
         _ = (signal |> deliverOnMainQueue).start(error: { [weak self] in
             self?.sendStorageFailure(kind, requestId: requestId, error: $0)
@@ -976,7 +976,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case .device:
             _ = (services.read(botId, key) |> deliverOnMainQueue).start(next: next)
         case .secure:
-            _ = (WebAppSecureStorage.getValue(context: context, botId: botId, key: key) |> deliverOnMainQueue).start(next: next, error: { [weak self] error in
+            _ = (WebAppSecureStorage.getValue(account: .init(context), botId: botId, key: key) |> deliverOnMainQueue).start(next: next, error: { [weak self] error in
                 if case .canRestore = error {
                     self?.sendEvent(name: kind.event("key_received"), payload: ["req_id": requestId, "value": NSNull(), "canRestore": true])
                 } else {
@@ -992,7 +992,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case .device:
             _ = (services.clear(botId) |> deliverOnMainQueue).start(completed: completed)
         case .secure:
-            _ = (WebAppSecureStorage.clearStorage(context: context, botId: botId) |> deliverOnMainQueue).start(error: { [weak self] _ in
+            _ = (WebAppSecureStorage.clearStorage(account: .init(context), botId: botId) |> deliverOnMainQueue).start(error: { [weak self] _ in
                 self?.sendStorageFailure(kind, requestId: requestId, error: .unknown)
             }, completed: completed)
         }
@@ -1013,11 +1013,11 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 self.sendEvent(name: "secure_storage_failed", payload: ["req_id": requestId, "error": "RESTORE_CANCELLED"])
                 return
             }
-            _ = (WebAppSecureStorage.transferAllValues(context: self.context, fromUuid: uuid, botId: botId) |> deliverOnMainQueue).start(error: { [weak self] _ in
+            _ = (WebAppSecureStorage.transferAllValues(account: .init(self.context), fromUuid: uuid, botId: botId) |> deliverOnMainQueue).start(error: { [weak self] _ in
                 self?.sendEvent(name: "secure_storage_failed", payload: ["req_id": requestId, "error": "UNKNOWN_ERROR"])
             }, completed: { [weak self] in
                 guard let self else { return }
-                _ = (WebAppSecureStorage.getValue(context: self.context, botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] value in
+                _ = (WebAppSecureStorage.getValue(account: .init(self.context), botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] value in
                     self?.sendEvent(name: "secure_storage_key_restored", payload: ["req_id": requestId, "value": value ?? NSNull()])
                     self?.notice("dataTransferred")
                 }, error: { [weak self] _ in

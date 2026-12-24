@@ -3,6 +3,15 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
+@propertyWrapper
+public struct SameObject<Object: AnyObject>: Equatable {
+    public var wrappedValue: Object?
+
+    public init(wrappedValue: Object?) { self.wrappedValue = wrappedValue }
+
+    public static func == (lhs: SameObject, rhs: SameObject) -> Bool { lhs.wrappedValue === rhs.wrappedValue }
+}
+
 public struct WebpageModalState: Equatable {
     public struct ButtonState: Equatable {
         public enum Priority { case main, secondary }
@@ -31,7 +40,7 @@ public struct WebpageModalState: Equatable {
     public var isBackButton: Bool = false
     public var needConfirmation: Bool = false
     public var isLoading: Bool = false
-    public var favicon: LoomPixelImage? = nil
+    @SameObject public var favicon: LoomPixelImage? = nil
     public var error: RequestWebViewError? = nil
     public var isSite: Bool = false
     public var title: String? = nil
@@ -61,7 +70,7 @@ public struct WebpageModalBotData {
     }
 }
 
-enum WebpageModalRequestData {
+package enum WebpageModalRequestData {
     case simple(url: String, botdata: WebpageModalBotData, source: RequestSimpleWebViewSource)
     case normal(url: String, botdata: WebpageModalBotData)
 
@@ -71,11 +80,8 @@ enum WebpageModalRequestData {
         }
     }
 
-    public var url: String { parts.url }
-    var bot: Peer { parts.botdata.bot }
-    var buttonText: String { parts.botdata.buttonText }
-    var sameOrigin: Bool { parts.botdata.sameOrigin }
-}
-
-public extension WebpageModalState {
+    package var url: String { parts.url }
+    package var bot: Peer { parts.botdata.bot }
+    package var buttonText: String { parts.botdata.buttonText }
+    package var sameOrigin: Bool { parts.botdata.sameOrigin }
 }

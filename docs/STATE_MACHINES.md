@@ -2122,7 +2122,7 @@ Account changes replace the network settings subscription in `ApplicationService
 
 - Page (`WebpageModalController.swift`): `inProgress` (placeholder visible, webview opacity 0) set `true` on load (`:754-758`, `:1436`, `:1447`, `:1457`), cleared only by `didFinish` (`:1265-1267`) and `web_app_ready` (`:2922-2925`). Published `WebpageModalState` has `isLoading`/`error` (`:931-1003`), but `error` is never assigned anywhere in the controller. `needCloseConfirmation` gates close (`:1124-1133`, `:3090-3103`); `keepAliveSignal` termination closes the page (`:1448-1454`).
 - Browser window (`WebappBrowser.swift`): `isHidden`, `markAsDeinit` (terminal), `visibilityGeneration` (stale-animation guard) — `show` `:1939-1946`, `hide` `:2020-2057`. Tabs state with `loadingState` + `external` (`:1564-1568`, `:2221-2234`); container shows `ErrorLoadingView` from `loadingState == .error` or `external.error` (`:1612-1660`).
-- Per-account `BrowserStateContext` (`BrowserState.swift:132-520`): holder map, `show/hide(close:)`, recently-used store `ValuePromise<WebappsState>(ignoreRepeated: true)` (`:270-271`), cancellable open with privacy confirmation (`:446-518`).
+- Per-account `BrowserStateContext` (`BrowserState.swift:132-520`): holder map, `show/hide(close:)`, recently-used store `BrowserRecentApps` of the portable target `WebAppState`, cancellable open with privacy confirmation (`:446-518`).
 
 Invariants: W1 every navigation ends in loaded or failed (never "loading forever"); W2 after `markAsDeinit` no show/add; W3 recently-used store publishes every content change. W2 is well guarded (generation counter + `markAsDeinit` checks in every closure). W1 and W3 fail (APP-B5, APP-B9).
 

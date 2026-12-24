@@ -1,8 +1,8 @@
 import Foundation
 import TelegramCore
 
-enum InstantPageAgentText {
-    static func text(_ page: InstantPage, title: String) -> String {
+package enum InstantPageAgentText {
+    package static func text(_ page: InstantPage, title: String) -> String {
         var lines: [String] = []
         append(page.blocks, into: &lines, indent: "")
         if !lines.contains(where: { $0.hasPrefix("# ") }), !title.isEmpty { lines.insert("# " + title, at: 0) }

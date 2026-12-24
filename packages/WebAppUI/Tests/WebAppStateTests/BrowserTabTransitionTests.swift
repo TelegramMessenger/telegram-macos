@@ -1,9 +1,9 @@
-import LoomAppKit
+import LoomCore
 import XCTest
-@testable import WebAppUI
+@testable import WebAppState
 
 final class BrowserTabTransitionTests: XCTestCase {
-    private typealias Snapshot = WebappBrowserSession.Snapshot
+    private typealias Snapshot = BrowserTabList
 
     private func open(_ names: String...) -> Snapshot { names.reduce(Snapshot()) { add($1, to: $0).0 } }
 
@@ -73,8 +73,25 @@ final class BrowserTabTransitionTests: XCTestCase {
         XCTAssertEqual(state, before)
     }
 
+    private func pixel() throws -> LoomPixelImage {
+        #if canImport(CoreGraphics)
+        let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        return try XCTUnwrap(context?.makeImage())
+        #else
+        return try XCTUnwrap(LoomPixelImage(width: 1, height: 1, bytesPerRow: 4, pixels: [0, 0, 0, 255]))
+        #endif
+    }
+
+    func testPageStatesAreEqualOnlyWithTheSameFavicon() throws {
+        let icon = try pixel()
+        XCTAssertEqual(WebpageModalState(favicon: icon, title: "A"), WebpageModalState(favicon: icon, title: "A"))
+        XCTAssertNotEqual(WebpageModalState(favicon: icon), WebpageModalState(favicon: try pixel()))
+        XCTAssertNotEqual(WebpageModalState(favicon: icon), WebpageModalState())
+        XCTAssertNotEqual(WebpageModalState(favicon: icon, title: "A"), WebpageModalState(favicon: icon, title: "B"))
+    }
+
     func testANewFaviconIsCountedOnce() throws {
-        let icon = try XCTUnwrap(PlatformImage.empty.cgImage)
+        let icon = try pixel()
         var state = open("a")
         for _ in 0 ..< 2 { state.setExternal(.url("a"), WebpageModalState(favicon: icon)) }
         XCTAssertEqual(state.faviconVersion, 1)

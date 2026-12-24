@@ -1,6 +1,6 @@
 import XCTest
 import TelegramCore
-@testable import WebAppUI
+@testable import WebAppState
 
 final class WebappRecentlyUsedTests: XCTestCase {
     private func recent(_ url: String) -> WebappRecentlyUsed {
@@ -13,7 +13,7 @@ final class WebappRecentlyUsedTests: XCTestCase {
     }
 
     func testClosingABackgroundTabKeepsTheSelectedTab() {
-        var state = WebappBrowserSession.Snapshot(tabs: ["a", "b", "c"].enumerated().map {
+        var state = BrowserTabList(tabs: ["a", "b", "c"].enumerated().map {
             BrowserTabData(index: $0.offset, unique: .url($0.element), data: .tonsite(url: $0.element), selected: $0.element == "c")
         })
         state.close(.url("a"), id: "t1")

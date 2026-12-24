@@ -167,7 +167,33 @@ public final class BrowserStateContext {
         }
     }
 
-@@
+    public typealias FullState = BrowserAppsState
+    private let recentApps = BrowserRecentApps()
+
+    public func fullState() -> Signal<FullState, NoError> {
+        let context = self.context
+        return recentApps.fullState(opened: browserState.get(), sources: BrowserAppSources(
+            recommended: { context.engine.peers.recommendedAppPeerIds() },
+            recent: { context.engine.peers.recentApps() },
+            peers: { ids in
+                context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init))) |> map { $0.compactMapValues { $0 } }
+            },
+            allowsActivity: { FeatureHiddenChatsHooks.context(for: context.account).visibility |> map { visibility in { visibility.allowsActivity(from: $0) } } }
+        ))
+    }
+
+    public func add(_ recently: WebappRecentlyUsed) {
+        recentApps.add(recently, verifyAgeBot: context.appConfiguration.getStringValue("verify_age_bot_username", orElse: ""))
+    }
+
+    public func setExternalState(_ unique: BrowserTabData.Unique, external: WebpageModalState) {
+        recentApps.setExternalState(unique, external: external)
+    }
+
+    public func getExternal(_ unique: BrowserTabData.Unique) -> WebpageModalState? {
+        recentApps.getExternal(unique)
+    }
+
     public func closeAll() { hide() }
 
     func openJoinChatWebView(botId: PeerId, url: String?, queryId: Int64, peerId: PeerId?, analyticsContext: AnalyticsContext?) {

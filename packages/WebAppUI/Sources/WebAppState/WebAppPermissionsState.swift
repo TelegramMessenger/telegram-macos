@@ -2,7 +2,6 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import InAppSettings
-import TelegramContext
 
 public struct WebAppPermissionsState: Codable {
     public struct Location: Codable {
@@ -32,18 +31,17 @@ public struct WebAppPermissionsState: Codable {
     }
 }
 
-public func webAppPermissionsState(context: any AccountContextProtocol, peerId: EnginePeer.Id) -> Signal<WebAppPermissionsState?, NoError> {
+package func webAppPermissionsState(engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<WebAppPermissionsState?, NoError> {
     let key = EngineDataBuffer(length: 8)
     key.setInt64(0, value: peerId.id._internalGetInt64Value())
-    return context.engine.data.subscribe(TelegramEngine.EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.webAppPermissionsState, id: key))
+    return engine.data.subscribe(TelegramEngine.EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.webAppPermissionsState, id: key))
     |> map { $0?.get(WebAppPermissionsState.self) }
 }
 
-public func updateWebAppPermissionsStateInteractively(context: any AccountContextProtocol, peerId: EnginePeer.Id, _ f: @escaping (WebAppPermissionsState?) -> WebAppPermissionsState?) -> Signal<Never, NoError> {
+package func updateWebAppPermissionsStateInteractively(postbox: Postbox, peerId: EnginePeer.Id, _ f: @escaping (WebAppPermissionsState?) -> WebAppPermissionsState?) -> Signal<Never, NoError> {
     let key = ValueBoxKey(length: 8)
     key.setInt64(0, value: peerId.id._internalGetInt64Value())
     let entryId = ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.webAppPermissionsState, key: key)
-    let postbox = context.account.postbox
 
     return Signal { subscriber in
         let cancelled = Atomic(value: false)

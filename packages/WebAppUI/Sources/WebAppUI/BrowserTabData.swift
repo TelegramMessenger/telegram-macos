@@ -8,7 +8,8 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import LoomAppKit
+@_exported import WebAppState
 
 public protocol BrowserPage {
     var findTarget: (any BrowserPageFindTarget)? { get }
@@ -28,6 +29,25 @@ public extension BrowserPage {
     func cancelPendingInvoices() {}
     func cancelPendingPageActions() { cancelPendingInvoices() }
     func fullscreenChanged(_ isFullscreen: Bool) {}
+}
+
+extension BrowserTabData {
+    public var titleText: String { contentTitle ?? L.webBrowser.instantView }
+
+    var contentTitle: String? {
+        switch data {
+        case let .mainapp(peer, _), let .simple(peer, _, _, _), let .webapp(peer, _, _, _, _, _, _, _):
+            return peer._asPeer().displayTitle
+        case let .straight(_, _, title, _):
+            return title
+        case let .tonsite(url):
+            return external?.title ?? URL(string: url)?.host ?? (URL(string: url) == nil ? url : "")
+        case .instantView:
+            return external?.title
+        case .game:
+            return external?.title ?? "Game"
+        }
+    }
 }
 
 final class BrowserLinkManager {
