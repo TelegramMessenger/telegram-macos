@@ -99,7 +99,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 61 | [@Zeosp](https://github.com/Zeosp) | 268 | Regular | 11 | 3 | 50 |
 | 62 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
-| 63 | [@korolevpavel](https://github.com/korolevpavel) | 246 | Regular | 10 | 0 | 3 |
+| 63 | [@korolevpavel](https://github.com/korolevpavel) | 249 | Regular | 10 | 0 | 6 |
 | 64 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
 | 65 | [@adirov](https://github.com/adirov) | 228 | Regular | 4 | 3 | 3 |
 | 66 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
