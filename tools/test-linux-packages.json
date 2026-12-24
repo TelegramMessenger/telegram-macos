@@ -33,6 +33,7 @@
     "InputDataUI",
     "Localization",
     "LoomAppKit",
+    "PollResultsUI",
     "SharedCore",
     "TelegramContext",
     "TelegramLinks",
