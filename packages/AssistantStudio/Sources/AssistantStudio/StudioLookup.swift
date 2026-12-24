@@ -290,7 +290,7 @@ enum StudioLookup {
                 return ["kind": "starter", "name": template.kind, "summary": summary, "points": places]
             })
         }
-        for spec in AssistantStudio.specs where spec.name != "addon_capabilities" {
+        for spec in StudioToolSpec.all where spec.name != "addon_capabilities" {
             let summary = firstSentences(spec.description, 2)
             list.append(Entry(.other, id: "tool/\(spec.name)", kind: "tool", strong: spec.name + " " + spec.title, normal: spec.subtitle + " " + spec.description) {
                 ["kind": "tool", "name": spec.name, "summary": summary]

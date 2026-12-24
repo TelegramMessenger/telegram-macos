@@ -1,12 +1,33 @@
 import XCTest
-import CoreGraphics
 import ImageIO
 import libwebp
 import ImageDecodeCore
+import MacPixels
+import PlatformRasterMac
 import PlatformServices
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer
 @testable import ImageDecodeTransport
+
+extension ImageDecodeLimits {
+    static var colorSpace: CGColorSpace { ImageDecodeNative.sRGB }
+    static var bitmapInfo: UInt32 { ImageDecodeNative.bitmapInfo }
+}
+
+extension ImageDecodeColorSpace {
+    var colorSpace: CGColorSpace { MacColorSpaces.native(space)! }
+}
+
+extension ImageDecodeNamedColorSpace {
+    var colorSpace: CGColorSpace { native }
+}
+
+extension ImageDecodeSVGSlot {
+    init?(image: CGImage, pattern: Bool) {
+        guard let pixels = image.bytes(in: ImageDecodeNative.sRGB, MacRasterLayout(bits: 8, info: ImageDecodeNative.bitmapInfo), limit: image.width * image.height * 4) else { return nil }
+        self.init(pixels: pixels, width: image.width, height: image.height, pattern: pattern)
+    }
+}
 
 final class Locked<Value> {
     private let lock = NSLock()

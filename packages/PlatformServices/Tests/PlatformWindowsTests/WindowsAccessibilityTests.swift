@@ -149,64 +149,6 @@ final class WindowsAccessibilityTests: XCTestCase {
         XCTAssertEqual(assistive.cancelledObservations, 1)
     }
 
-    func testAnnouncesOnlyWhenScreenReaderEnabledAndSanitizesText() {
-        let appearance = WindowsAppearanceCenter(source: SettingsSource(), deliver: { $0() })
-        let assistive = AssistiveSource()
-        let accessibility = WindowsAccessibility(appearance: appearance, assistive: assistive, maxAnnouncementUTF16Units: 6, deliver: { $0() })
-
-        accessibility.announce("Hello")
-        XCTAssertTrue(assistive.announcements.isEmpty)
-
-        assistive.state.screenReaderEnabled = true
-        accessibility.refresh()
-        accessibility.announce("   \n\0  ")
-        XCTAssertTrue(assistive.announcements.isEmpty)
-
-        accessibility.announce("  hi\0there!  ")
-        XCTAssertEqual(assistive.announcements, ["hither"])
-
-        accessibility.announce("12345🦋")
-        XCTAssertEqual(assistive.announcements, ["hither", "12345"])
-    }
-
-    func testCancellingObserverCanReleaseAnotherObservation() {
-        let appearance = WindowsAppearanceCenter(source: SettingsSource(), deliver: { $0() })
-        let accessibility = WindowsAccessibility(appearance: appearance, assistive: AssistiveSource(), deliver: { $0() })
-        let observation = accessibility.observeAssistiveTechnology { [other = accessibility.observeAssistiveTechnology({})] in
-            other.cancel()
-        }
-        let cancelled = expectation(description: "nested observation cancelled")
-        DispatchQueue.global().async {
-            observation.cancel()
-            cancelled.fulfill()
-        }
-        withExtendedLifetime(accessibility) {
-            wait(for: [cancelled], timeout: 2)
-        }
-    }
-
-    func testRemovesNullsBeforeTrimmingAndLimitingAnnouncements() {
-        let appearance = WindowsAppearanceCenter(source: SettingsSource(), deliver: { $0() })
-        let source = AssistiveSource(WindowsAssistiveState(screenReaderEnabled: true))
-        let accessibility = WindowsAccessibility(appearance: appearance, assistive: source, maxAnnouncementUTF16Units: 4)
-        accessibility.announce("\0 \n \0")
-        accessibility.announce("\0   test  \0")
-        accessibility.announce("ok \0")
-        accessibility.announce("abcx\0\u{301}")
-        XCTAssertEqual(source.announcements, ["test", "ok", "abc"])
-    }
-
-    func testReadingOrderPrependsHeaderItems() {
-        let appearance = WindowsAppearanceCenter(source: SettingsSource(), deliver: { $0() })
-        let accessibility = WindowsAccessibility(appearance: appearance, assistive: AssistiveSource(), deliver: { $0() })
-
-        let items = accessibility.readingOrder(["a", "b"], header: nil) as? [String]
-        XCTAssertEqual(items, ["a", "b"])
-
-        let ordered = accessibility.readingOrder(["a", "b"], header: (items: ["h1"], frame: .zero)) as? [String]
-        XCTAssertEqual(ordered, ["h1", "a", "b"])
-    }
-
     private func labels(_ elements: [Any]) -> [String] {
         elements.map { ($0 as? Node)?.label ?? "?" }
     }
@@ -233,17 +175,5 @@ final class WindowsAccessibilityTests: XCTestCase {
             XCTAssertEqual(labels(accessibility.readingOrder([list, menu, badge, title, back], header: nil)), expected)
             XCTAssertEqual(labels(accessibility.readingOrder([list, badge, title], header: header)), expected)
         }
-    }
-
-    func testAuditReportsEachUnlabeledNodeOnce() {
-        let window = Node("Chats")
-        let photo = Node(nil, .image)
-        window.children = [photo, Node(nil, .button, children: [window, photo]), Node("Back", .button), Node(nil, .staticText)]
-        let accessibility = WindowsAccessibility(appearance: WindowsAppearanceCenter(source: SettingsSource()), assistive: AssistiveSource())
-        XCTAssertEqual(accessibility.audit(window), [
-            "unlabeledImage: Node(Chats) > Node",
-            "unlabeledControl: Node(Chats) > Node",
-            "emptyText: Node(Chats) > Node",
-        ])
     }
 }

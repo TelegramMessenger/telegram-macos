@@ -17,7 +17,7 @@ enum ChatInputStagedFilesView {
         if let format = DocumentFilePreview.format(extension: file.url.pathExtension, mimeType: (file.media as? TelegramMediaFile)?.mimeType)
             ?? DocumentFilePreview.format(extension: file.name.pathWithSingleSlashes.pathExtension) {
             return DocumentFilePreview.prepare(at: file.url, formatHint: format, size: CGSize(width: pixels, height: pixels), raster: DocumentPreviewRenderer.raster) { image in
-                DispatchQueue.main.async { completion(image) }
+                DispatchQueue.main.async { completion(image?.cgImage) }
             }
         }
         if file.isImage {

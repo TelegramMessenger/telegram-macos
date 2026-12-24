@@ -1,6 +1,5 @@
 #pragma once
 
-#include "BroadcastParts.h"
 #include "GroupServer.h"
 
 #include "call_engine.h"
@@ -320,28 +319,31 @@ inline std::string strangers() {
     return {};
 }
 
-inline const uint8_t *data(const std::string &bytes) {
-    return reinterpret_cast<const uint8_t *>(bytes.data());
-}
+struct Speaker {
+    uint32_t source = 0;
+    double tone = 0;
+};
 
-inline std::string describe(const std::string &part) {
-    return Room::made(call_engine_broadcast_describe_sound(data(part), part.size()));
+inline void speak(CallEngineID group, const std::vector<Speaker> &speakers, int64_t second) {
+    std::vector<int16_t> samples(48000);
+    for (const auto &speaker : speakers) {
+        for (size_t index = 0; index < samples.size(); index++) {
+            samples[index] = static_cast<int16_t>(8000 * std::sin(2 * std::numbers::pi * speaker.tone * static_cast<double>(static_cast<size_t>(second) * 48000 + index) / 48000));
+        }
+        call_engine_broadcast_add_voice(group, speaker.source, 0, reinterpret_cast<const uint8_t *>(samples.data()), samples.size() * sizeof(int16_t));
+    }
+    call_engine_broadcast_add_sound(group, second * 1000);
 }
 
 inline std::string listener(bool usesReferenceEngine) {
-    using broadcast_parts::Speaker;
     Room room({usesReferenceEngine});
     Member &member = room.members[0];
     member.joinsServer = false;
     const std::vector<Speaker> speakers = {{101, 440}, {102, 1320}, {103, 1760}};
-    if (describe(broadcast_parts::sound(speakers, 0)) != "1000 1 one 3 two") {
-        return "a part is described as " + describe(broadcast_parts::sound(speakers, 0));
-    }
     call_engine_broadcast_set_playing(member.group, true);
     const double start = call_engine_broadcast_now() + 0.3;
     for (int64_t second = 0; second < 4; second++) {
-        const auto part = broadcast_parts::sound(speakers, static_cast<size_t>(second));
-        call_engine_broadcast_add_sound(member.group, second * 1000, data(part), part.size());
+        speak(member.group, speakers, second);
         call_engine_broadcast_play(member.group, second * 1000, start + static_cast<double>(second), 0);
     }
     const auto hears = [&](size_t speaker) { return member.strength(speakers[speaker].tone) > 1500; };
@@ -394,7 +396,6 @@ inline std::string reconnection(bool usesReferenceEngine) {
 }
 
 inline std::string promotion(bool usesReferenceEngine) {
-    using broadcast_parts::Speaker;
     Room room({usesReferenceEngine, false});
     Member &member = room.members[0];
     member.joinsServer = false;
@@ -404,8 +405,7 @@ inline std::string promotion(bool usesReferenceEngine) {
     int64_t second = 0;
     const auto feed = [&] {
         for (; start + static_cast<double>(second) < call_engine_broadcast_now() + 2; second++) {
-            const auto part = broadcast_parts::sound({speaker}, static_cast<size_t>(second));
-            call_engine_broadcast_add_sound(member.group, second * 1000, data(part), part.size());
+            speak(member.group, {speaker}, second);
             call_engine_broadcast_play(member.group, second * 1000, start + static_cast<double>(second), 0);
         }
     };
@@ -451,73 +451,34 @@ inline std::string earlyExits() {
     return {};
 }
 
-inline std::string badParts() {
-    using broadcast_parts::Speaker;
-    const std::vector<Speaker> speakers = {{101, 440}};
-    const auto good = broadcast_parts::sound(speakers, 0);
-    std::string many;
-    broadcast_parts::appendNumber(many, 1, 4);
-    broadcast_parts::appendNumber(many, 0x40000000, 4);
-    many.append(24, 1);
-    std::string crowd;
-    broadcast_parts::appendNumber(crowd, 1, 4);
-    broadcast_parts::appendNumber(crowd, 4000, 4);
-    for (uint32_t source = 0; source < 4000; source++) {
-        broadcast_parts::appendNumber(crowd, source % 100, 4);
-        broadcast_parts::appendNumber(crowd, 0, 4);
-        broadcast_parts::appendNumber(crowd, source + 1, 4);
-    }
+inline std::string badBroadcasts() {
     Room room({false});
     const CallEngineID group = room.members[0].group;
     room.members[0].joinsServer = false;
     call_engine_broadcast_set_playing(group, true);
-    int64_t timestamp = 0;
-    const auto feed = [&](const std::string &part) {
-        describe(part);
-        call_engine_broadcast_add_sound(group, timestamp, data(part), part.size());
-        call_engine_broadcast_add_video(group, "one", timestamp, data(part), part.size());
-        call_engine_broadcast_play(group, timestamp, call_engine_broadcast_now(), 0);
-        timestamp += 1000;
-    };
-    if (describe({}).size() + describe("OggS").size() + describe(std::string(1000, 'x')).size() != 0) {
-        return "bytes that are no sound are described";
-    }
-    if (describe(broadcast_parts::sound(speakers, 0, many)) != "0 1 one 3 two") {
-        return "a map that is longer than its bytes is read";
-    }
-    if (!describe(broadcast_parts::sound(speakers, 0, {}, std::string(300, 'e'), 1)).empty()) {
-        return "an endless endpoint is read";
-    }
-    if (describe(broadcast_parts::sound(speakers, 0, {}, "one two three", 5)) != "1000") {
-        return "endpoints that don't match the mask are read";
-    }
-    feed(broadcast_parts::sound(speakers, 0, many));
-    feed(broadcast_parts::sound(speakers, 0, crowd));
-    feed(broadcast_parts::sound(speakers, 0, {}, "one", 1, 20));
-    for (size_t length = 0; length < good.size(); length += 97) {
-        feed(good.substr(0, length));
-    }
     uint32_t random = 1;
-    for (int round = 0; round < 200; round++) {
-        auto broken = round % 2 == 0 ? good : broadcast_parts::video(good, "one");
-        for (int change = 0; change < 8; change++) {
+    std::vector<uint8_t> noise(200000);
+    for (int64_t round = 0; round < 60; round++) {
+        for (auto &byte : noise) {
             random = random * 1664525 + 1013904223;
-            broken[(random >> 8) % broken.size()] = static_cast<char>(random);
+            byte = static_cast<uint8_t>(random >> 8);
         }
-        feed(broken);
-    }
-    size_t start = 0, length = 0;
-    const auto video = broadcast_parts::video("slice", "one", 90);
-    if (!call_engine_broadcast_find_slice(data(video), video.size(), &start, &length) || video.substr(start, length) != "slice") {
-        return "the slice of a part isn't found";
-    }
-    for (size_t size = 0; size + 5 <= video.size(); size++) {
-        if (call_engine_broadcast_find_slice(data(video), size, &start, &length)) {
-            return "a cut part has a slice";
+        for (uint32_t source = 0; source < 400; source++) {
+            call_engine_broadcast_add_voice(group, source % 3, source * 200, noise.data(), source % 2 == 0 ? noise.size() : source);
         }
+        call_engine_broadcast_add_sound(group, round * 100);
+        for (int64_t frame = 0; frame < (round == 0 ? 2000 : 5); frame++) {
+            call_engine_broadcast_add_frame(group, round % 7 == 0 ? INT64_MIN + frame : frame * 1000, frame % 2 == 0, noise.data(), static_cast<size_t>(1 + random % noise.size()));
+        }
+        const auto side = static_cast<int32_t>(random % 5000) - 100;
+        call_engine_broadcast_add_film(group, "one", round * 100, {static_cast<CallEngineCodec>(1 + round % 5), side, side, static_cast<int32_t>(random)});
+        call_engine_broadcast_play(group, round * 100, call_engine_broadcast_now(), static_cast<int32_t>(random));
+        room.run(0.05, [] { return false; });
     }
-    room.run(1, [] { return false; });
-    return {};
+    call_engine_broadcast_play(group, 0, NAN, 0);
+    speak(group, {{101, 440}}, 10);
+    call_engine_broadcast_play(group, 10000, call_engine_broadcast_now(), 0);
+    return room.run(1, [&] { return room.members[0].strength(440) > 1500; }) ? "" : "good sound isn't heard after bad sound";
 }
 
 }

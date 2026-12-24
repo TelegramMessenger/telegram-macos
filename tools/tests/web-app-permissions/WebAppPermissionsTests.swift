@@ -53,10 +53,10 @@ final class Postbox {
     }
 }
 final class Account { let postbox = Postbox() }
-protocol AccountContextProtocol: AnyObject { var account: Account { get }; var engine: Engine { get } }
-final class Context: AccountContextProtocol { let account = Account(); lazy var engine = Engine(account) }
-enum TelegramEngine { enum EngineData { enum Item { enum ItemCache { struct Item { let collectionId: Int8; let id: EngineDataBuffer } } } } }
-final class Engine {
+protocol AccountContextProtocol: AnyObject { var account: Account { get }; var engine: TelegramEngine { get } }
+final class Context: AccountContextProtocol { let account = Account(); lazy var engine = TelegramEngine(account) }
+final class TelegramEngine {
+    enum EngineData { enum Item { enum ItemCache { struct Item { let collectionId: Int8; let id: EngineDataBuffer } } } }
     final class DataAPI {
         let box: Postbox; init(_ box: Postbox) { self.box = box }
         func get(_ item: TelegramEngine.EngineData.Item.ItemCache.Item) -> Signal<CodableEntry?, NoError> { box.transaction { $0.retrieveItemCacheEntry(id: .init(collectionId: item.collectionId, key: item.id)) } }

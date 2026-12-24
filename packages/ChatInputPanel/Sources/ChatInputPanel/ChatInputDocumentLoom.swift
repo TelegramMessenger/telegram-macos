@@ -215,9 +215,9 @@ public final class ChatInputDocumentHost {
     var extraSlots: (() -> Value)?
     var onStage: ((Bool) -> Void)?
     public var onPartsChange: (() -> Void)?
-    public var overhang: CGFloat = 0
     var onBoost: ((Int32) -> Void)?
     var onEffectMenu: ((String, Bool) -> Void)?
+    var onEffectEnd: (() -> Void)?
     var planningRuntime: LoomRuntime { view.runtime }
     var textLock: LoomRecord? { didSet { if textLock != oldValue { scheduleSync() } } }
     public var composerFrame: NSRect
@@ -278,6 +278,8 @@ public final class ChatInputDocumentHost {
                 self?.registered.first { $0.key == key }?.onEvent?(name, args)
             } else if name == "effectMenu", let key = args.first?.asString {
                 self?.onEffectMenu?(key, args.dropFirst().first?.isTruthy == true)
+            } else if name == "effectEnded" {
+                self?.onEffectEnd?()
             } else if name == "composerStaged" {
                 self?.onStage?(args.first == .bool(true))
             } else {
@@ -316,8 +318,6 @@ public final class ChatInputDocumentHost {
         }
         sync(transition: transition)
     }
-
-    public func hasPart(kind: String) -> Bool { registered.contains { $0.kind == kind } }
 
     public func attach(_ part: ChatInputPartScreen, animated: Bool) {
         guard part.document !== self else { return }
@@ -430,7 +430,7 @@ public final class ChatInputDocumentHost {
     }
 
     @discardableResult
-    func drive(_ name: String, _ args: [Value]) -> LoomRecord {
+    public func drive(_ name: String, _ args: [Value]) -> LoomRecord {
         let plan = ChatInputRootPlanner.shared.resolve(name, args, document: self, cache: false), live = rendered && !syncing
         if plan["seeded"] == .bool(true) {
             if live { inCATransaction(animated: false, flush) }
@@ -491,8 +491,10 @@ public final class ChatInputDocumentHost {
     public func claims(_ point: NSPoint) -> Bool {
         guard !isHidden, scene.viewport().contains(point) else { return false }
         if composerFrame.contains(point) { return true }
+        guard point.y < composerFrame.minY, view.interactiveElement(at: point) != nil else { return false }
+        let overhang = ChatInputRootPlanner.shared.resolve("overhang", [], document: self, cache: false).length("height")
         let reach = NSRect(x: composerFrame.minX, y: composerFrame.minY - overhang, width: composerFrame.width, height: overhang)
-        return reach.contains(point) && view.interactiveElement(at: point) != nil
+        return reach.contains(point)
     }
 
     private func physical(_ rect: NSRect) -> NSRect {

@@ -20,11 +20,22 @@ public final class ImageDecodeHelperCore {
             guard let wanted = PhotoRequest(request.payload) else { return .failure(.malformedInput) }
             return photo(wanted.input, wanted.maximumEdge).map { $0.encode() }
         }
+        if request.operation == .qrCodes { return qrCodes(in: request.payload, isCancelled: isCancelled) }
         guard request.operation == .imageDecode, let decode = ImageDecodeRequest(request.payload) else { return .failure(.malformedInput) }
         if isCancelled() { return .failure(.cancelled) }
         guard decode.matchesFormat, let image = decoder(decode), decode.accepts(frameCount: image.frameCount) else { return .failure(.unsupportedInput) }
         if isCancelled() { return .failure(.cancelled) }
         return .success(ImageDecodeReply.encode(Self.fitted(image, maximumEdge: decode.maximumEdge)))
+    }
+
+    private func qrCodes(in input: Data, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        guard let decode = ImageDecodeRequest(input: input, maximumEdge: ImageDecodeRequest.maximumEdge) else { return .failure(.malformedInput) }
+        guard !isCancelled() else { return .failure(.cancelled) }
+        guard let image = decoder(decode),
+              let picture = PlatformImage(width: image.width, height: image.height, scale: 1, pixels: PlatformPixels(premultipliedRGBA: Data(image.pixels), colorSpace: .sRGB))
+        else { return .failure(.unsupportedInput) }
+        guard !isCancelled() else { return .failure(.cancelled) }
+        return .success(QRCodeReply.encode(Platform.current.qrCodes.codes(in: picture)))
     }
 
     public static func fitted(_ image: DecodedImage, maximumEdge: Int) -> DecodedImage {

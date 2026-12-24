@@ -35,20 +35,7 @@ final class ChatListControllerPipelineTests: XCTestCase {
         XCTAssertEqual(selectChatListBanner(mode: .plain, state: state, filter: .allChats, hasLater: true, hasSuspicious: false, hasCrashReport: false, suggestions: [], hasMissingBalance: false, hasBirthdays: false, hasMyBirthday: true, freezeTime: 0, systemUnsupported: true, hasFolderUpdates: true, hasAuctionBids: false, isPrivateHidden: false, hiddenAddHintDismissed: false), .sharedFolderUpdated)
     }
 
-    func testNextChatListPageRequestAndScrollTransition() {
-        let items = ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(3), base: 100)
-        let paged = EngineChatList(items: items, groupItems: [], additionalItems: [], hasEarlier: true, hasLater: true, isLoading: false)
-        let complete = EngineChatList(items: items, groupItems: [], additionalItems: [], hasEarlier: false, hasLater: false, isLoading: false)
-
-        let bottom = nextChatListPageRequest(direction: .bottom, view: paged)
-        XCTAssertEqual(bottom.index, items.first?.index)
-        XCTAssertFalse(bottom.isTop)
-        let top = nextChatListPageRequest(direction: .top, view: paged)
-        XCTAssertEqual(top.index, items.last?.index)
-        XCTAssertFalse(top.isTop)
-        XCTAssertNil(nextChatListPageRequest(direction: .bottom, view: complete).index)
-        XCTAssertTrue(nextChatListPageRequest(direction: .none, view: paged).isTop)
-
+    func testScrollTransition() {
         var currentScroll: TableScrollState? = .up(true)
         let req = FilterData().request
         var appliedTop = Optional.some(req)

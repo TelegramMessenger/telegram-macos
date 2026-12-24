@@ -2,6 +2,7 @@ import LoomTelegramAPI
 import AppAnalytics
 import FoundationUtils
 import ChatModeTypes
+import EmojiCatalog
 import Foundation
 import InAppSettings
 import InlineStickerLayer
@@ -832,18 +833,13 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         let (peer, reactions, recent) = account
         let (categories, effects, defaults, topics, group) = extras
         let lists = view.lists
-        let groupPack = group.map { EmojiesPack(kind: .group, info: $0.0, items: Self.stripPremiumGroupPack($0.1), first: nil) }
+        let ownPacks = (group.map { [EmojiesPack(group: $0.0, $0.1)] } ?? []) + view.packs
         let featured = featuredPacks.map { pack in
             EmojiesPack(kind: .featured, info: pack.info._parse(), items: pack.topItems.map(EmojiesItem.init), first: pack.topItems.first)
         }
         var frame = EmojiesFrame()
         frame.ready = true
         frame.glyphs = rules.builtin ? emojiesInstance : nil
-        let recentIds = Set(recent.animated)
-        var recentItems: [MediaId: EmojiesItem] = [:]
-        for item in (groupPack?.items ?? []) + view.packs.flatMap(\.items) where recentIds.contains(item.fileId) {
-            recentItems[item.fileId] = item
-        }
         let defaultFiles = defaults.map { $0.file._parse() }
         var statuses = defaultFiles
         for name in ["recentStatus", "featuredStatus", "featuredBackgroundIcon", "featuredChannelStatus"] {
@@ -862,35 +858,24 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         })
         frame.fields["recentEmoji"] = .list(recent.emojies.map(Value.string))
         frame.fields["skins"] = .list(recent.skinModifiers.map { ["base": .string($0.emoji), "modifier": .string($0.modifier)] })
-        frame.fields["recentAnimated"] = frame.list(recent.animated.compactMap { recentItems[$0] })
+        frame.fields["recentAnimated"] = frame.recent(recent.animated, in: ownPacks)
         frame.fields["topics"] = frame.list(topics.map(EmojiesItem.init))
         frame.fields["topReactions"] = frame.reactions(orderedTags ?? lists.reactions[rules.topReactions] ?? [])
         frame.fields["recentReactions"] = frame.reactions(orderedTags ?? lists.reactions[rules.recentReactions] ?? [])
         frame.fields["reactions"] = available.map(Value.list) ?? .null
         frame.fields["statusDefaults"] = frame.files(defaultFiles)
         frame.fields["recentStatus"] = frame.recentStatuses(lists.media["recentStatus"])
-        frame.fields["featuredStatus"] = frame.media(lists.media["featuredStatus"])
+        frame.fields["featuredStatus"] = frame.files((lists.media["featuredStatus"] ?? []).map { $0.media._parse() })
         frame.fields["statusSearch"] = frame.files(statuses)
         frame.fields["gifts"] = frame.collectibles(lists.gifts)
         frame.fields["expirationDate"] = expirationDate.map { Value.int(Int($0)) } ?? .null
         frame.fields["peerIsPremium"] = .bool(peer?.isPremium == true)
-        let shown = (groupPack.map { [$0] } ?? []) + view.packs + featured
+        let shown = ownPacks + featured
         frame.add(shown)
         let (values, candidates) = records.update(shown)
         frame.fields["packs"] = .list(values)
         frame.candidates = candidates
         return frame
-    }
-
-    private static func stripPremiumGroupPack(_ items: [StickerPackItem]) -> [EmojiesItem] {
-        items.map { item in
-            let file = item.file._parse()
-            let attributes = file.attributes.map { attribute -> TelegramMediaFileAttribute in
-                guard case let .CustomEmoji(_, isSingleColor, alt, packReference) = attribute else { return attribute }
-                return .CustomEmoji(isPremium: false, isSingleColor: isSingleColor, alt: alt, packReference: packReference)
-            }
-            return EmojiesItem(StickerPackItem(index: item.index, file: file.withUpdatedAttributes(attributes), indexKeys: item.indexKeys))
-        }
     }
 
     private func dropLookups() {
@@ -907,19 +892,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         var next = EmojiesFrame()
         let attached = frame.candidates.compactMap { tokens.isDisjoint(with: $0.1) ? nil : $0.0 }
         let local = (attached + installed).filter { !rules.templateOnly || $0.file.isCustomTemplateEmoji }
-        let infos = sets.infos.compactMap { _, info, _, installed in (info as? StickerPackCollectionInfo).map { ($0, installed) } }
-        let entries = sets.entries.compactMap { entry in (entry.item as? StickerPackItem).map { (entry.index.collectionId, $0) } }
-        let packItems = Dictionary(grouping: entries, by: \.0)
-        next.add(infos.map { info, _ in
-            EmojiesPack(kind: .featured, info: info, items: (packItems[info.id] ?? []).map { EmojiesItem($0.1) }, first: nil)
-        })
-        let result: [String: Value] = [
-            "items": next.files(files), "local": next.list(local.map(EmojiesItem.init)),
-            "infos": .list(infos.map { info, installed in
-                ["id": .string(String(info.id.id)), "title": .string(info.title), "installed": .bool(installed)]
-            }),
-            "entries": .list(entries.map { ["pack": .string(String($0.0.id)), "item": next.add(EmojiesItem($0.1))] }),
-        ]
+        let result = ["items": next.files(files), "local": next.list(local.map(EmojiesItem.init))].merging(next.found(sets)) { $1 }
         foundFrame = next
         return result
     }
@@ -929,7 +902,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         var fields = frame.fields
         if segments == nil, let glyphs = frame.glyphs {
             segments = .list(glyphs.map { segment, glyphs in
-                ["id": .int(Int(segment.rawValue)), "glyphs": .list(glyphs.filter { staticEmojiFilter?($0) ?? true }.map(Value.string))]
+                ["id": .int(segment), "glyphs": .list(glyphs.filter { staticEmojiFilter?($0) ?? true }.map(Value.string))]
             })
         }
         if mode == .forumTopic, let file = TelegramUtilsHooks.shared.topicFile?(host.topicTitle, host.topicColor, false) {

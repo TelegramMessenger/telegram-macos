@@ -8,6 +8,12 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 
+protocol GroupCallPicture: AnyObject {
+    var isNative: Bool { get }
+    var isMirrored: Bool { get }
+    var onMirrored: ((Bool) -> Void)? { get set }
+}
+
 public class GroupCallRoom {
     public typealias Update = (Value) -> Void
     public typealias Watch = (@escaping Update) -> () -> Void
@@ -17,7 +23,14 @@ public class GroupCallRoom {
     private let session: GroupCallSession
     public var disableSounds = false
     let actions = DisposableSet()
-    let shownVideos = ValuePromise<[GroupCallActiveVideo]>([], ignoreRepeated: true)
+    private let videoRequests = ValuePromise<[GroupCallVideoRequest]>([], ignoreRepeated: true)
+    private let shownVideos = ValuePromise<[GroupCallActiveVideo]>([], ignoreRepeated: true)
+    private var videos: [(shown: GroupCallActiveVideo, picture: GroupCallPicture)] = [] {
+        didSet { DispatchQueue.main.async { [shownVideos, shown = videos.map(\.shown)] in shownVideos.set(shown) } }
+    }
+    private var nextVideoOrder = 0
+    private var reactions: [AvailableReactions.Reaction] = []
+    private var offered: [RecentReactionItem] = []
     private(set) var facts: GroupCallFacts?
     private(set) var newestMessages = 0
     private(set) var binding: Binding?
@@ -49,6 +62,10 @@ public class GroupCallRoom {
     func didStart() {}
     func didStop() {}
     func present(_ facts: GroupCallFacts) {}
+    func makePicture(_ request: GroupCallVideoRequest, _ mode: GroupCallActiveVideo.Mode, beside other: GroupCallPicture?) -> GroupCallPicture? { nil }
+    func place(_ rect: CGRect) -> CGRect { rect }
+    func pickPeople(excluding: Set<PeerId>, limit: Int, _ done: @escaping ([PeerId]) -> Void) {}
+    func ask(_ notice: String, _ arguments: [Value], _ done: @escaping (Value) -> Void) {}
 
     func leave(terminate: Bool) { _ = session.leave(terminateIfPossible: terminate).start() }
     func toggleSpeaker() { session.toggleIsMuted() }
@@ -83,8 +100,103 @@ public class GroupCallRoom {
             let text = arguments.first?.asString ?? ""
             session.sendMessage(text: text, entities: LoomInputRichText.messageEntities(text, arguments.count > 1 ? arguments[1] : .list([])), paidStars: nil)
         case "loadMore": session.loadMore()
+        case "sendStripReaction":
+            guard case let .record(reaction)? = arguments.first else { return }
+            let rect = arguments.count > 1 ? arguments[1].asList?.compactMap(\.asDouble) ?? [] : []
+            let place = rect.count == 4 ? CGRect(x: rect[0], y: rect[1], width: rect[2], height: rect[3]) : nil
+            let item = reaction["emoji"]?.asString.map(UpdateMessageReaction.builtin) ?? reaction["fileId"]?.asString.flatMap(Int64.init).map { .custom(fileId: $0, file: nil) }
+            if let item { DispatchQueue.main.async { [weak self] in self?.send(item, from: place) } }
         default: break
         }
+    }
+
+    func publish(_ value: Value) {
+        if let command = value.asList, let name = command.first?.asString { run(name, Array(command.dropFirst())) }
+    }
+
+    func run(_ command: String, _ arguments: [Value]) {
+        switch command {
+        case "requestVideo": videoRequests.set((arguments.first?.asList ?? []).compactMap(GroupCallVideoRequest.init))
+        case "inviteMembers": inviteMembers()
+        case "cancelShareVideo": session.disableVideo()
+        case "cancelShareScreencast": session.disableScreencast()
+        default: break
+        }
+    }
+
+    func picture(_ source: String) -> GroupCallPicture? {
+        let parts = source.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0] == "gcVideo" else { return nil }
+        return videos.first { $0.shown.endpointId == parts[2] && $0.shown.mode.rawValue == parts[1] }?.picture
+    }
+
+    func inviteMembers() {
+        actions.add((combineLatest(queue: .mainQueue(), session.invitationCapacity, session.members, session.invitedPeers) |> take(1)).start(next: { [weak self] capacity, members, invited in
+            guard let self else { return }
+            guard capacity > 0 || !session.isConference else { return ask("conferenceFull", []) { _ in } }
+            let present = members?.participants.compactMap { $0.peer?.id } ?? []
+            pickPeople(excluding: Set(present + invited.map(\.id)), limit: session.isConference ? capacity : 1) { [weak self] people in
+                guard let self else { return }
+                guard !session.isConference, let person = people.first else { return invite(people) }
+                actions.add(session.admit(person) { [weak self] person, chat in
+                    Signal { subscriber in
+                        self?.ask("addToGroup", [.string(person.displayTitle), .string(chat.displayTitle)]) { subscriber.putNext($0.isTruthy) }
+                        return EmptyDisposable
+                    }
+                }.start(next: { [weak self] isIn in isIn ? self?.invite(people) : () }))
+            }
+        }))
+    }
+
+    func invite(_ peers: [PeerId], isVideo: Bool = false) {
+        let ids = conferenceInvitationPeerIds(peers), invited = ids.filter { session.invitePeer($0, isVideo: isVideo) }
+        if !invited.isEmpty { handle("membersInvited", [.bool(session.isConference)]) } else if !ids.isEmpty { handle("notice", ["inviteFailed"]) }
+    }
+
+    var enabledReactions: [AvailableReactions.Reaction] { reactions.filter(\.isEnabled) }
+
+    func use(_ reactions: AvailableReactions?) { self.reactions = reactions?.reactions ?? [] }
+
+    func offerReactions(cell: Double, _ done: @escaping () -> Void) -> Disposable {
+        let account = session.account, top = account.postbox.transaction { transaction in
+            (transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudTopReactions).compactMap { $0.contents.get(RecentReactionItem.self) }, transaction.getPeer(account.peerId)?.isPremium == true)
+        }
+        return (combineLatest(queue: .mainQueue(), session.engine.stickers.availableReactions(), top) |> take(1)).start(next: { [weak self] known, top in
+            guard let self else { return }
+            use(known)
+            offered = top.0.isEmpty ? enabledReactions.compactMap { if case let .builtin(emoji) = $0.value { RecentReactionItem(.builtin(emoji)) } else { nil } } : top.0
+            let rows: [Value] = offered.map {
+                switch $0.content {
+                case let .builtin(emoji): ["kind": "builtin", "emoji": .string(emoji)]
+                case .custom: ["kind": "custom"]
+                case .stars: ["kind": "stars"]
+                }
+            }
+            let enabled: [Value] = enabledReactions.map { if case let .builtin(emoji) = $0.value { ["builtin": true, "emoji": .string(emoji)] } else { ["builtin": false] } }
+            handle("reactionsOffered", [.list(rows), .list(enabled), .bool(top.1), .double(cell)])
+            done()
+        })
+    }
+
+    func pickedReactions(_ strip: Value?) -> [RecentReactionItem.Content] {
+        guard case let .record(strip)? = strip else { return [] }
+        return (strip["picks"]?.asList ?? []).compactMap { pick in
+            guard case let .record(pick) = pick, let row = pick["row"]?.asInt, offered.indices.contains(row) else { return nil }
+            return offered[row].content
+        }
+    }
+
+    func send(_ item: UpdateMessageReaction, from place: CGRect?) {
+        let known = reactions.first { $0.value == item.reaction }, file = known.map { $0.centerAnimation?._parse() ?? $0.selectAnimation._parse() }
+        var (id, text) = (file?.fileId.id, known?.title)
+        if known == nil, case let .custom(fileId, file) = item {
+            let kept = offered.lazy.compactMap { if case let .custom(file) = $0.content, file.fileId.id == fileId { file._parse() } else { nil } }.first
+            (id, text) = (fileId, (file ?? kept)?.attributes.lazy.compactMap { if case let .CustomEmoji(_, _, alt, _) = $0 { alt } else { nil } }.first)
+        }
+        guard let id, let text else { return }
+        let from: Value = place.map(self.place).map { .list([$0.minX, $0.minY, $0.width, $0.height].map { .double(Double($0)) }) } ?? .null
+        handle("reactionSent", [.string(String(id)), from, known?.aroundAnimation.map { .string(String($0._parse().fileId.id)) } ?? .null, .bool(known == nil)])
+        session.sendMessage(text: text, entities: [MessageTextEntity(range: 0 ..< text.utf16.count, type: .CustomEmoji(stickerPack: nil, fileId: id))], paidStars: nil)
     }
 
     private func subscribe(messages: Int, update: @escaping Update) -> () -> Void {
@@ -129,6 +241,7 @@ public class GroupCallRoom {
         willStart()
         followInvitations()
         followState()
+        followVideos()
         didStart()
     }
 
@@ -140,6 +253,41 @@ public class GroupCallRoom {
         session.setSuspendVideoChannelRequests(true)
         actions.dispose()
         didStop()
+    }
+
+    private func followVideos() {
+        func stopping(_ notice: String, _ stop: @escaping (GroupCallSession) -> () -> Void) -> () -> Void {
+            { [weak self] in
+                guard let self else { return }
+                session.toggleVideoFailed(failed: true)
+                stop(session)()
+                handle("notice", [.string(notice)])
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.session.toggleVideoFailed(failed: false) }
+            }
+        }
+        session.mustStopVideo = stopping("videoFailed", GroupCallSession.disableVideo)
+        session.mustStopSharing = stopping("screencastFailed", GroupCallSession.disableScreencast)
+        let tick: Signal<Bool, NoError> = (.single(true) |> then(.single(true) |> delay(1, queue: .mainQueue()))) |> restart
+        actions.add(combineLatest(queue: .mainQueue(), session.members, videoRequests.get(), tick).start(next: { [weak self] members, requests, _ in
+            self?.show(requests)
+            self?.session.setRequestedVideoList(items: requests.compactMap { $0.channel(in: members?.participants ?? []) })
+        }))
+    }
+
+    private func show(_ requests: [GroupCallVideoRequest]) {
+        var kept = videos.filter { video in requests.contains { $0.endpointId == video.shown.endpointId } }
+        for request in requests {
+            for mode in request.modes where !kept.contains(where: { $0.shown.endpointId == request.endpointId && $0.shown.mode == mode }) {
+                guard let picture = makePicture(request, mode, beside: kept.first { $0.shown.endpointId == request.endpointId }?.picture) else { continue }
+                kept.append((GroupCallActiveVideo(endpointId: request.endpointId, mode: mode, order: nextVideoOrder, isMirrored: picture.isMirrored, isNative: picture.isNative), picture))
+                nextVideoOrder += 1
+                picture.onMirrored = { [weak self, weak picture] isMirrored in
+                    guard let self, let index = videos.firstIndex(where: { $0.picture === picture }) else { return }
+                    videos[index].shown.isMirrored = isMirrored
+                }
+            }
+        }
+        if kept.map(\.shown) != videos.map(\.shown) { videos = kept }
     }
 
     private func followInvitations() {
@@ -235,6 +383,37 @@ public class GroupCallRoom {
 }
 
 extension GroupCallSession {
+    public var invitationCapacity: Signal<Int, NoError> {
+        combineLatest(queue: .mainQueue(), members, invitedPeers) |> take(1) |> map { [configuration] members, invited in
+            let participants: [PeerId] = members?.participants.compactMap { if case let .peer(id) = $0.id { id } else { nil } } ?? []
+            return conferenceInvitationCapacity(limit: Int(configuration.getGeneralValue("conference_call_size_limit", orElse: 10)), participantCount: members?.totalCount ?? 1, participantPeerIds: participants, invitedPeerIds: invited.map(\.id))
+        }
+    }
+
+    public var sharedLink: Signal<(link: String, state: [String: Value]), NoError> {
+        combineLatest(queue: .mainQueue(), callInfo, inviteLinks) |> take(1) |> mapToSignal { info, links in
+            guard let info, let links else { return .complete() }
+            return .single((links.listenerLink, ["link": .string(links.listenerLink), "shareMode": true, "conference": .string("\(info.id):\(info.accessHash)"), "canRevoke": .bool(info.isCreator)]))
+        }
+    }
+
+    func admit(_ member: PeerId, ask: @escaping (Peer, Peer) -> Signal<Bool, NoError>) -> Signal<Bool, NoError> {
+        guard let chat = peerId else { return .single(true) }
+        let peers = engine.peers, isChannel = chat.namespace == Namespaces.Peer.CloudChannel
+        let isIn: Signal<Bool, NoError> = isChannel ? peers.fetchChannelParticipant(peerId: chat, participantId: member) |> map { if case let .member(_, _, _, ban, _, _)? = $0 { ban?.isMember != false } else { $0 != nil } }
+            : account.postbox.peerView(id: chat) |> take(1) |> map { ($0.cachedData as? CachedGroupData)?.participants?.participants.contains { $0.peerId == member } == true }
+        let names = account.postbox.transaction { ($0.getPeer(member), $0.getPeer(chat)) }
+        return combineLatest(queue: .mainQueue(), isIn, names) |> mapToSignal { isIn, names in
+            guard !isIn else { return .single(true) }
+            guard let person = names.0, let group = names.1 else { return .single(false) }
+            return ask(person, group) |> take(1) |> mapToSignal { isSure in
+                guard isSure else { return .single(false) }
+                return isChannel ? peers.addChannelMember(peerId: chat, memberId: member) |> map { _ in true } |> `catch` { _ in .single(false) }
+                    : peers.addGroupMember(peerId: chat, memberId: member) |> map { true } |> `catch` { _ in .single(false) }
+            } |> deliverOnMainQueue
+        }
+    }
+
     public var barFacts: Signal<LoomRecord, NoError> {
         let summary = summaryState |> filter { $0 != nil } |> map { $0! }
         return combineLatest(queue: .mainQueue(), state, isMuted, summary, Signal<Peer?, NoError>.single(peer), members) |> map { state, isMuted, summary, peer, members -> LoomRecord in

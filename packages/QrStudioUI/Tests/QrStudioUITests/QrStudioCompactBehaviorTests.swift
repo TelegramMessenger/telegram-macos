@@ -34,6 +34,13 @@ final class QrStudioCompactBehaviorTests: XCTestCase {
         XCTAssertEqual(giftA.count, giftB.count)
         XCTAssertTrue(giftA.contains { $0.content == .model })
         XCTAssertTrue(giftA.contains { $0.content == .symbol })
+        let glow = giftA.filter { $0.content == .symbol }.map(\.opacity)
+        XCTAssertTrue(glow.allSatisfy { (0.55 ... 1.0).contains($0) })
+        XCTAssertGreaterThan((glow.max() ?? 0) - (glow.min() ?? 0), 0.3)
+        for item in giftA where item.content == .symbol {
+            let size = qrStudioFract(item.hash * 41.9), twinkle = (item.opacity - 0.55) / 0.45
+            XCTAssertEqual(Double(item.side), 21 * (0.55 + 0.75 * size * size) * (1 + 0.1 * twinkle), accuracy: 0.0001)
+        }
 
         let cardSize = CGSize(width: 300, height: 300)
         let cardState = QrStudioCardState(size: cardSize, ink: QrStudioColor(0.1, 0.2, 0.3), fillColors: [QrStudioColor(0.2, 0.4, 0.8)], username: nil)

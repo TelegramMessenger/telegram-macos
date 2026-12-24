@@ -832,7 +832,7 @@ package final class ChatExportRun {
     private func videoDuration(_ file: TelegramMediaFile) -> String? {
         for attribute in file.attributes {
             if case let .Video(duration, _, _, _, _, _, _) = attribute {
-                return formatDuration(Int(duration))
+                return formatDuration(duration.wholeSeconds)
             }
         }
         return nil

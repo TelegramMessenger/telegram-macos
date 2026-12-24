@@ -12,7 +12,7 @@ import TgVoipWebrtc
 
 public final class PresentationCallVideoView {
     public let holder: AnyObject
-    public let view: NSView
+    public let view: LoomHost
     public let setVideoContentMode: (VideoGravity) -> Void
     public let setOnIsMirroredUpdated: (((Bool) -> Void)?) -> Void
     public let setIsPaused: (Bool) -> Void
@@ -20,7 +20,7 @@ public final class PresentationCallVideoView {
 
     public init(
         holder: AnyObject,
-        view: NSView,
+        view: LoomHost,
         setVideoContentMode: @escaping (VideoGravity) -> Void,
         setOnIsMirroredUpdated: @escaping (((Bool) -> Void)?) -> Void,
         setIsPaused: @escaping(Bool)->Void,
@@ -88,12 +88,9 @@ public final class PresentationGroupCall: GroupCallSession {
         return source
     }
     
-    public func makeVideoView(endpointId: String, videoMode: GroupCallVideoMode, completion: @escaping (PresentationCallVideoView?) -> Void) {
-        if endpointId == "unified", let streamPlayer = self.streamPlayer as? GroupCallStreamPlayer {
-            completion(streamPlayer.makeVideoView())
-            return
-        }
+    public func makeVideoView(endpointId: String, videoMode: GroupCallVideoMode) -> PresentationCallVideoView? {
+        if endpointId == "unified", let streamPlayer = self.streamPlayer as? GroupCallStreamPlayer { return streamPlayer.makeVideoView() }
         let context = videoMode == .video ? self.genericCallContext : self.screencastCallContext
-        completion(context.flatMap { self.sharedVideoSource(context: $0, endpointId: endpointId, videoMode: videoMode) }.flatMap { LoomNativeSlots.slot("call.video", $0)?.owner as? PresentationCallVideoView })
+        return context.flatMap { self.sharedVideoSource(context: $0, endpointId: endpointId, videoMode: videoMode) }.flatMap { LoomNativeSlots.slot("call.video", $0)?.owner as? PresentationCallVideoView }
     }
 }

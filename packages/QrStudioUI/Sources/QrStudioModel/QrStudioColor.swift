@@ -172,26 +172,21 @@ package struct QrStudioPalette: Equatable {
     package static let fallback = QrStudioPalette.backdrop(id: blackBackdropId, center: 0x363738, edge: 0x0e0f0f, pattern: 0x6c6868, text: 0x8c8f91)
 }
 
-package func qrStudioMeshPixels(colors: [QrStudioColor], width: Int, height: Int, circularMask: Bool) -> [UInt8] {
-    guard colors.count == 9, width > 1, height > 1 else { return [] }
-    var pixels = [UInt8](repeating: circularMask ? 0 : 255, count: width * height * 4)
-    let radius = CGFloat(width) / 2.0
-    for y in 0 ..< height {
-        let v = CGFloat(y) / CGFloat(height - 1) * 2.0
+package func qrStudioSwatchPixels(colors: [QrStudioColor], side: Int) -> [UInt8] {
+    guard colors.count == 9, side > 1 else { return [] }
+    var pixels = [UInt8](repeating: 0, count: side * side * 4)
+    let radius = CGFloat(side) / 2.0
+    for y in 0 ..< side {
+        let v = CGFloat(y) / CGFloat(side - 1) * 2.0
         let r0 = min(Int(v), 1)
         let tv = v - CGFloat(r0)
         let fv = tv * tv * (3.0 - 2.0 * tv)
-        for x in 0 ..< width {
-            let alpha: CGFloat
-            if circularMask {
-                let dx = CGFloat(x) + 0.5 - radius
-                let dy = CGFloat(y) + 0.5 - radius
-                alpha = min(max(radius - (dx * dx + dy * dy).squareRoot(), 0.0), 1.0)
-                if alpha <= 0.0 { continue }
-            } else {
-                alpha = 1.0
-            }
-            let u = CGFloat(x) / CGFloat(width - 1) * 2.0
+        for x in 0 ..< side {
+            let dx = CGFloat(x) + 0.5 - radius
+            let dy = CGFloat(y) + 0.5 - radius
+            let alpha = min(max(radius - (dx * dx + dy * dy).squareRoot(), 0.0), 1.0)
+            if alpha <= 0.0 { continue }
+            let u = CGFloat(x) / CGFloat(side - 1) * 2.0
             let c0 = min(Int(u), 1)
             let tu = u - CGFloat(c0)
             let fu = tu * tu * (3.0 - 2.0 * tu)
@@ -202,16 +197,12 @@ package func qrStudioMeshPixels(colors: [QrStudioColor], width: Int, height: Int
                 let bottom = c + (d - c) * fu
                 return UInt8(min(max((top + (bottom - top) * fv) * alpha * 255.0, 0.0), 255.0))
             }
-            let i = (y * width + x) * 4
+            let i = (y * side + x) * 4
             pixels[i] = mix(p00.r, p10.r, p01.r, p11.r)
             pixels[i + 1] = mix(p00.g, p10.g, p01.g, p11.g)
             pixels[i + 2] = mix(p00.b, p10.b, p01.b, p11.b)
-            if circularMask { pixels[i + 3] = UInt8(alpha * 255.0) }
+            pixels[i + 3] = UInt8(alpha * 255.0)
         }
     }
     return pixels
-}
-
-package func qrStudioSwatchPixels(colors: [QrStudioColor], side: Int) -> [UInt8] {
-    qrStudioMeshPixels(colors: colors, width: side, height: side, circularMask: true)
 }

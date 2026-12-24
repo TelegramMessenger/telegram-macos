@@ -1014,7 +1014,7 @@ public struct ChatLoomDrawnRichTextContent {
 
     private func durationBadge(_ file: TelegramMediaFile, frame: CGRect) -> (name: ChatLoomDrawnWebpage.Label, frame: CGRect)? {
         guard let duration = file.duration, duration > 0, let photo else { return nil }
-        let text = String.durationTransformed(elapsed: Int(duration))
+        let text = String.durationTransformed(elapsed: duration)
         let layout = LoomCoreTextBackend.LabelLayout(.init(text, font: .normal(.text), color: .white), width: frame.width, alignment: .center)
         let size = NSMakeSize(layout.size.width + 10, layout.size.height + 6)
         guard size.width + 12 <= frame.width, size.height + 12 <= frame.height else { return nil }

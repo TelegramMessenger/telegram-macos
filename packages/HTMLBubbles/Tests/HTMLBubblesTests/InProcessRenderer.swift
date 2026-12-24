@@ -1,4 +1,5 @@
 import Cocoa
+import PlatformMac
 import PlatformServices
 import WidgetSandbox
 import TwidgetRenderer

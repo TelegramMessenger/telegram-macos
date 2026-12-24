@@ -54,13 +54,7 @@ final class ArgumentFormattingTests: XCTestCase {
             }
         }
         XCTAssertEqual(render(0..<32), 32)
-        var before = malloc_statistics_t()
-        var after = malloc_statistics_t()
-        malloc_zone_statistics(nil, &before)
-        let matches = render(32..<1056)
-        malloc_zone_statistics(nil, &after)
-        XCTAssertEqual(matches, 1024)
-        XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 64)
+        XCTAssertEqual(withHeapGrowth(blocks: 64) { render(32..<1056) }, 1024)
     }
 
     func testLargeFallbackLayoutsDoNotAccumulateWithOrdinaryLabels() {
@@ -84,13 +78,10 @@ final class ArgumentFormattingTests: XCTestCase {
         func check(_ suffix: String, padding: String, expected: String, count: Int) {
             XCTAssertEqual(applyArguments("Welcome %10$@", arguments), "Welcome Zoë")
             XCTAssertEqual(render(0..<16, suffix: suffix, padding: padding, expected: expected), 16)
-            var before = malloc_statistics_t()
-            var after = malloc_statistics_t()
-            malloc_zone_statistics(nil, &before)
-            let matches = render(16..<(16 + count), suffix: suffix, padding: padding, expected: expected)
-            malloc_zone_statistics(nil, &after)
+            let matches = withHeapGrowth(bytes: 128 * 1024) {
+                render(16..<(16 + count), suffix: suffix, padding: padding, expected: expected)
+            }
             XCTAssertEqual(matches, count)
-            XCTAssertLessThan(Int(after.size_in_use) - Int(before.size_in_use), 128 * 1024)
             XCTAssertEqual(applyArguments("Welcome %10$@", arguments), "Welcome Zoë")
         }
         check("%10$@", padding: String(repeating: "É😀", count: 1100), expected: "Zoë", count: 96)
@@ -117,13 +108,7 @@ final class ArgumentFormattingTests: XCTestCase {
         }
         XCTAssertEqual(autoreleasepool { render(0..<16) }, 16)
         autoreleasepool {
-            var before = malloc_statistics_t()
-            var after = malloc_statistics_t()
-            malloc_zone_statistics(nil, &before)
-            let count = render(16..<80)
-            malloc_zone_statistics(nil, &after)
-            XCTAssertEqual(count, 64)
-            XCTAssertLessThan(Int(after.size_in_use) - Int(before.size_in_use), 1024 * 1024)
+            XCTAssertEqual(withHeapGrowth(bytes: 1024 * 1024) { render(16..<80) }, 64)
         }
     }
 
@@ -184,13 +169,7 @@ final class ArgumentFormattingTests: XCTestCase {
             }
         }
         XCTAssertEqual(render(0..<32), 32)
-        var before = malloc_statistics_t()
-        var after = malloc_statistics_t()
-        malloc_zone_statistics(nil, &before)
-        let matches = render(32..<1056)
-        malloc_zone_statistics(nil, &after)
-        XCTAssertEqual(matches, 1024)
-        XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 64)
+        XCTAssertEqual(withHeapGrowth(blocks: 64) { render(32..<1056) }, 1024)
     }
 
     func testReorderedArgumentsKeepStableTiesAndCaptureTheFirstInsertedMatch() {
@@ -275,6 +254,30 @@ final class ArgumentFormattingTests: XCTestCase {
         XCTAssertNil(LocalizedArguments.active)
     }
 
+    func testEachThreadFormatsWithItsOwnRecorder() {
+        let outer = LocalizedTextRecorder(value: "Zoë")
+        LocalizedArguments.record(outer) {
+            let entered = DispatchSemaphore(value: 0)
+            let finished = DispatchSemaphore(value: 0)
+            Thread.detachNewThread {
+                XCTAssertNil(LocalizedArguments.active)
+                let own = LocalizedTextRecorder(value: "Sam")
+                LocalizedArguments.record(own) {
+                    entered.signal()
+                    XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
+                    XCTAssertTrue(LocalizedArguments.active === own)
+                }
+                entered.signal()
+            }
+            XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
+            XCTAssertTrue(LocalizedArguments.active === outer)
+            finished.signal()
+            XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
+            XCTAssertTrue(LocalizedArguments.active === outer)
+        }
+        XCTAssertNil(LocalizedArguments.active)
+    }
+
     private func reference(_ format: String, _ args: [CVarArg]) -> String {
         var args = args
         let ranges = scanArgumentRanges(format)
@@ -282,7 +285,7 @@ final class ArgumentFormattingTests: XCTestCase {
         if args.count < positions.count, args.count >= distinct.count {
             args = positions.sorted().map { position in args[args.count - distinct.filter { $0 >= position }.count] }
         }
-        var formatted = format
+        var formatted = Array(format.utf16)
         while ranges.count != args.count, !args.isEmpty {
             args.removeFirst()
         }
@@ -296,14 +299,10 @@ final class ArgumentFormattingTests: XCTestCase {
             }
         }
         for range in ranges.reversed() {
-            if !argValues.isEmpty {
-                let value = argValues.removeLast()
-                formatted = (formatted as NSString).replacingCharacters(in: range.1, with: value)
-            } else {
-                formatted = (formatted as NSString).replacingCharacters(in: range.1, with: "")
-            }
+            let value = argValues.popLast() ?? ""
+            formatted.replaceSubrange(range.1.location..<NSMaxRange(range.1), with: value.utf16)
         }
-        return formatted
+        return String(decoding: formatted, as: UTF16.self)
     }
 
     private func englishCatalog() throws -> [String: String] {
@@ -328,10 +327,13 @@ final class ArgumentFormattingTests: XCTestCase {
     }
 
     func testArgumentTextPreservesDynamicTypesAndExactSpelling() {
-        let values: [CVarArg] = [
+        var values: [CVarArg] = [
             "", "Cafe\u{301} 🛠️", "100% %@", Int.min, Int.max, Int32.min, UInt64.max,
-            -0.0, 2.5, NSNumber(value: 1.0), NSNumber(value: true), "Été" as NSString
+            -0.0, 2.5, "Été" as NSString
         ]
+        #if canImport(ObjectiveC)
+        values += [NSNumber(value: 1.0), NSNumber(value: true)]
+        #endif
         for value in values {
             for format in ["%@", "%d members", "%2$@ \u{301} %1$@", "%@ — %@"] {
                 let args: [CVarArg] = ["Alice", value]

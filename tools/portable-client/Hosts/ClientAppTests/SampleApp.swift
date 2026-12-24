@@ -75,13 +75,7 @@ final class SampleApp {
             if element.style.id == name { ids = element } else if element.kind == .text ? element.style.text == name : element.style.image == name { shown = shown ?? element }
         }
         guard let found = ids ?? shown else { return nil }
-        var pose = Painter.pose(found), parent = found.parent
-        while let outer = parent {
-            if outer.kind.isScroll { pose = pose.then(.translation(-Double(outer.scrollOffset.x), -Double(outer.scrollOffset.y))) }
-            if !outer.kind.isTransparent { pose = pose.then(Painter.pose(outer)) }
-            parent = outer.parent
-        }
-        return (found, pose.apply(CGPoint(x: found.frame.width / 2, y: found.frame.height / 2)))
+        return (found, Painter.window(found).apply(CGPoint(x: found.frame.width / 2, y: found.frame.height / 2)))
     }
 
     private func find(_ name: String) -> (element: Element, center: CGPoint)? {

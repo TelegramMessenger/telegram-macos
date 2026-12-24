@@ -9,7 +9,7 @@ public enum HiddenSpaceError: Error, Equatable {
     case lockUnavailable
     case randomUnavailable
     case cipherFailed
-    case kdfFailed(Int32)
+    case kdfFailed
 }
 
 public final class HiddenSpaceSlot {

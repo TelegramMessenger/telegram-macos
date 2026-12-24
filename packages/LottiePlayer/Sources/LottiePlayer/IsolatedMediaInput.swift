@@ -4,6 +4,11 @@ import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+#if canImport(MacPixels)
+import MacPixels
+#else
+import Colors
+#endif
 import MediaDecodeXPC
 import PlatformServices
 
@@ -352,7 +357,7 @@ func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Boo
 }
 
 public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> LoomPixelImage? {
-    MediaDecodeImages.image(frame, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling).flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }
+    frame.image(info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling)?.cgImage
 }
 
 private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<LoomPixelImage?, NoError> {
@@ -438,9 +443,9 @@ public func isolatedMediaThumbnail(path: String, maximumSize: CGSize, webm: Bool
                         DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + busy.next()) { request() }
                         return
                     }
-                    let buffer = try? result.get()
-                    if let size = buffer.flatMap(MediaDecodeImages.thumbnailSourceSize) { sourceSize?(size) }
-                    subscriber.putNext(buffer.flatMap { MediaDecodeImages.thumbnailImage($0) })
+                    let first = try? result.get()
+                    if let first { sourceSize?(first.sourceSize) }
+                    subscriber.putNext(first?.image.cgImage)
                     subscriber.putCompletion()
                 }
                 _ = pending.swap(request)

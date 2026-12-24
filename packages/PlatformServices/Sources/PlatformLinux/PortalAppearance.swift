@@ -150,7 +150,7 @@ public final class PortalAppearance: PlatformAppearanceSource {
 
         let colorScheme = portal?.colorScheme.flatMap { (1...2).contains($0) ? $0 : nil } ?? files?.colorScheme
         appearance = colorScheme == 1 ? .dark : .light
-        accentColor = portal?.accentColor.flatMap { [$0.red, $0.green, $0.blue].allSatisfy((0...1).contains) ? $0 : nil }
+        accentColor = portal?.accentColor.flatMap { [$0.red, $0.green, $0.blue].allSatisfy((0...1).contains) ? $0 : nil } ?? files?.accentColor
         animationsEnabled = portal?.enableAnimations != false && files?.enableAnimations != false
 
         if appearance != previousAppearance || accentColor != previousAccent {

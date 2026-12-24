@@ -48,13 +48,15 @@ FILES = {
     "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
 }
 
-CLIENT_SHIMS = {"CCallEngine", "ClientPlatform"}
+CLIENT_SHIMS = {"CCallEngine", "CCallParts", "ClientPlatform"}
 CLIENT = {
     **{f"Sources/{name}": HERE / "Shims" / name for name in sorted(CLIENT_SHIMS)},
     **{name: HERE / name for name in ("package.py", "run_tests.py", "playback")},
     "Sources/CCallEngine/include/call_engine.h": REPO / "packages/TelegramCallsCore/Sources/CCallEngine/include/call_engine.h",
+    "Sources/CCallParts/include/call_parts.h": REPO / "packages/CallsMediaIsolation/Sources/CCallParts/include/call_parts.h",
     "Sources/CallEngineTests/CallLoopbackTests.swift": REPO / "packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallLoopbackTests.swift",
     **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "LICENSE vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
+    **{f"openh264/{name}": REPO / "core-xprojects/OpenH264/source" / name for name in "LICENSE codec/api codec/common codec/decoder".split()},
 }
 ENGINE_PARTS = (".cargo", "Sources", "engine", "native")
 ENGINE_MODULES = "let engineModules: Set<String> = ["
@@ -66,7 +68,10 @@ PORTABLE = {
     "ClientSession/AccountEntries.swift": PACKAGES / "TelegramContext/Sources/TelegramContext/AccountEntries.swift",
     "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
     "ChatPollRules": PACKAGES / "ChatUI/Sources/ChatPollRules",
+    "PollDraftRules": PACKAGES / "PollResultsUI/Sources/PollDraftRules",
     "ClientAppTests/ChatPollRulesTests.swift": PACKAGES / "ChatUI/Tests/ChatPollRulesTests/ChatPollRulesTests.swift",
+    "EmojiCatalog": PACKAGES / "EntertainmentUI/Sources/EmojiCatalog",
+    "ClientAppTests/EmojiesFrameTests.swift": PACKAGES / "EntertainmentUI/Tests/EmojiCatalogTests/EmojiesFrameTests.swift",
     **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
@@ -79,16 +84,18 @@ PORTABLE = {
     "TextDetection": PACKAGES / "LoomTelegramAPI/Sources/TextDetection",
     "TelegramEngineBackend": PACKAGES / "TelegramCoreBackend/Sources/TelegramEngineBackend",
     **{name: PACKAGES / "TelegramCallsCore/Sources" / name for name in ("CallDeviceRouting", "CallEngine")},
+    **{name: PACKAGES / "CallsMediaIsolation/Sources" / name for name in ("CallParts", "CallPartsServer")},
+    "CallPartsService/main.swift": REPO / "Telegram-Mac/CallPartsService/main.swift",
     "BroadcastPlayback": PACKAGES / "BroadcastPlayback/Sources",
     "HLSPlayback": PACKAGES / "HLSPlayback/Sources/HLSPlayback",
     "ContentDigest": PACKAGES / "BoundedInflate/Sources/ContentDigest",
     **{name: PACKAGES / "SettingsUI/Sources" / name for name in ("SettingsRules", "SettingsState")},
 }
-LOOM_COMMIT = "c46cc0d8b602ed2019d4a7eaa8f8ef03751014a9"
+LOOM_COMMIT = "6979a24d3952e4e5d5c05ac5d9839c6bab6b348e"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
-LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
+LOOM_PARTS = ("Package.swift", "Sources", "Plugins", "Benchmarks/LoomLayoutBench/Scenes")
 DESKTOP_TARGETS = ("CLoomHost", "HostInput", "LinuxPortal")
-DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "Cards.swift", "DemoScreens.swift", "DocumentAudio.swift", "DocumentTests.swift"}
+DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "DemoScreens.swift", "DocumentTests.swift"}
 WINDOWS_CLIPBOARD = {"Clipboard.swift", "Drop.swift", "Formats.swift", "HostFileDialogs.swift", "Images.swift", "NativeOwner.swift", "WindowsPasteboard.swift"}
 
 APP = {
@@ -106,7 +113,6 @@ APP = {
     "Folders/FolderIcons.swift": PACKAGES / "LocalAnimations/Sources/LocalAnimations/FolderIcons.swift",
     "Account/TelegramBirthday.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/TelegramBirthday.swift",
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
-    **{f"Emoji/{name}.swift": PACKAGES / f"EntertainmentUI/Sources/EntertainmentUI/{name}.swift" for name in ("EmojiesItemStore", "EmojiesPack")},
     **{f"Calls/{name}.swift": PACKAGES / f"TelegramCallsCore/Sources/TelegramCallsCore/{name}.swift" for name in "CallKeyEmoji CallState OngoingCallContext".split()},
     **{f"Calls/{name}.swift": PACKAGES / f"TelegramCallsCore/Sources/CallRules/{name}.swift" for name in "CallRemoval CallSessionTerminationReason CallTermination IncomingRinging".split()},
     **{f"Calls/Group/{name}.swift": PACKAGES / f"TelegramCallsCore/Sources/TelegramCallsCore/{name}.swift" for name in "ConferenceKeys GroupCallMedia GroupCallTypes PresentationGroupCall".split()},
@@ -118,10 +124,12 @@ APP = {
     "Calls/LoomValueEncoder.swift": PACKAGES / "LoomTelegram/Sources/LoomTelegram/LoomValueEncoder.swift",
     "Appearance/LoomChatPreviewMessages.swift": PACKAGES / "InputDataUI/Sources/InputDataUI/LoomChatPreviewMessages.swift",
     "Storage/StorageUsageHostPolicy.swift": PACKAGES / "DataUsageUI/Sources/DataUsageRules/StorageUsageHostPolicy.swift",
-    **{f"Composer/{name}.swift": PACKAGES / f"ChatCore/Sources/ChatCore/{name}.swift" for name in ("ChatInterfaceInputContext", "TelegramCommandAutocomplete")},
-    **{f"Account/{name}.swift": PACKAGES / f"SettingsUI/Sources/SettingsUI/{name}.swift" for name in ("SettingsSearchableItemId", "SettingsSearchRecentQueries")},
+    **{f"Composer/{name}.swift": PACKAGES / f"ChatCore/Sources/ChatMessageRules/{name}.swift" for name in ("ChatInterfaceInputContext", "TelegramCommandAutocomplete")},
+    "Composer/ChatInterfaceInputQuery.swift": PACKAGES / "ChatCore/Sources/ChatCore/ChatInterfaceInputQuery.swift",
+    **{f"Account/{name}.swift": PACKAGES / f"SettingsUI/Sources/SettingsUI/{name}.swift" for name in ("SettingsSearchRecentQueries",)},
+    "Account/SettingsSearchableItemId.swift": PACKAGES / "SettingsUI/Sources/SettingsState/SettingsSearchableItemId.swift",
 }
-APP_IMPORTS = re.compile(r"^import (?:CallRules|ChatInputText|InputDataUI|InputView|Localization|LoomTelegram|LoomUI|PrivateCallScreen|Strings|TelegramCallsCore|TelegramContext|TelegramHelpers|TelegramTheme|TelegramUtils)\n", re.M)
+APP_IMPORTS = re.compile(r"^import (?:CallRules|ChatInputText|ChatMessageRules|InputDataUI|InputView|Localization|LoomTelegram|LoomUI|PrivateCallScreen|Strings|TelegramCallsCore|TelegramContext|TelegramHelpers|TelegramTheme|TelegramUtils)\n", re.M)
 
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
@@ -136,8 +144,8 @@ DOCUMENTS = {
     "group.create": "packages/ChatListUI/Sources/ChatListUI/Loom",
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     "call.peer": "packages/PrivateCallScreen/Sources/Loom",
-    **{f"calls.{name}": "packages/CallsUI/Sources/CallsUI/Loom" for name in ("navigationbar", "clock", "notices", "settings")},
-    **{name: "packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom" for name in ("calls.groupcall", "calls.groupcall.roster", "calls.groupcall.speak", "calls.groupcall.spotlight", "calls.groupcall.tiles")},
+    **{f"calls.{name}": "packages/CallsUI/Sources/CallsUI/Loom" for name in ("navigationbar", "clock", "notices", "settings", "groupinvitelink", "joinconference")},
+    **{name: "packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom" for name in ("calls.groupcall", "calls.groupcall.notices", "calls.groupcall.roster", "calls.groupcall.speak", "calls.groupcall.spotlight", "calls.groupcall.tiles")},
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.search.match settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.appearance settings.autonight settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit proxy.alert settings.logout settings.about".split()},
     **{name: "packages/DataUsageUI/Sources/DataUsageUI/Loom" for name in ("settings.data_storage", "storage.usage", "storage.chats", "storage.medialist", "storage.exceptions")},
@@ -216,7 +224,8 @@ ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "
               **{f"gcLottie:speak{slot}:{file.stem}:*": file.stem for slot in (0, 1) for file in sorted((REPO / "Resources/tgs").glob("voice_chat_*.tgs"))},
               "lottie:star_currency_new*": "star_currency_new"}
 
-TONES = ("opening.m4a", "voip_busy.caf", "voip_connecting.mp3", "voip_end.caf", "voip_fail.caf", "voip_ringback.caf")
+TONES = {**{tone: f"Resources/audio/{tone}" for tone in ("opening.m4a", "voip_busy.caf", "voip_connecting.mp3", "voip_end.caf", "voip_fail.caf", "voip_ringback.caf")},
+         **{tone: f"Resources/sounds/{tone}" for tone in ("call up.mp3", "call down.mp3", "reconnecting.mp3", "voip_group_unmuted.mp3", "voip_group_recording_started.mp3")}}
 
 EXCLUDED = {
     "mtproto-engine": ["bench", "docs", "fuzz", "security", "scripts"],
@@ -424,15 +433,15 @@ def loom_source(cache):
     repository = PACKAGES / "Loom"
     if subprocess.run(["git", "cat-file", "-e", f"{LOOM_COMMIT}^{{commit}}"], cwd=repository, stderr=subprocess.DEVNULL).returncode:
         run("git", "fetch", "-q", "origin", LOOM_COMMIT, cwd=repository)
-    files.unpack(repository, LOOM_COMMIT, source, "Sources", "Devkit")
+    files.unpack(repository, LOOM_COMMIT, source, *LOOM_PARTS, "Devkit")
     return source
 
 
 def build_app(base, cache):
     loom = loom_source(cache)
     desktop = loom / "Devkit/desktop"
-    for name in LOOM_TARGETS:
-        copy(loom / "Sources" / name, base / "Sources" / name)
+    for name in LOOM_PARTS:
+        copy(loom / name, base / "loom" / name)
     for name in DESKTOP_TARGETS:
         copy(desktop / "Sources" / name, base / "Sources" / name)
     for name in ("gpui", "media"):
@@ -488,8 +497,8 @@ def build_app(base, cache):
         if path.name != "media.json" and path.name not in names.values():
             path.unlink()
     write(media / "media.json", json.dumps(names, indent=1))
-    for tone in TONES:
-        copy(REPO / "Resources/audio" / tone, output / "assets/sounds" / tone)
+    for tone, source in TONES.items():
+        copy(REPO / source, output / "assets/sounds" / tone)
     sample, clips = output / "assets/sample", HERE / "playback/tests/media"
     for name, source in {"photo.png": REPO / "images/tg.png", "photo.jpg": REPO / "Resources/premium/flecks.jpg", "sticker.webp": loom / "Devkit/media/fixtures/sample.webp", "sticker.tgs": REPO / "Resources/tgs/duck_empty.tgs",
                          "sticker.webm": clips / "sticker.webm", "emoji.webm": clips / "emoji.webm", "thumbsup.tgs": REPO / "Resources/tgs/thumbsup.tgs", "diamond.tgs": REPO / "Resources/tgs/diamond.tgs", "video.jpg": clips / "tone.jpg", **{f"{name}.mp4": clips / "tone.mp4" for name in ("video", "round", "animation")},
@@ -499,7 +508,7 @@ def build_app(base, cache):
 
 def shimmed(name):
     parts = Path(name).parts
-    if parts[0] in {".cargo", "Package.swift", "package.py", "run_tests.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
+    if parts[0] in {".cargo", "Package.swift", "loom", "package.py", "run_tests.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in PORTABLE),)):
         return True
     if parts[0] != "Sources" or len(parts) < 3:
         return False

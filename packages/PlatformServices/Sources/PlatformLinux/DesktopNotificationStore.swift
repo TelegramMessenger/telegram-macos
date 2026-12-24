@@ -79,6 +79,7 @@ public struct DesktopNotificationStore {
     private var pendingRecords: [Key: Record] = [:]
     private var deliveredRecords: [Key: Record] = [:]
     private var tickets: [UInt64: Key] = [:]
+    private var supersededReplacements: [UInt64: Record] = [:]
     private var deferredCloses: [UInt64: UInt32] = [:]
     private var closedEarly: Set<UInt32> = []
     private var lastTicket: UInt64 = 0
@@ -99,6 +100,9 @@ public struct DesktopNotificationStore {
         let key = Key(request)
         let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
         let replaces = deliveredRecords[key]?.id ?? pendingRecords[key]?.liveReplacement ?? 0
+        if let previous = pendingRecords[key], previous.liveReplacement == deliveredRecords[key]?.id {
+            supersededReplacements[previous.ticket] = previous
+        }
         lastTicket += 1
         tickets[lastTicket] = key
         pendingRecords[key] = Record(ticket: lastTicket, id: replaces, call: call, notification: notification, picture: picture)
@@ -122,6 +126,11 @@ public struct DesktopNotificationStore {
         defer { discardObsoleteSignals() }
         let early = earlyResponses.filter { $0.id == id && ticket <= $0.throughTicket }
         earlyResponses.removeAll { $0.id == id }
+        if let replacement = supersededReplacements.removeValue(forKey: ticket), replacement.id == id,
+           let delivered = deliveredRecords[key], delivered.id == id, delivered.ticket < ticket {
+            deliveredRecords[key] = replacement
+            return Update(commands: commands, events: [.delivered(replacement.notification)])
+        }
         if var pending = current {
             guard pending.ticket == ticket else {
                 let isCurrent = pending.id == id || deliveredRecords[key]?.id == id
@@ -150,6 +159,7 @@ public struct DesktopNotificationStore {
     public mutating func fail(ticket: UInt64) -> Update {
         guard let key = tickets.removeValue(forKey: ticket) else { return Update() }
         defer { discardObsoleteSignals() }
+        supersededReplacements[ticket] = nil
         if let id = deferredCloses.removeValue(forKey: ticket) {
             return Update(commands: closedEarly.contains(id) || self.key(for: id) != nil ? [] : [.close(id)])
         }
@@ -163,6 +173,7 @@ public struct DesktopNotificationStore {
     public mutating func removePending(identifiers: [String]) -> [UInt64] {
         let identifiers = Set(identifiers)
         let removed = tickets.filter { identifiers.contains($0.value.identifier) }.keys.sorted()
+        for ticket in removed { supersededReplacements[ticket] = nil }
         for (key, pending) in pendingRecords where identifiers.contains(key.identifier) {
             if pending.liveReplacement != 0 && deliveredRecords[key] == nil {
                 deferredCloses[pending.ticket] = pending.liveReplacement
@@ -208,6 +219,7 @@ public struct DesktopNotificationStore {
         pendingRecords = [:]
         deliveredRecords = [:]
         tickets = [:]
+        supersededReplacements = [:]
         deferredCloses = [:]
         closedEarly = []
         earlyResponses = []

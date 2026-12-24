@@ -70,7 +70,7 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
 
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0 else { return }
-        let color = element.style.foreground.map { theme.colorOrNil($0) ?? theme.colors["text"] ?? CGColor(gray: 0, alpha: 1) }
+        let color = element.style.foreground.map { theme.colorOrNil($0) ?? theme.colors["text"] ?? LoomColor.black }
         if self.size != size || tint != color {
             updateSticker(size: size, color: color)
         }
@@ -106,7 +106,7 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
             }
             return true
         }
-        if let contents = sticker.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID,
+        if let contents = sticker.contents, CFGetTypeID(contents as CFTypeRef) == LoomPixelImage.typeID,
            send(contents as! LoomPixelImage) { return }
         sticker.contentDidUpdate = { [weak sticker] image in
             if send(image) { sticker?.contentDidUpdate = nil }

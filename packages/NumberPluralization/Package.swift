@@ -6,8 +6,7 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [.library(name: "NumberPluralization", targets: ["NumberPluralization"])],
     targets: [
-        .target(name: "PluralizationRules"),
-        .target(name: "NumberPluralization", dependencies: ["PluralizationRules"]),
+        .target(name: "NumberPluralization"),
         .testTarget(name: "NumberPluralizationTests", dependencies: ["NumberPluralization"]),
     ]
 )

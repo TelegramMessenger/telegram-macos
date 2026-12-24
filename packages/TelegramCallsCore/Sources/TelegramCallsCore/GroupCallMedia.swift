@@ -1,5 +1,6 @@
 import BroadcastPlayback
 import CallEngine
+import CallParts
 import Foundation
 import HLSPlayback
 import SwiftSignalKit
@@ -71,9 +72,7 @@ final class GroupCallBroadcastParts {
         return (part |> deliverOn(queue)).start(next: { part in
             switch part?.status {
             case let .data(data):
-                let sound = request.kind == .audio ? BroadcastSoundInfo(data) : nil
-                let info = sound.map { BroadcastPartInfo(videoChannels: $0.videoChannels, audioDurationMs: $0.milliseconds) } ?? BroadcastPartInfo()
-                completion(.data(bytes: Int64(data.count), responseTimestamp: part?.responseTimestamp ?? 0, info: info), data)
+                completion(.data(bytes: Int64(data.count), responseTimestamp: part?.responseTimestamp ?? 0, info: BroadcastPartInfo()), data)
             case .notReady, nil: completion(.notReady, nil)
             case .resyncNeeded: completion(.resyncNeeded(responseTimestamp: part?.responseTimestamp ?? 0), nil)
             case .rejoinNeeded: completion(.rejoinNeeded, nil)
@@ -92,7 +91,7 @@ final class GroupCallMedia {
         let queue: Queue
         var instance: GroupCallInstance?
         var parts: GroupCallBroadcastParts?
-        var session: BroadcastListenerSession?
+        var session: BroadcastListenerSession<Native>?
         var isConnected = false
         var channels: [GroupCallInstance.Channel]?
         let network = MetaDisposable()
@@ -134,15 +133,22 @@ final class GroupCallMedia {
             return BroadcastToken()
         }
 
-        func loadPart(_ part: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, Data?) -> Void) -> BroadcastCancellable {
-            if let request = request({ parts, answer in parts.load(part) { outcome, data in answer { completion(outcome, data) } } }) { return request }
+        func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, CallPart?) -> Void) -> BroadcastCancellable {
+            if let request = self.request({ [queue] parts, answer in
+                parts.load(request) { outcome, data in
+                    guard case let .data(bytes, timestamp, _) = outcome, let data else { return answer { completion(outcome, nil) } }
+                    CallPart.read(data, isSound: request.kind == .audio) { part in
+                        queue.async { answer { completion(.data(bytes: bytes, responseTimestamp: timestamp, info: BroadcastPartInfo(part)), part) } }
+                    }
+                }
+            }) { return request }
             completion(.notReady, nil)
             return BroadcastToken()
         }
 
         func setPlaying(_ isPlaying: Bool) { instance?.setBroadcastPlaying(isPlaying) }
-        func addAudio(_ data: Data, at timestampMs: Int64) { instance?.addBroadcast(sound: data, at: timestampMs) }
-        func addVideo(_ data: Data, of endpointId: String, at timestampMs: Int64) { instance?.addBroadcast(video: data, of: endpointId, at: timestampMs) }
+        func addAudio(_ part: CallPart, at timestampMs: Int64) { if case let .sound(sound) = part { instance?.addBroadcast(sound, at: timestampMs) } }
+        func addVideo(_ part: CallPart, of endpointId: String, at timestampMs: Int64) { if case let .film(film) = part { instance?.addBroadcast(film, of: endpointId, at: timestampMs) } }
         func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) { instance?.playBroadcast(from: segmentTimestampMs, at: hostTime, offset: offsetMs) }
         func requestRejoin() { rejoin() }
     }
@@ -235,6 +241,13 @@ final class GroupCallMedia {
             }
             return disposable
         }
+    }
+}
+
+private extension BroadcastPartInfo {
+    init(_ part: CallPart?) {
+        self.init()
+        if case let .sound(sound) = part { (videoChannels, audioDurationMs) = (sound.videoChannels, sound.milliseconds) }
     }
 }
 

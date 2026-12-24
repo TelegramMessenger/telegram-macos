@@ -71,7 +71,6 @@ func installGroupCallScreenUIHooks() {
             }
         }, end: { call.sharedContext.endGroupCall(terminate: true) })
     }
-    hooks.emojiesReactions = { context, limit in context.diceCache.emojies_reactions(limit) }
     hooks.makeCustomReactionEffect = { context, fileId, size in
         CustomReactionEffect(frame: NSRect(origin: .zero, size: size), context: context, fileId: fileId).map(CustomReactionOverlay.init)
     }

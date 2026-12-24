@@ -45,7 +45,7 @@ final class DocumentPreviewTests: XCTestCase {
 
     private func compareRaster(_ content: DocumentFilePreview.Text, _ reference: NSAttributedString) throws {
         let size = CGSize(width: 144, height: 96)
-        let actual = try XCTUnwrap(DocumentPreviewRenderer.raster(content, size: size))
+        let actual = try XCTUnwrap(DocumentPreviewRenderer.raster(content, size: size)?.cgImage)
         let context = try XCTUnwrap(CGContext(data: nil, width: 144, height: 96, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
         context.setFillColor(PlatformColor.white.cgColor)

@@ -30,7 +30,10 @@ state topicHighlighted = ""
 
 func selectable(item) = item.kind == "peer" || item.kind == "addAccount"
 func savedMatch(text) = text != "" && (indexOf(lower(l10n("Peer.SavedMessages")), lower(text)) == 0 || indexOf("saved messages", lower(text)) == 0)
-func distinctPeers(peers) = filter(peers, (p, i) => findIndex(peers, q => q.peerId == p.peerId) == i)
+func distinctPeers(peers) {
+    let places = groupBy(range(count(peers)), i => peers[i].peerId ?? "nil")
+    return filter(peers, (p, i) => places[p.peerId ?? "nil"][0] == i)
+}
 func accountPeers() = sortBy(filter(list.peers, p => query == "" || contains(lower(p.title), lower(query))), p => p.primary ? 0 : 1)
 func searchPeers() = savedMatch(query) && list.me != nil ? [list.me] + list.peers : list.peers
 func listedPeers() = mode == "accounts" ? accountPeers() : searchPeers()

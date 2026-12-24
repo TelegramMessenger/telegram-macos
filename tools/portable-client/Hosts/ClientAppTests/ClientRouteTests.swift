@@ -71,6 +71,7 @@ final class ClientRouteTests: XCTestCase {
 
     func testInviteLinksKeepTheirHash() {
         check(["tg://join?invite=AbC_d-1", "https://t.me/+AbC_d-1", "https://telegram.dog/joinchat/AbC_d-1"].map { ($0, .invite("AbC_d-1")) })
+        check(["tg://call?slug=AbC_d-1", "https://t.me/call/AbC_d-1"].map { ($0, .call("AbC_d-1")) })
         check(["tg://addlist?slug=AbC_d-1", "https://t.me/addlist/AbC_d-1"].map { ($0, .folder("AbC_d-1")) })
     }
 

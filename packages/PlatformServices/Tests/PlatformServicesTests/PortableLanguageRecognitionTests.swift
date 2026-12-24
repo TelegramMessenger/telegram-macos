@@ -216,6 +216,58 @@ final class PortableLanguageRecognitionTests: XCTestCase {
         }
     }
 
+    func testLongTextWithoutSpacesIsReadInOnePass() {
+        let start = DispatchTime.now().uptimeNanoseconds
+        for part in ["a", "-", "a.", "A1."] {
+            XCTAssertLessThanOrEqual(WrittenWord.words(in: String(repeating: part, count: 16_000 / part.count) + " end").count, 8_001, part)
+        }
+        XCTAssertLessThan(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9, 4)
+    }
+
+    func testOnlyWholeAddressesAreLeftOut() {
+        for (text, words) in [
+            ("one http://two three", "one three"), ("one 1http://two three", "one three"), ("one HTTPS://Two?q=three four", "one four"), ("one ://two three", "one two three"),
+            ("one www.two three", "one three"), ("one two@three four", "one four"), ("one two@ three @four", "one two three"), ("one #two three", "one three"), ("one #twoé three", "one twoé three"),
+            ("one#two three", "one two three"), ("one /two three", "one three"), ("one/two three", "one two three"), ("one $two three", "one three"),
+            ("one two.three four", "one four"), ("one two.three/four five", "one five"), ("one two.t three", "one two t three"), ("one two.three-four five", "one four five"),
+            ("one two..three four", "one two three four"), ("one two.three.f four", "one f four"), ("one -two.three, four", "one four"), ("один.two three", "один two three"),
+            ("one.два три", "one два три"), ("one two.threeé four", "one two threeé four"), ("one two+three.four five", "one two five"), ("one two.three_four five", "one two three four five"), ("one two.three?four five", "one five")
+        ] {
+            XCTAssertEqual(WrittenWord.words(in: text).map(\.text).joined(separator: " "), words, text)
+        }
+    }
+
+    func testProbabilitiesKeepTheirValues() {
+        for (text, expected) in [
+            ("Internet problem", ["nb": 0.27798822749330426, "de": 0.2586799582515694]), ("Merci", ["fr": 0.768898229374038, "it": 0.010721053716517324]),
+            ("до завтра", ["uk": 0.6147204837992114, "ru": 0.3534896295892953]), ("dobar dan", ["hr": 0.850690475961954, "id": 0.05095181458431129]),
+            ("नमस्ते दोस्त", ["hi": 0.9956788935913103]), ("سلام دوست", ["fa": 0.5101551599805119, "ur": 0.4867131135311733]),
+            ("你好", ["zh-Hans": 0.640495867768595, "zh-Hant": 0.340909090909091]), ("Muzes prijit zitra?", ["cs": 0.9999444421636648]),
+            ("The meeting is moved to Thursday. Встречу перенесли на четверг.", ["ru": 0.7125673500116281, "en": 0.26468826138517904])
+        ] {
+            let found = recognition.hypotheses(for: text, maximum: 2)
+            XCTAssertEqual(Set(found.keys.map(\.rawValue)), Set(expected.keys), text)
+            for (language, value) in expected { XCTAssertEqual(found[PlatformLanguage(rawValue: language)] ?? 0, value, accuracy: 1e-9, "\(text) \(language)") }
+        }
+    }
+
+    func testLetterTablesAgreeWithUnicode() {
+        var different: [UInt32] = []
+        for scalar in (0 ... UInt32(0x1FFFF)).compactMap(Unicode.Scalar.init) {
+            let kind: WrittenWord.Kind
+            switch scalar.properties.generalCategory {
+            case .decimalNumber: kind = .digit
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .nonspacingMark, .spacingMark: kind = .letter
+            default: kind = .other
+            }
+            if WrittenWord.kind(of: scalar) != kind { different.append(scalar.value) }
+            guard WrittenWord.isSimple(scalar) else { continue }
+            let text = String(scalar), lowercased = String(WrittenWord.lowercased(scalar))
+            if !text.precomposedStringWithCompatibilityMapping.unicodeScalars.elementsEqual(text.unicodeScalars) || !text.lowercased().unicodeScalars.elementsEqual(lowercased.unicodeScalars) { different.append(scalar.value) }
+        }
+        XCTAssertEqual(different, [])
+    }
+
     func testConcurrentCallersGetTheSameAnswers() {
         let expected = Self.greetings.map { recognition.hypotheses(for: $0.text, maximum: 4) }
         var different = 0

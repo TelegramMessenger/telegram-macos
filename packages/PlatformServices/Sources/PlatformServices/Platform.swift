@@ -84,6 +84,7 @@ public protocol PlatformServicing: AnyObject {
 
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
     var languageRecognition: PlatformLanguageRecognition { get }
+    var qrCodes: PlatformQRCodeReading { get }
     var secrets: PlatformSecrets { get }
     var verifiedSecrets: PlatformVerifiedSecrets { get }
     var processUsage: PlatformProcessUsage { get }

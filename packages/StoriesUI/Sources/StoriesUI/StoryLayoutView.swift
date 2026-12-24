@@ -286,7 +286,6 @@ class StoryLiveStreamView: StoryLayoutView {
     private var video: PresentationCallVideoView?
     private weak var videoCall: (PresentationGroupCall)?
     private var videoEndpoint: String?
-    private var videoRequestId = 0
     private let backgroundLayer = LoomImageLoad()
     private let avatarFetchDisposable = MetaDisposable()
     
@@ -374,29 +373,22 @@ class StoryLiveStreamView: StoryLayoutView {
             return
         }
         self.videoEndpoint = endpointId
-        self.videoRequestId += 1
-        let requestId = self.videoRequestId
         self.removeVideo()
         if let endpointId {
-            call.makeVideoView(endpointId: endpointId, videoMode: .video, completion: { [weak self, weak call] video in
-                guard let self, let call, self.videoCall === call, self.videoRequestId == requestId else {
-                    return
-                }
-                guard let video else {
-                    self.videoEndpoint = nil
-                    return
-                }
-                video.view.frame = self.overlay.bounds
-                self.overlay.addSubview(video.view)
-                video.setVideoContentMode(.resizeAspectFill)
-                self.video = video
-                self.updateStatus(.Local, animated: true)
-            })
+            guard let video = call.makeVideoView(endpointId: endpointId, videoMode: .video) else {
+                self.videoEndpoint = nil
+                return
+            }
+            video.view.frame = self.overlay.bounds
+            if let view = video.view.appKitView { self.overlay.addSubview(view) }
+            video.setVideoContentMode(.resizeAspectFill)
+            self.video = video
+            self.updateStatus(.Local, animated: true)
         }
     }
 
     private func removeVideo() {
-        if let view = self.video?.view, view.superview === self.overlay {
+        if let view = self.video?.view.appKitView, view.superview === self.overlay {
             view.removeFromSuperview()
         }
         self.video = nil
@@ -406,7 +398,6 @@ class StoryLiveStreamView: StoryLayoutView {
         self.initializing.set(nil)
         self.videoCall = nil
         self.videoEndpoint = nil
-        self.videoRequestId += 1
         self.removeVideo()
     }
 

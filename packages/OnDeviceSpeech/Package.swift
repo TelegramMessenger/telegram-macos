@@ -30,6 +30,7 @@ let package = Package(
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
         .package(name: "DocumentXPC", path: "../DocumentXPC"), 
+        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
@@ -45,6 +46,7 @@ let package = Package(
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
                 .product(name: "DocumentXPC", package: "DocumentXPC", condition: .when(platforms: [.macOS])),
+                .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/OnDeviceSpeech"),

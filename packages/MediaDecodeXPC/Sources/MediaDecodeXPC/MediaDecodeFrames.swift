@@ -1,11 +1,9 @@
-#if canImport(CoreMedia)
-import CoreMedia
+#if canImport(CoreVideo)
 import Foundation
-import IOSurface
+import MacVideoPixels
+import MediaDecodeTransport
 import PlatformServices
 
-public typealias MediaPixelBuffer = CVPixelBuffer
-public typealias MediaDecodeSampleBuffer = CMSampleBuffer
 typealias MediaDecodeSurface = IOSurface
 
 struct MediaDecodeFrames {
@@ -20,20 +18,58 @@ struct MediaDecodeFrames {
     static let maximumReplyBytes = MediaDecodeReply.maximumBytes
     static func attachments(_ maximum: Int) -> IsolatedAttachmentCount { IsolatedAttachmentCount(surfaces: 0 ... maximum) }
     static func count(in message: IsolatedMessage) -> Int { message.attachments.surfaces.count }
+    static func prewarm() { MacVideoPixels.prewarm() }
 
-    static func buffer(_ surface: IOSurface, color: MediaPlaneBuffer.Color, chromaLeft: Bool, lease: @autoclosure () -> AnyObject) -> CVPixelBuffer? {
-        guard let buffer = MediaDecodeLimits.pixelBuffer(surface),
-              MediaDecodeVideoColor.attach(matrix: color.matrix, primaries: color.primaries, transfer: color.transfer, chromaLeft: chromaLeft, to: buffer) else { return nil }
-        CVBufferSetAttachment(buffer, "org.telegram.MediaDecode.lease" as CFString, lease(), .shouldNotPropagate)
-        return buffer
+    static func pixels(_ surface: IOSurface, color: MediaPlaneBuffer.Color, chromaLeft: Bool, lease: @autoclosure () -> AnyObject) -> PlatformVideoPixels? {
+        guard let pixels = MediaDecodeLimits.pixels(surface),
+              pixels.setColor(matrix: color.matrix, primaries: color.primaries, transfer: color.transfer, chromaLeft: chromaLeft) else { return nil }
+        pixels.keepAlive(lease())
+        return pixels
     }
 
-    static func picture(_ surface: IOSurface, colorSpace: Int64, sourceSize: CGSize, maximumSize: CGSize) -> CVPixelBuffer? {
-        guard surface.width <= Int(maximumSize.width), surface.height <= Int(maximumSize.height), surface.pixelFormat == kCVPixelFormatType_32BGRA,
-              let buffer = MediaDecodeLimits.pixelBuffer(surface), let colorSpace = MediaDecodeImages.thumbnailColorSpace(colorSpace) else { return nil }
-        CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, colorSpace, .shouldPropagate)
-        CVBufferSetAttachment(buffer, "org.telegram.MediaDecode.sourceSize" as CFString, [Double(sourceSize.width), Double(sourceSize.height)] as CFArray, .shouldPropagate)
-        return buffer
+    static func still(_ surface: IOSurface, colorSpace: Int64, maximumSize: CGSize) -> PlatformImage? {
+        guard surface.width <= Int(maximumSize.width), surface.height <= Int(maximumSize.height), surface.pixelFormat == MacVideoPixels.packedFormat else { return nil }
+        return MediaDecodeLimits.pixels(surface)?.still(colorSpace: colorSpace)
+    }
+
+    static func image(_ pixels: PlatformVideoPixels, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool) -> PlatformImage? {
+        (pixels as? MacVideoPixels)?.image(transform: info.displayTransform, aspect: info.sampleAspectRatio, maximumSize: maximumSize, allowUpscaling: allowUpscaling)
+    }
+}
+
+extension MediaDecodeInfo {
+    public var displayTransform: CGAffineTransform {
+        guard let matrix = displayMatrix else { return CGAffineTransform(rotationAngle: rotationRadians) }
+        return CGAffineTransform(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: matrix.tx, ty: matrix.ty)
+    }
+}
+
+extension MediaDecodeLimits {
+    public static func validSurface(_ surface: IOSurface) -> Bool {
+        guard validDimensions(width: surface.width, height: surface.height), surface.allocationSize > 0, surface.allocationSize <= maximumSurfaceBytes else { return false }
+        switch surface.pixelFormat {
+        case MacVideoPixels.packedFormat:
+            guard surface.planeCount == 0, surface.bytesPerElement == 4, surface.elementWidth == 1, surface.elementHeight == 1,
+                  validPlane(width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, bytesPerElement: 4, offset: 0, allocationSize: surface.allocationSize) else { return false }
+        case let format where MacVideoPixels.planarFormats.contains(format):
+            let alpha = format == MacVideoPixels.alphaPlanarFormat
+            let elementBytes = surface.pixelFormat == 0x78343230 || surface.pixelFormat == 0x78663230 ? 2 : 1
+            guard surface.planeCount == (alpha ? 3 : 2) else { return false }
+            var planes: [MediaDecodePlane] = []
+            for index in 0 ..< surface.planeCount {
+                guard surface.elementWidthOfPlane(at: index) == 1, surface.elementHeightOfPlane(at: index) == 1,
+                      let offset = Int(exactly: MDSurfacePlaneOffset(surface, index)) else { return false }
+                planes.append(MediaDecodePlane(width: surface.widthOfPlane(at: index), height: surface.heightOfPlane(at: index), bytesPerRow: surface.bytesPerRowOfPlane(at: index), bytesPerElement: surface.bytesPerElementOfPlane(at: index), offset: offset))
+            }
+            guard validPlanes(planes, width: surface.width, height: surface.height, alpha: alpha, bytesPerSample: elementBytes, allocationSize: surface.allocationSize) else { return false }
+        default:
+            return false
+        }
+        return true
+    }
+
+    public static func pixels(_ surface: IOSurface) -> MacVideoPixels? {
+        validSurface(surface) ? MacVideoPixels(surface: surface) : nil
     }
 }
 #endif

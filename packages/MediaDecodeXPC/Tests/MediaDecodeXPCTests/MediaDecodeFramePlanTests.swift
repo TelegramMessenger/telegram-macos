@@ -1,5 +1,5 @@
 import XCTest
-@testable import MediaDecodeXPC
+@testable import MediaDecodeServer
 
 final class MediaDecodeFramePlanTests: XCTestCase {
     func testFitPreservesDecoderRoundingAndNeverUpscales() {

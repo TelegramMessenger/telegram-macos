@@ -3,6 +3,7 @@ import LoomCore
 import PlatformMac
 import SwiftSignalKit
 import CallEngine
+import class CallVideoCore.CallVideo
 
 public final class CallVideoPictures: CallVideo {
     public typealias Frame = CallPicture
@@ -69,7 +70,6 @@ public final class CallVideoPictures: CallVideo {
         videoMetrics = shown.metrics
         newest = shown.pictures.values.max { $0.width < $1.width } ?? newest
         for (id, picture) in shown.pictures { watchers[id]?.show(picture) }
-        notifyFirstFrameIfReady()
     }
 }
 

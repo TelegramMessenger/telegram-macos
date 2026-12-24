@@ -3,7 +3,7 @@ import PlatformServices
 import XCTest
 
 final class DesktopFeedbackTests: XCTestCase {
-    private enum TestCursor: Equatable {
+    private enum TestCursor: DesktopCursor {
         case standard
         case text
         case hand
@@ -51,48 +51,26 @@ final class DesktopFeedbackTests: XCTestCase {
         }
     }
 
-    private final class Harness {
+    private final class Harness: DesktopSoundHost {
         var applied: [TestCursor] = []
         var visibility: [Bool] = []
         var audible: Set<PlatformSoundOutput> = [.system, .playback]
         var beeps = 0
         var systemURLs: [URL] = []
-        var names: [String] = []
         var fileRequests: [(URL, Bool)] = []
         var dataSizes: [Int] = []
         var nextPlayback = Playback()
 
-        func makeFeedback(
-            haptics: DesktopHapticsHost? = nil,
-            maxSoundDataBytes: Int = DesktopFeedback<TestCursor>.defaultMaxSoundDataBytes
-        ) -> DesktopFeedback<TestCursor> {
-            DesktopFeedback(
-                defaultCursor: .standard,
-                mapCursor: TestCursor.init,
-                applyCursor: { self.applied.append($0) },
-                setCursorVisible: { self.visibility.append($0) },
-                hapticsHost: haptics,
-                isAudible: { self.audible.contains($0) },
-                beep: { self.beeps += 1 },
-                playSystemSound: { url in
-                    self.systemURLs.append(url)
-                    return true
-                },
-                makeNamedSound: { name in
-                    self.names.append(name)
-                    return name == "missing" ? nil : self.nextPlayback
-                },
-                makeFileSound: { url, byReference in
-                    self.fileRequests.append((url, byReference))
-                    return self.nextPlayback
-                },
-                makeDataSound: { data in
-                    self.dataSizes.append(data.count)
-                    return self.nextPlayback
-                },
-                maxSoundDataBytes: maxSoundDataBytes
-            )
+        func makeFeedback(haptics: DesktopHapticsHost? = nil, maxSoundDataBytes: Int = DesktopFeedback<TestCursor>.defaultMaxSoundDataBytes) -> DesktopFeedback<TestCursor> {
+            DesktopFeedback(applyCursor: { self.applied.append($0) }, setCursorVisible: { self.visibility.append($0) }, soundHost: self, hapticsHost: haptics, localSoundsOnly: false, maxSoundDataBytes: maxSoundDataBytes)
         }
+
+        func isAudible(_ output: PlatformSoundOutput) -> Bool { audible.contains(output) }
+        func beep() { beeps += 1 }
+        func playSystemSound(fileURL: URL) -> Bool { systemURLs.append(fileURL); return true }
+        func makeSound(named name: String) -> PlatformSound? { name == "missing" ? nil : nextPlayback }
+        func makeSound(fileURL: URL, byReference: Bool) -> PlatformSound? { fileRequests.append((fileURL, byReference)); return nextPlayback }
+        func makeSound(data: Data) -> PlatformSound? { dataSizes.append(data.count); return nextPlayback }
     }
 
     func testEffectsFollowCurrentSystemRoute() {
@@ -200,6 +178,7 @@ final class DesktopFeedbackTests: XCTestCase {
 
         XCTAssertNil(feedback.sound(named: ""))
         XCTAssertNil(feedback.sound(named: "bad\0name"))
+        XCTAssertNil(feedback.sound(named: "bell\0\u{0301}"))
         XCTAssertNil(feedback.sound(named: "missing"))
         XCTAssertNil(feedback.sound(contentsOf: remoteURL, byReference: true))
         XCTAssertNil(feedback.sound(data: Data()))
