@@ -11,12 +11,30 @@ state box = ["top": 0, "bottom": 0]
 state offset = 0
 
 state idleTimer = nil
+state shown = 0
+state blank = false
+state blankJob = nil
 
 on waitForIdle(pointerOnMedia) {
     idleTimer.cancel()
     idleTimer = after(pointerOnMedia ? 5 : 1.5) { emit("captionRested") }
 }
-on captionIdle(pointerOnCaption) { emit("captionOpacity", pointerOnCaption ? 1 : 0) }
+on captionIdle(pointerOnCaption) { fade(pointerOnCaption ? 1 : 0) }
+
+func fade(to) {
+    if to != shown {
+        blank = false
+        withAnimation(0.2) { shown = to }
+    }
+}
+
+on show(value) { fade(value) }
+on settle(hidden) {
+    blankJob.cancel()
+    if hidden { shown = 0 }
+    blank = hidden || shown == 0
+    if blank && !hidden { blankJob = after(0.02) { blank = false } }
+}
 
 on scrollTo(y) { scroll.toOffset("captionScroll", y, false) }
 
@@ -102,4 +120,6 @@ ZStack(alignment: .topLeading) {
     .id("captionScroll")
 }
 .fillWidth().fillHeight()
+.hidden(blank)
+.opacity(shown)
 .id("caption")

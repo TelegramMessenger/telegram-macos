@@ -2,6 +2,12 @@
 
 import PackageDescription
 
+#if os(macOS)
+let nativeTests: [String] = []
+#else
+let nativeTests = ["AuthSecretFieldTests.swift"]
+#endif
+
 let package = Package(
     name: "AuthUI",
     platforms: [.macOS(.v10_13)],
@@ -10,6 +16,8 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "ApiCredentials", path: "../ApiCredentials"),
+        .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -25,6 +33,8 @@ let package = Package(
         .target(
             name: "AuthUI",
             dependencies: [
+                .product(name: "ApiCredentials", package: "ApiCredentials"),
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -49,7 +59,9 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/AuthUITests"),
+            path: "Tests/AuthUITests",
+            exclude: nativeTests),
     ]
 )

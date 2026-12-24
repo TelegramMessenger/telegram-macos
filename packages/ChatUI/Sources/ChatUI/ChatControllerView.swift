@@ -143,13 +143,6 @@ public final class ChatControllerView: ChatInputDelegate {
 
         bubblesView = ChatHeaderBubblesView(frame: initial?.rect("bar") ?? .zero, chatInteraction: chatInteraction, scene: host.header)
         inputView = ChatInputView(frame: initial?.rect("input") ?? .zero, chatInteraction: chatInteraction, scene: host.composer)
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.acceptsTouchEvents = true
-        view.autoresizesSubviews = false
-        if #available(macOS 14.0, *) { view.clipsToBounds = false }
-        view.layer?.masksToBounds = false
-        view.hostAccessibilityParent = { Platform.accessibilityTreeEnabled ? $0() : nil }
 
         let sharedContext = chatInteraction.interactionContext.sharedContext
         host.watchSecurity(serviceChat: chatInteraction.peerId == PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777000)), activeCall: { sharedContext.hasActiveCall }, back: { [weak self] in
@@ -168,7 +161,6 @@ public final class ChatControllerView: ChatInputDelegate {
             self?.updateLayout(transition: transition)
         }
         inputView.delegate = self
-        history.view.autoresizingMask = []
         screenHost.onEvent = { [weak self, weak chatInteraction] name, args in
             guard name == "tap" else {
                 switch name {

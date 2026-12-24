@@ -54,12 +54,12 @@ func premiumStorePurchase(context: any AccountContextProtocol, product: InAppPur
     guard let operation = PremiumStoreOperation.begin(manager: manager, context: analyticsContext) else { return }
     let lockModal = LoomScreens.modal("premium.lock", context: context)
     lockModal?.analyticsContext = analyticsContext
-    delay(0.2, closure: {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
         guard operation.isActive else { return }
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         if let lockModal { LoomScreens.present(lockModal, for: context.hostWindow) }
-    })
+    }
 
     let closeLock = { operation.finish { lockModal?.close() } }
     var checkedEligibility = false
@@ -74,12 +74,12 @@ func premiumStorePurchase(context: any AccountContextProtocol, product: InAppPur
                 manager.finishAllTransactions()
                 lockModal?.close()
                 paid()
-                delay(0.2, closure: {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     defer { feedback.end() }
                     PlayConfetti(for: context.hostWindow)
                     LoomAppUI.toast(L.premium.boardingAppStoreSuccess, for: context.hostWindow)
                     _ = updatePremiumPromoConfigurationOnce(account: context.account).start()
-                })
+                }
             }
         }, error: { error in
             operation.finish {

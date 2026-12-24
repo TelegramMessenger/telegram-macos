@@ -71,10 +71,9 @@ final class SpoilerOverlayTests: AppKitTestCase {
             self.color = color
         }
 
-        func dissolve(explodingAt point: CGPoint?, completion: @escaping () -> Void) {
+        func dissolve() {
             isRevealed = true
             surface.removeFromSuperview()
-            completion()
         }
     }
 

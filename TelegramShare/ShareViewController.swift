@@ -308,13 +308,11 @@ class ShareViewController: NSViewController {
                     
                     readyDisposable.set((context.rootController.ready.get() |> take(1)).start(next: { [weak context] _ in
                         guard let context = context else { return }
-                        if let previous = self.contextValue?.rootController.view {
-                            performSubviewRemoval(previous, animated: false)
-                        }
+                        self.contextValue?.rootController.view?.removeFromSuperview()
                         let hasPrevious = self.contextValue != nil
                         self.contextValue = context
                         if let passlock = self.passlock {
-                            performSubviewRemoval(passlock.view, animated: true)
+                            passlock.screen.leave()
                             self.passlock = nil
                         }
                         if let rootView = context.rootController.view {

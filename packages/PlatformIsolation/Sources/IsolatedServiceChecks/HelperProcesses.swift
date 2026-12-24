@@ -50,9 +50,13 @@ public enum HelperProcesses {
         CloseHandle(list)
     }
 }
-#else
+#elseif os(Linux)
 import Foundation
+#if canImport(Glibc)
 import Glibc
+#else
+import Musl
+#endif
 
 public enum HelperProcesses {
     public typealias ID = pid_t

@@ -28,24 +28,30 @@
     "WidgetRenderXPC"
   ],
   "engine": [
+    "AuthUI",
     "DataUsageUI",
     "InAppSettings",
     "InputDataUI",
     "Localization",
+    "LoomAppKit",
     "SharedCore",
     "TelegramContext",
     "TelegramLinks",
     "TelegramMediaResources",
+    "TelegramUtils",
     "ThemeSettings"
   ],
   "blocked": {
     "CallsMediaIsolation": "its helper and tests need the headers and libraries of FFmpeg, which the CI image does not have; the rest is Objective-C++ over XPC and IOSurface",
     "DocumentXPC": "needs the submodule Loom, which the CI job does not have",
+    "ImageDecodeXPC": "needs the submodule Loom, which the CI job does not have",
     "LiveCaptions": "its helper needs the library of core-xprojects/tinyasr/build.sh, which the CI job does not build; without it the manifest offers only the client",
     "LoomCompilerXPC": "needs the submodule Loom, which the CI job does not have",
+    "LoomPlugins": "needs the submodule Loom, which the CI job does not have",
     "TelegramCallsCore": "needs the engine of tools/engine and the submodule tgcalls, which the CI job does not have",
     "TelegramHelpers": "needs the engine of tools/engine, which the CI job does not have",
-    "TelegramXPC": "needs the submodules Loom, regex and libprisma, which the CI job does not have",
+    "TelegramHost": "links the Rust libraries of tools/engine and of the window in Loom, which the CI job does not build; packages/TelegramHost/build.py --test builds and tests it",
+    "TelegramXPC": "needs the submodules Loom, regex, libprisma and tlottie and a Rust build of tlottie, which the CI job does not have",
     "WalletEngine": "needs the Rust library of core-xprojects/wallet-engine, which the CI job does not build"
   }
 }

@@ -317,7 +317,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         let state = stateValue.with { $0 }
         let peer = state.selectedPeer ?? walletSendLinkedPeer(state)
         let title = peer.map { environment.peerTitle($0._asPeer(), compact: false) } ?? ""
-        return (peer, title, theme.fonts.id, Double(Platform.current.screens.main?.backingScaleFactor ?? 2), currencyDecimalDigits(state.currency.code), ProcessInfo.processInfo.systemUptime)
+        return (peer, title, theme.fonts.id, Double(Platform.current.screens.main?.backingScaleFactor ?? 2), currencyDecimalDigits(state.currency.code), PlatformClock.now)
     }
 
     public func subscribe(_ update: @escaping () -> Void) -> () -> Void {

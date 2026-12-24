@@ -1,5 +1,6 @@
 import Foundation
 
+#if !os(Windows)
 @available(macOS 10.15.4, *)
 private func writeHLSPart(initialization: Data, segment: Data, to url: URL, replacing: Bool) throws {
     let temporary = url.appendingPathExtension(UUID().uuidString)
@@ -30,13 +31,16 @@ private func writeHLSPart(initialization: Data, segment: Data, to url: URL, repl
 private func hlsPartFileError() -> NSError {
     return NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
 }
+#endif
 
 public func writeHLSNativePart(initialization: Data, segment: Data, to url: URL) throws {
+    #if !os(Windows)
     if #available(macOS 10.15.4, *), segment.count >= 1024 * 1024, !initialization.isEmpty,
        !FileManager.default.fileExists(atPath: url.path),
        (try? writeHLSPart(initialization: initialization, segment: segment, to: url, replacing: false)) != nil {
         return
     }
+    #endif
     #if os(Linux)
     try writeHLSPart(initialization: initialization, segment: segment, to: url, replacing: true)
     #else

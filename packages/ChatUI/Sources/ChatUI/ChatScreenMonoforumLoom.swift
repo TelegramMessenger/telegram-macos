@@ -59,7 +59,7 @@ extension ChatControllerView {
             chatInteraction.updateChatLocationThread(id == 0 ? nil : id)
         case "monoforumMenu":
             let menu = chatInteraction.monoforumMenuItems(item)
-            if !menu.isEmpty, let event = view.menuEvent { LoomMenuHost.present(menu, event: event, for: view) }
+            if !menu.isEmpty, let event = view.menuInput { LoomMenuHost.present(menu, event: event, for: view) }
         case "monoforumMove":
             guard item != nil, let to = args.last?.asInt, topics.items.indices.contains(to - 1) else { return }
             topics.items.move(at: index - 1, to: to - 1)

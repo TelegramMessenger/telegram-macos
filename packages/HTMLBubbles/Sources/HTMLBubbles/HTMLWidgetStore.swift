@@ -1,6 +1,7 @@
 import ChatModeTypes
 import Foundation
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import WidgetSandbox
 
@@ -22,40 +23,40 @@ public final class HTMLWidgetStore {
     private var order: [Key] = []
     private let capacity = 48
 
-    public func state(mediaBox: MediaBox, message: Message, widget: TelegramMediaWidget, context: HTMLWidgetContext? = nil) -> HTMLBubbleState {
-        return state(mediaBoxId: ObjectIdentifier(mediaBox), message: message, widget: widget, context: context)
+    public func state(mediaBox: MediaBox, message: Message, widget: TelegramMediaWidget, context: HTMLWidgetContext? = nil, document: TelegramMediaFile? = nil) -> HTMLBubbleState {
+        return state(mediaBoxId: ObjectIdentifier(mediaBox), message: message, widget: widget, context: context) {
+            document.map { Self.makeDocumentState($0, mediaBox: mediaBox, message: message) }
+        }
     }
 
-    func state(mediaBoxId: ObjectIdentifier, message: Message, widget: TelegramMediaWidget, context: HTMLWidgetContext?) -> HTMLBubbleState {
+    private func reused(_ key: Key, widget: TelegramMediaWidget, context: HTMLWidgetContext?) -> HTMLBubbleState? {
+        guard var entry = entries[key], entry.state.widgetContext == context, entry.media.width == widget.width, entry.media.height == widget.height, entry.media.payload == widget.payload, entry.media.isCopy == widget.isCopy, entry.media.canQuery == widget.canQuery, entry.media.backgroundQuery == widget.backgroundQuery, entry.media.widgetId == widget.widgetId else { return nil }
+        order.removeAll { $0 == key }
+        order.append(key)
+        entry.media = widget
+        entries[key] = entry
+        return entry.state
+    }
+
+    func state(mediaBoxId: ObjectIdentifier, message: Message, widget: TelegramMediaWidget, context: HTMLWidgetContext?, make: () -> HTMLBubbleState? = { nil }) -> HTMLBubbleState {
         let key = Key(mediaBox: mediaBoxId, messageId: message.id)
         lock.lock()
-        if var entry = entries[key], entry.state.widgetContext == context, entry.media.width == widget.width, entry.media.height == widget.height, entry.media.payload == widget.payload, entry.media.isCopy == widget.isCopy, entry.media.canQuery == widget.canQuery, entry.media.backgroundQuery == widget.backgroundQuery, entry.media.widgetId == widget.widgetId {
-            order.removeAll { $0 == key }
-            order.append(key)
-            entry.media = widget
-            entries[key] = entry
-            lock.unlock()
-            entry.state.updateWidgetData(Self.data(widget))
-            return entry.state
-        }
+        let current = reused(key, widget: widget, context: context)
         lock.unlock()
+        if let current {
+            current.updateWidgetData(Self.data(widget))
+            return current
+        }
 
-        let state = Self.makeState(widget: widget, outgoing: !message.flags.contains(.Incoming))
-        if let context {
-            state.attachWidget(context)
-        }
+        let state = make() ?? Self.makeState(widget: widget, outgoing: !message.flags.contains(.Incoming))
+        if let context { state.attachWidget(context) }
         lock.lock()
-        if var entry = entries[key], entry.state.widgetContext == context, entry.media.width == widget.width, entry.media.height == widget.height, entry.media.payload == widget.payload, entry.media.isCopy == widget.isCopy, entry.media.canQuery == widget.canQuery, entry.media.backgroundQuery == widget.backgroundQuery, entry.media.widgetId == widget.widgetId {
-            entry.media = widget
-            entries[key] = entry
+        if let current = reused(key, widget: widget, context: context) {
             lock.unlock()
-            entry.state.updateWidgetData(Self.data(widget))
-            return entry.state
+            current.updateWidgetData(Self.data(widget))
+            return current
         }
-        var removed: [Entry] = []
-        if let previous = entries.updateValue(Entry(media: widget, state: state), forKey: key) {
-            removed.append(previous)
-        }
+        var removed = entries.updateValue(Entry(media: widget, state: state), forKey: key).map { [$0] } ?? []
         order.removeAll { $0 == key }
         order.append(key)
         while order.count > capacity {
@@ -172,6 +173,21 @@ public final class HTMLWidgetStore {
         return WidgetData(chatData: widget.isCopy ? nil : widget.chatData.flatMap { String(data: $0, encoding: .utf8) }, publicData: widget.publicData.flatMap { String(data: $0, encoding: .utf8) })
     }
 
+    private static func makeDocumentState(_ file: TelegramMediaFile, mediaBox: MediaBox, message: Message) -> HTMLBubbleState {
+        let state = HTMLBubbleState(html: "", outgoing: false, engine: .twidget, selfContained: true)
+        state.showsStats = false
+        state.loadPage { complete in
+            let reference = FileMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource)
+            let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .file, reference: reference).start()
+            let html = mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> map { data -> String? in
+                guard let bytes = MediaBoxContent.read(path: data.storagePath, offset: 0, count: HTMLDocumentBubbles.maxSize + 1), bytes.count <= HTMLDocumentBubbles.maxSize else { return nil }
+                return String(data: bytes, encoding: .utf8)
+            } |> timeout(30, queue: .concurrentDefaultQueue(), alternate: .single(nil))
+            _ = html.start(next: complete, completed: { fetch.dispose() })
+        }
+        return state
+    }
+
     static func makeState(widget: TelegramMediaWidget, outgoing: Bool) -> HTMLBubbleState {
         let state: HTMLBubbleState
         if widget.width >= 0, widget.height >= 0, !widget.payload.isEmpty, widget.payload.count <= HTMLWidgetPayload.maximumHTMLSize {
@@ -182,7 +198,7 @@ public final class HTMLWidgetStore {
                 state.fixedHeight = state.heightHint
             }
             state.isWidgetMessage = true
-            state.loadWidgetPayload(widget.payload)
+            state.loadPage { HTMLWidgetPayload.decode(widget.payload, completion: $0) }
         } else {
             state = HTMLBubbleState(html: "<p>\(L.htmlWidget.storeWidgetUnavailable)</p>", outgoing: outgoing, engine: .twidget, selfContained: true)
             state.isWidgetMessage = true

@@ -16,21 +16,16 @@ struct EditorSpoilerTests {
     }
 
     @available(macOS 13, *)
-    @Test(.timeLimit(.minutes(1))) func repeatedRevealCompletesOncePerRequestAndRemovesTheCover() async {
+    @Test(.timeLimit(.minutes(1))) func repeatedRevealFadesOnceAndRemovesTheCover() async throws {
         let canvas = makeCanvas([para("a", "secret")])
         let rect = CGRect(x: 0, y: 0, width: 48, height: 16)
         let effect = DefaultSpoilerEffect(frame: rect)
         canvas.view.addSubview(effect.surface)
         effect.update(size: rect.size, color: LoomTheme.rgb(0x336699), lineRects: [rect], wordRects: [rect])
-        var repeats = 0
-        await withCheckedContinuation { done in
-            effect.dissolve(explodingAt: nil) {
-                #expect(effect.surface.superview == nil)
-                done.resume()
-            }
-            effect.dissolve(explodingAt: nil) { repeats += 1 }
-            #expect(repeats == 1)
-        }
-        #expect(repeats == 1)
+        effect.dissolve()
+        effect.dissolve()
+        #expect(effect.surface.superview === canvas.view)
+        #expect(effect.surface.runtime.value(of: "revealed")?.isTruthy == true)
+        while effect.surface.superview != nil { try await Task.sleep(nanoseconds: 10_000_000) }
     }
 }

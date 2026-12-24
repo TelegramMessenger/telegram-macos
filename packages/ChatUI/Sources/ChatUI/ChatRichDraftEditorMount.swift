@@ -69,7 +69,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
            size.count == 2, let width = size[0].asDouble, let height = size[1].asDouble {
             editor.setFrameSize(NSSize(width: width, height: height))
         }
-        let focused = screen.view.window?.hasFocus(in: editor.view) == true
+        let focused = screen.view.hostWindow?.hasFocus(in: editor.view) == true
         if runtime.handle("receiveDraft", [.bool(focused)]), let seed = runtime.value(of: "seed")?.asString, seed != "keep" {
             let (blocks, media) = richTextOutgoing(from: instantPage)
             mediaCache = media

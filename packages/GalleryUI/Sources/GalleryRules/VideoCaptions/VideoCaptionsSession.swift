@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import SwiftSignalKit
 
 package protocol VideoCaptionsRoute: Equatable {
@@ -141,7 +142,7 @@ package final class VideoCaptionsSession<Speech: VideoCaptionsSpeech> {
         guard let clock = clock?(), clock.timestamp.isFinite else { return }
         var time = clock.timestamp
         if clock.isPlaying, clock.generationTimestamp > 0 {
-            time += (ProcessInfo.processInfo.systemUptime - clock.generationTimestamp) * clock.rate
+            time += (PlatformClock.now - clock.generationTimestamp) * clock.rate
         }
         guard time.isFinite else { return }
         time = min(chunks.duration, max(0, time))

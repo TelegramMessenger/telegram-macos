@@ -53,9 +53,12 @@ enum PLYReader {
 
         mutating func value(_ type: Scalar) throws -> Double {
             if encoding == .ascii {
-                guard let word = cursor.word(), let value = Double(cursor.text(word)) else { throw ModelReaderError.malformed }
+                guard let value = cursor.double(in: cursor.end) else { throw ModelReaderError.malformed }
                 return value
             }
+            if encoding == .littleEndian, type == .float32 { return Double(try cursor.float()) }
+            if encoding == .littleEndian, type == .int32 { return Double(Int32(bitPattern: try cursor.u32())) }
+            if type == .uint8 { return Double(try cursor.u8()) }
             let raw = try cursor.unsigned(type.width, bigEndian: encoding == .bigEndian)
             switch type {
             case .int8: return Double(Int8(truncatingIfNeeded: raw))
@@ -82,6 +85,7 @@ enum PLYReader {
         var body = Body(cursor: cursor, encoding: encoding)
         var source = ModelMeshSource()
         var corners: [ModelCorner] = []
+        var points: [SIMD3<Float>] = []
         for element in elements {
             guard element.count <= body.cursor.remaining, element.count == 0 || !element.properties.isEmpty else {
                 throw ModelReaderError.malformed
@@ -91,11 +95,9 @@ enum PLYReader {
                 try vertices(element, &body, limits: assembly.limits, into: &source)
             case "face":
                 try faces(element, &body, names: ["vertex_indices", "vertex_index"], limits: assembly.limits, into: &corners) { indices, corners in
-                    let points = indices.map { index -> SIMD3<Float> in
-                        guard index >= 0, index < source.vertexCount else { return .zero }
-                        return SIMD3(source.positions[index * 3], source.positions[index * 3 + 1], source.positions[index * 3 + 2])
-                    }
-                    for (a, b, c) in PolygonTriangulation.corners(points) {
+                    points.removeAll(keepingCapacity: true)
+                    for index in indices { points.append(index >= 0 && index < source.vertexCount ? source.point(index) : .zero) }
+                    PolygonTriangulation.triangles(points) { a, b, c in
                         corners.append(corner(indices[a]))
                         corners.append(corner(indices[b]))
                         corners.append(corner(indices[c]))
@@ -217,9 +219,9 @@ enum PLYReader {
                     values[slots[index]] = Float(value)
                 }
             }
-            source.positions.append(contentsOf: values[0 ..< 3])
+            for slot in 0 ..< 3 { source.positions.append(values[slot]) }
             if hasNormals {
-                source.normals.append(contentsOf: values[3 ..< 6])
+                for slot in 3 ..< 6 { source.normals.append(values[slot]) }
             }
         }
     }
@@ -227,15 +229,16 @@ enum PLYReader {
     private static func faces(_ element: Element, _ body: inout Body, names: Set<String>, limits: ModelPreviewLimits,
                               into corners: inout [ModelCorner], emit: ([Int], inout [ModelCorner]) -> Void) throws {
         let limit = limits.maxTriangles * 3
+        let properties = element.properties.map { (type: $0.type, countType: $0.countType, wanted: names.contains($0.name)) }
         var indices: [Int] = []
         for _ in 0 ..< element.count {
-            for property in element.properties {
+            for property in properties {
                 guard let countType = property.countType else {
                     _ = try body.value(property.type)
                     continue
                 }
                 let count = try body.listCount(countType)
-                let wanted = names.contains(property.name)
+                let wanted = property.wanted
                 guard !wanted || count <= limit else { throw ModelReaderError.tooComplex }
                 indices.removeAll(keepingCapacity: true)
                 for _ in 0 ..< count {

@@ -8,6 +8,7 @@ state tabs = ["titles": [], "selected": 0, "label": "", "gifts": [], "giftTab": 
 state swipe = nil from sectionsBar.position()
 state size = ["width": 0, "height": 0]
 state menuTab = -1
+state searching = false
 
 func giftIcon(gift) = "peerMediaTabs.gift:\(gift.file):\(gift.id)"
 func giftIcons() = map(tabs.gifts, gift => giftIcon(gift))
@@ -18,6 +19,9 @@ func shownPosition() = swipe == nil ? shownSelected() : swipe.value
 func glassAlpha() = tabs.tint != nil ? 0.88 : 0.3
 func top() = tabs.inContent ? 12 : floor(max(0, size.height - 40) / 2)
 
+on search(shown, animated) {
+    if animated { withAnimation(0.2) { searching = shown } } else { searching = shown }
+}
 on tabMenu(id) {
     if id == "main" && canSetMain(menuTab) { sectionsBar.setMain(menuTab) }
 }
@@ -70,4 +74,4 @@ ZStack(alignment: .top) {
             .margin(top: top())
             .id("tabs")
     }
-}.accessibility(tabs.label != "" ? tabs.label : nil, role: "tabGroup").fillWidth().fillHeight().geometry($size)
+}.accessibility(tabs.label != "" ? tabs.label : nil, role: "tabGroup").opacity(searching ? 0 : 1).fillWidth().fillHeight().geometry($size)

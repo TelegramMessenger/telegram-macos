@@ -1,5 +1,6 @@
 import Foundation
 import LocalizedDateFormatting
+import PlatformServices
 import XCTest
 
 final class FormatterCacheTests: XCTestCase {
@@ -41,9 +42,7 @@ final class FormatterCacheTests: XCTestCase {
         weak var first: DateFormatter?
         autoreleasepool {
             first = FormatterCache.dateFormatter("first") { _ in }
-            for i in 1..<63 {
-                _ = FormatterCache.dateFormatter("slot-\(i)") { _ in }
-            }
+            for i in 1..<63 { _ = FormatterCache.dateFormatter("slot-\(i)") { _ in } }
         }
         var completed: DateFormatter?
         let result = FormatterCache.dateFormatter("last") { _ in
@@ -55,6 +54,7 @@ final class FormatterCacheTests: XCTestCase {
         XCTAssertNil(first)
     }
 
+    #if os(macOS)
     func testTemplatesHaveBoundedRetainedAllocations() {
         func fill(_ range: Range<Int>) -> Int {
             autoreleasepool {
@@ -64,14 +64,14 @@ final class FormatterCacheTests: XCTestCase {
             }
         }
         XCTAssertEqual(fill(0..<256), 256)
-        var before = malloc_statistics_t()
-        var after = malloc_statistics_t()
+        var before = malloc_statistics_t(), after = malloc_statistics_t()
         malloc_zone_statistics(nil, &before)
         let count = fill(256..<2304)
         malloc_zone_statistics(nil, &after)
         XCTAssertEqual(count, 2048)
         XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 512)
     }
+    #endif
 
     func testMatchesFoundationAcrossTimeZones() {
         let previous = NSTimeZone.default
@@ -79,12 +79,13 @@ final class FormatterCacheTests: XCTestCase {
         for identifier in ["UTC", "America/Los_Angeles", "Asia/Dubai"] {
             NSTimeZone.default = TimeZone(identifier: identifier)!
             let reference = DateFormatter()
+            reference.locale = SystemLanguage.formats
             reference.timeStyle = .short
             let date = Date(timeIntervalSince1970: 1_800_000_000)
             let formatter = FormatterCache.dateFormatter("reference") { $0.timeStyle = .short }
             XCTAssertEqual(formatter.string(from: date), reference.string(from: date))
             for template in ["MdY", "jmm", "EEEE"] {
-                XCTAssertEqual(FormatterCache.dateFormat(fromTemplate: template), DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: .current))
+                XCTAssertEqual(FormatterCache.dateFormat(fromTemplate: template), DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: SystemLanguage.formats))
             }
         }
     }

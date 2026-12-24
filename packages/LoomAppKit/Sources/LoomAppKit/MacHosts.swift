@@ -174,14 +174,6 @@ private final class HandlerPlugin: PointerPlugin {
         return anchor
     }
 
-    func stopMotion(of host: LoomPlatformView) {
-        ["opacity", "position"].forEach { host.layer?.removeAnimation(forKey: $0) }
-        host.layer?.stopLoomMotion()
-    }
-
-    func move(_ host: LoomPlatformView, to origin: CGPoint, animated: Bool, completion: ((Bool) -> Void)?) { host._change(pos: origin, animated: animated, completion: completion) }
-    func fade(_ host: LoomPlatformView, to opacity: CGFloat, animated: Bool, completion: ((Bool) -> Void)?) { host._change(opacity: opacity, animated: animated, completion: completion) }
-
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval {
         sequence(first: host) { $0.superview }.compactMap(\.layer).reduce(now) { end, layer in
             (layer.animationKeys() ?? []).compactMap(layer.animation).reduce(end) { end, animation in
@@ -233,6 +225,20 @@ private final class HandlerPlugin: PointerPlugin {
         Platform.current.captureProtection.setProtected(enabled, for: .layer(layer, width: Double(view.bounds.width), height: Double(view.bounds.height)))
     }
 
+    func sink(_ host: LoomPlatformView) {
+        host.wantsLayer = true
+        host.layer?.zPosition = -1
+    }
+
+    func stage(_ view: LoomView, springPivot: @escaping (Element, LoomPlatformView) -> CGPoint?) {
+        view.clipsContent(false)
+        if #available(macOS 14.0, *) { view.clipsToBounds = false }
+        view.hostAccessibilityParent = { Platform.accessibilityTreeEnabled ? $0() : nil }
+        view.nativeAppearanceSpringPivot = springPivot
+    }
+
+    func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) { view.hostedSubviewPressRegions = regions }
+
     func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool) {
         guard let element = view.element(id: id), let layer = (element.renderObject as? LoomHostLayer)?.appKitLayer else { return }
         Platform.current.captureProtection.setProtected(enabled, for: .layer(layer, width: Double(element.frame.width), height: Double(element.frame.height)))
@@ -253,22 +259,6 @@ private final class HandlerPlugin: PointerPlugin {
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
     func dropAppearAnimations(_ view: LoomView) { view.dropAppearAnimations() }
     func dropStaleMoves(_ view: LoomView) { view.layer?.dropStaleMoves() }
-    func conceal(_ layers: [LoomHostLayer], key: String, safety: TimeInterval) { LoomLayerConceal.hide(layers.compactMap(\.appKitLayer), key: key, safety: safety) }
-    func reveal(_ layers: [LoomHostLayer], key: String) { LoomLayerConceal.show(layers.compactMap(\.appKitLayer), key: key) }
-
-    func displayed(_ layers: [LoomHostLayer], _ frame: CGRect, in root: LoomView) -> (windowFrame: CGRect, image: LoomPixelImage)? {
-        let layers = layers.compactMap(\.appKitLayer)
-        guard let window = root.window, let rootLayer = root.layer,
-              let reference = layers.first(where: { LoomLayerSnapshot.opacity(of: $0, relativeTo: rootLayer) > 0 }) else { return nil }
-        let model = reference.convert(reference.bounds, to: rootLayer), shown = LoomLayerSnapshot.frame(of: reference, relativeTo: rootLayer)
-        let rect = frame.offsetBy(dx: shown.minX - model.minX, dy: shown.minY - model.minY).intersection(root.bounds.intersection(root.visibleRect))
-        return LoomLayerSnapshot.image(of: layers, in: rect, relativeTo: rootLayer, scale: window.backingScaleFactor).map { (root.convert(rect, to: nil), $0) }
-    }
-
-    func firstContents(of layers: [LoomHostLayer]) -> Any? {
-        layers.lazy.compactMap { host in host.appKitLayer.flatMap { $0.contents ?? self.firstContents(of: $0.sublayers ?? []) } }.first
-    }
-
     func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer? {
         LoomTextureEffectLayer(vertex: vertex, fragment: fragment, images: images, opacity: opacity, frame: frame)
     }

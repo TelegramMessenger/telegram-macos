@@ -10,7 +10,7 @@ public enum ModelPreviewFiles {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("model-preview", isDirectory: true).appendingPathComponent(sanitize(key), isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
 
-        var name = sanitize((fileName as NSString?)?.deletingPathExtension ?? "model")
+        var name = sanitize(fileName?.pathWithSingleSlashes.deletingPathExtension ?? "model")
         if name.isEmpty || name == "." || name == ".." {
             name = "model"
         }

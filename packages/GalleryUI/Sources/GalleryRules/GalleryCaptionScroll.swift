@@ -27,7 +27,3 @@ package enum GalleryCaptionFold {
         (union.maxY - box.maxY, box.minY - union.minY)
     }
 }
-
-package func shouldRemoveGalleryCaptionAfterFade(completed: Bool, fadeGeneration: Int, currentGeneration: Int) -> Bool {
-    completed && fadeGeneration == currentGeneration
-}
