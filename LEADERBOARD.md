@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 12 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 13 | [@farmneft](https://github.com/farmneft) | 1439 | Legend | 54 | 21 | 346 |
-| 14 | [@markovvii](https://github.com/markovvii) | 1391 | Legend | 34 | 11 | 121 |
+| 14 | [@markovvii](https://github.com/markovvii) | 1416 | Legend | 35 | 11 | 121 |
 | 15 | [@Alkury](https://github.com/Alkury) | 1365 | Legend | 48 | 6 | 108 |
 | 16 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1321 | Legend | 32 | 10 | 80 |
 | 17 | [@lexeler](https://github.com/lexeler) | 1082 | Legend | 16 | 12 | 6 |
