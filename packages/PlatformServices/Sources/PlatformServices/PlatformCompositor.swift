@@ -1,6 +1,7 @@
 import Foundation
 
 public protocol PlatformSurface: AnyObject {
+    var frame: CGRect { get }
     var isShown: Bool { get }
     var shownOpacity: Float { get }
     var fillAlpha: CGFloat { get }

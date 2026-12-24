@@ -58,6 +58,32 @@ final class MacWidgetStage: PlatformWidgetStage {
         return content.host(at: container.point(point, fromHost: nil)) ?? container.host(at: point)
     }
 
+    func event(_ pointer: PlatformStagePointer) -> PlatformInputEvent? {
+        let flags = NSEvent.ModifierFlags(rawValue: pointer.modifiers.rawValue)
+        if pointer.kind == .mouseExited {
+            return NSEvent.enterExitEvent(with: .mouseExited, location: pointer.location, modifierFlags: flags, timestamp: PlatformClock.now, windowNumber: nativeWindow.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)
+        }
+        return NSEvent.EventType(pointer.kind).flatMap {
+            NSEvent.mouseEvent(with: $0, location: pointer.location, modifierFlags: flags, timestamp: PlatformClock.now, windowNumber: nativeWindow.windowNumber, context: nil, eventNumber: 0, clickCount: pointer.clickCount, pressure: pointer.pressure)
+        }
+    }
+
+    func event(_ scroll: PlatformStageScroll) -> PlatformInputEvent? {
+        guard let event = CGEvent(scrollWheelEvent2Source: nil, units: scroll.isPrecise ? .pixel : .line, wheelCount: 2, wheel1: scroll.wholeDeltaY, wheel2: scroll.wholeDeltaX, wheel3: 0) else {
+            return nil
+        }
+        event.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: scroll.deltaY)
+        event.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: scroll.deltaX)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: scroll.deltaY)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: scroll.deltaX)
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(scroll.phase))
+        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(scroll.momentumPhase))
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: scroll.isPrecise ? 1 : 0)
+        let place = nativeWindow.frame.origin
+        event.location = CGPoint(x: place.x + scroll.location.x, y: (Platform.current.screens.primary?.frame.height ?? 0) - (place.y + scroll.location.y))
+        return NSEvent(cgEvent: event)
+    }
+
     func close() {
         content.removeFromSuperview()
         nativeWindow.orderOut(nil)
