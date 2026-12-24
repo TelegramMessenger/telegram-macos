@@ -1,4 +1,3 @@
-import MapKit
 @testable import PlatformMac
 import XCTest
 

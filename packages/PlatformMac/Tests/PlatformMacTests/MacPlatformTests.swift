@@ -1,5 +1,4 @@
 import AppKit
-import CoreServices
 import XCTest
 import LoomCompiler
 import LoomUI

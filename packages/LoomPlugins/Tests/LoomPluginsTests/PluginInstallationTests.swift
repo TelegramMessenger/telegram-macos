@@ -10,7 +10,6 @@ import LoomCore
 import PlatformServices
 import LoomStore
 @_spi(LoomTools) import LoomUI
-import Security
 import XCTest
 @_spi(AssistantStudio) @_spi(LoomPluginTools) @testable import LoomPlugins
 @_spi(LoomPluginTools) @testable import LoomPluginsCore

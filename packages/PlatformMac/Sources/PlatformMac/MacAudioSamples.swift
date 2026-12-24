@@ -1,5 +1,4 @@
 import CoreMedia
-import AudioToolbox
 import PlatformServices
 
 extension MacPlatform: PlatformAudioSamples {
