@@ -43,18 +43,6 @@ static CFDataRef ImageDecodeCStringCopyBytes(const char *value) {
     return CFDataCreate(kCFAllocatorDefault, (const UInt8 *)value, (CFIndex)length);
 }
 
-CFDataRef ImageDecodePDFDictionaryCopyName(CGPDFDictionaryRef dictionary, const char *key) {
-    const char *value = NULL;
-    if (!CGPDFDictionaryGetName(dictionary, key, &value)) return NULL;
-    return ImageDecodeCStringCopyBytes(value);
-}
-
-CFDataRef ImageDecodePDFArrayCopyName(CGPDFArrayRef array, size_t index) {
-    const char *value = NULL;
-    if (index >= CGPDFArrayGetCount(array) || !CGPDFArrayGetName(array, index, &value)) return NULL;
-    return ImageDecodeCStringCopyBytes(value);
-}
-
 CFDataRef ImageDecodePDFObjectCopyName(CGPDFObjectRef object) {
     const char *value = NULL;
     if (!CGPDFObjectGetValue(object, kCGPDFObjectTypeName, &value)) return NULL;

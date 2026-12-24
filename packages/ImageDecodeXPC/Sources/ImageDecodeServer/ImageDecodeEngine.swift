@@ -6,6 +6,7 @@ import ImageDecodeTransport
 import MacPixels
 import BoundedInflateNative
 import BoundedMemory
+import PlatformImageMac
 import PlatformRasterMac
 import ImageDecodeTransportNative
 import PlatformServices

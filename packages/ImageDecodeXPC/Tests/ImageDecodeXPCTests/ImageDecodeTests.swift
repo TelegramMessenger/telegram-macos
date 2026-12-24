@@ -5,9 +5,9 @@ import IOSurface
 import libwebp
 import zlib
 import BoundedMemory
+import PlatformImageMac
 import PlatformRasterMac
 import ImageDecodeCore
-import ImageDecodeNative
 import ImageDecodeTransportNative
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer

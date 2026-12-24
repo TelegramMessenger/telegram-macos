@@ -282,6 +282,7 @@
   "WidgetEngineServer -> WidgetRenderContract": "Serves engine and validator sessions on the channels of the widget helper",
   "WidgetEngineXPC -> WidgetRenderContract": "Opens engine and validator sessions on the channels of the widget helper",
   "DocumentXPC -> PlatformRasterMac": "CoreGraphics rasters of the document service and its client live in the platform layer (#966)",
+  "ImageDecodeServer -> PlatformImageMac": "The vImage colour conversion and the CGPDF accessors of the sandboxed image helper live in the platform layer (#1542)",
   "ModelPreviewImport -> PlatformModelMac": "SceneKit and ModelIO model import and extraction live in the platform layer (#1542)",
   "ModelPreviewUI -> small package": "Standalone 3D model preview feature and its isolated XPC import helper (#1542)",
   "ModelPreviewMessages -> PlatformServices": "Reads bounded regular files and exchanges checked model pages over isolated service channels",

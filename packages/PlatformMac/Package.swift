@@ -17,6 +17,7 @@ let package = Package(
         .library(name: "PlatformColorMac", targets: ["PlatformColorMac"]), .library(name: "PlatformTextMac", targets: ["PlatformTextMac"]),
         .library(name: "PlatformDocumentMac", targets: ["PlatformDocumentMac"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
+        .library(name: "PlatformImageMac", targets: ["PlatformImageMac"]),
         .library(name: "PlatformModelMac", targets: ["PlatformModelMac"]),
         .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
         .library(name: "PlatformRasterMac", targets: ["PlatformRasterMac"]),
@@ -39,6 +40,7 @@ let package = Package(
         .testTarget(name: "PlatformAudioMacTests", dependencies: ["AudioDecodeNative", "PlatformAudioMac"]),
         .target(name: "PlatformDocumentMac", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
+        .target(name: "PlatformImageMac", linkerSettings: [.linkedFramework("Accelerate"), .linkedLibrary("z")]),
         .target(
             name: "PlatformModelMac",
             dependencies: [
