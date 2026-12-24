@@ -43,10 +43,12 @@ package = Package(
     targets: [
         .target(name: "PeerMediaPaging", dependencies: pagingModules),
         .testTarget(name: "PeerMediaPagingTests", dependencies: ["PeerMediaPaging"] + pagingModules),
+        .target(name: "SharedMediaRows", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "SharedMediaRowsTests", dependencies: ["SharedMediaRows", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
         .target(
             name: "PeerMediaUI",
             dependencies: [
-                "PeerMediaPaging",
+                "PeerMediaPaging", "SharedMediaRows",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "PlatformServices", package: "PlatformServices"),
@@ -77,10 +79,12 @@ package = Package(
     package = Package(
         name: "PeerMediaUI",
         products: [.library(name: "PeerMediaPaging", targets: ["PeerMediaPaging"])],
-        dependencies: [.package(name: "TelegramEngine", path: engine)],
+        dependencies: [.package(path: "../Loom"), .package(name: "TelegramEngine", path: engine)],
         targets: [
             .target(name: "PeerMediaPaging", dependencies: engineModules),
             .testTarget(name: "PeerMediaPagingTests", dependencies: ["PeerMediaPaging"] + engineModules),
+            .target(name: "SharedMediaRows", dependencies: engineModules + [.product(name: "LoomCore", package: "Loom")]),
+            .testTarget(name: "SharedMediaRowsTests", dependencies: ["SharedMediaRows"] + engineModules + [.product(name: "LoomCore", package: "Loom")]),
         ]
     )
 }

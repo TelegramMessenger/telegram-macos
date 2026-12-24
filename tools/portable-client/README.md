@@ -172,6 +172,7 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `Hosts/ClientApp/ClientPolls.swift` | Making a poll with `poll.new.loom` and its voters with `poll.results.loom`. The rules that turn a draft into a poll and load the voters are the app's own files `NewPollDraft.swift`, `NewPollModel.swift` and `LoomAppDataPollVoters.swift` |
 | `Loom/client.attach.loom` | The menu of the paper clip: the rows and rules of `chat.input.attach.menu.logic.loom` |
 | `Hosts/ClientApp/ClientCalls.swift`, `ClientCall.swift`, `ClientGroupCall.swift`, `ClientTones.swift` | Voice calls: the call and its engine, the call screen and bar, group calls, and the tones and short sounds |
+| `packages/PeerMediaUI/Sources/SharedMediaRows`, `Hosts/ClientApp/ClientShared.swift` | What a row of a shared file, link, music track or voice message says, from the module that the Mac app uses, and the paging and pictures of the shared media of a profile |
 | `Hosts/ClientDownloads` | Received files: safe file names, download states over `MediaBox`, copies in the download folder, Save As and Show Folder through `Platform.current` |
 | `Hosts/ClientUploads` | Files to send: the picker through `Platform.current`, private copies, photos re-encoded in the image helper, MP4 videos inspected by the playback helper, messages and upload states |
 | `Loom/client.window.loom` | The window's own layout: chat list and its folder tabs, chat, composer, pages, dialogs and menus |

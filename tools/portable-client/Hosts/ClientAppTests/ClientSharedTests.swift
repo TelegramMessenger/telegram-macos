@@ -80,9 +80,9 @@ final class ClientSharedTests: XCTestCase {
 
     func testAFileRowKeepsNameAndSize() {
         let fields = row(message(1, "", [file([.FileName(fileName: "plan.pdf")], size: 2048)]), .files)
-        XCTAssertEqual(fields["name"], "plan.pdf")
+        XCTAssertEqual(fields["title"], "plan.pdf")
         XCTAssertEqual(fields["bytes"], 2048)
-        XCTAssertEqual(row(message(1, "", [file([])]), .files)["bytes"], .null)
+        XCTAssertEqual(row(message(1, "", [file([])]), .files)["bytes"], nil)
     }
 
     func testOnlyVideosHaveALength() {
@@ -94,11 +94,9 @@ final class ClientSharedTests: XCTestCase {
     func testALinkRowTakesTheAddressFromTheText() {
         let text = "🙂 www.example.org/a and mail", marks: [(Range<Int>, MessageTextEntityType)] = [(3 ..< 20, .Url), (25 ..< 29, .TextUrl(url: "https://example.com")), (0 ..< 2, .Bold)]
         let shared = message(1, text, [], marks)
-        XCTAssertEqual(ClientSharedRow.links(shared), ["www.example.org/a", "https://example.com"])
-        XCTAssertEqual(row(shared, .links)["host"], "example.org")
-        XCTAssertEqual(row(shared, .links)["text"], .string(text))
-        XCTAssertEqual(row(message(1, "a.b", [], [(0 ..< 3, .Url)]), .links)["text"], "")
-        XCTAssertEqual(ClientSharedRow.links(message(1, "a.b", [], [(0 ..< 90, .Url), (40 ..< 60, .Url)])), ["a.b"])
+        XCTAssertEqual(row(shared, .links)["title"], "example.org")
+        XCTAssertEqual(row(shared, .links)["links"]?.asList?.map { $0.fields?["url"] }, ["www.example.org/a", "https://example.com"])
+        XCTAssertEqual(row(shared, .links)["subtitle"], .string(text))
     }
 
     func testALinkWithoutASchemeMayHoldAnotherAddress() {
@@ -106,16 +104,14 @@ final class ClientSharedTests: XCTestCase {
             XCTAssertEqual(ClientLink.address(link), "https://" + link)
         }
         for link in ["https://example.org/?u=http://example.com", "HTTP://example.org", "tg://resolve?domain=durov"] { XCTAssertEqual(ClientLink.address(link), link) }
-        XCTAssertEqual(ClientSharedRow.host("example.org/?u=https://example.com"), "example.org")
     }
 
     func testALinkRowPrefersThePreviewOfThePage() {
         let page = TelegramMediaWebpageLoadedContent(url: "https://example.org/knots", displayUrl: "", hash: 0, type: nil, websiteName: "Example", title: nil, text: "How to tie", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
                                                      author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: file([], previews: [picture(300)]), story: nil, attributes: [], instantPage: nil)
         let shared = message(1, "see this", [TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(page))]), fields = row(shared, .links)
-        XCTAssertEqual(fields["name"], "Example")
-        XCTAssertEqual(fields["text"], "How to tie")
-        XCTAssertEqual(fields["link"], "https://example.org/knots")
+        XCTAssertEqual(fields["title"], "Example")
+        XCTAssertEqual(fields["subtitle"], "How to tie")
         XCTAssertEqual(ClientSharedStill(shared)?.stretch, 2)
     }
 

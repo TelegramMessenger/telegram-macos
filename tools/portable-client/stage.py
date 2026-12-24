@@ -72,6 +72,8 @@ PORTABLE = {
     "ClientAppTests/ChatPollRulesTests.swift": PACKAGES / "ChatUI/Tests/ChatPollRulesTests/ChatPollRulesTests.swift",
     "EmojiCatalog": PACKAGES / "EntertainmentUI/Sources/EmojiCatalog",
     "ClientAppTests/EmojiesFrameTests.swift": PACKAGES / "EntertainmentUI/Tests/EmojiCatalogTests/EmojiesFrameTests.swift",
+    "SharedMediaRows": PACKAGES / "PeerMediaUI/Sources/SharedMediaRows",
+    "ClientAppTests/SharedMediaRowTests.swift": PACKAGES / "PeerMediaUI/Tests/SharedMediaRowsTests/SharedMediaRowTests.swift",
     **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
