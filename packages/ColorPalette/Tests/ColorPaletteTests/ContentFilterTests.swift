@@ -109,4 +109,60 @@ final class ContentFilterTests: XCTestCase {
         XCTAssertEqual(theme.placeholder(), "Search")
         XCTAssertNil(SearchTheme(.grayBackground, nil, theme.placeholder, .text, .grayText).iconColor)
     }
+
+    func testAlignedPaddedAndUnalignedWidthsMatchRoundedMatrixAndPreservePadding() {
+        let filters = [
+            ContentFilter.monochrome,
+            ContentFilter(saturation: 1.0, tint: 0xE0A060),
+            ContentFilter(saturation: 0.37, tint: 0x40C0FF),
+            ContentFilter(saturation: 0.0, tint: 0xFF8000),
+            ContentFilter(saturation: 0.55)
+        ]
+        for filter in filters {
+            let weights = filter.matrix.map { row in row.map { Int(($0 * 1024).rounded()) } }
+            for width in [1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17] {
+                for pad in [0, 1, 4, 7] {
+                    let height = 3, bpr = width * 4 + pad
+                    var original = [UInt8](repeating: 0xA5, count: bpr * height)
+                    for row in 0 ..< height {
+                        for col in 0 ..< width {
+                            let i = row * bpr + col * 4
+                            let zero = (row == 1 && col < 4)
+                            original[i] = zero ? 0 : UInt8(truncatingIfNeeded: (row * 53 + col * 29 + 17))
+                            original[i + 1] = zero ? 0 : UInt8(truncatingIfNeeded: (row * 71 + col * 43 + 9))
+                            original[i + 2] = zero ? 0 : UInt8(truncatingIfNeeded: (row * 97 + col * 61 + 3))
+                            original[i + 3] = UInt8(truncatingIfNeeded: row * 37 + col * 13 + 1)
+                        }
+                    }
+                    var pixels = original
+                    filter.applyBGRA(&pixels, width: width, height: height, bytesPerRow: bpr)
+                    for row in 0 ..< height {
+                        for col in 0 ..< width {
+                            let i = row * bpr + col * 4
+                            let src = [Int(original[i + 2]), Int(original[i + 1]), Int(original[i])]
+                            let exp = weights.map { r in UInt8(clamping: (r[0] * src[0] + r[1] * src[1] + r[2] * src[2] + 512) / 1024) }
+                            XCTAssertEqual([pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]], [exp[2], exp[1], exp[0], original[i + 3]], "w=\(width) pad=\(pad)")
+                        }
+                        for p in 0 ..< pad {
+                            XCTAssertEqual(pixels[row * bpr + width * 4 + p], 0xA5, "padding w=\(width) pad=\(pad)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testScalarApplyRGBMatchesMatrix() {
+        let filters = [ContentFilter.monochrome, ContentFilter(saturation: 0.37, tint: 0x40C0FF), ContentFilter(saturation: 1.0, tint: 0xE0A060)]
+        let samples: [UInt32] = [0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0x123456, 0xABCDEF, 0x807F01]
+        for filter in filters {
+            let m = filter.matrix
+            for rgb in samples {
+                let r = Double((rgb >> 16) & 0xff) / 255, g = Double((rgb >> 8) & 0xff) / 255, b = Double(rgb & 0xff) / 255
+                let out = m.map { row in UInt32(min(255, max(0, ((row[0] * r + row[1] * g + row[2] * b) * 255).rounded()))) }
+                let expected = (out[0] << 16) | (out[1] << 8) | out[2]
+                XCTAssertEqual(filter.apply(rgb: rgb), expected)
+            }
+        }
+    }
 }

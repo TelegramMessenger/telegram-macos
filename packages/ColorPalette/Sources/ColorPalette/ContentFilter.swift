@@ -39,34 +39,56 @@ public struct ContentFilter: Hashable, Codable {
     public var isIdentity: Bool { saturation >= 1 && tint == nil }
     private static let luma: [Double] = [0.299, 0.587, 0.114]
 
-    public var matrix: [[Double]] {
-        let s = saturation
-        let w = ContentFilter.luma
-        var rows: [[Double]] = (0 ..< 3).map { output in
-            (0 ..< 3).map { input in
-                (output == input ? s : 0) + (1 - s) * w[input]
-            }
-        }
+    @inline(__always)
+    private func scalarMatrix() -> (Double, Double, Double, Double, Double, Double, Double, Double, Double) {
+        let s = saturation, inv = 1 - s
+        let c0 = inv * 0.299, c1 = inv * 0.587, c2 = inv * 0.114
+        var r00 = s + c0, r01 = c1, r02 = c2
+        var r10 = c0, r11 = s + c1, r12 = c2
+        var r20 = c0, r21 = c1, r22 = s + c2
         if let tint {
-            let scale = [Double((tint >> 16) & 0xff) / 255, Double((tint >> 8) & 0xff) / 255, Double(tint & 0xff) / 255]
-            rows = rows.enumerated().map { index, row in row.map { $0 * scale[index] } }
+            let s0 = Double((tint >> 16) & 0xff) / 255
+            let s1 = Double((tint >> 8) & 0xff) / 255
+            let s2 = Double(tint & 0xff) / 255
+            r00 *= s0; r01 *= s0; r02 *= s0
+            r10 *= s1; r11 *= s1; r12 *= s1
+            r20 *= s2; r21 *= s2; r22 *= s2
         }
-        return rows
+        return (r00, r01, r02, r10, r11, r12, r20, r21, r22)
     }
 
-    public var flatMatrix: [Double]? { isIdentity ? nil : matrix.flatMap { $0 } }
+    public var matrix: [[Double]] {
+        let (r00, r01, r02, r10, r11, r12, r20, r21, r22) = scalarMatrix()
+        return [[r00, r01, r02], [r10, r11, r12], [r20, r21, r22]]
+    }
+
+    public var flatMatrix: [Double]? {
+        guard !isIdentity else { return nil }
+        let (r00, r01, r02, r10, r11, r12, r20, r21, r22) = scalarMatrix()
+        return [r00, r01, r02, r10, r11, r12, r20, r21, r22]
+    }
+
     public func apply(_ color: PlatformColor) -> PlatformColor {
         guard !isIdentity else { return color }
         let color = color.sRGB
-        let input = [Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent)]
-        let output = matrix.map { row in min(1, max(0, zip(row, input).reduce(0) { $0 + $1.0 * $1.1 })) }
-        return PlatformColor(red: CGFloat(output[0]), green: CGFloat(output[1]), blue: CGFloat(output[2]), alpha: color.alpha)
+        let r = Double(color.redComponent), g = Double(color.greenComponent), b = Double(color.blueComponent)
+        let (r00, r01, r02, r10, r11, r12, r20, r21, r22) = scalarMatrix()
+        let outR = min(1, max(0, r00 * r + r01 * g + r02 * b))
+        let outG = min(1, max(0, r10 * r + r11 * g + r12 * b))
+        let outB = min(1, max(0, r20 * r + r21 * g + r22 * b))
+        return PlatformColor(red: CGFloat(outR), green: CGFloat(outG), blue: CGFloat(outB), alpha: color.alpha)
     }
+
     public func apply(rgb: UInt32) -> UInt32 {
         guard !isIdentity else { return rgb }
-        let input = [Double((rgb >> 16) & 0xff) / 255, Double((rgb >> 8) & 0xff) / 255, Double(rgb & 0xff) / 255]
-        let output = matrix.map { row in UInt32(min(255, max(0, (zip(row, input).reduce(0) { $0 + $1.0 * $1.1 } * 255).rounded()))) }
-        return (output[0] << 16) | (output[1] << 8) | output[2]
+        let r = Double((rgb >> 16) & 0xff) / 255
+        let g = Double((rgb >> 8) & 0xff) / 255
+        let b = Double(rgb & 0xff) / 255
+        let (r00, r01, r02, r10, r11, r12, r20, r21, r22) = scalarMatrix()
+        let outR = UInt32(min(255, max(0, ((r00 * r + r01 * g + r02 * b) * 255).rounded())))
+        let outG = UInt32(min(255, max(0, ((r10 * r + r11 * g + r12 * b) * 255).rounded())))
+        let outB = UInt32(min(255, max(0, ((r20 * r + r21 * g + r22 * b) * 255).rounded())))
+        return (outR << 16) | (outG << 8) | outB
     }
 
     private var colorMatrix: PlatformColorMatrix { PlatformColorMatrix(rows: matrix) }
@@ -83,23 +105,206 @@ public struct ContentFilter: Hashable, Codable {
         guard !rowLength.overflow, !lastRowStart.overflow, bytesPerRow >= rowLength.partialValue else { return }
         let end = lastRowStart.partialValue.addingReportingOverflow(rowLength.partialValue)
         guard !end.overflow, end.partialValue <= pixels.count else { return }
-        let weights = colorMatrix.coefficients(channels: [2, 1, 0]).map { UInt64($0) }
-        func packed(_ first: UInt64, _ second: UInt64, _ third: UInt64) -> UInt64 { first | second << 21 | third << 42 }
-        func channel(_ sums: UInt64) -> UInt8 { UInt8(min(255, (sums & 0x1F_FFFF) / UInt64(PlatformColorMatrix.divisor))) }
-        let first = packed(weights[0], weights[1], weights[2]), second = packed(weights[4], weights[5], weights[6]), third = packed(weights[8], weights[9], weights[10])
-        let half = UInt64(PlatformColorMatrix.divisor / 2), halves = packed(half, half, half)
-        var last: (UInt8, UInt8, UInt8) = (0, 0, 0), mixed = last
-        for row in 0 ..< height {
-            let start = row * bytesPerRow
-            for column in 0 ..< width {
-                let index = start &+ column &* 4
-                let source = (pixels[index], pixels[index + 1], pixels[index + 2])
-                guard source.0 | source.1 | source.2 != 0 else { continue }
-                if source != last {
-                    let sums = first &* UInt64(source.0) &+ second &* UInt64(source.1) &+ third &* UInt64(source.2) &+ halves
-                    (last, mixed) = (source, (channel(sums), channel(sums >> 21), channel(sums >> 42)))
+        let (m00, m01, m02, m10, m11, m12, m20, m21, m22) = scalarMatrix()
+        let divisor = Double(PlatformColorMatrix.divisor)
+        let wBB = UInt64(Int16((m22 * divisor).rounded()))
+        let wBG = UInt64(Int16((m12 * divisor).rounded()))
+        let wBR = UInt64(Int16((m02 * divisor).rounded()))
+        let wGB = UInt64(Int16((m21 * divisor).rounded()))
+        let wGG = UInt64(Int16((m11 * divisor).rounded()))
+        let wGR = UInt64(Int16((m01 * divisor).rounded()))
+        let wRB = UInt64(Int16((m20 * divisor).rounded()))
+        let wRG = UInt64(Int16((m10 * divisor).rounded()))
+        let wRR = UInt64(Int16((m00 * divisor).rounded()))
+        let packed = bytesPerRow == rowLength.partialValue
+        let rowCount = packed ? 1 : height
+        let rowWidth = packed ? width * height : width
+        let first = wBB | (wBG << 21) | (wBR << 42)
+        let second = wGB | (wGG << 21) | (wGR << 42)
+        let third = wRB | (wRG << 21) | (wRR << 42)
+        let halves: UInt64 = 512 | (512 << 21) | (512 << 42)
+        #if compiler(>=6.4) && _endian(little)
+        if #available(macOS 26.0, *) {
+            var span = pixels.mutableSpan
+            if bytesPerRow & 3 == 0 {
+                let isMono = wBB == wBG && wBG == wBR && wGB == wGG && wGG == wGR && wRB == wRG && wRG == wRR
+                let isDiag = !isMono && wBG == 0 && wBR == 0 && wGB == 0 && wGR == 0 && wRB == 0 && wRG == 0
+                var bytes = span.mutableBytes
+                var words = MutableSpan<UInt32>(mutating: &bytes)
+                let rowWords = bytesPerRow >> 2
+                if isMono {
+                    Self.applyMonoAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords,
+                                          wB: UInt32(wBB), wG: UInt32(wGB), wR: UInt32(wRB))
+                } else if isDiag {
+                    Self.applyDiagAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords,
+                                          wB: UInt32(wBB), wG: UInt32(wGG), wR: UInt32(wRR))
+                } else {
+                    Self.applyMatrixAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords,
+                                            wBB: UInt32(wBB), wBG: UInt32(wBG), wBR: UInt32(wBR),
+                                            wGB: UInt32(wGB), wGG: UInt32(wGG), wGR: UInt32(wGR),
+                                            wRB: UInt32(wRB), wRG: UInt32(wRG), wRR: UInt32(wRR))
                 }
-                (pixels[index], pixels[index + 1], pixels[index + 2]) = mixed
+            } else {
+                Self.applyPackedSpan(&span, rowCount: rowCount, rowWidth: rowWidth, bytesPerRow: bytesPerRow,
+                                     first: first, second: second, third: third, halves: halves)
+            }
+            return
+        }
+        #endif
+        Self.applyPackedBytes(&pixels, rowCount: rowCount, rowWidth: rowWidth, bytesPerRow: bytesPerRow,
+                              first: first, second: second, third: third, halves: halves)
+    }
+
+    #if compiler(>=6.4) && _endian(little)
+    @available(macOS 26.0, *)
+    private static func applyMonoAligned(_ words: inout MutableSpan<UInt32>, rowCount: Int, rowWidth: Int, rowWords: Int, wB: UInt32, wG: UInt32, wR: UInt32) {
+        let maskFF = SIMD4<UInt32>(repeating: 0xff)
+        let maskA = SIMD4<UInt32>(repeating: 0xff00_0000)
+        let half = SIMD4<UInt32>(repeating: 512)
+        let mulB = SIMD4<UInt32>(repeating: wB)
+        let mulG = SIMD4<UInt32>(repeating: wG)
+        let mulR = SIMD4<UInt32>(repeating: wR)
+        let fastEnd = rowWidth & ~3
+        for row in 0 ..< rowCount {
+            let base = row &* rowWords
+            var col = 0
+            while col < fastEnd {
+                let i = base &+ col
+                let p0 = words[i], p1 = words[i &+ 1], p2 = words[i &+ 2], p3 = words[i &+ 3]
+                if ((p0 | p1 | p2 | p3) & 0x00ff_ffff) != 0 {
+                    let p = SIMD4<UInt32>(p0, p1, p2, p3)
+                    let b = p & maskFF
+                    let g = (p &>> 8) & maskFF
+                    let r = (p &>> 16) & maskFF
+                    let y = (b &* mulB &+ g &* mulG &+ r &* mulR &+ half) &>> 10
+                    let out = (p & maskA) | y | (y &<< 8) | (y &<< 16)
+                    words[i] = out[0]; words[i &+ 1] = out[1]; words[i &+ 2] = out[2]; words[i &+ 3] = out[3]
+                }
+                col &+= 4
+            }
+            while col < rowWidth {
+                let i = base &+ col
+                let p = words[i]
+                let y = ((p & 0xff) &* wB &+ ((p &>> 8) & 0xff) &* wG &+ ((p &>> 16) & 0xff) &* wR &+ 512) &>> 10
+                words[i] = (p & 0xff00_0000) | y | (y &<< 8) | (y &<< 16)
+                col &+= 1
+            }
+        }
+    }
+
+    @available(macOS 26.0, *)
+    private static func applyDiagAligned(_ words: inout MutableSpan<UInt32>, rowCount: Int, rowWidth: Int, rowWords: Int, wB: UInt32, wG: UInt32, wR: UInt32) {
+        let maskFF = SIMD4<UInt32>(repeating: 0xff)
+        let maskA = SIMD4<UInt32>(repeating: 0xff00_0000)
+        let half = SIMD4<UInt32>(repeating: 512)
+        let mulB = SIMD4<UInt32>(repeating: wB)
+        let mulG = SIMD4<UInt32>(repeating: wG)
+        let mulR = SIMD4<UInt32>(repeating: wR)
+        let fastEnd = rowWidth & ~3
+        for row in 0 ..< rowCount {
+            let base = row &* rowWords
+            var col = 0
+            while col < fastEnd {
+                let i = base &+ col
+                let p0 = words[i], p1 = words[i &+ 1], p2 = words[i &+ 2], p3 = words[i &+ 3]
+                if ((p0 | p1 | p2 | p3) & 0x00ff_ffff) != 0 {
+                    let p = SIMD4<UInt32>(p0, p1, p2, p3)
+                    let ob = ((p & maskFF) &* mulB &+ half) &>> 10
+                    let og = (((p &>> 8) & maskFF) &* mulG &+ half) &>> 10
+                    let or = (((p &>> 16) & maskFF) &* mulR &+ half) &>> 10
+                    let out = (p & maskA) | ob | (og &<< 8) | (or &<< 16)
+                    words[i] = out[0]; words[i &+ 1] = out[1]; words[i &+ 2] = out[2]; words[i &+ 3] = out[3]
+                }
+                col &+= 4
+            }
+            while col < rowWidth {
+                let i = base &+ col
+                let p = words[i]
+                let ob = ((p & 0xff) &* wB &+ 512) &>> 10
+                let og = (((p &>> 8) & 0xff) &* wG &+ 512) &>> 10
+                let or = (((p &>> 16) & 0xff) &* wR &+ 512) &>> 10
+                words[i] = (p & 0xff00_0000) | ob | (og &<< 8) | (or &<< 16)
+                col &+= 1
+            }
+        }
+    }
+
+    @available(macOS 26.0, *)
+    private static func applyMatrixAligned(_ words: inout MutableSpan<UInt32>, rowCount: Int, rowWidth: Int, rowWords: Int,
+                                           wBB: UInt32, wBG: UInt32, wBR: UInt32, wGB: UInt32, wGG: UInt32, wGR: UInt32, wRB: UInt32, wRG: UInt32, wRR: UInt32) {
+        let maskFF = SIMD4<UInt32>(repeating: 0xff)
+        let maskA = SIMD4<UInt32>(repeating: 0xff00_0000)
+        let half = SIMD4<UInt32>(repeating: 512)
+        let mBB = SIMD4<UInt32>(repeating: wBB), mBG = SIMD4<UInt32>(repeating: wBG), mBR = SIMD4<UInt32>(repeating: wBR)
+        let mGB = SIMD4<UInt32>(repeating: wGB), mGG = SIMD4<UInt32>(repeating: wGG), mGR = SIMD4<UInt32>(repeating: wGR)
+        let mRB = SIMD4<UInt32>(repeating: wRB), mRG = SIMD4<UInt32>(repeating: wRG), mRR = SIMD4<UInt32>(repeating: wRR)
+        let fastEnd = rowWidth & ~3
+        for row in 0 ..< rowCount {
+            let base = row &* rowWords
+            var col = 0
+            while col < fastEnd {
+                let i = base &+ col
+                let p0 = words[i], p1 = words[i &+ 1], p2 = words[i &+ 2], p3 = words[i &+ 3]
+                if ((p0 | p1 | p2 | p3) & 0x00ff_ffff) != 0 {
+                    let p = SIMD4<UInt32>(p0, p1, p2, p3)
+                    let b = p & maskFF
+                    let g = (p &>> 8) & maskFF
+                    let r = (p &>> 16) & maskFF
+                    let ob = (b &* mBB &+ g &* mGB &+ r &* mRB &+ half) &>> 10
+                    let og = (b &* mBG &+ g &* mGG &+ r &* mRG &+ half) &>> 10
+                    let or = (b &* mBR &+ g &* mGR &+ r &* mRR &+ half) &>> 10
+                    let out = (p & maskA) | ob | (og &<< 8) | (or &<< 16)
+                    words[i] = out[0]; words[i &+ 1] = out[1]; words[i &+ 2] = out[2]; words[i &+ 3] = out[3]
+                }
+                col &+= 4
+            }
+            while col < rowWidth {
+                let i = base &+ col
+                let p = words[i]
+                let b = p & 0xff, g = (p &>> 8) & 0xff, r = (p &>> 16) & 0xff
+                let ob = (b &* wBB &+ g &* wGB &+ r &* wRB &+ 512) &>> 10
+                let og = (b &* wBG &+ g &* wGG &+ r &* wRG &+ 512) &>> 10
+                let or = (b &* wBR &+ g &* wGR &+ r &* wRR &+ 512) &>> 10
+                words[i] = (p & 0xff00_0000) | ob | (og &<< 8) | (or &<< 16)
+                col &+= 1
+            }
+        }
+    }
+
+    @available(macOS 26.0, *)
+    private static func applyPackedSpan(_ span: inout MutableSpan<UInt8>, rowCount: Int, rowWidth: Int, bytesPerRow: Int,
+                                        first: UInt64, second: UInt64, third: UInt64, halves: UInt64) {
+        for row in 0 ..< rowCount {
+            var i = row &* bytesPerRow
+            let rowEnd = i &+ rowWidth &* 4
+            while i < rowEnd {
+                let b = span[i], g = span[i &+ 1], r = span[i &+ 2]
+                if (b | g | r) != 0 {
+                    let s = first &* UInt64(b) &+ second &* UInt64(g) &+ third &* UInt64(r) &+ halves
+                    span[i] = UInt8(truncatingIfNeeded: s &>> 10)
+                    span[i &+ 1] = UInt8(truncatingIfNeeded: s &>> 31)
+                    span[i &+ 2] = UInt8(truncatingIfNeeded: s &>> 52)
+                }
+                i &+= 4
+            }
+        }
+    }
+    #endif
+
+    private static func applyPackedBytes(_ pixels: inout [UInt8], rowCount: Int, rowWidth: Int, bytesPerRow: Int,
+                                         first: UInt64, second: UInt64, third: UInt64, halves: UInt64) {
+        for row in 0 ..< rowCount {
+            var i = row &* bytesPerRow
+            let rowEnd = i &+ rowWidth &* 4
+            while i < rowEnd {
+                let b = pixels[i], g = pixels[i &+ 1], r = pixels[i &+ 2]
+                if (b | g | r) != 0 {
+                    let s = first &* UInt64(b) &+ second &* UInt64(g) &+ third &* UInt64(r) &+ halves
+                    pixels[i] = UInt8(truncatingIfNeeded: s &>> 10)
+                    pixels[i &+ 1] = UInt8(truncatingIfNeeded: s &>> 31)
+                    pixels[i &+ 2] = UInt8(truncatingIfNeeded: s &>> 52)
+                }
+                i &+= 4
             }
         }
     }
