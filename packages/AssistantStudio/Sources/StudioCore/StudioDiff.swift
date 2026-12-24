@@ -8,16 +8,16 @@ package struct StudioHunk: Equatable {
 
 package enum StudioDiff {
     package static func lines(_ text: String) -> [String] {
-        var out: [String] = []
-        var current = ""
-        for character in text {
-            current.append(character)
-            if character == "\n" || character == "\r\n" {
-                out.append(current)
-                current = ""
-            }
+        var text = text
+        text.makeContiguousUTF8()
+        let bytes = text.utf8
+        var out: [String] = [], start = bytes.startIndex
+        while let end = bytes[start...].firstIndex(of: UInt8(ascii: "\n")) {
+            let next = bytes.index(after: end)
+            out.append(String(text[start..<next]))
+            start = next
         }
-        if !current.isEmpty { out.append(current) }
+        if start < bytes.endIndex { out.append(String(text[start...])) }
         return out
     }
 
@@ -34,12 +34,7 @@ package enum StudioDiff {
             return [StudioHunk(oldStart: prefix, oldCount: middleA.count, newLines: middleB)]
         }
         let n = middleA.count, m = middleB.count
-        var table = [[Int32]](repeating: [Int32](repeating: 0, count: m + 1), count: n + 1)
-        for i in stride(from: n - 1, through: 0, by: -1) {
-            for j in stride(from: m - 1, through: 0, by: -1) {
-                table[i][j] = middleA[i] == middleB[j] ? table[i + 1][j + 1] + 1 : max(table[i + 1][j], table[i][j + 1])
-            }
-        }
+        let steps = steps(middleA, middleB)
         var hunks: [StudioHunk] = []
         var i = 0, j = 0
         var start: Int?
@@ -54,15 +49,17 @@ package enum StudioDiff {
             added = []
         }
         while i < n || j < m {
-            if i < n, j < m, middleA[i] == middleB[j] {
+            let step = i == n ? .add : j == m ? .remove : steps[i * m + j]
+            switch step {
+            case .keep:
                 flush()
                 i += 1
                 j += 1
-            } else if j < m, i == n || table[i][j + 1] >= table[i + 1][j] {
+            case .add:
                 if start == nil { start = i }
                 added.append(middleB[j])
                 j += 1
-            } else {
+            case .remove:
                 if start == nil { start = i }
                 removed += 1
                 i += 1
@@ -70,6 +67,38 @@ package enum StudioDiff {
         }
         flush()
         return hunks
+    }
+
+    private enum Step: UInt8 {
+        case add, remove, keep
+    }
+
+    private static func steps(_ old: [String], _ new: [String]) -> [Step] {
+        var numbers: [String: Int32] = [:]
+        func number(_ line: String) -> Int32 {
+            let next = Int32(numbers.count), known = numbers[line, default: next]
+            if known == next { numbers[line] = next }
+            return known
+        }
+        let width = new.count, added = new.map(number)
+        var steps = [Step](repeating: .add, count: old.count * width), lengths = [Int32](repeating: 0, count: width)
+        for i in stride(from: old.count - 1, through: 0, by: -1) {
+            let line = number(old[i]), row = i * width
+            var right: Int32 = 0, diagonal: Int32 = 0
+            for j in stride(from: width - 1, through: 0, by: -1) {
+                let below = lengths[j]
+                if added[j] == line {
+                    right = diagonal + 1
+                    steps[row + j] = .keep
+                } else if below > right {
+                    right = below
+                    steps[row + j] = .remove
+                }
+                lengths[j] = right
+                diagonal = below
+            }
+        }
+        return steps
     }
 }
 
