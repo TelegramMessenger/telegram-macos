@@ -4,15 +4,11 @@ public struct ExternalLinkTarget {
     public let url: URL
     public let unescapedHost: String?
     private let escaped: String
+    private static let longestDisplay = 4_096
 
     public init?(_ link: String, isEmail: (String) -> Bool) {
-        var reversed = String(link.reversed())
-        while reversed.components(separatedBy: "#").count > 2 {
-            if let index = reversed.range(of: "#") {
-                reversed.replaceSubrange(index, with: "32%")
-            }
-        }
-        var normalized = String(reversed.reversed())
+        let link = link.trimmingCharacters(in: .whitespacesAndNewlines), parts = link.components(separatedBy: "#")
+        var normalized = parts.count > 2 ? parts[0] + "#" + parts[1...].joined(separator: "%23") : link
         if isEmail(normalized) {
             if !normalized.hasPrefix("mailto:") {
                 normalized = "mailto:" + normalized
@@ -48,10 +44,10 @@ public struct ExternalLinkTarget {
     }
 
     public var displayURL: String {
-        if url.host == unescapedHost {
-            return url.absoluteString.removingPercentEncoding ?? url.absoluteString
-        }
-        return escaped
+        let address = url.host == unescapedHost ? url.absoluteString.removingPercentEncoding ?? url.absoluteString : escaped
+        guard address.utf16.count > Self.longestDisplay else { return address }
+        let site = url.host.map { "\(url.scheme ?? "")://\($0)/" } ?? address
+        return String(site.unicodeScalars.prefix(Self.longestDisplay)) + "…"
     }
 
     public var openURL: URL {

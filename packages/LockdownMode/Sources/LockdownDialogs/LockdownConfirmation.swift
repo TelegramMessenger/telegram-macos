@@ -9,7 +9,7 @@ import PlatformServices
 
 func presentLockdownActionConfirmation(for window: PlatformWindow, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
     guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
-          let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": .string(title), "information": .string(information), "action": .string(action)],
+          let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": .string(title), "information": .string(LoomAsk.plainBounded(information, limit: LoomAsk.plainTextLimit)), "action": .string(action)],
                                              native: ["session": LockdownConfirmationSession(completion: completion)]) else { return }
     LoomScreens.present(controller, for: window, style: .alert)
 }
