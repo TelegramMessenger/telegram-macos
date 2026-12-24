@@ -38,7 +38,8 @@ final class EditVideoStreamingWriterTests: XCTestCase {
         let surface = session.makeSurface()
         surface.onWindowChange?(window)
         session.timeline.setWidth(400)
-        let item = try XCTUnwrap(surface.playerLayer.player?.currentItem)
+        let avPlayer = try XCTUnwrap(session.player?.underlyingPlayer as? AVPlayer)
+        let item = try XCTUnwrap(avPlayer.currentItem)
         let first = try XCTUnwrap(item.videoComposition)
 
         session.timeline.press(x: 394)
@@ -82,8 +83,12 @@ final class EditVideoStreamingWriterTests: XCTestCase {
 
         for (start, end, audio) in [(0.5, 1.5, 0.5), (1, 2, nil), (1.5, 2, nil)] as [(Double, Double, Double?)] {
             let result = try XCTUnwrap(EditVideoExport.trimmedComposition(EditVideoRenderSpec(url: movie, trimStart: start, trimEnd: end, isMuted: false)))
-            XCTAssertEqual(try XCTUnwrap(result.tracks(withMediaType: .video).first).timeRange.duration.seconds, end - start, accuracy: 0.01)
-            XCTAssertEqual(result.tracks(withMediaType: .audio).first?.timeRange.duration.seconds, audio)
+            XCTAssertEqual(result.videoDuration, end - start, accuracy: 0.01)
+            if let audio {
+                XCTAssertEqual(try XCTUnwrap(result.audioDuration), audio, accuracy: 0.01)
+            } else {
+                XCTAssertNil(result.audioDuration)
+            }
         }
     }
 

@@ -52,6 +52,21 @@ final class MacVideoComposition: PlatformVideoComposition {
         return value.isFinite ? value : 0
     }
 
+    var videoDuration: Double {
+        guard let value = asset.tracks(withMediaType: .video).first?.timeRange.duration.seconds, value.isFinite else { return 0 }
+        return value
+    }
+
+    var audioDuration: Double? {
+        guard let value = asset.tracks(withMediaType: .audio).first?.timeRange.duration.seconds, value.isFinite else { return nil }
+        return value
+    }
+
+    var nominalFrameRate: Double {
+        let rate = asset.tracks(withMediaType: .video).first?.nominalFrameRate ?? 0
+        return rate.isFinite && rate > 0 ? Double(rate) : 30
+    }
+
     var renderSize: CGSize {
         if let size = videoComposition?.renderSize, size.width > 0, size.height > 0 {
             return size
@@ -79,6 +94,53 @@ func macResolveMediaSource(_ source: PlatformMediaSource) -> (asset: AVAsset, vi
     }
 }
 
+private func macLinearPCMAudioSettings(channelCount: Int) -> [String: Any] {
+    var layout = AudioChannelLayout()
+    layout.mChannelLayoutTag = channelCount == 1 ? kAudioChannelLayoutTag_Mono : kAudioChannelLayoutTag_Stereo
+    return [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVNumberOfChannelsKey: channelCount,
+        AVChannelLayoutKey: Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size),
+    ]
+}
+
+private func macMakeVideoReaderOutput(for resolved: (asset: AVAsset, videoComposition: AVVideoComposition?, audioMix: AVAudioMix?)) -> AVAssetReaderOutput? {
+    let videoTracks = resolved.asset.tracks(withMediaType: .video)
+    guard let firstTrack = videoTracks.first else { return nil }
+    let videoSettings: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    if let videoComposition = resolved.videoComposition {
+        let output = AVAssetReaderVideoCompositionOutput(videoTracks: videoTracks, videoSettings: videoSettings)
+        output.videoComposition = videoComposition
+        output.alwaysCopiesSampleData = false
+        return output
+    }
+    let output = AVAssetReaderTrackOutput(track: firstTrack, outputSettings: videoSettings)
+    output.alwaysCopiesSampleData = false
+    return output
+}
+
+private final class MacMediaSampleReader: PlatformMediaSampleReader {
+    private let reader: AVAssetReader
+    private let videoOutput: AVAssetReaderOutput
+    private let audioOutput: AVAssetReaderOutput?
+    let nominalFrameRate: Double
+
+    init(reader: AVAssetReader, videoOutput: AVAssetReaderOutput, audioOutput: AVAssetReaderOutput?, nominalFrameRate: Double) {
+        self.reader = reader
+        self.videoOutput = videoOutput
+        self.audioOutput = audioOutput
+        self.nominalFrameRate = nominalFrameRate
+    }
+
+    var hasAudio: Bool { audioOutput != nil }
+    var isReading: Bool { reader.status == .reading }
+    var didFailOrCancel: Bool { reader.status == .failed || reader.status == .cancelled }
+    func startReading() -> Bool { reader.startReading() }
+    func nextVideoSample() -> AnyObject? { videoOutput.copyNextSampleBuffer() }
+    func nextAudioSample() -> AnyObject? { audioOutput?.copyNextSampleBuffer() }
+    func cancelReading() { reader.cancelReading() }
+}
+
 private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder {
     private let asset = AVMutableComposition()
     private var videoTracks: [Int32: AVMutableCompositionTrack] = [:]
@@ -104,13 +166,13 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
         return insertVideo(from: mac.asset, range: range, at: destination, intoTrack: trackID, preserveTransform: preserveTransform)
     }
 
-    func insertAudio(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
-        insertAudio(from: AVURLAsset(url: url), range: range, at: destination, intoTrack: trackID)
+    func insertAudio(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preferAAC: Bool) -> Int32? {
+        insertAudio(from: AVURLAsset(url: url), range: range, at: destination, intoTrack: trackID, preferAAC: preferAAC)
     }
 
-    func insertAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
+    func insertAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preferAAC: Bool) -> Int32? {
         guard let mac = composition as? MacVideoComposition else { return nil }
-        return insertAudio(from: mac.asset, range: range, at: destination, intoTrack: trackID)
+        return insertAudio(from: mac.asset, range: range, at: destination, intoTrack: trackID, preferAAC: preferAAC)
     }
 
     func insertAllAudio(from url: URL, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
@@ -184,8 +246,17 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
         )
     }
 
-    private func insertAudio(from source: AVAsset, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
-        guard let sourceTrack = source.tracks(withMediaType: .audio).first else { return nil }
+    private func preferredAudioTrack(in source: AVAsset, preferAAC: Bool) -> AVAssetTrack? {
+        let tracks = source.tracks(withMediaType: .audio)
+        guard preferAAC else { return tracks.first }
+        return tracks.first { track in
+            guard let description = track.formatDescriptions.first else { return false }
+            return CMFormatDescriptionGetMediaSubType(description as! CMFormatDescription) == kAudioFormatMPEG4AAC
+        } ?? tracks.first
+    }
+
+    private func insertAudio(from source: AVAsset, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preferAAC: Bool) -> Int32? {
+        guard let sourceTrack = preferredAudioTrack(in: source, preferAAC: preferAAC) else { return nil }
         let requested = range?.cmTimeRange ?? sourceTrack.timeRange
         let clip = CMTimeRangeGetIntersection(sourceTrack.timeRange, otherRange: requested)
         guard clip.duration > .zero else { return nil }
@@ -396,6 +467,169 @@ final class MacMediaEditing: PlatformMediaEditing {
             completion(session.status == .completed)
         }
         return PlatformBlockObservation { session.cancelExport() }
+    }
+
+    func exportPassthrough(_ source: PlatformMediaSource, toDirectory directory: URL, filenamePrefix: String, optimizeForNetwork: Bool, completion: @escaping (URL?) -> Void) -> PlatformCancellable {
+        guard let resolved = macResolveMediaSource(source),
+              let session = AVAssetExportSession(asset: resolved.asset, presetName: AVAssetExportPresetPassthrough) else {
+            completion(nil)
+            return PlatformBlockObservation {}
+        }
+        let fileType: AVFileType = session.supportedFileTypes.contains(.mp4) ? .mp4 : .mov
+        let outputURL = directory.appendingPathComponent("\(filenamePrefix).\(fileType == .mp4 ? "mp4" : "mov")")
+        try? FileManager.default.removeItem(at: outputURL)
+        session.outputURL = outputURL
+        session.outputFileType = fileType
+        session.shouldOptimizeForNetworkUse = optimizeForNetwork
+        session.exportAsynchronously {
+            if session.status == .completed {
+                completion(outputURL)
+            } else {
+                try? FileManager.default.removeItem(at: outputURL)
+                completion(nil)
+            }
+        }
+        return PlatformBlockObservation {
+            if session.status == .waiting || session.status == .exporting {
+                session.cancelExport()
+            }
+        }
+    }
+
+    func reencode(_ source: PlatformMediaSource, to url: URL, configuration: PlatformVideoReencodeConfiguration, completion: @escaping (Bool) -> Void) -> PlatformCancellable {
+        try? FileManager.default.removeItem(at: url)
+        guard let resolved = macResolveMediaSource(source),
+              let reader = try? AVAssetReader(asset: resolved.asset),
+              let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4),
+              let videoOutput = macMakeVideoReaderOutput(for: resolved),
+              reader.canAdd(videoOutput) else {
+            completion(false)
+            return PlatformBlockObservation {}
+        }
+        reader.add(videoOutput)
+
+        let videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: Int(configuration.outputSize.width),
+            AVVideoHeightKey: Int(configuration.outputSize.height),
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: configuration.videoBitrate,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC,
+            ],
+        ]
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        videoInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(videoInput) else {
+            completion(false)
+            return PlatformBlockObservation {}
+        }
+        writer.add(videoInput)
+
+        var pairs: [(AVAssetReaderOutput, AVAssetWriterInput, String)] = [(videoOutput, videoInput, "video")]
+        let audioTracks = resolved.asset.tracks(withMediaType: .audio)
+        if configuration.includeAudio, !audioTracks.isEmpty {
+            let audioOutput = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: macLinearPCMAudioSettings(channelCount: configuration.audioChannels))
+            audioOutput.audioMix = resolved.audioMix
+            let audioSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 44100,
+                AVNumberOfChannelsKey: configuration.audioChannels,
+                AVEncoderBitRateKey: configuration.audioBitrate,
+            ]
+            let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
+            audioInput.expectsMediaDataInRealTime = false
+            if reader.canAdd(audioOutput), writer.canAdd(audioInput) {
+                reader.add(audioOutput)
+                writer.add(audioInput)
+                pairs.append((audioOutput, audioInput, "audio"))
+            }
+        }
+
+        writer.shouldOptimizeForNetworkUse = configuration.optimizeForNetwork
+        guard reader.startReading(), writer.startWriting() else {
+            if reader.status == .reading { reader.cancelReading() }
+            if writer.status == .writing { writer.cancelWriting() }
+            try? FileManager.default.removeItem(at: url)
+            completion(false)
+            return PlatformBlockObservation {}
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        let lock = NSLock()
+        var remaining = pairs.count
+        var stopped = false
+        let finish: () -> Void = {
+            if lock.withLock({ stopped }) || reader.status == .failed || reader.status == .cancelled {
+                if reader.status == .reading { reader.cancelReading() }
+                if writer.status == .writing { writer.cancelWriting() }
+                try? FileManager.default.removeItem(at: url)
+                completion(false)
+                return
+            }
+            writer.finishWriting {
+                if writer.status == .completed {
+                    completion(true)
+                } else {
+                    try? FileManager.default.removeItem(at: url)
+                    completion(false)
+                }
+            }
+        }
+        for (output, input, label) in pairs {
+            let queue = DispatchQueue(label: "MacMediaEditing.reencode.\(label)")
+            input.requestMediaDataWhenReady(on: queue) {
+                while input.isReadyForMoreMediaData {
+                    var done = false
+                    if !lock.withLock({ stopped }), reader.status == .reading, let buffer = output.copyNextSampleBuffer() {
+                        if !input.append(buffer) {
+                            lock.withLock { stopped = true }
+                            done = true
+                        }
+                    } else {
+                        done = true
+                    }
+                    if done {
+                        input.markAsFinished()
+                        let left = lock.withLock { () -> Int in
+                            remaining -= 1
+                            return remaining
+                        }
+                        if left == 0 {
+                            finish()
+                        }
+                        return
+                    }
+                }
+            }
+        }
+        return PlatformBlockObservation {
+            lock.withLock { stopped = true }
+        }
+    }
+
+    func makeSampleReader(for source: PlatformMediaSource, audioChannels: Int?) -> PlatformMediaSampleReader? {
+        guard let resolved = macResolveMediaSource(source),
+              let reader = try? AVAssetReader(asset: resolved.asset),
+              let videoOutput = macMakeVideoReaderOutput(for: resolved),
+              reader.canAdd(videoOutput) else {
+            return nil
+        }
+        reader.add(videoOutput)
+        var audioOutput: AVAssetReaderAudioMixOutput?
+        if let audioChannels {
+            let audioTracks = resolved.asset.tracks(withMediaType: .audio)
+            if !audioTracks.isEmpty {
+                let output = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: macLinearPCMAudioSettings(channelCount: audioChannels))
+                output.audioMix = resolved.audioMix
+                guard reader.canAdd(output) else { return nil }
+                reader.add(output)
+                audioOutput = output
+            }
+        }
+        let rawRate = resolved.asset.tracks(withMediaType: .video).first?.nominalFrameRate ?? 0
+        let frameRate = rawRate.isFinite && rawRate > 0 ? Double(rawRate) : 30
+        return MacMediaSampleReader(reader: reader, videoOutput: videoOutput, audioOutput: audioOutput, nominalFrameRate: frameRate)
     }
 
     func generateThumbnails(of source: PlatformMediaSource, size: CGSize, times: [Double], reply: @escaping (_ index: Int, _ time: Double, _ image: PlatformImage?) -> Void) -> PlatformCancellable {

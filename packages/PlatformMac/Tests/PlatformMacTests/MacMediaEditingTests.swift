@@ -77,9 +77,65 @@ final class MacMediaEditingTests: XCTestCase {
     func testPlayerIsLoadedOnlyWhileItHasMedia() throws {
         let player = try XCTUnwrap(MacPlatform().makeMediaPlayer())
         XCTAssertFalse(player.isLoaded)
-        player.load(.url(try movie(frames: 5, timescale: 600)))
+        XCTAssertEqual(player.videoGravity, .resizeAspectFill)
+        player.videoGravity = .resizeAspect
+        XCTAssertEqual(player.videoGravity, .resizeAspect)
+        let url = try movie(frames: 5, timescale: 600)
+        player.load(.url(url))
         XCTAssertTrue(player.isLoaded)
+        let editing = try XCTUnwrap(MacPlatform().mediaEditing)
+        let filtered = editing.makePictureComposition(of: .url(url), renderSize: CGSize(width: 64, height: 64), frameDuration: (1, 30), renderer: nil) { image, _ in image }
+        player.setVideoComposition(filtered)
+        XCTAssertNotNil((player.underlyingPlayer as? AVPlayer)?.currentItem?.videoComposition)
+        player.setVideoComposition(nil)
+        XCTAssertNil((player.underlyingPlayer as? AVPlayer)?.currentItem?.videoComposition)
         player.clear()
         XCTAssertFalse(player.isLoaded)
+    }
+
+    func testPassthroughReencodeAndSampleReader() throws {
+        let editing = try XCTUnwrap(MacPlatform().mediaEditing)
+        let url = try movie(frames: 10, timescale: 600)
+        let builder = editing.makeCompositionBuilder()
+        XCTAssertNotNil(builder.insertVideo(from: url, range: nil, at: 0, intoTrack: nil, preserveTransform: true))
+        let composition = builder.build()
+        XCTAssertGreaterThan(composition.videoDuration, 0)
+        XCTAssertNil(composition.audioDuration)
+        XCTAssertGreaterThan(composition.nominalFrameRate, 0)
+
+        let passthroughDone = expectation(description: "passthrough")
+        var passthroughURL: URL?
+        let passthroughOp = editing.exportPassthrough(.composition(composition), toDirectory: FileManager.default.temporaryDirectory, filenamePrefix: "media-editing-pass-\(UUID().uuidString)", optimizeForNetwork: true) {
+            passthroughURL = $0
+            passthroughDone.fulfill()
+        }
+        wait(for: [passthroughDone], timeout: 20)
+        passthroughOp.cancel()
+        let passed = try XCTUnwrap(passthroughURL)
+        addTeardownBlock { try? FileManager.default.removeItem(at: passed) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: passed.path))
+
+        let reencodeURL = FileManager.default.temporaryDirectory.appendingPathComponent("media-editing-reencode-\(UUID().uuidString).mp4")
+        addTeardownBlock { try? FileManager.default.removeItem(at: reencodeURL) }
+        let reencodeDone = expectation(description: "reencode")
+        var reencodeSucceeded = false
+        let config = PlatformVideoReencodeConfiguration(outputSize: CGSize(width: 128, height: 128), videoBitrate: 400_000, audioChannels: 1, audioBitrate: 32_000, includeAudio: false, optimizeForNetwork: true)
+        let reencodeOp = editing.reencode(.composition(composition), to: reencodeURL, configuration: config) {
+            reencodeSucceeded = $0
+            reencodeDone.fulfill()
+        }
+        wait(for: [reencodeDone], timeout: 20)
+        reencodeOp.cancel()
+        XCTAssertTrue(reencodeSucceeded)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: reencodeURL.path))
+
+        let reader = try XCTUnwrap(editing.makeSampleReader(for: .composition(composition), audioChannels: nil))
+        XCTAssertFalse(reader.hasAudio)
+        XCTAssertGreaterThan(reader.nominalFrameRate, 0)
+        XCTAssertTrue(reader.startReading())
+        var count = 0
+        while reader.nextVideoSample() != nil { count += 1 }
+        XCTAssertGreaterThan(count, 0)
+        XCTAssertFalse(reader.didFailOrCancel)
     }
 }

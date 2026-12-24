@@ -96,6 +96,9 @@ public enum PlatformMediaSource {
 
 public protocol PlatformVideoComposition: AnyObject {
     var duration: Double { get }
+    var videoDuration: Double { get }
+    var audioDuration: Double? { get }
+    var nominalFrameRate: Double { get }
     var renderSize: CGSize { get }
     var hasAudio: Bool { get }
     var audioTrackIDs: [Int32] { get }
@@ -105,8 +108,8 @@ public protocol PlatformVideoComposition: AnyObject {
 public protocol PlatformVideoCompositionBuilder: AnyObject {
     func insertVideo(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo?
     func insertVideo(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo?
-    func insertAudio(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32?
-    func insertAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32?
+    func insertAudio(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preferAAC: Bool) -> Int32?
+    func insertAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preferAAC: Bool) -> Int32?
     func insertAllAudio(from url: URL, range: PlatformMediaRange?, at destination: Double) -> [Int32]
     func insertAllAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double) -> [Int32]
     func applyPictureFilter(renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture)
@@ -124,9 +127,53 @@ public extension PlatformVideoCompositionBuilder {
         insertVideo(from: composition, range: range, at: destination, intoTrack: trackID, preserveTransform: false)
     }
 
+    func insertAudio(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
+        insertAudio(from: url, range: range, at: destination, intoTrack: trackID, preferAAC: false)
+    }
+
+    func insertAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
+        insertAudio(from: composition, range: range, at: destination, intoTrack: trackID, preferAAC: false)
+    }
+
     func applyPictureFilter(renderer: PlatformPictureRenderer? = nil, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) {
         applyPictureFilter(renderSize: nil, frameDuration: nil, renderer: renderer, render)
     }
+}
+
+public struct PlatformVideoReencodeConfiguration: Sendable, Equatable {
+    public let outputSize: CGSize
+    public let videoBitrate: Int
+    public let audioChannels: Int
+    public let audioBitrate: Int
+    public let includeAudio: Bool
+    public let optimizeForNetwork: Bool
+
+    public init(outputSize: CGSize, videoBitrate: Int, audioChannels: Int, audioBitrate: Int, includeAudio: Bool, optimizeForNetwork: Bool = true) {
+        self.outputSize = outputSize
+        self.videoBitrate = videoBitrate
+        self.audioChannels = audioChannels
+        self.audioBitrate = audioBitrate
+        self.includeAudio = includeAudio
+        self.optimizeForNetwork = optimizeForNetwork
+    }
+
+    public static func == (lhs: PlatformVideoReencodeConfiguration, rhs: PlatformVideoReencodeConfiguration) -> Bool {
+        lhs.outputSize.width == rhs.outputSize.width && lhs.outputSize.height == rhs.outputSize.height &&
+        lhs.videoBitrate == rhs.videoBitrate && lhs.audioChannels == rhs.audioChannels &&
+        lhs.audioBitrate == rhs.audioBitrate && lhs.includeAudio == rhs.includeAudio &&
+        lhs.optimizeForNetwork == rhs.optimizeForNetwork
+    }
+}
+
+public protocol PlatformMediaSampleReader: AnyObject {
+    var hasAudio: Bool { get }
+    var nominalFrameRate: Double { get }
+    var isReading: Bool { get }
+    var didFailOrCancel: Bool { get }
+    func startReading() -> Bool
+    func nextVideoSample() -> AnyObject?
+    func nextAudioSample() -> AnyObject?
+    func cancelReading()
 }
 
 public enum PlatformMovieResult { case finished, failed, cancelled }
@@ -147,5 +194,8 @@ public protocol PlatformMediaEditing: AnyObject {
     func makeCompositionBuilder() -> PlatformVideoCompositionBuilder
     func makePictureComposition(of source: PlatformMediaSource, renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) -> PlatformVideoComposition
     func export(_ source: PlatformMediaSource, to url: URL, fileType: PlatformMediaExportFileType, timeRange: PlatformMediaRange?, optimizeForNetwork: Bool, completion: @escaping (Bool) -> Void) -> PlatformCancellable
+    func exportPassthrough(_ source: PlatformMediaSource, toDirectory directory: URL, filenamePrefix: String, optimizeForNetwork: Bool, completion: @escaping (URL?) -> Void) -> PlatformCancellable
+    func reencode(_ source: PlatformMediaSource, to url: URL, configuration: PlatformVideoReencodeConfiguration, completion: @escaping (Bool) -> Void) -> PlatformCancellable
+    func makeSampleReader(for source: PlatformMediaSource, audioChannels: Int?) -> PlatformMediaSampleReader?
     func generateThumbnails(of source: PlatformMediaSource, size: CGSize, times: [Double], reply: @escaping (_ index: Int, _ time: Double, _ image: PlatformImage?) -> Void) -> PlatformCancellable
 }

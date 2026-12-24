@@ -12,6 +12,22 @@ final class MacMediaPlayer: PlatformMediaPlayer {
 
     var underlyingPlayer: AnyObject { player }
     var videoLayer: AnyObject { layer }
+    var videoGravity: PlatformSampleGravity {
+        get {
+            switch layer.videoGravity {
+            case .resizeAspect: return .resizeAspect
+            case .resizeAspectFill: return .resizeAspectFill
+            default: return .resize
+            }
+        }
+        set {
+            switch newValue {
+            case .resize: layer.videoGravity = .resize
+            case .resizeAspect: layer.videoGravity = .resizeAspect
+            case .resizeAspectFill: layer.videoGravity = .resizeAspectFill
+            }
+        }
+    }
     var isLoaded: Bool { player.currentItem != nil }
     var isPlaying: Bool { player.rate != 0 }
     var currentTime: Double {
@@ -36,6 +52,10 @@ final class MacMediaPlayer: PlatformMediaPlayer {
         item.videoComposition = resolved.videoComposition
         item.audioMix = resolved.audioMix
         player.replaceCurrentItem(with: item)
+    }
+
+    func setVideoComposition(_ composition: PlatformVideoComposition?) {
+        player.currentItem?.videoComposition = (composition as? MacVideoComposition)?.videoComposition
     }
 
     func clear() {
