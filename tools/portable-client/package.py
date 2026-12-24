@@ -206,14 +206,32 @@ def picture(data):
     above = bytes(stride)
     pixels = Counter()
     for method, line in scanlines(data, stride, height):
-        for index in range(stride) if method else ():
-            left, up, corner = line[index - size] if index >= size else 0, above[index], above[index - size] if index >= size else 0
-            if method == 4:
-                guess = left + up - corner
-                near = min((left, up, corner), key=lambda value: abs(guess - value))
-            else:
-                near = {1: left, 2: up, 3: (left + up) // 2}[method]
-            line[index] = (line[index] + near) & 255
+        if method == 1:
+            for index in range(size, stride):
+                line[index] = (line[index] + line[index - size]) & 255
+        elif method == 2:
+            for index in range(stride):
+                line[index] = (line[index] + above[index]) & 255
+        elif method == 3:
+            for index in range(stride):
+                left = line[index - size] if index >= size else 0
+                line[index] = (line[index] + (left + above[index]) // 2) & 255
+        elif method == 4:
+            for index in range(size):
+                line[index] = (line[index] + above[index]) & 255
+            for index in range(size, stride):
+                left, up, corner = line[index - size], above[index], above[index - size]
+                to_left, to_up = abs(up - corner), abs(left - corner)
+                to_corner = abs(left + up - 2 * corner)
+                if to_left <= to_up and to_left <= to_corner:
+                    near = left
+                elif to_up <= to_corner:
+                    near = up
+                else:
+                    near = corner
+                line[index] = (line[index] + near) & 255
+        elif method:
+            raise ValueError(f"unknown PNG filter {method}")
         above = bytes(line)
         pixels.update(above[index:index + size] if size == 3 or above[index + 3] else b"\0\0\0\0"
                       for index in range(0, stride, size))
