@@ -104,9 +104,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 65 | [@waitmyhomie](https://github.com/waitmyhomie) | 412 | Core | 15 | 1 | 34 |
 | 66 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 67 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 68 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 69 | [@tkorsi](https://github.com/tkorsi) | 378 | Core | 5 | 5 | 3 |
-| 70 | [@larrymandes](https://github.com/larrymandes) | 370 | Core | 22 | 1 | 29 |
+| 68 | [@larrymandes](https://github.com/larrymandes) | 395 | Core | 23 | 1 | 29 |
+| 69 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
+| 70 | [@tkorsi](https://github.com/tkorsi) | 378 | Core | 5 | 5 | 3 |
 | 71 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 72 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 73 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 353 | Core | 10 | 3 | – |
