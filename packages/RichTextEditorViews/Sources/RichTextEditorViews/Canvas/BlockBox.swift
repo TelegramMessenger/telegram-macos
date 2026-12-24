@@ -142,5 +142,4 @@ extension BlockBox: CanvasBlock {
         [LeafTextRegion(layout: layout, globalStart: globalStart, length: length,
                         ref: .paragraph(id), canvasOrigin: textOrigin)]
     }
-    func contextualPaint() -> [LoomContextPaint] { [layout.textPaint(at: textOrigin)] }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func selectWord(at pos: Int) {
         guard let (from, to) = tokenizer.wordRange(atGlobal: pos) else { return }
         applySelection(from: from, to: to)

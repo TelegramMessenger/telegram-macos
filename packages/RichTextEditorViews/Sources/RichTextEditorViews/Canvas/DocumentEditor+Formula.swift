@@ -2,12 +2,12 @@ import Colors; import Foundation; import LoomCore; import LoomUI; import Platfor
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     static let maxFormulaLength = 1024
 
     func insertFormula(latex: String) {
         let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !boxes.isEmpty, (trimmed as NSString).length <= DocumentCanvasSession.maxFormulaLength else { return }
+        guard !boxes.isEmpty, (trimmed as NSString).length <= Self.maxFormulaLength else { return }
         if caretIsInCodeRegion() { return }
         editing {
             if let (lo, hi) = formulaTargetRange() { anchor = lo; head = hi }
@@ -56,9 +56,9 @@ extension DocumentCanvasSession {
     }
 
     private func formulaAttributes(latex: String, basedOn attrs: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
-        let font = LoomFont.attribute(attrs[.font]) ?? mapper.styleSheet.font(for: .body, attributes: .plain)
+        let font = LoomFont.stored(attrs[.font]) ?? mapper.styleSheet.font(for: .body, attributes: .plain)
         let color = PlatformColor.attribute(attrs[.foregroundColor]) ?? editorAppearance.defaultForeground
-        var fragAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex]
+        var fragAttrs: [NSAttributedString.Key: Any] = [.font: font.stored, .foregroundColor: color.ink, .rtFormula: latex]
         if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) { fragAttrs[.attachment] = att.attribute }
         if let ps = attrs[.paragraphStyle] { fragAttrs[.paragraphStyle] = ps }
         return fragAttrs

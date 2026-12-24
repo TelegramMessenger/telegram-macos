@@ -2,7 +2,7 @@ import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func toggleCollapsed(box: BlockQuoteBox) {
         guard let (parentStack, index) = parentStackAndIndex(of: box),
               case .blockQuote(var bq) = box.currentBlock() else { return }

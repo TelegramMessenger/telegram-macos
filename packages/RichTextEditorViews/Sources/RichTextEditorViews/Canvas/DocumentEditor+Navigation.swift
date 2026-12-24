@@ -2,7 +2,7 @@ import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func nextTextPosition(after pos: Int) -> Int { stepHorizontally(from: pos, forward: true) }
     func prevTextPosition(before pos: Int) -> Int { stepHorizontally(from: pos, forward: false) }
 
@@ -170,7 +170,7 @@ extension DocumentCanvasSession {
 }
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func moveLeft(_: Any?) {
         setCaret(global: selFrom == selTo ? prevTextPosition(before: head) : selFrom)
     }

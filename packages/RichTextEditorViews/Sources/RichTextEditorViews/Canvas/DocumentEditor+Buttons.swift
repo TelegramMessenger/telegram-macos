@@ -2,7 +2,7 @@ import Colors; import Foundation; import LoomCore; import LoomUI; import Platfor
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func buttonRowBox(atAtom pos: Int) -> ButtonRowBox? {
         buttonRowPill(at: pos)?.box
     }
@@ -53,7 +53,7 @@ extension DocumentCanvasSession {
         walk(root)
     }
 
-    private func firstButtonRow<Result>(_ match: (ButtonRowBox) -> Result?) -> Result? {
+    func firstButtonRow<Result>(_ match: (ButtonRowBox) -> Result?) -> Result? {
         root.firstResultInTree(includingTables: false, includingCollapsedQuotes: false) { _, _, box in
             (box as? ButtonRowBox).flatMap(match)
         }
@@ -192,7 +192,7 @@ extension DocumentCanvasSession {
         }
     }
 
-    private func liveIndex(of clicked: ButtonRef, clickedAt index: Int, in row: ButtonRowBox) -> Int? {
+    func liveIndex(of clicked: ButtonRef, clickedAt index: Int, in row: ButtonRowBox) -> Int? {
         if row.buttons.indices.contains(index), row.buttons[index] == clicked { return index }
         return row.buttons.firstIndex(of: clicked)
     }
@@ -218,46 +218,6 @@ extension DocumentCanvasSession {
         anchor = caret; head = caret
     }
 
-    func handleButtonClickIfNeeded(at point: CGPoint, event: PlatformInputEvent? = nil) -> Bool {
-        if let row = firstButtonRow({ $0.hitsMenuButton(atCanvasPoint: point) ? $0 : nil }) {
-            if let event = event ?? Platform.current.input.currentEvent { presentButtonRowMenu(for: row, event: event) }
-            return true
-        }
-
-        guard let buttonEditRequested else { return false }
-
-        let hit = firstButtonRow { row -> (ButtonRowBox, Int)? in
-            guard let index = row.pillIndex(atCanvasPoint: point), row.buttons.indices.contains(index) else { return nil }
-            return (row, index)
-        }
-        if let (row, index) = hit {
-            setCaret(global: row.nodeStart + 1 + index)
-            let rowID = row.id
-            let clicked = row.buttons[index]
-            buttonEditRequested(clicked, true) { [weak self] updated in
-                guard let self, let liveRow = self.buttonRowBox(withID: rowID),
-                      let live = self.liveIndex(of: clicked, clickedAt: index, in: liveRow) else { return }
-                self.editing {
-                    if updated == nil {
-                        self.deleteButtonPill(row: liveRow, index: live)
-                    } else {
-                        liveRow.replaceButton(at: live, with: updated)
-                        self.recomputeSpans()
-                    }
-                }
-            }
-            return true
-        }
-
-        guard let (attachment, position) = inlineButton(atCanvasPoint: point) else { return false }
-        setCaret(global: position + 1)
-        let clicked = attachment.button
-        buttonEditRequested(clicked, false) { [weak self] updated in
-            self?.replaceInlineButton(at: position, matching: clicked, with: updated)
-        }
-        return true
-    }
-
     func inlineButton(atCanvasPoint point: CGPoint) -> (attachment: ButtonTextAttachment, position: Int)? {
         for region in allLeafRegions() {
             let attr = region.layout.attributedString
@@ -275,22 +235,5 @@ extension DocumentCanvasSession {
             if let found { return found }
         }
         return nil
-    }
-
-    func presentButtonRowMenu(for row: ButtonRowBox, event: PlatformInputEvent) {
-        let rowID = row.id
-        let alignments: [ButtonRowAlignment: String] = [.justify: "justify", .left: "left", .center: "center", .right: "right"]
-        let facts = ["kind": "buttonRow", "alignment": alignments[row.alignment] ?? "justify"]
-        presentMenu(facts, event: event) { [weak self] id in
-            guard let self else { return }
-            switch id {
-            case "add": self.requestNewButton(forRow: rowID)
-            case "delete": self.deleteButtonRow(rowID: rowID)
-            default:
-                if let alignment = alignments.first(where: { $0.value == id })?.key {
-                    self.setButtonRowAlignment(rowID: rowID, alignment)
-                }
-            }
-        }
     }
 }
