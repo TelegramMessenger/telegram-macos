@@ -17,9 +17,19 @@ final class PresenceRefreshClockTests: XCTestCase {
     func testLastSeenUsesTheSameClockAtEachRefreshBoundary() {
         for offset: Int32 in [-7200, 120] {
             let presence = TelegramUserPresence(status: .present(until: now + offset), lastActivity: 0)
-            for (elapsed, expected): (Int32, Double) in [(10, 21), (30, 31), (119, 2), (3599, 2), (3600, .infinity)] {
+            for (elapsed, expected): (Int32, Double) in [(10, 21), (30, 31), (119, 2), (3599, 2)] {
                 XCTAssertEqual(userPresenceStringRefreshTimeout(presence, timeDifference: offset, relativeTo: now + elapsed), expected)
             }
+        }
+    }
+
+    func testHoursAgoRefreshesUntilTheDateIsShown() throws {
+        let evening = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 12, hour: 21, minute: 30)))
+        let seen = Int32(evening.timeIntervalSince1970)
+        // After midnight the time of yesterday is shown, and a day later the date, which stays.
+        let presence = TelegramUserPresence(status: .present(until: seen), lastActivity: 0)
+        for (elapsed, expected): (Int32, Double) in [(3600, 3601), (3601, 3600), (7199, 2), (7200, 1801), (9000, 86401), (9001, 86400), (95400, .infinity), (400_000, .infinity)] {
+            XCTAssertEqual(userPresenceStringRefreshTimeout(presence, timeDifference: 0, relativeTo: seen + elapsed), expected, "\(elapsed)")
         }
     }
 
