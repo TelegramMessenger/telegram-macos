@@ -88,10 +88,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@fizicore](https://github.com/fizicore) | 385 | Core | 8 | 5 | 51 |
 | 50 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
 | 51 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 52 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
-| 53 | [@RealMidnightman](https://github.com/RealMidnightman) | 325 | Core | 5 | 5 | – |
-| 54 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 55 | [@Ampermetorka](https://github.com/Ampermetorka) | 323 | Core | 6 | 4 | – |
+| 52 | [@Ampermetorka](https://github.com/Ampermetorka) | 359 | Core | 7 | 4 | – |
+| 53 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
+| 54 | [@RealMidnightman](https://github.com/RealMidnightman) | 325 | Core | 5 | 5 | – |
+| 55 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 56 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
 | 57 | [@TinyFrontier](https://github.com/TinyFrontier) | 300 | Core | 4 | 4 | – |
 | 58 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
