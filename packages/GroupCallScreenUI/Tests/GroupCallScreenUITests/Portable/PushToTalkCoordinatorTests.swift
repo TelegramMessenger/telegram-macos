@@ -1,13 +1,12 @@
 import XCTest
-import InAppSettings
 @testable import GroupCallScreenUI
 
 final class PushToTalkCoordinatorTests: XCTestCase {
-    private func value(_ key: UInt16) -> PushToTalkValue {
-        PushToTalkValue(keyCodes: [key], otherMouse: [], modifierFlags: [], string: "")
+    private func value(_ key: UInt16) -> PushToTalkBinding {
+        PushToTalkBinding(keyCodes: [key], otherMouse: [], modifierFlags: [])
     }
 
-    private func ended(_ value: PushToTalkValue, cancelled: Bool = false) -> PushToTalkHold.Change {
+    private func ended(_ value: PushToTalkBinding, cancelled: Bool = false) -> PushToTalkHold.Change {
         .ended(value, isCancelled: cancelled)
     }
 
@@ -33,8 +32,8 @@ final class PushToTalkCoordinatorTests: XCTestCase {
     func testReleasingTheLastSourceSchedulesOneStop() {
         let binding = value(0), space = value(49)
         var coordinator = PushToTalkCoordinator()
-        var stops: [PushToTalkValue] = []
-        var pending: PushToTalkValue?
+        var stops: [PushToTalkBinding] = []
+        var pending: PushToTalkBinding?
 
         func schedule(_ change: PushToTalkHold.Change?) {
             guard case let .ended(value, isCancelled: false) = change else { return }

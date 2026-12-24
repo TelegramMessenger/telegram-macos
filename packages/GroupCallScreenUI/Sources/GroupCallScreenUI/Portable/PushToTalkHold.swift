@@ -1,20 +1,44 @@
-import InAppSettings
-import PlatformServices
+struct PushToTalkBinding: Equatable {
+    struct ModifierFlag: Equatable {
+        let keyCode: UInt16
+        let flag: UInt
+    }
+    var keyCodes: [UInt16]
+    var otherMouse: [Int]
+    var modifierFlags: [ModifierFlag]
+    let string: String
+    init(keyCodes: [UInt16], otherMouse: [Int], modifierFlags: [ModifierFlag], string: String = "") {
+        self.keyCodes = keyCodes
+        self.otherMouse = otherMouse
+        self.modifierFlags = modifierFlags
+        self.string = string
+    }
+    static let empty = PushToTalkBinding(keyCodes: [], otherMouse: [], modifierFlags: [])
+}
+
+enum PushToTalkInput {
+    case keyDown(UInt16, isRepeat: Bool)
+    case keyUp(UInt16)
+    case mouseDown(Int)
+    case mouseUp(Int)
+    case modifierChanged(PushToTalkBinding.ModifierFlag, isPressed: Bool)
+    case interrupted
+}
 
 struct PushToTalkHold {
     enum Change: Equatable {
         case began
-        case ended(PushToTalkValue, isCancelled: Bool)
+        case ended(PushToTalkBinding, isCancelled: Bool)
     }
 
-    private var held = PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [], string: "")
+    private var held = PushToTalkBinding.empty
     private var isActive = false
 
     var activeCount: Int {
         held.keyCodes.count + held.modifierFlags.count + held.otherMouse.count
     }
 
-    mutating func apply(_ input: PlatformShortcutEvent, binding: PushToTalkValue?, acceptsPresses: Bool = true) -> Change? {
+    mutating func apply(_ input: PushToTalkInput, binding: PushToTalkBinding?, acceptsPresses: Bool = true) -> Change? {
         let previous = held
         let previousCount = activeCount
         switch input {
@@ -22,8 +46,8 @@ struct PushToTalkHold {
             held.keyCodes.removeAll { $0 == code }
         case let .mouseUp(button):
             held.otherMouse.removeAll { $0 == button }
-        case let .modifierChanged(code, _, _) where held.modifierFlags.contains { $0.keyCode == code }:
-            held.modifierFlags.removeAll { $0.keyCode == code }
+        case let .modifierChanged(modifier, _) where held.modifierFlags.contains { $0.keyCode == modifier.keyCode }:
+            held.modifierFlags.removeAll { $0.keyCode == modifier.keyCode }
         case .interrupted:
             defer { self = PushToTalkHold() }
             return isActive ? .ended(held, isCancelled: true) : nil
@@ -31,8 +55,8 @@ struct PushToTalkHold {
             held.keyCodes.append(code)
         case let .mouseDown(button) where acceptsPresses && !held.otherMouse.contains(button):
             held.otherMouse.append(button)
-        case let .modifierChanged(code, flags, isPressed: true) where acceptsPresses:
-            held.modifierFlags.append(.init(keyCode: code, flag: flags))
+        case let .modifierChanged(modifier, isPressed: true) where acceptsPresses:
+            held.modifierFlags.append(modifier)
         default:
             break
         }
@@ -47,7 +71,7 @@ struct PushToTalkHold {
         return nil
     }
 
-    private func matches(_ binding: PushToTalkValue?) -> Bool {
+    private func matches(_ binding: PushToTalkBinding?) -> Bool {
         guard let binding else { return true }
         guard !binding.keyCodes.isEmpty || !binding.otherMouse.isEmpty || !binding.modifierFlags.isEmpty else { return false }
         return binding.keyCodes.allSatisfy(held.keyCodes.contains)
@@ -55,7 +79,7 @@ struct PushToTalkHold {
             && matchesModifiers(binding.modifierFlags)
     }
 
-    private func matchesModifiers(_ required: [PushToTalkValue.ModifierFlag]) -> Bool {
+    private func matchesModifiers(_ required: [PushToTalkBinding.ModifierFlag]) -> Bool {
         var recordedFlags: UInt = 0
         var pressedFlags: UInt = 0
         for modifier in required {

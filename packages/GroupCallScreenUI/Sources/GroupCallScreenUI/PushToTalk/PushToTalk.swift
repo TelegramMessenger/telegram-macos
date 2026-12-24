@@ -5,6 +5,31 @@ import InAppSettings
 import Strings
 import TelegramCallsCore
 
+private extension PlatformShortcutEvent {
+    var pushToTalkInput: PushToTalkInput {
+        switch self {
+        case let .keyDown(code, isRepeat): return .keyDown(code, isRepeat: isRepeat)
+        case let .keyUp(code): return .keyUp(code)
+        case let .mouseDown(button): return .mouseDown(button)
+        case let .mouseUp(button): return .mouseUp(button)
+        case let .modifierChanged(code, flags, isPressed): return .modifierChanged(.init(keyCode: code, flag: flags), isPressed: isPressed)
+        case .interrupted: return .interrupted
+        }
+    }
+}
+
+private extension PushToTalkValue {
+    var portableBinding: PushToTalkBinding {
+        PushToTalkBinding(keyCodes: keyCodes, otherMouse: otherMouse, modifierFlags: modifierFlags.map { .init(keyCode: $0.keyCode, flag: $0.flag) }, string: string)
+    }
+}
+
+private extension PushToTalkBinding {
+    var inAppSettingsValue: PushToTalkValue {
+        PushToTalkValue(keyCodes: keyCodes, otherMouse: otherMouse, modifierFlags: modifierFlags.map { .init(keyCode: $0.keyCode, flag: $0.flag) }, string: string)
+    }
+}
+
 final class KeyboardGlobalHandler {
     static func hasPermission(askPermission: Bool = true) -> Bool {
         let input = Platform.current.input
@@ -16,7 +41,7 @@ final class KeyboardGlobalHandler {
     private var monitors: [PlatformObservation?] = []
     private var observers: [NSObjectProtocol] = []
 
-    private var binding: PushToTalkValue?
+    private var binding: PushToTalkBinding?
     private var handler: ((PushToTalkHold.Change) -> Void)?
     private var hold = PushToTalkHold()
 
@@ -54,7 +79,7 @@ final class KeyboardGlobalHandler {
             Platform.current.workspace.observe($0, interrupt)
         }
         let input = Platform.current.input
-        if hasPermission, let global = input.monitorGlobalShortcuts({ [weak self] in self?.apply($0) }) {
+        if hasPermission, let global = input.monitorGlobalShortcuts({ [weak self] in self?.apply($0.pushToTalkInput) }) {
             monitors.append(global)
             return
         }
@@ -74,10 +99,10 @@ final class KeyboardGlobalHandler {
     }
 
     func process(_ input: PlatformShortcutEvent, windowNumber: Int) {
-        apply(input, acceptsPresses: acceptsPresses(windowNumber))
+        apply(input.pushToTalkInput, acceptsPresses: acceptsPresses(windowNumber))
     }
 
-    private func apply(_ input: PlatformShortcutEvent, acceptsPresses: Bool = true) {
+    private func apply(_ input: PushToTalkInput, acceptsPresses: Bool = true) {
         if let change = hold.apply(input, binding: binding, acceptsPresses: acceptsPresses) {
             handler?(change)
         }
@@ -86,12 +111,12 @@ final class KeyboardGlobalHandler {
     func recordShortcut(_ completion: @escaping (PushToTalkValue?) -> Void) {
         setHandler(nil) { change in
             guard case let .ended(value, isCancelled) = change else { return }
-            completion(isCancelled ? nil : value)
+            completion(isCancelled ? nil : value.inAppSettingsValue)
         }
     }
 
     func setHandler(_ binding: PushToTalkValue?, _ handler: ((PushToTalkHold.Change) -> Void)?) {
-        self.binding = binding
+        self.binding = binding?.portableBinding
         self.handler = handler
         hold = PushToTalkHold()
     }
