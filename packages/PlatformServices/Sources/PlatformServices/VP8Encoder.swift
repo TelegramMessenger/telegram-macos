@@ -131,10 +131,18 @@ struct VP8Encoder {
         return sizes.map { UInt8(truncatingIfNeeded: $0) } + header + tokens
     }
 
+    @inline(__always) private static func pixels(_ pixels: [UInt8], _ start: Int) -> Row {
+        Row(truncatingIfNeeded: SIMD4<UInt8>(pixels[start], pixels[start + 1], pixels[start + 2], pixels[start + 3]))
+    }
+
     private mutating func load() {
         func blocks(_ pixels: [UInt8], _ width: Int, _ height: Int, _ side: Int) -> [VP8Block] {
             (0 ..< side * side).map { index in
                 let left = (column * side + index % side) * 4, top = (row * side + index / side) * 4
+                if left + 4 <= width, top + 4 <= height {
+                    let start = top * width + left
+                    return VP8Block(Self.pixels(pixels, start), Self.pixels(pixels, start + width), Self.pixels(pixels, start + 2 * width), Self.pixels(pixels, start + 3 * width))
+                }
                 return VP8Block { x, y in Int32(pixels[min(top + y, height - 1) * width + min(left + x, width - 1)]) }
             }
         }
@@ -171,20 +179,33 @@ private extension VP8Encoder {
     }
 
     func busiest(_ source: [VP8Block], _ edges: [VP8Edges]) -> Int {
-        let averages = edges.map(\.average), side = edges[0].top.count
-        return (0 ... 1).map { mode in
+        let side = edges[0].top.count
+        var busiest = 0
+        for mode in 0 ... 1 {
             var counts = [Int](repeating: 0, count: 32)
-            for index in source.indices {
-                let plane = index / (side * side)
-                let prediction = edges[plane].prediction(mode, average: averages[plane], column: index % side, row: index / side % side)
-                let details = source[index].residual(from: prediction).map { VP8Block.magnitude($0) &>> 3 }
-                for row in [details.first, details.second, details.third, details.fourth] {
-                    for position in 0 ..< 4 { counts[min(31, Int(row[position]))] += 1 }
+            for (plane, edges) in edges.enumerated() {
+                let average = edges.average
+                for index in 0 ..< side * side {
+                    let prediction = edges.prediction(mode, average: average, column: index % side, row: index / side)
+                    let details = source[plane * side * side + index].residual(from: prediction)
+                    Self.count(details.first, in: &counts)
+                    Self.count(details.second, in: &counts)
+                    Self.count(details.third, in: &counts)
+                    Self.count(details.fourth, in: &counts)
                 }
             }
             let most = counts.max() ?? 0
-            return most > 1 ? 510 * (counts.lastIndex { $0 > 0 } ?? 1) / most : 0
-        }.max() ?? 0
+            if most > 1 { busiest = max(busiest, 510 * (counts.lastIndex { $0 > 0 } ?? 1) / most) }
+        }
+        return busiest
+    }
+
+    @inline(__always) private static func count(_ row: Row, in counts: inout [Int]) {
+        let details = VP8Block.magnitude(row) &>> 3, rest = 31 &- details, places = details &+ (rest & (rest &>> 31))
+        counts[Int(places.x)] += 1
+        counts[Int(places.y)] += 1
+        counts[Int(places.z)] += 1
+        counts[Int(places.w)] += 1
     }
 
     mutating func assignSegments(_ histogram: [Int]) {
@@ -360,17 +381,16 @@ private extension VP8Encoder {
         for mode in 0 ..< 4 {
             trial.mode = mode
             rebuildWhole(&trial, edges, average, segment)
-            var distortion = 0, texture = 0
-            for index in 0 ..< 16 {
-                distortion += sourceLuma[index].squaredDistance(to: trial.blocks[index])
-                texture += abs(trial.blocks[index].texture - sourceTextures[index]) >> 5
-            }
-            trial.cost = Cost(distortion: distortion, texture: (segment.textureWeight * texture + 128) >> 8, header: Self.wholeModeCosts[mode], rate: rate(trial))
             isFlat = isFlat && !trial.levels.contains { $0.hasValues }
-            if isFlat {
-                trial.cost.distortion *= 2
-                trial.cost.texture *= 2
-            }
+            var distortion = 0, texture = 0
+            for index in 0 ..< 16 { distortion += sourceLuma[index].squaredDistance(to: trial.blocks[index]) }
+            trial.cost = Cost(distortion: isFlat ? distortion * 2 : distortion, header: Self.wholeModeCosts[mode])
+            trial.cost.rank(segment.wholeRate)
+            guard mode == 0 || trial.cost.score < best.cost.score else { continue }
+            for index in 0 ..< 16 { texture += abs(trial.blocks[index].texture - sourceTextures[index]) >> 5 }
+            texture = (segment.textureWeight * texture + 128) >> 8
+            trial.cost.texture = isFlat ? texture * 2 : texture
+            trial.cost.rate = rate(trial)
             trial.cost.rank(segment.wholeRate)
             if mode == 0 || trial.cost.score < best.cost.score { swap(&best, &trial) }
         }
@@ -387,8 +407,7 @@ private extension VP8Encoder {
         for index in 0 ..< 16 {
             luma.blocks[index] = sourceLuma[index].residual(from: edges.prediction(luma.mode, average: average, column: index % 4, row: index / 4))
         }
-        let blocks = luma.blocks
-        let averages = segment.averages.quantize(VP8Block { x, y in blocks[y * 4 + x].first.x }.averages)
+        let averages = segment.averages.quantize(VP8Block { x, y in luma.blocks[y * 4 + x].first.x }.averages)
         luma.averages = VP8Levels(averages.levels)
         let restored = averages.restored.fromAverages
         for index in 0 ..< 16 {
@@ -434,22 +453,27 @@ private extension VP8Encoder {
             let modeBefore = x == 0 ? modes[modeIndex(-1, y)] : best.modes[index - 1]
             let modeCosts = (Int(modeAbove) * 10 + Int(modeBefore)) * 10, context = Int(above[x] + before[y])
             let source = sourceLuma[index], texture = sourceTextures[index], predictions = edges.predictions(at: index)
-            var chosen = Cost()
+            var chosen = Cost(score: .max), chosenMode = 0, chosenLevels = VP8Levels.zero, chosenBlock = source
             for mode in 0 ..< 10 {
-                let quantized = segment.luma.quantize(source.residual(from: predictions[mode]))
-                let block = quantized.restored.reconstructed(over: predictions[mode])
-                var cost = Cost(distortion: source.squaredDistance(to: block), texture: (segment.textureWeight * (abs(block.texture - texture) >> 5) + 128) >> 8,
-                                header: Int(blockModeCosts[modeCosts + mode]))
+                var cost = Cost(header: Int(blockModeCosts[modeCosts + mode]))
+                cost.rank(segment.smallRate)
+                guard cost.score < chosen.score else { continue }
+                let prediction = predictions[mode], quantized = segment.luma.quantize(source.residual(from: prediction))
+                let block = quantized.levels.isZero ? prediction : quantized.restored.reconstructed(over: prediction)
+                cost.distortion = source.squaredDistance(to: block)
+                cost.rank(segment.smallRate)
+                guard cost.score < chosen.score else { continue }
+                cost.texture = (segment.textureWeight * (abs(block.texture - texture) >> 5) + 128) >> 8
                 let levels = VP8Levels(quantized.levels)
                 if mode > 0, levels.detailCount <= 3 { cost.rate = 140 }
                 cost.rank(segment.smallRate)
-                guard mode == 0 || cost.score < chosen.score else { continue }
+                guard cost.score < chosen.score else { continue }
                 cost.rate += coefficients.cost(of: levels, .luma, context: context)
                 cost.rank(segment.smallRate)
-                guard mode == 0 || cost.score < chosen.score else { continue }
-                chosen = cost
-                (best.modes[index], best.levels[index], best.blocks[index]) = (UInt8(mode), levels, block)
+                guard cost.score < chosen.score else { continue }
+                (chosen, chosenMode, chosenLevels, chosenBlock) = (cost, mode, levels, block)
             }
+            (best.modes[index], best.levels[index], best.blocks[index]) = (UInt8(chosenMode), chosenLevels, chosenBlock)
             chosen.rank(segment.modeRate)
             best.cost += chosen
             headers += chosen.header
@@ -473,9 +497,11 @@ private extension VP8Encoder {
             for plane in 0 ... 1 { rebuildChroma(&trial, plane, edges[plane], averages[plane], segment) }
             var above = usedAbove[column], before = usedBefore
             trial.cost = Cost(header: Self.chromaModeCosts[mode])
+            for index in 0 ..< 8 { trial.cost.distortion += sourceChroma[index].squaredDistance(to: trial.blocks[index]) }
+            trial.cost.rank(segment.chromaRate)
+            guard mode == 0 || trial.cost.score < best.cost.score else { continue }
             for index in 0 ..< 8 {
                 let across = 4 + index / 4 * 2 + index % 2, down = 4 + index / 4 * 2 + index / 2 % 2
-                trial.cost.distortion += sourceChroma[index].squaredDistance(to: trial.blocks[index])
                 trial.cost.rate += coefficients.cost(of: trial.levels[index], .chroma, context: Int(above[across] + before[down]))
                 let isUsed: UInt8 = trial.levels[index].hasValues ? 1 : 0
                 (above[across], before[down]) = (isUsed, isUsed)

@@ -18,43 +18,49 @@ struct WebPPlanes {
         luma = [UInt8](repeating: 0, count: width * height)
         blue = [UInt8](repeating: 0, count: chromaCount)
         red = blue
+        var opacity = luma, least: UInt8 = 255
         for index in luma.indices {
-            let (r, g, b) = (Int(pixels[index * 4]), Int(pixels[index * 4 + 1]), Int(pixels[index * 4 + 2]))
-            luma[index] = UInt8((16839 * r + 33059 * g + 6420 * b + 1 << 15 + 16 << 16) >> 16)
+            let start = index &* 4
+            let (r, g, b, a) = (Int(pixels[start]), Int(pixels[start &+ 1]), Int(pixels[start &+ 2]), pixels[start &+ 3])
+            luma[index] = UInt8(truncatingIfNeeded: (16839 &* r &+ 33059 &* g &+ 6420 &* b &+ 1 << 15 &+ 16 << 16) &>> 16)
+            opacity[index] = a
+            least = min(least, a)
         }
-        let opacity = luma.indices.map { pixels[$0 * 4 + 3] }
-        let isTransparent = opacity.contains { $0 != 255 }
-        averageColors(pixels)
-        if isTransparent {
+        averageColors(pixels, isOpaque: least == 255)
+        if least < 255 {
             alpha = opacity
             flattenTransparentAreas(opacity)
         }
     }
 
-    private mutating func averageColors(_ pixels: [UInt8]) {
+    private mutating func averageColors(_ pixels: [UInt8], isOpaque: Bool) {
         let linear = Self.linear, gamma = Self.gamma
-        func encoded(_ value: UInt32) -> Int {
+        @inline(__always) func encoded(_ value: UInt32) -> Int {
             let position = Int(value >> 9), rest = value & 511
-            return Int((gamma[position + 1] * rest + gamma[position] * (512 - rest) + 64) >> 7)
+            return Int((gamma[position + 1] &* rest &+ gamma[position] &* (512 &- rest) &+ 64) >> 7)
         }
+        @inline(__always) func chroma(_ value: Int) -> UInt8 { UInt8(truncatingIfNeeded: max(0, min(255, (value &+ 1 << 17 &+ 128 << 18) >> 18))) }
         for y in 0 ..< (height + 1) / 2 {
             let top = y * 2 * width, bottom = min(y * 2 + 1, height - 1) * width
             for x in 0 ..< chromaWidth {
-                let left = x * 2, right = min(left + 1, width - 1)
+                let left = x * 2, right = min(left + 1, width - 1), index = y * chromaWidth + x
                 let corners = ((top + left) * 4, (top + right) * 4, (bottom + left) * 4, (bottom + right) * 4)
-                let weights = (UInt32(pixels[corners.0 + 3]), UInt32(pixels[corners.1 + 3]), UInt32(pixels[corners.2 + 3]), UInt32(pixels[corners.3 + 3]))
-                let weight = weights.0 + weights.1 + weights.2 + weights.3
-                func average(_ channel: Int) -> Int {
-                    let values = (linear[Int(pixels[corners.0 + channel])], linear[Int(pixels[corners.1 + channel])],
-                                  linear[Int(pixels[corners.2 + channel])], linear[Int(pixels[corners.3 + channel])])
-                    guard weight > 0, weight < 4 * 255 else { return encoded(values.0 + values.1 + values.2 + values.3) }
-                    let sum = weights.0 * values.0 + weights.1 * values.1 + weights.2 * values.2 + weights.3 * values.3
-                    return encoded((sum * (1 << 19 / weight)) >> 17)
+                var weights: (UInt32, UInt32, UInt32, UInt32) = (1, 1, 1, 1), scale: UInt32?
+                if !isOpaque {
+                    let alphas = (UInt32(pixels[corners.0 + 3]), UInt32(pixels[corners.1 + 3]), UInt32(pixels[corners.2 + 3]), UInt32(pixels[corners.3 + 3]))
+                    let weight = alphas.0 + alphas.1 + alphas.2 + alphas.3
+                    if weight > 0, weight < 4 * 255 { (weights, scale) = (alphas, 1 << 19 / weight) }
                 }
-                func chroma(_ value: Int) -> UInt8 { UInt8(max(0, min(255, (value + 1 << 17 + 128 << 18) >> 18))) }
-                let (r, g, b) = (average(0), average(1), average(2)), index = y * chromaWidth + x
-                blue[index] = chroma(-9719 * r - 19081 * g + 28800 * b)
-                red[index] = chroma(28800 * r - 24116 * g - 4684 * b)
+                @inline(__always) func average(_ channel: Int) -> Int {
+                    let values = (linear[Int(pixels[corners.0 &+ channel])], linear[Int(pixels[corners.1 &+ channel])],
+                                  linear[Int(pixels[corners.2 &+ channel])], linear[Int(pixels[corners.3 &+ channel])])
+                    guard let scale else { return encoded(values.0 &+ values.1 &+ values.2 &+ values.3) }
+                    let sum = weights.0 &* values.0 &+ weights.1 &* values.1 &+ weights.2 &* values.2 &+ weights.3 &* values.3
+                    return encoded((sum &* scale) >> 17)
+                }
+                let (r, g, b) = (average(0), average(1), average(2))
+                blue[index] = chroma(-9719 &* r &- 19081 &* g &+ 28800 &* b)
+                red[index] = chroma(28800 &* r &- 24116 &* g &- 4684 &* b)
             }
         }
     }

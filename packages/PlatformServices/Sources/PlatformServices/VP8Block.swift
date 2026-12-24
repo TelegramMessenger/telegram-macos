@@ -80,6 +80,11 @@ struct VP8Block {
         return pass(pass(transposed).transposed)
     }
 
+    @inline(__always) var isZero: Bool {
+        let any = first | second | third | fourth
+        return any.x | any.y | any.z | any.w == 0
+    }
+
     @inline(__always) var averages: VP8Block { hadamard.map { $0 &>> 1 } }
 
     @inline(__always) var fromAverages: VP8Block {
@@ -102,34 +107,27 @@ struct VP8Block {
 }
 
 struct VP8Levels {
-    var values: SIMD16<Int16>
-    var last: Int
+    let values: SIMD16<Int16>
+    private let used: UInt32
 
-    static let zero = VP8Levels(values: .zero, last: -1)
-
-    @inline(__always) init(values: SIMD16<Int16>, last: Int) {
-        (self.values, self.last) = (values, last)
-    }
+    static let zero = VP8Levels(VP8Block(repeating: 0))
 
     @inline(__always) init(_ block: VP8Block) {
-        let any = block.first | block.second | block.third | block.fourth
-        guard any.x | any.y | any.z | any.w != 0 else {
-            self = .zero
-            return
-        }
         @inline(__always) func short(_ value: Int32) -> Int16 { Int16(truncatingIfNeeded: value) }
+        @inline(__always) func places(_ row: VP8Block.Row, _ bits: VP8Block.Row) -> VP8Block.Row { ((row | (0 &- row)) &>> 31) & bits }
         let (a, b, c, d) = (block.first, block.second, block.third, block.fourth)
         values = SIMD16(short(a.x), short(a.y), short(b.x), short(c.x), short(b.y), short(a.z), short(a.w), short(b.z),
                         short(c.y), short(d.x), short(d.y), short(c.z), short(b.w), short(c.w), short(d.z), short(d.w))
-        last = 15
-        while last > 0, values[last] == 0 { last -= 1 }
+        let bits = places(a, VP8Block.Row(1 << 0, 1 << 1, 1 << 5, 1 << 6)) | places(b, VP8Block.Row(1 << 2, 1 << 4, 1 << 7, 1 << 12))
+            | places(c, VP8Block.Row(1 << 3, 1 << 8, 1 << 11, 1 << 13)) | places(d, VP8Block.Row(1 << 9, 1 << 10, 1 << 14, 1 << 15))
+        used = UInt32(truncatingIfNeeded: bits.x | bits.y | bits.z | bits.w)
     }
 
-    var hasValues: Bool { last >= 0 }
+    @inline(__always) var last: Int { 31 - used.leadingZeroBitCount }
 
-    var detailCount: Int {
-        last < 1 ? 0 : (1 ... last).reduce(0) { $0 + (values[$1] == 0 ? 0 : 1) }
-    }
+    @inline(__always) var hasValues: Bool { used != 0 }
+
+    @inline(__always) var detailCount: Int { (used & ~1).nonzeroBitCount }
 }
 
 struct VP8Quantizer {

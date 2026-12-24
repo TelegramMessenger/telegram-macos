@@ -62,35 +62,62 @@ struct VP8SmallEdges {
         }
     }
 
-    @inline(__always) private static func blend(_ a: Int32, _ b: Int32, _ c: Int32) -> Int32 { (a &+ 2 &* b &+ c &+ 2) >> 2 }
-    @inline(__always) private static func blend(_ a: Int32, _ b: Int32) -> Int32 { (a &+ b &+ 1) >> 1 }
+    @inline(__always) func predictions(at index: Int) -> VP8SmallPredictions { VP8SmallPredictions(pixels, Self.starts[index]) }
+}
 
-    func predictions(at index: Int) -> [VP8Block] {
-        typealias Row = VP8Block.Row
-        let start = Self.starts[index]
-        let (a, b, c, d) = (pixels[start], pixels[start + 1], pixels[start + 2], pixels[start + 3])
-        let (e, f, g, h) = (pixels[start + 4], pixels[start + 5], pixels[start + 6], pixels[start + 7])
-        let (x, i, j, k, l) = (pixels[start - 1], pixels[start - 2], pixels[start - 3], pixels[start - 4], pixels[start - 5])
-        let above = Row(a, b, c, d), before = Row(i, j, k, l)
-        let (xab, abc, bcd, cde) = (Self.blend(x, a, b), Self.blend(a, b, c), Self.blend(b, c, d), Self.blend(c, d, e))
-        let vertical = Row(xab, abc, bcd, cde)
-        let (xij, ijk, jkl, kll) = (Self.blend(x, i, j), Self.blend(i, j, k), Self.blend(j, k, l), Self.blend(k, l, l))
-        let axi = Self.blend(a, x, i)
-        let (xa, ab, bc, cd) = (Self.blend(x, a), Self.blend(a, b), Self.blend(b, c), Self.blend(c, d))
-        let (def, efg, fgh, ghh) = (Self.blend(d, e, f), Self.blend(e, f, g), Self.blend(f, g, h), Self.blend(g, h, h))
-        let de = Self.blend(d, e)
-        let (xi, ij, jk, kl) = (Self.blend(x, i), Self.blend(i, j), Self.blend(j, k), Self.blend(k, l))
-        return [
-            VP8Block(repeating: (a + b + c + d + i + j + k + l + 4) >> 3),
-            VP8Edges.gradient(above, before, x),
-            VP8Block(vertical, vertical, vertical, vertical),
-            VP8Block(Row(repeating: xij), Row(repeating: ijk), Row(repeating: jkl), Row(repeating: kll)),
-            VP8Block(Row(axi, xab, abc, bcd), Row(xij, axi, xab, abc), Row(ijk, xij, axi, xab), Row(jkl, ijk, xij, axi)),
-            VP8Block(Row(xa, ab, bc, cd), Row(axi, xab, abc, bcd), Row(xij, xa, ab, bc), Row(ijk, axi, xab, abc)),
-            VP8Block(Row(abc, bcd, cde, def), Row(bcd, cde, def, efg), Row(cde, def, efg, fgh), Row(def, efg, fgh, ghh)),
-            VP8Block(Row(ab, bc, cd, de), Row(abc, bcd, cde, def), Row(bc, cd, de, efg), Row(bcd, cde, def, fgh)),
-            VP8Block(Row(xi, axi, xab, abc), Row(ij, xij, xi, axi), Row(jk, ijk, ij, xij), Row(kl, jkl, jk, ijk)),
-            VP8Block(Row(ij, ijk, jk, jkl), Row(jk, jkl, kl, kll), Row(kl, kll, l, l), Row(repeating: l)),
-        ]
+struct VP8SmallPredictions {
+    private typealias Row = VP8Block.Row
+
+    private let above: Row
+    private let beyond: Row
+    private let before: Row
+    private let corner: Int32
+
+    @inline(__always) init(_ pixels: [Int32], _ start: Int) {
+        above = Row(pixels[start], pixels[start + 1], pixels[start + 2], pixels[start + 3])
+        beyond = Row(pixels[start + 4], pixels[start + 5], pixels[start + 6], pixels[start + 7])
+        before = Row(pixels[start - 2], pixels[start - 3], pixels[start - 4], pixels[start - 5])
+        corner = pixels[start - 1]
+    }
+
+    @inline(__always) private static func blend(_ a: Row, _ b: Row, _ c: Row) -> Row { (a &+ b &+ b &+ c &+ 2) &>> 2 }
+    @inline(__always) private static func blend(_ a: Row, _ b: Row) -> Row { (a &+ b &+ 1) &>> 1 }
+
+    @inline(__always) subscript(mode: Int) -> VP8Block {
+        let (a, b, d, e, h) = (above.x, above.y, above.w, beyond.x, beyond.w), (x, i, j, l) = (corner, before.x, before.y, before.w)
+        let next = Row(b, above.z, d, e), previous = Row(x, a, b, above.z)
+        let lower = Row(j, before.z, l, l), upper = Row(x, i, j, before.z)
+        switch mode {
+        case 0: return VP8Block(repeating: ((above &+ before).wrappedSum() &+ 4) >> 3)
+        case 1: return VP8Edges.gradient(above, before, x)
+        case 2:
+            let row = Self.blend(previous, above, next)
+            return VP8Block(row, row, row, row)
+        case 3:
+            let row = Self.blend(upper, before, lower)
+            return VP8Block(Row(repeating: row.x), Row(repeating: row.y), Row(repeating: row.z), Row(repeating: row.w))
+        case 4, 5, 8:
+            let top = Self.blend(previous, above, next), side = Self.blend(upper, before, lower), edge = (a &+ x &+ x &+ i &+ 2) >> 2
+            if mode == 4 {
+                return VP8Block(Row(edge, top.x, top.y, top.z), Row(side.x, edge, top.x, top.y), Row(side.y, side.x, edge, top.x), Row(side.z, side.y, side.x, edge))
+            }
+            if mode == 5 {
+                let half = Self.blend(previous, above)
+                return VP8Block(half, Row(edge, top.x, top.y, top.z), Row(side.x, half.x, half.y, half.z), Row(side.y, edge, top.x, top.y))
+            }
+            let half = Self.blend(upper, before)
+            return VP8Block(Row(half.x, edge, top.x, top.y), Row(half.y, side.x, half.x, edge), Row(half.z, side.y, half.y, side.x), Row(half.w, side.z, half.z, side.y))
+        case 6, 7:
+            let near = Self.blend(above, next, Row(above.z, d, e, beyond.y))
+            let far = Self.blend(Row(d, e, beyond.y, beyond.z), beyond, Row(beyond.y, beyond.z, h, h))
+            if mode == 6 {
+                return VP8Block(Row(near.x, near.y, near.z, far.x), Row(near.y, near.z, far.x, far.y), Row(near.z, far.x, far.y, far.z), far)
+            }
+            let half = Self.blend(above, next)
+            return VP8Block(half, Row(near.x, near.y, near.z, far.x), Row(half.y, half.z, half.w, far.y), Row(near.y, near.z, far.x, far.z))
+        default:
+            let side = Self.blend(before, lower, Row(before.z, l, l, l)), half = Self.blend(before, lower)
+            return VP8Block(Row(half.x, side.x, half.y, side.y), Row(half.y, side.y, half.z, side.z), Row(half.z, side.z, l, l), Row(repeating: l))
+        }
     }
 }
