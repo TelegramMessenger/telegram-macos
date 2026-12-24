@@ -1,5 +1,5 @@
 {
-  "total": 311,
+  "total": 312,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -75,7 +75,8 @@
     "ThemeSettings",
     "UniqueGiftBackground",
     "UniqueGiftRenderer",
-    "WalletEngine"
+    "WalletEngine",
+    "WebAppUI"
   ],
   "modules": {
     "AIAssistantUI": ["AssistantMotion", "AssistantRules", "WidgetHTMLCompiler"],
@@ -184,7 +185,7 @@
     "UniqueGiftRenderer": ["UniqueGiftRenderer"],
     "WalletEngine": ["WalletEngineFFI"],
     "WalletUI": ["WalletRules"],
-    "WebAppUI": ["BrowserFind", "MiniAppSecurity", "WebAppState"],
+    "WebAppUI": ["BrowserFind", "MiniAppSecurity", "WebAppState", "WebAppUI"],
     "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore"]
   }
 }
