@@ -88,8 +88,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@apolovenckov](https://github.com/apolovenckov) | 536 | Core | 28 | 1 | – |
 | 50 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 51 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 52 | [@bozzhik](https://github.com/bozzhik) | 516 | Core | 12 | 5 | 3 |
-| 53 | [@ded-achtung](https://github.com/ded-achtung) | 516 | Core | 19 | 6 | – |
+| 52 | [@ded-achtung](https://github.com/ded-achtung) | 519 | Core | 20 | 6 | – |
+| 53 | [@bozzhik](https://github.com/bozzhik) | 516 | Core | 12 | 5 | 3 |
 | 54 | [@le-sanzhar](https://github.com/le-sanzhar) | 509 | Core | 9 | 6 | 9 |
 | 55 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 56 | [@vezmenov](https://github.com/vezmenov) | 460 | Core | 9 | 5 | – |
