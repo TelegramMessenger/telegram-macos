@@ -30,4 +30,29 @@ final class AES256BlockChainTests: XCTestCase {
             XCTAssertEqual(chain.decrypt(chain.encrypt(plain, vector: vector), vector: vector), plain)
         }
     }
+
+    func testMultiBatchBoundariesMatchSingleBlockReference() {
+        let key = (0 ..< 32).map { UInt8(truncatingIfNeeded: $0 &* 19 &+ 3) }
+        let vector = (0 ..< 16).map { UInt8(truncatingIfNeeded: $0 &* 29 &+ 7) }
+        let chain = AES256BlockChain(key: key)
+        let cipher = AES256(key: key)
+        let zeros = [UInt8](repeating: 0, count: 16)
+        for blockCount in [0, 1, 2, 15, 16, 17, 31, 32, 33, 64] {
+            let plain = (0 ..< blockCount * 16).map { UInt8(truncatingIfNeeded: $0 &* 43 &+ blockCount) }
+            var expected = [UInt8]()
+            expected.reserveCapacity(plain.count)
+            var previous = vector
+            for start in stride(from: 0, to: plain.count, by: 16) {
+                var xored = [UInt8](repeating: 0, count: 16)
+                for i in 0 ..< 16 { xored[i] = plain[start + i] ^ previous[i] }
+                var block = zeros
+                cipher.applyCounterMode(counter: xored, input: zeros, output: &block)
+                expected.append(contentsOf: block)
+                previous = block
+            }
+            let encrypted = chain.encrypt(plain, vector: vector)
+            XCTAssertEqual(encrypted, expected, "encrypt \(blockCount) blocks")
+            XCTAssertEqual(chain.decrypt(encrypted, vector: vector), plain, "decrypt \(blockCount) blocks")
+        }
+    }
 }
