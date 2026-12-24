@@ -64,6 +64,19 @@ static int32_t timing_codec(enum AVCodecID codec) {
     }
 }
 
+static void read_size(AVFormatContext *format, AVStream *stream, MDMediaFacts *facts) {
+    MDMediaInfo shown = {0};
+    MDReadDisplay(format, stream, &shown);
+    double width = stream->codecpar->width * shown.sampleAspectRatio, height = stream->codecpar->height;
+    if (shown.sampleAspectRatio > 100 || width < 1 || width > 32768) width = stream->codecpar->width;
+    facts->width = fabs(width * shown.transformA + height * shown.transformC);
+    facts->height = fabs(width * shown.transformB + height * shown.transformD);
+    if (fabs(shown.transformA * shown.transformD - shown.transformB * shown.transformC) > 0.000000000001 &&
+        facts->width >= 1 && facts->height >= 1 && facts->width <= 32768 && facts->height <= 32768) return;
+    facts->width = width;
+    facts->height = height;
+}
+
 static bool probe_input(MDTimingInput input, MDMediaFacts *facts, char *title, char *performer, size_t capacity) {
     MDMediaTiming *result = &facts->timing;
     memset(facts, 0, sizeof(*facts));
@@ -102,8 +115,7 @@ static bool probe_input(MDTimingInput input, MDMediaFacts *facts, char *title, c
             result->videoStart = start;
             result->videoDuration = duration;
             result->videoCodec = timing_codec(stream->codecpar->codec_id);
-            facts->width = stream->codecpar->width;
-            facts->height = stream->codecpar->height;
+            read_size(format, stream, facts);
             AVRational rate = av_guess_frame_rate(format, stream, NULL);
             if (rate.den > 0) facts->frameRate = av_q2d(rate);
         }
