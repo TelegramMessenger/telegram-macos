@@ -174,6 +174,21 @@ public struct PlatformRegularFiles {
         return (bytes, directory)
     }
 
+    public func moveFile(_ source: String, toUnused destination: String) throws {
+        guard !source.utf8.contains(0), !destination.utf8.contains(0) else { throw CocoaError(.fileWriteInvalidFileName) }
+        #if canImport(Darwin)
+        if renamex_np(source, destination, UInt32(RENAME_EXCL)) == 0 { return }
+        guard errno == ENOTSUP || errno == EINVAL else { throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown) }
+        #endif
+        let claim = open(destination, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard claim >= 0 else { throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown) }
+        close(claim)
+        guard rename(source, destination) == 0 else {
+            unlink(destination)
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
     private var readFlags: Int32 { O_RDONLY | O_NONBLOCK | O_CLOEXEC }
 
     private func regularSize(_ info: stat, maximumBytes: Int64) -> Int64? {
@@ -272,7 +287,7 @@ public struct PlatformRegularFiles {
             #if os(macOS)
             if let snapshot, snapshot.pathExtension != fileExtension, !fileExtension.isEmpty {
                 let url = snapshot.appendingPathExtension(fileExtension)
-                if renamex_np(snapshot.path, url.path, UInt32(RENAME_EXCL)) == 0 { self.snapshot = url }
+                if (try? PlatformRegularFiles().moveFile(snapshot.path, toUnused: url.path)) != nil { self.snapshot = url }
             }
             #endif
             return snapshot
