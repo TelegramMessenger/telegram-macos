@@ -156,13 +156,11 @@ public enum WindowsClipboardCodec {
         let bytes = Array(data)
         var units: [UInt16] = []
         units.reserveCapacity(bytes.count / 2)
-        var index = 0
+        var index = bytes.starts(with: [0xFF, 0xFE]) ? 2 : 0
         while index + 1 < bytes.count {
             let unit = UInt16(bytes[index]) | (UInt16(bytes[index + 1]) << 8)
             index += 2
-            if unit == 0 {
-                break
-            }
+            if unit == 0 { break }
             if unit == 0x000D {
                 if index + 1 < bytes.count {
                     let next = UInt16(bytes[index]) | (UInt16(bytes[index + 1]) << 8)
@@ -182,7 +180,8 @@ public enum WindowsClipboardCodec {
         guard data.count <= maxTextBytes else { return nil }
         let bytes = Array(data)
         let end = bytes.firstIndex(of: 0) ?? bytes.count
-        guard let decoded = String(bytes: bytes[..<end], encoding: .utf8) else { return nil }
+        guard var decoded = String(bytes: bytes[..<end], encoding: .utf8) else { return nil }
+        if decoded.utf8.count == end, decoded.unicodeScalars.first == "\u{feff}" { decoded.unicodeScalars.removeFirst() }
         return decoded
             .replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
             .replacingOccurrences(of: "\r", with: "\n", options: .literal)

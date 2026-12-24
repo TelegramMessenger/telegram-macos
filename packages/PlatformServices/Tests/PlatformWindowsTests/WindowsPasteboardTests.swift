@@ -52,8 +52,7 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "Hello\nWorld\nПривет 👋\nEnd")
         XCTAssertEqual(pasteboard.data(forType: .string), Data("Hello\nWorld\nПривет 👋\nEnd".utf8))
 
-        let raw = transport.read(.unicodeText)
-        XCTAssertEqual(raw, WindowsClipboardCodec.encodeUnicodeText("Hello\r\nWorld\r\nПривет 👋\r\nEnd"))
+        XCTAssertEqual(transport.read(.unicodeText), WindowsClipboardCodec.encodeUnicodeText("Hello\r\nWorld\r\nПривет 👋\r\nEnd"))
 
         pasteboard.clearContents()
         XCTAssertFalse(pasteboard.hasString)
@@ -62,15 +61,17 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertTrue(pasteboard.pasteboardItems.isEmpty)
     }
 
-    func testFallsBackToANSITextAndStopsAtNUL() {
-        transport.setExternal([WindowsClipboardEntry(format: .text, data: Data("line1\r\nline2\0trailing".utf8))])
-        XCTAssertTrue(pasteboard.hasString)
-        XCTAssertEqual(pasteboard.string(forType: .string), "line1\nline2")
-
-        var withNul = WindowsClipboardCodec.encodeUnicodeText("visible")
-        withNul.append(contentsOf: WindowsClipboardCodec.encodeUnicodeText("hidden"))
-        transport.setExternal([WindowsClipboardEntry(format: .unicodeText, data: withNul)])
-        XCTAssertEqual(pasteboard.string(forType: .string), "visible")
+    func testTextDropsOneInitialByteOrderMarkAndStopsAtNUL() throws {
+        for (format, text, expected) in [(WindowsClipboardFormat.text, "line1\r\nline2", "line1\nline2"), (.unicodeText, "visible", "visible"),
+                                         (.text, "\u{feff}\u{feff}тест\r\n👋", "\u{feff}тест\n👋"), (.unicodeText, "\u{feff}\u{feff}a\u{feff}b", "\u{feff}a\u{feff}b"),
+                                         (.url, "\u{feff}tg://resolve?domain=telegram", "tg://resolve?domain=telegram")] {
+            let bytes = try XCTUnwrap((text + "\0hidden").data(using: format == .text ? .utf8 : .utf16LittleEndian))
+            transport.setExternal([WindowsClipboardEntry(format: format, data: bytes)])
+            let type: PlatformPasteboardType = format == .url ? .url : .string
+            if type == .string { XCTAssertTrue(pasteboard.hasString) }
+            XCTAssertEqual(pasteboard.string(forType: type), expected)
+            XCTAssertEqual(pasteboard.data(forType: type), Data(expected.utf8))
+        }
     }
 
     func testHTMLFormatRoundTripAndMalformedHeaders() {
@@ -415,10 +416,9 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertTrue(pasteboard.setString("https://telegram.org/apps", forType: .url))
         XCTAssertEqual(pasteboard.string(forType: .url), "https://telegram.org/apps")
 
-        XCTAssertFalse(pasteboard.setString("javascript:alert(1)", forType: .url))
-        XCTAssertFalse(pasteboard.setString("ms-msdt:/id", forType: .url))
-        XCTAssertFalse(pasteboard.setString("https://example.org/a b", forType: .url))
-
+        for invalid in ["javascript:alert(1)", "ms-msdt:/id", "https://example.org/a b"] {
+            XCTAssertFalse(pasteboard.setString(invalid, forType: .url))
+        }
         transport.acceptWrites = false
         XCTAssertFalse(pasteboard.setString("blocked", forType: .string))
         XCTAssertEqual(pasteboard.string(forType: .url), "https://telegram.org/apps")
