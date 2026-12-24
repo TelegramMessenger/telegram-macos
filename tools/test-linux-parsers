@@ -127,6 +127,8 @@ SUITES = [
     {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
     {"package": "TelegramMedia", "suite": "VideoTrimCoreTests", "submodules": []},
     {"package": "TelegramMedia", "suite": "MediaPlaybackControlsTests", "submodules": []},
+    {"package": "TelegramMedia", "suite": "AudioFeatureExtractionTests", "submodules": []},
+    {"package": "TelegramMedia", "suite": "WallpaperCacheCoreTests", "submodules": []},
     {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": []},
     {"package": "ChatCore", "suite": "AlbumGeometryTests", "submodules": []},
     {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
