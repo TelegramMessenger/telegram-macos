@@ -6,9 +6,7 @@ public protocol LottieFramePlayback: AnyObject {
     var state: Signal<LottiePlayerState, NoError> { get }
 }
 
-#if canImport(QuartzCore)
 extension LottiePlayerView: LottieFramePlayback {}
-#endif
 
 public final class LottieLayerPlayer: LottieFramePlayback {
     private final class Rendering {

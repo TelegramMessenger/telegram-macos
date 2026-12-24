@@ -1,4 +1,3 @@
-#if canImport(QuartzCore)
 import Foundation
 import FoundationUtils
 import LoomCore
@@ -15,7 +14,9 @@ open class LottiePlayerView: LoomHostView {
             let (name, data, size, still) = input
             let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
             player.userInteractionEnabled = false
+            #if canImport(QuartzCore)
             player.setAccessibilityElement(false)
+            #endif
             player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: size), cachePurpose: .none, playPolicy: still ? .framesCount(1) : .onceEnd))
             return LoomViewSlot(player)
         }
@@ -23,12 +24,24 @@ open class LottiePlayerView: LoomHostView {
 
     public override var isFlipped: Bool { true }
 
+    #if canImport(QuartzCore)
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         player.resize(newSize)
     }
 
     public override func viewDidChangeBackingProperties() { player.updateBackingScale(Int(backingScaleFactor)) }
+    #else
+    open override func frameSizeDidChange(from previous: CGSize) {
+        super.frameSizeDidChange(from: previous)
+        player.resize(frame.size)
+    }
+
+    open override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        player.updateBackingScale(Int(backingScaleFactor))
+    }
+    #endif
 
     public func playAgain() { player.playAgain() }
 
@@ -40,4 +53,3 @@ open class LottiePlayerView: LoomHostView {
         player.set(animation, reset: reset)
     }
 }
-#endif
