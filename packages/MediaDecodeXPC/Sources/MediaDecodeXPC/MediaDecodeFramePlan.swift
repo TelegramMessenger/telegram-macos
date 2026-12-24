@@ -19,11 +19,11 @@ struct MediaDecodeFramePlan {
               output.width.rounded() == output.width, output.height.rounded() == output.height,
               (1 ... CGFloat(MediaDecodeLimits.maximumPictureSide)).contains(output.width),
               (1 ... CGFloat(MediaDecodeLimits.maximumPictureSide)).contains(output.height) else { return nil }
-        let source = CGSize(width: width, height: height)
+        let source = CGSize(width: CGFloat(width), height: CGFloat(height))
         let rotated = a == 0 && d == 0
         if format == .videoRangeNV12 && (rotated || (b == 0 && c == 0)) {
             transferSize = rotated ? CGSize(width: output.height, height: output.width) : output
-            conversion = .orientedNV12(rotated: rotated, resample: transferSize == source)
+            conversion = .orientedNV12(rotated: rotated, resample: transferSize.width == source.width && transferSize.height == source.height)
         } else {
             transferSize = source
             conversion = format == .bgra ? .bgra : .transfer
