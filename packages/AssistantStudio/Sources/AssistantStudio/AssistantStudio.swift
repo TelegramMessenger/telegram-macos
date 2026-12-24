@@ -682,14 +682,12 @@ public final class AssistantStudio {
         let presenter = try self.presenter()
         let target: String?
         if let version = params.string("version") {
-            guard item.versions.contains(where: { $0.version == version }) else {
+            guard item.version(named: version) != nil else {
                 throw StudioError("no version \(version); versions: \(item.versions.map(\.version).joined(separator: ", "))")
             }
             target = version
-        } else if item.removed {
-            target = item.current?.version
         } else {
-            target = item.versions.count >= 2 ? item.versions[item.versions.count - 2].version : nil
+            target = item.defaultRollbackVersion
         }
         guard let target else {
             confirmRemoval(id, record: record, using: presenter, title: "Remove \(item.name)?",
