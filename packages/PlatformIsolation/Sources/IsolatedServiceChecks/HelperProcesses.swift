@@ -2,10 +2,10 @@
 import Foundation
 import WinSDK
 
-enum HelperProcesses {
-    typealias ID = DWORD
+public enum HelperProcesses {
+    public typealias ID = DWORD
 
-    static func running(_ name: String) -> [ID] {
+    public static func running(_ name: String) -> [ID] {
         var found: [ID] = [], entry = PROCESSENTRY32W()
         entry.dwSize = DWORD(MemoryLayout<PROCESSENTRY32W>.size)
         snapshot(TH32CS_SNAPPROCESS) { list in
@@ -19,10 +19,10 @@ enum HelperProcesses {
         return found
     }
 
-    static func stop(_ process: ID) -> Bool { change(process) { SuspendThread($0) } }
-    static func resume(_ process: ID) -> Bool { change(process) { ResumeThread($0) } }
+    public static func stop(_ process: ID) -> Bool { change(process) { SuspendThread($0) } }
+    public static func resume(_ process: ID) -> Bool { change(process) { ResumeThread($0) } }
 
-    static func end(_ process: ID) -> Bool {
+    public static func end(_ process: ID) -> Bool {
         guard let handle = OpenProcess(DWORD(PROCESS_TERMINATE), false, process) else { return false }
         defer { CloseHandle(handle) }
         return TerminateProcess(handle, 1)
@@ -54,16 +54,16 @@ enum HelperProcesses {
 import Foundation
 import Glibc
 
-enum HelperProcesses {
-    typealias ID = pid_t
+public enum HelperProcesses {
+    public typealias ID = pid_t
 
-    static func running(_ name: String) -> [ID] {
+    public static func running(_ name: String) -> [ID] {
         let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
         let children = tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { ID($0) } }
         return children.filter { (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == String(name.prefix(15)) + "\n" }
     }
 
-    static func stop(_ process: ID) -> Bool {
+    public static func stop(_ process: ID) -> Bool {
         guard kill(process, SIGSTOP) == 0 else { return false }
         let limit = Date(timeIntervalSinceNow: 30)
         while (try? status("\(process)"))?["State"]?.hasPrefix("T") != true {
@@ -73,10 +73,10 @@ enum HelperProcesses {
         return true
     }
 
-    static func resume(_ process: ID) -> Bool { kill(process, SIGCONT) == 0 }
-    static func end(_ process: ID) -> Bool { kill(process, SIGKILL) == 0 }
+    public static func resume(_ process: ID) -> Bool { kill(process, SIGCONT) == 0 }
+    public static func end(_ process: ID) -> Bool { kill(process, SIGKILL) == 0 }
 
-    static func status(_ process: String) throws -> [String: String] {
+    public static func status(_ process: String) throws -> [String: String] {
         let lines = try String(contentsOfFile: "/proc/\(process)/status", encoding: .utf8).split(separator: "\n").map { $0.split(separator: ":", maxSplits: 1) }
         return Dictionary(lines.filter { $0.count == 2 }.map { (String($0[0]), $0[1].trimmingCharacters(in: .whitespaces)) }, uniquingKeysWith: { first, _ in first })
     }

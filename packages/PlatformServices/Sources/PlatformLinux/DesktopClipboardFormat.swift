@@ -120,15 +120,18 @@ enum DesktopClipboardFormat {
         return formats.map { DesktopClipboardContent(format: $0, data: data) }
     }
 
-    static func charset(_ format: String) -> String.Encoding? {
+    static func charset(_ format: String, data: Data) -> String.Encoding? {
         let key = normalized(format)
         if key == "string" { return .isoLatin1 }
-        guard key.hasPrefix("text/plain;") || key.hasPrefix("text/html;") else { return nil }
-        return charsets.first { key.hasSuffix(";charset=" + $0.0) }?.1
+        if key.hasPrefix("text/plain;") || key.hasPrefix("text/html;"),
+           let encoding = charsets.first(where: { key.hasSuffix(";charset=" + $0.0) })?.1 {
+            return encoding
+        }
+        return data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) ? .utf16 : nil
     }
 
     static func text(_ data: Data, format: String) -> String? {
-        if let encoding = charset(format) {
+        if let encoding = charset(format, data: data) {
             if encoding == .isoLatin1 {
                 var value = ""
                 for byte in data { value.unicodeScalars.append(UnicodeScalar(byte)) }
@@ -139,9 +142,6 @@ enum DesktopClipboardFormat {
             var end = data.endIndex
             while end > data.startIndex, data[end - 1] == 0, data[end - 2] == 0 { end -= 2 }
             return String(data: data[..<end], encoding: encoding)
-        }
-        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
-            return String(data: data, encoding: .utf16)
         }
         let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
         return String(data: data[..<end], encoding: .utf8)

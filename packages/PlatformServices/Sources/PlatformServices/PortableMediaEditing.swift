@@ -85,12 +85,12 @@ public final class PortableMediaEditing: PlatformMediaEditing {
         return Self.still(pictures, at: time, maximumSize)
     }
 
-    private static func still(_ pictures: MediaPictures, at time: MediaTicks, _ maximum: CGSize) -> PlatformImage? {
+    static func still(_ pictures: MediaPictures, at time: MediaTicks, _ maximum: CGSize) -> PlatformImage? {
         guard time < pictures.composition.length, let image = try? pictures.image(at: time) else { return nil }
         let limits = [(maximum.width, image.width), (maximum.height, image.height)].filter { $0.0 > 0 && $0.0.isFinite }
-        let scale = limits.reduce(CGFloat(1)) { min($0, $1.0 / CGFloat($1.1)) }
-        guard scale < 1 else { return image }
-        return image.resized(width: max(1, Int((CGFloat(image.width) * scale).rounded())), height: max(1, Int((CGFloat(image.height) * scale).rounded())))
+        guard let (limit, side) = limits.min(by: { $0.0 / CGFloat($0.1) < $1.0 / CGFloat($1.1) }), limit < CGFloat(side) else { return image }
+        func fitted(_ edge: Int) -> Int { max(1, Int(CGFloat(edge) * limit / CGFloat(side))) }
+        return image.resized(width: fitted(image.width), height: fitted(image.height))
     }
 
     public func generateThumbnails(of source: PlatformMediaSource, size: CGSize, times: [Double], reply: @escaping (_ index: Int, _ time: Double, _ image: PlatformImage?) -> Void) -> PlatformCancellable {

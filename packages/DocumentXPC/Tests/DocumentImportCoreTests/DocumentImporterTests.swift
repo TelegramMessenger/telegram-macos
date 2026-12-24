@@ -101,8 +101,19 @@ final class DocumentImporterTests: XCTestCase {
         XCTAssertNil(DocumentImportRequest.contact(Data(count: DocumentLimits.maximumContactBytes + 1)).encode())
     }
 
+    func testRichTextIsReadWithoutAppKit() throws {
+        let source = "{\\rtf1\\ansi {\\b bold} {\\field{\\*\\fldinst HYPERLINK \"https://example.org\"}{\\fldrslt site}}\\par}"
+        for format in [DocumentTextFormat.rtf, .sanitizedRTF] {
+            let value = try XCTUnwrap(text(source, format))
+            XCTAssertEqual(value.text, "bold site\n")
+            XCTAssertEqual(value.runs.first?.bold, true)
+            XCTAssertEqual(value.runs.compactMap(\.link), ["https://example.org"])
+        }
+        XCTAssertTrue(try isRejected(.text(Data("text".utf8), .sanitizedRTF)))
+    }
+
     func testFormatsWithoutAPortableParserAreRejected() throws {
-        for format in [DocumentTextFormat.rtf, .rtfd, .sanitizedRTF, .sanitizedRTFD] {
+        for format in [DocumentTextFormat.rtfd, .sanitizedRTFD] {
             XCTAssertTrue(try isRejected(.text(Data("{\\rtf1 text}".utf8), format)), "\(format)")
         }
         XCTAssertNil(DocumentImporter.inlineMarkdown(Data("text".utf8), format: .html))

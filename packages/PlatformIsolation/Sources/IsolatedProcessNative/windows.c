@@ -80,16 +80,16 @@ static void stop_watching(PTP_TIMER timer) {
     CloseThreadpoolTimer(timer);
 }
 
-static BOOL allow_containers(PACL current, DWORD rights, PACL *allowed) {
+static BOOL allow_containers(PACL current, DWORD rights, DWORD inheritance, PACL *allowed) {
     BYTE every_container[SECURITY_MAX_SID_SIZE];
     DWORD size = sizeof(every_container);
     if (!current || !CreateWellKnownSid(WinBuiltinAnyPackageSid, NULL, every_container, &size)) return FALSE;
     for (DWORD index = 0; index < current->AceCount; index++) {
         ACCESS_ALLOWED_ACE *entry = NULL;
         if (GetAce(current, index, (void **)&entry) && entry->Header.AceType == ACCESS_ALLOWED_ACE_TYPE && !(entry->Header.AceFlags & INHERIT_ONLY_ACE)
-            && (entry->Mask & rights) == rights && EqualSid(&entry->SidStart, every_container)) return FALSE;
+            && (entry->Header.AceFlags & inheritance) == inheritance && (entry->Mask & rights) == rights && EqualSid(&entry->SidStart, every_container)) return FALSE;
     }
-    EXPLICIT_ACCESSW access = { rights, GRANT_ACCESS, NO_INHERITANCE, { NULL, NO_MULTIPLE_TRUSTEE, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, (LPWSTR)every_container } };
+    EXPLICIT_ACCESSW access = { rights, GRANT_ACCESS, inheritance, { NULL, NO_MULTIPLE_TRUSTEE, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, (LPWSTR)every_container } };
     return SetEntriesInAclW(1, &access, current, allowed) == ERROR_SUCCESS;
 }
 
@@ -101,18 +101,18 @@ static void share_window_station(void) {
     DWORD size = 0;
     if (!station || !GetUserObjectInformationW(station, UOI_FLAGS, &flags, sizeof(flags), &size) || flags.dwFlags & WSF_VISIBLE) return;
     if (GetSecurityInfo(station, SE_WINDOW_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &current, NULL, &descriptor) != ERROR_SUCCESS) return;
-    if (allow_containers(current, WINSTA_READATTRIBUTES, &allowed)) {
+    if (allow_containers(current, WINSTA_READATTRIBUTES, NO_INHERITANCE, &allowed)) {
         SetSecurityInfo(station, SE_WINDOW_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, allowed, NULL);
         LocalFree(allowed);
     }
     LocalFree(descriptor);
 }
 
-static void share_file(wchar_t *path, DWORD rights) {
+static void share_file(wchar_t *path, DWORD rights, DWORD inheritance) {
     PSECURITY_DESCRIPTOR descriptor = NULL;
     PACL current = NULL, allowed = NULL;
     if (GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &current, NULL, &descriptor) != ERROR_SUCCESS) return;
-    if (allow_containers(current, rights, &allowed)) {
+    if (allow_containers(current, rights, inheritance, &allowed)) {
         SetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, allowed, NULL);
         LocalFree(allowed);
     }
@@ -127,6 +127,8 @@ static BOOL CALLBACK share_libraries(PINIT_ONCE once, void *program, void **cont
     while (folder && !wcschr(L"\\/", ((const wchar_t *)program)[folder - 1])) folder--;
     if (!folder || folder + 6 > capacity) return TRUE;
     wmemcpy(path, program, folder);
+    path[folder] = 0;
+    share_file(path, FILE_READ_ATTRIBUTES | SYNCHRONIZE, NO_INHERITANCE);
     wmemcpy(path + folder, L"*.dll", 6);
     HANDLE search = FindFirstFileW(path, &found);
     if (search == INVALID_HANDLE_VALUE) return TRUE;
@@ -134,7 +136,7 @@ static BOOL CALLBACK share_libraries(PINIT_ONCE once, void *program, void **cont
         size_t length = wcslen(found.cFileName) + 1;
         if (found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) || folder + length > capacity) continue;
         wmemcpy(path + folder, found.cFileName, length);
-        share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE);
+        share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
     } while (FindNextFileW(search, &found));
     FindClose(search);
     return TRUE;
@@ -189,7 +191,7 @@ static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE 
     BOOL started = FALSE;
     if (!InitOnceExecuteOnce(&desktop, create_desktop, NULL, NULL)) return FALSE;
     InitOnceExecuteOnce(&libraries, share_libraries, program, NULL);
-    share_file(program, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE);
+    share_file(program, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
     InitializeProcThreadAttributeList(NULL, 5, 0, &size);
     startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.lpDesktop = desktop_name;
@@ -231,7 +233,8 @@ static wchar_t *wide_path(const char *path) {
 void isolated_process_share_file(const char *path) {
     wchar_t *file = wide_path(path);
     DWORD attributes = file ? GetFileAttributesW(file) : INVALID_FILE_ATTRIBUTES;
-    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) share_file(file, FILE_GENERIC_READ);
+    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        share_file(file, FILE_GENERIC_READ, attributes & FILE_ATTRIBUTE_DIRECTORY ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE);
     free(file);
 }
 

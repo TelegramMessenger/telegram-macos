@@ -7,53 +7,71 @@ import XCTest
 final class WindowsAudioTests: XCTestCase {
     private final class FakeOutputDevice: WindowsAudioOutputDevice {
         let bufferFrames: Int
-        private let lock = NSLock()
-        private let space = DispatchSemaphore(value: 0)
+        private let condition = NSCondition()
         private var startSucceeds = true
         private var writeSucceeds = true
         private var interrupted = false
         private var writeBlocks = false
+        private var allowedWrites = 0
         private(set) var writtenChunks: [[UInt8]] = []
         private(set) var prepareCount = 0
         private(set) var interruptCount = 0
         private(set) var closeCount = 0
-        var onWrite: (([UInt8]) -> Void)?
+        private var writeCallback: (([UInt8]) -> Void)?
+
+        var onWrite: (([UInt8]) -> Void)? {
+            get { withLock { writeCallback } }
+            set { withLock { writeCallback = newValue } }
+        }
 
         init(bufferFrames: Int = 441) {
             self.bufferFrames = bufferFrames
         }
 
-        func setStartSucceeds(_ value: Bool) { lock.withLock { startSucceeds = value } }
-        func setWriteSucceeds(_ value: Bool) { lock.withLock { writeSucceeds = value } }
-        func setWriteBlocks(_ value: Bool) { lock.withLock { writeBlocks = value } }
-
-        func allowWrites(_ count: Int) {
-            for _ in 0 ..< count { space.signal() }
+        private func withLock<T>(_ body: () -> T) -> T {
+            condition.lock()
+            defer { condition.unlock() }
+            return body()
         }
 
-        var chunks: [[UInt8]] { lock.withLock { writtenChunks } }
-        var closes: Int { lock.withLock { closeCount } }
-        var interrupts: Int { lock.withLock { interruptCount } }
-        var prepares: Int { lock.withLock { prepareCount } }
+        func setStartSucceeds(_ value: Bool) { withLock { startSucceeds = value } }
+        func setWriteSucceeds(_ value: Bool) { withLock { writeSucceeds = value } }
+        func setWriteBlocks(_ value: Bool) { withLock { writeBlocks = value } }
+
+        func allowWrites(_ count: Int) {
+            withLock {
+                allowedWrites += count
+                condition.broadcast()
+            }
+        }
+
+        var chunks: [[UInt8]] { withLock { writtenChunks } }
+        var closes: Int { withLock { closeCount } }
+        var interrupts: Int { withLock { interruptCount } }
+        var prepares: Int { withLock { prepareCount } }
 
         func prepareToStart() -> Bool {
-            lock.withLock {
+            withLock {
                 prepareCount += 1
                 interrupted = false
+                allowedWrites = 0
                 return startSucceeds
             }
         }
 
         func write(_ bytes: [UInt8], count: Int) -> Bool {
-            let shouldBlock = lock.withLock { writeBlocks }
-            if shouldBlock {
-                space.wait()
-            }
-            let (ok, callback) = lock.withLock { () -> (Bool, (([UInt8]) -> Void)?) in
+            let (ok, callback) = withLock { () -> (Bool, (([UInt8]) -> Void)?) in
+                if writeBlocks {
+                    while !interrupted && allowedWrites == 0 {
+                        condition.wait()
+                    }
+                    guard !interrupted else { return (false, nil) }
+                    allowedWrites -= 1
+                }
                 guard !interrupted, writeSucceeds else { return (false, nil) }
                 let slice = Array(bytes.prefix(count))
                 writtenChunks.append(slice)
-                return (true, onWrite)
+                return (true, writeCallback)
             }
             if ok, let callback {
                 callback(Array(bytes.prefix(count)))
@@ -62,20 +80,18 @@ final class WindowsAudioTests: XCTestCase {
         }
 
         func interrupt() {
-            let shouldSignal = lock.withLock { () -> Bool in
+            withLock {
                 interruptCount += 1
                 interrupted = true
-                return writeBlocks
-            }
-            if shouldSignal {
-                space.signal()
+                condition.broadcast()
             }
         }
 
         func close() {
-            lock.withLock {
+            withLock {
                 closeCount += 1
                 interrupted = true
+                condition.broadcast()
             }
         }
     }
