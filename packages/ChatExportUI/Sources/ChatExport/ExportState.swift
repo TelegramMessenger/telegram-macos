@@ -1,18 +1,18 @@
 import Foundation
 
-struct ExportFailure: Equatable {
-    enum Kind: String {
+package struct ExportFailure: Equatable {
+    package enum Kind: String {
         case password, copyRestricted, unverified, folder, history, pagination, files
         case stagingDiskFull, stagingFolder, stagingRead
         case insufficientSpace, lowDiskSpace, cancelled, diskFull, permissionDenied, folderUnavailable, creation
     }
 
-    let kind: Kind
-    let detail: String?
-    let required: Int64?
-    let available: Int64?
+    package let kind: Kind
+    package let detail: String?
+    package let required: Int64?
+    package let available: Int64?
 
-    init(_ kind: Kind, detail: String? = nil, required: Int64? = nil, available: Int64? = nil) {
+    package init(_ kind: Kind, detail: String? = nil, required: Int64? = nil, available: Int64? = nil) {
         self.kind = kind
         self.detail = detail
         self.required = required
@@ -20,39 +20,46 @@ struct ExportFailure: Equatable {
     }
 }
 
-struct ExportMediaProgress: Equatable {
-    var name: String
-    var progress: Float
+package struct ExportMediaProgress: Equatable {
+    package var name: String
+    package var progress: Float
 }
 
-struct ExportFailedChat: Equatable {
-    let peerId: Int64
-    let reason: ExportFailure
+package struct ExportFailedChat: Equatable {
+    package let peerId: Int64
+    package let reason: ExportFailure
+
+    package init(peerId: Int64, reason: ExportFailure) { (self.peerId, self.reason) = (peerId, reason) }
 }
 
-struct ExportProgress: Equatable {
-    enum Stage: String {
+package struct ExportProgress: Equatable {
+    package enum Stage: String {
         case personalInfo, contacts, stories, sessions, other, chats
     }
 
-    var stage: Stage?
-    var chatIndex = 0
-    var chatCount = 0
-    var peerId: Int64?
-    var processed = 0
-    var total = 0
-    var media: ExportMediaProgress?
-    var failedChats: [ExportFailedChat] = []
+    package var stage: Stage?
+    package var chatIndex: Int
+    package var chatCount: Int
+    package var peerId: Int64?
+    package var processed: Int
+    package var total: Int
+    package var media: ExportMediaProgress?
+    package var failedChats: [ExportFailedChat]
+
+    package init(stage: Stage? = nil, chatIndex: Int = 0, chatCount: Int = 0, peerId: Int64? = nil, processed: Int = 0, total: Int = 0, media: ExportMediaProgress? = nil, failedChats: [ExportFailedChat] = []) {
+        (self.stage, self.chatIndex, self.chatCount, self.peerId) = (stage, chatIndex, chatCount, peerId)
+        (self.processed, self.total, self.media, self.failedChats) = (processed, total, media, failedChats)
+    }
 }
 
-enum ExportUpdate: Equatable {
+package enum ExportUpdate: Equatable {
     case progress(ExportProgress)
     case encrypting(Float)
     case completed(URL, failedChats: [ExportFailedChat] = [], encrypted: Bool)
     case failed(ExportFailure)
 }
 
-enum ExportEffect: Equatable {
+package enum ExportEffect: Equatable {
     case finish(success: Bool)
     case showPassword(URL)
     case hideBanner
@@ -61,30 +68,30 @@ enum ExportEffect: Equatable {
     case reportFailure(ExportFailure)
 }
 
-struct ExportState {
-    enum Kind: Equatable {
+package struct ExportState {
+    package enum Kind: Equatable {
         case chat(title: String)
         case account
     }
 
-    let kind: Kind
-    let downloadsMedia: Bool
-    private(set) var update: ExportUpdate?
-    private(set) var isFinished = false
+    package let kind: Kind
+    package let downloadsMedia: Bool
+    package private(set) var update: ExportUpdate?
+    package private(set) var isFinished = false
 
-    init(kind: Kind, downloadsMedia: Bool) {
+    package init(kind: Kind, downloadsMedia: Bool) {
         self.kind = kind
         self.downloadsMedia = downloadsMedia
     }
 
-    var result: URL? {
+    package var result: URL? {
         if case let .completed(url, _, _)? = update {
             return url
         }
         return nil
     }
 
-    mutating func apply(_ update: ExportUpdate) -> [ExportEffect] {
+    package mutating func apply(_ update: ExportUpdate) -> [ExportEffect] {
         guard !isFinished else {
             return []
         }
@@ -105,7 +112,7 @@ struct ExportState {
         }
     }
 
-    mutating func cancel() -> [ExportEffect] {
+    package mutating func cancel() -> [ExportEffect] {
         guard isFinished else {
             isFinished = true
             return [.finish(success: false), .hideBanner]

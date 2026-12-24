@@ -1,11 +1,13 @@
 import Foundation
+import PlatformServices
 
-struct ChatExportName {
-    enum LengthUnit {
+package struct ChatExportName {
+    package enum LengthUnit {
         case utf8
         case decomposedUTF16
+        case windows
 
-        static func forVolume(containing directory: URL) -> Self {
+        package static func forVolume(containing directory: URL) -> Self {
             #if os(macOS)
             if #available(macOS 13.3, *),
                let volume = try? directory.resourceValues(forKeys: [.volumeIsLocalKey, .volumeTypeNameKey, .isSymbolicLinkKey]),
@@ -25,6 +27,8 @@ struct ChatExportName {
             let bytes = [type.0, type.1, type.2, type.3, type.4].prefix { $0 != 0 }
             let name = String(decoding: bytes.map(UInt8.init(bitPattern:)), as: UTF8.self)
             return name == "apfs" || name == "hfs" ? .decomposedUTF16 : .utf8
+            #elseif os(Windows)
+            return .windows
             #else
             return .utf8
             #endif
@@ -36,7 +40,13 @@ struct ChatExportName {
                 return value.utf8.count
             case .decomposedUTF16:
                 return value.decomposedStringWithCanonicalMapping.utf16.count
+            case .windows:
+                return value.utf16.count
             }
+        }
+
+        fileprivate func valid(_ name: String) -> String {
+            return self == .windows ? PlatformDownloadName.windowsComponent(name) ?? "_" : name
         }
     }
 
@@ -45,7 +55,7 @@ struct ChatExportName {
     private let fileExtension: Substring
     private let isDirectory: Bool
 
-    init(_ name: String, prefix: String = "", defaultExtension: String = "", isDirectory: Bool = false) {
+    package init(_ name: String, prefix: String = "", defaultExtension: String = "", isDirectory: Bool = false) {
         var cleaned = Self.clean(name)
         if !isDirectory, !cleaned.contains("."), !defaultExtension.isEmpty {
             cleaned += "." + Self.clean(defaultExtension)
@@ -70,13 +80,13 @@ struct ChatExportName {
         return result.isEmpty ? "chat" : result
     }
 
-    func component(lengthUnit: LengthUnit, suffix: String = "") -> String {
-        return componentBuilder(lengthUnit: lengthUnit)(suffix)
+    package func component(lengthUnit: LengthUnit, suffix: String = "") -> String {
+        return lengthUnit.valid(componentBuilder(lengthUnit: lengthUnit)(suffix))
     }
 
     private func componentBuilder(lengthUnit: LengthUnit) -> (String) -> String {
         let availableWithPrefix = 255 - lengthUnit.length(prefix)
-        let measuredStem = lengthUnit == .utf8 ? stem : Substring(stem.decomposedStringWithCanonicalMapping)
+        let measuredStem = lengthUnit == .decomposedUTF16 ? Substring(stem.decomposedStringWithCanonicalMapping) : stem
         let stemLength = lengthUnit == .utf8 ? measuredStem.utf8.count : measuredStem.utf16.count
         let extensionLength = lengthUnit.length(fileExtension)
         var lastFit: (limit: Int, head: String)?
@@ -97,7 +107,7 @@ struct ChatExportName {
                 remaining -= lengthUnit == .utf8 ? character.utf8.count : character.utf16.count
                 return remaining >= 0
             }
-            let shortened = (lengthUnit == .utf8 ? fitting : stem.prefix(fitting.count)).trimmingCharacters(in: .whitespaces)
+            let shortened = (lengthUnit == .decomposedUTF16 ? stem.prefix(fitting.count) : fitting).trimmingCharacters(in: .whitespaces)
             let fallback = stemLimit >= "chat".count ? "chat" : "_"
             let head = prefix + (shortened.isEmpty ? fallback : shortened)
             lastFit = (stemLimit, head)
@@ -112,16 +122,19 @@ struct ChatExportName {
             || (prefix + stem + fileExtension).decomposedStringWithCanonicalMapping.utf16.count > limit {
             return .forVolume(containing: directory)
         }
-        #endif
         return .utf8
+        #else
+        return .forVolume(containing: directory)
+        #endif
     }
 
-    func availableURL(in directory: URL, lengthUnit: LengthUnit? = nil) -> URL {
-        let component = componentBuilder(lengthUnit: lengthUnit ?? lengthUnitForCollisions(in: directory))
+    package func availableURL(in directory: URL, lengthUnit: LengthUnit? = nil) -> URL {
+        let lengthUnit = lengthUnit ?? lengthUnitForCollisions(in: directory)
+        let component = componentBuilder(lengthUnit: lengthUnit)
         var attempt = 1
         while true {
             let suffix = attempt == 1 ? "" : "_\(attempt)"
-            let url = directory.appendingPathComponent(component(suffix), isDirectory: isDirectory)
+            let url = directory.appendingPathComponent(lengthUnit.valid(component(suffix)), isDirectory: isDirectory)
             if !FileManager.default.fileExists(atPath: url.path) {
                 return url
             }

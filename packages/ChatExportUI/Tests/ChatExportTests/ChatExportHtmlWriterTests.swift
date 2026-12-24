@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ChatExportHtmlWriterTests: XCTestCase {
     func testExportPreservesPaginationGroupingAndEscaping() throws {

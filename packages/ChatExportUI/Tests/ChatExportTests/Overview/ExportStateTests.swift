@@ -1,5 +1,5 @@
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ExportStateTests: XCTestCase {
     private let url = URL(fileURLWithPath: "/exports/chat")

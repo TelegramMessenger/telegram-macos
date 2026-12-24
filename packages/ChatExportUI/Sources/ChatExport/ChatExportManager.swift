@@ -1,11 +1,10 @@
-import Colors; import Foundation
+import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
+import Strings
 import SwiftSignalKit
-import TelegramTheme
-import TelegramContext
-import FeatureNavigation
-import TelegramUtils
+
 public struct ChatExportMediaTypes: OptionSet {
     public let rawValue: Int32
     public static let photos = ChatExportMediaTypes(rawValue: 1 << 0)
@@ -41,22 +40,6 @@ public struct ChatExportSettings {
     }
 }
 
-func currentExportThemeColors() -> ExportThemeColors {
-    func hex(_ color: PlatformColor) -> String {
-        return String(format: "#%06x", color.argb & 0xffffff)
-    }
-    let p = theme.colors
-    return ExportThemeColors(
-        background: hex(p.background),
-        text: hex(p.text),
-        secondaryText: hex(p.grayText),
-        accent: hex(p.accent),
-        link: hex(p.link),
-        surface: hex(p.grayBackground),
-        border: hex(p.border)
-    )
-}
-
 public func chatExportIsRestricted(peer: Peer, cachedData: CachedPeerData?) -> Bool {
     if peer is TelegramSecretChat || peer.isCopyProtectionEnabled {
         return true
@@ -67,10 +50,10 @@ public func chatExportIsRestricted(peer: Peer, cachedData: CachedPeerData?) -> B
     return false
 }
 
-private func chatExportVerifiedRestriction(context: any AccountContextProtocol, peerId: PeerId) -> Signal<Bool?, NoError> {
+package func chatExportVerifiedRestriction(context: ChatExportContext, peerId: PeerId) -> Signal<Bool?, NoError> {
     let refreshed: Signal<Bool, NoError>
     if peerId.namespace == Namespaces.Peer.CloudUser, peerId != context.peerId {
-        refreshed = context.engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId)
+        refreshed = context.refresh(peerId)
     } else {
         refreshed = .single(true)
     }
@@ -80,7 +63,7 @@ private func chatExportVerifiedRestriction(context: any AccountContextProtocol, 
         guard isFresh else {
             return .single(nil)
         }
-        return context.account.postbox.transaction { transaction -> Bool? in
+        return context.postbox.transaction { transaction -> Bool? in
             guard let peer = transaction.getPeer(peerId) else {
                 return nil
             }
@@ -90,22 +73,8 @@ private func chatExportVerifiedRestriction(context: any AccountContextProtocol, 
 }
 
 private extension Message {
-    var chatExportTextEntities: TextEntitiesMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? TextEntitiesMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-
     var chatExportReplyAttribute: ReplyMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ReplyMessageAttribute {
-                return attr
-            }
-        }
-        return nil
+        return attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first
     }
 }
 
@@ -120,7 +89,7 @@ func chatExportMessageId(_ id: MessageId, in peerId: PeerId) -> Int32 {
     return id.peerId == peerId ? id.id : -id.id
 }
 
-func chatExportPeerId(_ peerId: PeerId) -> Int64 {
+package func chatExportPeerId(_ peerId: PeerId) -> Int64 {
     return peerId.id._internalGetInt64Value()
 }
 
@@ -170,7 +139,31 @@ private func chatExportSkipsMessage(_ message: Message) -> Bool {
     return false
 }
 
-func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) -> Signal<ExportUpdate, NoError> {
+package struct ChatExportContext {
+    package let peerId: PeerId
+    package let postbox: Postbox
+    package let stagingRoot: URL
+    package let keepsCancelled: Bool
+    package let colors: () -> ExportThemeColors
+    package let title: (Peer) -> String
+    package let fileExtension: (String) -> String?
+    package let serviceText: (Message) -> (String, [MessageTextEntity])
+    package let refresh: (PeerId) -> Signal<Bool, NoError>
+    package let find: (PeerId, Int32) -> Signal<MessageId?, NoError>
+    package let history: (PeerId, MessageHistoryAnchorIndex, Int) -> Signal<MessageHistoryView, NoError>
+    package let status: (Message, TelegramMediaFile) -> Signal<MediaResourceStatus, NoError>
+    package let saved: (URL) -> Void
+
+    package init(peerId: PeerId, postbox: Postbox, stagingRoot: URL, keepsCancelled: Bool, colors: @escaping () -> ExportThemeColors, title: @escaping (Peer) -> String,
+                 fileExtension: @escaping (String) -> String?, serviceText: @escaping (Message) -> (String, [MessageTextEntity]), refresh: @escaping (PeerId) -> Signal<Bool, NoError>,
+                 find: @escaping (PeerId, Int32) -> Signal<MessageId?, NoError>, history: @escaping (PeerId, MessageHistoryAnchorIndex, Int) -> Signal<MessageHistoryView, NoError>,
+                 status: @escaping (Message, TelegramMediaFile) -> Signal<MediaResourceStatus, NoError>, saved: @escaping (URL) -> Void) {
+        (self.peerId, self.postbox, self.stagingRoot, self.keepsCancelled, self.colors, self.title) = (peerId, postbox, stagingRoot, keepsCancelled, colors, title)
+        (self.fileExtension, self.serviceText, self.refresh, self.find, self.history, self.status, self.saved) = (fileExtension, serviceText, refresh, find, history, status, saved)
+    }
+}
+
+package func exportChatToHtml(context: ChatExportContext, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) -> Signal<ExportUpdate, NoError> {
     return Signal { subscriber in
         let queue = Queue(name: "org.telegram.chatExport")
         let cancelled = Atomic<Bool>(value: false)
@@ -181,8 +174,8 @@ func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerT
                     subscriber.putCompletion()
                     return
                 }
-                let folderName = chatExportFolderName(peerTitle).component(lengthUnit: .forVolume(containing: exportStagingRoot))
-                let result = runEncryptedExport(destinationPath: settings.path, folderName: folderName, password: password, cancelled: cancelled, produce: { folder in
+                let folderName = chatExportFolderName(peerTitle).component(lengthUnit: .forVolume(containing: context.stagingRoot))
+                let result = runEncryptedExport(stagingRoot: context.stagingRoot, destinationPath: settings.path, folderName: folderName, password: password, cancelled: cancelled, produce: { folder in
                     let run = ChatExportRun(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, cancelled: cancelled, outputURL: folder, emit: { update in
                         if case .completed = update {
                             return
@@ -207,7 +200,9 @@ func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerT
                 let run = ChatExportRun(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, cancelled: cancelled, emit: { update in
                     subscriber.putNext(update)
                 })
-                run.run()
+                if !run.run(), !context.keepsCancelled, cancelled.with({ $0 }), let folder = run.chatBaseURL {
+                    try? FileManager.default.removeItem(at: folder)
+                }
             }
             subscriber.putCompletion()
         }
@@ -217,7 +212,7 @@ func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerT
     }
 }
 
-private func initialsFor(_ name: String) -> String {
+package func initialsFor(_ name: String) -> String {
     let components = name.split(separator: " ").filter { !$0.isEmpty }
     var initials = ""
     for component in components.prefix(2) {
@@ -235,22 +230,22 @@ private func chatExportFolderName(_ peerTitle: String) -> ChatExportName {
     return ChatExportName(peerTitle, prefix: "ChatExport_", isDirectory: true)
 }
 
-private func colorIndexForInt(_ value: Int64) -> Int {
+package func colorIndexForInt(_ value: Int64) -> Int {
     return Int(UInt64(bitPattern: value) % 8)
 }
 
-private func colorIndexFor(_ peerId: PeerId) -> Int {
+package func colorIndexFor(_ peerId: PeerId) -> Int {
     return colorIndexForInt(peerId.toInt64())
 }
 
-private func isoDate(_ timestamp: Int32) -> String {
+package func isoDate(_ timestamp: Int32) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
     return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
 }
 
-func exportBlockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double, isCancelled: () -> Bool, progress: () -> Float = { 0 }) -> T? {
+package func exportBlockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double, isCancelled: () -> Bool, progress: () -> Float = { 0 }) -> T? {
     let semaphore = DispatchSemaphore(value: 0)
     var result: T?
     let disposable = signal.start(next: { value in
@@ -276,8 +271,8 @@ func exportBlockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double, isCan
     return result
 }
 
-final class ChatExportRun {
-    private let context: any AccountContextProtocol
+package final class ChatExportRun {
+    private let context: ChatExportContext
     private let peerId: PeerId
     private let peerTitle: String
     private let settings: ChatExportSettings
@@ -289,17 +284,17 @@ final class ChatExportRun {
     private let jsonMediaPrefix: String
 
     private var writer: ChatExportHtmlWriter!
-    private var chatBaseURL: URL!
+    package private(set) var chatBaseURL: URL!
     private var authorAvatars: [PeerId: String?] = [:]
 
     private var processedCount = 0
     private var totalCount = 0
     private var mediaValue: ExportMediaProgress?
 
-    private(set) var resultEntryURL: URL?
-    private(set) var resultMessageCount: Int = 0
+    package private(set) var resultEntryURL: URL?
+    package private(set) var resultMessageCount: Int = 0
 
-    init(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", emit: @escaping (ExportUpdate) -> Void) {
+    package init(context: ChatExportContext, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", emit: @escaping (ExportUpdate) -> Void) {
         self.context = context
         self.peerId = peerId
         self.peerTitle = peerTitle
@@ -319,7 +314,7 @@ final class ChatExportRun {
     // MARK: - Driver
 
     @discardableResult
-    func run(isVerified: Bool = false) -> Bool {
+    package func run(isVerified: Bool = false) -> Bool {
         if !isVerified {
             let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: context, peerId: peerId), timeout: 30.0) ?? nil
             if isRestricted != false {
@@ -331,7 +326,7 @@ final class ChatExportRun {
         chatBaseURL = baseURL
         if format.includesHtml {
             let header = gatherChatHeader()
-            writer = ChatExportHtmlWriter(baseURL: baseURL, chatName: peerTitle, avatarSrc: header.avatarSrc, colorIndex: colorIndexFor(peerId), initials: initialsFor(peerTitle), subtitle: header.subtitle, themeColors: currentExportThemeColors())
+            writer = ChatExportHtmlWriter(baseURL: baseURL, chatName: peerTitle, avatarSrc: header.avatarSrc, colorIndex: colorIndexFor(peerId), initials: initialsFor(peerTitle), subtitle: header.subtitle, themeColors: context.colors())
             do {
                 try writer.begin()
             } catch {
@@ -347,10 +342,6 @@ final class ChatExportRun {
             }
         }
 
-        let holder = Atomic<ChatLocationContextHolder?>(value: nil)
-        let chatLocation: ChatLocation = .peer(peerId)
-        let input = context.chatLocationInput(for: chatLocation, contextHolder: holder)
-
         var anchor: MessageHistoryAnchorIndex = .lowerBound
         var afterIndex: MessageIndex?
         var seen = Set<MessageId>()
@@ -361,7 +352,7 @@ final class ChatExportRun {
 
         var selection = ChatExportSelection(from: settings.fromTimestamp, until: settings.untilTimestamp)
         if let lastMessages = settings.lastMessages {
-            guard let newest = newestSelection(lastMessages, holder: holder, input: input) else {
+            guard let newest = newestSelection(lastMessages) else {
                 if isCancelled {
                     return false
                 }
@@ -383,7 +374,7 @@ final class ChatExportRun {
             if isCancelled {
                 break
             }
-            guard let view = blockingFirst(loadPage(anchor: anchor, afterIndex: afterIndex, holder: holder, input: input), timeout: 90.0) else {
+            guard let view = blockingFirst(loadPage(anchor: anchor, isNew: { [afterIndex] index in afterIndex.map { index > $0 } ?? true }, hasMore: { $0.laterId != nil || $0.holeLater }), timeout: 90.0) else {
                 if isCancelled {
                     return false
                 }
@@ -487,25 +478,13 @@ final class ChatExportRun {
         return chatExportFolderName(peerTitle).availableURL(in: URL(fileURLWithPath: settings.path, isDirectory: true))
     }
 
-    private func loadPage(anchor: MessageHistoryAnchorIndex, afterIndex: MessageIndex?, holder: Atomic<ChatLocationContextHolder?>, input: ChatLocationInput) -> Signal<MessageHistoryView, NoError> {
-        return (AppActions.perform(.chatExportLoadHistoryPage, context, (peerId, anchor, 100, holder, input)) ?? .never())
-        |> mapToSignal { view -> Signal<MessageHistoryView, NoError> in
-            let newCount: Int
-            if let after = afterIndex {
-                newCount = view.entries.reduce(0) { $0 + ($1.index > after ? 1 : 0) }
-            } else {
-                newCount = view.entries.count
-            }
-            let hasMoreLater = view.laterId != nil || view.holeLater
-            if newCount == 0 && hasMoreLater {
-                return .never()
-            }
-            return .single(view)
-        }
+    private func loadPage(anchor: MessageHistoryAnchorIndex, isNew: @escaping (MessageIndex) -> Bool, hasMore: @escaping (MessageHistoryView) -> Bool) -> Signal<MessageHistoryView, NoError> {
+        return context.history(peerId, anchor, 100)
+        |> filter { view in view.entries.contains { isNew($0.index) } || !hasMore(view) }
         |> take(1)
     }
 
-    private func newestSelection(_ count: Int, holder: Atomic<ChatLocationContextHolder?>, input: ChatLocationInput) -> ChatExportSelection? {
+    private func newestSelection(_ count: Int) -> ChatExportSelection? {
         var start: MessageHistoryAnchorIndex = .upperBound
         if let untilTimestamp = settings.untilTimestamp, let index = historyIndex(at: untilTimestamp) {
             start = .message(index)
@@ -514,7 +493,7 @@ final class ChatExportRun {
             if self.isCancelled {
                 return nil
             }
-            guard let view = self.blockingFirst(self.loadEarlierPage(anchor: edge.map { .message($0) } ?? start, beforeIndex: edge, holder: holder, input: input), timeout: 90.0) else {
+            guard let view = self.blockingFirst(self.loadPage(anchor: edge.map { .message($0) } ?? start, isNew: { index in edge.map { index < $0 } ?? true }, hasMore: { $0.earlierId != nil || $0.holeEarlier }), timeout: 90.0) else {
                 return nil
             }
             let candidates = view.entries.map { ChatExportCandidate(index: $0.index, exportable: !chatExportSkipsMessage($0.message)) }
@@ -522,26 +501,8 @@ final class ChatExportRun {
         }
     }
 
-    private func loadEarlierPage(anchor: MessageHistoryAnchorIndex, beforeIndex: MessageIndex?, holder: Atomic<ChatLocationContextHolder?>, input: ChatLocationInput) -> Signal<MessageHistoryView, NoError> {
-        return (AppActions.perform(.chatExportLoadHistoryPage, context, (peerId, anchor, 100, holder, input)) ?? .never())
-        |> mapToSignal { view -> Signal<MessageHistoryView, NoError> in
-            let newCount: Int
-            if let before = beforeIndex {
-                newCount = view.entries.reduce(0) { $0 + ($1.index < before ? 1 : 0) }
-            } else {
-                newCount = view.entries.count
-            }
-            let hasMoreEarlier = view.earlierId != nil || view.holeEarlier
-            if newCount == 0 && hasMoreEarlier {
-                return .never()
-            }
-            return .single(view)
-        }
-        |> take(1)
-    }
-
     private func historyIndex(at timestamp: Int32) -> MessageIndex? {
-        let signal = context.engine.messages.searchMessageIdByTimestamp(peerId: peerId, threadId: nil, timestamp: timestamp)
+        let signal = context.find(peerId, timestamp)
         guard let messageId = blockingFirst(signal, timeout: 30.0) ?? nil else {
             return nil
         }
@@ -556,7 +517,7 @@ final class ChatExportRun {
 
     private func appendMessage(_ message: Message) throws {
         if message.media.first is TelegramMediaAction {
-            let (text, entities) = AppActions.perform(.chatExportServiceMessageText, context, message) ?? ("", [])
+            let (text, entities) = context.serviceText(message)
             let html = ChatExportHtmlWriter.renderEntities(text: text, entities: entities)
             if format.includesHtml, !html.isEmpty {
                 try writer.appendService(id: exportId(message), html: html, timestamp: message.timestamp)
@@ -568,19 +529,19 @@ final class ChatExportRun {
         }
 
         let authorPeer = message.author ?? message.peers[message.id.peerId]
-        let name = authorPeer?.displayTitle ?? "Unknown"
+        let name = authorPeer.map(context.title) ?? "Unknown"
         let colorIndex = colorIndexFor(authorPeer?.id ?? message.id.peerId)
         let initials = initialsFor(name)
         let textHtml: String
         if let richText = message.richText {
             textHtml = ChatExportHtmlWriter.renderInstantPage(richText.instantPage)
         } else {
-            textHtml = ChatExportHtmlWriter.renderEntities(text: message.text, entities: message.chatExportTextEntities?.entities ?? [])
+            textHtml = ChatExportHtmlWriter.renderEntities(text: message.text, entities: message.textEntitiesAttribute?.entities ?? [])
         }
 
         var forwarded: String?
         if let info = message.forwardInfo {
-            forwarded = info.author?.displayTitle ?? info.authorSignature ?? info.source?.displayTitle
+            forwarded = info.author.map(context.title) ?? info.authorSignature ?? info.source.map(context.title)
         }
 
         let replyTo = message.chatExportReplyAttribute?.messageId
@@ -679,7 +640,7 @@ final class ChatExportRun {
                 return nil
             }
             let baseName = file.fileName ?? "file_\(exportId(message))_\(index)"
-            let resolvedExt = ext ?? (fileExt(file.mimeType) ?? file.fileName?.nsstring.pathExtension ?? "")
+            let resolvedExt = ext ?? (context.fileExtension(file.mimeType) ?? file.fileName?.pathWithSingleSlashes.pathExtension ?? "")
             let name = ChatExportName(baseName, prefix: "\(exportId(message))_", defaultExtension: resolvedExt)
             return download(media: file, resource: file.resource, contentType: contentType, subdir: subdir, fileName: name, message: message, showProgress: true)
         }
@@ -734,7 +695,7 @@ final class ChatExportRun {
         if isCancelled {
             return nil
         }
-        let mediaBox = context.account.postbox.mediaBox
+        let mediaBox = context.postbox.mediaBox
         let messageRef = MessageReference(message)
         let reference: MediaResourceReference
         if let file = media as? TelegramMediaFile {
@@ -751,7 +712,7 @@ final class ChatExportRun {
         var statusDisposable: Disposable?
         let mediaName = (media as? TelegramMediaFile)?.fileName ?? fileName.component(lengthUnit: .utf8)
         if showProgress, let file = media as? TelegramMediaFile {
-            statusDisposable = (AppActions.perform(.chatExportFileStatus, context, (message, file)) ?? .never()).start(next: { status in
+            statusDisposable = context.status(message, file).start(next: { status in
                 if case let .Fetching(_, progress) = status {
                     _ = progressValue.swap(progress)
                 }
@@ -778,6 +739,7 @@ final class ChatExportRun {
         guard data.export(to: destination.path) else {
             return nil
         }
+        context.saved(destination)
         return "\(subdir)/\(destination.lastPathComponent)"
     }
 
@@ -865,7 +827,7 @@ final class ChatExportRun {
 
     private func gatherChatHeader() -> (avatarSrc: String?, subtitle: String?) {
         let peerId = self.peerId
-        let signal = context.account.postbox.transaction { transaction -> (Peer?, CachedPeerData?) in
+        let signal = context.postbox.transaction { transaction -> (Peer?, CachedPeerData?) in
             return (transaction.getPeer(peerId), transaction.getPeerCachedData(peerId: peerId))
         }
         guard let result = blockingFirst(signal, timeout: 30.0), let peer = result.0 else {
@@ -878,7 +840,7 @@ final class ChatExportRun {
         guard let representation = largestImageRepresentation(peer.profileImageRepresentations), let peerReference = PeerReference(peer) else {
             return nil
         }
-        let mediaBox = context.account.postbox.mediaBox
+        let mediaBox = context.postbox.mediaBox
         let reference = MediaResourceReference.avatar(peer: peerReference, resource: representation.resource)
         let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(peer.id), userContentType: .image, reference: reference).start()
         let data = waitForResource(mediaBox: mediaBox, resource: representation.resource, timeout: 30.0)
@@ -973,7 +935,7 @@ final class ChatExportRun {
             object["text"] = ChatExportHtmlWriter.instantPageText(richText.instantPage)
         } else {
             object["text"] = message.text
-            let entities = message.chatExportTextEntities?.entities ?? []
+            let entities = message.textEntitiesAttribute?.entities ?? []
             if !entities.isEmpty {
                 object["text_entities"] = ChatExportHtmlWriter.textEntitiesJSON(text: message.text, entities: entities)
             }
@@ -1001,7 +963,7 @@ final class ChatExportRun {
         ]
     }
 
-    static func jsonMedia(_ render: ExportMediaRender, prefix: String) -> [String: Any] {
+    package static func jsonMedia(_ render: ExportMediaRender, prefix: String) -> [String: Any] {
         func prefixed(_ src: String?) -> String? {
             return src.map { prefix + $0 }
         }
@@ -1072,5 +1034,18 @@ final class ChatExportRun {
 
     private func blockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double) -> T? {
         return exportBlockingFirst(signal, timeout: timeout, isCancelled: { self.isCancelled })
+    }
+}
+
+public enum ExportFormat: Int32 {
+    case html
+    case json
+    case both
+
+    public var includesHtml: Bool {
+        return self == .html || self == .both
+    }
+    public var includesJson: Bool {
+        return self == .json || self == .both
     }
 }

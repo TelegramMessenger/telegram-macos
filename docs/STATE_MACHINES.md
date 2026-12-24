@@ -2681,7 +2681,7 @@ Files are `WalletUIIntegration.swift` and `StarGift_Nft_Controller.swift`.
 On-chain purchases use the gift confirmation with the listing price, prepared Wallet payment, and estimated network fee. Fixed-sale transfers keep the gasless list as an alternative. The server's gift state confirms escrow activation, price changes and ownership. A saved contract association is scoped to the account, Wallet and gift slug, with the gift address retained as a compatibility key. The active listing's owner must match the saved contract.
 
 #### PAY-M5. Chat export / full export sessions
-Files: `packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift`, `packages/ChatExportUI/Sources/ChatExportUI/ChatExportManager.swift`
+Files: `packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift`, `packages/ChatExportUI/Sources/ChatExport/ChatExportManager.swift`
 
 **State:**
 - `ChatExportSession` (`ChatExportController.swift:230-289`): `finishedFlag`, `lastState` (`ChatExportUpdate`: progress / completed / failed), the running `disposable` and `onFinished`.

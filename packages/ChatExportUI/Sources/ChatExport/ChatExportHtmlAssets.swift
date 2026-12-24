@@ -1,14 +1,14 @@
 import Foundation
 
-struct ExportThemeColors {
-    let background: String
+package struct ExportThemeColors {
+    package let background: String
     public let text: String
-    let secondaryText: String
-    let accent: String
+    package let secondaryText: String
+    package let accent: String
     public let link: String
-    let surface: String
-    let border: String
-    init(background: String, text: String, secondaryText: String, accent: String, link: String, surface: String, border: String) {
+    package let surface: String
+    package let border: String
+    package init(background: String, text: String, secondaryText: String, accent: String, link: String, surface: String, border: String) {
         self.background = background
         self.text = text
         self.secondaryText = secondaryText
