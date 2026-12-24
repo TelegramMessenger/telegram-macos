@@ -143,8 +143,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 104 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
 | 105 | [@melonqww](https://github.com/melonqww) | 115 | Contributor | 3 | 2 | – |
 | 106 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 107 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 108 | [@expl9dE](https://github.com/expl9dE) | 101 | Contributor | 7 | 0 | 3 |
+| 107 | [@expl9dE](https://github.com/expl9dE) | 111 | Contributor | 8 | 0 | 3 |
+| 108 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
 | 109 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 110 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 111 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
