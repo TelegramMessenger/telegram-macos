@@ -76,9 +76,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@shttrkk](https://github.com/shttrkk) | 777 | Legend | 27 | 8 | 21 |
 | 38 | [@v0id-core](https://github.com/v0id-core) | 764 | Legend | 32 | 6 | 16 |
 | 39 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 40 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
-| 41 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 42 | [@Pilot767](https://github.com/Pilot767) | 659 | Legend | 13 | 7 | – |
+| 40 | [@Pilot767](https://github.com/Pilot767) | 734 | Legend | 14 | 8 | – |
+| 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
+| 42 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 43 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
 | 44 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 45 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
