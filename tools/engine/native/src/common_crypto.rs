@@ -596,11 +596,6 @@ pub unsafe extern "C" fn pc_pbkdf2_sha512(password: *const u8, password_length: 
     unsafe { CCKeyDerivationPBKDF(2, password, password_length, salt, salt_length, 5, rounds, out, length) == SUCCESS }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn pc_random(out: *mut u8, length: usize) -> bool {
-    getrandom::fill(unsafe { output(out, length) }).is_ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

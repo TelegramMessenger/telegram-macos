@@ -109,7 +109,7 @@ final class ChatScreenLoomHost {
     private static let identifier = "chat.screen"
 
     static func isRecordingNavigationHit(in window: PlatformWindow, at point: NSPoint) -> Bool {
-        guard let view = window.host(at: point) as? LoomView, view.identifier?.rawValue == identifier else { return false }
+        guard let view = window.host(at: point) as? LoomView, view.slotName == identifier else { return false }
         return containsNavigationHit(in: view, at: view.convert(point, from: nil))
     }
 
@@ -122,11 +122,11 @@ final class ChatScreenLoomHost {
     }
 
     private func attachChrome() {
-        view.identifier = .init(Self.identifier)
+        view.slotName = Self.identifier
         view.pointerTrackingRects = []
         view.hostedLayerFilter = { ChatHeaderSceneSources.claims($0) || ChatComposerSceneSources.claims($0) || ChatHistoryPinSources.claims($0) || LoomScreenController.defaultLayers?.claims($0) == true }
         view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
-        view.nativeAppearanceSpringPivot = { [weak view] element, native in
+        Hosts.current.stage(view) { [weak view] element, native in
             guard let view, element.style.image == "lottie:improving_video:tint", let panel = view.element(id: "video") else { return nil }
             let frame = view.rect(of: panel)
             return native.convert(NSPoint(x: frame.midX, y: frame.midY), from: view)
@@ -146,10 +146,10 @@ final class ChatScreenLoomHost {
 
     private func track(hover: [Value], press: [Value]) {
         view.pointerTrackingRects = hover.compactMap(ChatScreenLoomLayout.rect)
-        view.hostedSubviewPressRegions = press.compactMap { value in
+        Hosts.current.pressRegions(press.compactMap { value in
             guard let fields = value.asList, let scale = fields.last?.asFiniteDouble, let rect = ChatScreenLoomLayout.rect(.list(Array(fields.dropLast()))) else { return nil }
             return LoomHostedSubviewPressRegion(rect: rect, scale: scale)
-        }
+        }, in: view)
     }
 
     func send(_ name: String, _ arguments: Value...) {
@@ -238,7 +238,7 @@ final class ChatScreenLoomHost {
 
     private func pushSecurity(call: Bool) {
         guard let security else { return }
-        let facts = [true, call, ScreenCaptureIndicator.isVisible]
+        let facts = [true, call, Platform.current.screens.showsCaptureIndicator]
         guard facts != securityFacts else { return }
         securityFacts = facts
         _ = security.handle("security", facts.map { .bool($0) })
@@ -248,14 +248,5 @@ final class ChatScreenLoomHost {
         wake?.cancel()
         securityTimer?.cancel()
         if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
-    }
-}
-
-enum ScreenCaptureIndicator {
-    static var isVisible: Bool {
-        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
-        return windows.contains { window in
-            (window[kCGWindowOwnerName as String] as? String) == "Window Server" && (window[kCGWindowName as String] as? String) == "StatusIndicator"
-        }
     }
 }

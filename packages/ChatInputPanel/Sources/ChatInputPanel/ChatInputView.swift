@@ -232,7 +232,7 @@ public final class ChatInputView {
         installDocument(document, composer: composer)
         let willChangeWindow = view.onWindowWillChange
         view.onWindowWillChange = { [weak self] window in
-            self?.willMove(to: window)
+            self?.willMove(to: window as? PlatformWindow)
             willChangeWindow?(window)
         }
         let changeWindow = view.onWindowChange
@@ -674,9 +674,7 @@ public final class ChatInputView {
         container.pluginAccessory = prefix.flatMap { ChatPluginHooks.inputAccessory?(chatInteraction.interactionContext, peer, $0) }
         pluginAccessoryPeer = pluginAccessory == nil ? nil : peer
         pluginAccessoryPrefix = prefix ?? ""
-        if hadAccessory || pluginAccessory != nil {
-            if window != nil { inputDidUpdateLayout(animated: false) }
-        }
+        if window != nil, hadAccessory || pluginAccessory != nil { inputDidUpdateLayout(animated: false) }
     }
 
     static func messageEffectBadgeFrame(composerWidth: CGFloat, document: ChatInputDocumentHost? = nil) -> NSRect {
@@ -803,10 +801,7 @@ public final class ChatInputView {
         CGFloat(ChatInputRootPlanner.shared.resolve("keyboardWidth", [loomD(width)], document: document)["width"]?.asDouble ?? 0)
     }
 
-    private static func emptyBlock(_ state: ChatState) -> Bool {
-        if case let .block(text) = state { return text.isEmpty }
-        return false
-    }
+    private static func emptyBlock(_ state: ChatState) -> Bool { if case .block("") = state { true } else { false } }
 
     static func stateKind(_ state: ChatState, reporting: Bool = false) -> String {
         switch state {
@@ -894,7 +889,6 @@ public final class ChatInputView {
         if animated { inputDidUpdateLayout(animated: animated) }
         if entered { container.updateLayout(transition: morph) }
 
-        let chatInteraction = self.chatInteraction
         textView.scrollView.isHidden = plan["fieldHidden"] == .bool(true)
 
         var dictationRecordingPanel: ChatInputRecordingPanel?
@@ -1177,7 +1171,7 @@ public final class ChatInputView {
                     guard !attachments.isEmpty else { insert(paste.state); return }
                     let journey = interaction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media)
                     journey?.preparing()
-                    self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.compactMap(\.fileWrapper)) |> deliverOnMainQueue).start(next: { [weak self] urls in
+                    self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.map { ($0.data, $0.filename) }) |> deliverOnMainQueue).start(next: { [weak self] urls in
                         if !urls.isEmpty, attachmentAction.takeIfCurrent(), let interaction = self?.chatInteraction {
                             interaction.showPreviewSender(urls, true, paste.state, analyticsContext: analyticsContext, journey: journey)
                         } else if urls.isEmpty {

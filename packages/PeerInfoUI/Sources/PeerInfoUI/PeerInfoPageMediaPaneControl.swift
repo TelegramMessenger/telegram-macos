@@ -66,8 +66,8 @@ final class PeerInfoPageMediaPaneControl: LoomHostProvider {
     }
 
     func pin(animated: Bool = false) {
-        guard let page, let paneItem else { return }
-        page.peerInfoScroll(toY: PeerInfoMediaLayout.pane(top: page.rectOf(item: paneItem).minY).dimension("target"), animated: animated)
+        guard let page, let pane = page.firstRow(of: PeerMediaBlockRowItem.self) else { return }
+        page.peerInfoScroll(toY: PeerInfoMediaLayout.pane(top: page.rectOf(item: pane).minY).dimension("target"), animated: animated)
     }
 
     func outerScrolled() {

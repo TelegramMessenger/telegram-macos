@@ -2,19 +2,6 @@ import XCTest
 @testable import HTMLBubbles
 
 final class CheckedBytesTests: XCTestCase {
-    func testBodyTagScanHandlesShortAndBoundaryInputs() {
-        XCTAssertFalse(HTMLBubbleState.containsBodyTag(""))
-        XCTAssertFalse(HTMLBubbleState.containsBodyTag("<"))
-        XCTAssertFalse(HTMLBubbleState.containsBodyTag("<bod"))
-        XCTAssertTrue(HTMLBubbleState.containsBodyTag("<body"))
-        XCTAssertTrue(HTMLBubbleState.containsBodyTag("<BoDy class=x>"))
-        XCTAssertTrue(HTMLBubbleState.containsBodyTag("<<bod<body"))
-        XCTAssertTrue(HTMLBubbleState.containsBodyTag(String(repeating: "x", count: 10_000) + "<body"))
-        XCTAssertFalse(HTMLBubbleState.containsBodyTag(String(repeating: "<bod", count: 2_000)))
-        XCTAssertFalse(HTMLBubbleState.containsBodyTag("<bodу"))
-        XCTAssertTrue(HTMLBubbleState.containsBodyTag("привет<body>"))
-    }
-
     func testCompressedSizeHandlesEmptyTinyAndLargeInputs() {
         XCTAssertEqual(HTMLWidgetPayload.compressedSize([]), 0)
         XCTAssertGreaterThan(HTMLWidgetPayload.compressedSize([1]), 0)

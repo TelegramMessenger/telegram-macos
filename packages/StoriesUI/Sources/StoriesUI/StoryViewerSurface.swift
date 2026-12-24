@@ -615,7 +615,6 @@ enum StoryViewerLoomLibrary {
             case "prepareClose": prepareClose()
             case "overlays": updateOverlays()
             case "transition": interactions.update { $0._inTransition = args.first?.isTruthy == true }
-            case "dragStage": dragStage(CGFloat(args.first?.asDouble ?? 0), animated: args.count > 1 && args[1].isTruthy)
             case "focusInput":
                 applyFirstResponder()
                 Platform.current.haptics.perform(.levelChange, performanceTime: .default)
@@ -874,7 +873,7 @@ enum StoryViewerLoomLibrary {
         }
 
         private func makePage(_ key: String, entry: StoryContentContextState.FocusedSlice?) -> StoryViewerPageControl {
-            let view = StoryListView(frame: viewportSize.bounds)
+            let view = StoryListView(size: viewportSize)
             view.setArguments(arguments)
             view.update(context: context, entry: entry)
             view.motionHost = { [weak self] in self?.hostScreen?.loomView }
@@ -915,9 +914,7 @@ enum StoryViewerLoomLibrary {
                     storyView?.animateAppearing(from: initial?.transitionSlot?(entryId, initial?.messageId, entry.item.storyItem.id))
                 }))
             }
-            if let current {
-                current.updateLayout(size: current.frame.size, transition: .immediate)
-            }
+            current?.updateLayout()
         }
 
         private func openPage(_ key: String, back: Bool) {
@@ -934,12 +931,6 @@ enum StoryViewerLoomLibrary {
             currentPage = page
             pages = [page]
             publishState()
-        }
-
-        private func dragStage(_ offset: CGFloat, animated: Bool) {
-            guard let page = currentPage else { return }
-            page.dragOffset = offset
-            page.list.move(to: NSMakePoint(page.list.frame.minX, page.slot.minY + offset), animated: animated)
         }
 
         private func playReaction(_ reaction: StoryReactionAction) {
@@ -961,17 +952,7 @@ enum StoryViewerLoomLibrary {
                 break
             }
 
-            guard let icon = file, let current, let frame = current.reactionOverlayFrame() else { return }
-
-            let overlay = LoomHostView(frame: frame)
-            overlay.isEventLess = true
-            current.addOverlay(overlay)
-
-            let finish: () -> Void = { [weak overlay] in
-                if let overlay {
-                    performSubviewRemoval(overlay, animated: true, scale: true)
-                }
-            }
+            guard let icon = file, let (overlay, finish) = current?.showReactionOverlay() else { return }
 
             let parabollic = makeParabollic
             let play: (LoomHostView, TelegramMediaFile) -> Void = { [weak self] container, icon in
@@ -1500,10 +1481,7 @@ enum StoryViewerLoomLibrary {
         }
 
         private func updateStage(animated: Bool) {
-            let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
-            if let current {
-                current.updateLayout(size: current.frame.size, transition: transition)
-            }
+            current?.updateLayout(animated: animated)
             publishState()
         }
 

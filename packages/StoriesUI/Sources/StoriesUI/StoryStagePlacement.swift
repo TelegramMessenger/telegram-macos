@@ -10,9 +10,9 @@ enum StoryStagePlacement {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
-    static func content(_ layout: LoomRuntime, in size: CGSize, frame: CGSize, windowWidth: CGFloat, scale: CGFloat, input: String, wide: Bool, recording: Bool) -> (container: CGRect, media: CGRect, input: CGRect)? {
+    static func content(_ layout: LoomRuntime, in size: CGSize, windowWidth: CGFloat, scale: CGFloat, input: String, wide: Bool, recording: Bool) -> (container: CGRect, media: CGRect, input: CGRect)? {
         let measurements: Value = .record([
-            "frameWidth": .double(Double(frame.width)), "frameHeight": .double(Double(frame.height)), "pixelScale": .double(Double(scale)),
+            "frameWidth": .double(Double(size.width)), "frameHeight": .double(Double(size.height)), "pixelScale": .double(Double(scale)),
             "layoutWidth": .double(Double(size.width)), "layoutHeight": .double(Double(size.height)), "input": .string(input), "windowWidth": .double(Double(windowWidth)),
             "mediaWidth": .double(Double(mediaSize.width)), "mediaHeight": .double(Double(mediaSize.height)), "wide": .bool(wide), "recording": .bool(recording),
         ])

@@ -353,7 +353,7 @@ public extension IsolatedHelper {
         IsolatedOperation(id: .loomDeveloperCall, maximumRequestBytes: LoomDeveloperCall.maximumBytes, maximumReplyBytes: LoomDeveloperCall.maximumBytes + 1024,
                           timeLimit: LoomCompilerXPCInterface.requestWatchdog, validateRequest: { !$0.isEmpty },
                           validateReply: { reply, _ in LoomDeveloperCall(reply) != nil }),
-    ], maximumConcurrentRequests: 4)
+    ], maximumConcurrentRequests: 4, files: ["LoomTelegram_LoomTelegram.resources", "Loom_LoomCompiler.resources"])
 
     private static func edit(_ id: IsolatedOperationID, maximum: Int) -> IsolatedOperation {
         IsolatedOperation(id: id, maximumRequestBytes: maximum + LoomCompilerXPCInterface.maximumEditBytes + 8,

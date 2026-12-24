@@ -14,9 +14,12 @@ public enum PortableDocumentService {
         guard let document = DocumentRequest(request.message, as: request.operation), let data = document.copyData() else { return .failure(.malformedInput) }
         switch document.kind {
         case .warmUp: return .success(Data())
-        case let .text(format, lockdown) where format.isInlineMarkdown || format.sourceFormat == .html: return parse(.text(data, format, lockdown))
+        case let .text(format, lockdown) where format.isInlineMarkdown || format.sourceFormat == .html || format.sourceFormat == .rtf: return parse(.text(data, format, lockdown))
         case .text(.preparedMarkdown, nil): return preparedMarkdown(data).map { .success($0) } ?? .failure(.malformedInput)
         case .native(.contact): return parse(.contact(data))
+        #if os(Linux)
+        case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
+        #endif
         case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)
         case .recognize(.qr, _):
             guard !isCancelled() else { return .failure(.cancelled) }

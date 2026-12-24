@@ -37,12 +37,10 @@ let package = Package(
         .package(name: "LeanRuntime", path: "../../submodules/telegram-ios/third-party/lean-runtime"),
         .package(name: "LeanSyncCore", path: "../../submodules/telegram-ios/submodules/TelegramCore/SyncCore"),
         .package(name: "LegacyReachability", path: "../../submodules/telegram-ios/submodules/Reachability/LegacyReachability"),
-        .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Localization", path: "../Localization"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "ManagedFile", path: "../../submodules/telegram-ios/submodules/ManagedFile"),
         .package(name: "MediaPreuploadRegistry", path: "../../submodules/telegram-ios/submodules/MediaPreuploadRegistry"),
-        .package(name: "Mozjpeg", path: "../../submodules/Mozjpeg"),
         .package(name: "NetworkPrimitives", path: "../../submodules/telegram-ios/submodules/MTProtoRustEngine/Primitives"),
         .package(name: "MurMurHash32", path: "../../submodules/telegram-ios/submodules/MurMurHash32"),
         .package(name: "NetworkLogging", path: "../../submodules/telegram-ios/submodules/NetworkLogging"),
@@ -92,11 +90,9 @@ let package = Package(
                 .product(name: "LeanRuntime", package: "LeanRuntime", condition: mac),
                 .product(name: "LeanSyncCoreC", package: "LeanSyncCore"),
                 .product(name: "LegacyReachability", package: "LegacyReachability", condition: mac),
-                .product(name: "libwebp", package: "libwebp", condition: mac),
                 .product(name: "Localization", package: "Localization"),
                 .product(name: "ManagedFile", package: "ManagedFile"),
                 .product(name: "MediaPreuploadRegistry", package: "MediaPreuploadRegistry"),
-                .product(name: "Mozjpeg", package: "Mozjpeg", condition: mac),
                 .product(name: "NetworkPrimitives", package: "NetworkPrimitives"),
                 .product(name: "MurMurHash32", package: "MurMurHash32"),
                 .product(name: "NetworkLogging", package: "NetworkLogging"),
@@ -162,6 +158,7 @@ if portableOnly {
             name: "LoomSignalBridge",
             dependencies: ["LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } + ["Colors", "IdentifiedEquatable", "Strings"].map { .product(name: $0, package: "Strings") }
                 + [.product(name: "SwiftSignalKit", package: "TelegramEngine")]),
+        .testTarget(name: "LoomSignalBridgeTests", dependencies: ["LoomSignalBridge"] + ["LoomCompiler", "LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") }),
         .target(
             name: "SharedCore",
             dependencies: engineModules.map { .product(name: $0, package: "TelegramEngine") } + portableModules.map { .product(name: $0, package: $0) }

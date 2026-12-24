@@ -9,10 +9,13 @@ test "story content uses the frame for fitting and the layout size for container
 }
 
 test "story reaction overlay keeps the native rounded center and upward offset" {
-    handle("placeReaction", args: [801, 701])
-    expect(state("reactionPlacement") == ["x": 251, "y": 151, "w": 300, "h": 300])
-    handle("placeReaction", args: [299, 299])
-    expect(state("reactionPlacement") == ["x": -1, "y": -51, "w": 300, "h": 300])
+    handle("showReaction", args: ["reaction:1", 801, 701])
+    expect(state("reactions") == [["id": "reaction:1", "x": 251, "y": 151]])
+    expect(element("reaction:1").frame.width == 300 && element("reaction:1").frame.height == 300)
+    handle("showReaction", args: ["reaction:2", 299, 299])
+    expect(state("reactions")[1] == ["id": "reaction:2", "x": -1, "y": -51])
+    handle("hideReaction", args: ["reaction:1"])
+    expect(count(state("reactions")) == 1 && !element("reaction:1").exists)
 }
 
 test "media menus anchor above the area without rounding or clamping" {

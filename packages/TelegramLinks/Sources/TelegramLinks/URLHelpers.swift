@@ -45,6 +45,14 @@ public func normalizedTelegramLinkQuery(_ url: String) -> String {
     return url.replacingCharacters(in: separator, with: "?")
 }
 
+public func affiliateReferrer(in link: String, startPrefixes: [String]) -> String? {
+    let vars = urlVars(with: String(link.prefix { $0 != "#" })).0
+    if let referrer = vars["ref"], !referrer.isEmpty { return referrer }
+    guard let start = vars["start"], let prefix = startPrefixes.first(where: { !$0.isEmpty && start.hasPrefix($0) }) else { return nil }
+    let referrer = start.dropFirst(prefix.count)
+    return referrer.isEmpty ? nil : String(referrer)
+}
+
 public func isAddressedTelegramLink(_ link: String) -> Bool {
     URLComponents(string: link)?.scheme != nil || link.hasPrefix("@") || telegram_me.contains { link.lowercased().hasPrefix($0) }
 }

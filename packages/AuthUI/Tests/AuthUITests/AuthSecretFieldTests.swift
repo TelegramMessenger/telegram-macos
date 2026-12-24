@@ -11,6 +11,7 @@ import LoomUI
 final class AuthSecretFieldTests: XCTestCase {
     override func setUp() {
         super.setUp()
+        NSApplication.shared.setActivationPolicy(.accessory)
         UITestBootstrap.install()
     }
 

@@ -1,9 +1,11 @@
 meta analytics = "passcode.lock"
+meta keepsTimers = true
 
 import ui
 
 state recovery = nil
 state smoothText = false
+state leaving = false
 
 func recoveryText(reason) =
     reason == "waiting" ? l10n("DeviceKeyRecovery.Waiting") + "\n\n" + l10n("DeviceKeyRecovery.AutomaticContinuation") :
@@ -13,6 +15,11 @@ func recoveryText(reason) =
     l10n("ColdStart.Recovery.NotReady")
 
 func offersRetry(reason) = reason != "opening" && reason != "dataUnavailable"
+
+on leave() {
+    withAnimation(0.2) { leaving = true }
+    after(0.2) { emit("left") }
+}
 
 on rejected() {
     ui.shakeWhole("passcodeField")
@@ -52,4 +59,4 @@ ZStack(alignment: .topLeading) {
         .margin(top: 10, leading: 10).id("cancel")
         .accessibility(l10n("VoiceOver.Common.Close"))
         .onTap { emit("cancel") }
-}.fillWidth().fillHeight().background(.card)
+}.fillWidth().fillHeight().background(.card).opacity(leaving ? 0 : 1)

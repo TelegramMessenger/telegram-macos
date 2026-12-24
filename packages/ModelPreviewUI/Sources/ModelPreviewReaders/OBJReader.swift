@@ -23,40 +23,42 @@ enum OBJReader {
         var group = 0
         var cornerCount = 0
         var face: [ModelCorner] = []
+        var points: [SIMD3<Float>] = []
 
-        while let line = logicalLine(&cursor) {
-            var words = ByteCursor(line)
-            guard let keyword = words.word() else { continue }
-            if words.matches(keyword, "v") {
+        let vertex = ByteCursor.key("v"), normal = ByteCursor.key("vn"), texcoord = ByteCursor.key("vt"), polygon = ByteCursor.key("f")
+        let useMaterial = ByteCursor.key("usemtl"), library = ByteCursor.key("mtllib")
+        while var words = logicalLine(&cursor) {
+            guard let keyword = words.word().map(words.key) else { continue }
+            if keyword == vertex {
                 guard source.vertexCount < limits.maxVertices else { throw ModelReaderError.tooComplex }
                 append(3, from: &words, to: &source.positions)
-            } else if words.matches(keyword, "vn") {
+            } else if keyword == normal {
                 guard source.normals.count / 3 < limits.maxTriangles * 3 else { throw ModelReaderError.tooComplex }
                 append(3, from: &words, to: &source.normals)
-            } else if words.matches(keyword, "vt") {
+            } else if keyword == texcoord {
                 guard source.texcoords.count / 2 < limits.maxTriangles * 3 else { throw ModelReaderError.tooComplex }
                 append(2, from: &words, to: &source.texcoords)
-            } else if words.matches(keyword, "f") {
+            } else if keyword == polygon {
                 face.removeAll(keepingCapacity: true)
                 while let word = words.word() {
                     guard face.count < limits.maxTriangles * 3 else { throw ModelReaderError.tooComplex }
-                    guard let corner = corner(words.bytes[word], source: source) else { throw ModelReaderError.malformed }
+                    guard let corner = corner(word, of: words, source: source) else { throw ModelReaderError.malformed }
                     face.append(corner)
                 }
                 guard face.count >= 3 else { continue }
                 cornerCount += (face.count - 2) * 3
                 guard cornerCount <= limits.maxTriangles * 3 else { throw ModelReaderError.tooComplex }
-                let points = face.map { corner -> SIMD3<Float> in
+                points.removeAll(keepingCapacity: true)
+                for corner in face {
                     let index = Int(corner.position)
-                    guard index < source.vertexCount else { return .zero }
-                    return SIMD3(source.positions[index * 3], source.positions[index * 3 + 1], source.positions[index * 3 + 2])
+                    points.append(index < source.vertexCount ? source.point(index) : .zero)
                 }
-                for (a, b, c) in PolygonTriangulation.corners(points) {
+                PolygonTriangulation.triangles(points) { a, b, c in
                     groups[group].corners.append(face[a])
                     groups[group].corners.append(face[b])
                     groups[group].corners.append(face[c])
                 }
-            } else if words.matches(keyword, "usemtl") {
+            } else if keyword == useMaterial {
                 let name = rest(words)
                 if let existing = groupIndices[name] {
                     group = existing
@@ -66,7 +68,7 @@ enum OBJReader {
                     groupIndices[name] = group
                     groups.append((name, []))
                 }
-            } else if words.matches(keyword, "mtllib") {
+            } else if keyword == library {
                 libraries += 1
                 guard libraries <= maxLibraries else { continue }
                 if let data = assembly.resources.file(rest(words), maxMaterialFileBytes), data.count <= maxMaterialFileBytes {
@@ -129,8 +131,14 @@ enum OBJReader {
         source.texcoords += [0, 0]
     }
 
-    private static func logicalLine(_ cursor: inout ByteCursor) -> [UInt8]? {
-        guard let first = cursor.line() else { return nil }
+    private static func logicalLine(_ cursor: inout ByteCursor) -> ByteCursor? {
+        var comment: Int?
+        guard let first = cursor.line(comment: &comment) else { return nil }
+        guard first.isEmpty || cursor.bytes[first.upperBound - 1] != UInt8(ascii: "\\") else { return joinedLine(first, &cursor) }
+        return ByteCursor(cursor.bytes, in: first.lowerBound ..< (comment ?? first.upperBound))
+    }
+
+    private static func joinedLine(_ first: Range<Int>, _ cursor: inout ByteCursor) -> ByteCursor {
         var result = Array(cursor.bytes[first])
         while result.last == UInt8(ascii: "\\"), let next = cursor.line() {
             result[result.count - 1] = 32
@@ -139,15 +147,15 @@ enum OBJReader {
         if let comment = result.firstIndex(of: UInt8(ascii: "#")) {
             result.removeSubrange(comment...)
         }
-        return result
+        return ByteCursor(result)
     }
 
     private static func rest(_ words: ByteCursor) -> String {
-        words.text(words.offset ..< words.bytes.count).trimmingCharacters(in: .whitespaces)
+        words.text(words.offset ..< words.end).trimmingCharacters(in: .whitespaces)
     }
 
     private static func number(_ words: inout ByteCursor) -> Float? {
-        words.word().flatMap { Float(words.text($0)) }
+        words.float(in: words.end)
     }
 
     private static func append(_ count: Int, from words: inout ByteCursor, to values: inout [Float]) {
@@ -156,24 +164,25 @@ enum OBJReader {
         }
     }
 
-    private static func corner(_ word: ArraySlice<UInt8>, source: ModelMeshSource) -> ModelCorner? {
-        let parts = word.split(separator: UInt8(ascii: "/"), maxSplits: 2, omittingEmptySubsequences: false)
-        func index(_ part: Int, count: Int) -> UInt32? {
-            guard part < parts.count, !parts[part].isEmpty, let value = Int(String(decoding: parts[part], as: UTF8.self)) else { return nil }
+    private static func corner(_ word: Range<Int>, of words: ByteCursor, source: ModelMeshSource) -> ModelCorner? {
+        let slash = UInt8(ascii: "/")
+        let first = words.bytes[word].firstIndex(of: slash) ?? word.upperBound, middle = min(first + 1, word.upperBound) ..< word.upperBound
+        let second = words.bytes[middle].firstIndex(of: slash) ?? word.upperBound
+        func index(_ part: Range<Int>, count: Int) -> UInt32? {
+            guard !part.isEmpty, let value = words.integer(part) else { return nil }
             let resolved = value < 0 ? count + value : value - 1
             return value != 0 && resolved >= 0 ? UInt32(exactly: resolved) : nil
         }
-        guard let position = index(0, count: source.vertexCount) else { return nil }
+        guard let position = index(word.lowerBound ..< first, count: source.vertexCount) else { return nil }
         return ModelCorner(position: position,
-                           normal: index(2, count: source.normals.count / 3) ?? ModelCorner.absent,
-                           texcoord: index(1, count: source.texcoords.count / 2) ?? ModelCorner.absent)
+                           normal: index(min(second + 1, word.upperBound) ..< word.upperBound, count: source.normals.count / 3) ?? ModelCorner.absent,
+                           texcoord: index(middle.lowerBound ..< second, count: source.texcoords.count / 2) ?? ModelCorner.absent)
     }
 
     private static func materials(_ bytes: [UInt8], limit: Int, into definitions: inout [String: MaterialDefinition]) {
         var cursor = ByteCursor(bytes)
         var name: String?
-        while let line = logicalLine(&cursor) {
-            var words = ByteCursor(line)
+        while var words = logicalLine(&cursor) {
             guard let keyword = words.word() else { continue }
             let key = words.text(keyword)
             if key == "newmtl" {

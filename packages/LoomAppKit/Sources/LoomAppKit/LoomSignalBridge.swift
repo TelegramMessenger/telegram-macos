@@ -4,6 +4,7 @@ import AppKit
 @_exported import PlatformLoom
 import PlatformMac
 @_exported import PlatformServices
+@_exported import WindowChrome
 import ColorPalette; import Strings
 import SwiftSignalKit
 
@@ -249,14 +250,7 @@ public extension Window {
     private static let loomBridgeInstalled: Void = {
         LoomView.windowBridge = .routed; CGContext.applyContentFilter = { ContentFilter.current.apply(toNative: $0) }
         ContainerLayout.onInstallTokens = { Window.applyLayoutTokens($0) }
-        NavigationBarStyle.blurEnabled = { Platform.current.glass.blurEnabled }
-        NavigationBarStyle.loadBundled = {
-            guard let url = Bundle.module.url(forResource: "navigation.bar", withExtension: "loomb", subdirectory: "Loom"),
-                  let data = try? Data(contentsOf: url), let document = try? Document(data: data, limits: .bundled) else {
-                preconditionFailure("Missing bundled navigation.bar")
-            }
-            return document
-        }
+        WindowChrome.install()
         ControllerSignals.install()
     }()
 
@@ -272,6 +266,7 @@ public extension WindowSaver {
 extension Window: PlatformAppearanceWindow {
     public static var appearanceTransition: ((Window, CGImage, Bool, Bool?) -> Bool)?
     public static var cancelAppearanceTransition: ((Window) -> Bool)?
+    private static let motion = LoomKeyframePlayer(bundled: "window.motion", bundle: .module)
     public func prepareAppearanceChange(animated: Bool, dark: Bool, bubbled: Bool?) -> (() -> Void)? {
         let interrupted = Window.cancelAppearanceTransition?(self) == true
         guard animated, !interrupted, let content = contentView, isVisible,
@@ -281,7 +276,7 @@ extension Window: PlatformAppearanceWindow {
             let cover = LoomPresentationHost(frame: self.bounds)
             cover.layer?.contents = image
             content.addSubview(cover)
-            cover._change(opacity: 0, animated: true, removeOnCompletion: false, duration: 0.2) { [weak cover] _ in cover?.removeFromSuperview() }
+            Window.motion.play("uncover", [], [.hold("cover", on: cover.layer)]) { [weak cover] in cover?.removeFromSuperview() }
         }
     }
     public func layoutAfterAppearanceChange() { contentView?.layoutSubtreeIfNeeded() }

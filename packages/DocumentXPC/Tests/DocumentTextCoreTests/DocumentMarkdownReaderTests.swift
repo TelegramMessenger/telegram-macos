@@ -136,4 +136,64 @@ final class DocumentMarkdownReaderTests: XCTestCase {
         let links = DocumentMarkdownReader.read(definition + String(repeating: "[a] ", count: 1_000))?.runs.compactMap(\.link).count
         XCTAssertEqual(links, 98)
     }
+
+    func testAnAddressWithAnEscapedAtSignIsReadLikeAPlainOne() {
+        let plain = DocumentMarkdownReader.read("see name@example.org now")
+        XCTAssertEqual(plain?.runs.count, 3)
+        for address in ["name\\@example.org", "name&#64;example.org"] {
+            let markdown = DocumentMarkdownReader.read("see \(address) now")
+            XCTAssertEqual(markdown?.text, plain?.text, address)
+            XCTAssertEqual(markdown?.runs.map(\.length), plain?.runs.map(\.length), address)
+        }
+    }
+
+    func testDeeplyNestedListsKeepTheirPath() throws {
+        let markdown = try XCTUnwrap(DocumentMarkdownReader.read(String(repeating: "- ", count: 40) + "a\n\nb"))
+        XCTAssertEqual(markdown.runs.map(\.components.count), [81, 1])
+    }
+
+    func testSimpleASCIIWebLinkMatchesURLAndSafeLinkOnGeneratedInputs() {
+        func referenceSafeLink(_ value: String) -> String? {
+            guard !value.isEmpty, value.utf8.count <= 8192,
+                  !value.unicodeScalars.contains(where: DocumentTextPolicy.linkSeparators.contains),
+                  let url = URL(string: value), let scheme = url.scheme?.lowercased(),
+                  ["http", "https", "tg"].contains(scheme) else { return nil }
+            if scheme != "tg", url.host?.isEmpty != false { return nil }
+            return value
+        }
+
+        let schemes = ["https://", "http://", "tg://", "HTTPS://", "ftp://", "mailto:", "javascript:", "file://", " ", ""]
+        let hosts = ["example.org", "www.telegram.org", "a-b.c1.io", "xn--e1afmkfd.xn--p1ai", "EXAMPLE.ORG", "127.0.0.1", "a..b", "-a.org", "a-.org", ".a.org", "a.org.", "example.org:8080", "user@example.org", "пример.рф", ""]
+        let tails = ["", "/", "/p/42", "/a?x=1&y=2#top", "/a%20b", "/a%zz", "/a%2", "/#a#b", "/a b", "/a\nb", "/a\u{200e}b", "/a/(b)", "/a/b_c~1!$&'()*+,;=:@", "/<script>", "/привет"]
+
+        var fastHits = 0
+        var state: UInt64 = 0x7a9b_1122_3344_5566
+        func pick(_ items: [String]) -> String {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return items[Int((state >> 33) % UInt64(items.count))]
+        }
+
+        var candidates: [String] = []
+        for s in ["https://", "http://", "tg://"] {
+            for h in ["example.org", "a-b.org", "a..b", "-a.org", "a-.org", "127.0.0.1", ""] {
+                for t in ["", "/p/1?a=1#x", "/#a#b", "/a%20b", "/a%zz", "/a b"] {
+                    candidates.append(s + h + t)
+                }
+            }
+        }
+        for _ in 0 ..< 500 {
+            candidates.append(pick(schemes) + pick(hosts) + pick(tails))
+        }
+
+        for candidate in candidates {
+            XCTAssertEqual(DocumentTextPolicy.safeLink(candidate), referenceSafeLink(candidate), candidate.debugDescription)
+            if DocumentTextPolicy.isSimpleASCIIWebLink(candidate.utf8) {
+                fastHits += 1
+                XCTAssertEqual(URL(string: candidate)?.absoluteString, candidate, candidate.debugDescription)
+                XCTAssertEqual(DocumentMarkdownLinks.encoded(Array(candidate.utf8)), candidate, candidate.debugDescription)
+                XCTAssertEqual(referenceSafeLink(candidate), candidate, candidate.debugDescription)
+            }
+        }
+        XCTAssertGreaterThan(fastHits, 25)
+    }
 }

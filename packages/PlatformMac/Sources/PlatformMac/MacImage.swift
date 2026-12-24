@@ -61,8 +61,6 @@ public extension MacPlatform {
         return packed
     }
 
-    static var compressJPEG: ((CGImage, Int32) -> Data?)?
-
     func tiffData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.tiff") }
     func pngData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.png") }
 
@@ -84,8 +82,21 @@ public extension MacPlatform {
 
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
-        if let result = MacPlatform.compressJPEG?(nativeImage as! CGImage, Int32(quality * 100.0)) { return result }
+        if let result = photoJPEG(nativeImage as! CGImage, quality: quality) { return result }
         return imageData(nativeImage, typeIdentifier: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
+    }
+
+    private func photoJPEG(_ image: CGImage, quality: Float) -> Data? {
+        let width = image.width, height = image.height, row = width * 4, bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let info = CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard PlatformPhotoJPEG.fits(width: width, height: height),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { return nil }
+        context.setFillColor(NSColor.white.cgColor)
+        context.fill(bounds)
+        context.draw(image, in: bounds)
+        return PlatformPhotoJPEG.encode(width: width, height: height, quality: quality, layout: .bgrx) { lines in
+            context.data.map { [UInt8](Data(bytes: $0 + lines.lowerBound * row, count: lines.count * row)) } ?? []
+        }
     }
 
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {

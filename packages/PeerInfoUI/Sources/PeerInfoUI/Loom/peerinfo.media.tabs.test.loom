@@ -60,3 +60,10 @@ test "the account directory routes gifts and archive separately from album creat
     tap("account-media:-2")
     expectCall("sectionsBar.select", args: [-2], count: 1)
 }
+
+test "the strip leaves while search covers it" {
+    handle("search", args: [true, true])
+    expect(state("searching"))
+    handle("search", args: [false, false])
+    expect(!state("searching"))
+}

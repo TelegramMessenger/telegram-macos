@@ -1,4 +1,7 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import LoomCore
 @_spi(LoomTools) import LoomUI
 import XCTest
@@ -33,7 +36,7 @@ final class PluginOverlayTests: XCTestCase {
     }
 
     private func harness(_ source: String = PluginOverlayTests.snow, entries: [JSON]? = nil, grants: [String] = ["ui.overlay"]) throws -> (LoomPluginRegistry, LoomPluginRuntime, LoomPluginOverlays) {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let package = try LoomPluginPackage(files: files(source, entries: entries, grants: grants))
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-overlays-"))
         try registry.install(registry.prepare(package), consent: Set(grants))
@@ -44,6 +47,7 @@ final class PluginOverlayTests: XCTestCase {
         return (registry, runtime, overlays)
     }
 
+    #if canImport(AppKit)
     private func screen() -> (NSWindow, NSView, NSView) {
         let window = pluginTestWindow(NSRect(x: 40, y: 40, width: 400, height: 600))
         addTeardownBlock { window.close() }
@@ -55,6 +59,7 @@ final class PluginOverlayTests: XCTestCase {
         container.addSubview(below)
         return (window, container, below)
     }
+    #endif
 
     func testOverlayAllowsParticlesAndBuiltInShadersThatOtherPointsRefuse() throws {
         XCTAssertNoThrow(try LoomPluginPackage(files: files(Self.snow)))
@@ -74,6 +79,7 @@ final class PluginOverlayTests: XCTestCase {
         XCTAssertTrue(LoomPluginRuntime.allowedViews.contains("Particles"), "pages and panels get one-shot particles")
     }
 
+    #if canImport(AppKit)
     func testAttachReloadAndDetachFollowTheTargetScreen() throws {
         _ = NSApplication.shared
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-overlays-"))
@@ -145,6 +151,7 @@ final class PluginOverlayTests: XCTestCase {
         XCTAssertTrue(runtime.sessions(plugin: pluginID).isEmpty)
         XCTAssertNil(releasedOverlay)
     }
+    #endif
 
     func testContextPayloadUpdatesAndScreenDataGating() throws {
         let payload = try XCTUnwrap(LoomPluginOverlays.sanitized(.record([
@@ -169,6 +176,7 @@ final class PluginOverlayTests: XCTestCase {
         XCTAssertEqual(chat["peerId"], .string(peer.id))
         XCTAssertNil(chat["screen"])
 
+        #if canImport(AppKit)
         let (_, _, overlays) = try harness("state context = [:]\nText(context.payload?.title ?? \"none\").id(\"title\")", grants: ["ui.overlay", "messages.read"])
         let (_, container, _) = screen()
         let overlay = try XCTUnwrap(overlays.attach(.screen("audio.profileplayer"), payload: .record(["title": .string("Winter")]), to: container))
@@ -179,8 +187,10 @@ final class PluginOverlayTests: XCTestCase {
         XCTAssertTrue(overlay.items.first?.view === plugin)
         XCTAssertNil(overlays.attach(.screen("settings.privacy"), to: container))
         XCTAssertNil(overlay.host.superview)
+        #endif
     }
 
+    #if canImport(AppKit)
     private func signalPackage(handler: String, withOverlay: Bool = true) throws -> LoomPluginPackage {
         let overlay = """
         state context = [:]
@@ -371,5 +381,5 @@ final class PluginOverlayTests: XCTestCase {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)); plugin.updateNow()
         XCTAssertEqual(plugin.element(id: "first")?.style.text, "none")
     }
+    #endif
 }
-

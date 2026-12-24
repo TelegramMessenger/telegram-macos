@@ -1,4 +1,5 @@
-import LoomUI; import Colors; import AppKit
+import Foundation
+import LoomUI
 import XCTest
 import ColorPalette
 import LoomCore
@@ -238,19 +239,10 @@ final class PeerMediaHistorySupportTests: XCTestCase {
     }
 
     func testChromeCacheRetainsIconsAcrossSteadyPublishesAndRebuildsOnThemeOrScaleChange() throws {
-        let pixel: NSImage = {
-            let image = NSImage(size: NSSize(width: 2, height: 2))
-            image.lockFocus()
-            PlatformColor.white.nsColor.setFill()
-            NSRect(x: 0, y: 0, width: 2, height: 2).fill()
-            image.unlockFocus()
-            return image
-        }()
-        var cgRect = CGRect(x: 0, y: 0, width: 2, height: 2)
-        _ = try XCTUnwrap(pixel.cgImage(forProposedRect: &cgRect, context: nil, hints: nil))
+        let pixel = LoomImage(size: CGSize(width: 2, height: 2))
         var installedTheme: TelegramPresentationTheme?
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(pixel) },
+            image: { _ in pixel },
             icons: { palette, bubbled in generateIcons(from: palette, bubbled: bubbled) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },

@@ -26,24 +26,30 @@ final class MacImageEncodingTests: XCTestCase {
         }
     }
 
-    func testTheInstalledCompressorIsAskedFirstAndImageIOEncodesTheRest() throws {
-        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
-        let installed = MacPlatform.compressJPEG
-        defer { MacPlatform.compressJPEG = installed }
-        var asked: [Int32] = []
-        MacPlatform.compressJPEG = { source, quality in
-            XCTAssertTrue(source === image)
-            asked.append(quality)
-            return quality == 75 ? Data([1, 2]) : nil
+    func testPhotosAreWrittenOnWhiteAndWithoutAProfile() throws {
+        let width = 37, height = 21, services = MacPlatform.makePlatformServices()
+        var bytes: [UInt8] = []
+        for pixel in 0 ..< width * height { bytes += [UInt8(pixel % 251), UInt8(pixel * 3 % 241), UInt8(pixel * 7 % 239), 255] }
+        let photo = try XCTUnwrap(PlatformImage.straightRGBA(width: width, height: height, bytes: Data(bytes)))
+        for quality: Float in [0.2, 0.75, 1] {
+            let expected = PlatformPhotoJPEG.encode(width: width, height: height, quality: quality, layout: .premultipliedRGBA) {
+                Array(bytes[$0.lowerBound * width * 4 ..< $0.upperBound * width * 4])
+            }
+            XCTAssertEqual(try XCTUnwrap(services.jpegData(photo, quality: quality)), expected)
+            XCTAssertEqual(services.jpegData(photo, quality: quality, preservingColorProfile: false), expected)
         }
-        XCTAssertEqual(services.jpegData(image, quality: 0.75), Data([1, 2]))
-        let encoded = try XCTUnwrap(services.jpegData(image, quality: 0.2))
-        XCTAssertEqual(Array(encoded.prefix(2)), [0xFF, 0xD8])
-        let decoded = try XCTUnwrap(NSBitmapImageRep(data: encoded))
-        XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
+        let clear = try XCTUnwrap(PlatformImage.straightRGBA(width: 9, height: 9, bytes: Data(count: 324)))
+        let white = try XCTUnwrap(PlatformImage.straightRGBA(width: 9, height: 9, bytes: Data(repeating: 255, count: 324)))
+        XCTAssertEqual(try XCTUnwrap(services.jpegData(clear, quality: 0.8)), services.jpegData(white, quality: 0.8))
         XCTAssertNil(services.jpegData(NSObject(), quality: 1))
-        XCTAssertEqual(asked, [75, 20])
+    }
+
+    func testImageIOEncodesWhatThePhotoWriterRefuses() throws {
+        let services = MacPlatform.makePlatformServices()
+        let wide = try XCTUnwrap(PlatformImage.straightRGBA(width: 65_501, height: 1, bytes: Data(repeating: 255, count: 262_004)))
+        let encoded = try XCTUnwrap(services.jpegData(wide, quality: 0.2))
+        XCTAssertEqual(Array(encoded.prefix(2)), [0xFF, 0xD8])
+        XCTAssertEqual(try XCTUnwrap(NSBitmapImageRep(data: encoded)).pixelsWide, 65_501)
     }
 
     func testAJPEGInFullSizeIsTheOneImageIOWritesForItsQuality() throws {
@@ -115,22 +121,20 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertNil(tile.superlayer)
         XCTAssertEqual(target.sublayers?.count, 1)
     }
-    func testWallpaperJPEGKeepsItsDisplayP3ProfileWithoutUsingTheFastCompressor() throws {
+    func testWallpaperJPEGKeepsItsDisplayP3Profile() throws {
         let p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
         let context = try XCTUnwrap(CGContext(data: nil, width: 180, height: 90, bitsPerComponent: 8, bytesPerRow: 0,
                                                space: p3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(red: 1, green: 0.1, blue: 0, alpha: 1)
         context.fill(CGRect(x: 0, y: 0, width: 180, height: 90))
         let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
-        let oldCompressor = MacPlatform.compressJPEG
-        defer { MacPlatform.compressJPEG = oldCompressor }
-        MacPlatform.compressJPEG = { _, _ in XCTFail("Wallpaper was sent through the profile-discarding compressor"); return nil }
         let bitmap = try XCTUnwrap(services.image(image))
         let data = try XCTUnwrap(services.jpegData(bitmap.storage.identity, quality: 0.7, preservingColorProfile: true))
         let decoded = try XCTUnwrap(NSBitmapImageRep(data: data)?.cgImage)
         XCTAssertEqual([decoded.width, decoded.height], [180, 90])
         XCTAssertNotNil(data.range(of: Data("ICC_PROFILE\0".utf8)))
         XCTAssertEqual(decoded.colorSpace?.name, p3.name)
+        XCTAssertNil(try XCTUnwrap(services.jpegData(image, quality: 0.7)).range(of: Data("ICC_PROFILE\0".utf8)))
 
         let preview = try XCTUnwrap(services.jpegData(image, quality: 0.1, maximumPixelSize: 90))
         XCTAssertEqual(Array(preview.prefix(2)), [0xFF, 0xD8])

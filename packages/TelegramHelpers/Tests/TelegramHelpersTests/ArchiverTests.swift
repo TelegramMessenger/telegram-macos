@@ -30,7 +30,12 @@ final class ArchiverTests: XCTestCase {
 
         let zip = try XCTUnwrap(archive)
         defer { try? FileManager.default.removeItem(at: zip) }
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
+        #if os(Windows)
+        let unzip = try Process.run(URL(fileURLWithPath: "C:\\Windows\\System32\\tar.exe"), arguments: ["-xf", zip.path, "-C", output.path])
+        #else
         let unzip = try Process.run(URL(fileURLWithPath: "/usr/bin/unzip"), arguments: ["-q", zip.path, "-d", output.path])
+        #endif
         unzip.waitUntilExit()
         XCTAssertEqual(unzip.terminationStatus, 0)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: output.path).sorted(), files.keys.sorted())

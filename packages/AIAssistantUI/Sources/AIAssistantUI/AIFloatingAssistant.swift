@@ -1681,7 +1681,7 @@ public final class AIFloatingAssistant {
     }
 
     private func morph(_ panel: AIFloatingPanelView, opening: Bool) {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         let duckMode = AIFloatingBubbleView.usesDuck
         let final = AIFloatingMorphState(rect: panel.frame, cornerRadius: panel.cornerRadius, openness: 1)
         let collapsedRect = duckMode ? duckMorphRect : bubbleRect

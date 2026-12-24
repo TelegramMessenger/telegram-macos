@@ -392,7 +392,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             }
 
             let existingDate = self.interactions.presentation.fragment(in: range).attributes.compactMap { attribute -> (Int, Int32)? in
-                if case let .date(range, date) = attribute { return (range.lowerBound, date) }
+                if case let .date(range, date, _) = attribute { return (range.lowerBound, date) }
                 return nil
             }.max { $0.0 < $1.0 }?.1
 
@@ -607,7 +607,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     public func updateLayout(frame: NSRect, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: scrollView, frame: frame)
+        LoomViewSlot(scrollView).move(to: frame, curve: transition.curve)
         view.updateLayout(size: frame.size, textHeight: textHeight, transition: transition)
     }
     

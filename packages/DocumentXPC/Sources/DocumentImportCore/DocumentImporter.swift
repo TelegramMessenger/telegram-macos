@@ -22,6 +22,8 @@ public struct DocumentImporter {
             return Self.inlineMarkdown(data, format: format, lockdown: lockdown).map(DocumentImportReply.inlineMarkdown) ?? .rejected
         case let .text(data, format, _) where format.sourceFormat == .html:
             return DocumentHTMLParser.importText(data: data, sanitized: format.isSanitized).map(DocumentImportReply.text) ?? .rejected
+        case let .text(data, format, _) where format.sourceFormat == .rtf:
+            return DocumentRTFParser.importText(data: data, sanitized: format.isSanitized).map(DocumentImportReply.text) ?? .rejected
         case .text:
             return .rejected
         case let .contact(data):

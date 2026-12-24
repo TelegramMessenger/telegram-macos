@@ -190,6 +190,57 @@ final class LinuxMemoryPressureTests: XCTestCase {
         XCTAssertEqual(read(base + "oom_control", "under_oom 0\noom_kill 3\n"), [.warning, .critical])
     }
 
+    private let leaf = "36 31 0:37 /user.slice/chat /run/chat ro - cgroup cgroup rw,memory\n"
+    private let root = "42 31 0:37 / /run/groups ro - cgroup cgroup rw,memory\n"
+    private let direct = "/run/chat/memory.", alias = "/run/groups/user.slice/chat/memory."
+
+    func testLegacyCountersFollowTheGroupAcrossMounts() {
+        files["/proc/self/cgroup"] = "5:memory:/user.slice/chat\n"
+        for path in [direct, alias] {
+            files[path + "failcnt"] = "2\n"
+            files[path + "oom_control"] = "under_oom 0\noom_kill 4\n"
+        }
+        XCTAssertEqual(read("/proc/self/mountinfo", leaf + root), [])
+        for path in [direct, alias] { files[path + "failcnt"] = "3\n" }
+        XCTAssertEqual(read("/proc/self/mountinfo", root + leaf), [.warning])
+        XCTAssertEqual(reads.filter { $0.hasPrefix("/run/") }.sorted(), [direct + "failcnt", direct + "oom_control"])
+        files["/proc/self/mountinfo"] = root
+        let peak = "under_oom 0\noom_kill 5\n"
+        for _ in 0 ..< 8 { XCTAssertEqual(read(alias + "oom_control", peak), [.warning, .critical]) }
+    }
+
+    func testLegacyFilesCanUseDifferentMounts() {
+        files["/proc/self/cgroup"] = "5:memory:/user.slice/chat\n"
+        files["/proc/self/mountinfo"] = leaf + root
+        files[direct + "failcnt"] = "2\n"
+        XCTAssertEqual(read(alias + "oom_control", "under_oom 0\noom_kill 4\n"), [])
+        XCTAssertEqual(read(alias + "oom_control", "under_oom 0\noom_kill 5\n"), [.critical])
+        XCTAssertEqual(reads.filter { $0.hasPrefix("/run/") }.sorted(), [direct + "failcnt", direct + "oom_control", alias + "oom_control"])
+    }
+
+    func testLegacyCountersSkipInvalidReadingsAndDuplicatePaths() {
+        files["/proc/self/cgroup"] = "5:memory:/user.slice/chat\n"
+        files["/proc/self/mountinfo"] = leaf + leaf + root
+        files[direct + "failcnt"] = "-1\n"
+        files[direct + "oom_control"] = "oom_kill_disable 0\nunder_oom x\noom_kill -1\n"
+        files[alias + "oom_control"] = "under_oom 1\n"
+        XCTAssertEqual(read(alias + "failcnt", "2\n"), [.critical])
+        XCTAssertEqual(reads.filter { $0.hasPrefix("/run/") }.sorted(), [direct + "failcnt", direct + "oom_control", alias + "failcnt", alias + "oom_control"])
+        files[direct + "oom_control"] = "under_oom 0\noom_kill 4\n"
+        for _ in 0 ..< 7 { XCTAssertEqual(read(alias + "failcnt", "2\n"), [.critical]) }
+        XCTAssertEqual(read(alias + "failcnt", "3\n"), [.critical, .warning])
+        XCTAssertFalse(reads.contains(alias + "oom_control"))
+    }
+
+    func testLegacyGroupOrHierarchyChangeAtTheSameMountStartsNewCounters() {
+        for (hierarchy, group, count) in [(5, "/chat:1", "1"), (5, "/chat:2", "7"), (6, "/chat:2", "9")] {
+            files["/proc/self/cgroup"] = "\(hierarchy):cpu,memory:\(group)\n"
+            files["/proc/self/mountinfo"] = "36 31 0:37 \(group) /run/chat ro - cgroup cgroup rw,cpu,memory\n"
+            XCTAssertEqual(read(direct + "failcnt", count), [])
+        }
+        XCTAssertEqual(read(direct + "failcnt", "10"), [.warning])
+    }
+
     func testUnifiedStallsWithUnchangedLegacyCounters() {
         files["/proc/self/cgroup"] = "0::/user.slice/app-telegram.scope\n5:memory:/chat\n"
         files["/proc/self/mountinfo"] = """

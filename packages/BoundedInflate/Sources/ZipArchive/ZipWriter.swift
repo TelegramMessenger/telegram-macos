@@ -1,28 +1,25 @@
 import Foundation
-import ZipDeflate
 
 final class ZipWriter {
-    private static let inputSize = 16384, outputSize = 65536, cancelInterval: UInt64 = 1 << 20
+    private static let inputSize = 16384, cancelInterval: UInt64 = 1 << 20
 
     private let path: String
-    private var output: Int32
+    private var output: ZipFile?
     private var position: UInt64 = 0
     private var entries = 0
     private var directory = ZipBytes()
     private var input = [UInt8](repeating: 0, count: ZipWriter.inputSize)
-    private var compressed = [UInt8](repeating: 0, count: ZipWriter.outputSize)
 
     init(_ path: String) throws {
         self.path = path
-        output = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
-        guard output >= 0 else { throw ZipError.zipFail }
+        output = try ZipFile(writing: path)
     }
 
     deinit {
         closeOutput()
     }
 
-    func add(_ file: Int32, name: String, modified: Date?, isCancelled: () -> Bool) throws -> Bool {
+    func add(_ file: ZipFile, name: String, modified: Date?, isCancelled: () -> Bool) throws -> Bool {
         let name = Array(name.utf8), header = position
         guard name.count <= 0xffff, header < UInt64(UInt32.max) else { throw ZipError.sizeLimit }
         let flags: UInt16 = name.contains { $0 >= 0x80 } ? 0x802 : 2, time = Self.dosTime(modified)
@@ -38,7 +35,7 @@ final class ZipWriter {
         guard sizes.compressed < UInt64(UInt32.max) else { throw ZipError.sizeLimit }
         var fields = ZipBytes()
         fields.append(sizes.crc, UInt32(sizes.compressed), UInt32(sizes.original))
-        guard pwrite(output, fields.bytes, fields.bytes.count, off_t(header + 14)) == fields.bytes.count else { throw ZipError.zipFail }
+        try output?.replace(fields.bytes, at: header + 14)
 
         directory.append(0x0201_4b50 as UInt32)
         directory.append(0 as UInt16, 20, flags, 8)
@@ -51,7 +48,7 @@ final class ZipWriter {
     }
 
     func finish() throws {
-        guard output >= 0 else { return }
+        guard output != nil else { return }
         let start = position, size = UInt64(directory.bytes.count)
         guard start < UInt64(UInt32.max), size < UInt64(UInt32.max) else { throw ZipError.sizeLimit }
         try write(directory.bytes, count: directory.bytes.count)
@@ -96,58 +93,30 @@ final class ZipWriter {
         return UInt32(clamping: packedDate << 16 | packedTime)
     }
 
-    private func compress(_ file: Int32, isCancelled: () -> Bool) throws -> (crc: UInt32, compressed: UInt64, original: UInt64, isText: Bool)? {
-        guard let deflater = telegram_zip_deflater_create() else { throw ZipError.zipFail }
-        defer { telegram_zip_deflater_free(deflater) }
-        let start = position
-        var original: UInt64 = 0, written = 0
+    private func compress(_ file: ZipFile, isCancelled: () -> Bool) throws -> (crc: UInt32, compressed: UInt64, original: UInt64, isText: Bool)? {
+        let deflater = try ZipDeflater(), start = position
+        var original: UInt64 = 0
         while true {
-            let count = try read(file)
-            var consumed = 0, result = telegram_zip_deflate_more
-            repeat {
-                if written == Self.outputSize {
-                    try write(compressed, count: written)
-                    written = 0
-                }
-                guard consumed < count || count == 0 else { break }
-                result = telegram_zip_deflater_run(deflater, input, count, &consumed, &compressed, Self.outputSize, &written, count == 0 ? 1 : 0)
-                guard result != telegram_zip_deflate_failed else { throw ZipError.zipFail }
-            } while result != telegram_zip_deflate_finished
-            guard result != telegram_zip_deflate_finished else { break }
+            let count = try file.read(&input)
+            try deflater.run(input, count: count, write: write)
+            guard count > 0 else { return (deflater.crc, position - start, original, deflater.isText) }
             let checked = original / Self.cancelInterval
             original += UInt64(count)
-            guard original < UInt64(UInt32.max) else { throw ZipError.sizeLimit }
+            guard original < ZipDeflater.sizeLimit else { throw ZipError.sizeLimit }
             if original / Self.cancelInterval != checked, isCancelled() { return nil }
-        }
-        try write(compressed, count: written)
-        return (telegram_zip_deflater_crc(deflater), position - start, original, telegram_zip_deflater_is_text(deflater) != 0)
-    }
-
-    private func read(_ file: Int32) throws -> Int {
-        while true {
-            let count = Foundation.read(file, &input, Self.inputSize)
-            if count >= 0 { return count }
-            guard errno == EINTR else { throw ZipError.zipFail }
         }
     }
 
     private func write(_ bytes: [UInt8], count: Int) throws {
-        var bytes = bytes, left = count
-        while left > 0 {
-            let written = Foundation.write(output, bytes, left)
-            if written < 0, errno == EINTR { continue }
-            guard written > 0 else { throw ZipError.zipFail }
-            left -= written
-            position += UInt64(written)
-            if left > 0 { bytes.removeFirst(written) }
-        }
+        guard let output = output else { throw ZipError.zipFail }
+        try output.write(bytes, count: count)
+        position += UInt64(count)
     }
 
     @discardableResult
     private func closeOutput() -> Bool {
-        guard output >= 0 else { return true }
-        defer { output = -1 }
-        return close(output) == 0
+        defer { output = nil }
+        return output?.close() ?? true
     }
 }
 

@@ -290,20 +290,27 @@ public final class HTMLBubbleState {
         notify()
     }
 
-    func loadWidgetPayload(_ payload: Data) {
+    public var pageFailed: Bool { lock.lock(); defer { lock.unlock() }; return failed }
+    private var failed = false
+    public var failureHandler: (() -> Void)? {
+        didSet { if pageFailed { DispatchQueue.main.async { [weak self] in self?.failureHandler?() } } }
+    }
+
+    func loadPage(_ load: (@escaping (String?) -> Void) -> Void) {
         lock.lock()
         payloadGeneration += 1
         let generation = payloadGeneration
         loadingPayload = true
         lock.unlock()
-        HTMLWidgetPayload.decode(payload) { [weak self] html in
-            let html = html ?? "<p>\(L.htmlWidget.storeWidgetUnavailable)</p>"
+        load { [weak self] page in
+            let html = page ?? "<p>\(L.htmlWidget.storeWidgetUnavailable)</p>"
             let summary = HTMLBubbleSummary(html)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.lock.lock()
                 guard self.payloadGeneration == generation else { self.lock.unlock(); return }
                 self.loadingPayload = false
+                self.failed = page == nil && !self.isWidgetMessage
                 self.currentSource = html
                 self.summary = summary
                 self.version += 1
@@ -313,6 +320,7 @@ public final class HTMLBubbleState {
                 self.lock.unlock()
                 prepared?.value.discard()
                 self.dropRemotePrepared()
+                if self.pageFailed { self.failureHandler?() }
                 if let bubble = self.twidgetBubble {
                     bubble.slot.drop?()
                     bubble.clearSnapshot()
@@ -436,7 +444,7 @@ public final class HTMLBubbleState {
         }
         lock.lock()
         defer { lock.unlock() }
-        return "<style>\(appearance.css)</style>" + wrap(currentSource, appearance: appearance)
+        return "<style>\(appearance.css)</style>" + HTMLBubbleMarkup.wrap(currentSource, dark: appearance.dark, outgoing: outgoing, activeKeys: keys)
     }
 
     static let sandboxFeatures: Set<String> = ["binaryOps", "canvasWords", "webAnimations", "morphUpdates"]
@@ -881,7 +889,7 @@ public final class HTMLBubbleState {
         }
         bubble.configure = { [weak self, weak bubble] host in
             host.stoppedLabel = HTMLWidgetStops.needsScript(self?.source ?? "") ? HTMLBubbleState.stoppedLabel : ""
-            if self?.followsWidgetResizeAnchor == true, let renderer = host.rendererObject as? TwidgetRendering {
+            if self?.isWidgetMessage == true, let renderer = host.rendererObject as? TwidgetRendering {
                 host.executor.async { [weak host, weak renderer] in
                     guard let host = host, let renderer = renderer else {
                         return
@@ -1300,10 +1308,6 @@ public final class HTMLBubbleState {
         return engine == .twidget && TwidgetRemoteRendering.inProcess == nil
     }
 
-    private var followsWidgetResizeAnchor: Bool {
-        return isWidgetMessage && !HTMLWidgetTestMode.usesPreviousBehavior
-    }
-
     var twidgetRendererStats: (frames: Int, update: Double, draw: Double, composited: Int)? {
         return twidgetRenderer?.stats
     }
@@ -1363,22 +1367,8 @@ public final class HTMLBubbleState {
         }
     }
 
-    static let contentLinkSchemes: Set<String> = HTMLBubbleLinks.contentLinkSchemes
-
     static func contentLink(_ url: String) -> String? {
         return HTMLBubbleLinks.contentLink(url)
-    }
-
-    static func containsBodyTag(_ text: String) -> Bool {
-        return HTMLBubbleMarkup.containsBodyTag(text)
-    }
-
-    private func wrap(_ body: String, appearance: HTMLBubbleAppearance) -> String {
-        return HTMLBubbleMarkup.wrap(body, dark: appearance.dark, outgoing: outgoing, activeKeys: keys)
-    }
-
-    public static func parseChatLink(_ url: String) -> (String, [String: String])? {
-        return HTMLBubbleLinks.parseChatLink(url)
     }
 
     public static func escape(_ text: String) -> String {
@@ -1396,7 +1386,6 @@ public final class HTMLBubbleState {
     public static func looksLikeHTML(_ text: String) -> Bool {
         HTMLPreview(text).hasMarkup
     }
-
 }
 
 enum HTMLBubbleUserAction {

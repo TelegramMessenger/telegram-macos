@@ -367,7 +367,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         guard let page, chatView == nil else { return }
         Platform.current.glass.beginRecording()
         let surface = ChatControllerView(frame: page.bounds, chatInteraction: chatInteraction, page: page)
-        surface.view.autoresizingMask = [.width, .height]
         chatView = surface
         page.view.assistantContextProvider = nil
         page.loomView?.assistantContextProvider = nil
@@ -397,7 +396,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         var speedToastUntil = 0.0
         show(context.account.network.networkSpeedLimitedEvents) { chat, event in
-            guard CFAbsoluteTimeGetCurrent() > speedToastUntil, chat.interactiveReadEnabled, chat.page?.isOnScreen == true,
+            guard Date.timeIntervalSinceReferenceDate > speedToastUntil, chat.interactiveReadEnabled, chat.page?.isOnScreen == true,
                   chat.navigationController?.controller === chat.page, chat.genericView.view.window === context.window,
                   Platform.current.application.isActive, context.window.isKeyWindow, context.window.isExposed,
                   !LoomModals.has(in: context.window), !LoomPopovers.has(in: context.window) else { return }
@@ -415,7 +414,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             guard case let .record(toast)? = ChatControllerToasts.output(["kind": .string("speedLimit"), "event": .string(direction), "factor": .int(Int(factor))]),
                   let title = toast["title"]?.asString, let text = toast["text"]?.asString,
                   let seconds = toast["seconds"]?.asDouble, context.account.network.claimNetworkSpeedLimitToast(for: event) else { return }
-            speedToastUntil = CFAbsoluteTimeGetCurrent() + seconds
+            speedToastUntil = Date.timeIntervalSinceReferenceDate + seconds
             _ = LoomToast.present(ToastRequest(text: text, title: title, seconds: seconds, callback: { _ in
                 AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .uploadLimit, true, nil, nil))
             }), for: context.window)
@@ -622,7 +621,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     public func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, transition: ContainedViewLayoutTransition) {
         if let chat = chatView?.view, let previous, transition.isAnimated, previous.size != frame.size {
             chat.frame = previous
-            transition.updateFrame(view: chat, frame: NSRect(origin: .zero, size: frame.size))
+            LoomViewSlot(chat).move(to: NSRect(origin: .zero, size: frame.size), curve: transition.curve)
         }
         genericView.currentHeaderInset = inset
         genericView.updateLayout(transition: transition)

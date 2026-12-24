@@ -19,8 +19,9 @@ PLATFORM = "windows" if sys.platform == "win32" else "linux"
 SUITES = [
     {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": []},
-    {"package": "BoundedInflate", "suite": "ZipArchiveTests", "submodules": [], "platform": "linux"},
+    {"package": "BoundedInflate", "suite": "ZipArchiveTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
+    {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "submodules": ["submodules/tlottie"], "platform": "linux", "tlottie": True},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightXPCTests", "submodules": ["submodules/libprisma"]},
@@ -32,6 +33,7 @@ SUITES = [
     {"package": "DocumentXPC", "suite": "DocumentTextCoreTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentImportCoreTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentProcessTests", "submodules": ["packages/Loom"]},
+    {"package": "DocumentXPC", "suite": "DocumentXPCTests", "submodules": ["packages/Loom"], "platform": "windows"},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},
@@ -39,16 +41,18 @@ SUITES = [
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeValidationTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCacheTests", "submodules": ["packages/Loom"]},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeXPCTests", "submodules": ["packages/Loom"], "optimized": False},
+    {"package": "ImageDecodeXPC", "suite": "ImageDecodeProcessTests", "submodules": ["packages/Loom"], "platform": "linux", "loom_media": True},
     {"package": "MediaDecodeXPC", "suite": "MediaCrashJournalTests", "submodules": []},
     {"package": "MediaDecodeXPC", "suite": "MediaPlaybackTests", "submodules": []},
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "LoomCompilerXPC", "suite": "LoomAssetHelperTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerXPCTests", "submodules": ["packages/Loom"], "app_data": True},
-    {"package": "LoomCompilerXPC", "suite": "LoomCompilerProcessTests", "submodules": ["packages/Loom"], "app_data": True, "platform": "linux"},
+    {"package": "LoomCompilerXPC", "suite": "LoomCompilerProcessTests", "submodules": ["packages/Loom"], "app_data": True},
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "AudioDecodeXPCTests", "submodules": ["packages/Loom"]},
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
     {"package": "LoomPlugins", "suite": "LoomPluginsCoreTests", "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
+    {"package": "LoomPlugins", "suite": "LoomPluginsTests", "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
     {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "submodules": ["packages/Loom"], "optimized": False},
@@ -147,6 +151,7 @@ SUITES = [
     {"package": "ChatMessageContent", "suite": "LinkPreviewLayoutTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": []},
     {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": []},
+    {"package": "FeatureScreensUI", "suite": "CrashSignalMarkerTests", "submodules": []},
     {"package": "StatisticsUI", "suite": "StatisticsChartsTests", "submodules": ["packages/Loom"]},
     {"package": "GalleryUI", "suite": "GalleryRecognitionModelTests", "submodules": []},
     {"package": "GalleryUI", "suite": "FilePreviewRulesTests", "submodules": []},
@@ -164,6 +169,7 @@ SUITES = [
     {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomTelegramAPI", "suite": "TextDetectionTests", "submodules": ["packages/Loom"]},
     {"package": "LoomTelegram", "suite": "LoomTelegramTests", "submodules": ["packages/Loom"], "optimized": False},
+    {"package": "LoomTelegram", "suite": "LoomTelegramUITests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "Loom", "suite": "LoomToolsPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"]},
@@ -179,6 +185,7 @@ ONE_AT_A_TIME = ["--parallel", "--num-workers", "1"]
 ALLOW_NEWER_VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if PLATFORM == "windows" else []
 
 WEBP = ROOT / "core-xprojects" / "libwebp" / "libwebp-1.6.0.tar.gz"
+TLOTTIE = ROOT / "core-xprojects" / "tlottie" / "build.sh"
 WEBP_MANIFEST = """// swift-tools-version:5.6
 import PackageDescription
 
@@ -213,7 +220,10 @@ FILTER = """
 let portableTargets: Set<String> = %s
 let portableProducts: Set<String> = %s
 let portablePackages: Set<String> = %s
-package.products = []
+package.products.removeAll {
+    guard let program = $0 as? Product.Executable else { return true }
+    return !portableTargets.isSuperset(of: program.targets)
+}
 package.dependencies.removeAll {
     guard case let .fileSystem(name, path) = $0.kind else { return false }
     return !portablePackages.contains(name ?? String(path.split(separator: "/").last ?? ""))
@@ -366,17 +376,21 @@ def staged_app_data(entry, wanted, scratch, prefix, cleanup):
 
 
 def described(package, scratch, prefix):
-    return json.loads(subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE).stdout)
+    return json.loads(subprocess.run([*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE).stdout)
 
 
 def run(entry, scratch, prefix):
     os.environ.pop("LOOM_PORTABLE_WEBP", None)
     if entry.get("webp"):
         os.environ["LOOM_PORTABLE_WEBP"] = "1"
+    if entry.get("loom_media"):
+        subprocess.run(["bash", str(ROOT / "core-xprojects" / "loom-media" / "build.sh")], check=True)
     package = ROOT / "packages" / entry["package"]
     targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
+    if entry.get("tlottie"):
+        subprocess.run([str(TLOTTIE)], check=True)
     report = scratch / (entry["suite"] + ".xml")
     for path in reports(report):
         path.unlink(missing_ok=True)

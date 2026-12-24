@@ -12,6 +12,7 @@ enum MediaPictureRule {
     case plain
     case filter(size: CGSize?, step: MediaFrameStep?, renderer: PlatformPictureRenderer?, render: (PlatformPicture, Double) -> PlatformPicture)
     case compositor(size: CGSize, step: MediaFrameStep, instructions: [MediaInstruction])
+    case placed(size: CGSize, step: MediaFrameStep, transform: AffineTransform)
 }
 
 final class PortableMediaComposition: PlatformVideoComposition {
@@ -43,6 +44,7 @@ final class PortableMediaComposition: PlatformVideoComposition {
         switch rule {
         case let .filter(size?, _, _, _) where size.width > 0 && size.height > 0: return size
         case let .compositor(size, _, _) where size.width > 0 && size.height > 0: return size
+        case let .placed(size, _, _): return size
         default: return pictures.first.map { MediaOrientation($0).size } ?? CGSize(width: 0, height: 0)
         }
     }

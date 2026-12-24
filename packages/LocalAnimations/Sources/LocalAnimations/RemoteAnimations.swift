@@ -5,106 +5,9 @@ import Postbox
 import TelegramMediaResources
 import LocalAnimationsCore
 
-public struct RemoteAnimationManifest: Codable, Equatable {
-    public struct Entry: Codable, Equatable {
-        public var name: String
-        public var ext: String
-        public var sha256: String
-        public var size: Int64
-        public var remote: Bool
-        public var messageId: Int32
+public typealias RemoteAnimationManifest = LocalAnimationsCore.RemoteAnimationManifest
 
-        private enum CodingKeys: String, CodingKey {
-            case name, ext, sha256, size, remote, messageId
-        }
-
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self.name = try container.decode(String.self, forKey: .name)
-            self.ext = try container.decodeIfPresent(String.self, forKey: .ext) ?? "tgs"
-            self.sha256 = try container.decode(String.self, forKey: .sha256)
-            self.size = try container.decode(Int64.self, forKey: .size)
-            self.remote = try container.decode(Bool.self, forKey: .remote)
-            self.messageId = try container.decode(Int32.self, forKey: .messageId)
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(self.name, forKey: .name)
-            if self.ext != "tgs" {
-                try container.encode(self.ext, forKey: .ext)
-            }
-            try container.encode(self.sha256, forKey: .sha256)
-            try container.encode(self.size, forKey: .size)
-            try container.encode(self.remote, forKey: .remote)
-            try container.encode(self.messageId, forKey: .messageId)
-        }
-
-        public var fileName: String {
-            return remoteResourceKey(name: self.name, ext: self.ext)
-        }
-    }
-
-    public var version: Int
-    public var channelId: Int64
-    public var username: String
-    public var entries: [Entry]
-
-    public init(version: Int, channelId: Int64, username: String, entries: [Entry]) {
-        self.version = version
-        self.channelId = channelId
-        self.username = username
-        self.entries = entries
-    }
-
-    public var formatted: Data {
-        func quote(_ value: String) -> String {
-            var result = "\""
-            for scalar in value.unicodeScalars {
-                switch scalar {
-                case "\"":
-                    result += "\\\""
-                case "\\":
-                    result += "\\\\"
-                default:
-                    if scalar.value < 0x20 || scalar.value > 0x7e {
-                        result += String(format: "\\u%04x", scalar.value)
-                    } else {
-                        result.unicodeScalars.append(scalar)
-                    }
-                }
-            }
-            return result + "\""
-        }
-        var lines: [String] = ["{", " \"channelId\": \(self.channelId),"]
-        if self.entries.isEmpty {
-            lines.append(" \"entries\": [],")
-        } else {
-            lines.append(" \"entries\": [")
-            for (index, entry) in self.entries.enumerated() {
-                var fields: [(String, String)] = []
-                if entry.ext != "tgs" {
-                    fields.append(("ext", quote(entry.ext)))
-                }
-                fields.append(("messageId", "\(entry.messageId)"))
-                fields.append(("name", quote(entry.name)))
-                fields.append(("remote", entry.remote ? "true" : "false"))
-                fields.append(("sha256", quote(entry.sha256)))
-                fields.append(("size", "\(entry.size)"))
-                lines.append("  {")
-                for (fieldIndex, field) in fields.enumerated() {
-                    lines.append("   \"\(field.0)\": \(field.1)" + (fieldIndex == fields.count - 1 ? "" : ","))
-                }
-                lines.append(index == self.entries.count - 1 ? "  }" : "  },")
-            }
-            lines.append(" ],")
-        }
-        lines.append(" \"username\": \(quote(self.username)),")
-        lines.append(" \"version\": \(self.version)")
-        lines.append("}")
-        return Data((lines.joined(separator: "\n") + "\n").utf8)
-    }
-
+extension RemoteAnimationManifest {
     public static var bundled: RemoteAnimationManifest? {
         guard let url = Bundle.module.url(forResource: "remote_animations", withExtension: "json"), let data = try? Data(contentsOf: url) else {
             return nil
@@ -113,7 +16,7 @@ public struct RemoteAnimationManifest: Codable, Equatable {
     }
 
     public var channelPeerId: PeerId? {
-        guard self.channelId != 0, !self.username.isEmpty else {
+        guard self.hasChannel else {
             return nil
         }
         return PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(self.channelId))
@@ -141,9 +44,8 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
 
     private weak var account: Account?
     private var channel: ChannelState = .unknown
-    private var pending: [String] = []
+    private var downloads = RemoteAnimationsDownloadQueue()
     private var running: String?
-    private var failures: [String: (count: Int, at: Double)] = [:]
     private var waiters: [String: Bag<(Data) -> Void>] = [:]
     private let resolveDisposable = MetaDisposable()
     private let loadDisposable = MetaDisposable()
@@ -156,18 +58,12 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
     init(manifest: RemoteAnimationManifest?) {
         self.channelPeerId = manifest?.channelPeerId
         self.username = manifest?.username ?? ""
-        var entries: [String: RemoteAnimationManifest.Entry] = [:]
-        if manifest?.channelPeerId != nil {
-            for entry in manifest?.entries ?? [] where entry.remote && entry.messageId > 0 && entry.size > 0 && entry.size <= RemoteAnimations.maximumSize && entry.sha256.count == 64 && entry.sha256.allSatisfy({ "0123456789abcdef".contains($0) }) && !entry.ext.isEmpty && entry.ext.count <= 8 && entry.ext.allSatisfy({ "abcdefghijklmnopqrstuvwxyz0123456789".contains($0) }) {
-                entries[entry.fileName] = entry
-            }
-        }
-        self.entries = entries
+        self.entries = manifest?.downloads ?? [:]
         let caches = NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()
         self.cache = RemoteAnimationsCache(directory: (caches as NSString).appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "telegram")/remote-animations"))
     }
 
-    public static let maximumSize: Int64 = 2 * 1024 * 1024
+    public static let maximumSize = RemoteAnimationManifest.maximumSize
     static let memoryByteLimit = 1024 * 1024
 
     public var isEnabled: Bool {
@@ -294,7 +190,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             if self.account !== account {
                 self.account = account
                 self.channel = .unknown
-                self.failures.removeAll()
+                self.downloads.forgetFailures()
                 self.resolveDisposable.set(nil)
                 self.loadDisposable.set(nil)
                 self.running = nil
@@ -314,7 +210,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             guard let self = self else {
                 return
             }
-            self.failures.removeAll()
+            self.downloads.forgetFailures()
             self.runNext()
         }))
         self.prefetchDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(15.0, queue: self.queue)).start(next: { [weak self] in
@@ -410,47 +306,18 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
     private func request(_ names: [String], urgent: Bool) {
         assert(self.queue.isCurrent())
         let missing = names.filter { !self.isAvailable(key: $0) }
-        if urgent {
-            self.pending.removeAll(where: { missing.contains($0) })
-            self.pending.insert(contentsOf: missing, at: 0)
-        } else {
-            for name in missing where !self.pending.contains(name) {
-                self.pending.append(name)
-            }
-        }
+        self.downloads.request(missing, urgent: urgent)
         self.runNext()
     }
 
-    private static func backoff(_ count: Int) -> Double {
-        return min(600.0, 15.0 * pow(2.0, Double(max(0, count - 1))))
-    }
-
     private func scheduleRetry() {
-        let now = Date.timeIntervalSinceReferenceDate
-        let next = self.pending.compactMap { name -> Double? in
-            guard let failure = self.failures[name] else {
-                return nil
-            }
-            return failure.at + RemoteAnimations.backoff(failure.count) - now
-        }.min()
-        guard let delayValue = next else {
+        guard let delayValue = self.downloads.retryDelay(at: Date.timeIntervalSinceReferenceDate) else {
             self.retryDisposable.set(nil)
             return
         }
-        self.retryDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(max(1.0, delayValue), queue: self.queue)).start(next: { [weak self] in
+        self.retryDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(delayValue, queue: self.queue)).start(next: { [weak self] in
             self?.runNext()
         }))
-    }
-
-    private func markFailed(_ names: [String]) {
-        let now = Date.timeIntervalSinceReferenceDate
-        for name in names {
-            let count = (self.failures[name]?.count ?? 0) + 1
-            self.failures[name] = (count, now)
-            if !self.pending.contains(name) {
-                self.pending.append(name)
-            }
-        }
     }
 
     private func runNext() {
@@ -459,8 +326,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             return
         }
         let now = Date.timeIntervalSinceReferenceDate
-        let available = self.pending.filter { self.isAvailable(key: $0) }
-        self.pending.removeAll(where: { available.contains($0) })
+        let available = self.downloads.takeAll { self.isAvailable(key: $0) }
         for name in available {
             guard let bag = self.waiters[name], let data = self.verifiedData(key: name) else {
                 continue
@@ -470,12 +336,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
                 waiter(data)
             }
         }
-        guard let index = self.pending.firstIndex(where: { name in
-            guard let failure = self.failures[name] else {
-                return true
-            }
-            return now - failure.at >= RemoteAnimations.backoff(failure.count)
-        }) else {
+        guard let index = self.downloads.nextIndex(at: now) else {
             self.scheduleRetry()
             return
         }
@@ -501,7 +362,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
                     self.channel = .resolved(peer.id)
                 } else if peer == nil {
                     self.channel = .unknown
-                    self.markFailed(self.pending)
+                    self.downloads.fail(self.downloads.pending, at: Date.timeIntervalSinceReferenceDate)
                 } else {
                     Logger.shared.log("RemoteAnimations", "@\(username) resolved to another peer, remote animations are off")
                     self.channel = .unavailable
@@ -509,7 +370,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
                 self.runNext()
             }))
         case let .resolved(peerId):
-            let name = self.pending.remove(at: index)
+            let name = self.downloads.start(at: index)
             guard let entry = self.entries[name] else {
                 self.runNext()
                 return
@@ -521,14 +382,14 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
                 }
                 self.running = nil
                 if let data = data {
-                    self.failures.removeValue(forKey: name)
+                    self.downloads.succeed(name)
                     if let bag = self.waiters.removeValue(forKey: name) {
                         for waiter in bag.copyItems() {
                             waiter(data)
                         }
                     }
                 } else {
-                    self.markFailed([name])
+                    self.downloads.fail([name], at: Date.timeIntervalSinceReferenceDate)
                 }
                 self.runNext()
             }))
