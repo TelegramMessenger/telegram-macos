@@ -484,9 +484,29 @@ private struct VCardProperty {
     private static func string(_ bytes: [UInt8], charset: String?, version: String) -> String? {
         if charset == "MACROMAN" || charset == "MACINTOSH" { return macRoman(bytes) }
         if let charset, let encoding = encodings[charset], let text = String(bytes: bytes, encoding: encoding) { return text }
+        if charset == "EUC-JP", let text = shiftJIS(bytes).flatMap({ String(bytes: $0, encoding: .shiftJIS) }) { return text }
         if let text = String(bytes: bytes, encoding: .utf8) { return text }
         guard let charset else { return version.hasPrefix("2") ? macRoman(bytes) : nil }
         return charset == "UTF-8" || charset == "UTF8" ? nil : String(bytes: bytes, encoding: .isoLatin1)
+    }
+
+    private static func shiftJIS(_ eucJP: [UInt8]) -> [UInt8]? {
+        var result: [UInt8] = [], rest = eucJP[...]
+        while let lead = rest.popFirst() {
+            if lead < 0x80 {
+                result.append(lead)
+                continue
+            }
+            guard let trail = rest.popFirst(), (0xa1 ... 0xfe).contains(trail) else { return nil }
+            if lead == 0x8e, trail <= 0xdf {
+                result.append(trail)
+                continue
+            }
+            guard (0xa1 ... 0xfe).contains(lead) else { return nil }
+            let row = lead - 0xa1, cell = trail - 0xa1
+            result += [row / 2 + (row < 62 ? 0x81 : 0xc1), cell + (row % 2 == 1 ? 0x9f : cell < 63 ? 0x40 : 0x41)]
+        }
+        return result
     }
 
     private static let encodings: [String: String.Encoding] = {
