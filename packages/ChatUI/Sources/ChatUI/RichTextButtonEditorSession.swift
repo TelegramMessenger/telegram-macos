@@ -181,7 +181,7 @@ private final class ButtonPreviewMeasurement {
         }
     }
 
-    static func icon(_ name: String) -> CGImage? {
+    static func icon(_ name: String) -> LoomPixelImage? {
         switch name.dropFirst(iconPrefix.count) {
         case "url": return instantPageButtonActionIcon(.url)
         case "share": return instantPageButtonActionIcon(.share)

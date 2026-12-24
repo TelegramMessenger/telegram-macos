@@ -19,7 +19,7 @@ import Colors
 struct ChatLoomPollOption {
     let identifier: Data
     let nameText: ChatDrawnSelectableText
-    let nameShimmer: CGImage?
+    let nameShimmer: LoomPixelImage?
     let percent: Float?
     let realPercent: Float
     let isSelected: Bool
@@ -37,7 +37,7 @@ struct ChatLoomPollOption {
     let hideResults: Bool
     let contentHeight: CGFloat
     let leftOptionInset: CGFloat
-    let percentImage: CGImage?
+    let percentImage: LoomPixelImage?
     let presentation: TelegramPresentationTheme
 }
 
@@ -59,11 +59,11 @@ extension ChatLoomDrawnPoll {
         let size: NSSize
     }
 
-    private static let addOptionIcons = ChatLoomDrawnCache<String, CGImage>(limit: 16)
+    private static let addOptionIcons = ChatLoomDrawnCache<String, LoomPixelImage>(limit: 16)
     private static let addOptionLabels = ChatLoomDrawnCache<String, TelegramTextLayout>(limit: 32)
     private static let actionLayouts = ChatLoomDrawnCache<String, TelegramTextLayout>(limit: 32)
 
-    static func addOptionIcon(_ color: PlatformColor) -> CGImage {
+    static func addOptionIcon(_ color: PlatformColor) -> LoomPixelImage {
         addOptionIcons.value("\(color.argb)|\(System.backingScale)") { TelegramThemeHooks.shared.image(.menuAdd).precomposed(color) }
     }
 
@@ -118,14 +118,14 @@ extension ChatLoomDrawnPoll {
 
     private static var percentMemory: [String: PercentMemory] = [:]
 
-    static func generated(_ id: String, _ image: CGImage, _ frame: CGRect, alpha: CGFloat = 1, animation: Double = 0, mode: String = "stretch") -> ChatLoomDrawnElement {
+    static func generated(_ id: String, _ image: LoomPixelImage, _ frame: CGRect, alpha: CGFloat = 1, animation: Double = 0, mode: String = "stretch") -> ChatLoomDrawnElement {
         var element = ChatLoomDrawnGeneratedImages.element(id, image, frame, mode: mode)
         element.alpha = alpha
         element.animation = animation
         return element
     }
 
-    static func addText(_ suffix: String, _ text: ChatDrawnSelectableText, at origin: CGPoint, shimmer mask: CGImage? = nil, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func addText(_ suffix: String, _ text: ChatDrawnSelectableText, at origin: CGPoint, shimmer mask: LoomPixelImage? = nil, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard text.layoutSize.width > 0, text.layoutSize.height > 0 else { return true }
         guard chrome.add(suffix, text, at: origin) != nil else { return false }
         let runs = ChatLoomDrawnHostText.runs(part: suffix, layout: text, origin: origin, fold: nil)
@@ -134,7 +134,7 @@ extension ChatLoomDrawnPoll {
         return addShimmer("\(suffix).shimmer", mask: mask, at: origin, to: &chrome)
     }
 
-    static func addShimmer(_ id: String, mask: CGImage?, at origin: CGPoint, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func addShimmer(_ id: String, mask: LoomPixelImage?, at origin: CGPoint, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let mask, let element = shimmer(id, mask: mask, at: origin) else { return true }
         return chrome.element(element)
     }
@@ -198,7 +198,7 @@ extension ChatLoomDrawnPoll {
         let options: [ChatLoomPollOption]
         let optionMedia: [Media?]
         let title: ChatDrawnSelectableText
-        let titleShimmer: CGImage?
+        let titleShimmer: LoomPixelImage?
         let description: ChatDrawnSelectableText?
         let foldedDescription: (any ChatDrawnFoldedCaption)?
         let type: ChatDrawnSelectableText
@@ -477,15 +477,15 @@ extension ChatLoomDrawnPoll {
         return false
     }
 
-    static func solutionIcon(_ presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool) -> CGImage {
+    static func solutionIcon(_ presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool) -> LoomPixelImage {
         let icons = presentation.icons
         guard isBubbled else { return icons[.chat_quiz_explanation] }
         return isIncoming ? icons[.chat_quiz_explanation_bubble_incoming] : icons[.chat_quiz_explanation_bubble_outgoing]
     }
 
-    private static let explanationCloseIcons = ChatLoomDrawnCache<String, CGImage>(limit: 16)
+    private static let explanationCloseIcons = ChatLoomDrawnCache<String, LoomPixelImage>(limit: 16)
 
-    static func explanationCloseIcon(_ color: PlatformColor) -> CGImage {
+    static func explanationCloseIcon(_ color: PlatformColor) -> LoomPixelImage {
         explanationCloseIcons.value("\(color.argb)|\(System.backingScale)") { TelegramThemeHooks.shared.image(.iconBrowserCloseTab).precomposed(color) }
     }
 
@@ -517,7 +517,7 @@ extension ChatLoomDrawnPoll {
     static func percentFrames(_ id: String, from: Int, to: Int, incoming: Bool, bubbled: Bool, presentation: TelegramPresentationTheme, frame: CGRect) -> ChatLoomDrawnElement {
         let duration = springDuration / 2
         let images = presentation.chat.pollPercentAnimatedIcons(incoming, bubbled, from: CGFloat(from), to: CGFloat(to), duration: duration)
-        var spans: [(image: CGImage, start: Int, end: Int)] = []
+        var spans: [(image: LoomPixelImage, start: Int, end: Int)] = []
         for (index, image) in images.enumerated() {
             if let last = spans.last, last.image === image {
                 spans[spans.count - 1].end = index + 1
@@ -592,13 +592,13 @@ extension ChatLoomDrawnPoll {
         let icons = option.presentation.icons
         let colors = chat.bubble(incoming, bubbled)
         let isMultiple = option.isMultipleChoice
-        func selectedIcon() -> CGImage {
+        func selectedIcon() -> LoomPixelImage {
             isMultiple ? chat.pollSquareSelected(incoming, bubbled, icons: icons) : chat.pollSelected(incoming, bubbled, icons: icons)
         }
-        func selectionIcon() -> CGImage {
+        func selectionIcon() -> LoomPixelImage {
             isMultiple ? chat.pollSquareSelection(incoming, bubbled, icons: icons) : chat.pollSelection(incoming, bubbled, icons: icons)
         }
-        func unselectedIcon() -> CGImage {
+        func unselectedIcon() -> LoomPixelImage {
             isMultiple ? chat.pollSquareUnselected(incoming, bubbled, icons: icons) : chat.pollOptionUnselectedImage(incoming, bubbled, icons: icons)
         }
 
@@ -624,7 +624,7 @@ extension ChatLoomDrawnPoll {
         default: votedColor = colors.activity
         }
         let trackColor = (plan["usesResultTint"]?.isTruthy == true ? votedColor : colors.grayText).withAlphaComponent(0.2)
-        let poppedImage: CGImage
+        let poppedImage: LoomPixelImage
         switch plan["marker"]?.asString {
         case "correct": poppedImage = chat.pollSelectedCorrect(incoming, bubbled, icons: icons)
         case "incorrect": poppedImage = chat.pollSelectedIncorrect(incoming, bubbled, icons: icons)

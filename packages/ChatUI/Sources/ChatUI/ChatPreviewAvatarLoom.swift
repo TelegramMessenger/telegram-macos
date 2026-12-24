@@ -16,7 +16,7 @@ final class ChatPeerAvatarLayer {
     let layer = SimpleLayer()
     private let disposable = MetaDisposable()
     private var account: Account?, peer: Peer?, message: Message?, scale = System.backingScale
-    private(set) var stillImage: CGImage?
+    private(set) var stillImage: LoomPixelImage?
 
     init(size: CGSize) {
         layer.bounds = CGRect(origin: .zero, size: size)
@@ -65,7 +65,7 @@ final class ChatPeerAvatarLayer {
 
 private final class ChatLoomAvatarArtwork: LoomHostedArtwork, LoomInteractionSnapshotSource {
     let image = ChatPeerAvatarLayer(size: CGSize(width: 36, height: 36))
-    var interactionSnapshot: CGImage? { image.stillImage }
+    var interactionSnapshot: LoomPixelImage? { image.stillImage }
 
     init() { super.init(image.layer, playsMedia: false) }
 

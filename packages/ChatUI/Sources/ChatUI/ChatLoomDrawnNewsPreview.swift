@@ -108,14 +108,14 @@ final class ChatLoomDrawnPreviewImages: LoomImageSource {
         name.hasPrefix(ChatLoomDrawnWebpage.imagePrefix) && pipeline.appliesTransforms(name)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(ChatLoomDrawnWebpage.imagePrefix), pipeline.appliesTransforms(name) else {
             return loadImage(name, size: size, scale: scale, update: update)
         }
         return pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if ChatLoomDrawnGeneratedImages.handles(name) {
             update(ChatLoomDrawnGeneratedImages.image(name), false)
             return nil

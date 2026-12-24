@@ -29,9 +29,9 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
     private let tracks: [ChatLoomDrawnAudio.Track]
     private let group: GroupedLayout
     private let neighbors: MessageBubbleImageNeighbors
-    private let stateIcon: CGImage?
+    private let stateIcon: LoomPixelImage?
     let statusLook: ChatHistoryStatus.Look
-    private let readIcon: CGImage?
+    private let readIcon: LoomPixelImage?
     let sending: Bool
     let isFailed: Bool
     let reactionsLayout: ChatReactionsLayout?
@@ -394,7 +394,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
     }
 
 
-    var bubbleMask: (CGImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors) }
+    var bubbleMask: (LoomPixelImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors) }
     var backdrop: ChatLoomBubbleBackdrop? {
         guard hasBubble else { return nil }
         let (mask, insets) = bubbleMask

@@ -395,7 +395,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         return CGRect(x: content.minX, y: y, width: reactions.size.width, height: reactions.size.height)
     }
 
-    var bubbleMask: (CGImage, PlatformEdgeInsets) {
+    var bubbleMask: (LoomPixelImage, PlatformEdgeInsets) {
         messageBubbleMaskImage(incoming: geometry?.leading ?? isIncoming, neighbors: neighbors)
     }
 
