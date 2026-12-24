@@ -31,7 +31,7 @@ public struct PlaybackSound {
 
 struct PlaybackRequest {
     enum Command: Int64 {
-        case open = 1, provide, info, frames, sound, close
+        case open = 1, provide, info, frames, sound, close, probe
     }
 
     static let maximumBytes = 2 << 20
@@ -52,9 +52,17 @@ struct PlaybackRequest {
 
     private static func bytes(_ value: UInt64, _ count: Int) -> [UInt8] { (0 ..< count).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
 
-    static func isValid(_ body: Data) -> Bool {
-        var reader = PlaybackReader(body)
-        return reader.word().flatMap(Command.init(rawValue:)) != nil && reader.word() != nil
+    static func isValid(_ body: Data, reply: Data? = nil) -> Bool {
+        var reader = PlaybackReader(body.prefix(headerBytes + 8))
+        guard let command = reader.word().flatMap(Command.init(rawValue:)), let id = reader.word() else { return false }
+        guard command == .probe else { return reply.map { PlaybackReply($0) != nil } ?? true }
+        guard id > 0, body.count == headerBytes + 8, let size = reader.word(), VideoProbe.fileSizes.contains(size) else { return false }
+        guard let reply else { return true }
+        guard reply.count <= VideoPreview.maximumReplyBytes, let result = PlaybackReply(reply) else { return false }
+        switch result {
+        case let .missing(range): return range.upperBound <= size
+        case let .done(preview): return VideoPreview(preview) != nil
+        }
     }
 }
 
@@ -137,7 +145,7 @@ public extension IsolatedOperationID {
 
 public extension IsolatedOperation {
     static let mediaPlayback = IsolatedOperation(id: .mediaPlayback, maximumRequestBytes: PlaybackRequest.maximumBytes + 64, maximumReplyBytes: PlaybackReply.maximumBytes, timeLimit: 10,
-                                                 validateRequest: { PlaybackRequest.isValid($0) }, validateReply: { reply, _ in PlaybackReply(reply) != nil })
+                                                 validateRequest: { PlaybackRequest.isValid($0) }, validateReply: { PlaybackRequest.isValid($1, reply: $0) })
 }
 
 public extension IsolatedHelper {

@@ -41,14 +41,14 @@ final class RemoteImageSourceTests: ImageDecodeLiveTestCase {
         let data = try makeEncodedImage(width: 32, height: 24)
         let client = self.client!
         onBackground(timeout: 5) {
-            guard let source = remoteImageSourceCreateWithData(data as CFData, nil, client: client) else { return XCTFail("failed to create source") }
+            guard let source = remoteImageSourceCreateWithData(data, client: client) else { return XCTFail("failed to create source") }
             let sentBefore = ImageDecodeClient.sentCount
             XCTAssertNotNil(remoteImageSourceCreateImageAtIndex(source, 0, nil))
             let sentAfterDecode = ImageDecodeClient.sentCount
             XCTAssertGreaterThan(sentAfterDecode, sentBefore)
             XCTAssertEqual(remoteImageSourceGetCount(source), 1)
-            XCTAssertEqual(remoteImageSourceGetType(source) as String?, "public.png")
-            let props = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+            XCTAssertEqual(remoteImageSourceGetType(source), "public.png")
+            let props = remoteImageSourceCopyPropertiesAtIndex(source, 0)
             XCTAssertEqual(props?["PixelWidth"] as? Int, 32)
             XCTAssertEqual(props?["PixelHeight"] as? Int, 24)
             XCTAssertEqual(ImageDecodeClient.sentCount, sentAfterDecode)

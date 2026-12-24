@@ -26,7 +26,7 @@ let package = Package(
         .library(name: "CallsUI", targets: ["CallsUI"]),
     ],
     dependencies: [
-        .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -34,9 +34,8 @@ let package = Package(
         .target(
             name: "CallsUI",
             dependencies: [
-                .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/CallsUI",
             exclude: ["Loom"],

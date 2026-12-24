@@ -1,13 +1,8 @@
+#if canImport(CoreGraphics)
 import BoundedMemory
 import ContentDigest
 import DocumentMessages
 import DocumentRecords
-
-extension DocumentLimits {
-    public static func surfaceLayout(_ surface: IOSurface) -> DocumentSurfaceLayout {
-        DocumentSurfaceLayout(width: surface.width, height: surface.height, pixelBytes: surface.bytesPerElement, bytesPerRow: surface.bytesPerRow, allocationSize: surface.allocationSize, planeCount: surface.planeCount, pixelFormat: surface.pixelFormat)
-    }
-}
 
 public enum DocumentReceivedPDFWire {
     #if DEBUG
@@ -157,3 +152,4 @@ public enum DocumentReceivedPDFWire {
         return DocumentRasterFrame.encode(metadata: metadata, bits: image.bitsPerComponent, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue, color: color, profile: fingerprint)
     }
 }
+#endif

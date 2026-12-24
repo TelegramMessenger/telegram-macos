@@ -4,7 +4,7 @@ import InAppSettings
 import Postbox
 import Colors
 import SwiftSignalKit
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 import TelegramContext
 import TelegramTheme
 import TelegramUtils

@@ -69,8 +69,10 @@ public final class LoomWidgetSession {
     }
 
     public static func makeView(document: Document, state: [String: Value], theme: LoomTheme, locale: String, frame: NSRect) -> LoomView {
+        #if canImport(AppKit)
         Loom2D.install()
         Loom3D.install()
+        #endif
         var colors = theme
         colors.images = nil
         colors.symbolsOnly = true

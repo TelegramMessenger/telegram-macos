@@ -2,10 +2,10 @@ import Foundation
 import LoomCore
 import PlatformMac
 import SwiftSignalKit
-import TelegramVoip
+import CallEngine
 
 public final class CallVideoPictures: CallVideo {
-    public typealias Frame = OngoingGroupCallContext.VideoFrameData
+    public typealias Frame = CallPicture
 
     fileprivate struct Shown {
         let metrics: VideoMetrics

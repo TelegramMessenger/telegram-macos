@@ -18,24 +18,11 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
         self.cpuSeconds = cpuSeconds
     }
 
-    #if os(Linux)
-    private static var programs: URL { URL(fileURLWithPath: "/proc/self/exe").resolvingSymlinksInPath().deletingLastPathComponent() }
-    #else
-    private static var programs: URL { Bundle.main.bundleURL }
-    #endif
-
     public static func install(directory: URL? = nil, services: (IsolatedBackend) -> PlatformServicing = { Platform.headless(isolatedHelpers: $0) }) {
-        Platform.install(services(ProcessIsolatedBackend(directory: directory ?? programs)))
+        Platform.install(services(ProcessIsolatedBackend(directory: directory ?? IsolatedHelper.programs)))
     }
 
-    private func program(_ helper: IsolatedHelper) -> String? {
-        #if os(Windows)
-        let path = directory.appendingPathComponent(helper.name + ".exe").path
-        #else
-        let path = directory.appendingPathComponent(helper.name).path
-        #endif
-        return FileManager.default.isExecutableFile(atPath: path) ? path : nil
-    }
+    private func program(_ helper: IsolatedHelper) -> String? { helper.program(in: directory) }
     #endif
 
     public func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {

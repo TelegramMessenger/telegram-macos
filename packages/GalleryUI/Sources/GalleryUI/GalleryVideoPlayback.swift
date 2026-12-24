@@ -14,7 +14,7 @@ import MediaPlayerCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import Foundation; import PlatformServices; import LoomSignalBridge; import FoundationUtils
 
 struct PlayerSample: LoomEncodableRecord {
     let status: String
@@ -36,7 +36,7 @@ struct PlayerSample: LoomEncodableRecord {
 final class GalleryVideoPlayback {
     private let context: any AccountContextProtocol
     private let avatars: any LoomPeerAvatarSource
-    private var previewImage: CGImage?
+    private var previewImage: LoomPixelImage?
     private(set) lazy var images = LoomChainedImageSource(.prefix("galleryVideo:preview:"), fallback: avatars) { [weak self] _, _, _, _, update in
         update(self?.previewImage, false)
         return nil
@@ -61,7 +61,7 @@ final class GalleryVideoPlayback {
     weak var loomView: LoomView?
     weak var mediaPlayer: (any UniversalVideoContentView)?
     var interactions: SVideoInteractions?
-    var windowProvider: (() -> Window?)?
+    var windowProvider: (() -> PlatformWindow?)?
     var onHideLivePreview: (() -> Void)?
 
     private(set) var isScrubbing: Bool = false
@@ -271,7 +271,7 @@ final class GalleryVideoPlayback {
         set(optionsPatch())
     }
 
-    func updatePreviewFrame(_ image: CGImage, size: NSSize, quarterTurn: Bool) {
+    func updatePreviewFrame(_ image: LoomPixelImage, size: NSSize, quarterTurn: Bool) {
         previewImage = image
         previewSeq += 1
         set(["previewFrame": .record([
@@ -483,8 +483,8 @@ final class GalleryVideoPlayback {
         ))
     }
 
-    private func currentWindow() -> Window? {
-        windowProvider?() ?? (loomView?.window as? Window)
+    private func currentWindow() -> PlatformWindow? {
+        windowProvider?() ?? loomView?.hostWindow
     }
 
     private func set(_ values: [String: Value]) {

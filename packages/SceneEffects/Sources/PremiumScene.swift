@@ -6,7 +6,7 @@ import LoomUI
 
 public final class PremiumScene: LoomHostProvider {
     private static let documents = ["goldenStar": "star", "premiumStar": "star", "businessCoin": "star", "affiliateCoin": "star",
-                                    "swirlStars": "particles", "fasterStars": "particles", "badgeStars": "particles"]
+                                    "diamond": "diamond", "swirlStars": "particles", "fasterStars": "particles", "badgeStars": "particles"]
     private let screen: LoomEmbeddedScreen
     private let interactive: Bool
     private var applied: [Value] = []

@@ -17,7 +17,7 @@ final class QrStudioNoGiftsLayer: LoomLayerProvider {
 
     init() { self.contentLayer.actions = ["contents": NSNull()] }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard self.size != size || self.scale != scale else { return }
         self.size = size
         self.scale = scale

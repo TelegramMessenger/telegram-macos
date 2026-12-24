@@ -1,5 +1,6 @@
 import Foundation
-import LoomAppKit
+import InputDataUI
+import LoomUI
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -9,13 +10,13 @@ import LottiePlayer
 public struct SceneEffectsHooks {
     public let customReactionFallbackData: () -> Data?
     public let loadCustomReactionFileAndAnimation: (any AccountContextProtocol, Int64, CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError>
-    public let inlineStickerContent: (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LoomSizedLayer.Content
+    public let inlineStickerContent: (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LayerContent
     public let isDefaultStatusesPack: (TelegramMediaFile) -> Bool
 
     public init(
         customReactionFallbackData: @escaping () -> Data? = { nil },
         loadCustomReactionFileAndAnimation: @escaping (any AccountContextProtocol, Int64, CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError> = { _, _, _ in .single((nil, nil)) },
-        inlineStickerContent: @escaping (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LoomSizedLayer.Content = { _, _, _ in .init() },
+        inlineStickerContent: @escaping (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LayerContent = { _, _, _ in .init() },
         isDefaultStatusesPack: @escaping (TelegramMediaFile) -> Bool = { _ in false }
     ) {
         self.customReactionFallbackData = customReactionFallbackData

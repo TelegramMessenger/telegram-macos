@@ -1,5 +1,6 @@
+import PlatformServices
 import Foundation
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -175,11 +176,11 @@ struct StoryStreamBodyText {
     }
 
     private static func ruleFills(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape,
-                                  origins: [CGPoint], defaultFont: LoomFont) -> [[(rect: CGRect, color: CGColor)]] {
+                                  origins: [CGPoint], defaultFont: LoomFont) -> [[(rect: CGRect, color: LoomColor)]] {
         let paragraphFont = content.runs.first?.font ?? defaultFont
-        return zip(shape.lines, origins).map { line, origin -> [(rect: CGRect, color: CGColor)] in
-            var strikes: [(rect: CGRect, color: CGColor)] = []
-            var underlines: [(rect: CGRect, color: CGColor)] = []
+        return zip(shape.lines, origins).map { line, origin -> [(rect: CGRect, color: LoomColor)] in
+            var strikes: [(rect: CGRect, color: LoomColor)] = []
+            var underlines: [(rect: CGRect, color: LoomColor)] = []
             for run in content.runs where (run.strikethrough || run.underline) && !run.customEmoji {
                 let range = NSIntersectionRange(run.range, line.range)
                 guard range.length > 0 else { continue }
@@ -290,7 +291,7 @@ final class StoryStreamMessages {
             case "profile":
                 if let peer = message.author { arguments?.actions?.openPeerInfo(peer.id, nil) }
             case "copy":
-                if self?.screen.view.window is Window {
+                if self?.screen.view.window is HandlerWindow {
                     if let text, let copy = text.copy(NSRange(location: 0, length: text.length), trims: false, linkURL: LinkHooks.shared.copiedLinkURL) {
                         copyToClipboard(copy.state)
                     }

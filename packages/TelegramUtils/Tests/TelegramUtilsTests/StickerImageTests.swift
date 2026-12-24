@@ -5,7 +5,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomUI; import Colors; import FoundationUtils
 import XCTest
 
 final class StickerImageTests: XCTestCase {

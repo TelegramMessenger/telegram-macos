@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 import LoomUI
-import LoomAppKit
 import SwiftSignalKit
 import TelegramTheme
 import InputDataUI
@@ -17,7 +16,7 @@ enum WalletAuthorizationPresentation {
 }
 
 @available(macOS 10.15, *)
-func walletSpinner<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerBinding?, window: Window) -> Signal<T, E> {
+func walletSpinner<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerBinding?, window: PlatformWindow) -> Signal<T, E> {
     progress?.track(signal, delay: 0) ?? pendingToast(signal, for: window, shouldPresent: { WalletAuthorizationPresentation.active == nil })
 }
 
@@ -59,7 +58,7 @@ final class WalletPendingControl {
 
 @available(macOS 10.15, *)
 @discardableResult
-func presentWalletAuthorization(_ prompt: WalletUIAuthorizationPrompt, window: Window, completion: @escaping (Bool) -> Void) -> () -> Void {
+func presentWalletAuthorization(_ prompt: WalletUIAuthorizationPrompt, window: PlatformWindow, completion: @escaping (Bool) -> Void) -> () -> Void {
     let completion = WalletUICompletion(completion)
     guard WalletAuthorizationPresentation.active == nil, let environment = InputDataUIHooks.shared.loomEnvironment(theme) else {
         completion.finish(false)

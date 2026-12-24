@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import InputView
+@testable import ChatInputText
 
 final class PastedTokenClipboardTests: XCTestCase {
     func testOrdinaryCopyOffersProtectionAndUsesNativeFallbackOnlyOnDecline() {

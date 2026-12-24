@@ -3,6 +3,7 @@ import FoundationUtils
 import InputDataUI
 import LoomCore
 import LoomUI
+import NewsRules
 import PlatformServices
 import SwiftSignalKit
 import Postbox
@@ -41,7 +42,7 @@ final class NewsFeedModel {
     var startTabResolved = false
     var requestedTranslations: [MessageId: String] = [:]
     var onStartTab: ((Int) -> Void)?
-    var voteQueue = NewsPostVoteQueue()
+    var voteQueue = NewsPostVoteQueue<MessageId>()
     var dislikedMessageIds: [String: MessageId] = [:]
     var forYouRevealScrollOffset: CGFloat = 0
     var offerFresh = false

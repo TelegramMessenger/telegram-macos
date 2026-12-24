@@ -24,6 +24,26 @@ final class ClientRightsTests: XCTestCase {
 
     private func actions(_ peer: Peer, _ member: ClientMember) -> [ClientMemberAction] { ClientRights(peer, account: own).actions(on: member) }
 
+    func testReopenedChatMustReceiveAttachmentRightsBeforeSending() {
+        var header = ClientChatHeader()
+        XCTAssertFalse(header.canAttach(offersStart: false))
+        header.attachable = true
+        header.writable = false
+        XCTAssertFalse(header.canAttach(offersStart: false))
+        header.writable = true
+        header.isClosed = true
+        XCTAssertFalse(header.canAttach(offersStart: false))
+        header.isClosed = false
+        XCTAssertFalse(header.canAttach(offersStart: true))
+        XCTAssertTrue(header.canAttach(offersStart: false))
+    }
+
+    func testVideosAndFilesHaveIndependentPermissions() {
+        XCTAssertEqual(ClientHistory.bannedAttachments(group(.member, banned: [.banSendVideos, .banSendVoice])), [.banSendVideos])
+        XCTAssertEqual(ClientHistory.bannedAttachments(channel(nil, banned: [.banSendPhotos, .banSendFiles])), [.banSendPhotos, .banSendFiles])
+        XCTAssertEqual(ClientHistory.bannedAttachments(channel(nil, owner: true, banned: [.banSendVideos])), [])
+    }
+
     func testInABasicGroupTheRoleDecides() {
         let admin = ClientMember(GroupParticipant.admin(id: person, invitedBy: own, invitedAt: 0, rank: nil)), guest = ClientMember(GroupParticipant.member(id: person, invitedBy: own, invitedAt: 0, rank: nil))
         let stranger = ClientMember(GroupParticipant.member(id: person, invitedBy: other, invitedAt: 0, rank: nil)), roles: [TelegramGroupRole] = [.creator(rank: nil), .admin(TelegramChatAdminRights(rights: .all), rank: nil), .member]

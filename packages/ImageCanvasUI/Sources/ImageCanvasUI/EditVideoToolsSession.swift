@@ -4,19 +4,19 @@ import LoomCore
 import LoomUI
 
 final class EditVideoToolsSession {
-    private let still: CGImage
+    private let still: LoomPixelImage
     private let spec: EditVideoRenderSpec
     private let enhance: PlatformPictureEnhancer?
-    private(set) var currentImage: CGImage?
+    private(set) var currentImage: LoomPixelImage?
 
-    init(still: CGImage, spec: EditVideoRenderSpec) {
+    init(still: LoomPixelImage, spec: EditVideoRenderSpec) {
         self.still = Self.downscaled(still, maxSide: 1280)
         self.spec = spec
         self.enhance = EditVideoRenderer.picture(self.still).enhancer()
         render(tools: spec.tools, tint: spec.tint, original: false)
     }
 
-    private static func downscaled(_ image: CGImage, maxSide: CGFloat) -> CGImage {
+    private static func downscaled(_ image: LoomPixelImage, maxSide: CGFloat) -> LoomPixelImage {
         let side = CGFloat(max(image.width, image.height))
         guard side > maxSide else { return image }
         let scale = maxSide / side
@@ -65,7 +65,7 @@ final class EditVideoToolsSession {
                 "highlightsColor": hex(tint.highlightsColor), "highlightsIntensity": .int(tint.highlightsIntensity)]
     }
 
-    static func preview(_ still: CGImage, spec: EditVideoRenderSpec, completion: @escaping ([EditVideoTool: Int], EditVideoTint) -> Void) -> EditVideoPreview {
+    static func preview(_ still: LoomPixelImage, spec: EditVideoRenderSpec, completion: @escaping ([EditVideoTool: Int], EditVideoTint) -> Void) -> EditVideoPreview {
         let session = EditVideoToolsSession(still: still, spec: spec)
         let preview = session.currentImage ?? still
         return EditVideoPreview(images: LoomClosureImageSource(prefix: "videoTools:preview") { _ in session.currentImage },

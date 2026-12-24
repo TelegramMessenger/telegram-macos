@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
+import PlatformServices
 import Postbox
 import TelegramContext
 import TelegramUtils
@@ -28,8 +29,10 @@ public final class LoomPeerStatusBadge {
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.hitTestRegions = []
+        #if canImport(AppKit)
         view.pointerTrackingRects = []
-        status.visibilityView = view
+        #endif
+        status.visibilityView = view as? PlatformHost
         status.onUpdate = { [weak self] in self?.publish() }
     }
 

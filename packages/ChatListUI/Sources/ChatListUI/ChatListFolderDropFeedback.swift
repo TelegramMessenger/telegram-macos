@@ -1,5 +1,4 @@
-import Foundation; import LoomAppKit
-import InputDataUI
+import Foundation; import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -81,16 +80,16 @@ func chatListFolderDropBackdropFrame(content: NSRect, bounds: NSRect, neighbors:
     return result.isNull ? .zero : result
 }
 
-public typealias ChatListFolderDropAppearance = (identity: AnyObject, selected: Bool, images: () -> [(CGImage?, CGImage?, CGImage?)])
+public typealias ChatListFolderDropAppearance = (identity: AnyObject, selected: Bool, images: () -> [(LoomPixelImage?, LoomPixelImage?, LoomPixelImage?)])
 
 let chatListFolderDropAccentDuration: TimeInterval = 0.7
 
 private final class ChatListFolderDropImages: LoomImageSource {
-    var images: [String: CGImage] = [:]
+    var images: [String: LoomPixelImage] = [:]
 
     func handles(_ name: String) -> Bool { images[name] != nil }
 
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         update(images[name], false)
         return nil
     }
@@ -129,7 +128,7 @@ final class ChatListFolderDropOverlay {
         return nextOwner
     }
 
-    func image(_ image: CGImage?) -> String {
+    func image(_ image: LoomPixelImage?) -> String {
         guard let image else { return "" }
         if let existing = images.images.first(where: { $0.value === image })?.key { return existing }
         generation += 1

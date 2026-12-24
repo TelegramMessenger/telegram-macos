@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 final class ClientSamplePasswords: LoomPasswordRequests {
     static let code = "12345"

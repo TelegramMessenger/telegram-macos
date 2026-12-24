@@ -1,3 +1,4 @@
+import ChatCore
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -18,7 +19,7 @@ func peerMediaDeleteAdmins(_ subscribe: @escaping (@escaping (ChannelMemberListS
     }
 }
 
-func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, interactions: any PeerInfoMediaChatInteraction, messageIds: [MessageId], disposable: MetaDisposable) {
+func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, interactions: ChatInteraction, messageIds: [MessageId], disposable: MetaDisposable) {
                 let pendingWork = PeerInfoWork.current
                 let admins = peerMediaDeleteAdmins { updated in
                     context.peerChannelMemberCategoriesContextsManager.admins(peerId: peerId, updated: updated).0
@@ -59,7 +60,7 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                             canDeleteForEveryone = false
                         }
                         if messages.isEmpty {
-                            interactions.clearSelection()
+                            interactions.update { $0.withoutSelectionState() }
                             return
                         }
                         
@@ -80,7 +81,7 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                                         if result[2] == .bool(true) { signals.append(context.engine.peers.reportPeerMessages(messageIds: messageIds, reason: .spam, message: "")) }
                                         if result[3] == .bool(true) { signals.append(context.engine.messages.clearAuthorHistory(peerId: peer.id, memberId: memberId)) }
                                         _ = peerInfoWork(combineLatest(signals), work: pendingWork, window: context.window).start()
-                                        interactions?.clearSelection()
+                                        interactions?.update { $0.withoutSelectionState() }
                                     }
                                 }
                             } else {
@@ -96,7 +97,7 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                                     confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.chat.confirmDeleteMessages1(messages.count), information: peer.compactDisplayTitle + "\n\n" + scope, action: L.confirm.delete) { [weak interactions] confirmed in
                                         if confirmed {
                                             _ = context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
-                                            interactions?.clearSelection()
+                                            interactions?.update { $0.withoutSelectionState() }
                                         }
                                     }
                                 }

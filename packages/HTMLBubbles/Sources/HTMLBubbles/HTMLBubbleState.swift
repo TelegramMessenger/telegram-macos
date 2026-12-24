@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import HTMLBubblePolicy
 import PlatformServices; import TelegramTheme
@@ -154,10 +155,10 @@ public final class HTMLBubbleState {
     public var heightHint: CGFloat = 0
     public internal(set) var fixedHeight: CGFloat?
     var requestedHeight: CGFloat?
-    public var maximumWidgetHeight: CGFloat = HTMLWidgetPayload.maximumHeight {
+    public var maximumWidgetHeight: CGFloat = HTMLWidgetSize.maximumHeight {
         didSet {
             if let requestedHeight {
-                heightHint = HTMLWidgetPayload.clampedHeight(requestedHeight, maximum: maximumWidgetHeight)
+                heightHint = HTMLWidgetSize.clampedHeight(requestedHeight, maximum: maximumWidgetHeight)
                 fixedHeight = heightHint
             }
         }
@@ -215,7 +216,7 @@ public final class HTMLBubbleState {
                 self?.twidgetSelectionChanged?(selected)
             }
             if let color = self.twidgetSelectionColor {
-                renderer.textSelectionColor = color.nsColor
+                renderer.setSelectionColor(color)
             }
         }
         if Thread.isMainThread {
@@ -393,7 +394,7 @@ public final class HTMLBubbleState {
             return CGSize(width: width, height: CGFloat(WidgetSurface.profile.height(content: Double(measured ?? fallback), viewport: currentViewportHeight)))
         }
         if isWidgetMessage {
-            return CGSize(width: width, height: fixedHeight ?? HTMLWidgetPayload.clampedHeight(measured ?? fallback, maximum: maximumWidgetHeight))
+            return CGSize(width: width, height: fixedHeight ?? HTMLWidgetSize.clampedHeight(measured ?? fallback, maximum: maximumWidgetHeight))
         }
         return CGSize(width: width, height: max(measured ?? fallback, CGFloat(HTMLBubbleLayoutPolicy.documentMinimumHeight)))
     }

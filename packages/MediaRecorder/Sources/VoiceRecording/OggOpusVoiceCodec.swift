@@ -190,7 +190,7 @@ final class OggOpusVoiceDecoder: VoiceDecoder {
         self.decoder = decoder
         self.packets = file.packets.dropFirst(2)
         self.skipped = Int(head[10]) | Int(head[11]) << 8
-        self.remaining = max(0, Int(clamping: file.end) - skipped)
+        self.remaining = max(0, Int(clamping: max(0, file.end)) - skipped)
     }
 
     var isAtEnd: Bool { !isFailed && remaining == 0 }

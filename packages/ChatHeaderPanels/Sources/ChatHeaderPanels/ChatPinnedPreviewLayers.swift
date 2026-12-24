@@ -3,7 +3,7 @@ import ChatHistoryModel
 import TelegramMedia
 import NeuralActivityViews
 import InlineStickerLayer
-import InputView
+import ChatInputText
 import LoomCore
 import LoomUI
 import PinnedPreviewReuse
@@ -39,7 +39,7 @@ final class ChatPinnedGlyphLayer: LoomLayerProvider {
         updatePlayback()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme _: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme _: LoomTheme) {
         guard let node = item?.node else { return }
         let measured = header ? node.measuredHistoryHeader : node.measuredHistoryMessage
         if glyphs.contentsScale != scale {
@@ -105,7 +105,7 @@ final class ChatPinnedReplyThumbnailLayer: LoomLayerProvider {
         image.didDisplay = { [weak host = view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme _: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme _: LoomTheme) {
         guard let node = item?.node, let message = node.replyMessage,
               source.replace(with: message, scale: Double(scale)) else { return }
         guard let thumbnail = node.thumbnail(scale: scale) else {
@@ -132,7 +132,7 @@ final class ActivitySurfaceHost: LoomLayerProvider {
     }
 
     func setPlayable(_ playable: Bool) { surface.setPlaying(playable, in: root?.window) }
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         surface.update(size: size, scale: scale, tint: theme.color(element.style.foreground, default: "text"), space: space)
     }
 }

@@ -2,7 +2,7 @@ import AppAnalytics
 import Foundation
 import HostedRows
 import InputDataUI
-import LoomAppKit
+import PlatformServices
 import LoomCore
 import LoomTelegram
 import LoomUI

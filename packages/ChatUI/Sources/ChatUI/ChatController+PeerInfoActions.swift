@@ -1,3 +1,4 @@
+import TelegramContext
 import Foundation
 import LoomUI; import TelegramTheme
 import TelegramCore
@@ -66,7 +67,7 @@ extension ChatController {
                     let stories = peerId == strongSelf.chatInteraction.peerId ? strongSelf.stories : nil
                     let mediaOnly = peerId == context.peerId || peerId == PeerId(anonymousSavedMessagesId)
                     if mode.isSavedMessagesThread && (mediaOnly || LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") != 1) {
-                        ChatUIHooks.shared.pushPeerMedia(source, context, peerId, threadInfo, origin)
+                        pushPeerMedia(from: source, context: context, peerId: peerId, thread: threadInfo, inherited: origin)
                     } else {
                         ChatUIHooks.shared.pushPeerInfoObserved(source, context, peerId, threadInfo, stories, mediaMode, album, analyticsContext: origin)
                     }
@@ -150,4 +151,18 @@ extension ChatController {
             return CGRect(origin: point, size: self.genericView.frame.size)
         }
     }
+}
+
+func pushPeerMedia(from source: LoomScreenController?, context: any AccountContextProtocol, peerId: PeerId, thread: ThreadInfo?, inherited: AnalyticsContext) {
+    let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited)
+    let presentation = origin.beginPresentation()
+    let page = LoomScreens.controller("peerinfo.media", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["thread": thread as Any, "analytics": origin]) as? LoomScreenHost
+    presentation.end()
+    guard let page else { return }
+    if let current = page.analyticsContext, current.isExcluded || (!origin.isExcluded && current.scope?.isValid != true) {
+        page.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: current)
+    } else {
+        page.analyticsContext = origin
+    }
+    (source?.navigationController ?? context.bindings.rootNavigation()).push(page)
 }

@@ -5,7 +5,7 @@ import LoomTelegramAPI
 import NetworkPrimitives
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomProxyRecordTests: XCTestCase {
     private func roundTrip(_ server: ProxyServerSettings) -> ProxyServerSettings? {

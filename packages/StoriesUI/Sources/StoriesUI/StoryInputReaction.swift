@@ -1,3 +1,4 @@
+import InputDataUI
 import FoundationUtils
 import Postbox
 import TelegramCore
@@ -94,7 +95,7 @@ enum StoryInputReactionEffect {
             return
         }
 
-        guard let fromRect = reaction.fromRect else {
+        guard let fromRect = reaction.fromRect, let window = context.hostWindow as? HandlerWindow else {
             play()
             return
         }
@@ -102,8 +103,6 @@ enum StoryInputReactionEffect {
         let toRect = anchor.convert(anchor.frame.size.bounds, to: nil)
         let from = CGPoint(x: fromRect.midX, y: fromRect.midY)
         let to = CGPoint(x: toRect.midX, y: toRect.midY)
-        LoomParabola.animate(layer, fromPoint: from, toPoint: to, in: context.window, completion: { _ in
-            DispatchQueue.main.async { play() }
-        })
+        _ = window.fly(layer, from: from, to: to) { _ in DispatchQueue.main.async { play() } }
     }
 }

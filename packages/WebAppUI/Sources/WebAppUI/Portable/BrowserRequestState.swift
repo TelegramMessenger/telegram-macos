@@ -1,5 +1,6 @@
-class BrowserRequestState<Phase: Equatable, Presenter: AnyObject> {
-    private(set) weak var window: Presenter?
+class BrowserRequestState<Phase: Equatable, Presenter> {
+    private weak var presenter: AnyObject?
+    var window: Presenter? { presenter as? Presenter }
     let canPresent: () -> Bool
     private var disposeSubscription: (() -> Void)?
     var dismissPrompt: (() -> Void)?
@@ -12,7 +13,7 @@ class BrowserRequestState<Phase: Equatable, Presenter: AnyObject> {
          phase: Phase, terminalPhase: Phase, recheckAfterPresentation: Bool = true,
          dispose: (() -> Void)? = nil) {
         self.disposeSubscription = dispose
-        self.window = window
+        presenter = window as AnyObject
         self.canPresent = canPresent
         self.phase = phase
         self.terminalPhase = terminalPhase

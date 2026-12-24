@@ -1,10 +1,49 @@
-import CoreMedia
+import LottiePlayer
+import MediaPlayerAudio
 import SwiftSignalKit
-import TelegramMediaPlayer
+
+enum MediaTrackFrameBufferStatus {
+    case buffering(progress: Double)
+    case full(until: Double)
+    case finished(at: Double)
+}
+
+enum MediaTrackFrameResult {
+    case noFrames
+    case skipFrame
+    case restoreState(frames: [MediaTrackFrame], atSeconds: Double, soft: Bool)
+    case frame(MediaTrackFrame)
+    case finished
+}
+
+enum MediaFrameSourceSeekError {
+    case generic
+}
+
+protocol DecodedMediaFrame {
+    var type: MediaTrackFrameType { get }
+    var positionSeconds: Double { get }
+    var endSeconds: Double { get }
+    var durationSeconds: Double { get }
+}
+
+extension MediaTrackFrame: DecodedMediaFrame {}
+
+extension PCMAudioChunk: DecodedMediaFrame {
+    var type: MediaTrackFrameType { .audio }
+    var positionSeconds: Double { startSeconds }
+    var durationSeconds: Double { endSeconds - startSeconds }
+}
+
+enum DecodedMediaFrameResult {
+    case noFrames
+    case frame(DecodedMediaFrame)
+    case finished
+}
 
 enum DecodedMediaTrackEvent {
-    case decodedFrame(MediaTrackFrame, endTime: Double)
-    case decodedFrames([MediaTrackFrame])
+    case decodedFrame(DecodedMediaFrame, endTime: Double)
+    case decodedFrames([DecodedMediaFrame])
     case decodedEndOfStream(MediaTrackFrameType)
     case decodedFailure
 }
@@ -18,33 +57,27 @@ protocol DecodedMediaFrameSource: AnyObject {
 
 final class DecodedMediaFrameSourceSeekResult {
     let buffers: DecodedMediaPlaybackBuffers
-    private let extraDecodedVideoFrames: [MediaTrackFrame]
-    let timestamp: CMTime
+    let timestamp: Double
 
-    func videoPreroll(isInitial: Bool) -> ([MediaTrackFrame], CMTime)? {
-        isInitial && extraDecodedVideoFrames.isEmpty ? nil : (extraDecodedVideoFrames, timestamp)
+    func videoPreroll(isInitial: Bool) -> MediaTrackFrameResult? {
+        isInitial ? nil : .restoreState(frames: [], atSeconds: 0, soft: false)
     }
 
-    init(buffers: DecodedMediaPlaybackBuffers, extraDecodedVideoFrames: [MediaTrackFrame], timestamp: CMTime) {
+    init(buffers: DecodedMediaPlaybackBuffers, timestamp: Double) {
         self.buffers = buffers
-        self.extraDecodedVideoFrames = extraDecodedVideoFrames
         self.timestamp = timestamp
     }
 }
 
 protocol MediaPlayerTrackFrameBuffer: AnyObject {
-    var duration: CMTime { get }
+    var duration: Double { get }
     var rotationAngle: Double { get }
     var aspect: Double { get }
     var statusUpdated: () -> Void { get set }
     var hasFrames: Bool { get }
     var hasFailed: Bool { get }
-    func takeFrame() -> MediaTrackFrameResult
+    func takeFrame() -> DecodedMediaFrameResult
     func status(at timestamp: Double) -> MediaTrackFrameBufferStatus
-}
-
-extension MediaTrackFrameBuffer: MediaPlayerTrackFrameBuffer {
-    var hasFailed: Bool { false }
 }
 
 final class DecodedMediaPlaybackBuffers {
@@ -55,6 +88,8 @@ final class DecodedMediaPlaybackBuffers {
         self.audioBuffer = audioBuffer
         self.videoBuffer = videoBuffer
     }
+
+    var duration: Double { [videoBuffer, audioBuffer].reduce(0) { max($0, $1?.duration ?? 0) } }
 }
 
 final class DecodedMediaTrackFrameBuffer: MediaPlayerTrackFrameBuffer {
@@ -62,19 +97,19 @@ final class DecodedMediaTrackFrameBuffer: MediaPlayerTrackFrameBuffer {
     private let maximumDecodedFrames: Int
     private let lowWaterFrameCount: Double
     private let consumed: () -> Void
-    private var frames: [MediaTrackFrame] = []
+    private var frames: [DecodedMediaFrame] = []
     private var sinkIndex: Int?
     private var bufferedUntil: Double?
     private let type: MediaTrackFrameType
     private var ended = false
     private(set) var hasFailed = false
     private var waiting = false
-    let duration: CMTime
+    let duration: Double
     let rotationAngle: Double
     let aspect: Double
     var statusUpdated: () -> Void = {}
 
-    init(decodedFrameSource: DecodedMediaFrameSource, type: MediaTrackFrameType, duration: CMTime, rotationAngle: Double, aspect: Double, maximumDecodedFrames: Int, consumed: @escaping () -> Void) {
+    init(decodedFrameSource: DecodedMediaFrameSource, type: MediaTrackFrameType, duration: Double, rotationAngle: Double, aspect: Double, maximumDecodedFrames: Int, consumed: @escaping () -> Void) {
         self.frameSource = decodedFrameSource
         self.type = type
         self.duration = duration
@@ -93,7 +128,7 @@ final class DecodedMediaTrackFrameBuffer: MediaPlayerTrackFrameBuffer {
                 let previousCount = self.frames.count
                 for frame in frames where frame.type == self.type {
                     guard self.frames.count < self.maximumDecodedFrames else { break }
-                    self.append(frame, endTime: CMTimeAdd(frame.position, frame.duration).seconds)
+                    self.append(frame, endTime: frame.endSeconds)
                 }
                 guard self.frames.count != previousCount else { return }
             case .decodedFailure:
@@ -115,14 +150,14 @@ final class DecodedMediaTrackFrameBuffer: MediaPlayerTrackFrameBuffer {
         if let sinkIndex { frameSource.removeEventSink(sinkIndex) }
     }
 
-    private func append(_ frame: MediaTrackFrame, endTime: Double) {
+    private func append(_ frame: DecodedMediaFrame, endTime: Double) {
         frames.append(frame)
         bufferedUntil = max(bufferedUntil ?? 0, endTime)
     }
 
     var hasFrames: Bool { !frames.isEmpty }
 
-    func takeFrame() -> MediaTrackFrameResult {
+    func takeFrame() -> DecodedMediaFrameResult {
         guard !frames.isEmpty else { return ended ? .finished : .noFrames }
         let frame = frames.remove(at: 0)
         consumed()
@@ -141,11 +176,11 @@ final class DecodedMediaTrackFrameBuffer: MediaPlayerTrackFrameBuffer {
         }
         guard !hasFailed else { return .buffering(progress: 0) }
         if ended {
-            return .finished(at: bufferedUntil ?? duration.seconds)
+            return .finished(at: bufferedUntil ?? duration)
         }
         let decodedEnd = bufferedUntil ?? timestamp
         var lowWater = type == .video ? 0.03 : 2.0
-        if let duration = frames.first?.duration.seconds, duration.isFinite, duration > 0 {
+        if let duration = frames.first?.durationSeconds, duration.isFinite, duration > 0 {
             lowWater = min(lowWater, duration * lowWaterFrameCount)
         }
         let buffered = decodedEnd - timestamp

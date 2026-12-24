@@ -1,9 +1,8 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 import MediaRecorder
-import OpusBinding
 
 func prepareAudioFileTranscription(_ data: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError> {
     return Signal { subscriber in
@@ -32,7 +31,7 @@ func prepareAudioFileTranscription(_ data: Data, trimRange: Range<Double>?) -> S
                 subscriber.putError(.tooBig)
                 return EmptyDisposable
             }
-            guard let reader = OggOpusReader(path: path) else {
+            guard let reader = RecordedOpusReader(path: path) else {
                 subscriber.putError(.invalidAudio)
                 return EmptyDisposable
             }
@@ -40,7 +39,7 @@ func prepareAudioFileTranscription(_ data: Data, trimRange: Range<Double>?) -> S
             var samples = [Int16](repeating: 0, count: capacity)
             var total = 0
             while true {
-                let count = Int(reader.read(&samples, bufSize: Int32(samples.count)))
+                let count = reader.read(&samples)
                 guard count >= 0, count <= capacity else {
                     subscriber.putError(.invalidAudio)
                     return EmptyDisposable

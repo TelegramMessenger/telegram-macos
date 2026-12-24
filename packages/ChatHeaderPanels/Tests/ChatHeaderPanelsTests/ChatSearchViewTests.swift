@@ -1,4 +1,4 @@
-import LoomAppKit
+import LoomUI
 import XCTest
 @testable import ChatHeaderPanels
 

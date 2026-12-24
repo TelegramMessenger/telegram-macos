@@ -5,6 +5,7 @@ import PlatformServices
 import Postbox
 import TelegramContext
 import TelegramCore
+import LoomCore
 import LoomUI
 
 public enum PremiumLogEventsSource: Equatable {

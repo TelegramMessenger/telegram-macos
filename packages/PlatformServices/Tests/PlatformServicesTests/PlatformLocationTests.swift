@@ -25,6 +25,7 @@ final class PlatformLocationTests: XCTestCase {
         XCTAssertNil(place)
         XCTAssertFalse(platform.biometricsAvailable)
         XCTAssertNil(platform.makeMapView(accessibilityLabel: ""))
+        XCTAssertNil(platform.makePreviewMap(showsPitchControl: true))
         XCTAssertFalse(platform.distanceString(meters: 1500).isEmpty)
     }
 

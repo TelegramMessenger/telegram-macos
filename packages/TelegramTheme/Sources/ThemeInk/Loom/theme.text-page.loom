@@ -1,0 +1,4 @@
+state width = 1
+state height = 1
+
+InkPreviewText(value: [["text": ""]], frame: [0, 0, width, height], id: "page.text", smooth: false)

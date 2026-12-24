@@ -1,4 +1,4 @@
-import PlatformMac; import PlatformServices
+import PlatformServices
 import Foundation
 import LoomUI
 
@@ -204,7 +204,7 @@ final class NewsFeedHitches {
                 return String(format: "%@ %.1f x%d", name, total.time * 1000, total.count)
             }
             parts.append(contentsOf: probeDeltas())
-            let source = NewsFeedHitches.describe(Platform.current.input.nativeEvent, iterationStarted: iterationStarted)
+            let source = NewsFeedHitches.describe(Platform.current.input.currentEvent, iterationStarted: iterationStarted)
             NewsFeedTrace.log(String(format: "%@ main %.1f ms at %@ [%@]%@", hitch ? "hitch" : "block", duration * 1000, NewsFeedTrace.time(iterationStarted), parts.isEmpty ? "unattributed" : parts.joined(separator: ", "), source))
             if hitch, let scrolling = NewsScrollJumps.shared.activeScroll() {
                 NewsFeedTrace.log(String(format: "STUTTER main %.1f ms at %@ while %@ [%@]%@", duration * 1000, NewsFeedTrace.time(iterationStarted), scrolling, parts.isEmpty ? "unattributed" : parts.joined(separator: ", "), source))

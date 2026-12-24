@@ -1,9 +1,7 @@
-import Cocoa
-import Metal
+import Foundation
 import MetalEngine
 import PlatformServices
 import WalletUI
-import LoomAppKit; import FoundationUtils
 import LoomUI
 import Postbox
 import TelegramCore
@@ -14,12 +12,10 @@ import FeatureScreensUI
 import TelegramMedia
 import AvatarEditorUI
 import CallsUI
-import ChatHeaderPanels
 import ChatHistoryModel
 import ChatListUI
 import ChatModeTypes
 import ChatUI
-import EntertainmentUI
 import GalleryUI
 import GroupCallScreenUI
 import HostedRows
@@ -51,7 +47,7 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
     private var viewportHeight: CGFloat?
     private var widget: HTMLInteractiveBubble?
 
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, peer: TelegramUser, widget: BotProfileWidget, openPeer: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) {
+    init(_ initialSize: CGSize, stableId: AnyHashable, context: any AccountContextProtocol, peer: TelegramUser, widget: BotProfileWidget, openPeer: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) {
         self.context = context
         self.peer = peer
         self.linkHandler = BotProfileWidgetLinkHandler(context: context, peer: peer, openPeer: openPeer)
@@ -212,55 +208,6 @@ private func peerInfoVideoAvatarState(_ state: VideoAvatarGeneratorState) -> Pee
     case let .progress(progress): return .progress(progress)
     case let .complete(thumb, video, keyFrame): return .complete(thumb: thumb, video: video, keyFrame: keyFrame)
     case .error: return .error
-    }
-}
-
-extension ChatInteraction: @retroactive PeerInfoMediaChatInteraction {
-    public var underlying: AnyObject { self }
-    public func forwardSelectedOrShowRestrictionToast() {
-        if presentation.canInvokeBasicActions.forward {
-            forwardSelectedMessages()
-        } else {
-            showRestrictionToast(MessageActionsRestriction.text(for: presentation))
-        }
-    }
-
-    public func deleteSelectedMessages() { deleteSelectedMessages(morphRegion: nil) }
-    public func updateBasicActions(_ actions: (delete: Bool, forward: Bool)) { update { $0.withUpdatedBasicActions(actions) } }
-    public func canForwardMessage(_ message: Message) -> Bool { ChatModeTypes.canForwardMessage(message, chatInteraction: self) }
-    public func clearSelection() { update { $0.withoutSelectionState() } }
-    public func enterSelection() { update { $0.withSelectionState() } }
-
-    public func configureCallbacks(
-        forwardMessages: @escaping ([Message]) -> Void,
-        focusMessageId: @escaping (ChatFocusTarget) -> Void,
-        inlineAudioPlayer: @escaping (AnyObject) -> Void,
-        openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void,
-        deleteMessages: @escaping ([MessageId]) -> Void
-    ) {
-        self.forwardMessages = forwardMessages
-        self.focusMessageId = { _, target, _ in focusMessageId(target) }
-        self.inlineAudioPlayer = inlineAudioPlayer
-        self.openInfo = { openInfo($0, $1, $2, $3, Analytics.shared.unresolvedContext()) }
-        self.openInfoWithAnalytics = openInfo
-        self.deleteMessages = { ids, _ in deleteMessages(ids) }
-    }
-}
-
-public extension PeerInfoMediaChatInteraction where Self: ChatInteraction {
-    var presentation: PeerInfoMediaPresentation { Self.mapPresentation(self.presentation) }
-    var presentationUpdates: Signal<PeerInfoMediaPresentation, NoError> {
-        self.presentationUpdates |> map { Self.mapPresentation($0.value) }
-    }
-
-    private static func mapPresentation(_ presentation: ChatPresentationInterfaceState) -> PeerInfoMediaPresentation {
-        PeerInfoMediaPresentation(
-            selectionState: presentation.selectionState?.selectedIds,
-            isSelecting: presentation.isSelecting,
-            isReporting: presentation.reportMode != nil,
-            canDelete: presentation.canInvokeBasicActions.delete,
-            canForward: presentation.canInvokeBasicActions.forward
-        )
     }
 }
 
@@ -501,9 +448,8 @@ func installPeerInfoUIHooks() {
     hooks.profileMedia = { context, peer, bot, archive in
         (context as? AccountContext)?.loomAppData.profileMediaSources(peer: peer, bot: bot, archive: archive)
     }
-    hooks.makeMediaChatInteraction = { ChatInteraction(chatLocation: .peer($1), context: $0) }
+    hooks.selectionRestriction = MessageActionsRestriction.text
     hooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
-    hooks.removeChatInteractively = { removeChatInteractively(context: $0, peerId: $1, userId: $2, deleteGroup: $3, forceRemoveGlobally: $4) }
     hooks.selectSearchMember = { context, peerId, title in
         let source: PeerPickerSource = peerId.namespace == Namespaces.Peer.CloudGroup ? .groupMembers(peerId: peerId) : .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, settings: [])
         return LoomPeerPicker.present(window: context.window, context: context, title: title, source: source, limit: 1)
@@ -512,8 +458,8 @@ func installPeerInfoUIHooks() {
     hooks.selectVerifyAccount = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.bots, .channels, .groups, .remote], excludePeerIds: [$2]), limit: 1, confirmation: $3) }
     hooks.selectGroupOrChannel = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.groups, .channels]), limit: 1) }
     hooks.presentBotInvitePicker = LoomPeerPicker.presentBotInvite(context:window:bot:)
-    hooks.addCaptureExclusion = { if let window = $1 as? NSWindow, let view = ($2 as? LoomHost)?.appKitView { accountCaptureExclusionManager(for: $0)?.addExclusion(for: window, view: view) } else { nil } }
-    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token, let window = $2 as? NSWindow { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: window) } }
+    hooks.addCaptureExclusion = { accountCaptureExclusionManager(for: $0)?.addExclusion(for: $1, view: $2) }
+    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: $2) } }
     hooks.diceAnimationEffect = { $0.diceCache.animationEffect(for: $1) }
     hooks.profileGiftDropSupportsClubLighting = { MetalProfileGiftDropLayer.supportsClubLighting }
     hooks.makeProfileGiftDropSurface = { MetalProfileGiftDropLayer.isAvailable ? MetalProfileGiftDropLayer(pass: $0) : nil }

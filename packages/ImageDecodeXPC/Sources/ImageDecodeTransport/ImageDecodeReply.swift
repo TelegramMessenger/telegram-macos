@@ -72,6 +72,17 @@ public struct ImageDecodeReply {
     }
 }
 
+private extension NSNumber {
+    #if canImport(CoreGraphics)
+    var isBoolean: Bool { CFGetTypeID(self) == CFBooleanGetTypeID() }
+    var isFloatingPoint: Bool { CFNumberIsFloatType(self) }
+    #else
+    private var encoding: String { String(cString: objCType) }
+    var isBoolean: Bool { ["c", "B"].contains(encoding) }
+    var isFloatingPoint: Bool { ["f", "d"].contains(encoding) }
+    #endif
+}
+
 private enum PropertyTag {
     static let bool: UInt8 = 0, integer: UInt8 = 1, double: UInt8 = 2, string: UInt8 = 3, dictionary: UInt8 = 4, array: UInt8 = 5
 }
@@ -82,10 +93,10 @@ extension IsolatedWriter {
             put(PropertyTag.string)
             put(string)
         } else if let number = value as? NSNumber {
-            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+            if number.isBoolean {
                 put(PropertyTag.bool)
                 put(number.boolValue)
-            } else if CFNumberIsFloatType(number) || number.doubleValue >= 0x1p63 {
+            } else if number.isFloatingPoint || number.doubleValue >= 0x1p63 {
                 put(PropertyTag.double)
                 put(number.doubleValue)
             } else {

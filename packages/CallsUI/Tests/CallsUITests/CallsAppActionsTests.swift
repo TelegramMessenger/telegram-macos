@@ -17,7 +17,7 @@ final class CallsAppActionsTests: XCTestCase {
 
     func testCallsAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<(GroupCallInfo, InternalGroupCallReference), Signal<ConferenceCallJoinResult, NoError>>.callsRequestOrJoinConferenceCall.name, "calls.requestOrJoinConferenceCall")
-        XCTAssertEqual(AppAction<(Window, String, Set<PeerId>), Signal<[PeerId], NoError>>.phoneCallSelectModalPeers.name, "phoneCall.selectModalPeers")
+        XCTAssertEqual(AppAction<(PlatformWindow, String, Set<PeerId>), Signal<[PeerId], NoError>>.phoneCallSelectModalPeers.name, "phoneCall.selectModalPeers")
         AppActions.register(.callsRequestOrJoinConferenceCall) { _, _ in .single(.fail) }
         AppActions.register(.phoneCallSelectModalPeers) { _, _ in .single([]) }
         XCTAssertTrue(AppActions.isRegistered(.callsRequestOrJoinConferenceCall))

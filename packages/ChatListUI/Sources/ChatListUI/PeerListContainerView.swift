@@ -1,7 +1,7 @@
 import ChatHistoryModel
 import PlatformServices
 import ColorPalette
-import LoomAppKit; import FoundationUtils
+import Foundation; import FoundationUtils
 import Postbox
 import TelegramCore
 import TelegramContext
@@ -206,12 +206,12 @@ public final class PeerListPane: LoomScreenLibrary {
                                               rendersInitially: false) else { return nil }
         screen.view.passesThroughUnpainted = true
         screen.view.claimsUnhandledHit = { [weak self, weak screen] point in
-            guard let pane = self?.page?.loomView, let view = screen?.view, let window = view.window as? Window,
+            guard let pane = self?.page?.loomView, let view = screen?.view,
                   let region = pane.element(id: "drag-region") else { return false }
-            return window.claimWindowDragHit(for: view, atLocal: point, within: view.convert(pane.rect(of: region), from: pane))
+            return view.claimsWindowDrag(at: point, within: view.convert(pane.rect(of: region), from: pane))
         }
         title.statusPlacement = { [weak screen] in
-            guard let view = screen?.view, let window = view.window as? Window, let element = view.element(id: "header-status") else { return nil }
+            guard let view = screen?.view, let window = view.hostWindow, let element = view.element(id: "header-status") else { return nil }
             return (window, view.convert(view.rect(of: element), to: nil))
         }
         screen.externalScroll = { [weak self] event in
@@ -313,7 +313,7 @@ public final class PeerListPane: LoomScreenLibrary {
         if panels["forumTitle"], let forumData = state.forumPeer {
             forum = (forumData.peer.id, .record(["title": .string(forumData.peer.displayTitle),
                                                  "status": .string(stringStatus(for: forumData.peerView, context: arguments.context).status),
-                                                 "controlsInset": .double(Double(Window.controlsInset))]))
+                                                 "controlsInset": .double(Double(windowControlsInset()))]))
         } else {
             forum = nil
         }

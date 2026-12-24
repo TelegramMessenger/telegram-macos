@@ -1,7 +1,9 @@
 import Foundation
 import XCTest
 import TelegramCore
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore
+import LoomUI
+import PlatformServices; import FoundationUtils; import Colors
 @testable import AppAnalytics
 
 final class AnalyticsPrivacyTests: XCTestCase {

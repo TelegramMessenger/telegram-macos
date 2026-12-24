@@ -13,7 +13,7 @@ use mtproto_core::{
 use super::{
     Sink,
     frames::{self, CHUNK, CREDIT, FrameRef, HEADER, Kind},
-    web::{self, Answer, Exchange, Message, Socket},
+    web::{self, Answer, Exchange, MessageRef, Socket},
     wire::{ByteQueue, Event, Failure, Wire},
 };
 
@@ -28,18 +28,18 @@ pub struct Door {
     host: String,
     base: String,
     page: String,
+    origin: String,
 }
 
 impl Door {
     pub fn new(url: &str) -> Option<Self> {
         let (host, page) = url.strip_prefix("https://")?.split_once('/')?;
         let (base, _) = page.split_once('?')?;
-        Some(Self { host: host.into(), base: format!("/{base}"), page: format!("/{page}") })
+        Some(Self { host: host.into(), base: format!("/{base}"), page: format!("/{page}"), origin: format!("https://{host}") })
     }
 
     fn request(&self, method: &str, path: &str, fields: &[(&str, &str)], body: Option<&[u8]>) -> Vec<u8> {
-        let origin = format!("https://{}", self.host);
-        web::request(method, &self.host, &format!("{}{path}", self.base), &[&[("Origin", &origin[..])], fields].concat(), body)
+        web::request_parts(method, &self.host, &self.base, path, Some(&self.origin), fields, body)
     }
 }
 
@@ -214,6 +214,7 @@ struct Stream {
 
 struct Session {
     token: String,
+    bearer: String,
     sockets: bool,
     lanes: bool,
 }
@@ -242,6 +243,8 @@ pub struct Relay {
     steady: Option<Instant>,
     attempts: u32,
     leaving: Vec<Pipe>,
+    mask_scratch: Vec<u8>,
+    ids: Vec<u32>,
 }
 
 impl Relay {
@@ -262,6 +265,8 @@ impl Relay {
             steady: None,
             attempts: 0,
             leaving: Vec::new(),
+            mask_scratch: Vec::new(),
+            ids: Vec::new(),
         }
     }
 
@@ -306,7 +311,7 @@ impl Relay {
             && (session.lanes || !session.sockets)
         {
             let mut pipe = Pipe::new(door, self.pace);
-            pipe.send(wire, door.request("DELETE", "api/v1/session", &[("Authorization", &bearer(&session.token))], None), self.pace.connect, 1);
+            pipe.send(wire, door.request("DELETE", "api/v1/session", &[("Authorization", &session.bearer)], None), self.pace.connect, 1);
             self.leaving.push(pipe);
         }
         if let Step::Page(mut pipe) | Step::Login(mut pipe) = std::mem::replace(&mut self.step, Step::Rest) {
@@ -463,7 +468,7 @@ impl Relay {
             pipe.close(wire);
             return Err(Failure::Protocol);
         };
-        let session = self.session.insert(Session { token: token.into(), sockets: *sockets, lanes: *lanes });
+        let session = self.session.insert(Session { token: token.into(), bearer: bearer(token), sockets: *sockets, lanes: *lanes });
         if !session.sockets {
             let down = Box::new(Pipe::new(&pipe.door, self.pace));
             self.lanes.insert(0, Lane { control: Vec::new(), way: Way::Poll { up: Box::new(pipe), down, sequence: 1, cursor: "0".into(), asked: Instant::now() } });
@@ -511,16 +516,18 @@ impl Relay {
 
     fn poll(&mut self, id: u32, wait: Duration) {
         let (Some(session), Some(door), Some(Lane { way: Way::Poll { down, cursor, asked, .. }, .. })) = (&self.session, &self.door, self.lanes.get_mut(&id)) else { return };
-        let (bearer, lane) = (bearer(&session.token), id.to_string());
-        let fields = [("Authorization", &bearer[..]), ("X-Down-Cursor", cursor), ("X-Lane-ID", &lane)];
+        let mut lane_buf = [0u8; 20];
+        let lane = fmt_u64(u64::from(id), &mut lane_buf);
+        let fields = [("Authorization", session.bearer.as_str()), ("X-Down-Cursor", cursor.as_str()), ("X-Lane-ID", lane)];
         *asked = Instant::now();
         down.plan(door.request("POST", "api/v1/down", &fields[..if session.lanes { 3 } else { 2 }], Some(&[])), self.pace.poll, TRIES, wait);
     }
 
     fn pushed<O: Send + 'static>(&mut self, wire: &mut Wire<O>, id: u32, answer: Result<Answer, Failure>) {
         let Some(Lane { way: Way::Poll { down, sequence, .. }, .. }) = self.lanes.get_mut(&id) else { return };
+        let mut seq_buf = [0u8; 20];
         match answer {
-            Ok(answer) if answer.head.status == 204 && answer.head.field("X-Up-Ack") == Some(&sequence.to_string()) => {
+            Ok(answer) if answer.head.status == 204 && answer.head.field("X-Up-Ack") == Some(fmt_u64(*sequence, &mut seq_buf)) => {
                 *sequence += 1;
                 if down.call.is_none() {
                     self.poll(id, Duration::ZERO);
@@ -578,20 +585,18 @@ impl Relay {
         };
         (*heard, *asked) = (Instant::now(), false);
         let (opened, link) = (*open, *link);
-        let (mut messages, mut unread) = (Vec::new(), std::mem::take(input));
-        let end = socket.feed(&bytes, &mut messages);
-        for message in messages {
-            match message {
-                Message::Open => *open = true,
-                Message::Data(data) => unread.extend(&data),
-                Message::Ping(payload) => {
-                    let mut pong = Vec::new();
-                    web::mask(web::PONG, &payload, random(), &mut pong);
-                    wire.write(link, &pong);
-                }
-                Message::Pong => {}
+        let mut unread = std::mem::take(input);
+        let pong = &mut self.mask_scratch;
+        let end = socket.feed_with(&bytes, |message| match message {
+            MessageRef::Open => *open = true,
+            MessageRef::Data(data) => unread.extend(data),
+            MessageRef::Ping(payload) => {
+                pong.clear();
+                web::mask(web::PONG, payload, random(), pong);
+                wire.write(link, pong);
             }
-        }
+            MessageRef::Pong => {}
+        });
         if !opened && *open && id == 0 {
             self.ready();
         }
@@ -663,13 +668,18 @@ impl Relay {
 
     pub fn pump<O: Send + 'static>(&mut self, wire: &mut Wire<O>) {
         if matches!(self.step, Step::Ready) {
-            let waiting: Vec<u32> = self.streams.iter().filter(|(_, stream)| stream.until.is_some()).map(|(id, _)| *id).collect();
-            for id in waiting {
+            let mut ids = std::mem::take(&mut self.ids);
+            ids.clear();
+            ids.extend(self.streams.iter().filter(|(_, stream)| stream.until.is_some()).map(|(id, _)| *id));
+            for &id in &ids {
                 self.launch(wire, id);
             }
-            for id in self.lanes.keys().copied().collect::<Vec<_>>() {
+            ids.clear();
+            ids.extend(self.lanes.keys().copied());
+            for &id in &ids {
                 while self.push(wire, id) {}
             }
+            self.ids = ids;
         }
     }
 
@@ -683,14 +693,16 @@ impl Relay {
         let (Some(lane), Some(session), Some(door), false) = (self.lanes.get_mut(&id), &self.session, &self.door, batch.is_empty()) else { return false };
         match &mut lane.way {
             Way::Poll { up, sequence, .. } => {
-                let (bearer, sequence, lane) = (bearer(&session.token), sequence.to_string(), id.to_string());
-                let fields = [("Authorization", &bearer[..]), BINARY, ("X-Up-Seq", &sequence), ("X-Lane-ID", &lane)];
+                let (mut seq_buf, mut lane_buf) = ([0u8; 20], [0u8; 20]);
+                let sequence = fmt_u64(*sequence, &mut seq_buf);
+                let lane = fmt_u64(u64::from(id), &mut lane_buf);
+                let fields = [("Authorization", session.bearer.as_str()), BINARY, ("X-Up-Seq", sequence), ("X-Lane-ID", lane)];
                 up.send(wire, door.request("POST", "api/v1/up", &fields[..if session.lanes { 4 } else { 3 }], Some(&batch)), self.pace.push, TRIES);
             }
             Way::Socket { link, .. } => {
-                let mut message = Vec::with_capacity(batch.len() + 14);
-                web::mask(web::BINARY, &batch, random(), &mut message);
-                wire.write(*link, &message);
+                self.mask_scratch.clear();
+                web::mask(web::BINARY, &batch, random(), &mut self.mask_scratch);
+                wire.write(*link, &self.mask_scratch);
             }
         }
         true
@@ -727,7 +739,10 @@ impl Relay {
             self.again = None;
             self.settle(wire);
         }
-        for id in self.streams.iter().filter(|(_, stream)| is_due(stream.until)).map(|(id, _)| *id).collect::<Vec<_>>() {
+        let mut ids = std::mem::take(&mut self.ids);
+        ids.clear();
+        ids.extend(self.streams.iter().filter(|(_, stream)| is_due(stream.until)).map(|(id, _)| *id));
+        for &id in &ids {
             if let Some(stream) = self.streams.remove(&id) {
                 self.sink.closed(stream.owner, Some(Failure::Silent));
             }
@@ -737,16 +752,17 @@ impl Relay {
         {
             self.greeted(wire, answer);
         }
-        let mut gone = Vec::new();
-        for (at, pipe) in self.leaving.iter_mut().enumerate() {
-            if pipe.tick(wire, now).is_some() {
-                gone.push(at);
+        let mut index = 0;
+        while index < self.leaving.len() {
+            if self.leaving[index].tick(wire, now).is_some() {
+                self.leaving.swap_remove(index);
+            } else {
+                index += 1;
             }
         }
-        for at in gone.into_iter().rev() {
-            self.leaving.swap_remove(at);
-        }
-        for id in self.lanes.keys().copied().collect::<Vec<_>>() {
+        ids.clear();
+        ids.extend(self.lanes.keys().copied());
+        for &id in &ids {
             let answers = match self.lanes.get_mut(&id).map(|lane| &mut lane.way) {
                 Some(Way::Poll { up, down, .. }) => (up.tick(wire, now), down.tick(wire, now)),
                 Some(Way::Socket { link, open, heard, asked, .. }) if *heard + self.pace.silence <= now => {
@@ -755,9 +771,9 @@ impl Relay {
                         wire.close(link);
                         self.heard(wire, id, Event::End(link, Some(Failure::Lost)));
                     } else {
-                        let mut ping = Vec::new();
-                        web::mask(web::PING, &[], random(), &mut ping);
-                        wire.write(*link, &ping);
+                        self.mask_scratch.clear();
+                        web::mask(web::PING, &[], random(), &mut self.mask_scratch);
+                        wire.write(*link, &self.mask_scratch);
                         (*heard, *asked) = (now, true);
                     }
                     continue;
@@ -771,6 +787,7 @@ impl Relay {
                 self.polled(wire, id, answer);
             }
         }
+        self.ids = ids;
     }
 
     pub fn due(&self) -> Option<Instant> {
@@ -788,6 +805,19 @@ impl Relay {
 }
 
 const BINARY: (&str, &str) = ("Content-Type", "application/octet-stream");
+
+fn fmt_u64(mut value: u64, buf: &mut [u8; 20]) -> &str {
+    let mut at = buf.len();
+    loop {
+        at -= 1;
+        buf[at] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    std::str::from_utf8(&buf[at..]).unwrap()
+}
 
 fn bearer(token: &str) -> String {
     format!("Bearer {token}")
@@ -872,5 +902,13 @@ mod tests {
         assert_eq!(*sink.0.lock().unwrap(), [(7, Some(Failure::Protocol))]);
         assert_eq!(send(1, 1), Ok(()), "what was on its way when the stream ended");
         assert_eq!(send(3, 1), Err(Failure::Protocol), "a stream nobody opened");
+    }
+
+    #[test]
+    fn stack_integer_formatter_matches_to_string() {
+        let mut buf = [0u8; 20];
+        for value in [0u64, 1, 9, 10, 42, 999, u32::MAX as u64, u64::MAX] {
+            assert_eq!(fmt_u64(value, &mut buf), value.to_string());
+        }
     }
 }

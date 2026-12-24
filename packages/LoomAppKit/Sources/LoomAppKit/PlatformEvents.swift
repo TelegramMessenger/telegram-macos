@@ -50,6 +50,10 @@ public extension Window {
         remove(object: owner, for: kind)
     }
 
+    func remove(_ key: KeyboardKey, of owner: AnyObject) {
+        remove(object: owner, for: key)
+    }
+
     func set(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags?, with owner: AnyObject, priority: HandlerPriority = .low, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult) {
         set(handler: handler, with: owner, for: key, priority: priority, modifierFlags: modifiers)
     }

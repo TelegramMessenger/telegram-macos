@@ -19,7 +19,7 @@ final class PlatformAuxiliaryWindowTests: XCTestCase {
 
     func testAPlatformWithoutWindowsOrFieldsOffersNone() {
         let application = Platform.headless().application
-        for kind in [PlatformAuxiliaryWindowKind.panel, .dialog, .window] {
+        for kind in [PlatformAuxiliaryWindowKind.panel, .dialog, .window, .effect] {
             XCTAssertNil(application.makeAuxiliaryWindow(kind, contentRect: CGRect(x: 0, y: 0, width: 10, height: 10), title: "Title"))
         }
         XCTAssertNil(application.makeTypedField(label: "Phrase", rule: PlatformTypedTextRule(limit: 10)) { _ in XCTFail("typed") })

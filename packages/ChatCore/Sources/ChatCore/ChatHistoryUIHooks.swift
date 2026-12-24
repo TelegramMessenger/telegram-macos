@@ -1,7 +1,7 @@
 import InstantPageRendering
 import AppAnalytics
 import PlatformServices
-import InputView
+import ChatInputText
 import Postbox
 import TelegramCore
 import SwiftSignalKit

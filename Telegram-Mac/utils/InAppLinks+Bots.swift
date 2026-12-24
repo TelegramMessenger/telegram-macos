@@ -1,3 +1,4 @@
+import LoomUI
 import AppAnalytics
 import ChatListUI
 import ChatModeTypes
@@ -7,7 +8,6 @@ import LockdownDialogs
 import Postbox
 import TelegramCoreBackend
 import SwiftSignalKit
-import LoomAppKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme

@@ -1,28 +1,25 @@
 import XCTest
-import TelegramVoip
 @testable import CallVideoLayer
 
 final class PeerCallVideoTests: XCTestCase {
     func testLocalPreviewAndRemoteVideoKeepMacOSOrientationForBothLayouts() throws {
-        typealias Orientation = OngoingCallVideoOrientation
-        let orientations: [Orientation] = [.rotation0, .rotation90, .rotation180, .rotation270]
         let size = CallVideoFrame.Plane(width: 1281, height: 719)
         for layout in [CallVideoFrame.PixelLayout.bgra(size), .biPlanar(y: size, uv: .init(width: 641, height: 360))] {
             for (stream, mirrors) in [("remote video", [(false, false)]), ("local preview", [(true, false), (false, true), (true, true)])] {
-                for orientation in orientations {
-                    for device in [nil] + orientations.map(Optional.init) {
+                for turns in 0 ..< 4 {
+                    for device in [nil, 0, 1, 2, 3] {
                         for (horizontal, vertical) in mirrors {
-                            let shown = device ?? orientation
-                            let angle = Float(orientations.firstIndex(of: shown) ?? 0) * .pi / 2
+                            let shown = device ?? turns
+                            let angle = Float(shown) * .pi / 2
                             var mirror: CallVideoFrame.MirrorDirection = horizontal ? .horizontal : []
                             if vertical { mirror.insert(.vertical) }
-                            if let device, device != orientation {
-                                mirror = horizontal || vertical ? (device == .rotation90 || device == .rotation270 ? .vertical : .horizontal) : []
+                            if let device, device != turns {
+                                mirror = horizontal || vertical ? (device.isMultiple(of: 2) ? .horizontal : .vertical) : []
                             }
-                            let label = "\(stream) \(orientation) \(String(describing: device)) \(horizontal) \(vertical)"
-                            let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout, orientation: orientation, deviceRelativeOrientation: device, mirrorHorizontally: horizontal, mirrorVertically: vertical), label)
+                            let label = "\(stream) \(turns) \(String(describing: device)) \(horizontal) \(vertical)"
+                            let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout, turns: turns, deviceTurns: device, horizontal: horizontal, vertical: vertical), label)
                             XCTAssertEqual([frame.pixelLayout == layout, frame.rotationAngle == angle, frame.mirrorDirection == mirror, frame.followsDeviceOrientation == (device != nil), frame.sourceId == (horizontal || vertical ? 1 : 0)], [true, true, true, true, true], label)
-                            let turned = shown == .rotation90 || shown == .rotation270
+                            let turned = !shown.isMultiple(of: 2)
                             XCTAssertEqual(frame.metrics.displayResolution, turned ? CGSize(width: 719, height: 1281) : CGSize(width: 1281, height: 719), label)
                         }
                     }

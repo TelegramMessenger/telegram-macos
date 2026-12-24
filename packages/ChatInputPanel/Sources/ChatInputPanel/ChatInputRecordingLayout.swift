@@ -1,3 +1,4 @@
+import LoomCore
 import Foundation; import LoomUI
 
 enum RecordingTrimGeometry {
@@ -11,7 +12,7 @@ enum RecordingTrimGeometry {
         return (thumbnailSize, pixelSize, count)
     }
 
-    static func croppedThumbnail(_ image: CGImage, cell: NSSize) -> CGImage {
+    static func croppedThumbnail(_ image: LoomPixelImage, cell: NSSize) -> LoomPixelImage {
         let width = CGFloat(image.width), height = CGFloat(image.height)
         guard width > 0, height > 0, cell.width > 0, cell.height > 0 else { return image }
         let innerWidth = width * (1 - cropInset * 2), innerHeight = height * (1 - cropInset * 2)

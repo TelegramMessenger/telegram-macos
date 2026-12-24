@@ -1,5 +1,5 @@
 import Colors; import Foundation
-import InputView
+import ChatInputText
 import LoomCore; import LoomUI
 
 public struct InstantPageSpan {

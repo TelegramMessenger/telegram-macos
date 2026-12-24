@@ -7,12 +7,11 @@ import TelegramMedia
 
 public protocol UniversalVideoContentView: AnyObject {
 
+    var view: MediaPlayerView { get }
     var duration: Double { get }
 
     var status: Signal<MediaPlayerStatus, NoError> { get }
     var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> { get }
-
-    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition)
 
     func play()
     func pause()
@@ -24,7 +23,6 @@ public protocol UniversalVideoContentView: AnyObject {
     func setBaseRate(_ baseRate: Double)
     func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality)
     func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?
-    func setVideoLayerGravity(_ gravity: VideoGravity)
 }
 
 extension MediaPlayerActionAtEnd {

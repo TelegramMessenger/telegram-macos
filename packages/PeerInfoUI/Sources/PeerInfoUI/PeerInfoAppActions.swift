@@ -64,10 +64,6 @@ public extension AppAction where Input == (PeerId, PeerInfoFragmentSubject, (Str
     static var peerInfoOpenFragment: Self { .init("peerInfo.openFragment") }
 }
 
-public extension AppAction where Input == (PeerId, RenderedChannelParticipant, AnalyticsContext), Output == Void {
-    static var peerInfoShowChannelParticipant: Self { .init("peerInfo.showChannelParticipant") }
-}
-
 public extension AppAction where Input == Peer?, Output == Value {
     static var peerInfoPeerColors: Self { .init("peerInfo.peerColors") }
 }
@@ -118,7 +114,7 @@ enum PeerInfoAppActions {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext).restricting(peerId: participant.peer.id).restricting(peerId: participant.participant.peerId)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        AppActions.perform(.peerInfoShowChannelParticipant, context, (peerId, participant, origin))
+        LoomScreens.present("channel.participant", context: context, state: ["peerId": .string(String(peerId.toInt64()))], native: ["participant": participant, "analyticsContext": origin])
     }
 
     static func showUserTagInfoObserved(_ context: any AccountContextProtocol, _ tag: String, _ authorName: String, _ groupName: String, _ badgeType: AdminBadgeType, _ canEditRank: Bool, analyticsContext: AnalyticsContext) {

@@ -156,7 +156,8 @@ on toggle(id) {
 
 func isText(v) = v != nil && v == str(v)
 func revealsCard(message, digits, code) = (digits != "" && contains(text.digits(message), digits)) || (code != "" && contains(message, code))
-func tokenError(err, digits, code) = err != nil && !isText(err) && err.message != nil && !revealsCard(err.message, digits, code) ? err.message : l10n("Checkout.ErrorGeneric")
+func providerText(message) = message == "Error.Generic" ? l10n("Checkout.ErrorGeneric") : startsWith(message, "Your_card") ? l10n(message) : message
+func tokenError(err, digits, code) = err != nil && !isText(err) && err.message != nil && !revealsCard(err.message, digits, code) ? providerText(err.message) : l10n("Checkout.ErrorGeneric")
 
 func settle() {
     pending = false

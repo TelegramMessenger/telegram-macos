@@ -62,6 +62,14 @@ test "an organizer can open participant actions and invite a peer from the keybo
     expectCall("calls.invitePeer", args: ["", "102"])
 }
 
+test "Tab leaves a participant without stopping on the button that opens the same menu" {
+    fixture("recording-organizer")
+    focus("peer-ada")
+    key("tab")
+    key("space")
+    expectCall("ui.publish", args: [["showPeerMenu", "101", peerMenu(peerMenuFacts(menuMember))]], count: 0)
+}
+
 test "the minimum-width video call renders both paused media states and its five action targets" {
     fixture("narrow-video")
     expect(element("recording-dot").visible)
@@ -209,6 +217,16 @@ test "fullscreen video shows its sidebar, speaker shortcut, and presentation con
     expect(peersHidden)
     tap("pin-window-btn")
     expectCall("ui.publish", args: [["setWindowPinned", false]])
+}
+
+test "Tab skips the hidden Back and Pin buttons on a video" {
+    fixture("wide-video")
+    set(pin: ["permanent": nil, "focused": ["id": "ada-screen"], "exclude": []])
+    focus("video-tile-ada-screen")
+    key("tab")
+    key("tab")
+    key("space")
+    expect(pin.focused != nil)
 }
 
 test "fullscreen controls auto-hide without removing the title or sidebar toggle" {

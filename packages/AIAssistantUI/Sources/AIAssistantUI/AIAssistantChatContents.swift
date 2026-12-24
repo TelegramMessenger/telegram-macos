@@ -1,9 +1,10 @@
+import LoomCore
 import Localization
 import ImageDecodeXPC
 import DocumentXPC
 import MediaDecodeXPC
 import PlatformServices
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -100,11 +101,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     public let messageLimit: Int? = nil
 
     private let postbox: Postbox
-    private let mainWindow: () -> Window?
-    weak var floatingWindow: Window?
+    private let mainWindow: () -> AssistantWindow?
+    weak var floatingWindow: AssistantWindow?
     public var embeddedNewChat: (() -> Void)?
 
-    func window() -> Window? { floatingWindow ?? mainWindow() }
+    func window() -> AssistantWindow? { floatingWindow ?? mainWindow() }
 
     private func record(withId id: Int32) -> AIAssistantRecord? {
         history.records.first { $0.id == id }
@@ -178,7 +179,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private var failureCards: [Int32: AIAssistantFailureCard] = [:]
     private var failureRetries: [Int32: (@escaping () -> Void) -> Void] = [:]
     private var failureRuns: [Int32: FailureRun] = [:]
-    private weak var designKeyWindow: Window?
+    private weak var designKeyWindow: AssistantWindow?
     private var oldestShown: Int32?
     private let service: AIAssistantService
     private let pipe = ValuePipe<(MessageHistoryView, ViewUpdateType)>()
@@ -990,7 +991,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     public static var composeInChat: ((any AccountContextProtocol, PeerId, URL?, String) -> Void)?
-    public static var pickChat: ((any AccountContextProtocol, Window, @escaping (PeerId) -> Void) -> Void)?
+    public static var pickChat: ((any AccountContextProtocol, PlatformWindow, @escaping (PeerId) -> Void) -> Void)?
 
     private func recordFile(_ record: AIAssistantRecord) -> URL? {
         if let attachment = record.attachment, !attachment.fileName.isEmpty {
@@ -1656,7 +1657,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         return ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0
     }
 
-    private func stagedMedia(_ file: ChatCustomStagedFile, decodedImage: CGImage?, audioMetadata: MediaDecodeMetadata? = nil) -> Media? {
+    private func stagedMedia(_ file: ChatCustomStagedFile, decodedImage: LoomPixelImage?, audioMetadata: MediaDecodeMetadata? = nil) -> Media? {
         guard var data = try? Data(contentsOf: file.url) else {
             return nil
         }
@@ -2814,11 +2815,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func updateDesignKeys() {
         guard history.records.contains(where: { $0.design != nil }), let window = window(), designKeyWindow !== window else { return }
-        designKeyWindow?.remove(object: self, for: .Z, modifierFlags: [.command], forceCheckFlags: true)
-        designKeyWindow?.remove(object: self, for: .Z, modifierFlags: [.command, .shift], forceCheckFlags: true)
+        designKeyWindow?.removeAllHandlers(for: self)
         designKeyWindow = window
-        window.set(handler: { [weak self] _ in self?.designKey("keyUndo") ?? .rejected }, with: self, for: .Z, priority: .high, modifierFlags: [.command])
-        window.set(handler: { [weak self] _ in self?.designKey("keyRedo") ?? .rejected }, with: self, for: .Z, priority: .high, modifierFlags: [.command, .shift])
+        window.set(.Z, [.command], with: self, priority: .high) { [weak self] _ in self?.designKey("keyUndo") ?? .rejected }
+        window.set(.Z, [.command, .shift], with: self, priority: .high) { [weak self] _ in self?.designKey("keyRedo") ?? .rejected }
     }
 
     private func designKey(_ name: String) -> KeyHandlerResult {
@@ -3902,7 +3902,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private func prepareFiles(_ batch: [AIAssistantRecord], token: String) {
         let files = batch.compactMap { record in record.delivery?.file.map { (record, stagedFile($0, id: Int(record.id))) } }
         let isActive: () -> Bool = { [weak self] in self?.canDeliverFiles(token) == true }
-        let finish: ([Int: CGImage], [Int: MediaDecodeMetadata]) -> Void = { [weak self] images, audioMetadata in
+        let finish: ([Int: LoomPixelImage], [Int: MediaDecodeMetadata]) -> Void = { [weak self] images, audioMetadata in
             guard let self, self.canDeliverFiles(token) else { return }
             var items: [(media: Media, record: AIAssistantRecord)] = []
             for (record, file) in files {
@@ -3919,7 +3919,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             self.deliverAttachments(items, token: token)
         }
         ImageDecodeClient.synchronousQueue.async {
-            var images: [Int: CGImage] = [:]
+            var images: [Int: LoomPixelImage] = [:]
             for (_, file) in files where file.media == nil && file.isImage && file.url.pathExtension.lowercased() != "gif" {
                 if let data = try? Data(contentsOf: file.url), let image = isolatedCGImage(data: data) { images[file.id] = image }
             }

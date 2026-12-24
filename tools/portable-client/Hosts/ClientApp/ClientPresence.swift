@@ -50,7 +50,7 @@ final class ClientPresence {
     typealias Wait = (TimeInterval, @escaping () -> Void) -> AnyObject
 
     private static let patience: TimeInterval = 1
-    private static weak var followed: ClientPresence?
+    private(set) static weak var followed: ClientPresence?
     private static var isActive = false
 
     private let ask: Ask

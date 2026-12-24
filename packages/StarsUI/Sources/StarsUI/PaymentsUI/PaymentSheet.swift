@@ -132,10 +132,10 @@ public final class PaymentSheet: LoomBoundLibrary {
         guard let form else { return }
         func openWeb(_ url: String) {
             let session = PaymentWebSession(url, analytics: analytics)
-            LoomScreens.open("payments.web", context: context, native: ["session": session], window: call.window(in: context)) { [weak self] result in
+            LoomScreens.present("payments.web", context: context, native: ["session": session], window: call.window(in: context), onResult: { [weak self] result in
                 guard result == .bool(true), let token = session.token, let version = self?.tokenized?(token.title, token.data, false) else { return }
                 call.send("offerSave", [.int(version), .bool(form.canSaveCredentials), .bool(form.passwordMissing)])
-            }
+            })
         }
         guard let (key, fields, provider) = parseRequestedPaymentMethod(paymentForm: form) else {
             if let url = form.url { openWeb(url) }
@@ -198,10 +198,10 @@ public final class PaymentSheet: LoomBoundLibrary {
             call.send("payment", [.string(success ? "paid" : "retry")])
         }
         let session = PaymentWebSession(url, analytics: analytics, verification: true)
-        let modal = LoomScreens.open("payments.web", context: context, state: ["intent": "externalVerification"],
-            native: ["session": session], window: call.window(in: context), onClose: { resolve(false) }) { result in
-            resolve(result == .bool(true) && session.verified)
-        }
+        let modal = LoomScreens.present("payments.web", context: context, state: ["intent": "externalVerification"],
+            native: ["session": session], window: call.window(in: context), onResult: { result in
+                resolve(result == .bool(true) && session.verified)
+            }, onClose: { resolve(false) })
         if modal == nil { resolve(false) }
     }
 }

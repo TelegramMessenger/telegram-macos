@@ -4,8 +4,12 @@ import PackageDescription
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
+let native: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
 #else
-let portableOnly = true
+let portableOnly = false
+let platform: [Package.Dependency] = []
+let native: [Target.Dependency] = []
 #endif
 
 let package = Package(
@@ -16,9 +20,8 @@ let package = Package(
     ],
     dependencies: portableOnly ? [] : [
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
-    ],
+    ] + platform,
     targets: [
         .target(
             name: "NeuralActivityMotion",
@@ -33,9 +36,8 @@ let package = Package(
                 "NeuralActivityMotion",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-            ],
+            ] + native,
             path: "Sources/NeuralActivityViews",
             swiftSettings: [
                 .unsafeFlags(["-O"], .when(configuration: .debug)),
@@ -43,7 +45,10 @@ let package = Package(
         .testTarget(
             name: "NeuralActivityViewsTests",
             dependencies: [
+                "NeuralActivityMotion",
                 "NeuralActivityViews",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
     ])

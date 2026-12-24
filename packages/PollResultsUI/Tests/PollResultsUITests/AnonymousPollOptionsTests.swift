@@ -57,43 +57,39 @@ final class AnonymousPollOptionsTests: XCTestCase {
     }
 
     func testDurationDisabledOmitsDeadlineAndHiddenResultsAcrossPrivacyModes() {
-        for anonymous in [false, true] {
-            for mode in modes(anonymous: anonymous) {
-                var current = state(mode: mode, allowAddingOptions: true)
-                current.deadlineDate = Date(timeIntervalSince1970: 1_900_000_000)
-                current.deadlineTimeout = 3600
-                current.hideResults = true
-                current.limitDuration = false
-                let poll = current.media(accountPeerId: accountId)
-                XCTAssertNil(poll.deadlineDate)
-                XCTAssertNil(poll.deadlineTimeout)
-                XCTAssertFalse(poll.hideResultsUntilClose)
-                XCTAssertEqual(poll.openAnswers, !anonymous)
-                XCTAssertEqual(poll.publicity, anonymous ? .anonymous : .public)
-            }
+        for mode in modes(anonymous: false) + modes(anonymous: true) {
+            var current = state(mode: mode, allowAddingOptions: true)
+            current.deadlineDate = Date(timeIntervalSince1970: 1_900_000_000)
+            current.deadlineTimeout = 3600
+            current.hideResults = true
+            current.limitDuration = false
+            let poll = current.media(accountPeerId: accountId)
+            XCTAssertNil(poll.deadlineDate)
+            XCTAssertNil(poll.deadlineTimeout)
+            XCTAssertFalse(poll.hideResultsUntilClose)
+            XCTAssertEqual(poll.openAnswers, !mode.isAnonymous)
+            XCTAssertEqual(poll.publicity, mode.isAnonymous ? .anonymous : .public)
         }
     }
 
     func testDurationEnabledPreservesDeadlineAndHiddenResultsAcrossPrivacyModes() {
-        for anonymous in [false, true] {
-            for mode in modes(anonymous: anonymous) {
-                var current = state(mode: mode, allowAddingOptions: true)
-                current.deadlineDate = Date(timeIntervalSince1970: 1_900_000_000)
-                current.hideResults = true
-                current.limitDuration = true
-                let poll = current.media(accountPeerId: accountId)
-                XCTAssertEqual(poll.deadlineDate, 1_900_000_000)
-                XCTAssertGreaterThan(poll.deadlineTimeout ?? 0, 0)
-                XCTAssertTrue(poll.hideResultsUntilClose)
-                XCTAssertEqual(poll.openAnswers, !anonymous)
-                current.deadlineDate = nil
-                current.deadlineTimeout = 3600
-                let relativePoll = current.media(accountPeerId: accountId)
-                XCTAssertNil(relativePoll.deadlineDate)
-                XCTAssertEqual(relativePoll.deadlineTimeout, 3600)
-                XCTAssertTrue(relativePoll.hideResultsUntilClose)
-                XCTAssertEqual(relativePoll.openAnswers, !anonymous)
-            }
+        for mode in modes(anonymous: false) + modes(anonymous: true) {
+            var current = state(mode: mode, allowAddingOptions: true)
+            current.deadlineDate = Date(timeIntervalSince1970: 1_900_000_000)
+            current.hideResults = true
+            current.limitDuration = true
+            let poll = current.media(accountPeerId: accountId)
+            XCTAssertEqual(poll.deadlineDate, 1_900_000_000)
+            XCTAssertGreaterThan(poll.deadlineTimeout ?? 0, 0)
+            XCTAssertTrue(poll.hideResultsUntilClose)
+            XCTAssertEqual(poll.openAnswers, !mode.isAnonymous)
+            current.deadlineDate = nil
+            current.deadlineTimeout = 3600
+            let relativePoll = current.media(accountPeerId: accountId)
+            XCTAssertNil(relativePoll.deadlineDate)
+            XCTAssertEqual(relativePoll.deadlineTimeout, 3600)
+            XCTAssertTrue(relativePoll.hideResultsUntilClose)
+            XCTAssertEqual(relativePoll.openAnswers, !mode.isAnonymous)
         }
     }
 }

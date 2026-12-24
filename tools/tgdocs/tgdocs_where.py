@@ -10,6 +10,8 @@ from tgdocs_modules import LIBRARIES_PATH, bound_classes
 
 STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 CODE_PATHS = ["packages", "Telegram-Mac", "TelegramShare", "tools", ":(exclude)packages/*/Sources/*/Strings+*.swift"]
+APP_DATA_PATHS = ["packages/TelegramCoreBackend/Sources", "*/LoomAppData*.swift", ":(exclude)*/Tests/*"]
+HOST_PATHS = ["packages/*/Sources/*.swift"]
 LINE_WIDTH = 200
 GREP_TIMEOUT_SECONDS = 20
 STRING_ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)
@@ -238,7 +240,12 @@ def library_result(root, data, query):
         typed_pattern = r"\.bind\." + re.escape(qualified) + r"([^[:alnum:]_]|$)"
         typed, _ = grep(root, ["-E", typed_pattern], ["*.swift"], limit=8)
         legacy, _ = grep(root, ["-F", '"%s"' % qualified], ["*.swift"], limit=8)
-        implementations = list(dict.fromkeys(typed + legacy))[:8]
+        handled = []
+        case_name, host = function[6:8]
+        if case_name:
+            handler_pattern = r"case (([^:()]|\([^()]*\))*, )?(let |var )?\." + re.escape(case_name) + r"([^[:alnum:]_.]|$)"
+            handled, _ = grep(root, ["-E", handler_pattern], HOST_PATHS if host else APP_DATA_PATHS, limit=8)
+        implementations = list(dict.fromkeys(handled + typed + legacy))[:8]
         callers, more = grep(root, ["-F", "%s.%s(" % (library_name, function_name)], ["*.loom"], limit=10)
         sections = [{"title": "Loom library function %s.%s" % (library_name, function_name), "lines": lines}]
         if implementations:

@@ -29,11 +29,11 @@ final class CallsCompactBehaviorTests: XCTestCase {
         XCTAssertEqual(analyticsCallEndReason(.terminated(id: nil, reason: .error(.generic), options: .init())), .failed)
         XCTAssertNil(analyticsCallEndReason(.ringing))
 
-        XCTAssertEqual(CallNotices.facts(.privacyRestricted).kind, "privacyRestricted")
-        XCTAssertEqual(CallNotices.facts(.notSupportedByPeer(isVideo: false)).kind, "notSupportedByPeer")
-        XCTAssertEqual(CallNotices.facts(.serverProvided(text: "Custom error")).message, "Custom error")
-        XCTAssertEqual(CallNotices.facts(.generic).kind, "generic")
-        XCTAssertEqual(CallNotices.facts(.disconnected).kind, "disconnected")
+        XCTAssertEqual(callErrorFacts(.privacyRestricted).kind, "privacyRestricted")
+        XCTAssertEqual(callErrorFacts(.notSupportedByPeer(isVideo: false)).kind, "notSupportedByPeer")
+        XCTAssertEqual(callErrorFacts(.serverProvided(text: "Custom error")).message, "Custom error")
+        XCTAssertEqual(callErrorFacts(.generic).kind, "generic")
+        XCTAssertEqual(callErrorFacts(.disconnected).kind, "disconnected")
 
         PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, groupCallMinFullScreenSize: { .zero }, applyGroupCallResult: { _, _ in }, isPasscodeLocked: { false }))
         XCTAssertFalse(callActionBlockedByPasscodeLock(nil))
@@ -44,7 +44,7 @@ final class CallsCompactBehaviorTests: XCTestCase {
 
     func testTheCallBarGetsTheRawPhaseReasonAndNames() {
         func facts(_ state: CallState.State, peer: Peer? = nil, account: Peer? = nil) -> LoomRecord {
-            CallNavigationLoomContent.callFacts(CallState(state: state, videoState: .notAvailable, remoteVideoState: .inactive, isMuted: true, isOutgoingVideoPaused: false, remoteAspectRatio: 1, remoteAudioState: .active, remoteBatteryLevel: .normal, isScreenCapture: false, participants: [], conferenceReference: nil, supportsConferenceCalls: false), peer: peer, account: account, accountCount: 2)
+            callBarFacts(CallState(state: state, videoState: .notAvailable, remoteVideoState: .inactive, isMuted: true, isOutgoingVideoPaused: false, remoteAspectRatio: 1, remoteAudioState: .active, remoteBatteryLevel: .normal, isScreenCapture: false, participants: [], conferenceReference: nil, supportsConferenceCalls: false), title: peer?.displayTitle, accountName: account?.compactDisplayTitle, accountUsername: account?.addressName, accountCount: 2)
         }
         let phases: [(CallState.State, Value)] = [
             (.waiting, "waiting"), (.ringing, "ringing"), (.requesting(true), "requesting"), (.connecting(nil), "connecting"),

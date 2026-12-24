@@ -14,34 +14,38 @@ struct ClientChatHeader {
     var connection = ""
     var writable = true
     var attachable = false
-    var photosBanned = false
-    var filesBanned = false
+    var bannedAttachments = TelegramChatBannedRightsFlags()
     var isSlow = false
     var muted = false
     var isClosed = false
     var isBot = false
     var isEmpty = false
-    var topics: ClientTopicView?
+    var pinnable = false
+    var isCallable = false
     var isScheduled = false
     var hasScheduled = false
     var isSeen = false
+    var topics: ClientTopicView?
+
+    func canAttach(offersStart: Bool) -> Bool { writable && attachable && !isClosed && !offersStart }
 }
 
 protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, header: ClientChatHeader)
     func history(_ history: ClientHistory, newest unread: Int?)
     func history(_ history: ClientHistory, open peerId: PeerId)
+    func history(_ history: ClientHistory, show id: MessageId)
     func history(_ history: ClientHistory, enter topic: Int64)
-    func history(_ history: ClientHistory, reveal id: MessageId)
     func history(_ history: ClientHistory, menu message: Message, asGroup: Bool)
     func history(_ history: ClientHistory, press file: ClientItem)
     func history(_ history: ClientHistory, toggle item: ClientTodo.Item, in id: MessageId)
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
-    func historyCalls(_ history: ClientHistory)
+    func historyCalls(_ history: ClientHistory, _ message: Message?)
     func historyRemoved(_ history: ClientHistory)
     func history(_ history: ClientHistory, react reaction: MessageReaction.Reaction, to message: Message)
     func history(_ history: ClientHistory, vote answers: [Data], in message: Message, _ failed: @escaping () -> Void)
+    func history(_ history: ClientHistory, voters id: MessageId)
     func history(_ history: ClientHistory, wait poll: TelegramMediaPoll)
     func history(_ history: ClientHistory, press button: ReplyMarkupButton, in message: Message)
     func history(_ history: ClientHistory, keyboard message: Message?)
@@ -63,7 +67,9 @@ final class ClientHistory {
     private let cache = ClientRows()
     private let media: ClientMedia
     private let avatars: ClientAvatars
+    private let appearance: ClientAppearance
     private var clock = ""
+    private var rowAnimation = 0.0
     private var rings: [Double] = []
     private let view = MetaDisposable()
     private let disposables = DisposableSet()
@@ -95,12 +101,15 @@ final class ClientHistory {
     private var details: [String: Value] = [:]
     private var glow: (key: Int, step: Int, timer: ClientTimer)?
     private static let glowSteps = 25
+    private var selected: Set<MessageId>?
+    private var spacing: CGFloat = 0
+    private var slide: ClientTimer?
 
     var peerId: PeerId { place.peerId }
 
     init(_ app: ClientApp, account: Account, place: PeerAndThreadId, isScheduled: Bool = false, media: ClientMedia, avatars: ClientAvatars, topics: ClientTopics, delegate: ClientHistoryDelegate) throws {
         self.isScheduled = isScheduled
-        (self.media, self.avatars, isQuiet, presence) = (media, avatars, app.isWalking, app.presence)
+        (self.media, self.avatars, appearance, isQuiet, presence) = (media, avatars, app.appearance, app.isWalking, app.presence)
         self.account = account
         self.place = place
         let peerId = place.peerId
@@ -110,16 +119,18 @@ final class ClientHistory {
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let cache = cache
-        screen = try app.screen("chat.history.list.drawn", background: "#cfdfe9|#0e1621", libraries: { libraries in
+        screen = try app.screen("chat.history.list.drawn", libraries: { libraries in
             libraries.implement("app.rowData") { cache.value($0.first?.asInt ?? 0) }
         })
+        (rowAnimation, screen.structuralAnimation) = (screen.structuralAnimation, 0)
         media.changed = { [weak self] in
             self?.layout()
             self?.advance()
         }
         media.advanced = { [weak self] in self?.advance() }
-        screen.draw { [weak screen] name, canvas, rect in topics.draw(name, canvas, rect, on: screen) || media.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) }
+        screen.draw { [weak screen] name, canvas, rect in topics.draw(name, canvas, rect, on: screen) || media.draw(name, canvas, rect, on: screen, inlineInk: canvas.inlineInk) || avatars.draw(name, canvas, rect, on: screen) }
         screen.repainted = { [weak self] in self?.layout() }
+        screen.backdrop = { ClientBackdrop.current.draw($0, $1) }
         screen.resized = { [weak self] size in
             guard let self, abs(size.width - self.width) > 0.5 else { return }
             self.width = size.width
@@ -176,12 +187,13 @@ final class ClientHistory {
             self?.header.title = labels.title(peerViewMainPeer(view))
             self?.header.status = labels.status(view)
             self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
-            self?.header.attachable = peerId.namespace != Namespaces.Peer.SecretChat
             self?.header.isBot = (peerViewMainPeer(view) as? TelegramUser)?.botInfo != nil
-            self?.header.photosBanned = Self.isBanned(peerViewMainPeer(view), .banSendPhotos)
-            self?.header.filesBanned = Self.isBanned(peerViewMainPeer(view), .banSendFiles)
+            self?.header.isCallable = ClientCalls.canCall(view, from: account.peerId)
+            self?.header.attachable = peerId.namespace != Namespaces.Peer.SecretChat && (self?.place.threadId == nil || topic != nil)
+            self?.header.bannedAttachments = Self.bannedAttachments(peerViewMainPeer(view))
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
+            self?.header.pinnable = Self.canPin(view, labels)
             self?.header.topics = ClientTopics.view(peerViewMainPeer(view), view.cachedData)
             if let topic {
                 self?.hasTopic = true
@@ -262,6 +274,8 @@ final class ClientHistory {
         disposables.dispose()
     }
 
+    var authors: [PeerId] { entries.reversed().compactMap { $0.message.media.contains { $0 is TelegramMediaAction } ? nil : $0.message.author?.id } }
+
     func message(_ id: MessageId) -> Message? { entries.first { $0.message.id == id }?.message }
 
     private func album(_ id: MessageId) -> [MessageId] {
@@ -279,7 +293,7 @@ final class ClientHistory {
         return settings
     }
 
-    private static func copyProtected(_ user: CachedUserData?) -> Bool {
+    static func copyProtected(_ user: CachedUserData?) -> Bool {
         let flags = user?.flags ?? []
         return flags.contains(.copyProtectionEnabled) || flags.contains(.myCopyProtectionEnabled)
     }
@@ -316,8 +330,24 @@ final class ClientHistory {
         advance()
     }
 
-    private static func isBanned(_ peer: Peer?, _ right: TelegramChatBannedRightsFlags) -> Bool {
+    static func isBanned(_ peer: Peer?, _ right: TelegramChatBannedRightsFlags) -> Bool {
         (peer as? TelegramChannel).map { $0.hasBannedPermission(right) != nil } ?? (peer as? TelegramGroup)?.hasBannedPermission(right) ?? false
+    }
+
+    static func bannedAttachments(_ peer: Peer?) -> TelegramChatBannedRightsFlags {
+        let rights: [TelegramChatBannedRightsFlags] = [.banSendPhotos, .banSendVideos, .banSendFiles]
+        return TelegramChatBannedRightsFlags(rights.filter { right in
+            (peer as? TelegramChannel).map { $0.hasBannedPermission(right) != nil } ?? (peer as? TelegramGroup)?.hasBannedPermission(right) ?? false
+        })
+    }
+
+    private static func canPin(_ view: PeerView, _ labels: ClientLabels) -> Bool {
+        switch peerViewMainPeer(view) {
+        case let channel as TelegramChannel:
+            return canSendMessagesToPeer(EnginePeer(channel)) && (channel.hasPermission(.pinMessages) || (!labels.isGroup(channel) && channel.hasPermission(.editAllMessages)))
+        case let group as TelegramGroup: return !group.hasBannedPermission(.banPinMessages)
+        default: return view.peerId == labels.account || (view.cachedData as? CachedUserData)?.canPinMessages == true
+        }
     }
 
     private func present() { delegate?.history(self, header: header) }
@@ -335,6 +365,7 @@ final class ClientHistory {
     private func apply(_ view: MessageHistoryView) {
         loading = view.isLoading
         if view.isLoading, view.entries.isEmpty { return }
+        if later != nil { list?.sticksToBottom = false }
         (entries, earlier, later, missesLater) = (view.entries, view.earlierId, view.laterId, view.holeLater)
         let isFirst = !opened && !view.isLoading
         if isFirst {
@@ -353,7 +384,7 @@ final class ClientHistory {
     }
 
     func send(_ parts: [ClientFormattedText], reply: MessageId?, at time: ClientSendTime = .now) {
-        let messages: [EnqueueMessage] = parts.enumerated().map { index, part in
+        let messages: [EnqueueMessage] = parts.map(ClientFormatting.tagged).enumerated().map { index, part in
             let subject = index == 0 ? reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } : nil
             let attributes: [MessageAttribute] = part.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: part.entities)]
             return .message(text: part.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: place.threadId, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
@@ -399,14 +430,15 @@ final class ClientHistory {
 
     func reveal(_ id: MessageId) {
         goal = .message(id)
-        if isScheduled || message(id) != nil {
+        if let known = message(id) {
+            if loading { load(around: .message(known.index)) }
             loom_host_redraw()
-        } else {
+        } else if !isScheduled {
             load(account.viewTracker.aroundIdMessageHistoryViewForLocation(place.location, count: Self.page, ignoreRelatedChats: false, messageId: id))
         }
     }
 
-    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks, votes: votes) }
+    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks, votes: votes, textSize: appearance.shown.fontSize) }
 
     private func control(_ item: ClientItem, _ scrub: [Value]?) {
         guard item.kind != .file else { return delegate?.history(self, press: item) ?? () }
@@ -432,6 +464,8 @@ final class ClientHistory {
         let bubble = bubble
         screen.show(["live": .record(LoomRecord(Dictionary(live.map { ($0.row, bubble.live($0)) }) { $1 }))])
     }
+
+    func restyle() { layout() }
 
     private func layout() {
         guard width > 0 else { return }
@@ -469,12 +503,14 @@ final class ClientHistory {
                 if let icon = event.icon { media.custom(icon, message) }
                 made.append(bubbles.service(event, key: key, kind: "action"))
             } else {
-                let row = bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
+                var row = bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
                                       next: end < entries.count ? entries[end].message : nil, album: album)
                 if let todo = row.todo { interactions[String(key)] = todo.accessibility(labels) }
                 if !row.actions.isEmpty, album == nil {
                     interactions[String(key)] = ["al": .string(labels.preview(message)), "av": .string(message.text), "aa": .list(row.actions.map { .string($0.title) }), "ah": "", "dx": 0, "dd": 0]
                 }
+                row.isOwn = !message.effectivelyIncoming(account.peerId)
+                row.selectable = entries[index..<end].map(\.message).filter(ClientSelection.takes).map(\.id)
                 made.append(row)
             }
         }
@@ -485,6 +521,7 @@ final class ClientHistory {
                 for index in range { append(index) }
             }
         }
+        if spacing > 0 { made.append(ClientRow(key: Self.spacerKey, data: .null, height: spacing)) }
         rows = made
         media.downloads.trim(made.compactMap { $0.file?.original?.resource })
         let shown = made.map { cache.row($0.key, $0.data, height: $0.height) }
@@ -498,17 +535,65 @@ final class ClientHistory {
         }
     }
 
+    func mark(_ ids: Set<MessageId>?, spacing: CGFloat) {
+        guard ids != selected else { return }
+        if (ids == nil) != (selected == nil) {
+            slide = ClientTimer(0.25, repeats: false) { [weak self] in
+                guard let self else { return }
+                self.slide = nil
+                self.screen.show(["ix": self.lit()])
+            }
+        }
+        selected = ids
+        if spacing != self.spacing {
+            self.spacing = spacing
+            layout()
+        } else {
+            screen.show(["ix": lit()])
+        }
+    }
+
+    func selectable(at point: CGPoint) -> [MessageId] {
+        guard let (row, local) = row(at: point) else { return [] }
+        let inside = CGPoint(x: local.x - ClientCheck.slide(row), y: local.y)
+        guard let tile = row.tiles.first(where: { $0.frame.contains(inside) })?.id else { return row.selectable }
+        return row.selectable.filter { $0 == tile }
+    }
+
+    func selectable(in range: ClosedRange<Int>, at point: CGPoint) -> (all: [MessageId], taken: [MessageId]) {
+        let under = index(at: point)
+        return (rows[range].flatMap(\.selectable), range.flatMap { $0 == under ? selectable(at: point) : rows[$0].selectable })
+    }
+
+    func index(at point: CGPoint) -> Int? { row(at: point).flatMap { index(of: $0.row.key) } }
+
+    func index(of key: Int) -> Int? { rows.firstIndex { $0.key == key } }
+
+    func key(at index: Int) -> Int { rows[index].key }
+
+    func selectable(_ id: MessageId, asGroup: Bool) -> [MessageId] {
+        rows.first { $0.selectable.contains(id) }?.selectable.filter { asGroup || $0 == id } ?? []
+    }
+
     private func lit() -> Value {
+        var details = details
+        if selected != nil || slide != nil {
+            for row in rows where !row.selectable.isEmpty {
+                let marks = selected.map { ClientCheck.marks(row, $0, width: width, moves: slide != nil) } ?? ["dx": 0, "dd": 0.2]
+                details[String(row.key)] = .record(LoomRecord(details[String(row.key)]?.fields?.merging(marks) { $1 } ?? marks))
+            }
+        }
         guard let glow, glow.step > 0 else { return .record(LoomRecord(details)) }
         let ink = screen.ink("palette.focusAnimationColor"), share = 0.32 * sin(Double.pi * Double(glow.step) / Double(Self.glowSteps))
         let color = "#" + [ink.r, ink.g, ink.b, share].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
-        let fill: [String: Value] = ["dx": 0, "dd": 0, "mh": .string(color)]
+        let fill: [String: Value] = selected == nil ? ["dx": 0, "dd": 0, "mh": .string(color)] : ["mh": .string(color)]
         var lit = details
         lit[String(glow.key)] = .record(LoomRecord(details[String(glow.key)]?.fields?.merging(fill) { $1 } ?? fill))
         return .record(LoomRecord(lit))
     }
 
     private static let unreadKey = 4_999_999_999
+    private static let spacerKey = 4_999_999_998
     private static let topicKey = 6_000_000_000
 
     private lazy var list = screen.scroller
@@ -530,6 +615,7 @@ final class ClientHistory {
             return false
         }
         let moved = pursue(list)
+        if opened { screen.structuralAnimation = rowAnimation }
         look(list)
         leave(opened && (later != nil || missesLater || list.maxScrollOffset - list.scrollOffset.y >= Self.nearEnd))
         return moved
@@ -632,8 +718,8 @@ final class ClientHistory {
     }
 
     private func openReply(_ id: MessageId) {
-        guard id.peerId == peerId else { return delegate?.history(self, open: id.peerId) ?? () }
-        isScheduled ? delegate?.history(self, reveal: id) : reveal(id)
+        let topic = place.threadId.map { topic in entries.lazy.compactMap { $0.message.associatedMessages[id]?.threadId }.first ?? topic }
+        !isScheduled && id.peerId == peerId && topic == place.threadId ? reveal(id) : delegate?.history(self, show: id)
     }
 
     private func tap(_ point: CGPoint) {
@@ -643,7 +729,7 @@ final class ClientHistory {
 
     private func act(_ action: ClientRegion.Action, in row: ClientRow) {
         switch action {
-        case .call: delegate?.historyCalls(self)
+        case .call: delegate?.historyCalls(self, messages[row.key].flatMap(message))
         case let .message(id): openReply(id)
         case let .peer(id): delegate?.history(self, open: id)
         case let .topic(id): delegate?.history(self, enter: id)
@@ -661,7 +747,9 @@ final class ClientHistory {
                 layout()
             case let .send(picked): vote(picked, in: message)
             }
-        case let .submit(id): if let message = message(id), let poll = poll(message), poll.isButtonEnabled, case let .send(picked) = poll.button { vote(picked, in: message) }
+        case let .submit(id):
+            guard let message = message(id), let poll = poll(message) else { return }
+            if poll.canSend { vote(poll.vote.picked, in: message) } else if poll.showsVoters { delegate?.history(self, voters: id) }
         }
     }
 
@@ -685,7 +773,9 @@ final class ClientHistory {
     }
 
     private func visit(_ link: String) {
-        if link.hasPrefix(ClientLink.command) {
+        if let id = ClientLink.message(link) {
+            openReply(id)
+        } else if link.hasPrefix(ClientLink.command) {
             delegate?.history(self, command: String(link.dropFirst(ClientLink.command.count)))
         } else {
             delegate?.history(self, visit: link)

@@ -105,3 +105,11 @@ test "Artwork can be removed while the menu keeps its button geometry" {
     expect(element("botmenu").frame.width == 40 && element("botmenu").frame.height == 40)
     expect(element("fill").frame.width == 34 && element("fill").frame.height == 34)
 }
+
+test "The bot menu icon plays its toggle once from the first frame and otherwise rests on the last frame" {
+    expect(botMenuArt(["sticker": "bot_menu_close", "play": true]) == "lottie:data:bot_menu_close:from=0:tint")
+    expect(botMenuArt(["sticker": "bot_close_menu", "play": false]) == "lottie:data:bot_close_menu:last:tint")
+    expect(botMenuArt([:]) == "")
+    handle("update", args: [["w": 40, "h": 40, "title": "", "lottie": true, "label": "Bot menu", "off": false, "anim": false, "sticker": "bot_menu_web_app", "play": false]])
+    expect(element("lottie").exists)
+}

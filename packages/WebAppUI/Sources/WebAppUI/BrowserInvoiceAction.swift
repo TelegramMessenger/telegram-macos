@@ -1,8 +1,8 @@
+import PlatformServices
 import InputDataUI
 import AppAnalytics
 import SwiftSignalKit
 import TelegramContext
-import LoomAppKit
 
 final class BrowserInvoiceAction {
     private var generation: UInt64 = 0
@@ -19,7 +19,7 @@ final class BrowserInvoiceAction {
         return true
     }
 
-    func open(context: any AccountContextProtocol, slug: String, window: Window, analyticsContext: AnalyticsContext, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void) {
+    func open(context: any AccountContextProtocol, slug: String, window: PlatformWindow, analyticsContext: AnalyticsContext, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void) {
         guard !active, !slug.isEmpty else { return }
         active = true; generation &+= 1; let generation = self.generation
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)

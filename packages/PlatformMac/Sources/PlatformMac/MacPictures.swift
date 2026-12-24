@@ -31,6 +31,57 @@ private final class MacPicture: PlatformPicture {
     func enhancer() -> PlatformPictureEnhancer? { MacPictureEnhancer(image.autoAdjustmentFilters(options: [.redEye: false])) }
     func applying(_ effect: PlatformPictureEffect) -> PlatformPicture { MacPicture(filtered(effect)) }
 
+    private static let vignetteAndGrain = CIColorKernel(source: """
+        float noiseHash(vec2 coord) {
+            return sin(dot(coord, vec2(12.9898, 78.233))) * 43758.5453;
+        }
+
+        float grainCorner(vec2 lattice, vec2 relative) {
+            float permutation = fract(noiseHash(lattice) * 1.3647) * 2.0 - 1.0;
+            float seed = noiseHash(vec2(permutation, 0.5 / 256.0));
+            vec2 gradient = (fract(vec2(seed, seed * 1.2154)) * 2.0 - 1.0) * 4.0 - 1.0;
+            return dot(gradient, relative);
+        }
+
+        float grainNoise(vec2 position) {
+            vec2 lattice = (floor(position) + 0.5) / 256.0;
+            vec2 fraction = fract(position);
+            vec2 blend = fraction * fraction * fraction * (fraction * (fraction * 6.0 - 15.0) + 10.0);
+            float unit = 1.0 / 256.0;
+            float lower = mix(grainCorner(lattice, fraction),
+                grainCorner(lattice + vec2(unit, 0.0), fraction - vec2(1.0, 0.0)), blend.x);
+            float upper = mix(grainCorner(lattice + vec2(0.0, unit), fraction - vec2(0.0, 1.0)),
+                grainCorner(lattice + vec2(unit), fraction - vec2(1.0)), blend.x);
+            return mix(lower, upper, blend.y);
+        }
+
+        kernel vec4 finishStoryColor(__sample sample, vec2 origin, vec2 size, float vignette, float grain) {
+            vec4 pixel = unpremultiply(sample);
+            vec3 color = pixel.rgb;
+            vec2 position = (destCoord() - origin) / size;
+            position.y = 1.0 - position.y;
+            vec2 centered = position - 0.5;
+            if (abs(vignette) > 0.0) {
+                float distance = length(centered) / sqrt(0.5) * 0.7;
+                float power = 1.0 / (1.0 - 0.62);
+                float curve = distance > 0.5 ? 1.0 - pow(2.0 - 2.0 * distance, power) * 0.5 : pow(2.0 * distance, power) * 0.5;
+                float amount = curve * abs(vignette) * 0.645;
+                vec3 tone = vignette < 0.0 ? 1.0 - color : color;
+                vec3 shaded = pow(clamp(tone, 0.0, 1.0), vec3(1.0 / (1.0 - amount))) * (1.0 - amount * amount);
+                color = vignette < 0.0 ? 1.0 - shaded : shaded;
+            }
+            if (grain > 0.0) {
+                float sine = sin(1.425);
+                float cosine = cos(1.425);
+                vec2 rotated = vec2(centered.x * cosine - centered.y * sine, centered.x * sine + centered.y * cosine) + 0.5;
+                float luminance = clamp(dot(color, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+                float weight = 1.0 - pow(clamp(1.0 - smoothstep(0.0, 0.2, luminance) + luminance, 0.0, 1.0), 4.0);
+                color += vec3(grainNoise(rotated * size / 2.3) * weight * grain * 0.04);
+            }
+            return premultiply(vec4(clamp(color, 0.0, 1.0), pixel.a));
+        }
+    """)
+
     private func filtered(_ effect: PlatformPictureEffect) -> CIImage {
         switch effect {
         case let .colorControls(brightness, contrast, saturation):
@@ -53,6 +104,14 @@ private final class MacPicture: PlatformPicture {
         case let .toneCurve(values):
             let points = values.prefix(5).enumerated().map { ("inputPoint\($0)", CIVector(x: CGFloat($0) / 4, y: $1)) }
             return image.applyingFilter("CIToneCurve", parameters: Dictionary(uniqueKeysWithValues: points))
+        case let .vignetteAndGrain(vignette, grain):
+            guard vignette.isFinite, grain.isFinite else { return .empty() }
+            guard vignette != 0 || grain > 0 else { return image }
+            guard !extent.isEmpty, !extent.isInfinite else { return .empty() }
+            return Self.vignetteAndGrain?.apply(extent: extent, arguments: [
+                image, CIVector(x: extent.minX, y: extent.minY), CIVector(x: extent.width, y: extent.height),
+                min(1, max(-1, vignette)), min(1, max(0, grain)),
+            ]) ?? image
         case let .blur(sigma):
             return image.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: extent)
         case let .dissolve(target, amount):

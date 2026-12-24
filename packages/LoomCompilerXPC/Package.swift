@@ -1,11 +1,14 @@
 // swift-tools-version:5.5
 import PackageDescription
 
+let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
+
 let package = Package(
     name: "LoomCompilerXPC",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "LoomCompilerXPC", targets: ["LoomCompilerXPC"]),
+        .library(name: "LoomCompilerCore", targets: ["LoomCompilerCore"]),
         .library(name: "LoomCompilerServer", targets: ["LoomCompilerServer"]),
         .library(name: "LoomAssetHelper", targets: ["LoomAssetHelper"]),
         .library(name: "LoomAssetHelperServer", targets: ["LoomAssetHelperServer"]),
@@ -16,6 +19,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
+        .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
@@ -36,6 +40,7 @@ let package = Package(
             name: "LoomCompilerCore",
             dependencies: [
                 "LoomCompilerContract",
+                "LoomCompilerXPC",
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -56,14 +61,11 @@ let package = Package(
         .target(
             name: "LoomCompilerServer",
             dependencies: [
-                "LoomCompilerContract",
                 "LoomCompilerCore",
-                "LoomCompilerXPC",
-                .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LoomCompilerServer"),
@@ -78,7 +80,8 @@ let package = Package(
             name: "LoomAssetHelperServer",
             dependencies: [
                 "LoomAssetHelper",
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "LoomAssetCore", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
@@ -86,7 +89,8 @@ let package = Package(
             name: "LoomCMSHelperServer",
             dependencies: [
                 "LoomAssetHelper",
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "LoomCMSVerifierServer", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
@@ -105,14 +109,17 @@ let package = Package(
             dependencies: [
                 "LoomCompilerContract",
                 "LoomCompilerCore",
+                "LoomCompilerXPC",
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/LoomCompilerCoreTests"),
+            path: "Tests/LoomCompilerCoreTests",
+            linkerSettings: [windowsStack]),
         .testTarget(
             name: "LoomCompilerXPCTests",
             dependencies: [
+                "LoomCompilerCore",
                 "LoomCompilerXPC",
                 "LoomCompilerServer",
                 .product(name: "LoomCompiler", package: "Loom"),
@@ -123,6 +130,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/LoomCompilerXPCTests"),
+            path: "Tests/LoomCompilerXPCTests",
+            linkerSettings: [windowsStack]),
     ]
 )

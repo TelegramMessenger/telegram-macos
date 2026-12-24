@@ -4,7 +4,7 @@ import TelegramCore
 import TelegramContext
 import TelegramUtils
 import InAppSettings
-import InputView
+import ChatInputText
 
 public struct ChatInputContextQueryTypes: OptionSet {
     public var rawValue: Int32
@@ -25,6 +25,7 @@ public struct ChatHistoryModelHooks {
     public let lockdownGeneration: () -> Int
     public let effectiveAutoplayMedia: (AutoplayMediaPreferences?) -> AutoplayMediaPreferences?
     public let isDownloable: (AutomaticMediaDownloadSettings, Message) -> Bool
+    public let toast: (String, any AccountContextProtocol) -> Void
 
     public init(
         showAboutCocoonModal: @escaping (any AccountContextProtocol) -> Void = { _ in },
@@ -36,13 +37,14 @@ public struct ChatHistoryModelHooks {
         expiredStoryMonochromeFile: @escaping () -> TelegramMediaFile? = { nil },
         lockdownGeneration: @escaping () -> Int = { 0 },
         effectiveAutoplayMedia: @escaping (AutoplayMediaPreferences?) -> AutoplayMediaPreferences? = { $0 },
-        isDownloable: @escaping (AutomaticMediaDownloadSettings, Message) -> Bool = { _, _ in false }
+        isDownloable: @escaping (AutomaticMediaDownloadSettings, Message) -> Bool = { _, _ in false },
+        toast: @escaping (String, any AccountContextProtocol) -> Void = { _, _ in }
     ) {
         self.showAboutCocoonModal = showAboutCocoonModal; self.getChatInterfaceTempState = getChatInterfaceTempState
         self.textInputStateContextQueryRange = textInputStateContextQueryRange
         self.replaceEmojis = replaceEmojis; self.interactiveDiceEmojis = interactiveDiceEmojis
         self.filterVisibleMessages = filterVisibleMessages; self.expiredStoryMonochromeFile = expiredStoryMonochromeFile
-        self.lockdownGeneration = lockdownGeneration; self.effectiveAutoplayMedia = effectiveAutoplayMedia; self.isDownloable = isDownloable
+        self.lockdownGeneration = lockdownGeneration; self.effectiveAutoplayMedia = effectiveAutoplayMedia; self.isDownloable = isDownloable; self.toast = toast
     }
 
     private static var _shared: ChatHistoryModelHooks?

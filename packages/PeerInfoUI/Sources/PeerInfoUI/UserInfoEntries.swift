@@ -7,7 +7,7 @@ import CurrencyFormat
 import SwiftSignalKit
 import Postbox
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import InputView
 import InputTextView
 import LockdownDialogs

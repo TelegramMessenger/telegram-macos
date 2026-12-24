@@ -23,10 +23,10 @@ extension QrStudioBackgroundContent {
 }
 
 extension QrStudioColor {
-    var cgColor: CGColor { CGColor.loomSRGB(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
+    var cgColor: LoomColor { LoomColor.loomSRGB(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
 }
 
-let qrStudioSRGB: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+let qrStudioSRGB: LoomColorSpace = LoomRasterSpace.sRGB
 
 func qrStudioNoActions(_ body: () -> Void) {
     Platform.current.compositor.batch(animated: false, body)
@@ -68,27 +68,34 @@ func qrStudioDrawing(width: Int, height: Int, isOpaque: Bool = false) -> LoomPic
     LoomPictureDrawing(size: CGSize(width: width, height: height), space: qrStudioSRGB, isOpaque: isOpaque)
 }
 
-func qrStudioInkImage(_ id: String, state: [String: Value], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), images: [String: CGImage] = [:], scale: CGFloat = 1.0) -> CGImage? {
+func qrStudioInkImage(_ id: String, state: [String: Value], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), images: [String: LoomPixelImage] = [:], scale: CGFloat = 1.0) -> LoomPixelImage? {
     guard let document = LoomArtwork.document(id, bundle: .module) else { return nil }
     let ink = LoomContextInk(document: document, trust: .app)
     ink.prepare(state: state, size: size, theme: .light, images: images)
     return ink.renderedImage(scale: scale, colorSpace: qrStudioSRGB)
 }
 
-func qrStudioCardImage(state: QrStudioCardState, code: QrStudioCode?, plane: CGImage?, scale: CGFloat) -> CGImage? {
+func qrStudioCardImage(state: QrStudioCardState, code: QrStudioCode?, plane: LoomPixelImage?, scale: CGFloat) -> LoomPixelImage? {
     guard state.size.width > 0.0, state.size.height > 0.0, scale > 0.0 else { return nil }
     return qrStudioInkImage("qr.card", state: state.ink(code: code, plane: plane == nil ? "" : "plane"), size: state.size, images: plane.map { ["plane": $0] } ?? [:], scale: scale)
 }
 
-func qrStudioPixelsImage(_ pixels: [UInt8], width: Int, height: Int, premultipliedAlpha: Bool) -> CGImage? {
-    guard width > 0, height > 0, pixels.count >= width * height * 4, let provider = CGDataProvider(data: Data(pixels) as CFData) else {
-        return nil
+func qrStudioPixelsImage(_ pixels: [UInt8], width: Int, height: Int, premultipliedAlpha: Bool) -> LoomPixelImage? {
+    guard width > 0, height > 0 else { return nil }
+    let (bytesPerRow, rowOverflow) = width.multipliedReportingOverflow(by: 4)
+    let (expectedCount, totalOverflow) = bytesPerRow.multipliedReportingOverflow(by: height)
+    guard !rowOverflow, !totalOverflow, pixels.count == expectedCount else { return nil }
+    var bgra = [UInt8](repeating: 255, count: pixels.count)
+    for i in stride(from: 0, to: pixels.count, by: 4) {
+        bgra[i] = pixels[i + 2]
+        bgra[i + 1] = pixels[i + 1]
+        bgra[i + 2] = pixels[i]
+        bgra[i + 3] = premultipliedAlpha ? pixels[i + 3] : 255
     }
-    let bitmapInfo = CGBitmapInfo(rawValue: (premultipliedAlpha ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue)
-    return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: qrStudioSRGB, bitmapInfo: bitmapInfo, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    return LoomBitmap.image(bgra, width: width, height: height, bytesPerRow: bytesPerRow, space: qrStudioSRGB)
 }
 
-func qrStudioStickerPlaceholder(file: TelegramMediaFile, size: CGSize, scale: CGFloat, color: PlatformColor, ready: @escaping (CGImage) -> Void) -> ImageDecodeTask? {
+func qrStudioStickerPlaceholder(file: TelegramMediaFile, size: CGSize, scale: CGFloat, color: PlatformColor, ready: @escaping (LoomPixelImage) -> Void) -> ImageDecodeTask? {
     guard let data = file.immediateThumbnailData else { return nil }
     let side = file.dimensions.map { CGFloat(max($0.width, $0.height)) } ?? 512
     return ImageDecodeClient.shared.stickerThumbnail(data, size: size, scale: scale, side: side, colorRGBA: color.sRGB.components.map { Double($0) }) { $0.map(ready) }
@@ -107,6 +114,6 @@ func qrStudioSpriteLayer(side: CGFloat) -> SimpleLayer {
     return layer
 }
 
-func qrStudioSpriteTransform(scale: CGFloat, degrees: Double) -> CATransform3D {
-    CATransform3DRotate(CATransform3DMakeScale(scale, scale, 1.0), CGFloat(degrees * .pi / 180.0), 0.0, 0.0, 1.0)
+func qrStudioSpriteTransform(scale: CGFloat, degrees: Double) -> CGAffineTransform {
+    CGAffineTransform(scaleX: scale, y: scale).rotated(by: CGFloat(degrees * .pi / 180.0))
 }

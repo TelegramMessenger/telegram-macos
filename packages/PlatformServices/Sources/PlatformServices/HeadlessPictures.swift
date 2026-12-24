@@ -230,13 +230,18 @@ private final class Picture: PlatformPicture {
         combine(base) { a, b in a + b * (1 - a.w) }
     }
 
-    private func mapped(_ transform: @escaping (Ink, Bool) -> Ink) -> Picture {
+    private func mapped(inSRGB: Bool = false, _ transform: @escaping (Ink, Bool) -> Ink) -> Picture {
         Picture(extent, cost: cost + 1) { [prepare] space in
             guard let source = prepare(space) else { return nil }
+            let convert = inSRGB && space.linear && space.output == .displayP3
             return { [linear = space.linear] x, y in
                 let pixel = source(x, y)
                 guard pixel.w > 0 else { return .zero }
-                return transform(pixel / pixel.w, linear) * pixel.w
+                let color = pixel / pixel.w
+                guard convert else { return transform(color, linear) * pixel.w }
+                let rgb = PictureSpace.Conversion.toSRGB.apply(color.x, color.y, color.z)
+                let result = transform(rgb, linear)
+                return PictureSpace.Conversion.toP3.apply(result.x, result.y, result.z) * pixel.w
             }
         }
     }
@@ -275,6 +280,35 @@ private final class Picture: PlatformPicture {
         case .blur(let sigma): return blurred(sigma)
         case .encodeSRGB: return channels(PictureSpace.encode)
         case .decodeSRGB: return channels(PictureSpace.decode)
+        case let .vignetteAndGrain(vignette, grain):
+            guard vignette.isFinite, grain.isFinite else { return Self.unavailable(extent) }
+            if vignette == 0, grain <= 0 { return self }
+            return Picture(extent, cost: cost + 1) { [prepare, extent] space in
+                guard var filter = PictureVignetteAndGrain(extent: extent, vignette: vignette, grain: grain),
+                      let source = prepare(space) else { return nil }
+                return { x, y in filter.apply(source(x, y), x, y) }
+            }
+        case let .temperature(neutral, target):
+            guard let balance = PictureWhiteBalance(neutral: neutral, target: target) else { return Self.unavailable(extent) }
+            if neutral == target { return self }
+            return mapped(inSRGB: true, balance.apply)
+        case let .highlightShadow(highlights, shadows):
+            guard highlights.isFinite, shadows.isFinite else { return Self.unavailable(extent) }
+            let light = Float(min(1, max(0, highlights))), shade = Float(min(1, max(-1, shadows)))
+            if light == 1, shade == 0 { return self }
+            return mapped(inSRGB: true, PictureHighlightsAndShadows(highlights: light, shadows: shade).apply)
+        case let .toneCurve(values):
+            var points: [Float] = [0, 0.25, 0.5, 0.75, 1]
+            for (index, value) in values.prefix(5).enumerated() {
+                guard (0...1).contains(value) else { return Self.unavailable(extent) }
+                points[index] = Float(value)
+            }
+            if points == [0, 0.25, 0.5, 0.75, 1] { return self }
+            let curve = PictureCurve(points[0], points[1], points[2], points[3], points[4])
+            func adjust(_ c: Float) -> Float {
+                PictureSpace.decode(min(1, max(0, curve.value(PictureSpace.encode(c)))))
+            }
+            return mapped(inSRGB: true) { c, _ in Ink(adjust(c.x), adjust(c.y), adjust(c.z), 1) }
         case let .polynomial(a, b, c, d):
             let (a, b, c, d) = (Float(a), Float(b), Float(c), Float(d))
             guard a.isFinite, b.isFinite, c.isFinite, d.isFinite else { return Self.unavailable(extent) }

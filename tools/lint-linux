@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 
 TOOL = "tools/lint-linux"
 BASELINE = "tools/lint-linux.baseline.json"
+ALLOW = "tools/lint-linux.allow.json"
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 with open(os.path.realpath(__file__), "rb") as handle:
     CACHE_FORMAT = hashlib.sha256(handle.read()).hexdigest()
@@ -29,6 +30,8 @@ MISSING = ("no Linux toolchain. Install Swift 6.2.3 and its static Linux SDK fro
 CACHE_DAYS = 7
 CHECKED = ("regular", "executable")
 HOST_VIEW = {"packages/Loom"}
+HOST = "PlatformMac"
+ENGINE = "the engine tree (--engine)"
 RESOURCE_PLUGINS = {"LoomPlans", "LoomScreensPlugin"}
 CLANG_SOURCES = (".c", ".cpp", ".cc", ".cxx", ".m", ".mm", ".S")
 RESOURCES = "import Foundation\nextension Bundle { static let module = Bundle.main }\n"
@@ -46,6 +49,8 @@ class Module:
         self.identifier = re.sub(r"\W", "_", self.name)
         self.needs = []
         self.unknown = []
+        self.absent = set()
+        self.mac = package == HOST
         self.path = os.path.normpath(os.path.join(folder, record.get("path") or self.default_path()))
 
     def default_path(self):
@@ -89,6 +94,22 @@ class Module:
         return flags
 
 
+def missing_headers(module, root):
+    flags = module.settings("c", "cxx")
+    folders = [following if flag == "-I" else flag[2:] for flag, following in zip(flags, flags[1:] + [""]) if flag.startswith("-I") and flag + following != "-I"]
+    return [f"the headers in {os.path.relpath(folder, root)}" for folder in folders if not os.path.isdir(folder)]
+
+
+def submodule_of(path, root):
+    try:
+        with open(os.path.join(root, ".gitmodules")) as file:
+            folders = re.findall(r"^\s*path = (.+)$", file.read(), re.M)
+    except OSError:
+        return None
+    relative = os.path.relpath(os.path.realpath(path), os.path.realpath(root))
+    return next((folder for folder in folders if relative == folder or relative.startswith(folder + os.sep)), None)
+
+
 def applies(condition):
     names = (condition or {}).get("platformNames") or []
     return (not names or "linux" in names) and (condition or {}).get("config") != "release"
@@ -109,14 +130,14 @@ def dump(folder, linux, cache):
         with open(stored, encoding="utf-8") as handle:
             return json.load(handle)
     with tempfile.TemporaryDirectory() as scratch:
-        place = os.path.join(scratch, os.path.basename(folder))
-        os.mkdir(place)
+        place = scratch + folder
+        os.makedirs(place)
         with open(os.path.join(place, "Package.swift"), "w", encoding="utf-8") as handle:
             handle.write(source)
         done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": ""})
         if done.returncode:
             raise RuntimeError(f"cannot read {os.path.join(folder, 'Package.swift')}: {done.stderr.strip()[-600:]}")
-        manifest = json.loads(done.stdout.replace(json.dumps(os.path.realpath(scratch))[1:-1], json.dumps(os.path.dirname(folder))[1:-1]))
+        manifest = json.loads(done.stdout.replace(json.dumps(os.path.realpath(scratch))[1:-1], "").replace(json.dumps(scratch)[1:-1], ""))
     os.makedirs(os.path.dirname(stored), exist_ok=True)
     with open(stored, "w", encoding="utf-8") as handle:
         json.dump(manifest, handle)
@@ -139,8 +160,10 @@ def dependency_folder(folder, dependency):
 
 
 class Graph:
-    def __init__(self, root, cache, engine=None):
+    def __init__(self, root, cache, engine=None, mac=(), libraries=()):
         self.root = root
+        self.mac = mac
+        self.libraries = libraries
         self.modules = {}
         self.products = {}
         self.engine = {}
@@ -148,7 +171,7 @@ class Graph:
         loaded, manifests, packages = set(), {}, []
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
             while folders:
-                batch = [folder for folder in folders if folder not in loaded]
+                batch = [folder for folder in dict.fromkeys(folders) if folder not in loaded]
                 loaded.update(batch)
                 folders = []
                 for folder, manifest in zip(batch, pool.map(lambda folder: self.read(folder, cache), batch)):
@@ -188,6 +211,7 @@ class Graph:
         for record in manifest["targets"]:
             if record["type"] in (*CHECKED, "system", "binary"):
                 module = Module(self.label(folder), folder, record, manifest)
+                module.mac = module.mac or f"{module.package}/{module.name}" in self.mac
                 self.modules[folder, module.name] = module
         for product in manifest["products"]:
             self.products[folder, product["name"]] = [(folder, name) for name in product["targets"]]
@@ -196,7 +220,7 @@ class Graph:
         links = manifest["links"]
         for record in manifest["targets"]:
             module = self.modules.get((folder, record["name"]))
-            if module is None:
+            if module is None or module.mac:
                 continue
             for dependency in record["dependencies"]:
                 kind, value = next(iter(dependency.items()))
@@ -212,6 +236,8 @@ class Graph:
                     targets = [self.engine[name]]
                 if targets is None:
                     module.unknown.append(name)
+                    if owner and not os.path.isfile(os.path.join(owner, "Package.swift")) and submodule_of(owner, self.root):
+                        module.absent.add(submodule_of(owner, self.root))
                 else:
                     module.needs += [target if self.ours(target[0]) else self.engine.get(target[1], target) for target in targets if target in self.modules]
 
@@ -268,25 +294,38 @@ class Checker:
     def check(self, key):
         module = self.graph.modules[key]
         started = time.time()
+        if module.mac:
+            return {"state": "mac", "by": [f"{module.name} (Mac only)"]}
         if module.kind == "binary":
-            return {"state": "failed", "errors": ["binary target: there is no Linux library"]}
+            return self.binary(module)
         if module.unknown:
-            return {"state": "blocked", "by": [f"{name} (no Linux product)" for name in sorted(set(module.unknown))]}
+            return {"state": "blocked", "by": [f"{name} (no Linux product)" for name in sorted(set(module.unknown))], "absent": sorted(module.absent)}
         if not self.graph.engine and any(not self.graph.ours(need[0]) for need in module.needs + self.closure(key)):
-            return {"state": "skipped", "by": ["the engine tree (--engine)"]}
-        blockers = {}
+            return {"state": "skipped", "by": [ENGINE]}
+        absent = missing_headers(module, self.graph.root)
+        if absent:
+            return {"state": "skipped", "by": absent}
+        blockers, waits, absent = {}, {}, set()
         for need in module.needs:
             result = self.results[need]
+            if result["state"] in ("failed", "blocked"):
+                absent.update(result.get("absent") or [])
             if result["state"] == "failed":
                 blockers[self.graph.modules[need].name] = True
+            elif result["state"] == "skipped":
+                waits.update({name: True for name in result["by"]})
             elif result["state"] != "passed":
                 blockers.update({name: True for name in result["by"]})
         if blockers:
-            return {"state": "blocked", "by": sorted(blockers)}
+            explained = all(self.results[need].get("absent") for need in module.needs if self.results[need]["state"] in ("failed", "blocked"))
+            return {"state": "blocked", "by": sorted(blockers), "absent": sorted(absent) if explained else []}
+        if waits:
+            return {"state": "skipped", "by": sorted(waits)}
         files = module.files() if os.path.isdir(module.path) else []
         absent = [path for path in files if not os.path.exists(path)]
         if absent:
-            return {"state": "blocked", "by": [f"{os.path.relpath(os.path.realpath(absent[0]), self.graph.root)} (not checked out)"]}
+            submodule = submodule_of(absent[0], self.graph.root)
+            return {"state": "blocked", "by": [f"{os.path.relpath(os.path.realpath(absent[0]), self.graph.root)} (not checked out)"], "absent": [submodule] if submodule else []}
         swift = [path for path in files if path.endswith(".swift")]
         clang = [path for path in files if path.endswith(CLANG_SOURCES)]
         digest = hashlib.sha256(json.dumps([CACHE_FORMAT, self.toolchain.version, self.toolchain.flags[:2], module.name, module.record, module.view, module.standards]).encode())
@@ -318,6 +357,18 @@ class Checker:
         with open(stored, "w", encoding="utf-8") as handle:
             json.dump(result, handle)
         return result
+
+    def binary(self, module):
+        if f"{module.package}/{module.name}" not in self.graph.libraries:
+            return {"state": "failed", "errors": ["binary target: there is no Linux library"]}
+        maps = sorted(glob.glob(os.path.join(glob.escape(module.path), "*", "Headers", "module.modulemap")))
+        if not maps:
+            return {"state": "skipped", "by": [f"the headers in {os.path.relpath(module.path, self.graph.root)}"]}
+        digest = hashlib.sha256()
+        for path in sorted(glob.glob(os.path.join(glob.escape(os.path.dirname(maps[0])), "*"))):
+            with open(path, "rb") as handle:
+                digest.update(handle.read())
+        return {"state": "passed", "key": digest.hexdigest(), "flags": ["-Xcc", "-fmodule-map-file=" + maps[0], "-I" + os.path.dirname(maps[0])]}
 
     def compile_swift(self, module, files, includes, output):
         plugins = {usage["plugin"][0] for usage in module.record.get("pluginUsages") or []}
@@ -424,6 +475,18 @@ def load_baseline(root):
     return modules
 
 
+def load_allowed(root):
+    try:
+        with open(os.path.join(root, ALLOW), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return {}, {}
+    silent = [name for section in data.values() for name, reason in section.items() if not str(reason).strip()]
+    if silent:
+        raise ValueError(f"{ALLOW}: {', '.join(silent)} needs a reason")
+    return data.get("mac_only", {}), data.get("linux_libraries", {})
+
+
 def write_baseline(root, modules, packages):
     rows = ",\n".join(f"    {json.dumps(package)}: {json.dumps(sorted(names))}" for package, names in sorted(modules.items()) if names)
     with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
@@ -465,8 +528,12 @@ def main(argv):
     started = time.time()
     try:
         recorded = load_baseline(root)
+        mac, libraries = load_allowed(root)
         toolchain = Toolchain(args.arch)
-        graph = Graph(root, args.cache, os.path.realpath(args.engine) if args.engine else None)
+        graph = Graph(root, args.cache, os.path.realpath(args.engine) if args.engine else None, mac, libraries)
+        gone = {*mac, *libraries} - {f"{module.package}/{module.name}" for module in graph.modules.values()}
+        if gone:
+            raise ValueError(f"{ALLOW}: no module {', '.join(sorted(gone))}")
     except (RuntimeError, ValueError, OSError) as error:
         print(f"error: {error}")
         return 2
@@ -484,11 +551,12 @@ def main(argv):
     checker.run(wanted, args.jobs, not args.json)
     rows = summarize(graph, checker.results, set(wanted))
     states = {pair: checker.results[known[pair]]["state"] for pair in kept if known[pair] in wanted}
-    failed, skipped = ([pair for pair, state in states.items() if state in group] for group in (("failed", "blocked"), ("skipped",)))
+    failed, skipped = ([pair for pair, state in states.items() if state in group] for group in (("failed", "blocked", "mac"), ("skipped",)))
     passed = {package: {name for name, result in names.items() if result["state"] == "passed"} for package, names in rows.items()}
     totals = {}
-    for package, name in known:
-        totals.setdefault(package, set()).add(name)
+    for (package, name), key in known.items():
+        if not graph.modules[key].mac:
+            totals.setdefault(package, set()).add(name)
     if args.update_baseline:
         modules = {}
         for package, name in kept:
@@ -507,7 +575,9 @@ def main(argv):
     if args.all or args.names:
         for package, names in sorted(rows.items()):
             for name, result in sorted(names.items()):
-                if result["state"] in ("blocked", "skipped"):
+                if result["state"] == "mac":
+                    print(f"  {package}/{name}: Mac only: {mac.get(f'{package}/{name}', 'the Mac host')}")
+                elif result["state"] in ("blocked", "skipped"):
                     print(f"  {package}/{name}: blocked by {', '.join(result['by'])}")
                 elif result["state"] == "failed":
                     print(f"  {package}/{name}: {len(result['errors'])} errors")
@@ -517,9 +587,17 @@ def main(argv):
                     print(f"  {package}/{name}: compiles")
     whole = [package for package, names in totals.items() if passed.get(package) == names]
     count = sum(len(names) for names in passed.values())
-    print(f"linux: {count} modules compile, {len(whole)} whole packages ({len(kept)} recorded), in {time.time() - started:.0f} s")
+    print(f"linux: {count} modules compile, {len(whole)} whole packages ({len(kept)} recorded, {len(mac)} Mac only), in {time.time() - started:.0f} s")
     if skipped:
-        print(f"skipped {len(skipped)} recorded modules that need TelegramCore or Postbox: pass --engine <tree> (python3 tools/portable-client/stage.py <folder> makes <folder>/tree)")
+        needs = sorted({name for pair in skipped for name in checker.results[known[pair]]["by"]})
+        print(f"skipped {len(skipped)} recorded modules that need {', '.join(needs)}; python3 tools/portable-client/stage.py <folder> stages the engine into <folder>/tree, "
+              "scripts/configure_frameworks.sh builds the native libraries")
+    unchecked = [pair for pair in failed if checker.results[known[pair]].get("absent")]
+    if unchecked:
+        folders = sorted({folder for pair in unchecked for folder in checker.results[known[pair]]["absent"]})
+        print(f"\n{len(unchecked)} recorded modules can't be checked in this checkout because {', '.join(folders)} {'is' if len(folders) == 1 else 'are'} not checked out; "
+              f"run git submodule update --init -- {' '.join(folders)}")
+        failed = [pair for pair in failed if pair not in unchecked]
     if failed:
         print(f"\nModules in {BASELINE} that no longer compile for Linux:")
         for package, name in sorted(failed):
@@ -528,6 +606,7 @@ def main(argv):
                 print(f"  {package}/{name}: {line}")
         print(HINT)
         print(POLICY)
+    if failed or unchecked:
         return 1
     if not args.update_baseline and count > len(kept) and not args.names:
         print(f"more modules compile than recorded; run python3 -B {TOOL} --update-baseline")

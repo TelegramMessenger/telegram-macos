@@ -1,7 +1,7 @@
 import Foundation
 import LockdownDialogs
 import LockdownMode
-import LoomAppKit
+import PlatformServices
 import LoomCore
 import LoomUI
 
@@ -25,7 +25,7 @@ struct InstantPageHostedEmbed {
     private static func decide(_ navigation: PlatformWebNavigation, _ answer: @escaping (Bool) -> Void) {
         guard LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never else { return answer(false) }
         guard LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, navigation.isLink, let url = navigation.url else { return answer(true) }
-        guard let window = navigation.window as? Window else { return answer(false) }
+        guard let window = navigation.window as? PlatformWindow else { return answer(false) }
         confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
             answer(confirmed && LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never)
         }

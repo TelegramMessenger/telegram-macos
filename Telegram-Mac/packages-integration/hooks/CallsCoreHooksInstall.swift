@@ -1,10 +1,7 @@
 import Metal
-import LoomAppKit
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramMedia
-import TelegramVoip
-import TgVoipWebrtc
 import TelegramContext
 import CallsUI
 import CallVideoLayer
@@ -29,13 +26,11 @@ func installCallsCoreUIHooks() {
         }
         return sharedContext.devicesContext
     }, notice: { window, event, arguments, onResult in
-        showCallNotice(event, arguments, for: window as! Window, onResult: onResult)
-    }, isMetalSupported: {
-        MTLCreateSystemDefaultDevice() != nil
+        showCallNotice(event, arguments, for: window, onResult: onResult)
     }, isCallVideoOptimized: {
         CallVideoTuning.isOptimized
-    }, makeMetalVideoSource: { stream in
-        MetalVideoMakeSource(videoStreamSignal: stream)
+    }, makeVideoSource: { stream in
+        MTLCreateSystemDefaultDevice() == nil ? CallVideoPictures(frames: stream) as AnyObject : MetalVideoMakeSource(videoStreamSignal: stream)
     }))
 }
 

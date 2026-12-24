@@ -1,6 +1,9 @@
+import TelegramContext
+import PlatformServices
 import Foundation
 import AppAnalytics
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomSignalBridge
+import FoundationUtils; import Colors
 import SwiftSignalKit
 import InputDataUI
 import LoomCore
@@ -8,14 +11,16 @@ import LoomUI
 import TelegramTheme
 
 
+typealias RecorderWindow = HandlerWindow & DesktopWindow
+
 final class StoryRecorderOverlayWindowController {
     private let overlay: LoomEmbeddedScreen?
     private var previousTime = Date()
-    private let window: Window
-    private let parent: Window
+    private let window: RecorderWindow
+    private let parent: RecorderWindow
     private let micDisposable = MetaDisposable()
     private var startMouseLocation: NSPoint = .zero
-    private let lockWindow: Window
+    private let lockWindow: RecorderWindow
     private let arguments: StoryArguments
     private let lock: LoomEmbeddedScreen?
     private weak var bar: StoryInputBar?
@@ -24,7 +29,7 @@ final class StoryRecorderOverlayWindowController {
     private var visible = false
     private(set) var removing = false
 
-    init(bar: StoryInputBar, recorder: any StoryRecordingSession, state: StoryInteraction.State, arguments: StoryArguments, animated: Bool) {
+    init?(bar: StoryInputBar, recorder: any StoryRecordingSession, state: StoryInteraction.State, arguments: StoryArguments, parent: RecorderWindow, animated: Bool) {
         self.bar = bar
         let icons = darkAppearance.icons
         let colors = darkAppearance.colors
@@ -47,24 +52,19 @@ final class StoryRecorderOverlayWindowController {
                                           "recordingAnimated": .bool(animated)], images: images)
         }
         hud = screen(bar.bounds)
-        parent = arguments.context.window
+        self.parent = parent
         self.arguments = arguments
         let size = NSMakeSize(120, 120)
 
-        window = Window(contentRect: NSMakeRect(0, 0, size.width, size.height), styleMask: [], backing: .buffered, defer: true)
-        window.backgroundColor = .clear
         overlay = screen(size.bounds)
-        if let view = overlay?.view {
-            window.contentView = view
-        }
-        window.contentView?.wantsLayer = true
-        window.contentView?.layer?.masksToBounds = true
-        window.contentView?.layer?.cornerRadius = size.width / 2
+        overlay?.view.layer?.masksToBounds = true
+        overlay?.view.layer?.cornerRadius = size.width / 2
 
         let lockFrame = NSMakeRect(0, 0, 26, 50)
-        lockWindow = Window(contentRect: lockFrame, styleMask: [], backing: .buffered, defer: true)
-        lockWindow.backgroundColor = .clear
         lock = screen(lockFrame)
+        guard let window = parent.makeOverlay(overlay?.view, size: size) as? RecorderWindow,
+              let lockWindow = parent.makeOverlay(lock?.view, size: lockFrame.size) as? RecorderWindow else { return nil }
+        (self.window, self.lockWindow) = (window, lockWindow)
         lock?.onEvent = { [weak self] name, _ in
             if name == "hold" { self?.hold() }
         }
@@ -77,11 +77,7 @@ final class StoryRecorderOverlayWindowController {
             }
         }
         publishLock(distance: 0)
-        if let view = lock?.view {
-            view.autoresizingMask = [.width, .height]
-            view.layer?.masksToBounds = false
-            lockWindow.contentView?.addSubview(view)
-        }
+        lock?.view.layer?.masksToBounds = false
         publishOverlay()
         if let view = hud?.view {
             view.layer?.masksToBounds = true
@@ -96,12 +92,12 @@ final class StoryRecorderOverlayWindowController {
                 self?.publish(duration: .double(duration), held: .bool(hold))
             }
         }))
-        setAttached(bar.window is Window)
+        setAttached(bar.window != nil)
         resize(bar.activeRect ?? bar.bounds)
     }
 
     private func publishOverlay(peak: Value = .null) {
-        overlay?.handle("microphone", [.bool(window.contentView?._mouseInside() == true), .bool(!visible),
+        overlay?.handle("microphone", [.bool(overlay?.view._mouseInside() == true), .bool(!visible),
                                         .double(window.frame.width), .double(window.frame.height), peak])
     }
 
@@ -162,7 +158,7 @@ final class StoryRecorderOverlayWindowController {
     }
 
     private func moveWindow() {
-        let location = window.mouseLocationOutsideOfEventStream
+        let location = window.pointerLocation
         let origin = restingOrigin
         window.setFrameOrigin(NSMakePoint(origin.x, max(window.frame.minY - (startMouseLocation.y - location.y), origin.y)))
         publishLock(distance: window.frame.minY - origin.y)
@@ -176,31 +172,29 @@ final class StoryRecorderOverlayWindowController {
         
         overlay?.handle("hold")
         publishOverlay()
-        window.animator().setFrame(window.frame.offsetBy(dx: 0, dy: -(window.frame.minY - defaultY)), display: true)
+        window.slide(by: CGSize(width: 0, height: defaultY - window.frame.minY))
         
-        parent.remove(object: self, for: .mouseDown)
-        parent.remove(object: self, for: .mouseUp)
-        parent.remove(object: self, for: .mouseDragged)
-        window.remove(object: self, for: .mouseUp)
+        for kind in [PlatformEventKind.mouseDown, .mouseUp, .mouseDragged] { parent.remove(kind, of: self) }
+        window.remove(.mouseUp, of: self)
         
-        parent.set(mouseHandler: { [weak self] _ in
+        parent.set(.mouseDragged, with: self, priority: .modal) { [weak self] _ in
             self?.publishOverlay()
             return .invoked
-        }, with: self, for: .mouseDragged, priority: .modal)
+        }
         for target in [parent, window] {
-            target.set(mouseHandler: { [weak self] _ in
+            target.set(.mouseDown, with: self, priority: .modal) { [weak self] _ in
                 guard LoomModals.find(LoomScreenModal.self) == nil else { return .rejected }
                 return self?.finishRecording() ?? .rejected
-            }, with: self, for: .mouseDown, priority: .modal)
+            }
         }
 
-        parent.removeChildWindow(lockWindow)
+        parent.detach(lockWindow)
         lock?.view._change(opacity: 0, animated: false)
         lockWindow.orderOut(nil)
     }
 
     private func finishRecording() -> KeyHandlerResult {
-        overlay?.handle("finish", [.bool(window.contentView?._mouseInside() == true)])
+        overlay?.handle("finish", [.bool(overlay?.view._mouseInside() == true)])
         return .invoked
     }
     
@@ -210,8 +204,8 @@ final class StoryRecorderOverlayWindowController {
 
         guard let recorder = arguments.interaction.presentation.inputRecording?.session else { return }
 
-        parent.addChildWindow(lockWindow, ordered: .above)
-        parent.addChildWindow(window, ordered: .above)
+        parent.attach(lockWindow)
+        parent.attach(window)
 
         micDisposable.set((recorder.micLevel |> deliverOnMainQueue).start(next: { [weak self] value in
             let now = Date()
@@ -222,37 +216,34 @@ final class StoryRecorderOverlayWindowController {
        
 
         for target in [parent, window] {
-            target.set(mouseHandler: { [weak self] _ in
+            target.set(.mouseMoved, with: self, priority: .modal) { [weak self] _ in
                 self?.publishOverlay()
                 return .invoked
-            }, with: self, for: .mouseMoved, priority: .modal)
-            target.set(mouseHandler: { [weak self] _ in
-                self?.finishRecording() ?? .rejected
-            }, with: self, for: .mouseUp, priority: .modal)
+            }
+            target.set(.mouseUp, with: self, priority: .modal) { [weak self] _ in self?.finishRecording() ?? .rejected }
         }
 
-        parent.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
-            guard let `self` = self else {return .rejected}
+        parent.set(.mouseDragged, with: self, priority: .modal) { [weak self] _ in
+            guard let self else { return .rejected }
             self.publishOverlay()
             self.moveWindow()
             return .invoked
-        }, with: self, for: .mouseDragged, priority: .modal)
-        
-        parent.set(mouseHandler: { _ in .invoked }, with: self, for: .mouseDown, priority: .modal)
+        }
+        parent.set(.mouseDown, with: self, priority: .modal) { _ in .invoked }
 
         if recorder.autohold {
             lock?.handle("hold")
         }
-        self.startMouseLocation = window.mouseLocationOutsideOfEventStream
+        self.startMouseLocation = window.pointerLocation
 
         publishOverlay()
     }
     
     private func hide() {
         micDisposable.set(nil)
-        parent.removeChildWindow(window)
-        parent.removeChildWindow(lockWindow)
-        lockWindow.contentView?._change(opacity: 0, animated: true)
+        parent.detach(window)
+        parent.detach(lockWindow)
+        lock?.view._change(opacity: 0, animated: true)
         publishOverlay()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, window, lockWindow] in
             guard self?.visible != true else { return }

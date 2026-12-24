@@ -80,7 +80,7 @@ func statusIcon(f) = f.status == "fetching" ? "icon.peerMediaDownloadFilePause" 
 component FileRow(f, captionTop) {
     ZStack(alignment: .bottomLeading) {
         HStack(spacing: 0, alignment: .top) {
-            RoundedPicture(name: f.thumb, radius: f.previewCount > 0 ? 5 : 0).frame(width: 40, height: 40).id("thumb_\(f.id)").onTap { controlFile(f) }
+            RoundedPicture(name: f.thumb, radius: f.previewCount > 0 ? 5 : 0).frame(width: 40, height: 40).id("thumb_\(f.id)").onTap { controlFile(f) }.focusable(f.status == "local")
             ZStack(alignment: .topLeading) {
                 Label(text: f.fileName ?? l10n("Media.UnknownFileName"), role: .textMedium).lineLimit(1).padding(top: 2)
                 if f.status == "local" {

@@ -30,7 +30,9 @@ private func thumbnailBackground(_ size: CGSize, palette: ColorPalette, bubbled:
 }
 
 public func themeBackgroundImage(_ size: CGSize, scale: CGFloat = System.backingScale, palette: ColorPalette, bubbled: Bool, background: TableBackgroundMode) -> LoomPixelImage? {
-    LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace) { drawBg(background, isDark: palette.isDark, bubbled: bubbled, rect: size.bounds, in: $0) }
+    var drawing = LoomPictureDrawing(size: size, scale: scale, space: deviceColorSpace)
+    drawing.drawBackground(background, isDark: palette.isDark, bubbled: bubbled)
+    return drawing.image()
 }
 
 public func renderThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode, artwork: (TelegramThemeImage) -> LoomImage) -> LoomPixelImage {

@@ -1,0 +1,38 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+import g3d
+import theme
+state width = 0
+state height = 0
+state m = gramDiamondMotion()
+state shown = gramDiamondShown(gramDiamondMotion(), gramDiamondMotion(), 0)
+state origin = -1.0
+state nextKey = 0.0
+state backdrop = [0, 0, 0, 1] from theme.components(.background)
+state drag = [0, 0]
+
+func gramDiamondNow(m, now) = gramDiamondBusy(m) ? gramDiamondAdvance(m, now - m.time) : gramDiamondCoast(m, now - m.time)
+
+on tick(dt) {
+    if origin < 0 { origin = g3d.time() - dt }
+    let now = g3d.time() - origin
+    if gramDiamondBusy(m) {
+        m = gramDiamondAdvance(m, now - m.time)
+        shown = gramDiamondShown(m, m, 0)
+        nextKey = now
+    } else if now >= nextKey {
+        m = gramDiamondCoast(m, now - m.time)
+        shown = gramDiamondShown(m, gramDiamondCoast(m, 0.12), 0.12)
+        nextKey = now + 0.05
+    }
+}
+
+ZStack { GramDiamondView(m: m, shown: shown, width: width, height: height, origin: origin, reduced: env.reduceMotion, backdrop: backdrop, tickFps: gramDiamondBusy(m) ? 0 : 10) }.frame(width: width, height: height)
+    .onTap { if !env.reduceMotion { let now = g3d.time() - origin; m = gramDiamondTap(gramDiamondNow(m, now), x - width / 2); nextKey = now } }
+    .onDrag { let now = g3d.time() - origin
+        if began { m = gramDiamondPress(gramDiamondNow(m, now), now); drag = [0, 0]; nextKey = now }
+        m = gramDiamondMove(m, dx - drag[0], dy - drag[1], min(width, height), now); drag = [dx, dy]
+        if ended { m = gramDiamondRelease(m, now, env.reduceMotion ? 0 : vx, false) } }

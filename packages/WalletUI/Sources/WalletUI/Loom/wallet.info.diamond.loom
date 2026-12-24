@@ -1,13 +1,11 @@
 import app
 
-func diamondPlayback(dark) = ["canvas": 164, "lightBackground": !dark]
-
-component InfoDiamond(side, square, dark, mediaId) {
+component InfoDiamond(side, square, mediaId) {
     if square {
         ZStack {
-            Media("walletDiamond:\(side)").playback(diamondPlayback(dark)).frame(width: side, height: side).id(mediaId)
-        }.frame(height: side).fillWidth().accessibility(role: "none").onTap { app.diamondTap(x) }.onDrag { app.diamondDrag(dx, dy, vx, vy, began, ended) }
+            Media("walletDiamond:\(side)").frame(width: side, height: side).id(mediaId)
+        }.frame(height: side).fillWidth().accessibility(role: "none").onTap { app.diamondTap(x) }
     } else {
-        Media("walletDiamond:\(side)").playback(diamondPlayback(dark)).frame(height: side).fillWidth().id(mediaId).accessibility(role: "none").onTap { app.diamondTap(x) }.onDrag { app.diamondDrag(dx, dy, vx, vy, began, ended) }
+        WalletDiamond(height: side, id: mediaId)
     }
 }

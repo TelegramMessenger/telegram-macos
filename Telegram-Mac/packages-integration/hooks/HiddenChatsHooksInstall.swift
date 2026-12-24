@@ -1,15 +1,15 @@
-import Cocoa
+import CoreGraphics
+import FeatureScreensUI
+import Foundation
+import PlatformServices
 import HTMLBubbles
-import Quartz
 import GalleryUI
 import TelegramMedia
 import ChatListUI
-import LoomAppKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import HiddenChats
-
 import TelegramCoreBackend
 import SettingsUI
 import InputDataUI
@@ -74,7 +74,7 @@ final class HiddenChatsCoordinator {
     }
 
     private func enter(account: Account, slot: any HiddenChatsSpaceSlot, origin: PlatformHost) {
-        guard let appContext = appDelegate?.currentApplicationContext, appContext.context.account === account, let window = origin.hostWindow as? Window else {
+        guard let appContext = appDelegate?.currentApplicationContext, appContext.context.account === account, let window = origin.hostWindow else {
             return
         }
         let hidden = HiddenChatsContext.context(for: account)
@@ -125,7 +125,7 @@ final class HiddenChatsCoordinator {
             if visibility.isPrivate {
                 return .complete()
             }
-            UNUserNotifications.current?.clearNotifies(peerIds: visibility.hiddenPeerIds, accountId: hidden.accountId)
+            DeliveredNotifications.clear(peerIds: visibility.hiddenPeerIds, accountId: hidden.accountId)
             scrubHiddenChatTraces(context: context, peerIds: visibility.hiddenPeerIds)
             return unpinHiddenChats(context: context, peerIds: visibility.hiddenPeerIds)
         }).start()
@@ -154,9 +154,7 @@ final class HiddenChatsCoordinator {
     private func closeHiddenOverlays(context: AccountContext, peerIds: Set<PeerId>) {
         closeGalleryViewer(false)
         closePipVideo()
-        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
-            QLPreviewPanel.shared().close()
-        }
+        Platform.current.filePreviews?.hide()
         if let song = context.sharedContext.getAudioPlayer()?.currentSong, case let .song(message) = song.entry, peerIds.contains(message.id.peerId) {
             context.sharedContext.endInlinePlayer(animated: false)
         }
@@ -175,12 +173,12 @@ final class HiddenChatsCoordinator {
         if animated, let appContext = appDelegate?.currentApplicationContext, appContext.context.account.id == hidden.accountId {
             let context = appContext.context
             let searchView = context.bindings.mainViewController?.chatList.pane.searchView.searchView
-            let origin: NSView? = searchView?.window === context.window ? searchView : (context.window.contentView ?? searchView)
+            let origin: PlatformHost? = searchView?.hostWindow === context.window ? searchView : (context.hostWindow.contentHost ?? searchView)
             leaveTransition = origin.flatMap { HiddenSpaceRevealTransition(context: context, window: context.window, origin: $0) }
         }
         let hiddenPeerIds = hidden.current.hiddenPeerIds
         hidden.leavePrivate()
-        UNUserNotifications.current?.clearNotifies(peerIds: hiddenPeerIds, accountId: hidden.accountId)
+        DeliveredNotifications.clear(peerIds: hiddenPeerIds, accountId: hidden.accountId)
         appDelegate?.supportAccountContextValue?.close(peerIds: hiddenPeerIds, accountId: hidden.accountId)
         if let appContext = appDelegate?.currentApplicationContext, appContext.context.account.id == hidden.accountId {
             scrubHiddenChatTraces(context: appContext.context, peerIds: hiddenPeerIds)

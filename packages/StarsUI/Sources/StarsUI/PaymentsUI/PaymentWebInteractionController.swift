@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 import LockdownMode
-import LoomAppKit
 import TelegramContext
 import InAppSettings
 import LockdownDialogs
@@ -48,7 +47,7 @@ final class PaymentWebPage {
     var readEvent: (Data) -> Any? = { (try? LoomAssetClient.shared.value($0, operation: .widgetCallback))?.foundationObject }
     private var changed: ((Value) -> Void)?
     private(set) var web: PlatformPaymentPage?
-    private var window: Window? { web?.host.hostWindow as? Window }
+    private var window: PlatformWindow? { web?.host.hostWindow }
     private var analyticsContext: AnalyticsContext? { web.flatMap { LoomScreenController.owner(of: $0.host) }?.analyticsContext }
     private(set) var isFinished = false
 

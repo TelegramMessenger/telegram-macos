@@ -8,7 +8,6 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
 
 public final class GiftBidRequest: LoomScreenLibrary {
     public let auction: GiftAuctionContext
@@ -42,9 +41,9 @@ public final class GiftBidRequest: LoomScreenLibrary {
     public func attach(_ screen: LoomScreenController) {
         screen.onPublish = { [weak self, weak screen] value in
             guard case let .record(fields) = value, let self, let screen else { return }
-            LoomScreens.open("stars.auctionbid", context: context, state: fields.dictionary, native: ["request": self], window: screen.loomView?.window as? Window) { [weak screen] result in
+            LoomScreens.present("stars.auctionbid", context: context, state: fields.dictionary, native: ["request": self], window: screen.loomView?.hostWindow, onResult: { [weak screen] result in
                 if result == .bool(true) { _ = screen?.handle("customPlaced") }
-            }
+            })
         }
     }
 

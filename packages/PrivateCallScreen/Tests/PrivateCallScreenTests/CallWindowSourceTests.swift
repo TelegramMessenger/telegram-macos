@@ -3,6 +3,7 @@ import XCTest
 @testable import CallVideoLayer
 import InputDataUI
 import LoomUI
+import LoomAppKit
 @testable import PrivateCallScreen
 
 final class CallWindowSourceTests: XCTestCase {
@@ -43,14 +44,14 @@ final class CallWindowSourceTests: XCTestCase {
     func testALoomButtonIsTheSourceOfTheCallWindow() throws {
         let (window, view) = try stage()
         let button = view.rect(of: try XCTUnwrap(view.element(withId: "action_end")))
-        let source = try XCTUnwrap(CallWindowSource.at(view.convert(NSPoint(x: button.midX, y: button.midY), to: nil), in: window))
+        let source = try XCTUnwrap(LoomWindowSource.at(view.convert(NSPoint(x: button.midX, y: button.midY), to: nil), in: window, fits: CallWindowTransition.fits))
         XCTAssertEqual(source.rect, button)
         XCTAssertNotNil(source.snapshot(maximumPointSize: 72))
     }
 
     func testAPointWithoutAButtonStaysAPoint() throws {
         let (window, view) = try stage()
-        let source = try XCTUnwrap(CallWindowSource.at(view.convert(NSPoint(x: 40, y: 400), to: nil), in: window))
+        let source = try XCTUnwrap(LoomWindowSource.at(view.convert(NSPoint(x: 40, y: 400), to: nil), in: window, fits: CallWindowTransition.fits))
         XCTAssertEqual(source.rect?.size, .zero)
         XCTAssertNil(source.snapshot(maximumPointSize: 72))
     }
@@ -65,5 +66,39 @@ final class CallWindowSourceTests: XCTestCase {
         XCTAssertEqual(surface.view.frame, NSRect(origin: NSPoint(x: 100, y: 366), size: size))
         surface.resize(to: NSSize(width: 800, height: 600))
         XCTAssertEqual(surface.view.frame, NSRect(x: 100, y: 366, width: 800, height: 600))
+    }
+
+    func testTheCallWindowKeepsItsShapeAndReportsResizes() throws {
+        let call = peerCallWindow(size), window = try XCTUnwrap(call as? Window)
+        self.window = window
+        XCTAssertEqual(window.frame.size, size)
+        XCTAssertEqual(call.minSize, size)
+        XCTAssertEqual(window.styleMask.intersection([.resizable, .miniaturizable, .closable, .titled, .fullSizeContentView]), [.resizable, .miniaturizable, .closable, .titled, .fullSizeContentView])
+        XCTAssertTrue(window.isOpaque && window.titlebarAppearsTransparent && window.isMovableByWindowBackground)
+        XCTAssertFalse(window.isReleasedWhenClosed)
+        XCTAssertEqual(window.backgroundColor, .black)
+
+        var resizes = 0
+        let observation = call.observeResize { resizes += 1 }
+        window.setContentSize(NSSize(width: 800, height: 600))
+        XCTAssertGreaterThan(resizes, 0)
+        observation.cancel()
+        let seen = resizes
+        window.setContentSize(NSSize(width: 900, height: 700))
+        XCTAssertEqual(resizes, seen)
+    }
+
+    func testTheCallWindowPresentsAndDismissesItsContent() throws {
+        let call = peerCallWindow(size), window = try XCTUnwrap(call as? Window)
+        self.window = window
+        let surface = try XCTUnwrap(PeerCallSurface(environment: environment)), content = surface.view
+        self.surface = surface
+        let shown = expectation(description: "shown"), hidden = expectation(description: "hidden")
+        _ = call.open(content, source: nil, attach: { call.mount(content) }, completion: { shown.fulfill() })
+        wait(for: [shown], timeout: 5)
+        XCTAssertTrue(window.contentView === content && window.isVisible)
+        call.fold(content, source: nil) { hidden.fulfill() }
+        wait(for: [hidden], timeout: 5)
+        XCTAssertFalse(window.isVisible)
     }
 }

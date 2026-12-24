@@ -36,100 +36,45 @@ public protocol ChatInputDelegate: AnyObject {
     func inputChanged(height: CGFloat, animated: Bool)
 }
 
-final class ChatInputLottieArtworkLayer: LoomHostedArtwork {
-    private let player = LottieLayerPlayer(frame: .zero)
-    private let completion = MetaDisposable()
-    private var backingScale: Int?
-
-    init() { super.init(player.layer, playsMedia: false) }
-
-    deinit { completion.dispose() }
-
-    func play(_ animation: LottieAnimation, onCompletion: @escaping (LottiePlayerState) -> Void) {
-        completion.set(nil)
-        player.set(animationForHost(animation), reset: true)
-        let finished = player.state |> filter { $0 == .finished || $0 == .failed || $0 == .stoped } |> take(1) |> deliverOnMainQueue
-        completion.set(finished.start(next: { [weak self] state in
-            guard let self else { return }
-            self.cancel()
-            onCompletion(state)
-        }))
-    }
-
-    func set(_ animation: LottieAnimation) { player.set(animationForHost(animation)) }
-
-    private func animationForHost(_ animation: LottieAnimation) -> LottieAnimation {
-        guard let backingScale, animation.backingScale != backingScale else { return animation }
-        return animation.withUpdatedBackingScale(backingScale)
-    }
-
-    func cancel() {
-        completion.set(nil)
-        player.set(nil)
-    }
-
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        player.frameLayer?.frame = CGRect(origin: .zero, size: size)
-        guard let scale = Int(exactly: scale), scale > 0 else { return }
-        backingScale = scale
-        player.updateBackingScale(scale)
-    }
-}
-
 func chatInputNewsBar(_ state: ChatState, newsFeedEnabled: Bool, document: ChatInputDocumentHost? = nil) -> LoomRecord? {
     guard case let .newsChannel(data, _, _) = state else { return nil }
     return ChatInputRootPlanner.shared.resolve("newsBar", [.bool(newsFeedEnabled), .bool(data.isMember), .bool(data.isMuted)], document: document, cache: false)
 }
 
 public final class ChatInputView {
-    private static let owners = NSMapTable<LoomView, ChatInputView>.weakToWeakObjects()
-
-    static func owner(of view: PlatformHost) -> ChatInputView? { (view as? LoomView).flatMap { owners.object(forKey: $0) } }
-
-    public let view: LoomView
-    public var frame: NSRect { document?.composerFrame ?? view.frame }
-    public var bounds: NSRect { document?.composerBounds ?? view.bounds }
+    public var view: LoomView { document.view }
+    public var frame: NSRect { document.composerFrame }
+    public var bounds: NSRect { document.composerBounds }
     private var window: HandlerWindow? { view.handlerWindow }
     private var backingScaleFactor: CGFloat { view.backingScaleFactor }
-    public var isHidden: Bool {
-        get { view.isHidden }
-        set { view.isHidden = newValue }
-    }
 
     public func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
         view.performPresentationUpdate {
             inDocumentBatch {
-                if let document {
-                    document.placeComposer(frame: frame, transition: transition)
-                } else {
-                    transition.updateFrame(view: view, frame: frame)
-                }
+                document.composerFrame = frame
                 applyLayout(size: frame.size, transition: transition)
             }
         }
     }
 
     private func composerWindowPoint(_ point: NSPoint) -> NSPoint {
-        let top = document?.composerCanvasBounds.maxY ?? bounds.height
-        return view.convert(NSPoint(x: point.x, y: top - point.y), to: nil)
+        view.convert(NSPoint(x: point.x, y: frame.maxY - point.y), to: nil)
     }
 
     private func convertComposerRect(_ rect: NSRect, to target: PlatformHost?) -> NSRect {
-        let canvas = document?.canvasRect(forComposer: rect) ?? NSRect(x: rect.minX, y: bounds.height - rect.maxY, width: rect.width, height: rect.height)
-        return view.rect(canvas, toHost: target)
+        view.rect(document.canvasRect(forComposer: rect), toHost: target)
     }
 
-    static func makeMessageEffectArtwork(frame: NSRect, context: LoomUIContext) -> (view: LoomView, playback: ChatInputLottieArtworkLayer)? {
-        let playback = ChatInputLottieArtworkLayer()
+    static func makeMessageEffectArtwork(frame: NSRect, media: String, context: LoomUIContext) -> LoomView? {
         let source = LoomScreenSource.bundled(id: "chat.input.effect.preview", bundle: ChatInputPanelBundle.bundle)
         guard let document = try? source.bundledDocument() else { return nil }
         let view = LoomView(document: document, context: context, initialState: [
-            "width": loomD(frame.width), "height": loomD(frame.height), "artworkOnly": true
-        ], frame: frame, layers: { $0.style.image == "effect-window-artwork" ? playback : nil }, trust: .app)
+            "width": loomD(frame.width), "height": loomD(frame.height), "artworkOnly": true, "media": .string(media)
+        ], frame: frame, trust: .app)
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.passesThroughNonInteractive = true
-        return (view, playback)
+        return view
     }
 
     private var bottomHeight: CGFloat = 0
@@ -152,13 +97,17 @@ public final class ChatInputView {
         get { container.aiRewriteHeightFloor }
         set { container.aiRewriteHeightFloor = newValue }
     }
-    public var textFieldContainer: LoomView { document?.fieldView ?? view }
+    public var textFieldContainer: LoomView { document.fieldView }
     public var textView: InputEditingSession { container.textView }
     public var attachMorphRegion: ModalMorphRegion? { container.attach.morphRegion }
 
     public func showAttachmentTooltip(_ text: String) {
         let region = attachMorphRegion, anchor = region?.view ?? view
-        LoomTooltip.show(at: .init(view: anchor, rect: region?.rect ?? document?.composerCanvasBounds ?? anchor.bounds), text: text)
+        LoomTooltip.show(at: .init(view: anchor, rect: region?.rect ?? frame), text: text)
+    }
+    public var popupAnchor: NSRect {
+        let field = textFieldContainer.rect(textFieldContainer.bounds, toHost: view)
+        return NSRect(x: field.minX, y: min(field.minY, textFieldShape.rect.minY), width: field.width, height: field.maxY - min(field.minY, textFieldShape.rect.minY))
     }
     public var textFieldShape: (rect: CGRect, radius: CGFloat) {
         if let shape = container.rootGlass.textShape(in: view) { return shape }
@@ -186,11 +135,11 @@ public final class ChatInputView {
     private var messageEffect: (key: String, artwork: LoomAnimatedEmoji)?
     private var selectedMessageEffect: AvailableMessageEffects.MessageEffect?
     private let messageEffectArtworkDisposable = MetaDisposable()
-    private var messageEffectPlayer: (view: LoomView, playback: ChatInputLottieArtworkLayer)?
+    private var messageEffectPlayer: (view: LoomView, media: String)?
     private weak var messageEffectFlight: PlatformHost?
     private var messageEffectPreviewGeneration = UUID()
 
-    public let document: ChatInputDocumentHost?
+    public let document: ChatInputDocumentHost
     private var stateProvider: ChatInputStateProvider?
     private var selectionProvider: ChatInputSelectionProvider?
     public weak var actionChips: (any ChatInputActionChipsHost)?
@@ -212,7 +161,6 @@ public final class ChatInputView {
     private var newsFeedAccess: Bool?
     private var incomingTypingDraftKey: PeerAndThreadId?
     private var canStopIncomingStreamingMessage = false
-    private var glassMorphOutCompletion: (() -> Void)?
     private var replyMarkupLoom: ChatInputPartScreen?
     private let textInteractions: TextView_Interactions
     private final class KeyOwner {}
@@ -227,16 +175,14 @@ public final class ChatInputView {
     public func showEmojiTooltip(_ text: String) {
         let actions = container.actions
         if actions.buttonRegion("entertainments") != nil { actions.showTooltip(text, button: "entertainments") }
-        else { LoomTooltip.show(at: .init(view: view, rect: document?.composerCanvasBounds ?? view.bounds), text: text) }
+        else { LoomTooltip.show(at: .init(view: view, rect: frame), text: text) }
     }
     public func showActionTooltip(_ text: String) {
         guard currentActionRegion != nil else { return }
         sendButton.screen.tooltip(text, at: sendButton.active.rawValue)
     }
 
-    private func inDocumentBatch(_ body: () -> Void) {
-        if let document { document.batch(body) } else { body() }
-    }
+    private func inDocumentBatch(_ body: () -> Void) { document.batch(body) }
 
     private func refreshSendButton(presentation: ChatPresentationInterfaceState? = nil, hasRichDraft: Bool? = nil, animated: Bool) {
         guard !isTranscribing else { return }
@@ -259,16 +205,11 @@ public final class ChatInputView {
         container.updateLayout(transition: duration > 0 ? .animated(duration: duration, curve: .easeOut) : .immediate)
     }
 
-    public func transcriptionFrame(in view: PlatformHost) -> NSRect {
-        textFieldContainer.rect(textFieldContainer.bounds, toHost: view)
-    }
-
     public func setTranscribing(_ value: Bool, animated: Bool = false) {
         guard isTranscribing != value else { return }
         isTranscribing = value
         sendButton.setDictating(value, animated: animated)
         if value { container.isTranscribing = true }
-        finishGlassMorph()
         needUpdateChatState(with: chatState, false)
         updateInput(chatInteraction.presentation, prevState: chatInteraction.presentation, animated: false)
         container.updateLayout(transition: .immediate)
@@ -287,36 +228,36 @@ public final class ChatInputView {
             guard let self else { return .null }
             return ["recording": (self.recordingPanel ?? self.dismissingRecordingPanel)?.glass ?? .null, "chips": self.actionChipsGlass()]
         }
-        document.onPartsChange = { [weak view] in view?.needsLayout = true }
+        document.onPartsChange = { [weak self] in self?.scheduleOverhang() }
         let partLayers = document.view.hostedLayers
-        document.view.hostedLayerFilter = {
-            $0.style.image.hasPrefix("effect:") || $0.style.image == ChatInputBotMenuShared.artworkSource
-        }
         document.view.hostedLayers = { [weak self] element in
             if let badge = self?.messageEffect, element.style.image == badge.key { return badge.artwork }
             return partLayers?(element)
         }
         composer.overlay = { [weak self] in self?.overlayFrames() ?? .null }
-        composer.morphFinished = { [weak self] in self?.finishGlassMorph() }
         composer.updateRecordingLayout = { [weak self] content, transition in self?.updateRecordingLayout(content: content, transition: transition) }
         composer.bind(document: document, updatePlaceholder: { [weak self] in self?.updatePlaceholder() })
         self.stateProvider = ChatInputStateProvider(chatInteraction: chatInteraction, document: document)
     }
 
+    private var actionChipsSize: Value {
+        guard hasActionChips, let size = actionChips?.actionChipsSize else { return .null }
+        return [loomD(size.width), loomD(size.height)]
+    }
+
     private func overlayFrames() -> Value {
-        let field = document?.composerFieldFrame ?? .zero
         let recorder = recordingPanel ?? dismissingRecordingPanel
         let enhance = hasDictationEnhance ? dictationEnhance : nil
         func frame(_ rect: NSRect?) -> Value { rect.map(ChatInputRootPlanner.rectValue) ?? .null }
         return [
             "w": loomD(bounds.width), "h": loomD(bounds.height), "selection": .bool(selectionProvider != nil), "panel": .bool(stateProvider?.content != nil),
-            "recording": frame(recorder == nil ? nil : recordingFrame), "chips": frame(hasActionChips ? actionChips?.actionChipsFrame(field: field) : nil),
-            "enhance": frame(enhance.flatMap { $0.placement?(field, $0.anchor?(view) ?? field.midX, $0.frameInContainer.size, backingScaleFactor, true) })
+            "recording": frame(recorder == nil ? nil : recordingFrame), "chips": actionChipsSize,
+            "enhance": enhance.map { [$0.anchor?(view).map { loomD($0) } ?? .null, loomD(backingScaleFactor)] } ?? .null
         ]
     }
 
     private func updateRecordingLayout(content: NSRect, transition: ContainedViewLayoutTransition) {
-        guard let panel = recordingPanel, let document else { return }
+        guard let panel = recordingPanel else { return }
         let plan = ChatInputRootPlanner.shared.resolve("recordingLayout", [
             loomD(content.minX), loomD(content.minY), loomD(content.width), loomD(content.height),
             .bool(isTranscribing), loomD(sendButton.width), loomD(ChatInputMetrics.inputSideInset)
@@ -330,9 +271,18 @@ public final class ChatInputView {
         }
     }
 
-    func fieldContains(windowPoint: NSPoint) -> Bool { document?.fieldContains(view.convert(windowPoint, from: nil)) ?? false }
+    private var overhangScheduled = false
 
-    public var hostHitViewport: (() -> NSRect?)?
+    private func scheduleOverhang() {
+        guard !overhangScheduled else { return }
+        overhangScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.overhangScheduled = false
+            self.updateOverhang()
+            self.container.publish()
+        }
+    }
 
     public func reserveActionChipsOverhang(duration: Double) {
         let reservation = UUID()
@@ -340,7 +290,7 @@ public final class ChatInputView {
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard let self, self.actionChipsOverhangReservation == reservation else { return }
             self.actionChipsOverhangReservation = nil
-            self.view.needsLayout = true
+            self.scheduleOverhang()
         }
     }
 
@@ -351,13 +301,10 @@ public final class ChatInputView {
     }
 
     private func updateOverhang() {
-        guard let document else { return }
         let plan = ChatInputRootPlanner.shared.resolve("overhang", [
-            .bool(hasActionChips), .bool(actionChipsOverhangReservation != nil), actionChips.map { loomD($0.actionChipsOverhangHeight) } ?? .null,
-            .bool(actionChips?.fitsWithoutScrolling == true), .bool(hasDictationEnhance),
-            loomD(dictationEnhance?.fieldGap ?? 0), .bool(document.hasPart(kind: "transcription.aura"))
-        ], document: document)
-        document.setOverhang(CGFloat(plan["height"]?.asDouble ?? 0))
+            actionChipsSize, .bool(actionChipsOverhangReservation != nil), .bool(hasDictationEnhance), .bool(document.hasPart(kind: "transcription.aura"))
+        ], document: document, cache: false)
+        document.overhang = CGFloat(plan["height"]?.asDouble ?? 0)
         if hasActionChips { actionChips?.groupedGlass = plan["grouped"]?.isTruthy == true }
     }
 
@@ -370,33 +317,19 @@ public final class ChatInputView {
                 })]
     }
 
-    public init(frame frameRect: NSRect, chatInteraction: ChatInteraction) {
+    public init(frame frameRect: NSRect, chatInteraction: ChatInteraction, scene: ChatComposerScene) {
         self.chatInteraction = chatInteraction
         let textInteractions = TextView_Interactions()
         self.textInteractions = textInteractions
         guard let composer = ChatInputDocumentComposer(frame: NSMakeRect(0, 0, NSWidth(frameRect), NSHeight(frameRect)), chatInteraction: chatInteraction, textInteractions: textInteractions) else {
             fatalError("ChatInputView: the Loom composer needs a LoomUI context")
         }
+        guard let document = ChatInputDocumentHost(scene: scene, frame: frameRect, textView: composer.textView) else {
+            fatalError("ChatInputView: the Loom composer did not open")
+        }
         self.container = composer
-        let document = ChatInputDocumentHost(context: chatInteraction.context, frame: frameRect, textView: composer.textView)
         self.document = document
-        self.view = document?.view ?? LoomView(document: LoomCore.Document(nodes: [LoomCore.Node(kind: .zstack, props: [])]), frame: frameRect)
-
-        if let document {
-            installDocument(document, composer: composer)
-        } else {
-            NSLog("ChatInputView: the Loom composer document failed to install; the composer area stays empty")
-        }
-        Self.owners.setObject(self, forKey: view)
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.layer?.masksToBounds = false
-        view.bypassesLoomParentResponder = true
-        view.allowsHitTest = { [weak self] point in
-            guard let self else { return false }
-            return self.document?.allowsHit(at: point, viewport: self.hostHitViewport?()) ?? true
-        }
-        view.claimsUnhandledHit = { _ in true }
+        installDocument(document, composer: composer)
         let willChangeWindow = view.onWindowWillChange
         view.onWindowWillChange = { [weak self] window in
             self?.willMove(to: window)
@@ -406,13 +339,6 @@ public final class ChatInputView {
         view.onWindowChange = { [weak self] change in
             changeWindow?(change)
             if case .attachment = change { self?.didMoveToWindow() }
-        }
-        let hostLayout = view.onHostLayout
-        view.onHostLayout = { [weak self] in
-            hostLayout?()
-            guard let self, self.document != nil else { return }
-            self.updateOverhang()
-            self.container.publish()
         }
         textView.context = chatInteraction.interactionContext
         textView.isSecretChat = chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat || chatInteraction.presentation.peer?.isSecretChat == true
@@ -693,7 +619,7 @@ public final class ChatInputView {
             "limit": custom?.messageLimit.map(Value.int) ?? .null, "history": state.historyCount.map(Value.int) ?? .null,
             "lockedReason": custom?.inputLockedReason.map(Value.string) ?? .null, "customPlaceholder": custom?.inputPlaceholder.map(Value.string) ?? .null,
             "peer": .bool(peer != nil), "restricted": .bool(state.textRestriction != nil), "normal": .bool(state.state == .normal),
-            "document": .bool(document != nil), "forum": .bool(peer.map(peerIsChannelForum) == true),
+            "document": true, "forum": .bool(peer.map(peerIsChannelForum) == true),
             "reply": .bool(reply != nil), "topic": reply?.associatedThreadInfo.map { .string($0.title) } ?? .null,
             "botForum": .bool(bot?.flags.contains(.hasForum) == true), "userManaged": .bool(bot?.flags.contains(.forumManagedByUser) == true),
             "thread": .bool(chatInteraction.chatLocation.threadId != nil), "edit": .bool(state.interfaceState.editState != nil),
@@ -708,8 +634,8 @@ public final class ChatInputView {
     public func updateLocalizationAndTheme(theme: PresentationTheme) {
         let theme = theme as! TelegramPresentationTheme
         currentChatTheme = theme
-        if document?.textLock != nil { document?.textLock = textLock(chatInteraction.presentation) }
-        document?.scheduleSync()
+        if document.textLock != nil { document.textLock = textLock(chatInteraction.presentation) }
+        document.scheduleSync()
         recordingPanel?.updateLocalizationAndTheme(theme: theme)
         container.rootGlass.update(chatTheme: theme)
         stateProvider?.updateLocalizationAndTheme(theme: theme)
@@ -718,7 +644,7 @@ public final class ChatInputView {
         needUpdateReplyMarkup(with: chatInteraction.presentation, false)
         accessory.update(with: chatInteraction.presentation, context: chatInteraction.interactionContext, animated: false)
         let colors = chatInteraction.interactionContext.myPeer?.namePeerColor.map { chatInteraction.interactionContext.peerNameColors.get($0) } ?? .init(main: theme.colors.accent)
-        let editor = ChatInputRootPlanner.shared.resolve("editorAppearance", [LoomSkinHost.chatMetrics(for: "chat.input")], document: document)
+        let editor = ChatInputRootPlanner.shared.resolve("editorAppearance", [LoomSkinHost.chatMetrics(for: "chat.screen")], document: document)
         textView.view.alignsCaretToText = editor["alignCaret"]?.isTruthy == true
         textView.inputTheme = theme.inputTheme.withUpdatedQuote(colors).withUpdatedPlaceholderColor(theme.colors[.init(stringValue: editor["placeholder"]?.asString ?? "") ?? .darkGrayText])
     }
@@ -808,19 +734,18 @@ public final class ChatInputView {
         if plan["switchLocation"] == .bool(true) { updateMessageEffect(nil, animated: false) }
         if plan["refreshEffect"] == .bool(true) { updateMessageEffect(lhs.messageEffect, animated: animated) }
         if messageEffect != nil {
-            document?.planningRuntime.handle("effectInput", [.bool(value.effectiveInput.inputText.isEmpty), .bool(lhs.editState != nil), .bool(animated)])
+            document.planningRuntime.handle("effectInput", [.bool(value.effectiveInput.inputText.isEmpty), .bool(lhs.editState != nil), .bool(animated)])
         }
     }
 
     private func willMove(to newWindow: PlatformWindow?) {
         if window != nil, window !== newWindow {
             cancelMessageEffectPreview()
-            if messageEffect != nil { document?.planningRuntime.handle("effectLanded") }
+            if messageEffect != nil { document.planningRuntime.handle("effectLanded") }
         }
     }
 
     private func didMoveToWindow() {
-        document?.viewportChanged()
         recordingPanel?.setWindow(window)
         refreshPluginAccessory()
     }
@@ -864,11 +789,16 @@ public final class ChatInputView {
     private func cancelMessageEffectPreview() {
         messageEffectPreviewGeneration = UUID()
         messageEffectArtworkDisposable.set(nil)
-        messageEffectPlayer?.playback.cancel()
-        messageEffectPlayer?.view.removeFromSuperview()
-        messageEffectPlayer = nil
+        removeMessageEffectPlayer()
         messageEffectFlight?.removeFromSuperview()
         messageEffectFlight = nil
+    }
+
+    private func removeMessageEffectPlayer() {
+        guard let player = messageEffectPlayer else { return }
+        messageEffectPlayer = nil
+        player.view.removeFromSuperview()
+        LoomMediaData.remove(id: player.media)
     }
 
     private func isCurrentMessageEffectPreview(_ request: MessageEffectPreviewRequest) -> Bool {
@@ -882,9 +812,9 @@ public final class ChatInputView {
         cancelMessageEffectPreview()
         selectedMessageEffect = messageEffect?.effect
         self.messageEffect = nil
-        document?.onEffectMenu = nil
-        guard let messageEffect, let document else {
-            document?.planningRuntime.handle("selectEffect", ["", true, false, false, .bool(animated)])
+        document.onEffectMenu = nil
+        guard let messageEffect else {
+            document.planningRuntime.handle("selectEffect", ["", true, false, false, .bool(animated)])
             return
         }
         let interaction = chatInteraction
@@ -903,7 +833,8 @@ public final class ChatInputView {
             guard let event else { return }
             _ = (interaction.sendMessageMenu(true) |> deliverOnMainQueue).startStandalone(next: { [weak self, weak interaction] menu in
                 guard let self, self.messageEffect?.key == key, let interaction, self.chatInteraction === interaction, let menu else { return }
-                guard let anchor = self.document?.view, anchor.window != nil else { return }
+                let anchor = self.document.view
+                guard anchor.window != nil else { return }
                 ChatInputSendModel.presentSendMenu(menu, chatInteraction: interaction, event: event, anchor: anchor)
             })
         }
@@ -921,7 +852,7 @@ public final class ChatInputView {
             DispatchQueue.main.async { [weak self] in
                 guard self?.isCurrentMessageEffectPreview(request) == true else { return }
                 Platform.current.haptics.perform(.levelChange, performanceTime: .default)
-                self?.document?.planningRuntime.handle("effectLanded")
+                self?.document.planningRuntime.handle("effectLanded")
             }
         })
         DispatchQueue.main.async { [weak self, weak interaction] in
@@ -932,32 +863,27 @@ public final class ChatInputView {
 
         let animationFile = messageEffect.effect.effectAnimation?._parse()
         guard let resource = animationFile?.resource ?? file.premiumEffect?.resource else { return }
-        let animationId = (animationFile ?? file).fileId.id
-        let size = NSSize(width: 200, height: 200)
-        let artwork = context.engine.resources.data(resource: EngineMediaResource(resource)) |> filter(\.isComplete) |> take(1) |> map { data -> LottieAnimation? in
-            data.read().map {
-                LottieAnimation(compressed: $0, key: .init(key: .bundle("_prem_effect_\(animationId)"), size: size, backingScale: Int(System.backingScale), mirror: false),
-                                cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
-            }
-        } |> deliverOnMainQueue
-        messageEffectArtworkDisposable.set(artwork.start(next: { [weak self, weak window] animation in
-            guard let self, let content = window?.contentHost, let animation, self.isCurrentMessageEffectPreview(request) else { return }
+        let mediaId = "chat.input.effect.\((animationFile ?? file).fileId.id)"
+        let artwork = context.engine.resources.data(resource: EngineMediaResource(resource)) |> filter(\.isComplete) |> take(1) |> map { $0.read() } |> deliverOnMainQueue
+        messageEffectArtworkDisposable.set(artwork.start(next: { [weak self, weak window] bytes in
+            guard let self, let content = window?.contentHost, let bytes, self.isCurrentMessageEffectPreview(request),
+                  let environment = (self.chatInteraction.context as? LoomUIContextProviding)?.loomUI else { return }
             let anchor = self.convertComposerRect(self.messageEffectBadgeFrame, to: content)
-            let plan = ChatInputRootPlanner.shared.resolve("effectArtwork", [loomD(anchor.minX), loomD(anchor.minY), loomD(size.width), loomD(size.height)], document: self.document)
+            let plan = ChatInputRootPlanner.shared.resolve("effectArtwork", [loomD(anchor.minX), loomD(anchor.minY)], document: self.document)
+            removeMessageEffectPlayer()
             guard let frame = ChatInputRootPlanner.rect(plan["frame"]),
-                  let theme = self.document?.view.theme,
-                  let player = Self.makeMessageEffectArtwork(frame: frame, context: LoomUIContext(theme: theme, localize: { $0 })) else { return }
-            self.messageEffectPlayer = player
-            content.attachSlot(player.view, below: nil)
-            player.playback.play(animation) { [weak self, weak view = player.view] _ in
-                view?.removeFromSuperview()
-                if self?.messageEffectPlayer?.view === view { self?.messageEffectPlayer = nil }
+                  let view = Self.makeMessageEffectArtwork(frame: frame, media: LoomMediaData.register(bytes, id: mediaId), context: environment.context) else { return }
+            self.messageEffectPlayer = (view, mediaId)
+            content.attachSlot(view, below: nil)
+            view.onEmit = { [weak self, weak view] name, _ in
+                guard name == "effectEnded", let self, self.messageEffectPlayer?.view === view else { return }
+                self.removeMessageEffectPlayer()
             }
         }))
     }
 
     public func needUpdateReplyMarkup(with state: ChatPresentationInterfaceState, _ animated: Bool, previous: ChatPresentationInterfaceState? = nil) {
-        guard let keyboardMessage = state.keyboardButtonsMessage, let attribute = keyboardMessage.replyMarkup, let document else { return }
+        guard let keyboardMessage = state.keyboardButtonsMessage, let attribute = keyboardMessage.replyMarkup else { return }
         let appearance = ChatInputReplyKeyboardAppearance(state, document: document)
         let oldAppearance = previous.map { ChatInputReplyKeyboardAppearance($0, document: document) }
         let oldRows = previous?.keyboardButtonsMessage?.replyMarkup?.rows
@@ -1022,60 +948,13 @@ public final class ChatInputView {
 
     private var canMorphGlass: Bool { window != nil && container.rootGlass.mergesGlass }
 
-    private var glassMorphPanel: (any ChatInputMorphPanel)? {
-        if let recordingPanel { return recordingPanel }
-        if let selectionProvider { return selectionProvider }
-        return stateProvider?.content == nil ? nil : stateProvider
-    }
-
-    private func morphSlots(_ panel: any ChatInputMorphPanel) -> ChatInputGlassSlots? {
-        if panel is ChatInputRecordingPanel {
-            guard let recordingFrame else { return nil }
-            return panel.morphSlots?.converted(in: recordingFrame)
+    private var morphPanel: Value {
+        if let panel = recordingPanel {
+            return ["role": "recording", "key": .string(panel.screen.key), "st": panel.glass, "frame": recordingFrame.map(ChatInputRootPlanner.rectValue) ?? .null]
         }
-        return panel.morphSlots?.converted(in: NSRect(origin: .zero, size: bounds.size))
-    }
-
-    private func morphGlassIn(from slots: ChatInputGlassSlots, fade: Double) {
-        container.isHidden = false
-        container.startGlass(at: slots)
-        container.fade("morphIn", ["duration": .double(fade)])
-    }
-
-    private func morphGlassOut(into panel: (any ChatInputMorphPanel)?, from slots: ChatInputGlassSlots, transition: ContainedViewLayoutTransition, fade: Double) {
-        guard let panel, morphSlots(panel) != nil else {
-            container.contentHidden = true
-            container.isHidden = true
-            return
-        }
-        panel.setMorphGlassHidden(true)
-        container.isHidden = false
-        container.startGlass(at: slots)
-        container.glassSlotsOverride = { [weak self, weak panel] in panel.flatMap { self?.morphSlots($0) } }
-        container.fade("morphOut", ["duration": .double(transition.duration), "fadeOut": .double(fade)])
-        glassMorphOutCompletion = { [weak self, weak panel] in
-            guard let self else { return }
-            self.container.glassSlotsOverride = nil
-            self.container.fade("clear")
-            self.container.contentHidden = true
-            self.container.isHidden = true
-            panel?.setMorphGlassHidden(false)
-            self.container.updateLayout(transition: .immediate)
-        }
-        container.updateLayout(transition: transition)
-    }
-
-    private func finishGlassMorph() {
-        guard let completion = glassMorphOutCompletion else { return }
-        glassMorphOutCompletion = nil
-        completion()
-    }
-
-    private func reverseGlassMorphOut() -> ChatInputGlassSlots? {
-        guard glassMorphOutCompletion != nil, let slots = container.visibleGlassSlots() else { return nil }
-        glassMorphOutCompletion = nil
-        container.glassSlotsOverride = nil
-        return slots
+        if let screen = selectionProvider?.screen { return ["role": "selection", "key": .string(screen.key), "st": screen.value] }
+        guard stateProvider?.content != nil, let screen = stateProvider?.panel else { return .null }
+        return ["role": "state", "key": .string(screen.key), "st": screen.value]
     }
 
     private func observeNewsFeedAccess() {
@@ -1111,42 +990,32 @@ public final class ChatInputView {
         Platform.current.compositor.begin(animated: nil)
 
         let recording: ChatRecordingState?
-        if case let .recording(recorder) = state { recording = recorder } else { recording = nil }
+        if case let .recording(recorder) = state { recording = recorder as? ChatRecordingState } else { recording = nil }
         let startsDictation = (recording as? ChatRecordingAudioState)?.startsDictation == true
         let facts: Value = [
             "kind": .string(Self.stateKind(state, reporting: self.chatInteraction.presentation.reportMode != nil)), "emptyBlock": .bool(Self.emptyBlock(state)),
             "animated": .bool(animated), "glass": .bool(canMorphGlass), "transcribing": .bool(isTranscribing),
             "starts": .bool(startsDictation), "wasRecording": .bool(recordingPanel != nil), "sendW": loomD(sendButton.width),
-            "link": .bool(chatInteraction.mode.customChatLink != nil), "chips": .bool(container.hasChips)
+            "link": .bool(chatInteraction.mode.customChatLink != nil), "chips": .bool(container.hasChips),
+            "now": canMorphGlass ? container.rootGlass.visibleFrames : .null, "panel": morphPanel
         ]
-        let plan = ChatInputRootPlanner.shared.resolve("transitionComposer", [facts], document: document)
+        let plan = ChatInputRootPlanner.shared.resolve("transitionComposer", [facts], document: document, cache: false)
         let morph: ContainedViewLayoutTransition = .animated(duration: plan["morphDuration"]?.asDouble ?? 0, curve: .easeOut)
-        var morphInSlots: ChatInputGlassSlots?
-        if plan["morphIn"] == .bool(true) {
-            morphInSlots = reverseGlassMorphOut()
-            if morphInSlots == nil, container.isHidden, let panel = glassMorphPanel, let slots = morphSlots(panel) {
-                panel.setMorphGlassHidden(true)
-                morphInSlots = slots
-            }
-        }
-        finishGlassMorph()
-        let inputVisibleSlots = plan["morphOut"] == .bool(true) && !container.isHidden ? container.visibleGlassSlots() : nil
-        if let morphInSlots { morphGlassIn(from: morphInSlots, fade: plan["fadeIn"]?.asDouble ?? 0) }
+        let entered = plan["entered"] == .bool(true)
+        if entered { container.rootGlass.start() }
         if animated { inputDidUpdateLayout(animated: animated) }
-        if morphInSlots != nil { container.updateLayout(transition: morph) }
+        if entered { container.updateLayout(transition: morph) }
 
-        let morphsOut = inputVisibleSlots != nil
         let chatInteraction = self.chatInteraction
-        let fieldHidden = !morphsOut && plan["fieldHidden"] == .bool(true)
+        let fieldHidden = plan["fieldHidden"] == .bool(true)
         textView.scrollView.isHidden = fieldHidden
         container.hidesChipControls = plan["dictation"] == .bool(true)
-        container.fieldHidden = fieldHidden
         sendButton.isHidden = fieldHidden
         if fieldHidden { setAttachHidden(true) }
         else if case let .bool(hidden)? = plan["attach"] { setAttachHidden(hidden) }
 
         var dictationRecordingPanel: ChatInputRecordingPanel?
-        if let document, let recorder = recording {
+        if let recorder = recording {
             if recordingPanel == nil, let panel = ChatInputRecordingPanel(chatInteraction: chatInteraction, recorder: recorder) {
                 dismissingRecordingPanel = nil
                 recordingFrame = nil
@@ -1178,36 +1047,33 @@ public final class ChatInputView {
             }
         }
 
-        if let document {
-            if plan["selection"] == .bool(true) {
-                if selectionProvider == nil, let provider = ChatInputSelectionProvider(chatInteraction: chatInteraction, theme: currentChatTheme ?? theme) {
-                    selectionProvider = provider
-                    provider.updateLayout(size: bounds.size, transition: .immediate)
-                    provider.attach(to: document, animated: animated)
-                }
-            } else if let provider = selectionProvider {
-                selectionProvider = nil
-                provider.detach(animated: animated)
+        if plan["selection"] == .bool(true) {
+            if selectionProvider == nil, let provider = ChatInputSelectionProvider(chatInteraction: chatInteraction, theme: currentChatTheme ?? theme) {
+                selectionProvider = provider
+                provider.updateLayout(size: bounds.size, transition: .immediate)
+                provider.attach(to: document, animated: animated)
             }
+        } else if let provider = selectionProvider {
+            selectionProvider = nil
+            provider.detach(animated: animated)
         }
 
         stateProvider?.update(plan["panel"] == .bool(true) ? state : nil, animated: animated)
         stateProvider?.updateLayout(size: bounds.size, transition: .immediate)
 
-        container.applyContent(plan, morphingOut: morphsOut)
+        if plan["recording"] == .bool(true) { inputDidUpdateLayout(animated: animated) }
+        if ChatInputRootPlanner.shared.resolve("settleComposer", [morphPanel], document: document, cache: false)["morphs"] == .bool(true) {
+            container.rootGlass.start()
+            container.updateLayout(transition: morph)
+        } else {
+            container.publish()
+        }
         if plan["input"] == .bool(true), isTranscribing {
             container.updateLayout(transition: .immediate)
             container.rootGlass.stopAnimations()
         }
-        if !morphsOut, case let .bool(hidden)? = plan["hidden"] { container.isHidden = hidden }
-        if plan["resume"] == .bool(true), morphInSlots == nil {
-            container.fade("appear", ["duration": plan["duration"] ?? .null, "from": plan["from"] ?? .null, "timing": "spring"])
-        }
-        if plan["recording"] == .bool(true) { inputDidUpdateLayout(animated: animated) }
 
-        if morphsOut, let inputVisibleSlots { morphGlassOut(into: glassMorphPanel, from: inputVisibleSlots, transition: morph, fade: plan["fadeOut"]?.asDouble ?? 0) }
-
-        document?.textLock = plan["lock"] == .bool(true) ? textLock(chatInteraction.presentation) : nil
+        document.textLock = plan["lock"] == .bool(true) ? textLock(chatInteraction.presentation) : nil
 
         Platform.current.compositor.commit()
         dictationRecordingPanel?.startDictation()
@@ -1308,8 +1174,7 @@ public final class ChatInputView {
         container.bottomHeight = bottomHeight
         updateOverhang()
         container.updateLayout(transition: transition)
-        guard let superview = view.superview else { return }
-        let plan = ChatInputRootPlanner.shared.resolve("editorHeight", [loomD(superview.frame.height), loomD(backingScaleFactor)], document: document)
+        let plan = ChatInputRootPlanner.shared.resolve("editorHeight", [loomD(view.frame.height), loomD(backingScaleFactor)], document: document)
         if let maximum = plan["max"]?.asDouble { textInteractions.max_height = CGFloat(maximum) }
     }
 
@@ -1416,7 +1281,7 @@ public final class ChatInputView {
         }
         let result = ChatInputPanelHooks.shared.processPasteboard(pasteboard, interaction, window)
         if result {
-            if let document, document.textLock != nil {
+            if document.textLock != nil {
                 document.pasteIntoDisallow()
                 textFieldContainer.shake(beep: true)
                 return true

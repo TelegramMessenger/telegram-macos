@@ -14,7 +14,7 @@ import LoomUI
 import Postbox
 import Strings
 import SwiftSignalKit
-import LoomAppKit
+import PlatformServices
 import TelegramContext
 import TelegramCore
 import LottiePlayer
@@ -70,7 +70,7 @@ public final class EmojiesPanel {
 extension EmojiesLoomSession {
     struct Options {
         var presentation: TelegramPresentationTheme?
-        var tint: CGColor?
+        var tint: LoomColor?
         var tintHex: String?
         var ignorePremium: Bool
         var orderedTags: [RecentReactionItem]?
@@ -166,7 +166,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     private let groupPackPromise = Promise<(StickerPackCollectionInfo, [StickerPackItem])?>(nil)
 
     private var interactions: EntertainmentInteractions? { panel.interactions }
-    private let tint: CGColor?
+    private let tint: LoomColor?
     private let customTint: String?
 
     private let playbackPlans: [EmojiesPlayback]
@@ -344,20 +344,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     }
 
     func setSearchFocused(_ focused: Bool, origin: LoomView?) {
-        guard let window = (origin?.window ?? view?.window) as? Window else { return }
-        if focused {
-            window._canBecomeKey = true
-            window.makeKey()
-            if window.isMainWindow, context.window !== window, context.window.isVisible, context.window.canBecomeMain {
-                context.window.makeMain()
-            }
-        } else {
-            window._canBecomeKey = false
-            context.window.makeKey()
-            if window is MenuPanelWindow, window.isVisible, window.canBecomeMain {
-                window.makeMain()
-            }
-        }
+        (origin ?? view)?.handlerWindow?.setTyping(focused, over: context.window)
     }
 
     private func rectInWindow(elementId: String, call: LoomCall) -> NSRect {
@@ -434,7 +421,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     }
 
     func peek(call: LoomCall) {
-        guard let view = call.origin as? LoomView, let window = view.window as? Window else { return }
+        guard let view = call.origin as? LoomView, let window = view.hostWindow else { return }
         let preview = PickerPressPreview(view: view, picker: .emoji, file: { [weak self] key in
             self?.mediaFile(for: key)
         })
@@ -976,7 +963,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
 }
 
 enum PanelStatusClear {
-    static func file(icon: String, tint: CGColor?) -> TelegramMediaFile {
+    static func file(icon: String, tint: LoomColor?) -> TelegramMediaFile {
         TelegramMediaFile(fileId: .init(namespace: 0, id: 0), partialReference: nil,
                           resource: LocalBundleResource(name: icon, ext: "", color: tint.map { PlatformColor($0) } ?? theme.colors.accent),
                           previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil,
@@ -1064,7 +1051,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
     private var sticker: InlineStickerItemLayer?
     private var stars: StarsEffectLayer?
     private var lastSize: CGSize = .zero
-    private var installedTint: CGColor?
+    private var installedTint: LoomColor?
     private var playable = false
     private let fetchDisposable = MetaDisposable()
     private let carriedPlayback = MetaDisposable()
@@ -1158,7 +1145,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
         }
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         update(element, size: size, theme: theme)
     }
 
@@ -1175,7 +1162,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
         stars?.layer.removeFromSuperlayer()
         stars = nil
         fetchDisposable.set(nil)
-        let color = tint ?? CGColor.black
+        let color = tint ?? LoomColor.black
         switch spec.kind {
         case let .file(file, singleFrame):
             install(file: file, tint: color, singleFrame: singleFrame, collectible: false, size: size)
@@ -1210,7 +1197,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
         }
     }
 
-    private func install(file: TelegramMediaFile, tint: CGColor, singleFrame: Bool, collectible: Bool, size: CGSize) {
+    private func install(file: TelegramMediaFile, tint: LoomColor, singleFrame: Bool, collectible: Bool, size: CGSize) {
         let collectibleColor = collectible ? tint : nil
         let current = InlineStickerItemLayer(
             account: account,

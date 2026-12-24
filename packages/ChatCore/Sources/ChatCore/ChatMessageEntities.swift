@@ -5,7 +5,7 @@ import TelegramCore
 import Postbox
 import InlineStickerLayer
 import InputTextView
-import InputView
+import ChatInputText
 import ChatHistoryModel
 import PlatformServices; import FoundationUtils
 import TelegramContext

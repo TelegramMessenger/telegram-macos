@@ -36,8 +36,8 @@ public struct ChatCompactCallCard {
     fileprivate let subtitleSource: ChatTextSpans
     public let title: ChatHostSelectableText
     public let subtitle: ChatHostSelectableText
-    public let button: CGImage
-    public let arrow: CGImage
+    public let button: LoomPixelImage
+    public let arrow: LoomPixelImage
     public let subtitleWidth: CGFloat
     public let canCall: Bool
 
@@ -117,7 +117,7 @@ public struct ChatCompactCallCard {
         return (name, color)
     }
 
-    private static func image(_ value: Value?, colors: ColorPalette) -> CGImage? {
+    private static func image(_ value: Value?, colors: ColorPalette) -> LoomPixelImage? {
         guard let artwork = artwork(value, colors: colors) else { return nil }
         return TelegramVectorIcons.named(artwork.name)?.precomposed(artwork.color)
     }

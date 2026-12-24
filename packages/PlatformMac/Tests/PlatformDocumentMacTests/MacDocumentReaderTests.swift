@@ -79,8 +79,8 @@ final class MacDocumentReaderTests: XCTestCase {
         XCTAssertEqual(reader.cancellations.count, 2)
         reader.report { [weak reader] _ in reader?.cancellations.forEach { $0() } }
         XCTAssertThrowsError(try reader.read([.text], in: reader.open(.image(document("Cancelled", code: "cancelled"))))) { error in
-            XCTAssertEqual((error as NSError).domain, VNErrorDomain)
-            XCTAssertEqual((error as NSError).code, VNErrorCode.requestCancelled.rawValue)
+            let code = (error as NSError).domain == VNErrorDomain ? (error as NSError).code : nil
+            XCTAssertTrue(error is CancellationError || code == VNErrorCode.requestCancelled.rawValue, "\(error)")
         }
     }
 

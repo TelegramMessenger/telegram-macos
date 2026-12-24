@@ -51,6 +51,13 @@ public struct ChatListPreviewText: Equatable {
         }
 
         var end: Int { location + length }
+
+        var spreads: Bool {
+            switch style {
+            case .emoji, .icon: return false
+            default: return true
+            }
+        }
     }
 
     public static let clown = "🤡"
@@ -93,67 +100,43 @@ public struct ChatListPreviewText: Equatable {
 
     public mutating func mark(_ range: NSRange, _ style: Style) {
         guard let clipped = NSRange(location: 0, length: length).intersection(range), clipped.length > 0 else { return }
-        if style.isFont {
-            cut(clipped) { $0.isFont }
-        }
+        if style.isFont { cut([clipped.lowerBound..<clipped.upperBound]) { $0.isFont } }
         marks.append(Mark(location: clipped.location, length: clipped.length, style: style))
     }
 
-    private mutating func cut(_ range: NSRange, where matches: (Style) -> Bool) {
+    private mutating func cut(_ ranges: [Range<Int>], where matches: (Style) -> Bool) {
         marks = marks.flatMap { mark -> [Mark] in
-            guard matches(mark.style), mark.location < range.upperBound, mark.end > range.location else { return [mark] }
-            var pieces: [Mark] = []
-            if mark.location < range.location { pieces.append(Mark(location: mark.location, length: range.location - mark.location, style: mark.style)) }
-            if mark.end > range.upperBound { pieces.append(Mark(location: range.upperBound, length: mark.end - range.upperBound, style: mark.style)) }
-            return pieces
+            guard matches(mark.style), let first = ranges.first, let last = ranges.last, mark.location < last.upperBound, mark.end > first.lowerBound else { return [mark] }
+            return PreviewEdits.pieces(of: mark.location..<mark.end, outside: ranges).map { Mark(location: $0.lowerBound, length: $0.count, style: mark.style) }
         }
     }
 
-    private mutating func spreadFirst(over range: NSRange) {
-        let covering = marks.filter { mark in
-            switch mark.style {
-            case .emoji, .icon: return false
-            default: return mark.location <= range.location && range.location < mark.end
-            }
-        }
-        cut(range) { $0.isFont || $0.isColor }
-        for mark in covering {
-            marks.append(Mark(location: range.location, length: range.length, style: mark.style))
-        }
+    public mutating func replace(_ range: NSRange, with replacement: String, inherits: Bool = true, adding added: Style? = nil) {
+        replace([(range, replacement)], inherits: inherits, adding: added.map { style in { _, _ in style } })
     }
 
-    public mutating func replace(_ range: NSRange, with replacement: String, inherits: Bool = true, keeping keep: (Mark) -> Bool = { _ in true }, adding added: Style? = nil) {
-        if replacement.isEmpty, !inherits {
-            guard let range = Range(range), let deletion = PreviewDeletion(range, utf16Count: length) else { return }
-            text = (text as NSString).replacingCharacters(in: NSRange(deletion.removed), with: "")
-            marks = marks.compactMap { mark in
-                guard let moved = deletion.remap(mark.location..<mark.end) else { return nil }
-                if case .emoji = mark.style, moved.count != mark.length { return nil }
-                return Mark(location: moved.lowerBound, length: moved.count, style: mark.style)
-            }
-            return
+    public mutating func replace(_ backToFront: [(range: NSRange, text: String)], inherits: Bool = true, keeping keep: (Mark) -> Bool = { _ in true },
+                                 adding style: ((Int, String) -> Style)? = nil) {
+        guard backToFront.contains(where: { $0.range.length > 0 }) else { return }
+        let deletes = !inherits && backToFront.allSatisfy(\.text.isEmpty)
+        var units = Array(text.utf16)
+        guard let edits = PreviewEdits(backToFront: backToFront.map { (PreviewEdits.offsets(location: $0.range.location, length: $0.range.length), $0.text) },
+                                       in: &units) else { return }
+        var moved: [Mark] = []
+        moved.reserveCapacity(marks.count + edits.ranges.count)
+        for mark in marks {
+            let range = mark.location..<mark.end
+            let stretches = inherits && keep(mark)
+            let parts = stretches || deletes ? edits.remap(range).map { [$0] } ?? [] : edits.remaining(range)
+            if !stretches, case .emoji = mark.style, parts.map(\.count) != [mark.length] { continue }
+            moved += parts.map { Mark(location: $0.lowerBound, length: $0.count, style: mark.style) }
         }
-        let start = range.location, end = range.upperBound
-        let newLength = replacement.utf16.count
-        let delta = newLength - range.length
-        text = (text as NSString).replacingCharacters(in: range, with: replacement)
-        marks = marks.flatMap { mark -> [Mark] in
-            if mark.end <= start { return [mark] }
-            if range.length == 0 || mark.location >= end {
-                return [Mark(location: mark.location + delta, length: mark.length, style: mark.style)]
-            }
-            if mark.location <= start, inherits, keep(mark) {
-                let length = (mark.end >= end ? mark.end + delta : start + newLength) - mark.location
-                return length > 0 ? [Mark(location: mark.location, length: length, style: mark.style)] : []
-            }
-            var pieces: [Mark] = []
-            if mark.location < start { pieces.append(Mark(location: mark.location, length: start - mark.location, style: mark.style)) }
-            if mark.end > end { pieces.append(Mark(location: start + newLength, length: mark.end - end, style: mark.style)) }
-            return pieces
+        for (range, index) in zip(edits.ranges, edits.indices).reversed() {
+            guard let style, let part = edits.remap(range) else { continue }
+            moved.append(Mark(location: part.lowerBound, length: part.count, style: style(index, edits.original(range))))
         }
-        if let added, newLength > 0 {
-            marks.append(Mark(location: start, length: newLength, style: added))
-        }
+        marks = moved
+        text = NSString(characters: units, length: units.count) as String
     }
 
     public mutating func singleLine() {
@@ -163,13 +146,16 @@ public struct ChatListPreviewText: Equatable {
     }
 
     mutating func removeBoldMarkers() {
+        let source = text as NSString
+        var markers: [(range: NSRange, text: String)] = []
         var cursor = 0
-        while cursor < length {
-            let marker = (text as NSString).range(of: "**", options: [], range: NSRange(cursor..<length))
+        while cursor < source.length {
+            let marker = source.range(of: "**", options: [], range: NSRange(cursor..<source.length))
             guard marker.location != NSNotFound else { break }
-            replace(marker, with: "", inherits: false)
-            cursor = marker.location
+            markers.append((marker, ""))
+            cursor = marker.upperBound
         }
+        replace(markers.reversed(), inherits: false)
     }
 
     mutating func insertIcon(_ name: String, for symbol: String) {
@@ -184,15 +170,14 @@ public struct ChatListPreviewText: Equatable {
             return (entity.range, fileId)
         }
         guard !emojis.isEmpty else { return }
-        let spoilers = ignoreSpoiler ? entities.compactMap { $0.type == .Spoiler ? $0.range : nil } : []
-        for (source, fileId) in emojis.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
-            if spoilers.contains(where: { $0.overlaps(source) }) { continue }
-            let range = NSRange(location: source.lowerBound + offset, length: source.count)
-            guard let clamped = NSRange(location: 0, length: length).intersection(range), clamped.length > 0 else { continue }
-            let original = (text as NSString).substring(with: clamped)
-            let file = associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
-            replace(clamped, with: Self.clown, adding: .emoji(fileId: fileId, text: original, file: file))
-        }
+        func positive(_ range: Range<Int>) -> Range<Int> { range.lowerBound - Int(Int32.min)..<range.upperBound - Int(Int32.min) }
+        var spoilers = IndexSet()
+        for entity in entities where ignoreSpoiler && entity.type == .Spoiler { spoilers.insert(integersIn: positive(entity.range)) }
+        let shown = emojis.filter { !spoilers.intersects(integersIn: positive($0.range)) }.sorted { $0.range.lowerBound > $1.range.lowerBound }
+        replace(shown.map { (NSRange(location: $0.range.lowerBound + offset, length: $0.range.count), Self.clown) }, adding: { index, original in
+            let fileId = shown[index].fileId
+            return .emoji(fileId: fileId, text: original, file: associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile)
+        })
     }
 
     mutating func applyStyles(_ entities: [MessageTextEntity], offset: Int) {
@@ -227,17 +212,25 @@ public struct ChatListPreviewText: Equatable {
         replacements.sort { lhs, rhs in
             lhs.range.location != rhs.range.location ? lhs.range.location > rhs.range.location : lhs.range.length > rhs.range.length
         }
+        let before = marks
         var minHandledLocation = Int.max
-        for (range, style) in replacements {
-            guard range.upperBound <= minHandledLocation, range.location < length, range.upperBound <= length else { continue }
-            if case let .date(formatted, _, true) = style {
-                replace(range, with: formatted, adding: style)
-            } else {
-                spreadFirst(over: range)
-                marks.append(Mark(location: range.location, length: range.length, style: style))
-            }
+        var kept: [Range<Int>] = []
+        var relative: [(range: NSRange, text: String)] = []
+        var added: [Mark] = []
+        for (range, style) in replacements where range.upperBound <= minHandledLocation {
             minHandledLocation = range.location
+            if case let .date(formatted, _, true) = style {
+                relative.append((range, formatted))
+            } else {
+                kept.append(range.location..<range.upperBound)
+                added += before.filter { $0.location <= range.location && range.location < $0.end && $0.spreads }
+                    .map { Mark(location: range.location, length: range.length, style: $0.style) }
+            }
+            added.append(Mark(location: range.location, length: range.length, style: style))
         }
+        cut(kept.reversed()) { $0.isFont || $0.isColor }
+        marks += added
+        replace(relative)
     }
 
     public mutating func normalizeMarkOrder() {
@@ -252,12 +245,11 @@ public struct ChatListPreviewText: Equatable {
         for separator in ["\u{2028}", "\u{fffc}"] {
             result.text = result.text.replacingOccurrences(of: separator, with: "\n", options: .literal)
         }
-        while !result.text.isEmpty, (result.text as NSString).rangeOfCharacter(from: .whitespacesAndNewlines).location == 0 {
-            result.replace(NSRange(location: 0, length: 1), with: "")
-        }
-        while let last = result.text.last, last.unicodeScalars.contains(where: CharacterSet.whitespacesAndNewlines.contains) {
-            result.replace(NSRange(location: result.length - 1, length: 1), with: "")
-        }
+        let text = result.text
+        let whitespace = CharacterSet.whitespacesAndNewlines
+        var rest = text[(text.unicodeScalars.firstIndex { !whitespace.contains($0) } ?? text.endIndex)...]
+        while let last = rest.indices.last, let space = rest.unicodeScalars[last...].lastIndex(where: whitespace.contains) { rest = rest[..<space] }
+        result.replace([NSRange(rest.endIndex..., in: text), NSRange(..<rest.startIndex, in: text)].map { ($0, "") })
         return result
     }
 
@@ -280,12 +272,7 @@ public struct ChatListPreviewText: Equatable {
         guard limit > 0, length > 0 else { return self }
         let (end, removals) = text.previewBounds(visibleCharacters: limit, markBudget: markBudget, embeddedRange: emojiRange(at:))
         var result = self
-        if end < length {
-            result.replace(NSRange(location: end, length: length - end), with: "", inherits: false)
-        }
-        for removal in removals.reversed() where removal.location < result.length {
-            result.replace(removal, with: "", inherits: false)
-        }
+        result.replace((removals + [NSRange(end..<length)]).reversed().map { ($0, "") }, inherits: false)
         return result
     }
 }

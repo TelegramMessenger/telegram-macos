@@ -8,7 +8,7 @@ import LoomUI
 import PasscodeCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -271,7 +271,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         actionsDisposable.dispose()
     }
 
-    private var window: Window {
+    private var window: PlatformWindow {
         walletUIWindow(context, screen)
     }
 
@@ -371,7 +371,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         return true
     }
 
-    private func showTransactionNotice(_ kind: String, _ fields: LoomRecord = [:], for window: Window, answered: ((Bool) -> Void)? = nil) {
+    private func showTransactionNotice(_ kind: String, _ fields: LoomRecord = [:], for window: PlatformWindow, answered: ((Bool) -> Void)? = nil) {
         showNotice("wallet.transaction.notice", kind, fields, context: context, for: window) { answered?($0.isTruthy) }
     }
 

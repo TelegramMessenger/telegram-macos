@@ -1,3 +1,4 @@
+import Foundation
 import LoomCore
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI

@@ -20,6 +20,24 @@ public final class XPCFrameSurface: IsolatedFrameSurface {
     public var allocationSize: Int { surface.allocationSize }
     public var attachment: AnyObject { surface }
 
+    public static func writeFrames(to attachment: AnyObject, byteCount: Int, maximumBytes: Int, width: Int32, height: Int32, bytesPerRow: Int32,
+                                   render: @escaping (Int32, UnsafeMutablePointer<UInt8>, Int32, Int32, Int32) -> Bool,
+                                   draw: (_ write: (Int32, Int) -> Bool) -> Bool) -> Bool {
+        guard width > 0, height > 0, Int(bytesPerRow) >= Int(width) * 4, bytesPerRow % 4 == 0 else { return false }
+        let frameBytes = Int(height) * Int(bytesPerRow)
+        guard frameBytes <= byteCount else { return false }
+        return withWritableAttachment(attachment, minimumBytes: byteCount, maximumBytes: maximumBytes) { surface in
+            guard IOSurfaceGetPlaneCount(surface) == 0 else { return false }
+            let base = IOSurfaceGetBaseAddress(surface)
+            return draw { index, offset in
+                guard offset >= 0, offset <= byteCount - frameBytes, offset % 4 == 0 else { return false }
+                return base.advanced(by: offset).withMemoryRebound(to: UInt8.self, capacity: frameBytes) {
+                    render(index, $0, width, height, bytesPerRow)
+                }
+            }
+        }
+    }
+
     public static func withWritableAttachment(_ attachment: AnyObject, minimumBytes: Int, maximumBytes: Int, draw: (IOSurfaceRef) -> Bool) -> Bool {
         guard let surface = attachment as? IOSurface, surface.allocationSize >= minimumBytes, surface.allocationSize <= maximumBytes,
               surface.lock(options: [], seed: nil) == kIOReturnSuccess else { return false }

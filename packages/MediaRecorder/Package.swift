@@ -5,7 +5,6 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
-    ("PlatformMac", "../PlatformMac"),
     ("SharedCore", "../SharedCore"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
@@ -25,12 +24,12 @@ let package = Package(
         .library(name: "AppTooltips", targets: ["AppTooltips"]),
         .library(name: "MediaRecorder", targets: ["MediaRecorder"]),
     ],
-    dependencies: deps.map { .package(name: $0.0, path: $0.1) },
+    dependencies: [.package(name: "Loom", path: "../Loom")] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "AppTooltips", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "MediaRecorder",
-            dependencies: ["VoiceRecording"] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
+            dependencies: ["VoiceRecording", .product(name: "LoomCore", package: "Loom")] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
         .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "VoiceRecordingTests", dependencies: ["VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(
@@ -62,7 +61,9 @@ let opusLibrary = "opus.lib"
 let opusLibrary = "libopus.a"
 #endif
 
-if portableOnly, let folder = Context.environment["VOICE_OPUS_LIBRARY"], !folder.isEmpty {
+let folder = Context.environment["VOICE_OPUS_LIBRARY"] ?? ""
+
+if portableOnly && !folder.isEmpty {
 package.products.append(.library(name: "OpusPackets", targets: ["OpusPackets", "VoiceRecording"]))
 package.targets += [
     .target(

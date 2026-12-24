@@ -2,6 +2,8 @@
 import PackageDescription
 import Foundation
 
+let mac: TargetDependencyCondition = .when(platforms: [.macOS])
+
 let package = Package(
     name: "DocumentXPC",
     platforms: [.macOS(.v10_13)],
@@ -11,6 +13,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -26,12 +29,13 @@ let package = Package(
         .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore"]),
         .target(name: "DocumentXPC", dependencies: [
             "DocumentMessages",
-            "DocumentNative",
+            .target(name: "DocumentNative", condition: mac),
             "DocumentRecords",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "ContentDigest", package: "BoundedInflate"),
-            .product(name: "IsolatedBulk", package: "PlatformMac"),
-            .product(name: "PlatformRasterMac", package: "PlatformMac"),
+            .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
+            .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])),
+            .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices")
         ], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
         .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedLibrary("sqlite3")]),

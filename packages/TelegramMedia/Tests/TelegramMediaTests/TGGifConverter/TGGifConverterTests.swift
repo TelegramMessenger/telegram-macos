@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import ImageDecodeXPC
 import ImageIO
+import PlatformMac
 import PlatformServices
 import XCTest
 @testable import TelegramMedia
@@ -45,10 +46,11 @@ final class TGGifConverterTests: XCTestCase {
         let done = expectation(description: "async"); DispatchQueue.global().async { work { done.fulfill() } }; wait(for: [done], timeout: timeout)
     }
 
-    private func expectConvertFails(count: UInt, size: CGSize = CGSize(width: 32, height: 32), name: String, timeout: TimeInterval = 20, provider: @escaping (UInt) -> TGGifConverterFrame?) {
+    private func expectConvertFails(count: Int, size: CGSize = CGSize(width: 32, height: 32), name: String, timeout: TimeInterval = 20, provider: @escaping (Int) -> PlatformMovieFrame?) {
         let path = dir.appendingPathComponent(name).path
         runOffMain(timeout: timeout) { done in
-            TGGifConverter.convertFrames(count: count, size: size, exportPath: path, frameProvider: provider, completionHandler: { _ in XCTFail(); done() }, errorHandler: { done() }, cancelHandler: { false })
+            XCTAssertEqual(Platform.current.mediaEditing?.writeMovie(frames: count, size: size, to: URL(fileURLWithPath: path), isCancelled: { false }, frame: provider), .failed)
+            done()
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: path))
     }
@@ -71,9 +73,9 @@ final class TGGifConverterTests: XCTestCase {
             XCTAssertEqual(src.size, CGSize(width: 32, height: 32)); XCTAssertEqual(src.frameCount, 3)
             XCTAssertNil(src.frame(at: -1)); XCTAssertNil(src.frame(at: 3))
             for (i, dur) in [0.08, 0.15, 0.4].enumerated() {
-                guard let f = src.frame(at: i), let px = f.image.dataProvider?.data as Data? else { XCTFail(); continue }
-                XCTAssertEqual(f.duration, dur, accuracy: 0.0001)
-                for r in 0 ..< 32 { XCTAssertEqual(px.subdata(in: r * f.image.bytesPerRow ..< r * f.image.bytesPerRow + 128), refs[i].subdata(in: r * 128 ..< (r + 1) * 128)) }
+                guard let f = src.frame(at: i), let picture = f.image.cgImage, let px = picture.dataProvider?.data as Data? else { XCTFail(); continue }
+                XCTAssertEqual(f.seconds, dur, accuracy: 0.0001)
+                for r in 0 ..< 32 { XCTAssertEqual(px.subdata(in: r * picture.bytesPerRow ..< r * picture.bytesPerRow + 128), refs[i].subdata(in: r * 128 ..< (r + 1) * 128)) }
                 XCTAssertEqual([f.image.width, f.image.height], [32, 32])
             }
             var cancelled = false
@@ -126,7 +128,7 @@ final class TGGifConverterTests: XCTestCase {
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: path))
         }
-        for (count, size) in [(0 as UInt, CGSize(width: 32, height: 32)), (4097, CGSize(width: 32, height: 32)), (1, CGSize(width: CGFloat.nan, height: 32)), (1, CGSize(width: 8193, height: 32)), (1, CGSize(width: 8192, height: 8192))] {
+        for (count, size) in [(0, CGSize(width: 32, height: 32)), (4097, CGSize(width: 32, height: 32)), (1, CGSize(width: CGFloat.nan, height: 32)), (1, CGSize(width: 8193, height: 32)), (1, CGSize(width: 8192, height: 8192))] {
             expectConvertFails(count: count, size: size, name: "invalid.mp4", timeout: 2) { _ in XCTFail("Unexpected pixel request"); return nil }
         }
     }
@@ -134,34 +136,33 @@ final class TGGifConverterTests: XCTestCase {
     func testCancellationInvalidDurationsMissingFrameAndPeakOneFrameMemory() throws {
         try requireH264Encoder()
         let img = bitmap(1, 0, 0), cancelPath = dir.appendingPathComponent("cancelled.mp4").path
-        var indices: [UInt] = []
+        var indices: [Int] = []
         runOffMain { done in
             var cancelled = false
-            TGGifConverter.convertFrames(count: 100, size: CGSize(width: 32, height: 32), exportPath: cancelPath, frameProvider: { idx in
-                indices.append(idx); if idx == 1 { cancelled = true }
-                return TGGifConverterFrame(image: img, duration: 0.1)
-            }, completionHandler: { _ in XCTFail() }, errorHandler: { XCTFail() }, cancelHandler: { cancelled })
+            XCTAssertEqual(Platform.current.mediaEditing?.writeMovie(frames: 100, size: CGSize(width: 32, height: 32), to: URL(fileURLWithPath: cancelPath), isCancelled: { cancelled }) { index in
+                indices.append(index); if index == 1 { cancelled = true }
+                return PlatformMovieFrame(image: PlatformImage(img), seconds: 0.1)
+            }, .cancelled)
             done()
         }
         XCTAssertEqual(indices, [0, 1]); XCTAssertFalse(FileManager.default.fileExists(atPath: cancelPath))
 
-        for d in [Double.nan, -1, 656] { expectConvertFails(count: 1, name: "dur-\(d).mp4") { _ in TGGifConverterFrame(image: img, duration: d) } }
-        expectConvertFails(count: 3, name: "missing.mp4") { $0 == 0 ? TGGifConverterFrame(image: img, duration: 0.1) : nil }
+        for d in [Double.nan, -1, 656] { expectConvertFails(count: 1, name: "dur-\(d).mp4") { _ in PlatformMovieFrame(image: PlatformImage(img), seconds: d) } }
+        expectConvertFails(count: 3, name: "missing.mp4") { $0 == 0 ? PlatformMovieFrame(image: PlatformImage(img), seconds: 0.1) : nil }
 
         let streamedPath = dir.appendingPathComponent("streamed.mp4").path
-        var live = 0, peak = 0, count = 0
+        var count = 0, peak = 0, previous: [() -> CGImage?] = []
         runOffMain { done in
-            TGGifConverter.convertFrames(count: 120, size: CGSize(width: 32, height: 32), exportPath: streamedPath, frameProvider: { _ in
-                count += 1; live += 1; peak = max(peak, live)
-                return TrackedFrame(image: img, duration: 0.02, released: { live -= 1 })
-            }, completionHandler: { _ in done() }, errorHandler: { XCTFail(); done() }, cancelHandler: { false })
+            XCTAssertEqual(Platform.current.mediaEditing?.writeMovie(frames: 120, size: CGSize(width: 32, height: 32), to: URL(fileURLWithPath: streamedPath), isCancelled: { false }) { _ in
+                count += 1
+                previous.removeAll { $0() == nil }
+                peak = max(peak, previous.count)
+                let picture = self.bitmap(1, 0, 0)
+                previous.append { [weak picture] in picture }
+                return PlatformMovieFrame(image: PlatformImage(picture), seconds: 0.02)
+            }, .finished)
+            done()
         }
-        XCTAssertEqual([count, live, peak], [120, 0, 1])
+        XCTAssertEqual([count, peak], [120, 0])
     }
-}
-
-private final class TrackedFrame: TGGifConverterFrame {
-    let released: () -> Void
-    init(image: CGImage, duration: Double, released: @escaping () -> Void) { self.released = released; super.init(image: image, duration: duration) }
-    deinit { released() }
 }

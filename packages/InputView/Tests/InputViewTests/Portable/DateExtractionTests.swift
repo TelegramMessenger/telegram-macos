@@ -1,6 +1,9 @@
 import Foundation
 import XCTest
 @testable import InputView
+#if canImport(ChatInputText)
+@testable import ChatInputText
+#endif
 
 final class DateExtractionTests: XCTestCase {
     private let referenceDate = Date(timeIntervalSince1970: 0)

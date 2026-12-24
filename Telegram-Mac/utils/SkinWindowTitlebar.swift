@@ -5,7 +5,7 @@ import SwiftSignalKit
 import AppKit
 
 final class SkinWindowTitlebar {
-    private let window: Window
+    private let window: Window?
     private let unreadCount: Signal<Int32, NoError>
     private let appearance = MetaDisposable()
     private let unreadDisposable = MetaDisposable()
@@ -13,8 +13,8 @@ final class SkinWindowTitlebar {
     private var unread: Int32 = 0
     private var usesSkinBackground = false
 
-    init(window: Window, unreadCount: Signal<Int32, NoError>) {
-        self.window = window
+    init(window: PlatformWindow, unreadCount: Signal<Int32, NoError>) {
+        self.window = window as? Window
         self.unreadCount = unreadCount
         NotificationCenter.default.addObserver(self, selector: #selector(skinChanged), name: LoomSkinHost.changed, object: nil)
         appearance.set(appearanceSignal.start(next: { [weak self] _ in self?.apply() }))
@@ -36,15 +36,15 @@ final class SkinWindowTitlebar {
     }
 
     private func apply() {
-        window.showsFilledTitlebar = LoomSkinHost.titlebar != nil
+        window?.showsFilledTitlebar = LoomSkinHost.titlebar != nil
         if let bar = LoomSkinHost.titlebar {
             usesSkinBackground = true
-            window.backgroundColor = (theme.colors.isDark ? bar.night : bar.day).flatMap(NSColor.init(cgColor:)) ?? theme.colors.background.nsColor
-            window.title = bar.unread && unread > 0 ? "\(bar.text) (\(unread))" : bar.text
+            window?.backgroundColor = (theme.colors.isDark ? bar.night : bar.day).flatMap(NSColor.init(cgColor:)) ?? theme.colors.background.nsColor
+            window?.title = bar.unread && unread > 0 ? "\(bar.text) (\(unread))" : bar.text
         } else if usesSkinBackground {
             usesSkinBackground = false
-            window.backgroundColor = theme.colors.grayBackground.nsColor
-            window.title = ""
+            window?.backgroundColor = theme.colors.grayBackground.nsColor
+            window?.title = ""
         }
     }
 

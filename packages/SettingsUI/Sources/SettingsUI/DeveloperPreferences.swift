@@ -1,6 +1,5 @@
 import InputDataUI
-import Foundation; import LoomAppKit
-import LoomUI; import PlatformServices
+import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import ApiCredentials
@@ -293,7 +292,7 @@ private func layerMemorySnapshot() -> Value {
             let bytes: Int
             let kind: String
             if CFGetTypeID(object) == CGImage.typeID {
-                let image = object as! CGImage
+                let image = object as! LoomPixelImage
                 bytes = image.bytesPerRow * image.height
                 if let space, image.width * image.height >= 4096, image.colorSpace != space {
                     if mismatches.insert(ObjectIdentifier(image)).inserted { convertedBytes += image.width * image.height * 8 }

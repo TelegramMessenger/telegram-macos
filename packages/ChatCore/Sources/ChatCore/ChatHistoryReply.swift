@@ -1,4 +1,5 @@
 import ChatHistoryModel
+import Foundation
 import InputDataUI
 import LoomCore
 import Postbox

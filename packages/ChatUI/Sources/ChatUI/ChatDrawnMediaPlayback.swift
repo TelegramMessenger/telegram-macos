@@ -3,7 +3,6 @@ import TelegramMedia
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaPlayer
 
 extension MediaPlayer: ChatDrawnVideoAutoplayPlayer {
     public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {

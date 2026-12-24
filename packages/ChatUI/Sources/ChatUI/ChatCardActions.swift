@@ -1,4 +1,5 @@
 import ChatCore
+import Foundation
 import SceneEffects
 import SwiftSignalKit
 import TelegramContext

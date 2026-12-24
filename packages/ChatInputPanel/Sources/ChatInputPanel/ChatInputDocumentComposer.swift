@@ -22,7 +22,6 @@ final class ChatInputDocumentComposer {
     let attach: ChatInputAttachModel
     private var botMenu: ChatInputBotMenuModel?
     private(set) var sendAs: ChatInputSendAsModel?
-    private var botMenuTheme: TelegramPresentationTheme?
     let rootGlass: ChatInputRootGlassLoomHost
 
     var pluginAccessory: ChatPluginHooks.InputAccessory? {
@@ -33,7 +32,6 @@ final class ChatInputDocumentComposer {
     }
 
     var bottomHeight: CGFloat = 0
-    var glassSlotsOverride: (() -> ChatInputGlassSlots?)?
     var aiRewriteHeightFloor: CGFloat = 0
     var springsFieldMerge = false
     var isTranscribing = false
@@ -42,7 +40,6 @@ final class ChatInputDocumentComposer {
     var richDraftHeightChanged: (() -> Void)?
     var richDraftContentChanged: (() -> Void)?
     var stagedFilesChanged: (() -> Void)?
-    var morphFinished: (() -> Void)?
     var overlay: (() -> Value)?
     var updateRecordingLayout: ((NSRect, ContainedViewLayoutTransition) -> Void)?
     var keyboardHeight: CGFloat? { didSet { if keyboardHeight != oldValue { publish() } } }
@@ -58,9 +55,6 @@ final class ChatInputDocumentComposer {
     private var size: NSSize
     private weak var document: ChatInputDocumentHost?
 
-    var isHidden = false { didSet { if isHidden != oldValue { publish() } } }
-    var contentHidden = false { didSet { if contentHidden != oldValue { publish() } } }
-    var fieldHidden = false { didSet { if fieldHidden != oldValue { publish() } } }
     var hasChips: Bool { chipsProvider != nil }
     var hidesChipControls = false { didSet { if hidesChipControls != oldValue { updateChipControls() } } }
     private var chipControlsHidden: Bool { hidesChipControls && hasChips }
@@ -102,9 +96,7 @@ final class ChatInputDocumentComposer {
 
     func bind(document: ChatInputDocumentHost, updatePlaceholder: @escaping () -> Void) {
         self.document = document
-        document.onStage = { [weak self] morphed in
-            if morphed { self?.morphFinished?() } else { self?.place() }
-        }
+        document.onStage = { [weak self] morphed in self?.place(transition: morphed ? .immediate : nil) }
         rootGlass.attach(to: document)
         attach.attach(to: document)
         actions.attach(to: document)
@@ -120,7 +112,6 @@ final class ChatInputDocumentComposer {
     func setBotMenuVisible(_ visible: Bool, animated: Bool) -> Bool {
         guard (botMenu?.isVisible ?? false) != visible else { return false }
         if botMenu == nil, let model = ChatInputBotMenuModel(chatInteraction: chatInteraction) {
-            if let botMenuTheme { model.updateLocalizationAndTheme(theme: botMenuTheme) }
             model.setGlassPress { [weak rootGlass] in rootGlass?.press(.botMenu, transform: $0, motion: $1) }
             if let document { model.attach(to: document) }
             botMenu = model
@@ -184,8 +175,7 @@ final class ChatInputDocumentComposer {
     func updateLocalizationAndTheme(theme: TelegramPresentationTheme) {
         accessory.updateLocalizationAndTheme()
         actions.updateLocalizationAndTheme()
-        botMenuTheme = theme
-        botMenu?.updateLocalizationAndTheme(theme: theme)
+        botMenu?.updateLocalizationAndTheme()
         sendControl.updateLocalizationAndTheme(theme: theme)
     }
 
@@ -209,8 +199,7 @@ final class ChatInputDocumentComposer {
     }
 
     private var stageFacts: LoomRecord {
-        ["hidden": .bool(isHidden), "contentHidden": .bool(contentHidden), "fieldHidden": .bool(fieldHidden),
-         "attachHidden": .bool(attach.isHidden), "sendHidden": .bool(sendControl.isHidden), "preview": .bool(richDraftPreview != nil),
+        ["attachHidden": .bool(attach.isHidden), "sendHidden": .bool(sendControl.isHidden), "preview": .bool(richDraftPreview != nil),
          "keyboardHeight": keyboardHeight.map(loomD) ?? .null]
     }
 
@@ -298,15 +287,11 @@ final class ChatInputDocumentComposer {
                 DispatchQueue.main.async { [weak self] in self?.richDraftHeightChanged?() }
             }
         }
-        let morph: Value = glassSlotsOverride?().map { slots in
-            ["attach": slots.attach.map(ChatInputRootPlanner.rectValue) ?? .null, "text": ChatInputRootPlanner.rectValue(slots.text),
-             "voice": slots.voice.map(ChatInputRootPlanner.rectValue) ?? .null]
-        } ?? .null
         let input = facts(width: size.width).merging([
             "measured": measured["measured"] ?? .null, "lines": measured["lines"] ?? .null,
             "spring": .bool(springsFieldMerge), "merges": .bool(rootGlass.mergesGlass)
         ])
-        let plan = ChatInputRootPlanner.shared.resolve("compose", [.record(input), ChatInputDocumentMotion(transition).record, morph], document: document, cache: false)
+        let plan = ChatInputRootPlanner.shared.resolve("compose", [.record(input), ChatInputDocumentMotion(transition).record], document: document, cache: false)
         guard case let .record(field)? = plan["field"] else { return }
 
         attach.setAI(visible: plan["ai"]?.isTruthy == true, transition: transition)
@@ -360,29 +345,4 @@ final class ChatInputDocumentComposer {
     }
 
     private func place(transition: ContainedViewLayoutTransition? = nil) { document?.place(overlays: overlay?(), transition: transition) }
-
-    func applyContent(_ plan: LoomRecord, morphingOut: Bool) {
-        guard let opacity = plan["opacity"], opacity != .null else { return }
-        if !morphingOut, case let .bool(hidden)? = plan["contentHidden"] { contentHidden = hidden }
-        stage("composerStage", [["contentOpacity": opacity, "contentFade": plan["fade"] ?? .null]])
-    }
-
-    func fade(_ event: String, _ plan: LoomRecord = [:]) { stage("composerFade", [.record(plan.merging(["event": .string(event)]))]) }
-
-    func visibleGlassSlots() -> ChatInputGlassSlots? {
-        guard let document, let text = rootGlass.visibleFrame(.text, in: document.view) else { return nil }
-        return ChatInputGlassSlots(
-            attach: rootGlass.visibleFrame(.attach, in: document.view).map(document.composerRect(forCanvas:)),
-            text: document.composerRect(forCanvas: text),
-            voice: rootGlass.visibleFrame(.voice, in: document.view).map(document.composerRect(forCanvas:))
-        )
-    }
-
-    func startGlass(at slots: ChatInputGlassSlots) {
-        var frames: [ChatInputRootGlassLoomHost.Slot: NSRect] = [.text: slots.text]
-        frames[.attach] = slots.attach
-        frames[.voice] = slots.voice
-        if botMenu?.isVisible == true { frames[.botMenu] = slots.attach ?? slots.text }
-        rootGlass.start(frames)
-    }
 }

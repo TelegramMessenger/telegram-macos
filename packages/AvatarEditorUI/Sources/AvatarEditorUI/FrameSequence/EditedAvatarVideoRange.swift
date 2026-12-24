@@ -2,6 +2,7 @@ import Foundation
 
 struct EditedAvatarVideoRange {
     static let timescale: Int32 = 1000
+    private static let coverEndPaddingTicks: Int64 = 50
     let startTicks: Int64
     let endTicks: Int64
     let thumbnailTicks: Int64
@@ -17,12 +18,12 @@ struct EditedAvatarVideoRange {
               let endTicks = Self.ticks(rightTrim * duration), endTicks > startTicks else { return nil }
         self.startTicks = startTicks
         self.endTicks = endTicks
-        let start = Double(startTicks) / Double(Self.timescale)
-        let end = Double(endTicks) / Double(Self.timescale)
-        let thumbnail = min(max(start, (keyFrame ?? leftTrim) * duration), max(start, end - 0.05))
-        guard let thumbnailTicks = Self.ticks(thumbnail) else { return nil }
+        let requestedFrame = min(rightTrim, max(leftTrim, keyFrame ?? leftTrim))
+        guard let requestedTicks = Self.ticks(requestedFrame * duration) else { return nil }
+        let lastCoverTick = max(startTicks, endTicks - Self.coverEndPaddingTicks)
+        let thumbnailTicks = min(max(startTicks, requestedTicks), lastCoverTick)
         self.thumbnailTicks = thumbnailTicks
-        self.keyFrame = keyFrame.map { _ in max(0, Double(thumbnailTicks) / Double(Self.timescale) - start) }
+        self.keyFrame = keyFrame.map { _ in Double(thumbnailTicks - startTicks) / Double(Self.timescale) }
     }
 
     private static func ticks(_ seconds: Double) -> Int64? {

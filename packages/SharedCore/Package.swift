@@ -18,7 +18,7 @@ let package = Package(
     name: "SharedCore",
     platforms: [.macOS(.v10_13)],
     products: [
-        .library(name: "SharedCore", type: .dynamic, targets: ["SharedCore", "TGUIKit"]),
+        .library(name: "SharedCore", type: .dynamic, targets: ["SharedCore", "TGUIKit", "LoomSignalBridge"]),
     ],
     dependencies: [
         .package(name: "BuildConfig", path: "../../submodules/BuildConfig"),
@@ -67,6 +67,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "TGUIKit", dependencies: [.product(name: "LoomUIShared", package: "Loom")]),
+        .target(name: "LoomSignalBridge", dependencies: [.product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")]),
         .target(
             name: "SharedCoreExports",
             path: "Sources/SharedCoreExports",
@@ -85,8 +86,9 @@ let package = Package(
                 .product(name: "EncryptionProvider", package: "EncryptionProvider"),
                 .product(name: "FlatBuffers", package: "FlatBuffers"),
                 .product(name: "FlatSerialization", package: "FlatSerialization"),
+                .product(name: "FastBlur", package: "FoundationUtils"),
                 .product(name: "FoundationUtils", package: "FoundationUtils"),
-                .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC", condition: mac),
+                .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC"),
                 .product(name: "InAppSettings", package: "InAppSettings"),
                 .product(name: "LeanRuntime", package: "LeanRuntime", condition: mac),
                 .product(name: "LeanSyncCoreC", package: "LeanSyncCore"),
@@ -111,7 +113,7 @@ let package = Package(
                 .product(name: "SwiftSignalKit", package: "SSignalKit"),
                 .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "Colors", package: "Strings"),
                 .product(name: "StringTransliteration", package: "StringTransliteration"),
-                .product(name: "Svg", package: "Svg", condition: mac),
+                .product(name: "Svg", package: "Svg"),
                 .product(name: "TelegramApi", package: "TelegramApi"),
                 .product(name: "TelegramCore", package: "TelegramCore"),
                 .product(name: "TelegramIconsTheme", package: "TelegramIconsTheme"),
@@ -150,7 +152,7 @@ let engineModules = [
     "sqlcipher", "StringTransliteration", "SwiftSignalKit", "TelegramApi", "TelegramCore", "WebProxyTransport",
 ]
 let portableModules = [
-    "ColorPalette", "CurrencyFormat", "FoundationUtils", "InAppSettings", "Localization", "NumberPluralization", "Strings", "TelegramIconsTheme",
+    "ColorPalette", "CurrencyFormat", "FoundationUtils", "InAppSettings", "Localization", "NumberPluralization", "Strings", "Svg", "TelegramIconsTheme",
     "TelegramMediaResources", "ThemeSettings",
 ]
 if portableOnly {

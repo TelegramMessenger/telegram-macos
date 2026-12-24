@@ -342,4 +342,35 @@ final class LiveCaptionsClientTests: XCTestCase {
         XCTAssertNil(ask(0, .release))
         XCTAssertNil(ask(1, .close(-1)))
     }
+
+    func testHelperProgramIsARegularExecutableFileAndNotALink() throws {
+        let folder = directory.appendingPathComponent("helper-check", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertNil(IsolatedHelper.liveCaptions.program(in: folder))
+
+        #if os(Windows)
+        let target = folder.appendingPathComponent(IsolatedHelper.liveCaptions.name + ".exe")
+        #else
+        let target = folder.appendingPathComponent(IsolatedHelper.liveCaptions.name)
+        #endif
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        XCTAssertNil(IsolatedHelper.liveCaptions.program(in: folder))
+        try FileManager.default.removeItem(at: target)
+
+        try Data("helper".utf8).write(to: target)
+        #if os(Windows)
+        XCTAssertNil(IsolatedHelper.liveCaptions.program(in: folder))
+        try FileManager.default.removeItem(at: target)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: CommandLine.arguments[0]), to: target)
+        XCTAssertEqual(IsolatedHelper.liveCaptions.program(in: folder), target.path)
+        #else
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: target.path)
+        XCTAssertNil(IsolatedHelper.liveCaptions.program(in: folder))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+        XCTAssertEqual(IsolatedHelper.liveCaptions.program(in: folder), target.path)
+        try FileManager.default.removeItem(at: target)
+        try FileManager.default.createSymbolicLink(at: target, withDestinationURL: URL(fileURLWithPath: CommandLine.arguments[0]))
+        XCTAssertNil(IsolatedHelper.liveCaptions.program(in: folder))
+        #endif
+    }
 }

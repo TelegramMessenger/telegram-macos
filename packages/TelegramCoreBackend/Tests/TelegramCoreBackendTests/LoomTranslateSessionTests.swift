@@ -2,7 +2,7 @@ import LoomCore
 import LoomTelegramAPI
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomTranslateSessionTests: XCTestCase {
     private final class Host: LoomTranslateHost {

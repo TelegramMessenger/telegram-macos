@@ -13,7 +13,8 @@ final class ClientSearchQueryTests: XCTestCase {
 
     func testEveryTabAsksForItsOwnTag() {
         let expected: [(ClientSearchTab, MessageTags?)] = [(.chats, nil), (.photos, .photo), (.videos, .video), (.links, .webPage), (.music, .music), (.voice, .voiceOrInstantVideo), (.gifs, .gif), (.files, .file)]
-        XCTAssertEqual(expected.map(\.0), ClientSearchTab.allCases)
+        XCTAssertEqual(expected.map(\.0) + [.downloads, .channels, .apps, .posts, .publicPosts], ClientSearchTab.allCases)
+        XCTAssertTrue([ClientSearchTab.downloads, .channels, .apps, .posts, .publicPosts].allSatisfy { $0.tags == nil })
         for (tab, tags) in expected {
             var query = ClientSearchQuery()
             query.tab = tab
@@ -43,6 +44,46 @@ final class ClientSearchQueryTests: XCTestCase {
         query = ClientSearchQuery()
         query.limit(to: person)
         XCTAssertTrue(query.isActive && !query.findsPeers)
+    }
+
+    func testAHashtagIsOneMarkAndOneWord() {
+        for (text, hashtag) in [("#clouds", "clouds"), ("$TON", "$TON"), ("#", nil), ("clouds", nil), ("#two words", nil), ("#one#two", nil), ("", nil)] as [(String, String?)] {
+            var query = ClientSearchQuery()
+            query.text = text
+            XCTAssertEqual(query.hashtag, hashtag, text)
+        }
+    }
+
+    func testATabWithoutItsConditionGivesWayToChats() {
+        func settled(_ tab: ClientSearchTab, _ text: String = "", chat: PeerId? = nil, hasDownloads: Bool = false) -> ClientSearchTab {
+            var query = ClientSearchQuery()
+            (query.tab, query.text) = (tab, text)
+            query.limit(to: chat)
+            query.settle(hasDownloads: hasDownloads)
+            return query.tab
+        }
+        XCTAssertEqual(settled(.publicPosts, "#clouds"), .publicPosts)
+        XCTAssertEqual(settled(.publicPosts, "clouds"), .chats)
+        XCTAssertEqual(settled(.downloads, hasDownloads: true), .downloads)
+        XCTAssertEqual(settled(.downloads), .chats)
+        XCTAssertEqual(settled(.channels), .channels)
+        XCTAssertEqual(settled(.channels, chat: group), .chats)
+        XCTAssertEqual(settled(.photos, chat: group), .photos)
+    }
+
+    func testPostsAreSearchedOnlyForTheApprovedText() {
+        var query = ClientSearchQuery()
+        (query.tab, query.text) = (.posts, "kites")
+        XCTAssertFalse(query.findsMessages)
+        query.approve()
+        query.settle(hasDownloads: false)
+        XCTAssertTrue(query.findsMessages)
+        XCTAssertEqual(query.location, general(nil, .globalPosts(allowPaidStars: nil)))
+        query.text = "kite"
+        query.settle(hasDownloads: false)
+        XCTAssertFalse(query.findsMessages)
+        query.text = "kites"
+        XCTAssertFalse(query.findsMessages)
     }
 
     func testRetypingIsTheOnlyChangeThatKeepsRows() {

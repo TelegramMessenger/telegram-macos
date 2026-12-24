@@ -1,7 +1,7 @@
 import ImageDecodeXPC
 import SwiftSignalKit
 import TelegramCore
-import ObjcUtils
+import Foundation
 import Postbox
 import LoomUI
 import RangeSet

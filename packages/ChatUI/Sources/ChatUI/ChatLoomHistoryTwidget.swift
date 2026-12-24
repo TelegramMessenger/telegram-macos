@@ -1,0 +1,23 @@
+import Foundation
+import PlatformServices
+import ChatCore
+import HostedRows
+import HTMLBubbles
+
+extension ChatLoomHistoryModel: @retroactive HTMLTwidgetHistory {
+    static let installTwidgetResolver: Void = {
+        HTMLTwidgetHistories.resolve = { $0.enclosingChatHistoryModel }
+    }()
+
+    public var twidgetViewportSource: HTMLTwidgetViewportSource { .changes(viewportChanges) }
+    public var twidgetViewport: CGRect { clipBounds }
+    public var twidgetWindow: PlatformWindow? { container.hostWindow }
+    public func twidgetRect(for view: PlatformHost) -> CGRect? {
+        guard let document = documentCoordinates, view.hostWindow === document.view.hostWindow else { return nil }
+        return document.rect(fromView: view.rect(view.bounds, toHost: document.view))
+    }
+    public var twidgetCount: Int { count }
+    public func twidgetVisibleRows(_ inset: CGFloat) -> NSRange { visibleRows(inset) }
+    public func twidgetItem(at index: Int) -> HostedRowItem { item(at: index) }
+    public func twidgetRect(of item: HostedRowItem) -> CGRect { rectOf(item: item) }
+}

@@ -15,7 +15,8 @@ component ChatInputBotMenuPartBody(key, st) {
             .animation(s.motion)
             .id(idp + "fill")
         if s.lottie {
-            Media("botmenu:lottie")
+            Media(s.art ?? "")
+                .color(s.fg)
                 .frame(width: s.aw ?? 30, height: s.ah ?? 30)
                 .margin(leading: iconX, top: iconY)
                 .animation(s.motion)

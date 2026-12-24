@@ -11,7 +11,6 @@ import Colors
 public final class ChatVoiceTranscriptionLoom {
     public let screen: ChatInputPartScreen
     private let context: any AccountContextProtocol
-    private var size: NSSize = .zero
     private(set) var state = LoomRecord()
     private var animator: LoomFrameLink?
 
@@ -32,12 +31,7 @@ public final class ChatVoiceTranscriptionLoom {
 
     func updateLevel(_ level: CGFloat) { update("level", level.isFinite ? level : 0) }
 
-    public func updateLayout(frame: NSRect, transition: ContainedViewLayoutTransition) {
-        screen.updateStandaloneFrame(frame, transition: transition)
-        guard size != frame.size else { return }
-        size = frame.size
-        update("layout")
-    }
+    public func updateLayout() { update("layout") }
 
     public func hide(animated: Bool) {
         let remove = {
@@ -55,7 +49,7 @@ public final class ChatVoiceTranscriptionLoom {
         let next = ChatInputRootPlanner.shared.resolve("auraStep", [
             .record(state), .string(event), loomD(value), .bool(animated),
             .bool(accessibility.reduceMotion || context.isLite(.animations)), .bool(context.isLite(.blur) || accessibility.reduceTransparency),
-            ["w": loomD(size.width), "h": loomD(size.height), "dark": .bool(theme.colors.isDark), "accent": [loomD(accent.hue), loomD(accent.saturation), loomD(accent.brightness)]]
+            ["dark": .bool(theme.colors.isDark), "accent": [loomD(accent.hue), loomD(accent.saturation), loomD(accent.brightness)]]
         ], document: screen.documentHost, cache: false)
         guard let flow = next["flow"] else { return }
         state = next

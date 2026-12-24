@@ -1,7 +1,7 @@
 #if !APP_STORE
 import Foundation
 import AssistantStudio
-import LoomAppKit
+import LoomUI; import PlatformServices
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
@@ -35,8 +35,8 @@ extension LoomDeveloperWorkspace: LoomDeveloperBridgeWorkspace {
         let request = PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, allowsMultipleSelection: false, directoryURL: url,
                                                message: L.loomDeveloper.toolsOpenFolder(url.path))
         Platform.current.application.requestUserAttention(.informational)
-        let target: Window = window ?? context.window
-        let panel = Platform.current.filePanels.open(request, host: target.attachedSheet == nil ? .sheet(window: target) : .floating) { response in
+        let target: PlatformWindow = window ?? context.window
+        let panel = Platform.current.filePanels.open(request, host: target.hasSheet ? .floating : .sheet(window: target)) { response in
             completion(response.value?.first)
         }
         return { panel.cancel() }

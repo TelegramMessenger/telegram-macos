@@ -22,7 +22,6 @@ package = Package(
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
-    ("LoomAppKit", "../LoomAppKit"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
@@ -41,6 +40,7 @@ package = Package(
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
@@ -49,7 +49,6 @@ package = Package(
             dependencies: [
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
@@ -59,7 +58,6 @@ package = Package(
             "AvatarEditorUI",
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomAppKit", package: "LoomAppKit"),
-            .product(name: "LoomGeometry", package: "Loom"),
         ]),
     ]
 )

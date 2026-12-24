@@ -1,12 +1,15 @@
-import LoomAppKit
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import TelegramVoip
+import CallEngine
 import TgVoipWebrtc
 
-public extension AppAction where Input == (any SharedAccountContextProtocol, PresentationGroupCallImpl, Window), Output == Void {
+public extension AppAction where Input == (any SharedAccountContextProtocol, PresentationGroupCall, PlatformWindow), Output == Void {
     static var callsCorePresentUpgradedConferenceCall: Self { .init("callsCore.presentUpgradedConferenceCall") }
 }
 
@@ -19,23 +22,21 @@ public struct CallsCoreHooks {
     public let showCall: (PCallSession) -> Void
     public let removeCall: (PCallSession) -> Void
     public let accountContext: (AccountRecordId) -> (any AccountContextProtocol)?
-    public let activeWindow: () -> Window?
+    public let activeWindow: () -> PlatformWindow?
     public let devicesContext: (any SharedAccountContextProtocol) -> DevicesContext
     public let notice: (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void
-    public let isMetalSupported: () -> Bool
     public let isCallVideoOptimized: () -> Bool
-    public let makeMetalVideoSource: (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject?
+    public let makeVideoSource: (Signal<CallPicture, NoError>) -> AnyObject?
 
     public init(presentScreenCapturePicker: @escaping (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (VideoSourceMac, Bool) -> Void) -> PlatformWindow?,
                 showCall: @escaping (PCallSession) -> Void,
                 removeCall: @escaping (PCallSession) -> Void,
                 accountContext: @escaping (AccountRecordId) -> (any AccountContextProtocol)?,
-                activeWindow: @escaping () -> Window?,
+                activeWindow: @escaping () -> PlatformWindow?,
                 devicesContext: @escaping (any SharedAccountContextProtocol) -> DevicesContext,
                 notice: @escaping (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void,
-                isMetalSupported: @escaping () -> Bool,
                 isCallVideoOptimized: @escaping () -> Bool = { true },
-                makeMetalVideoSource: @escaping (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject? = { _ in nil }) {
+                makeVideoSource: @escaping (Signal<CallPicture, NoError>) -> AnyObject? = { _ in nil }) {
         self.presentScreenCapturePicker = presentScreenCapturePicker
         self.showCall = showCall
         self.removeCall = removeCall
@@ -43,9 +44,8 @@ public struct CallsCoreHooks {
         self.activeWindow = activeWindow
         self.devicesContext = devicesContext
         self.notice = notice
-        self.isMetalSupported = isMetalSupported
         self.isCallVideoOptimized = isCallVideoOptimized
-        self.makeMetalVideoSource = makeMetalVideoSource
+        self.makeVideoSource = makeVideoSource
     }
 
     private static var value: CallsCoreHooks?

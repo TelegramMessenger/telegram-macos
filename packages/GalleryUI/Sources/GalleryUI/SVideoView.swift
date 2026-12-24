@@ -1,6 +1,6 @@
 import Foundation
-import LoomAppKit; import FoundationUtils; import Colors
-import LoomUI
+import PlatformServices; import FoundationUtils; import Colors
+import LoomCore; import LoomUI
 import RangeSet
 import MediaPlayerCore
 import TelegramCore
@@ -57,10 +57,10 @@ struct GalleryVideoRotation {
     }
 }
 
-public class SVideoView: View {
+public class SVideoView: LoomHostView {
     public var initialedSize: CGSize = .zero
     private var playerVisualFrame: CGRect = .zero
-    public private(set) var mediaPlayer: View & UniversalVideoContentView
+    public private(set) var mediaPlayer: UniversalVideoContentView
     private var overlayPreview: LoomPresentationHost?
     private var frameStepOverlay: LoomPresentationHost?
     weak var messageCaption: GalleryCaptionPanel?
@@ -124,12 +124,12 @@ public class SVideoView: View {
     public required init(frame frameRect: CGRect) { fatalError("init(frame:) has not been implemented") }
     public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    public init(frame frameRect: CGRect, mediaPlayer: View & UniversalVideoContentView, context: (any AccountContextProtocol)? = nil) {
+    public init(frame frameRect: CGRect, mediaPlayer: UniversalVideoContentView, context: (any AccountContextProtocol)? = nil) {
         self.mediaPlayer = mediaPlayer
         let playback = context.map { GalleryVideoPlayback(context: $0) }
         self.videoPlayback = playback
         super.init(frame: frameRect)
-        addSubview(mediaPlayer)
+        addSubview(mediaPlayer.view)
 
         if let context, let playback {
             playback.captionInset = { [weak self] in
@@ -139,7 +139,7 @@ public class SVideoView: View {
                 return self.bounds.intersects(rect) ? max(0, self.bounds.maxY - rect.minY) : 0
             }
             playback.mediaPlayer = mediaPlayer
-            playback.windowProvider = { [weak self] in self?.window as? Window }
+            playback.windowProvider = { [weak self] in self?.hostWindow }
             playback.onHideLivePreview = { [weak self] in self?.hideScrubblerPreviewIfNeeded(live: true) }
             if let environment = (context as? LoomUIContextProviding)?.loomUI,
                let controller = LoomScreens.make(.bundled(id: "gallery.video", bundle: .module), environment: environment, account: context, images: playback.images) as? LoomScreenController {
@@ -153,7 +153,7 @@ public class SVideoView: View {
         }
     }
 
-    func replace(mediaPlayer: View & UniversalVideoContentView) {
+    func replace(mediaPlayer: UniversalVideoContentView) {
         let previous = self.mediaPlayer
         guard previous !== mediaPlayer else { return }
         hideFrameStepOverlay()
@@ -162,8 +162,8 @@ public class SVideoView: View {
         self.mediaPlayer = mediaPlayer
         videoPlayback?.mediaPlayer = mediaPlayer
         videoPlayback?.refreshOptions()
-        addSubview(mediaPlayer, positioned: .above, relativeTo: previous)
-        previous.removeFromSuperview()
+        addSubview(mediaPlayer.view, positioned: .above, relativeTo: previous.view)
+        previous.view.removeFromSuperview()
         updateLayout(size: frame.size, transition: .immediate)
     }
 
@@ -179,10 +179,10 @@ public class SVideoView: View {
 
     public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
         let frames = rotation.frames(in: size, initial: initialedSize)
-        mediaPlayer.frameCenterRotation = 0
-        transition.updateFrame(view: mediaPlayer, frame: frames.player)
-        mediaPlayer.updateLayout(size: frames.player.size, transition: transition)
-        mediaPlayer.frameCenterRotation = rotation.degrees
+        let video = mediaPlayer.view
+        video.frameCenterRotation = 0
+        transition.updateFrame(view: video, frame: frames.player)
+        video.frameCenterRotation = rotation.degrees
         playerVisualFrame = frames.visual
         overlayPreview?.frame = playerVisualFrame
         frameStepOverlay?.frame = playerVisualFrame
@@ -210,7 +210,7 @@ public class SVideoView: View {
     private func makeMediaOverlay(background: PlatformColor? = nil) -> LoomPresentationHost {
         let overlay = LoomPresentationHost(frame: playerVisualFrame)
         overlay.layer?.masksToBounds = true
-        addSubview(overlay, positioned: .above, relativeTo: mediaPlayer)
+        addSubview(overlay, positioned: .above, relativeTo: mediaPlayer.view)
         if let background { overlay.background = background.cgColor }
         return overlay
     }

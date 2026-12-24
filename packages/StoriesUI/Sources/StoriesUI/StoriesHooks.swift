@@ -6,7 +6,6 @@ import LoomUI
 import Foundation
 import PlatformServices
 import AppAnalytics
-import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -34,10 +33,10 @@ public protocol StoryCanvasEdits {
     var mediaAreas: [MediaArea] { get }
     func forPosting() -> any StoryCanvasEdits
     func archive() throws -> Data
-    func renderPhoto(_ image: CGImage) -> CGImage
-    func videoOverlay(size: CGSize) -> ((Double) -> CGImage?)?
-    func animatedPhotoFrames(_ image: CGImage) -> ((Double) -> CGImage?)?
-    func renderAnimatedPhoto(_ image: CGImage) -> Signal<URL?, NoError>
+    func renderPhoto(_ image: LoomPixelImage) -> LoomPixelImage
+    func videoOverlay(size: CGSize) -> ((Double) -> LoomPixelImage?)?
+    func animatedPhotoFrames(_ image: LoomPixelImage) -> ((Double) -> LoomPixelImage?)?
+    func renderAnimatedPhoto(_ image: LoomPixelImage) -> Signal<URL?, NoError>
 }
 
 public struct StoryCameraInsetTransform {
@@ -182,7 +181,7 @@ public protocol StoryChatSession: AnyObject {
     func sendRecordingMediaObserved(_ medias: [MediaSenderContainer], analyticsContext: AnalyticsContext?, request: AnalyticsRecordingRequest?)
     func attachFile()
     func attachPhotoOrVideo(_ type: StoryAttachMediaType?)
-    func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool
+    func processPasteboard(_ pasteboard: PlatformPasteboard, window: PlatformWindow) -> Bool
     func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool)
 }
 
@@ -242,7 +241,7 @@ private final class PlaceholderStoryChatSession: StoryChatSession {
     }
     func attachFile() {}
     func attachPhotoOrVideo(_ type: StoryAttachMediaType?) {}
-    func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool { false }
+    func processPasteboard(_ pasteboard: PlatformPasteboard, window: PlatformWindow) -> Bool { false }
     func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool) {}
 }
 
@@ -254,7 +253,7 @@ public extension AppAction where Input == (StoryListContext, PeerId, StoryInitia
     static var storiesShowListStory: Self { .init("stories.showListStory") }
 }
 
-public extension AppAction where Input == (String, Window), Output == Void {
+public extension AppAction where Input == (String, PlatformWindow), Output == Void {
     static var storiesShowShareLink: Self { .init("stories.showShareLink") }
 }
 
@@ -290,12 +289,12 @@ public struct StoriesHooks {
     public var storySearch: ((any AccountContextProtocol, SearchStoryListContext.Source, SearchStoryListContext?, @escaping StoryImageBindings) -> (key: String, list: SearchStoryListContext, close: () -> Void)?)?
     public var storyAlbum: ((any AccountContextProtocol, StoryAlbumInput) -> (key: String, close: () -> Void)?)?
     public var restoreStoryCanvas: ((Data) throws -> any StoryCanvasEdits)?
-    public var makeStoryCanvas: (any AccountContextProtocol, CGImage, StoryCanvasSetup, @escaping (Value) -> Void) -> LoomScreenController? = { _, _, _, _ in nil }
-    public var makeStoryCameraInset: ((CGImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
+    public var makeStoryCanvas: (any AccountContextProtocol, LoomPixelImage, StoryCanvasSetup, @escaping (Value) -> Void) -> LoomScreenController? = { _, _, _, _ in nil }
+    public var makeStoryCameraInset: ((LoomPixelImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
     public var reverseGeocodeCityStreet: ((Double, Double) -> Signal<(city: String?, street: String?), NoError>)?
     public var makeStorySearchMap: ((PlatformCoordinate, TelegramPresentationTheme) -> (any LoomHostProvider)?)?
     public var fixUndefinedEmojies: (String, [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) = { ($0, $1) }
-    public var selectStoryPrivacyPeers: (Window, any AccountContextProtocol, String, TelegramPresentationTheme, Set<PeerId>) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
+    public var selectStoryPrivacyPeers: (PlatformWindow, any AccountContextProtocol, String, TelegramPresentationTheme, Set<PeerId>) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
     public var makeStoryEntertainment: (any AccountContextProtocol, CGSize, TelegramPresentationTheme, AnalyticsContext) -> (any StoryEntertainmentHost)? = { _, _, _, _ in nil }
     public var makeStoryEmojiPopover: (any AccountContextProtocol, TelegramPresentationTheme) -> (any StoryEmojiPopoverHost)? = { _, _ in nil }
     public var showStoryReactionsWindow: (any AccountContextProtocol, PeerId, [StorySelectedReaction], LoomHost, TelegramPresentationTheme, String, @escaping (TelegramMediaFile, CGRect?) -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _ in }
@@ -303,13 +302,13 @@ public struct StoriesHooks {
     public var emojiesReactions: (any AccountContextProtocol, Int) -> Signal<ItemCollectionsView, NoError> = { _, _ in .complete() }
     public var startStoryRecording: (any AccountContextProtocol, AnalyticsContext, AnalyticsRecordingJourney, Bool, Bool, @escaping ([MediaSenderContainer]) -> Void, (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)?, @escaping () -> Void) -> (any StoryRecordingSession)? = { _, _, _, _, _, _, _, _ in nil }
     public var closeStoryVideoRecorder: () -> Void = {}
-    public var showStarsTopupPurchase: (any AccountContextProtocol, EnginePeer, Int64, Window) -> Void = { _, _, _, _ in }
+    public var showStarsTopupPurchase: (any AccountContextProtocol, EnginePeer, Int64, PlatformWindow) -> Void = { _, _, _, _ in }
     public var makeStoryChatSession: (any AccountContextProtocol, AnalyticsContext) -> any StoryChatSession = { context, _ in PlaceholderStoryChatSession(context: context) }
     public var makeStoryCaptionSuggestions: (any AccountContextProtocol, @escaping () -> CGFloat, @escaping (Peer) -> Void) -> (any StoryCaptionSuggestionsHost)? = { _, _, _ in nil }
     public var makeStorySendAsView: (any StoryChatSession) -> StorySendAs? = { _ in nil }
     public var makeStoryDocumentPasteCoordinator: () -> any StoryDocumentPasteCoordinator = { PlaceholderStoryDocumentPasteCoordinator() }
     public var pasteboardRichText: (PlatformPasteboard) -> Signal<RichTextPaste, NoError>? = { _ in nil }
-    public var makeStoryReactionsList: (any AccountContextProtocol, [ContextReaction], Int, Bool, TelegramPresentationTheme, @escaping (MessageReaction.Reaction, CGRect?) -> Void, ((LoomHost) -> Void)?) -> (Window, any StoryReactionsListHost)? = { _, _, _, _, _, _, _ in nil }
+    public var makeStoryReactionsList: (any AccountContextProtocol, [ContextReaction], Int, Bool, TelegramPresentationTheme, @escaping (MessageReaction.Reaction, CGRect?) -> Void, ((LoomHost) -> Void)?) -> (PlatformWindow, any StoryReactionsListHost)? = { _, _, _, _, _, _, _ in nil }
     public var makeSeenPeerMenuItem: (String, Peer, any AccountContextProtocol, @escaping () -> Void) -> ContextMenuItem = { title, _, _, handler in ContextMenuItem(title, handler: handler) }
     public var openStoryChat: (any AccountContextProtocol, PeerId, MessageId?, ChatInitialAction?) -> Void = { _, _, _, _ in }
     public var bindPreviewSendValidation: (ModalPresentable, @escaping () -> Bool) -> Bool = { _, _ in false }

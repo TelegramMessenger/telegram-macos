@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import LoomUI
+import LoomCore
 
 public enum ChatListIndexRequest: Equatable {
     case Initial(Int, TableScrollState?)
@@ -23,11 +23,6 @@ extension ChatListFilter {
     public var enableAnimations: Bool {
         if case let .filter(_, title, _, _) = self { return title.enableAnimations }
         return false
-    }
-
-    public var emoticon: String? {
-        if case let .filter(_, _, emoticon, _) = self { return emoticon }
-        return nil
     }
 
     public func withUpdatedData(_ data: ChatListFilterData) -> ChatListFilter {

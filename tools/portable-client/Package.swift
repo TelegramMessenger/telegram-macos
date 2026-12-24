@@ -11,6 +11,8 @@ let services: Target.Dependency = engineModules.isEmpty ? "PlatformServices" : .
 
 let nativeLibrary = Context.environment["CLIENT_NATIVE_LIBRARY"] ?? Context.packageDirectory + "/native/target/release"
 
+let callsLibrary = Context.environment["CLIENT_CALLS_LIBRARY"]
+
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? "host/gpui/target/release"
 
 let mediaLibrary = Context.environment["CLIENT_MEDIA_LIBRARY"] ?? "host/media/target/release"
@@ -44,6 +46,7 @@ let portable: [SwiftSetting] = [
     .unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "PortableFoundation", "-suppress-warnings"]),
     .unsafeFlags(["-Xfrontend", "-sil-verify-none"], .when(platforms: [.windows], configuration: .release)),
 ]
+let tests = portable + [.unsafeFlags(["-Xfrontend", "-disable-cross-import-overlays"], .when(platforms: [.macOS]))]
 
 let api: [SwiftSetting] = [
     .define("TELEGRAM_NEWS_FEED_API"),
@@ -57,8 +60,8 @@ let commonCrypto = Target.Dependency.target(name: "CommonCrypto", condition: .wh
 let linux = Target.Dependency.target(name: "PlatformLinux", condition: .when(platforms: [.linux]))
 let windows = Target.Dependency.target(name: "PlatformWindows", condition: .when(platforms: [.windows]))
 
-func module(_ name: String, _ dependencies: [Target.Dependency] = [], settings: [SwiftSetting] = []) -> Target {
-    return .target(name: name, dependencies: dependencies + ["PortableFoundation"], path: "Sources/\(name)", swiftSettings: portable + settings)
+func module(_ name: String, _ dependencies: [Target.Dependency] = [], resources: [Resource] = [], settings: [SwiftSetting] = []) -> Target {
+    return .target(name: name, dependencies: dependencies + ["PortableFoundation"], path: "Sources/\(name)", resources: resources, swiftSettings: portable + settings)
 }
 
 func loom(_ name: String, _ dependencies: [Target.Dependency] = [], resources: [Resource] = [], linker: [LinkerSetting] = []) -> Target {
@@ -198,6 +201,7 @@ let package = Package(
         module("Emoji"),
         module("MediaPreuploadRegistry", ["SwiftSignalKit"]),
         module("SimBindRules"),
+        module("RichTextEditorCore"),
         module("FlatBuffers"),
         module("FlatSerialization", ["FlatBuffers"]),
         module("Postbox", ["MurMurHash32", "SwiftSignalKit", "ManagedFile", "RangeSet", "sqlcipher", "StringTransliteration", "DarwinDirStat", "CryptoUtils", "Crc32", "LeanSyncCoreC"]),
@@ -209,8 +213,8 @@ let package = Package(
         module("MTProtoRustEngineMapping"),
         module("MTProtoRustEngine", ["ClientNative", "TelegramCore", "SwiftSignalKit", "NetworkPrimitives", "MTProtoEngineFFI", "MTProtoRustEngineMapping"]),
         module("ClientSession", ["ClientPlatform", "PlatformServices", "TelegramCore", "Postbox", "SwiftSignalKit", "MTProtoRustEngine", "EncryptionProvider"]),
-        module("ClientTestSupport", ["TelegramCore"]),
-        .testTarget(name: "ClientSessionTests", dependencies: ["ClientSession", "ClientTestSupport", "TelegramCore", "NetworkPrimitives", "PlatformServices", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientSessionTests", swiftSettings: portable),
+        module("ClientTestSupport", ["TelegramCore", "Postbox", "SwiftSignalKit"]),
+        .testTarget(name: "ClientSessionTests", dependencies: ["ClientSession", "ClientTestSupport", "NetworkPrimitives", "PlatformServices", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientSessionTests", swiftSettings: tests),
         .executableTarget(name: "ClientProbe", dependencies: ["ClientSession", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientProbe", swiftSettings: portable),
         loom("LoomPortableSIMD"),
         loom("LoomSIMD", ["LoomPortableSIMD"]),
@@ -225,10 +229,23 @@ let package = Package(
         service("PlatformServices"),
         service("PlatformLinux", ["PlatformServices"]),
         service("PlatformWindows", ["PlatformServices"]),
+        service("HostInput", ["CLoomHost", "PlatformServices"]),
         module("ColorLiterals"),
         module("IdentifiedEquatable"),
         module("Strings", ["ColorLiterals", "IdentifiedEquatable", "PlatformServices"]),
+        module("Colors", ["LoomCore", "PlatformServices", "Strings"]),
+        .target(name: "ColorPalette", dependencies: ["Colors", "PlatformServices", "Strings"], path: "Sources/ColorPalette", resources: [.copy("Palettes")], swiftSettings: portable),
+        module("FoundationUtils", ["SwiftSignalKit"]),
+        module("TextDetection", ["LoomCore"]),
+        module("InAppSettings", ["PlatformServices", "Postbox", "Strings", "SwiftSignalKit", "TelegramCore"]),
+        module("ThemeSettings", ["ColorPalette", "Colors", "InAppSettings", "Postbox", "Strings", "SwiftSignalKit", "TelegramCore"]),
+        module("TelegramMediaResources", ["Colors", "PlatformServices", "Postbox", "Strings", "SwiftSignalKit", "TelegramCore"]),
+        module("CallDeviceRouting"),
+        module("TelegramEngineBackend", ["CallDeviceRouting", "Colors", "FoundationUtils", "InAppSettings", "LoomCore", "LoomTelegramAPI", "NetworkPrimitives", "PlatformServices", "Postbox", "Strings", "SwiftSignalKit", "TelegramCore", "TelegramMediaResources", "TextDetection", "ThemeSettings"]),
         module("TelegramLinks", ["NetworkPrimitives", "Postbox", "Strings", "TelegramCore"]),
+        .target(name: "CurrencyFormat", dependencies: ["PortableFoundation"], path: "Sources/CurrencyFormat", exclude: ["GramsText.swift", "Strings+CurrencyFormat.swift"], resources: [.copy("Resources/currencies.json")], swiftSettings: portable),
+        module("SettingsState"),
+        module("SettingsRules", ["LoomCore", "LoomTelegramAPI", "NetworkPrimitives", "Postbox", "SettingsState", "SwiftSignalKit", "TelegramCore"]),
         .target(name: "IsolatedProcessNative", path: "Sources/IsolatedProcessNative"),
         service("IsolatedProcess", ["IsolatedProcessNative", "PlatformServices"]),
         service("ImageDecodeIsolated", ["PlatformServices"]),
@@ -249,20 +266,20 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         module("AlbumGeometry"),
-        module("FoundationUtils"),
         module("ChatPollRules", ["FoundationUtils", "Postbox", "TelegramCore"]),
         module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
-        .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: portable),
-        module("ClientUploads", ["AlbumGeometry", "ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
-        .testTarget(name: "ClientUploadsTests", dependencies: ["ClientUploads", "ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"], path: "Sources/ClientUploadsTests", swiftSettings: portable),
+        .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: tests),
+        module("ClientUploads", ["AlbumGeometry", "ImageDecodeIsolated", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
+        .testTarget(name: "ClientUploadsTests", dependencies: ["ClientUploads", "ImageDecodeIsolated", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"], path: "Sources/ClientUploadsTests", swiftSettings: tests),
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
-                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
+                "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "HostInput", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "SettingsRules", "TelegramLinks", "TextDetection", "CurrencyFormat", "ColorPalette", "Colors", "CallDeviceRouting", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", "ThemeSettings", linux, windows,
             ],
             path: "Sources/ClientApp",
-            swiftSettings: portable + [.define("LOOM_CAPTURE"), .define("LOOM_PLATFORM_SERVICES", .when(platforms: [.windows]))],
+            exclude: ["Calls/OngoingCallContext.swift", "Calls/Group"],
+            swiftSettings: portable + [.define("LOOM_CAPTURE"), .define("LOOM_PLATFORM_SERVICES", .when(platforms: [.linux, .windows]))],
             linkerSettings: [
                 .unsafeFlags(["-L", hostLibrary] + hostLink.flatMap { ["-Xlinker", $0] }), .linkedLibrary("loom_gpui"),
                 .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"], .when(platforms: [.windows], configuration: .release)),
@@ -270,13 +287,41 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
+            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ColorPalette", "Colors", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "NetworkPrimitives", "PlatformServices", "Postbox", "SettingsRules", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
-            swiftSettings: portable
+            swiftSettings: tests
         ),
     ],
     cxxLanguageStandard: .cxx20
 )
+
+#if os(macOS)
+package.targets.append(service("PlatformColorMac", ["PlatformServices"]))
+package.targets.first { $0.name == "Colors" }?.dependencies.append("PlatformColorMac")
+#endif
+
+if let callsLibrary {
+    package.targets += [
+        .target(name: "CCallEngine", path: "Sources/CCallEngine", publicHeadersPath: "include", linkerSettings: [
+            .unsafeFlags(["-L\(callsLibrary)"]), .linkedLibrary("call_engine"),
+        ] + (Context.environment["CLIENT_PACKAGE"] == nil ? [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", callsLibrary], .when(platforms: [.linux, .macOS]))] : [])),
+        module("CallEngine", ["CCallEngine", "PlatformServices"]),
+        module("HLSPlayback"), module("BroadcastPlayback", ["HLSPlayback"]), module("ContentDigest"),
+        .testTarget(name: "CallEngineTests", dependencies: ["CallEngine", "PortableFoundation"], path: "Sources/CallEngineTests", swiftSettings: portable),
+    ]
+    for target in package.targets where target.name == "ClientApp" {
+        target.dependencies += ["BroadcastPlayback", "CallEngine", "ContentDigest", "HLSPlayback"]
+        target.exclude = []
+        target.swiftSettings?.append(.define("CLIENT_CALLS"))
+    }
+}
+
+#if os(Linux)
+package.targets.append(service("LinuxPortal", ["CLoomHost", "HostInput", "PlatformLinux", "PlatformServices"]))
+for target in package.targets where ["ClientApp", "ClientAppTests"].contains(target.name) {
+    target.dependencies.append("LinuxPortal")
+}
+#endif
 
 if !engineModules.isEmpty {
     package.dependencies = [.package(path: servicesPackage)]

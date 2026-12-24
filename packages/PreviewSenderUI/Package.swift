@@ -2,10 +2,11 @@
 
 import PackageDescription
 
-let previewRules: [Target] = [
-    .target(name: "PreviewSenderRules"),
-    .testTarget(name: "PreviewSenderRulesTests", dependencies: ["PreviewSenderRules"]),
+let rules: [Target] = [
+    .target(name: "PreviewSenderRules", dependencies: [.product(name: "LoomCore", package: "Loom"), "LoomTelegram"]),
+    .testTarget(name: "PreviewSenderRulesTests", dependencies: ["PreviewSenderRules", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")]),
 ]
+let loom: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram")]
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -14,13 +15,7 @@ let portableOnly = true
 #endif
 
 let package: Package
-if portableOnly {
-package = Package(
-    name: "PreviewSenderUI",
-    products: [.library(name: "PreviewSenderRules", targets: ["PreviewSenderRules"])],
-    targets: previewRules
-)
-} else {
+if !portableOnly {
 let deps: [(String, String)] = [
     ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("AppAnalytics", "../AppAnalytics"),
@@ -43,14 +38,12 @@ package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PreviewSenderUI", targets: ["PreviewSenderUI"]),
-        .library(name: "PreviewSenderRules", targets: ["PreviewSenderRules"]),
     ],
-    dependencies: [
-        .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+    dependencies: loom + [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: previewRules + [
+    targets: rules + [
         .target(
             name: "PreviewSenderUI",
             dependencies: [
@@ -58,7 +51,7 @@ package = Package(
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/PreviewSenderUI",
             exclude: ["Loom"],
@@ -67,7 +60,6 @@ package = Package(
                 "MediaGroupPreviewRowItem.swift",
                 "MediaPreviewRowItem.swift",
                 "PreviewSenderChildAction.swift",
-                "PreviewSenderRulesExports.swift",
                 "PreviewSenderSession.swift",
                 "PreviewSenderLoomScreens.swift",
                 "Strings+PreviewSenderUI.swift",
@@ -88,4 +80,6 @@ package = Package(
             ]),
     ]
 )
+} else {
+package = Package(name: "PreviewSenderUI", dependencies: loom, targets: rules)
 }

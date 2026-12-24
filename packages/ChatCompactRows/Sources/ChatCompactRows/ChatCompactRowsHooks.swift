@@ -91,7 +91,7 @@ public enum ChatCompactRowHelpers {
     }
 
     static func admitsServiceCard(_ message: Message) -> Bool {
-        message.forwardInfo == nil && message.adAttribute == nil && message.htmlBubbleState == nil
+        message.forwardInfo == nil && message.adAttribute == nil && !message.hasHTMLContent
             && !message.flags.contains(.Unsent) && !message.flags.contains(.Failed)
             && message.activeEphemeralReplacementMessage == nil && message.scheduleRepeatPeriod == nil
     }

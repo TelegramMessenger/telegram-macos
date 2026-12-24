@@ -11,7 +11,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 final class SkinDrawer {
     private weak var context: (any AccountContextProtocol)?

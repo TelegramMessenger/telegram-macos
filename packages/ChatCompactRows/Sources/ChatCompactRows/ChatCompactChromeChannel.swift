@@ -13,7 +13,7 @@ import InputView
 extension ChatCompactChrome {
     public struct Channel {
         public let views: ChatHostSelectableText
-        public let viewsIcon: CGImage
+        public let viewsIcon: LoomPixelImage
         public let signature: ChatHostSelectableText?
         public var share: Bool
         public let signatureName: String?

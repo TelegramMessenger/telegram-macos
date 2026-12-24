@@ -1,6 +1,7 @@
 import CaptureRegions
 import Dispatch
 import Foundation
+import LoomGeometry
 import PlatformServices
 
 public final class CaptureExclusionManager {

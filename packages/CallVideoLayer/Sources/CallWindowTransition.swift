@@ -1,114 +1,12 @@
-import Cocoa
 import PlatformServices; import FoundationUtils
+import Foundation
 import LoomCore
 import LoomUI
+import LoomAppKit
 import InputDataUI
 
-public final class CallWindowSource {
-    private enum Anchor {
-        case control
-        case element(String)
-        case point(NSPoint)
-    }
-
-    private weak var sourceView: NSView?
-    private let anchor: Anchor
-
-    private init(_ view: NSView, _ anchor: Anchor) {
-        self.sourceView = view
-        self.anchor = anchor
-    }
-
-    public static func underCursor() -> CallWindowSource? {
-        guard Platform.current.application.isActive else {
-            return nil
-        }
-        guard let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation),
-              let window = hit.window as? NSWindow, Platform.current.application.windowState(window).isOrderedIn else {
-            return nil
-        }
-        return at(hit.point, in: window)
-    }
-
-    static func at(_ point: NSPoint, in window: NSWindow) -> CallWindowSource? {
-        guard let root = window.contentView?.superview, let hit = root.hitTest(point), hit !== root else {
-            return nil
-        }
-        for view in sequence(first: hit, next: { $0.superview }).prefix(while: { $0 !== root }) {
-            if let source = (view as? LoomView).flatMap({ element(in: $0, at: point) }) {
-                return source
-            }
-            if view is LoomAttributedText || view is NSControl, CallWindowGeometry.fits(view.bounds.size) {
-                return CallWindowSource(view, .control)
-            }
-        }
-        return CallWindowSource(hit, .point(hit.convert(point, from: nil)))
-    }
-
-    private static func element(in view: LoomView, at point: NSPoint) -> CallWindowSource? {
-        guard let element = view.interactiveElement(at: view.convert(point, from: nil)), !element.style.id.isEmpty, CallWindowGeometry.fits(view.rect(of: element).size) else {
-            return nil
-        }
-        return CallWindowSource(view, .element(element.style.id))
-    }
-
-    private var element: (view: LoomView, element: Element)? {
-        guard case let .element(id) = anchor, let view = sourceView as? LoomView else {
-            return nil
-        }
-        return view.element(id: id).map { (view, $0) }
-    }
-
-    var rect: NSRect? {
-        switch anchor {
-        case .control:
-            return sourceView?.bounds
-        case .element:
-            return element.map { $0.view.rect(of: $0.element) }
-        case let .point(point):
-            return NSRect(origin: point, size: .zero)
-        }
-    }
-
-    public var screenRect: NSRect? {
-        guard let view = sourceView, let window = view.window, let rect else { return nil }
-        let state = Platform.current.application.windowState(window)
-        guard state.showsCallVideo, state.isOrderedIn, window.isOnActiveSpace,
-              !window.styleMask.contains(.fullScreen),
-              !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else { return nil }
-        return window.convertToScreen(view.convert(rect, to: nil))
-    }
-
-    fileprivate var window: NSWindow? {
-        return sourceView?.window
-    }
-
-    func snapshot(maximumPointSize: CGFloat) -> CGImage? {
-        switch anchor {
-        case .control:
-            return sourceView.flatMap { LoomSnapshotImages.capture($0, maximumPointSize: maximumPointSize) }
-        case let .element(id):
-            return (sourceView as? LoomView)?.snapshot(id: id)
-        case .point:
-            return nil
-        }
-    }
-
-    fileprivate func follow(_ id: String, of overlay: LoomOverlayWindow) {
-        switch anchor {
-        case .control:
-            if let sourceView { overlay.mirror(id, onto: sourceView) }
-        case .element:
-            if let target = element?.element.renderObject as? LoomKeyframeTarget { overlay.mirror(id, onto: target) }
-        case .point:
-            break
-        }
-    }
-}
-
-extension CallWindowTransition {
-    private static let snapshotMaxSide: CGFloat = 72
-    private static let document = try? LoomScreenSource.bundled(id: "call.window.transition", bundle: .module).bundledDocument()
+extension CallWindowTransition: LoomWindowFlight {
+    public static let document = try? LoomScreenSource.bundled(id: "call.window.transition", bundle: .module).bundledDocument()
 
     public static var windowCornerRadius: CGFloat {
         if #available(macOS 26.0, *) {
@@ -118,110 +16,64 @@ extension CallWindowTransition {
         }
     }
 
-    private static func make(window: NSWindow, source: CallWindowSource?, rect: NSRect?, opening: Bool, cornerRadius: CGFloat) -> LoomOverlayWindow? {
-        let frame = window.frame
-        guard !LoomOverlayWindow.reducesMotion(), let document, let screenFrame = LoomOverlayWindow.screenFrame(spanning: [rect ?? frame, frame], margin: 100) else {
-            return nil
-        }
-        func local(_ rect: NSRect) -> Value {
-            .list(CallWindowGeometry.local(rect, in: screenFrame).map { .double($0) })
-        }
-        let images = LoomSnapshotImages()
-        let snapshot = opening ? source?.snapshot(maximumPointSize: snapshotMaxSide) : nil
-        images.set(snapshot, for: "source")
-        let state: [String: Value] = [
-            "opening": .bool(opening),
-            "source": rect.map(local) ?? .null,
-            "frame": local(frame),
-            "content": local(window.contentRect(forFrameRect: frame)),
-            "cornerRadius": .double(Double(cornerRadius)),
-            "background": .string(hex(PlatformColor(window.backgroundColor))),
-            "snapshot": .bool(snapshot != nil)
-        ]
-        let overlay = LoomOverlayWindow(document: document, screenFrame: screenFrame, level: window.level, initialState: state, images: images)
-        overlay.window.appearance = window.appearance
-        return overlay
-    }
+    public static func fits(_ size: CGSize) -> Bool { CallWindowGeometry.fits(size) }
 
-    private static func hex(_ color: PlatformColor) -> String {
+    public static func local(_ rect: CGRect, in screen: CGRect) -> [Double] { CallWindowGeometry.local(rect, in: screen) }
+
+    public static func hex(_ color: PlatformColor) -> String {
         let rgb = color.sRGB
         let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { Int((max(0, min(1, $0)) * 255).rounded()) }
         return "#" + components.map { String(format: "%02x", $0) }.joined()
     }
+}
 
-    @discardableResult
-    public static func present(window: NSWindow, content: NSView, source: CallWindowSource?, cornerRadius: CGFloat, attach: @escaping () -> Void, completion: (() -> Void)? = nil) -> CallWindowTransition? {
-        if content.window === window {
-            if window.isVisible {
-                window.makeKeyAndOrderFront(nil)
-                window.orderFrontRegardless()
-            } else {
-                LoomWindowPop.show(window, content: content)
-            }
-            completion?()
-            return nil
-        }
-        let sourceRect = source?.screenRect
-        let source = sourceRect != nil ? source : nil
-        guard let overlay = make(window: window, source: source, rect: sourceRect, opening: true, cornerRadius: cornerRadius) else {
-            content.removeFromSuperview()
-            attach()
-            LoomWindowPop.show(window, content: content)
-            completion?()
-            return nil
-        }
-        source?.window?.disableScreenUpdatesUntilFlush()
-        overlay.show(above: nil, takesKey: true)
-        let transition = begin(animate: { done in
-            overlay.borrow(content, into: "content", completion: done)
-        }, cancel: {
-            overlay.release(content)
-            overlay.close()
-        }) {
-            window.disableScreenUpdatesUntilFlush()
-            overlay.release(content)
-            attach()
-            if content.window === window {
-                window.alphaValue = 1
-                window.makeKeyAndOrderFront(nil)
-                window.orderFrontRegardless()
-                LoomWindowPop.fadeInTitlebar(of: window)
-            }
-            overlay.finish()
-            completion?()
-        }
-        if transition != nil { source?.follow("sourceControl", of: overlay) }
-        return transition
+public protocol PeerCallWindow: CallWindow {
+    var minSize: CGSize { get set }
+    func comeForward()
+    func mount(_ content: LoomHost)
+    func observeResize(_ changed: @escaping () -> Void) -> PlatformObservation
+    func open(_ content: LoomHost, source: WindowSource?, attach: @escaping () -> Void, completion: @escaping () -> Void) -> CallWindowTransition?
+    func fold(_ content: LoomHost, source: WindowSource?, completion: @escaping () -> Void)
+}
+
+extension Window: PeerCallWindow {
+    public func comeForward() {
+        let fades = !isOnActiveSpace
+        if fades { alphaValue = 0 }
+        makeKeyAndOrderFront(nil)
+        orderFrontRegardless()
+        if fades { animator().alphaValue = 1 }
     }
 
-    public static func dismiss(window: NSWindow, content: NSView, source: CallWindowSource?, cornerRadius: CGFloat, completion: (() -> Void)? = nil) {
-        LoomOverlayWindow.beforeNextWait {
-            collapse(window: window, content: content, source: source, cornerRadius: cornerRadius, completion: completion)
-        }
+    public func mount(_ content: LoomHost) { contentView = content.appKitView }
+
+    public func observeResize(_ changed: @escaping () -> Void) -> PlatformObservation {
+        let observer = NotificationCenter.default.addObserver(forName: Window.didResizeNotification, object: self, queue: .main) { _ in changed() }
+        return PlatformBlockObservation { NotificationCenter.default.removeObserver(observer) }
     }
 
-    private static func collapse(window: NSWindow, content: NSView, source: CallWindowSource?, cornerRadius: CGFloat, completion: (() -> Void)?) {
-        guard window.isVisible else {
-            window.orderOut(nil)
-            completion?()
-            return
-        }
-        guard let source, let rect = source.screenRect, let overlay = make(window: window, source: source, rect: rect, opening: false, cornerRadius: cornerRadius) else {
-            LoomWindowPop.hide(window, content: content, completion: completion)
-            return
-        }
-        overlay.show(above: window)
-        dismiss(animate: { done in
-            overlay.borrow(content, into: "content", completion: done)
-        }, follow: {
-            source.follow("sourceControl", of: overlay)
-        }, hide: {
-            window.orderOut(nil)
-        }) {
-            overlay.release(content)
-            overlay.finish()
-            completion?()
-        }
+    public func open(_ content: LoomHost, source: WindowSource?, attach: @escaping () -> Void, completion: @escaping () -> Void) -> CallWindowTransition? {
+        guard let view = content.appKitView else { return nil }
+        animationBehavior = .none
+        return LoomWindowTransitionHost.present(CallWindowTransition.self, window: self, content: view, source: source, cornerRadius: CallWindowTransition.windowCornerRadius, attach: attach, completion: completion)
     }
 
+    public func fold(_ content: LoomHost, source: WindowSource?, completion: @escaping () -> Void) {
+        guard let view = content.appKitView else { return }
+        LoomWindowTransitionHost.dismiss(CallWindowTransition.self, window: self, content: view, source: source, cornerRadius: CallWindowTransition.windowCornerRadius, completion: completion)
+    }
+}
+
+public func peerCallWindow(_ size: CGSize) -> PeerCallWindow {
+    let screen = Platform.current.screens.main ?? Platform.current.screens.primary
+    let visible = screen?.visibleFrame ?? CGRect(origin: .zero, size: size)
+    let origin = CGPoint(x: floorToScreenPixels(visible.minX + (visible.width - size.width) / 2), y: floorToScreenPixels(visible.minY + (visible.height - size.height) / 2))
+    let window = Window(contentRect: CGRect(origin: origin, size: size), styleMask: [.fullSizeContentView, .borderless, .resizable, .miniaturizable, .titled, .closable], backing: .buffered, defer: true, screen: screen?.nativeScreen)
+    window.minSize = size
+    window.isOpaque = true
+    window.backgroundColor = .black
+    window.titlebarAppearsTransparent = true
+    window.isMovableByWindowBackground = true
+    window.isReleasedWhenClosed = false
+    return window
 }

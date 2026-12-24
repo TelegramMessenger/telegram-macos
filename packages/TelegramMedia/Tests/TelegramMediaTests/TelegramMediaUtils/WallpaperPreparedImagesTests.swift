@@ -1,7 +1,10 @@
 import Cocoa
 import ColorPalette
 import ImageDecodeXPC
-import LoomAppKit; import Colors
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices; import Colors
 import SwiftSignalKit
 import XCTest
 @testable import TelegramMedia

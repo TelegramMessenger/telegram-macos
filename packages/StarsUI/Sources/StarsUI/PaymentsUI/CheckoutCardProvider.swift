@@ -1,7 +1,6 @@
 import AppAnalytics
 import Foundation
 import LoomCore
-import Stripe
 import SwiftSignalKit
 import TelegramCore
 
@@ -27,6 +26,7 @@ public final class CheckoutCardProvider {
     private let publishableKey: String
     private let isTesting: Bool
     private let provider: PaymentProvider
+    var configuration: () -> URLSessionConfiguration = { .ephemeral }
 
     init(_ publishableKey: String, _ isTesting: Bool, _ provider: PaymentProvider) {
         self.publishableKey = publishableKey
@@ -42,11 +42,7 @@ public final class CheckoutCardProvider {
     }
 
     public static func failure(_ error: Error) -> Value {
-        error is ProviderError ? "failed" : ["message": .string(error.localizedDescription)]
-    }
-
-    private enum ProviderError: Error {
-        case invalidResponse
+        error is CardTokenRequest.Failure ? "failed" : ["message": .string(error.localizedDescription)]
     }
 
     private struct SmartGlocalResponse: Decodable {
@@ -64,38 +60,32 @@ public final class CheckoutCardProvider {
     }
 
     private func stripe(_ card: LoomRecord) -> Signal<Value, Error> {
-        let configuration = STPPaymentConfiguration.shared().copy() as! STPPaymentConfiguration
-        configuration.smsAutofillDisabled = true
-        configuration.publishableKey = publishableKey
-        configuration.appleMerchantIdentifier = "merchant.ph.telegra.Telegraph"
-        let apiClient = STPAPIClient(configuration: configuration)
-        let params = STPCardParams()
-        params.number = (card["number"]?.text ?? "")
-        params.expMonth = UInt((card["month"]?.text ?? "")) ?? 0
-        params.expYear = UInt((card["year"]?.text ?? "")) ?? 0
-        params.cvc = (card["cvc"]?.text ?? "")
-        params.name = card["name"]?.asString
-        params.addressCountry = card["country"]?.asString
-        params.addressZip = card["zip"]?.asString
+        let number: (String) -> String = { String(UInt(card[$0]?.text ?? "") ?? 0) }
+        let fields = [
+            "number": card["number"]?.text ?? "", "cvc": card["cvc"]?.text ?? "",
+            "exp_month": number("month"), "exp_year": number("year"),
+            "name": card["name"]?.asString, "address_country": card["country"]?.asString, "address_zip": card["zip"]?.asString,
+        ].compactMapValues { $0 }
+        return token(StripeCardToken.request(fields: fields, publishableKey: publishableKey)) { data in
+            guard let token = try StripeCardToken.parse(data) else { return .null }
+            let details: Value = .record(["brand": .string(token.brand), "last4": .string(token.last4)])
+            return ["details": details, "data": .string("{\"type\": \"card\", \"id\": \"\(token.id)\"}")]
+        }
+    }
 
+    private func token(_ request: URLRequest?, parse: @escaping (Data) throws -> Value) -> Signal<Value, Error> {
+        guard let request else { return .fail(CardTokenRequest.Failure.invalidResponse) }
+        let configuration = configuration
         return Signal { subscriber in
-            apiClient.createToken(withCard: params, completion: { token, error in
-                if let error {
+            let task = CardTokenRequest.send(request, configuration: configuration()) { result in
+                do {
+                    subscriber.putNext(try parse(result.get()))
+                    subscriber.putCompletion()
+                } catch {
                     subscriber.putError(error)
-                    return
                 }
-                if let token, let card = token.card {
-                    let brand = STPAPIClient.string(with: card.brand)
-                    let details: Value = .record(["brand": .string(brand), "last4": .string(card.last4())])
-                    subscriber.putNext(["details": details, "data": .string("{\"type\": \"card\", \"id\": \"\(token.tokenId)\"}")])
-                } else {
-                    subscriber.putNext(.null)
-                }
-                subscriber.putCompletion()
-            })
-            return ActionDisposable {
-                _ = apiClient.publishableKey
             }
+            return ActionDisposable { task?.cancel() }
         }
     }
 
@@ -109,8 +99,8 @@ public final class CheckoutCardProvider {
             "expiration_year": (card["year"]?.text ?? ""),
             "security_code": (card["cvc"]?.text ?? ""),
         ]]
-        guard let url = URL(string: endpoint), let body = try? JSONSerialization.data(withJSONObject: payload) else {
-            return .fail(ProviderError.invalidResponse)
+        guard let url = URL(string: endpoint), url.scheme == "https", let body = try? JSONSerialization.data(withJSONObject: payload) else {
+            return .fail(CardTokenRequest.Failure.invalidResponse)
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -118,33 +108,15 @@ public final class CheckoutCardProvider {
         request.setValue(publishableKey, forHTTPHeaderField: "X-PUBLIC-TOKEN")
         request.httpBody = body
 
-        return Signal { subscriber in
-            let task = URLSession.shared.dataTask(with: request) { data, _, error in
-                if let error {
-                    subscriber.putError(error)
-                    return
-                }
-                guard let data, data.count <= 65536 else {
-                    subscriber.putError(ProviderError.invalidResponse)
-                    return
-                }
-                do {
-                    let decoder = JSONDecoder()
-                    decoder.keyDecodingStrategy = .convertFromSnakeCase
-                    let result = try decoder.decode(SmartGlocalResponse.self, from: data).data
-                    let details: Value = .record([
-                        "brand": .string(result.info.cardType),
-                        "maskedNumber": .string(result.info.maskedCardNumber),
-                    ])
-                    let tokenData = try JSONSerialization.data(withJSONObject: ["type": "card", "token": result.token])
-                    subscriber.putNext(["details": details, "data": .string(String(decoding: tokenData, as: UTF8.self))])
-                    subscriber.putCompletion()
-                } catch {
-                    subscriber.putError(ProviderError.invalidResponse)
-                }
+        return token(request) { data in
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            guard let result = try? decoder.decode(SmartGlocalResponse.self, from: data).data,
+                  let tokenData = try? JSONSerialization.data(withJSONObject: ["type": "card", "token": result.token]) else {
+                throw CardTokenRequest.Failure.invalidResponse
             }
-            task.resume()
-            return ActionDisposable { task.cancel() }
+            let details: Value = .record(["brand": .string(result.info.cardType), "maskedNumber": .string(result.info.maskedCardNumber)])
+            return ["details": details, "data": .string(String(decoding: tokenData, as: UTF8.self))]
         }
     }
 }

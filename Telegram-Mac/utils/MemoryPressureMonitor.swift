@@ -1,7 +1,7 @@
-import Cocoa
+import Foundation
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit
+import PlatformServices
 import LoomUI
 import TelegramTheme
 import UniqueGiftBackground
@@ -30,7 +30,10 @@ public final class MemoryPressureMonitor {
         if hasPictureInPicture {
             return true
         }
-        return NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain && $0.occlusionState.contains(.visible) })
+        return Platform.current.application.openWindows.contains {
+            let state = Platform.current.application.windowState($0)
+            return state.isOrderedIn && state.canBecomeMain && state.isVisible
+        }
     }
 
     public init(isActive: @escaping () -> Bool = { Platform.current.application.isActive }, isOnScreen: @escaping () -> Bool = MemoryPressureMonitor.anyContentOnScreen, inactiveTrimDelay: Double = 20, unusedReleaseDelay: Double = 3 * 60, secondaryReleaseDelay: Double = 30, secondaryReleaseInterval: Double = 2 * 60) {
@@ -49,8 +52,8 @@ public final class MemoryPressureMonitor {
         self.observers.append(center.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: .main) { [weak self] _ in
             self?.becameActive()
         })
-        for name in [Platform.current.application.notification(.didHide), Platform.current.application.notification(.didUnhide), Platform.current.application.notification(.didChangeOcclusionState), NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification] {
-            self.observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        for event: PlatformApplicationEvent in [.didHide, .didUnhide, .didChangeOcclusionState, .windowDidChangeOcclusion, .windowDidMiniaturize, .windowDidDeminiaturize, .windowWillClose] {
+            self.observers.append(center.addObserver(forName: Platform.current.application.notification(event), object: nil, queue: .main) { [weak self] _ in
                 DispatchQueue.main.async {
                     self?.updateUnusedRelease()
                 }

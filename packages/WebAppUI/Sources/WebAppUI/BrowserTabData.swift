@@ -8,7 +8,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 public protocol BrowserPage {
     var findTarget: (any BrowserPageFindTarget)? { get }
@@ -117,13 +117,13 @@ public struct BrowserTabData: ValueComparable {
 }
 
 final class BrowserLinkManager {
-    public weak var window: Window?
+    public weak var window: PageWindow?
     public let context: any AccountContextProtocol
     let unique: BrowserTabData.Unique
     private weak var session: WebappBrowserSession?
     private let analyticsOrigin: BrowserAnalyticsOrigin?
 
-    init(context: any AccountContextProtocol, window: Window?, unique: BrowserTabData.Unique, session: WebappBrowserSession?, analyticsOrigin: BrowserAnalyticsOrigin?) {
+    init(context: any AccountContextProtocol, window: PageWindow?, unique: BrowserTabData.Unique, session: WebappBrowserSession?, analyticsOrigin: BrowserAnalyticsOrigin?) {
         self.window = window; self.context = context; self.unique = unique; self.session = session; self.analyticsOrigin = analyticsOrigin
     }
 

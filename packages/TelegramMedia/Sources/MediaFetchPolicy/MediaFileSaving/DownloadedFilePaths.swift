@@ -72,10 +72,12 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
             return nil
         }
         let id = file.fileId
-        if !saveAnyway, let path = validDownloadedPath(paths, id) {
+        let lockdown = LockdownMode.effectiveRule(for: .riskyFiles) != .allow
+        let risky = lockdown && needsPreviewWarning(file)
+        if !saveAnyway, automatic || !risky, let path = validDownloadedPath(paths, id) {
             return path
         }
-        let staysTemporary = LockdownMode.effectiveRule(for: .riskyFiles) != .allow && (!saveAnyway || needsPreviewWarning(file))
+        let staysTemporary = risky || lockdown && !saveAnyway
         guard let staged = StagedDownload(boxPath, name: name.fileName, for: staysTemporary ? nil : folder, automatic: automatic) else {
             return nil
         }

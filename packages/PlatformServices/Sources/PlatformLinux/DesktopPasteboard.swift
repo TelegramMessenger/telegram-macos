@@ -10,6 +10,13 @@ public protocol DesktopClipboardBus: AnyObject {
 }
 
 public final class DesktopPasteboard: PlatformPasteboard {
+    private static var pasted: () -> Void = {}
+
+    public func onPaste(_ follow: (@escaping @convention(c) () -> Void) -> Void, _ handler: @escaping (PlatformPasteboardReading) -> Void) {
+        Self.pasted = { [weak self] in self.map(handler) }
+        follow { DesktopPasteboard.pasted() }
+    }
+
     private struct Copied {
         var declared: [PlatformPasteboardType] = []
         var data: [PlatformPasteboardType: Data] = [:]

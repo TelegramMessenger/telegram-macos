@@ -1,6 +1,6 @@
 import ChatPermissions
 import Foundation
-import LoomAppKit
+import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -292,11 +292,11 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
                 dragItem(.file(file), nil, ended ? .ended(point) : .moved(point))
             }
         case .peek:
-            guard let view = call.origin as? LoomView, let window = view.window as? Window else { return }
+            guard let view = call.origin as? LoomView, let window = view.hostWindow else { return }
             let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.cells[name]?.value?.anchor() as? PlatformHost }) { [weak self] name in
                 self?.file(media: name)
             }
-            guard let name = preview.media(at: window.mouseLocationOutsideOfEventStream) else { return }
+            guard let name = preview.media(at: window.pointerLocation) else { return }
             self.actionSource(name)?.resolve { _ in
                 if Platform.current.input.pressedMouseButtons & 1 != 0 {
                     startModalPreviewHandle(preview, window: window, context: self.context)
@@ -495,7 +495,7 @@ private final class StickersPanelCell: LoomLayerProvider {
     private let context: any AccountContextProtocol
     private var source: StickerGridMedia.Source
     private var pending: Disposable?
-    private var tint: CGColor?
+    private var tint: LoomColor?
     private var size: NSSize = .zero
 
     init(context: any AccountContextProtocol, source: StickerGridMedia.Source) {
@@ -529,7 +529,7 @@ private final class StickersPanelCell: LoomLayerProvider {
         updatePlayback()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         self.element = element
         guard size.width > 0, size.height > 0 else { return }
         let tint = theme.colorOrNil(element.style.foreground)
@@ -560,7 +560,7 @@ private final class StickersPanelCell: LoomLayerProvider {
                 layer = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: playback.animation)
             }
         case let .emoji(fileId):
-            layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: playback.animation, tint: tint ?? CGColor.clear)
+            layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: playback.animation, tint: tint ?? LoomColor.clear)
         case let .category(group):
             layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: group.id, file: nil, emoji: ""), size: size, playPolicy: playback.animation, getColors: { _ in tint.map { [LottieColor(keyPath: "", cgColor: $0)] } ?? [] }, ignorePreview: true)
         }

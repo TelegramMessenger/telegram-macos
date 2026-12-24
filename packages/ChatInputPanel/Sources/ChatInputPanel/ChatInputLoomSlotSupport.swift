@@ -6,7 +6,7 @@ import TelegramTheme
 final class ChatInputLoomImageMap: LoomImageSource {
     private static var counter = 0
     private let prefix: String
-    private var images: [String: CGImage] = [:]
+    private var images: [String: LoomPixelImage] = [:]
 
     init(prefix: String, unique: Bool = false) {
         if unique {
@@ -17,7 +17,7 @@ final class ChatInputLoomImageMap: LoomImageSource {
         }
     }
 
-    func replaceSlot(_ slot: String, _ image: CGImage?) -> Value {
+    func replaceSlot(_ slot: String, _ image: LoomPixelImage?) -> Value {
         guard let image else { return .string("") }
         let slotPrefix = "\(prefix)\(slot):"
         let key = "\(slotPrefix)\(UInt(bitPattern: ObjectIdentifier(image).hashValue))"
@@ -28,7 +28,7 @@ final class ChatInputLoomImageMap: LoomImageSource {
 
     func handles(_ name: String) -> Bool { name.hasPrefix(prefix) }
 
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         update(images[name], false)
         return nil
     }

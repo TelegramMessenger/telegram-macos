@@ -18,7 +18,7 @@ IOS = REPO / "submodules/telegram-ios"
 PATCH = HERE / "Patches/calls.patch"
 SUBMODULES = ("submodules/tg_owt", "submodules/tgcalls")
 MACHINES = {"x64": "x86_64", "arm64": "aarch64"}
-TOOLS = {"clang-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "make", "meson", "nasm", "perl", "pkg-config")}}
+TOOLS = {"clang-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")}}
 
 PINS = {
     "openssl": PROJECTS / "openssl/OpenSSLEncryption/build.sh",
@@ -32,6 +32,7 @@ TREES = {
     "dav1d": PROJECTS / "dav1d/source",
     "jpeg": IOS / "third-party/mozjpeg/mozjpeg",
     "ffmpeg": IOS / "submodules/ffmpeg/Sources/FFMpeg/ffmpeg-{version}",
+    "tde2e": IOS / "third-party/td/td",
 }
 RECIPES = {
     "openssl": [
@@ -41,6 +42,7 @@ RECIPES = {
     "opus": [
         "./configure --host={target} --disable-shared --enable-static --with-pic --disable-extra-programs --disable-doc --disable-asm --enable-intrinsics --enable-dred 'CFLAGS=-Os -DNDEBUG -DUSE_WEIGHTS_FILE'",
         "make -j{jobs}",
+        "sed -i s/libopus.la/libopus.a/ opus-uninstalled.pc",
     ],
     "vpx": [
         "./configure --target={vendor}-linux-gcc --enable-pic --disable-examples --disable-unit-tests --disable-tools --disable-docs --enable-vp8 --enable-vp9 --size-limit=8192x8192",
@@ -56,9 +58,15 @@ RECIPES = {
         "ninja -C build -j{jobs} jpeg-static",
     ],
     "ffmpeg": [
-        "./configure --enable-cross-compile --target-os=linux --arch={machine} '--cc={c}' --host-cc=clang-18 --ar=llvm-ar-18 --nm=llvm-nm-18 --ranlib=llvm-ranlib-18 --strip=llvm-strip-18"
-        " --enable-pic --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-decoder=h264",
+        "env PKG_CONFIG_LIBDIR={output}/build/opus ./configure --enable-cross-compile --target-os=linux --arch={machine} '--cc={c}' --host-cc=clang-18 --ar=llvm-ar-18 --nm=llvm-nm-18 --ranlib=llvm-ranlib-18 --strip=llvm-strip-18"
+        " --enable-pic --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-libopus --enable-decoder=h264,libopus --enable-demuxer=mov,ogg --enable-parser=h264",
         "make -j{jobs}",
+    ],
+    "tde2e": [
+        "cmake -G Ninja -B generated -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 -DTD_GENERATE_SOURCE_FILES=ON -DTDUTILS_MIME_TYPE=OFF",
+        "ninja -C generated -j{jobs} tl_generate_common",
+        "cmake {toolchain} -B build -DOPENSSL_FOUND=1 -DOPENSSL_INCLUDE_DIR={output}/build/openssl/include -DTDUTILS_MIME_TYPE=OFF -DCMAKE_CXX_FLAGS=-ffile-prefix-map={output}=.",
+        "ninja -C build -j{jobs} tde2e",
     ],
 }
 TOOLCHAIN = (
@@ -83,14 +91,17 @@ ARCHIVES = {
     "openh264": ("libopenh264.a",),
     "dav1d": ("build/src/libdav1d.a",),
     "jpeg": ("build/libjpeg.a",),
-    "ffmpeg": ("libavcodec/libavcodec.a", "libavutil/libavutil.a"),
+    "ffmpeg": ("libavformat/libavformat.a", "libavcodec/libavcodec.a", "libavutil/libavutil.a"),
+    "tde2e": ("build/tde2e/libtde2e.a", "build/tdutils/libtdutils.a"),
 }
 HEADERS = {
     "openssl": "openssl/include/openssl",
+    "opus": "opus/include",
     "third_party/opus/src/include": "opus/include",
     "third_party/libvpx/source/libvpx/vpx": "vpx/vpx",
     "third_party/openh264/src/codec/api/wels": "openh264/codec/api/wels",
     "third_party/dav1d/libdav1d/include/dav1d": "dav1d/include/dav1d",
+    "td/e2e": "tde2e/tde2e/td/e2e",
     "jconfig.h": "jpeg/build/jconfig.h",
     **{name: f"jpeg/{name}" for name in ("jerror.h", "jmorecfg.h", "jpeglib.h")},
     **{name: f"ffmpeg/{name}" for name in ("libavcodec", "libavformat", "libavutil")},
@@ -132,10 +143,10 @@ def native(arch):
     return platform.machine() == MACHINES[arch]
 
 
-def values(arch, jobs):
+def values(arch, jobs, output):
     machine = MACHINES[arch]
     target = f"{machine}-linux-gnu"
-    known = {"machine": machine, "target": target, "vendor": "arm64" if arch == "arm64" else machine, "jobs": jobs, "c": f"clang-18 --target={target}", "cxx": f"clang++-18 --target={target}"}
+    known = {"machine": machine, "target": target, "vendor": "arm64" if arch == "arm64" else machine, "jobs": jobs, "output": output, "c": f"clang-18 --target={target}", "cxx": f"clang++-18 --target={target}"}
     tools = {name: shutil.which(f"llvm-{name}-18") for name in ("ar", "ranlib", "objcopy")}
     emulator = "" if native(arch) else shutil.which(f"qemu-{machine}-static")
     return known | {"toolchain": TOOLCHAIN.format(**known, **tools, emulator=emulator)}
@@ -224,8 +235,8 @@ def main():
     if sys.platform != "linux":
         sys.exit("run this on Linux")
     check(options.arch)
-    known = values(options.arch, options.jobs)
     output = options.output.resolve() / options.arch
+    known = values(options.arch, options.jobs, output)
     if output.exists():
         sys.exit(f"{output} is there already: remove it or choose another folder")
     for name in ("build", "lib"):

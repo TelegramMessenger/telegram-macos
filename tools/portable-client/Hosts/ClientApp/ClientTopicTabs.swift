@@ -9,7 +9,7 @@ final class ClientTopicTabs {
     enum Action: Equatable { case open(Int64?), menu(Int64), list, pin([Int64]) }
 
     let screen: Screen
-    private let peerId: PeerId
+    let peerId: PeerId
     private let watch = MetaDisposable()
     private var topics: [ClientTopic] = []
     private var isReady = false

@@ -1,9 +1,11 @@
 import TelegramMediaImages
 import Foundation
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI
+import PlatformServices
 import LoomCore
 import FoundationUtils
+import Colors
 import TelegramMediaResources
 import TelegramTheme
 
@@ -26,12 +28,12 @@ public func makeGeneralTopicIcon(_ resource: LocalBundleResource, scale: CGFloat
                                            y: bounds.minY + floorToScreenPixels(scale, (bounds.height - size.height) / 2)), size: size)
         generalTopicIconLock.lock()
         defer { generalTopicIconLock.unlock() }
-        let image = TelegramVectorIcons.named(resource.name).map { $0.precomposed(resource.color, scale: scale, zoom: size.width / max(1, $0.size.width)) }
+        let image = TelegramVectorIcons.named(resource.name).map { $0.precomposed(resource.color?.cgColor, scale: scale, zoom: size.width / max(1, $0.size.width)) }
         return (arguments.drawingSize, frame, image)
     }
 }
 
-private func topicIcon(scale: CGFloat, complete: Bool, _ make: @escaping (TransformImageArguments) -> (size: CGSize, frame: CGRect, image: CGImage?)) -> Signal<ImageDataTransformation, NoError> {
+private func topicIcon(scale: CGFloat, complete: Bool, _ make: @escaping (TransformImageArguments) -> (size: CGSize, frame: CGRect, image: LoomPixelImage?)) -> Signal<ImageDataTransformation, NoError> {
     .single(ImageDataTransformation(data: .init(nil, nil, complete), execute: { arguments, _ in
         let icon = make(arguments)
         var drawing = LoomPictureDrawing(size: icon.size, scale: scale.isZero ? System.backingScale : scale)

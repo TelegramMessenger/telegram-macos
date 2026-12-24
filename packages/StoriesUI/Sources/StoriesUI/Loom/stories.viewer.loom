@@ -678,7 +678,7 @@ component NavPreview(side, preview) {
     }.frame(width: previewW(), height: previewH()).clip()
         .margin(leading: previewX(), top: previewY())
         .opacity(hoveredPreview == side ? 1 : 0)
-        .pressScale(1.03)
+        .pressScale(1.03).focusable(false)
         .id(side + "Preview")
         .accessibility(preview.title + ", " + l10n("VoiceOver.Common.Story"))
         .onHover { hoveredPreview = hovering ? side : (hoveredPreview == side ? "" : hoveredPreview) }

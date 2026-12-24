@@ -29,7 +29,7 @@ final class GalleryNativePlayerTests: XCTestCase {
         let resource = LocalFileMediaResource(fileId: 1, size: 128)
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 128, attributes: [], alternativeRepresentations: [])
         let reference = FileMediaReference.standalone(media: file)
-        let players: [UniversalVideoContentView & View] = [
+        let players: [UniversalVideoContentView] = [
             NativeMediaPlayer(postbox: postbox, reference: reference),
             ChunkedNativeMediaPlayer(postbox: postbox, reference: reference, preventsCapture: true),
         ]
@@ -45,12 +45,17 @@ final class GalleryNativePlayerTests: XCTestCase {
             ranges.dispose()
             XCTAssertEqual(player.duration, 0)
             XCTAssertNil(player.videoQualityState())
-            XCTAssertEqual(player.subviews.count, 1)
-            player.updateLayout(size: CGSize(width: 200, height: 140), transition: .immediate)
-            XCTAssertEqual(player.subviews.first?.frame, CGRect(x: 0, y: 0, width: 200, height: 140))
-            player.frame.size = CGSize(width: 320, height: 180)
-            player.layout()
-            XCTAssertEqual(player.subviews.first?.frame, player.bounds)
+            let video = SVideoView(frame: CGRect(x: 0, y: 0, width: 200, height: 140), mediaPlayer: player)
+            video.layout()
+            XCTAssertTrue(player.view.superview === video)
+            XCTAssertEqual(player.view.frame, video.bounds)
+            video.frame.size = CGSize(width: 320, height: 180)
+            video.layout()
+            XCTAssertEqual(player.view.frame, video.bounds)
+            XCTAssertEqual(player.view.surface.bounds.size, video.bounds.size)
+            video.rotation = GalleryVideoRotation(degrees: 90)
+            XCTAssertEqual(player.view.frameCenterRotation, 90)
+            XCTAssertEqual(player.view.surface.bounds.size, CGSize(width: 180, height: 101))
         }
         let settled = expectation(description: "Finished writing the temporary storage")
         let writes = postbox.transaction { _ in }.start(completed: { settled.fulfill() })

@@ -1,9 +1,7 @@
-import Cocoa
 import TelegramLinks
-import FoundationUtils
 import Strings
 import MapKit
-import PlatformServices
+import PlatformServices; import PlatformMac
 import ApiCredentials
 import AppAnalytics
 import AuthUI
@@ -33,7 +31,7 @@ import ImageDecodeXPC
 import LockdownDialogs
 import LockdownMode
 import LoomCore
-import LoomAppKit; import Colors
+import Colors
 import LoomTelegram
 import LoomTelegramAPI
 import TelegramCallsCore
@@ -41,7 +39,7 @@ import TelegramCoreBackend
 import UniqueGiftBackground
 import ImageCanvasUI
 import LoomUI
-import ObjcUtils
+import Foundation
 import OnDeviceSpeech
 import PeerInfoUI
 import PollResultsUI
@@ -172,8 +170,9 @@ private final class LoomInlineImage: LoomInlineMedia {
     func setPlayable(_ playable: Bool) {}
 }
 
-private final class LoomInlineLottie: LoomInlineMedia {
+private final class LoomInlineLottie: LoomInlineMedia, LoomNativeContentProvider {
     let layer: CALayer
+    var nativeContent: LoomHostLayer { layer }
     private var sticker: InlineStickerItemLayer?
     private var screenSticker: (fileId: Int64, size: CGSize)?
     private weak var context: AccountContext?
@@ -212,7 +211,8 @@ private final class LoomInlineLottie: LoomInlineMedia {
         sticker?.isPlayable = playable && context?.isLite(.emoji) == false
     }
 
-    func hosted(in view: NSView?) {
+    func attached(to host: LoomHost?) {
+        let view = host as? PlatformHost
         if sticker == nil, let pending = screenSticker, let view, let context, let file = LoomStickerFiles.owner(of: view)?.file(id: pending.fileId) {
             let created = InlineStickerItemLayer(account: context.account, file: file, size: pending.size)
             created.frame = CGRect(origin: .zero, size: pending.size)
@@ -309,11 +309,15 @@ enum LoomAppDataInstall {
     }
 
     static func account(_ call: LoomCall) -> AccountContext? {
-        (call.origin as? NSView).flatMap { LoomScreenController.account(of: $0) as? AccountContext }
+        (call.origin as? PlatformHost).flatMap { LoomScreenController.account(of: $0) as? AccountContext }
     }
 
-    static func window(_ call: LoomCall) -> Window? {
-        ((call.origin as? NSView)?.window as? Window) ?? account(call)?.window ?? (NSApp.keyWindow as? Window)
+    static func window(_ call: LoomCall) -> HandlerWindow? {
+        originWindow(call) ?? account(call)?.window ?? (Platform.current.application.keyWindow as? HandlerWindow)
+    }
+
+    static func originWindow(_ call: LoomCall) -> HandlerWindow? {
+        (call.origin as? PlatformHost)?.hostWindow as? HandlerWindow
     }
 
     private static var appChannel: String {
@@ -408,27 +412,6 @@ enum LoomAppDataInstall {
                 case .deleteModels: models.deleteModels()
                 }
             },
-            devices: {
-                guard let shared = appDelegate?.sharedApplicationContextValue?.sharedContext else { return .never() }
-                return shared.devicesContext.signal |> map { devices in
-                    func capture(_ device: PlatformCaptureInput) -> LoomCallDevices.Device {
-                        .init(device.uniqueID, device.localizedName, connected: device.isConnected, suspended: device.isSuspended)
-                    }
-                    return LoomCallDevices(cameras: devices.camera.map(capture), inputs: devices.audioInput.map(capture),
-                                           outputs: devices.audioOutput.map { .init($0.uniqueID, $0.localizedName) },
-                                           defaultCamera: Platform.current.captureDevices.defaultCamera?.uniqueID,
-                                           defaultInput: Platform.current.captureDevices.defaultMicrophone?.uniqueID)
-                }
-            },
-            inputLevel: { id in
-                Signal { subscriber in
-                    guard let shared = appDelegate?.sharedApplicationContextValue?.sharedContext else { return EmptyDisposable }
-                    let listener = MicroListenerContext(devices: shared.devicesContext, deviceUID: id)
-                    listener.resume(onLevel: subscriber.putNext)
-                    return ActionDisposable { listener.pause() }
-                }
-            },
-            requestCallAccess: { _ = combineLatest(requestCameraPermission(), requestMicrophonePermission()).startStandalone() },
             passlocked: appDelegate?.passlock ?? .single(false), lockdown: lockdownState(),
             lockdownCommand: { command, call in
                 switch command {
@@ -485,11 +468,11 @@ extension AccountContext {
                     if toChat || messageId != nil || initialAction != nil {
                         navigateToChat(navigation: self.bindings.rootNavigation(), context: self, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: initialAction)
                     } else { PeerInfoSession.push(navigation: self.bindings.rootNavigation(), context: self, peerId: peerId) }
-                }), window: (call.origin as? NSView)?.window as? Window)
+                }), window: LoomAppDataInstall.originWindow(call))
             },
             share: { [weak self] url, call in
                 guard let self, let modal = LoomScreens.modal("share.modal", context: self, state: ["link": .string(url)]) else { return }
-                LoomScreens.present(modal, for: ((call.origin as? NSView)?.window as? Window) ?? self.window)
+                LoomScreens.present(modal, for: LoomAppDataInstall.originWindow(call) ?? self.window)
             },
             block: { [weak self] peerId, block, _ in self?.loomAppDataBlock(peerId, block: block) }
         )
@@ -736,7 +719,7 @@ extension AccountContext {
             if !images.secretFiles.isEmpty { media.update(images.secretFiles.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.dimensions?.size ?? ref.media.previewRepresentations.last?.dimensions.size) { chatSecretMessageVideo(account: account, fileReference: ref, scale: $0) } }) }
         }
         hooks.peerPhotos = { [weak self] id in self.map { peerPhotos(context: $0, peerId: id) } ?? .single([]) }; hooks.presentAvatarVideo = { [account] video, call in guard let screen = call.ownerScreen else { return }; LoomMediaPlayerLayer.attach(source: video.source, resourceId: video.resource.id.stringRepresentation, makePlayer: { let ref: MediaResourceReference = PeerReference(video.peer).map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource); let p = MediaPlayer(postbox: account.postbox, userLocation: .peer(video.peer.id), userContentType: .avatar, reference: ref, streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true); p.actionAtEnd = .loop(nil); if let ts = video.startTimestamp { p.seek(timestamp: ts) }; return p }, to: screen, current: screen.layers) { screen.layers = $0 } }
-        hooks.openStarTransaction = { [weak self] peerId, peer, tx, id, fromElement, call in guard let self, let modal = LoomScreens.modal("stars.transaction", context: self, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": peer as Any, "transaction": tx]) else { return }; let view = call.origin as? LoomView; LoomScreens.present(modal, for: (view?.window as? Window) ?? self.window, source: fromElement ? (view.map { .element(id, in: $0) } ?? .automatic) : .automatic) }
+        hooks.openStarTransaction = { [weak self] peerId, peer, tx, id, fromElement, call in guard let self, let modal = LoomScreens.modal("stars.transaction", context: self, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": peer as Any, "transaction": tx]) else { return }; let view = call.origin as? LoomView; LoomScreens.present(modal, for: view?.handlerWindow ?? self.window, source: fromElement ? (view.map { .element(id, in: $0) } ?? .automatic) : .automatic) }
         hooks.storageUsageHost = { [weak self] in self.map(DataUsageLoomScreens.storageUsageHost) }
         hooks.communityPreview = { [weak self] m, count, peer in guard let self else { return .null }; return chatListPreviewText(account: self.account, for: m, messagesCount: count, renderedPeer: EngineRenderedPeer(peer: peer), isPremium: self.isPremium).trimmed().loomModel(icons: true) }
         hooks.pickPeerPhoto = { [weak self] peerId, call, progress, done, failed in
@@ -806,25 +789,25 @@ private extension LoomAppSpeechLanguage.State {
     }
 }
 
-func makeStorySearchMapHost(coordinate: PlatformCoordinate, appearance: NSAppearance?) -> LoomHostProvider {
+func makeStorySearchMapHost(coordinate: PlatformCoordinate, appearance: PlatformAppearance) -> LoomHostProvider {
     StorySearchMap(coordinate: coordinate, appearance: appearance)
 }
 
 private final class StorySearchMap: NSObject, LoomHostProvider, MKMapViewDelegate {
-    private let map = MKMapView(frame: NSRect(x: 0, y: 0, width: 350, height: 200))
-    private let pin = MKPointAnnotation()
+    private let map = MKMapView(frame: CGRect(x: 0, y: 0, width: 350, height: 200))
+    private let pin: MacMapPin
 
     var nativeHost: LoomHost { map }
 
-    init(coordinate: PlatformCoordinate, appearance: NSAppearance?) {
+    init(coordinate: PlatformCoordinate, appearance: PlatformAppearance) {
+        pin = MacMapPin(PlatformMapPin(.icon(PlatformImage(TelegramThemeHooks.shared.darkAppearance().icons[.locationMapPin]))), at: coordinate)
         super.init()
-        pin.coordinate = CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        map.appearance = appearance
+        map.appearance = appearance.nsAppearance
         map.showsBuildings = false
         map.showsUserLocation = true
         map.showsZoomControls = true
         map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.reuseIdentifier)
-        map.focusVenue(at: pin.coordinate)
+        map.setRegion(MKCoordinateRegion(center: pin.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)), animated: false)
         map.delegate = self
         map.addAnnotation(pin)
     }

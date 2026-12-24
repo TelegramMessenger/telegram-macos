@@ -19,10 +19,10 @@ extension DocumentParser {
             let bitmap = DocumentFaviconInput(data: data, size: input.size, scale: input.scale, allowSVG: false)
             return renderFavicon(bitmap, bitmapOnly: true).map { DocumentWallpaperResult(image: $0, metadata: nil) }
         }
-        var slots: [[String: Any]] = []
+        var slots: [SvgSlotImage] = []
         if let pattern = input.pattern {
             guard let pixels = pattern.makeImage() else { return nil }
-            slots.append(["cgImage": pixels, "pattern": NSNumber(value: true)])
+            slots.append(SvgSlotImage(pixels, isPattern: true))
         }
         var preview: DocumentImagePreview?
         if input.render {

@@ -1,27 +1,27 @@
+import LoomUI
 import ImageDecodeXPC
 import AppAnalytics
 import TelegramContext
-import Cocoa
+import Foundation
 import WalletUI
 import PlatformServices
-import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import CallsUI
 import ChatUI
-import ChatHeaderPanels
 import TelegramCoreBackend
 import ChatHistoryModel
 import ChatListUI
 import WebAppUI
 import ImageCanvasUI
-import InstantPageRendering
 import InputDataUI
 import LoomCore
 import PeerInfoUI
 import AvatarEditorUI
 import HiddenChats
+import HTMLBubbles
+import TelegramCallsCore
 import PreviewSenderUI
 import PremiumUI
 import StarsUI
@@ -30,14 +30,11 @@ import ChatExportUI
 import EntertainmentUI
 import GalleryUI
 import InputView
-import PeerMediaUI
 import PollResultsUI
 import PeerModerationUI
-import StatisticsUI
 import TelegramMedia
 import TelegramUtils
 import GroupCallScreenUI
-import TelegramTheme
 private func mapGroupCallJoinResult(_ result: RequestOrJoinGroupCallResult) -> ChatGroupCallJoinResult {
     switch result {
     case let .success(callContext): return .success(callContext)
@@ -91,19 +88,6 @@ func installChatUIHooks() {
     hooks.openChat = { source, context, location, focus, action, additional, origin in
         navigateToChat(navigation: source == nil ? context.bindings.rootNavigation() : source?.navigationController, context: context.concrete, chatLocation: location, focusTarget: focus, initialAction: action, additional: additional, analyticsContext: origin)
     }
-    hooks.pushPeerMedia = { source, context, peerId, thread, inherited in
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited)
-        let presentation = origin.beginPresentation()
-        let page = LoomScreens.controller("peerinfo.media", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["thread": thread as Any, "analytics": origin]) as? LoomScreenHost
-        presentation.end()
-        guard let page else { return }
-        if let current = page.analyticsContext, current.isExcluded || (!origin.isExcluded && current.scope?.isValid != true) {
-            page.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: current)
-        } else {
-            page.analyticsContext = origin
-        }
-        (source?.navigationController ?? context.bindings.rootNavigation()).push(page)
-    }
     hooks.pushPeerInfo = { source, context, peerId, threadInfo, stories, mediaMode, albumId, origin in
         PeerInfoSession.push(navigation: source?.navigationController ?? context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, threadInfo: threadInfo, stories: stories, mediaMode: mediaMode, albumId: albumId, analyticsContext: origin)
     }
@@ -112,17 +96,11 @@ func installChatUIHooks() {
         context.sharedContext.showInlinePlayer(InlineAudioPlayer(controller: controller, context: context, attachVisible: attachVisible))
     }
     hooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context.concrete, attachVisible: attachVisible).show(in: navigation) }
-    hooks.showSendAudio = { context, chatInteraction, region in
-        LoomScreens.present(LoomScreens.modal("peermedia.sendaudio", context: context, native: ["chatInteraction": chatInteraction]), for: context.window, morphRegion: region)
-    }
     hooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
         let modal = LoomScreens.modal("media.preview_sender", context: chatInteraction.context, state: ["asMedia": .bool(asMedia), "chatComposer": true],
             native: ["urls": urls, "interaction": chatInteraction, "caption": caption as Any, "analyticsContext": origin])
         guard let preview = AttachmentComposer.validated(modal, journey: journey, validate: validate) else { return }
         LoomScreens.present(preview, for: chatInteraction.context.window, source: .region(region))
-    }
-    hooks.removeChatInteractively = { context, peerId, threadId, userId in
-        removeChatInteractively(context: context.concrete, peerId: peerId, threadId: threadId, userId: userId, offerDeleteForAll: true)
     }
     hooks.requestOrJoinGroupCall = { context, peerId, joinAs, initialCall, initialInfo, joinHash, reference in
         requestOrJoinGroupCall(context: context.concrete, peerId: peerId, joinAs: joinAs, initialCall: initialCall, initialInfo: initialInfo, joinHash: joinHash, reference: reference) |> map(mapGroupCallJoinResult)
@@ -326,7 +304,7 @@ private func setPeerPhotoFromPanel(context: any AccountContextProtocol, peerId: 
     })
 }
 
-private func reportSponsoredAd(context: any AccountContextProtocol, opaqueId: Data, removeAd: @escaping () -> Void, window: Window, finished: @escaping () -> Void) {
+private func reportSponsoredAd(context: any AccountContextProtocol, opaqueId: Data, removeAd: @escaping () -> Void, window: PlatformWindow, finished: @escaping () -> Void) {
     func listData(_ options: [ReportAdMessageResult.Option], title: String) -> ComplicatedReport {
         .init(subject: .list(options.map { .init(string: $0.text, id: $0.option) }), title: title)
     }
@@ -362,7 +340,7 @@ private func reportSponsoredAd(context: any AccountContextProtocol, opaqueId: Da
     })
 }
 
-private func showNewTodoModal(chatInteraction: ChatInteraction, source: ChatTodoSource, window: Window, morphRegion: (() -> ModalMorphRegion?)?) {
+private func showNewTodoModal(chatInteraction: ChatInteraction, source: ChatTodoSource, window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)?) {
     let todoSource: NewTodoSourceType
     switch source {
     case .create:
@@ -448,14 +426,6 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     var hooks = ChatNavigationHooks()
     hooks.showPremiumGift = { prem(with: LoomScreens.controller("premium.boarding", context: $0, native: ["source": PremiumLogEventsSource.gift(from: $1, to: $2, months: $3, slug: $4, unclaimed: $5)]), for: $0.window) }
     hooks.showStarsAccount = { LoomScreens.present("stars.list", context: $0, native: ["source": Star_ListScreenSource.account], window: $0.window) }
-    hooks.openMarkdownDocument = { context, file in
-        guard #available(macOS 12.0, *) else { return nil }
-        return (markdownWebpage(context: context, file: file) |> deliverOnMainQueue).start(next: { result in
-            if let (webPage, fileURL) = result {
-                ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: fileURL.absoluteString, webPage: webPage, anchor: nil))
-            }
-        })
-    }
     hooks.showGiftTransaction = { LoomScreens.present("stars.transaction", context: $0, state: ["fromPeerId": .string(String($0.peerId.toInt64()))], native: ["peer": $1 as Any, "transaction": $2, "purpose": starTransactionPurpose($3), "reference": $4 as Any], window: $0.window) }
     hooks.showCollectibleGift = { LoomScreens.present(LoomScreens.modal("stars.gift.nft", context: $0, state: ["acceptsOnchainGift": .bool($4)], native: ["gift": StarGift.unique($1), "source": StarGiftNftSource.quickLook(nil, $1), "transaction": $2, "purpose": $3.map(starTransactionPurpose) as Any]), for: $0.window, morphRegion: $5) }
     hooks.onchainGiftOfferActions = makeOnchainGiftOfferActions
@@ -464,7 +434,7 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         guard #available(macOS 10.15, *), let context = context as? AccountContext else { return false }
         return widgetWalletAvailable(context)
     }
-    hooks.openWidgetWallet = { context, message, call, complete in
+    HTMLWidgetWallet.open = { context, message, call, complete in
         guard #available(macOS 10.15, *), let context = context as? AccountContext else { complete(.failure(.notAllowed)); return }
         openWidgetWallet(context: context, message: message, call: call, complete: complete)
     }
@@ -481,8 +451,6 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         before(); return LoomScreens.present(calendar, for: context.window)
     }
     hooks.showDateSelector = showChatDateSelector
-    hooks.pushGroupsInCommon = { LoomScreens.open("profile.groupsincommon", context: $0, state: ["peerId": .string(String($1.toInt64())), "standalone": true], native: ["analyticsContext": $2 as Any], presentation: .push) }
-    hooks.pushMessageStats = { LoomScreens.open("statistics.message", context: $0, state: ["peerId": .string(String($1.peerId.toInt64())), "postId": .string("message:\($1.peerId.toInt64()):\($1.namespace):\($1.id)")], native: ["analyticsContext": $2], presentation: .push) }
     hooks.chatExportMenuTitle = chatExportMenuTitle
     hooks.showChatExport = showChatExportModal(context:peer:)
     hooks.canExportChat = { !chatExportIsRestricted(peer: $0, cachedData: $1) }
@@ -523,12 +491,11 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult(context, $0) })
     }
     hooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map(mapGroupCallJoinResult) }
-    hooks.showJoinVoiceChatAlert = { context, groupCall, peer, join in
-        LoomScreens.present("calls.joinvoicechat", context: context, state: ["callTitle": groupCall.info?.title.map { .string($0) } ?? .null,
-            "peerId": .string(String(peer.id.toInt64())), "participants": .int(groupCall.participantCount)], window: context.window, onResult: { _ in join() })
-    }
     hooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }
-    hooks.applyGroupCallResult = { PhoneCallUIHooks.shared.applyGroupCallResult($0, $1) }
+    hooks.applyGroupCallResult = { sharedContext, call in
+        guard let call = call as? any GroupCallContextProtocol else { return }
+        PhoneCallUIHooks.shared.applyGroupCallResult(sharedContext, call)
+    }
     hooks.showNewTodo = { showNewTodoModal(chatInteraction: $0, source: $1, window: $0.interactionContext.window, morphRegion: $2) }
     hooks.showNewPoll = { chatInteraction, source, morphRegion in
         let window = chatInteraction.interactionContext.window

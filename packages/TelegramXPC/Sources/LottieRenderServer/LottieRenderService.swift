@@ -52,10 +52,9 @@ extension TLottieBridge: LottieAnimationRendering {
     }
 
     package func draw(_ batch: LottieFrameBatch, onto surface: AnyObject) -> Bool {
-        XPCFrameSurface.withWritableAttachment(surface, minimumBytes: batch.byteCount, maximumBytes: LottieRenderLimits.maximumSurfaceBytes) { surface in
-            batch.render(start: startFrame(), end: endFrame()) { index, offset in
-                renderFrame(index: index, surface: surface, offset: offset, width: batch.width, height: batch.height, bytesPerRow: batch.bytesPerRow)
-            }
+        XPCFrameSurface.writeFrames(to: surface, byteCount: batch.byteCount, maximumBytes: LottieRenderLimits.maximumSurfaceBytes,
+                                    width: batch.width, height: batch.height, bytesPerRow: batch.bytesPerRow, render: renderFrameIfPossible) { write in
+            batch.render(start: startFrame(), end: endFrame(), draw: write)
         }
     }
 }

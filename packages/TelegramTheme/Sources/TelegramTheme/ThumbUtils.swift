@@ -15,10 +15,10 @@ private func senderOptionsHeaderImageSize(_ url: URL) -> NSSize? {
     guard !url.lastPathComponent.contains("@"), senderOptionsHeaderImageExtensions.contains(url.pathExtension.lowercased()) else {
         return nil
     }
-    guard let source = remoteImageSourceCreateWithURL(url as CFURL, nil), remoteImageSourceGetCount(source) == 1, let type = remoteImageSourceGetType(source) as String?, ["public.jpeg", "public.heic", "public.heif", "public.png"].contains(type) else {
+    guard let source = remoteImageSourceCreateWithURL(url), remoteImageSourceGetCount(source) == 1, let type = remoteImageSourceGetType(source), ["public.jpeg", "public.heic", "public.heif", "public.png"].contains(type) else {
         return nil
     }
-    guard let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any], let width = (properties["PixelWidth"] as? NSNumber)?.intValue, let height = (properties["PixelHeight"] as? NSNumber)?.intValue, width > 0, height > 0 else {
+    guard let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0), let width = (properties["PixelWidth"] as? NSNumber)?.intValue, let height = (properties["PixelHeight"] as? NSNumber)?.intValue, width > 0, height > 0 else {
         return nil
     }
     let dpiWidth = (properties["DPIWidth"] as? NSNumber)?.doubleValue

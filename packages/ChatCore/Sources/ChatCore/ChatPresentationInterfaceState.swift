@@ -1,3 +1,4 @@
+import LoomCore
 import ChatPermissions
 import HistoryPointer
 import Postbox
@@ -11,10 +12,8 @@ import TelegramUtils
 import InAppSettings
 import ChatModeTypes
 import ChatHistoryModel
-import TelegramCallsCore
-import MediaRecorder
 import InputDataUI
-import InputView
+import ChatInputText
 
 extension ChatEditState {
     var hasCaptionedMedia: Bool {
@@ -90,6 +89,8 @@ public struct ChatSearchModeState : Equatable {
     }
 }
 
+public protocol ChatRecordingHandle: AnyObject {}
+
 public enum ChatState : Equatable {
 
     public enum AdditionIcon : Equatable {
@@ -97,7 +98,7 @@ public enum ChatState : Equatable {
         case monoforum_suggestion
         case channel_gift
 
-        public func resolve(_ theme: TelegramPresentationTheme) -> CGImage {
+        public func resolve(_ theme: TelegramPresentationTheme) -> LoomPixelImage {
             switch self {
             case .gigagroup_info:
                 return theme.icons[.chat_action_gigagroup_info]
@@ -143,7 +144,7 @@ public enum ChatState : Equatable {
     case botStart(String, (ChatInteraction)->Void)
     case setup(ChatCustomSetupPanel)
     case editing
-    case recording(ChatRecordingState)
+    case recording(any ChatRecordingHandle)
     case restricted(String)
     case frozen((ChatInteraction)->Void)
 }
@@ -400,7 +401,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var keyboardButtonsMessage: Message?
     public private(set) var initialAction: ChatInitialAction?
     public private(set) var historyCount: Int?
-    public private(set) var recordingState: ChatRecordingState?
+    public private(set) var recording: (any ChatRecordingHandle)?
     public private(set) var urlPreview: (String, TelegramMediaWebpage)?
     public private(set) var selectionState: ChatInterfaceSelectionState? {
         didSet { if selectionState?.selectedIds != oldValue?.selectedIds { canSendSelectionNow = false } }
@@ -647,8 +648,8 @@ public final class ChatPresentationInterfaceState: Equatable {
             return .botStart(L.chat.inputStartBot, { $0.startBot() })
         }
 
-        if let recordingState = recordingState {
-            return .recording(recordingState)
+        if let recording {
+            return .recording(recording)
         }
 
         if self.interfaceState.editState != nil {
@@ -903,7 +904,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         keyboardButtonsMessage = state.keyboardButtonsMessage
         initialAction = state.initialAction
         historyCount = state.historyCount
-        recordingState = state.recordingState
+        recording = state.recording
         urlPreview = state.urlPreview
         selectionState = state.selectionState
         canSendSelectionNow = state.canSendSelectionNow
@@ -961,7 +962,7 @@ public final class ChatPresentationInterfaceState: Equatable {
             lhs.sidebarShown == rhs.sidebarShown,
             lhs.layout == rhs.layout,
             lhs.reportMode == rhs.reportMode,
-            lhs.recordingState == rhs.recordingState,
+            lhs.recording === rhs.recording,
             lhs.inputQueryResult == rhs.inputQueryResult,
             lhs.initialAction == rhs.initialAction,
             lhs.historyCount == rhs.historyCount,
@@ -1015,12 +1016,12 @@ public final class ChatPresentationInterfaceState: Equatable {
         return updating { $0.initialAction = initialAction }
     }
     
-    public func withRecordingState(_ state:ChatRecordingState) -> ChatPresentationInterfaceState {
-         return updating { $0.recordingState = state }
+    public func withRecordingState(_ state: any ChatRecordingHandle) -> ChatPresentationInterfaceState {
+         return updating { $0.recording = state }
     }
     
     public func withoutRecordingState() -> ChatPresentationInterfaceState {
-         return updating { $0.recordingState = nil }
+         return updating { $0.recording = nil }
     }
     
     public func withEditMessage(_ message:Message) -> ChatPresentationInterfaceState {

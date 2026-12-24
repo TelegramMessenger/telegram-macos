@@ -162,6 +162,8 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
         return try XCTUnwrap(LoomHostedSpritePipeline(library: library, name: "lockdown"))
     }
 
+    private func mask(_ field: ConfirmationParticleField) -> LoomHostedSpritePipeline.Mask? { field.caption as? LoomHostedSpritePipeline.Mask }
+
     func testTwoSlidersKeepTheirOwnCaption() throws {
         let shared = try makePipeline()
         let first = ConfirmationParticleField(pipeline: shared)
@@ -169,13 +171,13 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
         let label = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Slide"))
         let rect = CGRect(x: 10, y: 5, width: 48, height: 17)
         first.prepareCaption(label, rect: rect, scale: 2)
-        let texture = try XCTUnwrap(first.caption?.texture)
+        let texture = try XCTUnwrap(mask(first)?.texture)
         XCTAssertNil(second.caption)
         second.prepareCaption(label, rect: CGRect(x: 120, y: 4, width: 130, height: 22), scale: 2)
         XCTAssertEqual(first.caption?.rect, rect)
-        XCTAssertTrue(first.caption?.texture === texture)
-        XCTAssertEqual(first.caption?.texture.width, 96)
-        XCTAssertEqual(second.caption?.texture.width, 260)
+        XCTAssertTrue(mask(first)?.texture === texture)
+        XCTAssertEqual(mask(first)?.texture.width, 96)
+        XCTAssertEqual(mask(second)?.texture.width, 260)
     }
 
     func testMissingPipelineKeepsTheStaticTrack() {

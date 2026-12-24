@@ -21,7 +21,7 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
         layer.actions = ["contents": NSNull(), "contentsScale": NSNull()]
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         let (source, scale) = (element.style.image, max(1, Int(scale)))
         guard request?.source != source else {
             if request?.scale != scale, let current {
@@ -38,7 +38,7 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
         play(parsed, tint: tint, isFresh: isFresh, scale: scale)
     }
 
-    private func play(_ parsed: GroupCallLottieRequest, tint: CGColor, isFresh: Bool, scale: Int) {
+    private func play(_ parsed: GroupCallLottieRequest, tint: LoomColor, isFresh: Bool, scale: Int) {
         let policy: LottiePlayPolicy
         switch parsed.mode {
         case "first": policy = .framesCount(1)

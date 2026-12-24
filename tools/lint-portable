@@ -23,6 +23,7 @@ FRAMEWORKS = ("AVFAudio", "AVFoundation", "AVKit", "Accelerate", "AppKit", "Appl
               "QuickLookThumbnailing", "RealityKit", "SceneKit", "ScreenCaptureKit", "Security", "ServiceManagement", "ShazamKit", "SoundAnalysis",
               "Speech", "SpriteKit", "StoreKit", "SwiftUI", "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications",
               "UserNotificationsUI", "VideoToolbox", "Vision", "VisionKit", "WebKit", "XPC", "simd")
+ALLOWABLE = ("Accelerate", "Metal", "MetalPerformanceShaders", "Vision")
 C_LIBRARIES = ("Android", "Glibc", "Musl", "WinSDK", "ucrt")
 DRAWING_FRAMEWORKS = ("CoreGraphics", "CoreImage", "CoreText", "QuartzCore")
 EXCLUDED = ("packages/Loom/",)
@@ -54,12 +55,12 @@ POLICY = ("Owner rule (2026-12-21): Swift packages compile for any platform; onl
           "Darwin counts unless the same file imports the C library of another system. "
           "NSObject and @objc need the Objective-C runtime, so each package's count of them only goes down too. "
           "Apple type names that arrive without an import (CGImage, CGColor, NSView and the LoomAppKit aliases) only go down per file. "
-          "An import that is device-bound or native by design gets a path entry with a reason in " + ALLOWLIST + "; the allowlist is subtracted "
+          "A Metal, MetalPerformanceShaders, Accelerate or Vision import that is device-bound by design gets a path entry with a reason in " + ALLOWLIST + "; the allowlist is subtracted "
           "before the baseline, so an allowed import is never recorded. "
           "--update-baseline only removes entries; --accept-new records a renamed or split file without letting a package or the total grow, "
           "and today's imports of a framework that the lint has just started to count.")
 HINT = ("Use a portable value (Loom and PlatformServices colors, images, fonts), Platform.current for services and events, or put the binding "
-        "in PlatformMac or LoomAppKit. Foundation is allowed. A framework that is native or device-bound by design gets an entry with a "
+        "in PlatformMac or LoomAppKit. Foundation is allowed. Metal, MetalPerformanceShaders, Accelerate and Vision can get an entry with a "
         "reason in " + ALLOWLIST + ".")
 APPLE_HINT = ("These Apple types reach the package without an import, through the re-exports of LoomUI, LoomAppKit and PlatformMac. "
               "Use PlatformImage, PlatformColor, PlatformColorSpace, the Loom image handle or a portable protocol, and convert at the "
@@ -220,12 +221,10 @@ class AllowEntry:
         self.hits = 0
 
     def describe(self):
-        return "path " + self.path + ("; frameworks " + ", ".join(self.frameworks) if self.frameworks else "; every framework")
+        return "path " + self.path + "; frameworks " + ", ".join(self.frameworks)
 
     def matches(self, path, name):
-        if self.path_regex is None or not self.path_regex.match(path):
-            return False
-        return self.frameworks is None or name in self.frameworks
+        return name in self.frameworks and self.path_regex.match(path) is not None
 
 
 def load_allowlist(root):
@@ -255,10 +254,9 @@ def load_allowlist(root):
         elif not path_value.startswith("packages/"):
             problems.append(f"{where}: path must start with packages/")
         frameworks = raw.get("frameworks")
-        if frameworks is not None and (not isinstance(frameworks, list) or not frameworks
-                                       or any(not isinstance(name, str) or name not in FRAMEWORKS for name in frameworks)
-                                       or len(set(frameworks)) != len(frameworks)):
-            problems.append(f"{where}: frameworks must be a non-empty list of {', '.join(FRAMEWORKS)} without repeats")
+        if (not isinstance(frameworks, list) or not frameworks or any(not isinstance(name, str) or name not in ALLOWABLE for name in frameworks)
+                or len(set(frameworks)) != len(frameworks)):
+            problems.append(f"{where}: frameworks must be a non-empty list of {', '.join(ALLOWABLE)} without repeats")
         reason = raw.get("reason")
         if not isinstance(reason, str) or not reason.strip() or "\n" in reason or len(reason) > 200:
             problems.append(f"{where}: needs a one-line reason (at most 200 characters)")

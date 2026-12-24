@@ -1,6 +1,7 @@
 import Foundation
 import PlatformServices
 import ChatHeaderPanels
+import ChatInputPanel
 import TelegramContext
 import TelegramMedia
 import TelegramTheme
@@ -18,6 +19,9 @@ final class ChatScreenLoomHost {
     private weak var page: LoomScreenController?
     private let wallpapers = ChatScreenWallpaperImages()
     let images: LoomMediaImages
+    private let headerSources: ChatHeaderSceneSources
+    private let composerSources: ChatComposerSceneSources
+    var partClaims: ((CGPoint) -> Bool)?
     let avatars: any LoomPeerAvatarSource
     private var wake: PlatformObservation?
     private let environment: LoomUIEnvironment
@@ -34,21 +38,27 @@ final class ChatScreenLoomHost {
         let wallpaper = ChatScreenWallpaper.make(.plain, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { _ in "" })
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: ChatTopicImages(account: context.account, fallback: wallpapers), placeholderFont: { _ in .avatar(13) })
         let images = LoomMediaImages(fallback: avatars), fallback = (context as? LoomUIContextProviding)?.loomMedia
+        let composer = ChatComposerSceneSources(scene: images)
+        let header = ChatHeaderSceneSources(scene: composer, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let media: LoomNativeControlFactory = { [slots] element, changed in
-            slots.control(named: element.style.image) ?? fallback?(element, changed)
+            slots.control(named: element.style.image) ?? header.media(element) ?? composer.media(element) ?? fallback?(element, changed)
         }
+        let layers: LoomHostedLayerFactory = { header.layer($0) ?? composer.layer($0) }
         if let page, let view = page.loomView {
             embedded = nil
             self.view = view
-            page.images = images
+            page.images = header
             page.media = media
+            page.layers = layers
         } else {
-            embedded = LoomEmbeddedScreen(.bundled(id: "chat.screen", bundle: .module), environment: environment, account: nil, frame: frame, images: images, media: media)
+            embedded = LoomEmbeddedScreen(.bundled(id: "chat.screen", bundle: .module), environment: environment, account: context, frame: frame, images: header, media: media, layers: layers)
             guard let embedded else { return nil }
             view = embedded.view
         }
         self.page = page
         self.images = images
+        headerSources = header
+        composerSources = composer
         self.avatars = avatars
         self.environment = environment
         self.chatTheme = chatTheme
@@ -74,13 +84,18 @@ final class ChatScreenLoomHost {
         return colors.count == 1 ? .color(color: first.cgColor) : .gradient(colors: colors.map(\.cgColor), rotation: Int32(skin.rotation))
     }
 
-    var headerPopupPlacement: ChatHeaderPopupPlacement {
-        ChatHeaderPopupPlacement(viewport: { [weak self] in
+    var header: ChatHeaderScene {
+        ChatHeaderScene(view: view, sources: headerSources, viewport: { [weak self] in
             self?.slots.viewportFrame ?? .zero
-        }, mount: { [weak self] popup in
-            guard let self else { return }
-            self.slots.mount(popup, slot: .header)
+        }, popup: { [weak self] popup in
+            self?.slots.mount(popup, slot: .header)
+        }, plugin: { [weak self] plugin in
+            self?.slots.show(plugin, slot: .header, as: .plugin)
         })
+    }
+
+    var composer: ChatComposerScene {
+        ChatComposerScene(view: view, sources: composerSources, viewport: { [weak self] in self?.slots.viewportFrame ?? .zero })
     }
 
     private var wallpaperValue: Value {
@@ -100,12 +115,13 @@ final class ChatScreenLoomHost {
     }
 
     func claims(_ point: CGPoint) -> Bool {
-        view.takesClick(at: point) && !slots.covers(point)
+        (view.takesClick(at: point) || partClaims?(point) == true) && !slots.covers(point)
     }
 
     private func attachChrome() {
         view.identifier = .init(Self.identifier)
         view.pointerTrackingRects = []
+        view.hostedLayerFilter = { ChatHeaderSceneSources.claims($0) || ChatComposerSceneSources.claims($0) || LoomScreenController.defaultLayers?.claims($0) == true }
         view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
         view.nativeAppearanceSpringPivot = { [weak view] element, native in
             guard let view, element.style.image == "lottie:improving_video:tint", let panel = view.element(id: "video") else { return nil }
@@ -114,7 +130,7 @@ final class ChatScreenLoomHost {
         }
         let forward = view.onEmit
         view.onEmit = { [weak self] name, args in
-            if name == "tap" || name.hasPrefix("monoforum") {
+            if name == "tap" || name == "anchor" || name == "sidebarToggled" || name.hasPrefix("monoforum") {
                 self?.onEvent?(name, args)
             } else if name == "pointerRegions", args.count == 2 {
                 self?.track(hover: args[0].asList ?? [], press: args[1].asList ?? [])
@@ -135,6 +151,11 @@ final class ChatScreenLoomHost {
 
     func send(_ name: String, _ arguments: Value...) {
         Platform.current.compositor.batch(animated: false) { _ = view.handle(name, arguments) }
+    }
+
+    func update(_ name: String, _ arguments: Value...) {
+        _ = view.runtime.handle(name, arguments)
+        if view.hasPendingUpdate { flush() }
     }
 
     func flush() {

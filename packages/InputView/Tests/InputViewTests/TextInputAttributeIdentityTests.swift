@@ -1,10 +1,10 @@
-import AppKit
 import LoomAppKit
 import LoomUI
 import Postbox
 import TelegramCore
 import XCTest
 @testable import InputView
+@testable import ChatInputText
 
 final class TextInputAttributeIdentityTests: XCTestCase {
     private func runs(_ key: NSAttributedString.Key, _ first: Any, _ second: Any) -> Int {

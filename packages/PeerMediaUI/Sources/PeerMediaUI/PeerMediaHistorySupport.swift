@@ -1,6 +1,7 @@
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
+@_exported import PeerMediaPaging
 import Foundation
 import InputDataUI
 import LoomCore
@@ -8,6 +9,7 @@ import LoomTelegram
 import LoomUI
 import Postbox
 import SwiftSignalKit
+import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -307,7 +309,7 @@ final class PeerMediaChatRowsDriver {
             if !self.restoringScroll, y < previousY, y <= height { send(config.scrollTopEvent, []) }
         }
 
-        let window: HandlerWindow = historyView?.handlerWindow ?? context.window
+        let window = (historyView?.window as? PlatformWindow) ?? context.hostWindow
         rows.attach(
             window: window,
             vote: { [weak self] id, options, submit in

@@ -1,3 +1,4 @@
+import LoomUI
 import AppAnalytics
 import ChatUI
 import LockdownDialogs
@@ -5,7 +6,7 @@ import Foundation
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 import TelegramContext
 import ChatHistoryModel
 import ChatModeTypes
@@ -54,7 +55,7 @@ extension AccountContext {
     }
 
     func presentOutOfMemoryWarning(freeSpace: UInt64) {
-        showOutOfMemoryWarning(window, freeSpace: freeSpace, context: self)
+        showOutOfMemoryWarning(freeSpace: freeSpace, context: self)
     }
 
     func navigateToThread(_ threadId: MessageId, fromId: MessageId) {

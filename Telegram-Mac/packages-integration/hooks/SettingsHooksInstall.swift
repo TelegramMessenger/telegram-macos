@@ -1,19 +1,17 @@
-import Cocoa
+import PlatformServices
 import ChatHistoryModel
 import ChatUI
 import ChatModeTypes
 import Postbox
 import SettingsUI
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
 import TelegramCore
 import ThemeSettings
-import ObjcUtils
+import Foundation
 import FeatureScreensUI
 import InlineStickerLayer
 import InputDataUI
 import InputView
-import InAppSettings
 import LoomCore
 import LoomUI
 import PremiumUI
@@ -85,7 +83,7 @@ final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPick
 }
 
 func installSettingsUIHooks() {
-    var hooks = SettingsHooks(themePreviewPNG: { NSBitmapImageRep(cgImage: generateThemePreview(for: $0, wallpaper: $1, backgroundMode: $2)).representation(using: .png, properties: [:]) }, executeInAppLink: { url in
+    var hooks = SettingsHooks(themePreviewPNG: { Platform.current.pngData(generateThemePreview(for: $0, wallpaper: $1, backgroundMode: $2)) }, executeInAppLink: { url in
         if let link = url as? inAppLink { execute(inapp: link) }
     }, resolveInstantViewUrl: { account, url in
         resolveInstantViewUrl(account: account, url: url) |> map { $0 as SettingsSearchInAppLinkValue }
@@ -127,13 +125,13 @@ func installSettingsUIHooks() {
         }, { effect.start(backdrop: $0, firstFrame: $1, completion: $2) }, effect.cancel)
     }
     hooks.makeStatusOverlayEffect = { context, name, width, height in
-        let parts = name.split(separator: ":"), size = NSSize(width: width, height: height)
+        let parts = name.split(separator: ":"), size = CGSize(width: width, height: height)
         guard parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
         switch parts[0] {
         case "sticker":
             return InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size)
         case "effect":
-            let frame = NSRect(origin: .zero, size: size)
+            let frame = CGRect(origin: .zero, size: size)
             return CustomReactionEffect(frame: frame, context: context, fileId: fileId).map(CustomReactionOverlay.init)
         default:
             return nil
@@ -204,9 +202,8 @@ func loomAppUpdateAction(_ action: LoomAppDataAction) {
 #endif
 
 func nightSolarTimes(_ latitude: Double, _ longitude: Double) -> Value {
-    guard let sun = EDSunriseSet(date: Date(), timezone: NSTimeZone.local, latitude: latitude, longitude: longitude),
-          let sunrise = sun.sunrise, let sunset = sun.sunset else { return .null }
-    return ["sunset": .int(Int(sunset.timeIntervalSince1970)), "sunrise": .int(Int(sunrise.timeIntervalSince1970))]
+    guard let sun = SunTimes(date: Date(), timeZone: .current, latitude: latitude, longitude: longitude) else { return .null }
+    return ["sunset": .int(Int(sun.sunset.timeIntervalSince1970)), "sunrise": .int(Int(sun.sunrise.timeIntervalSince1970))]
 }
 
 func locateNightSchedule(_ call: LoomCall, apply: @escaping (AutoNightSchedule) -> Void) {
@@ -221,14 +218,14 @@ func locateNightSchedule(_ call: LoomCall, apply: @escaping (AutoNightSchedule) 
     call.complete(schedule, value: { apply($0); return .null })
 }
 
-private final class SettingsRootAvatarVideoLayer: SettingsAvatarVideoLayer {
+private final class SettingsRootAvatarVideoLayer: SettingsAvatarVideoLayer, LoomLayerProvider {
     private let player: MediaPlayer
     private let surface = MediaPlayerSurface()
-    private weak var host: NSView?
+    private weak var host: PlatformHost?
     private var isPlaying = false
     let playsMedia = true
     let playbackVisibleAncestorID: String?
-    var layer: CALayer { surface.layer }
+    var nativeContent: LoomHostLayer { surface.layer }
 
     init(context: any AccountContextProtocol, video: TelegramMediaImage.VideoRepresentation, visibleAncestorID: String) {
         playbackVisibleAncestorID = visibleAncestorID
@@ -238,8 +235,8 @@ private final class SettingsRootAvatarVideoLayer: SettingsAvatarVideoLayer {
         if let timestamp = video.startTimestamp { player.seek(timestamp: timestamp) }
     }
 
-    func hosted(in view: NSView?) {
-        host = view
+    func attached(to host: LoomHost?) {
+        self.host = host as? PlatformHost
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
@@ -249,7 +246,7 @@ private final class SettingsRootAvatarVideoLayer: SettingsAvatarVideoLayer {
     func seekToStart() { player.seek(timestamp: 0) }
 
     func setPlayable(_ playable: Bool) {
-        let shouldPlay = playable && host?.window?.isKeyWindow == true
+        let shouldPlay = playable && host?.hostWindow?.isKeyWindow == true
         guard shouldPlay != isPlaying else { return }
         isPlaying = shouldPlay
         if shouldPlay {

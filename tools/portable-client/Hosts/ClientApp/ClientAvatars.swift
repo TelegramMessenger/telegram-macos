@@ -14,15 +14,24 @@ final class ClientAvatars {
     private let labels: ClientLabels
     let pictures: ClientPictures
     private var peers: [String: Peer] = [:]
+    private var files: [String: URL] = [:]
     private var accounts: [String: (peer: Peer, pictures: ClientPictures)] = [:]
 
     init(_ labels: ClientLabels, pictures: ClientPictures) { (self.labels, self.pictures) = (labels, pictures) }
 
     func name(_ peer: Peer) -> String {
-        let name = "peer:\(peer.id.toInt64())"
+        let name = LoomPeerAvatars.name(peer.id)
         peers[name] = peer
         return name
     }
+
+    func name(_ photo: URL) -> String {
+        let name = "photo:" + photo.lastPathComponent
+        files[name] = photo
+        return name
+    }
+
+    func forget(_ photo: URL) { files["photo:" + photo.lastPathComponent] = nil }
 
     static func accountName(_ id: AccountRecordId) -> String { "account-avatar:\(id.int64)" }
 
@@ -48,6 +57,10 @@ final class ClientAvatars {
         }
         if let (mark, isSelected) = mark(name) {
             if let screen { draw(mark, isSelected, canvas, rect, on: screen) }
+            return true
+        }
+        if let file = files[name] {
+            pictures.image(file, edge: Double(rect.width) * Screen.scale * 2)?.fill(canvas, rect, Radii(Double(rect.width) / 2))
             return true
         }
         let key = name.components(separatedBy: ":letters:")[0]

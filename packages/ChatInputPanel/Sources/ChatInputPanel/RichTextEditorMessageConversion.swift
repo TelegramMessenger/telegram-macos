@@ -691,7 +691,7 @@ private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: 
                 guard let alt = emoji.altText, !alt.isEmpty else { continue }
                 let start = text.length
                 text.append(alt)
-                if let fileId = Int64(emoji.id) { attributes.append(.animated(start ..< text.length, "\(arc4random())", fileId, nil, nil)) }
+                if let fileId = Int64(emoji.id) { attributes.append(.animated(start ..< text.length, "\(UInt32.random(in: .min ... .max))", fileId, nil, nil)) }
                 continue
             }
             guard !run.text.isEmpty else { continue }

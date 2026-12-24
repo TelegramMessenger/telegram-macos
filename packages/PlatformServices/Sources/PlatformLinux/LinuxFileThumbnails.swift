@@ -42,9 +42,9 @@ public protocol LinuxThumbnailBus: PortalWorkspaceBus {
 final class LinuxFileThumbnails {
     typealias Schedule = (TimeInterval, @escaping () -> Void) -> Void
 
-    private struct Job: Hashable {
-        let request: LinuxThumbnailRequest
-        let modified: Int
+    private enum Job: Hashable {
+        case read(uri: String, modified: Int, flavor: LinuxThumbnailFlavor, cachedAt: Date)
+        case service(LinuxThumbnailRequest, modified: Int)
     }
 
     private let lock = NSLock()
@@ -90,28 +90,39 @@ final class LinuxFileThumbnails {
             let answer = { (image: PlatformImage?) in
                 deliver { completion(image.flatMap { Self.fitted($0, side: side, scale: scale) }) }
             }
-            if let image = cached(lookup, in: fitting) { return answer(image) }
-            let smaller = { [self] in cached(lookup, in: LinuxThumbnailFlavor.allCases.reversed().filter { $0.pixels < pixels }) }
-            guard let flavor = fitting.first, let mimeType = mimeType(path) else { return answer(smaller()) }
-
-            let request = LinuxThumbnailRequest(uri: uri, mimeType: mimeType, flavor: flavor)
-            let job = Job(request: request, modified: modified)
-            let first = lock.withLock {
-                waiting[job, default: []].append(answer)
-                return waiting[job]?.count == 1
-            }
-            guard first else { return }
-            let pending = Pending { [self] in
-                let answers = lock.withLock { waiting.removeValue(forKey: job) }
-                work { [self] in
-                    let isUnchanged = Self.modificationTime(path) == modified
-                    let image = isUnchanged ? cached(lookup, in: fitting) ?? smaller() : nil
-                    answers?.forEach { $0(image) }
+            cached(lookup, in: fitting) { [self] image in
+                if let image { return answer(image) }
+                let smaller = LinuxThumbnailFlavor.allCases.reversed().filter { $0.pixels < pixels }
+                guard let flavor = fitting.first, let mimeType = mimeType(path) else {
+                    return cached(lookup, in: smaller, completion: answer)
                 }
+
+                let request = LinuxThumbnailRequest(uri: uri, mimeType: mimeType, flavor: flavor)
+                let job = Job.service(request, modified: modified)
+                guard start(job, answer) else { return }
+                let pending = Pending { [self] in
+                    let finish = takeAnswers(job)
+                    work { [self] in
+                        guard Self.modificationTime(path) == modified else { return finish(nil) }
+                        cached(lookup, in: fitting + smaller, completion: finish)
+                    }
+                }
+                pending.keep(bus.createThumbnail(request) { pending.finish() })
+                schedule(timeout) { pending.finish() }
             }
-            pending.keep(bus.createThumbnail(request) { pending.finish() })
-            schedule(timeout) { pending.finish() }
         }
+    }
+
+    private func start(_ job: Job, _ answer: @escaping (PlatformImage?) -> Void) -> Bool {
+        lock.withLock {
+            waiting[job, default: []].append(answer)
+            return waiting[job]?.count == 1
+        }
+    }
+
+    private func takeAnswers(_ job: Job) -> (PlatformImage?) -> Void {
+        let answers = lock.withLock { waiting.removeValue(forKey: job) }
+        return { image in answers?.forEach { $0(image) } }
     }
 
     private struct Lookup {
@@ -120,15 +131,25 @@ final class LinuxFileThumbnails {
         let modified: Int
     }
 
-    private func cached(_ lookup: Lookup, in flavors: [LinuxThumbnailFlavor]) -> PlatformImage? {
-        for flavor in flavors {
+    private func cached(_ lookup: Lookup, in flavors: [LinuxThumbnailFlavor], from startIndex: Int = 0,
+                        completion: @escaping (PlatformImage?) -> Void) {
+        for index in startIndex..<flavors.count {
+            let flavor = flavors[index]
             let path = "\(directory)/\(flavor.rawValue)/\(lookup.name)"
-            guard Self.modificationTime(path) != nil, let picture = bus.decodeThumbnail(at: path, maximumPixels: flavor.pixels),
-                  picture.uri == lookup.uri, picture.modificationTime.flatMap(Self.seconds) == lookup.modified,
-                  max(picture.image.width, picture.image.height) <= flavor.pixels else { continue }
-            return picture.image
+            guard let date = Self.modificationDate(path) else { continue }
+            let job = Job.read(uri: lookup.uri, modified: lookup.modified, flavor: flavor, cachedAt: date)
+            let first = start(job) { [self] image in
+                if let image { return completion(image) }
+                cached(lookup, in: flavors, from: index + 1, completion: completion)
+            }
+            guard first else { return }
+            let picture = bus.decodeThumbnail(at: path, maximumPixels: flavor.pixels)
+            let finish = takeAnswers(job)
+            guard let picture, picture.uri == lookup.uri, picture.modificationTime.flatMap(Self.seconds) == lookup.modified,
+                  max(picture.image.width, picture.image.height) <= flavor.pixels else { return finish(nil) }
+            return finish(picture.image)
         }
-        return nil
+        completion(nil)
     }
 
     private func mimeType(_ path: String) -> String? {
@@ -142,10 +163,13 @@ final class LinuxFileThumbnails {
     }
 
     private static func modificationTime(_ path: String) -> Int? {
+        modificationDate(path).flatMap { Int(exactly: $0.timeIntervalSince1970.rounded(.down)) }
+    }
+
+    private static func modificationDate(_ path: String) -> Date? {
         let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: resolved), attributes[.type] as? FileAttributeType == .typeRegular,
-              let date = attributes[.modificationDate] as? Date else { return nil }
-        return Int(exactly: date.timeIntervalSince1970.rounded(.down))
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: resolved), attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
+        return attributes[.modificationDate] as? Date
     }
 
     private static func fitted(_ image: PlatformImage, side: CGFloat, scale: CGFloat) -> PlatformImage? {

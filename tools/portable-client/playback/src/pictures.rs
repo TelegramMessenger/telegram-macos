@@ -91,7 +91,13 @@ impl Drop for Sticker {
 
 impl Sticker {
     pub fn open(data: &[u8], edge: u32, fps: u32) -> Option<Self> {
-        let mut json = Vec::new();
+        let hint = data
+            .last_chunk::<4>()
+            .map(|tail| u32::from_le_bytes(*tail) as usize)
+            .unwrap_or(0)
+            .min(data.len().saturating_mul(32))
+            .min(MAX_JSON as usize);
+        let mut json = Vec::with_capacity(hint);
         GzDecoder::new(data).take(MAX_JSON + 1).read_to_end(&mut json).ok()?;
         if json.len() as u64 > MAX_JSON {
             return None;
@@ -413,6 +419,13 @@ mod tests {
             }
             assert_eq!(got, expected);
         }
+    }
+
+    #[test]
+    fn sticker_open_rejects_forged_huge_isize_without_panicking() {
+        let mut forged = vec![0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0];
+        forged.extend_from_slice(&u32::MAX.to_le_bytes());
+        assert!(Sticker::open(&forged, 128, 30).is_none());
     }
 
     #[test]

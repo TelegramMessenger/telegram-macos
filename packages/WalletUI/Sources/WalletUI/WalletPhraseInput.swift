@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils

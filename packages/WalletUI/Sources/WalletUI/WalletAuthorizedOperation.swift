@@ -2,7 +2,7 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import Foundation
-import LoomAppKit
+import LoomUI; import PlatformServices
 import SwiftSignalKit
 import WalletContext
 import LoomCore
@@ -39,7 +39,7 @@ func walletNoticeRecord(_ handler: String, _ arguments: [Value]) -> Value? {
     LoomMenuHost.evaluate("wallet.notice", bundle: .module, handler: handler, arguments: arguments)
 }
 
-func showWalletNotice(_ kind: String, _ fields: [String: Value] = [:], environment: WalletUIEnvironment, for window: Window, answered: ((Bool) -> Void)? = nil) {
+func showWalletNotice(_ kind: String, _ fields: [String: Value] = [:], environment: WalletUIEnvironment, for window: PlatformWindow, answered: ((Bool) -> Void)? = nil) {
     var accepted = false
     guard let account = environment.account, let base = (account as? LoomUIContextProviding)?.loomUI,
           LoomScreens.notice(.bundled(id: "wallet.notice", bundle: .module), environment: walletLoomEnvironment(base), account: account, event: "show",
@@ -50,7 +50,7 @@ func showWalletNotice(_ kind: String, _ fields: [String: Value] = [:], environme
 }
 
 @available(macOS 10.15, *)
-func showWalletErrorNotice(_ kind: String, _ error: WalletContext.WalletError, environment: WalletUIEnvironment, for window: Window) {
+func showWalletErrorNotice(_ kind: String, _ error: WalletContext.WalletError, environment: WalletUIEnvironment, for window: PlatformWindow) {
     guard error != .authorizationCancelled else { return }
     showWalletNotice(kind, walletErrorFields(error), environment: environment, for: window)
 }
@@ -102,7 +102,7 @@ final class WalletAuthorizedOperationHandle {
 @available(macOS 10.15, *)
 func performWalletAuthorizedOperation<Value>(
     context: any AccountContextProtocol,
-    window: Window,
+    window: PlatformWindow,
     showsProgress: Bool = true,
     progress: LoomSpinnerBinding? = nil,
     operation: @escaping (String?) -> Signal<Value, WalletContext.WalletError>,

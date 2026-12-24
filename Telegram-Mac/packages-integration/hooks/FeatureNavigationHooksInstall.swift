@@ -1,6 +1,5 @@
 import InputView
 import TelegramCore
-import LoomAppKit
 import TelegramTheme
 import FeatureNavigation
 import PremiumUI

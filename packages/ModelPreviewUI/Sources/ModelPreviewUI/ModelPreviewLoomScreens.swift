@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -51,7 +50,7 @@ public enum ModelPreviewLoomScreens {
         }
     }
 
-    public static func open(_ request: ModelViewerRequest, for window: Window) {
+    public static func open(_ request: ModelViewerRequest, for window: PlatformWindow) {
         guard let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
         LoomScreens.present("model.viewer", environment: environment, for: window, native: ["request": ModelViewerTarget(request)])
     }

@@ -19,10 +19,7 @@ on mode(id) {
         pending = id
         try {
             if id == "system" { account.setNightMode("system") }
-            else {
-                await themes.pickTheme(id, true)
-                account.setNightMode("disabled")
-            }
+            else { await themes.pickTheme(id, true) }
         } catch err {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }

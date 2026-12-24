@@ -5,6 +5,7 @@ import FeatureScreensUI
 import TelegramTheme
 import ChatMessageContent
 import HiddenChats
+import InputDataUI
 import LocalAnimations
 import TelegramMedia
 
@@ -33,5 +34,5 @@ func installChatHistoryModelHooks() {
         LockdownContentPolicy.generation
     }, effectiveAutoplayMedia: {
         LockdownContentPolicy.restrictsAutomaticMedia ? LockdownContentPolicy.stillAutoplay : $0
-    }, isDownloable: { $0.isDownloable($1) }))
+    }, isDownloable: { $0.isDownloable($1) }, toast: { LoomAppUI.toast($0, for: $1.window) }))
 }

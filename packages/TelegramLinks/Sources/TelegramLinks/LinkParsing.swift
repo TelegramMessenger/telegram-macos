@@ -139,7 +139,9 @@ private func parseQueryChatAction(
     }
 
     var action: ParsedChatLinkAction? = nil
-    loop: for (key, value) in vars {
+    let keysByPriority = ["album", "collection", "startapp", "start", "startgroup", "startchannel", "voicechat", "videochat", "livestream", "attach", "appname", "text"]
+    loop: for key in keysByPriority {
+        guard let value = vars[key] else { continue }
         switch key {
         case "startapp" where isResolve:
             action = .makeWebview(appname: "", command: value)
@@ -160,7 +162,7 @@ private func parseQueryChatAction(
         case "appname" where isResolve:
             action = .makeWebview(appname: value, command: vars["startapp"])
             break loop
-        case "text":
+        case "text" where action == nil:
             if !value.isEmpty {
                 action = .inputText(text: escape(with: value, addPercent: false), behavior: .automatic)
             }
@@ -361,13 +363,15 @@ private func parseWebAction(_ link: String, urlString: String, options: InAppLin
         guard let manager = pathParts.first, !manager.isEmpty, options.hasContext else { return nil }
         return .createBot(link: urlString, managerUsername: manager, botUsername: pathParts.count >= 2 ? pathParts[1] : "", title: urlVars(with: value).0["name"]?.replacingOccurrences(of: "+", with: " "))
     }
-    if string.hasPrefix("confirmphone") {
+    let path = string.prefix { $0 != "?" }
+    let command = path.hasSuffix("/") ? path.dropLast() : path
+    if command == "confirmphone" {
         let vars = urlVars(with: string).0
         if options.hasContext, let phone = vars["phone"], let hash = vars["hash"] {
             return .confirmPhone(link: urlString, phone: phone, hash: hash)
         }
-    } else if string.hasPrefix("socks") || string.hasPrefix("proxy") {
-        let isMtp = string.hasPrefix("proxy")
+    } else if command == "socks" || command == "proxy" {
+        let isMtp = command == "proxy"
         if options.hasContext, options.hasApplyProxy, let settings = parseProxySettings(urlVars(with: string).0, mtp: isMtp, escapeCredentials: !isMtp) {
             return .socks(link: urlString, settings)
         }

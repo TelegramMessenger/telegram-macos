@@ -4,16 +4,21 @@ import PlatformServices; import FoundationUtils
 import LoomUI
 import Postbox
 import TelegramTheme
-import SceneEffects
+
+public protocol ChatWalletTransferDiamond: AnyObject {
+    var slot: LoomLayerSlot { get }
+    var isRenderingEnabled: Bool { get set }
+    func fly(width: CGFloat, rotationSpeed: Float, isDark: Bool, matchesCard: Bool)
+}
 
 @available(macOS 10.15, *)
 public struct ChatWalletTransferFlightSource {
-    public let diamond: InteractiveDiamondView
+    public let diamond: any ChatWalletTransferDiamond
     public let window: PlatformWindow
     public let center: CGPoint
     public let width: CGFloat
 
-    public init(diamond: InteractiveDiamondView, window: PlatformWindow, center: CGPoint, width: CGFloat) {
+    public init(diamond: any ChatWalletTransferDiamond, window: PlatformWindow, center: CGPoint, width: CGFloat) {
         self.diamond = diamond
         self.window = window
         self.center = center
@@ -397,7 +402,7 @@ public final class ChatWalletTransferAnimation {
                 let diamond = source.diamond
                 diamond.slot.view.setFrameOrigin(CGPoint(x: center.x - diamond.slot.view.frame.width / 2, y: center.y - diamond.slot.view.frame.height / 2))
                 let width = ChatWalletTransferFlightMotion.width(sourceWidth: source.width, targetWidth: slot.width, t: t)
-                diamond.updateWalletTransfer(width: width, rotationSpeed: ChatWalletTransferFlightMotion.rotationSpeed(t: t), completion: false, isDark: theme.colors.isDark, appearance: ChatWalletTransferFlightMotion.usesCardAppearance(t: t) ? .cool : .blue)
+                diamond.fly(width: width, rotationSpeed: ChatWalletTransferFlightMotion.rotationSpeed(t: t), isDark: theme.colors.isDark, matchesCard: ChatWalletTransferFlightMotion.usesCardAppearance(t: t))
                 if t >= 1.0 {
                     self.flights.removeValue(forKey: id)
                     self.endedFlights.insert(id)

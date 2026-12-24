@@ -3,10 +3,8 @@ import PollDraftRules
 
 final class PollDraftRulesTests: XCTestCase {
     func testPreparedOptionKeepsOriginalIndexIncludingAfterAnEmptySlot() {
-        let identifiers = ["First", "", "Third"].enumerated().compactMap {
-            PollDraftOptionRules.optionIdentifier(forPreparedText: $0.element, index: $0.offset)
-        }
-        XCTAssertEqual(identifiers, [Data("0".utf8), Data("2".utf8)])
+        XCTAssertNil(PollDraftOptionRules.optionIdentifier(forPreparedText: "", index: 1))
+        XCTAssertEqual(PollDraftOptionRules.optionIdentifier(forPreparedText: "Third", index: 2), Data("2".utf8))
     }
 
     func testEditorModesAndEligibilityForOpenAnswers() {

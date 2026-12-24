@@ -133,12 +133,9 @@ final class ClientEditingTests: SampleProfileTests {
 
         func check(_ name: String, _ domain: AddressNameDomain) -> Signal<AddressNameValidationStatus, NoError> { .single(.availability(.available)) }
         func setName(_ name: String?, _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { .fail(.text("UnknownError")) }
-        func setActive(_ name: String, _ active: Bool, _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { .never() }
-        func reorder(_ names: [TelegramPeerUsername], _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { .never() }
-        func removeBirthday() -> Signal<Never, ClientFailure> { .never() }
+        func setBirthday(_ birthday: TelegramBirthday?) -> Signal<Never, ClientFailure> { .fail(.text("Login.FloodWait")) }
         func setAccess(_ id: PeerId, _ access: ClientAccess) -> Signal<Never, ClientFailure> { .never() }
         func revokeLink(_ id: PeerId) -> Signal<Never, ClientFailure> { .never() }
-        func published() -> Signal<[Peer], NoError> { .never() }
 
         func setProfile(first: String?, last: String?, about: String?) -> Signal<Never, ClientFailure> {
             Signal { subscriber in
@@ -236,14 +233,11 @@ final class ClientEditingTests: SampleProfileTests {
 
             func check(_ name: String, _ domain: AddressNameDomain) -> Signal<AddressNameValidationStatus, NoError> { .never() }
             func setName(_ name: String?, _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { note("name \(name ?? "-") \(place(domain))") }
-            func setActive(_ name: String, _ active: Bool, _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { note("active \(name) \(active) \(place(domain))") }
-            func reorder(_ names: [TelegramPeerUsername], _ domain: AddressNameDomain) -> Signal<Never, ClientFailure> { note("order \(names.count) \(place(domain))") }
             func setProfile(first: String?, last: String?, about: String?) -> Signal<Never, ClientFailure> { note("profile \(first ?? "-") \(last ?? "-") \(about ?? "-")") }
-            func removeBirthday() -> Signal<Never, ClientFailure> { note("birthday") }
+            func setBirthday(_ birthday: TelegramBirthday?) -> Signal<Never, ClientFailure> { note("birthday " + (birthday.map { "\($0.day) \($0.month) \($0.year ?? 0)" } ?? "-")) }
             func setInfo(_ id: PeerId, title: String?, about: String?) -> Signal<Never, ClientFailure> { note("info") }
             func setAccess(_ id: PeerId, _ access: ClientAccess) -> Signal<Never, ClientFailure> { note("access " + [access.forwarding, access.joinToSend, access.approve].map { $0.map { $0 ? "1" : "0" } ?? "-" }.joined()) }
             func revokeLink(_ id: PeerId) -> Signal<Never, ClientFailure> { note("link \(id.id._internalGetInt64Value())") }
-            func published() -> Signal<[Peer], NoError> { .never() }
         }
         let run = try sample(), recorder = Recorder(), editing = ClientEditing(run.account, engine: TelegramEngine(account: run.account), labels: run.labels, avatars: run.avatars, profiles: recorder, birthdayRule: .single(nil))
         let me = String(own.toInt64()), channel = String(diary.toInt64())
@@ -254,10 +248,8 @@ final class ClientEditingTests: SampleProfileTests {
             return recorder.asked + answers
         }
         XCTAssertEqual(write(.updateProfile(firstName: "A", lastName: nil, about: nil)), ["profile A - -", "null", "done"])
-        XCTAssertEqual(write(.setBirthday(date: nil)), ["birthday", "null", "done"])
-        XCTAssertEqual(write(.setBirthday(date: 5)), [])
-        XCTAssertEqual(write(.setUsernameActive(id: me, name: "a", active: true)) + write(.setUsernameActive(id: channel, name: "a", active: false)), ["active a true own", "null", "done", "active a false 10", "null", "done"])
-        XCTAssertEqual(write(.reorderUsernames(id: channel, names: ["unknown"])), ["failed"])
+        XCTAssertEqual(write(.setBirthday(date: nil)), ["birthday -", "null", "done"])
+        XCTAssertEqual(write(.setBirthday(date: 978_350_400)), ["birthday 1 1 2001", "null", "done"])
         XCTAssertEqual(write(.setVisibility(id: channel, settings: LoomRecord(["address": "free_name", "forwarding": .null, "joinToSend": .null, "approve": .null]))), ["name free_name 10", "access ---", "null", "done"])
         XCTAssertEqual(write(.setVisibility(id: channel, settings: LoomRecord(["address": "", "forwarding": false, "joinToSend": "members", "approve": true]))), ["name - 10", "access 011", "null", "done"])
         XCTAssertEqual(write(.setVisibility(id: channel, settings: LoomRecord(["address": .null, "forwarding": true, "joinToSend": "everyone", "approve": false]))), ["access 100", "null", "done"])
@@ -285,12 +277,56 @@ final class ClientEditingTests: SampleProfileTests {
         XCTAssertTrue(run.wait { run.modal == nil })
     }
 
-    func testEveryAnswerAboutANameIsPassedOn() {
-        let formats: [(AddressNameFormatError, String)] = [(.startsWithUnderscore, "underscoreStart"), (.endsWithUnderscore, "underscoreEnd"), (.startsWithDigit, "digitStart"), (.tooShort, "tooShort"), (.invalidCharacters, "invalidCharacters")]
-        for (error, name) in formats { XCTAssertEqual(ClientEditing.check(.invalidFormat(error), "a"), ["username": "a", "kind": "invalidFormat", "format": .string(name)]) }
-        for (answer, name) in [(.available, "available"), (.invalid, "invalid"), (.taken, "taken"), (.purchaseAvailable, "purchaseAvailable")] as [(AddressNameAvailability, String)] {
-            XCTAssertEqual(ClientEditing.check(.availability(answer), "a"), ["username": "a", "kind": "availability", "availability": .string(name)])
+    private func calendar(_ run: SampleProfile, _ editor: Screen) throws -> Screen {
+        editor.send("open", ["birthday"])
+        XCTAssertTrue(run.wait { run.modal.map { $0.value("displayYear") != .null } == true })
+        return try XCTUnwrap(run.modal)
+    }
+
+    private func hasBirthday(_ editor: Screen, _ year: Int?) -> Bool {
+        guard let shown = editor.value("data").fields?["birthday"] else { return false }
+        let text = shown.asString ?? ""
+        return year.map { text.contains(String($0)) } ?? text.isEmpty
+    }
+
+    func testABirthdayIsPickedAndRemoved() throws {
+        let run = try sample(), (_, editor) = try edit(run, own)
+        try calendar(run, editor).send("yearPicked", [2001])
+        try run.tap("next")
+        try run.tap("day.3")
+        XCTAssertTrue(run.wait { run.modal == nil })
+        XCTAssertEqual(try run.dialog()["text"], run.labels.text("Birthday.Alert.Added"))
+        XCTAssertTrue(run.wait { hasBirthday(editor, 2001) })
+        XCTAssertEqual(try calendar(run, editor).value("displayYear"), 2001)
+        run.pages?.closeModal()
+        XCTAssertTrue(run.wait { run.modal == nil })
+        XCTAssertTrue(hasBirthday(editor, 2001))
+        editor.send("open", ["birthday_remove"])
+        XCTAssertTrue(run.wait { hasBirthday(editor, nil) })
+    }
+
+    func testARefusedBirthdayIsReported() throws {
+        let run = try sample(), (_, editor) = try edit(run, own)
+        _ = try slowed(run)
+        editor.send("birthdayPicked", [978_350_400])
+        XCTAssertEqual(try run.dialog()["text"], run.labels.text("Login.FloodWait"))
+    }
+
+    func testABirthdayKeepsItsDayWithAndWithoutAYear() throws {
+        for birthday in [TelegramBirthday(day: 29, month: 2, year: nil), TelegramBirthday(day: 31, month: 12, year: 1960), TelegramBirthday(day: 1, month: 1, year: 2001)] {
+            XCTAssertEqual(try XCTUnwrap(birthday.dateForPicker).birthday, birthday)
         }
-        XCTAssertEqual(ClientEditing.check(.checking, "a"), ["username": "a", "kind": "checking"])
+    }
+
+    func testLoggingOutOffersToChangeTheNumber() throws {
+        let run = try sample()
+        _ = try run.open(own)
+        run.pages?.section("headerLogout")
+        XCTAssertTrue(run.wait { run.modal != nil })
+        let logout = try XCTUnwrap(run.modal)
+        try run.tap("changePhoneNumber")
+        XCTAssertTrue(run.wait { run.modal !== logout && run.modal?.value("ready") == true })
+        run.pages?.closeModal()
+        XCTAssertTrue(run.wait { run.modal == nil })
     }
 }

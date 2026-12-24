@@ -2,7 +2,7 @@ import InputDataUI
 import AppAnalytics
 import Dispatch
 import SwiftSignalKit
-import LoomAppKit
+import Foundation; import LoomCore; import LoomUI; import PlatformServices
 
 enum SharePickerActionStart { case started, busy, closed, cancelled }
 
@@ -49,7 +49,7 @@ final class SharePickerAction {
     deinit { disposable.dispose() }
 }
 
-func sharePickerConfirmation(context: AnalyticsContext, window: Window, header: String, information: String, ok: String) -> Signal<Bool, NoError> {
+func sharePickerConfirmation(context: AnalyticsContext, window: PlatformWindow, header: String, information: String, ok: String) -> Signal<Bool, NoError> {
     Signal { subscriber in
         let lifetime = context.beginPresentation()
         let deliver: (Bool?) -> Void = { value in

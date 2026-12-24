@@ -1,11 +1,10 @@
-import TelegramMedia; import PlatformServices
+import TelegramMedia; import PlatformServices; import OnDeviceSpeech
 import ChatCore
 import ChatDrawnRows
 import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import FoundationUtils
-import HTMLBubbles
 import InputTextView
 import LoomCore
 import LoomUI
@@ -30,7 +29,7 @@ public final class ChatCompactAttachmentParameters: ChatMediaGalleryParameters {
 
     public var voice: Voice?
     public var waveformWidth: CGFloat = 0
-    fileprivate(set) var fileThumb: CGImage?
+    fileprivate(set) var fileThumb: LoomPixelImage?
 }
 
 public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow, ChatCompactListRow, ChatReactionsRow {
@@ -81,10 +80,10 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     public let parameters: ChatCompactAttachmentParameters
     public let compactReply: ChatCompactReply?
     private let neighbors: MessageBubbleImageNeighbors
-    private var mask: (CGImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
+    private var mask: (LoomPixelImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
     public var leading: Bool { layout?.leading ?? isIncoming }
     private let date: ChatHostSelectableText
-    private let state, read: CGImage?
+    private let state, read: LoomPixelImage?
     private let statusLook: ChatHistoryStatus.Look
     public let sending, isFailed: Bool
     private let isCopyProtected: Bool

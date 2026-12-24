@@ -4,6 +4,7 @@ import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import XCTest
 
 final class ClientTwoStepTests: XCTestCase {
@@ -165,7 +166,7 @@ final class ClientTwoStepTests: XCTestCase {
         try sample.settle("new hint") { sample.page?.value("config").fields?["hint"] == "a new hint" }
         try enter("typed once", "remove", sample)
         try sample.tap("remove")
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("page without a password") { sample.shows("setPassword") }
         try sample.back("Privacy and Security")
         try sample.settle("status") { sample.texts("twoStep") == ["Two-Step Verification", "Off"] }

@@ -1,6 +1,7 @@
 import AppKit
 import LoomAppKit
 @testable import InputView
+@testable import ChatInputText
 
 extension ChatInputTextView {
     var loomEditor: MacTextEditor { textView as! MacTextEditor }

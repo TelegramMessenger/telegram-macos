@@ -24,7 +24,7 @@ final class WalletLookup {
     private typealias Results = (peers: [EnginePeer], addresses: [PeerId: String]?)
     private typealias Destination = WalletContext.ResolvedTransferRecipient
     private let engine: TelegramEngine
-    private let hooks: LoomAppDataAccountHooks
+    private var hooks: LoomAppDataAccountHooks
     private let host: any LoomWalletDestination
     private let emit: (LoomAppDataUpdate) -> Void
     private let lifetime = DisposableSet(), search = MetaDisposable(), selection = MetaDisposable()
@@ -34,6 +34,7 @@ final class WalletLookup {
 
     init(_ engine: TelegramEngine, _ hooks: LoomAppDataAccountHooks, _ host: any LoomWalletDestination, _ emit: @escaping (LoomAppDataUpdate) -> Void) {
         (self.engine, self.hooks, self.host, self.emit) = (engine, hooks, host, emit)
+        self.hooks.features = nil
     }
 
     func cancel() { lifetime.dispose() }

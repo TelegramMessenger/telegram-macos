@@ -1,4 +1,3 @@
-import LoomAppKit
 import CanvasMetrics
 import Colors; import FoundationUtils
 import LoomCore
@@ -18,10 +17,6 @@ func editImageCanvasBlurredImage(_ image: LoomPixelImage) -> LoomPixelImage? {
     let backdrop = pictures.color(PlatformColor(red: 0, green: 0, blue: 0)).cropped(to: bounds)
     let picture = pictures.picture(small).resized(to: bounds.size).composited(over: backdrop).applying(.blur(sigma: 8))
     return pictures.renderer(matching: source, blendsInLinearLight: true).image(picture, in: bounds)?.cgImage
-}
-
-func editImageCanvasDensePoints(_ points: [CGPoint]) -> [CGPoint] {
-    CanvasVectorGeometry.densePoints(points.map { (x: Double($0.x), y: Double($0.y)) }).map { CGPoint(x: $0.x, y: $0.y) }
 }
 
 func editImageCanvasArrowHead(points: [CGPoint], lineWidth: CGFloat, canvasSize: CGSize) -> [CGPoint]? {

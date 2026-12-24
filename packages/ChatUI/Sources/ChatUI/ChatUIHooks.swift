@@ -58,7 +58,6 @@ public struct ChatUIHooks {
     public func navigateToChatWithFocus(_ context: any AccountContextProtocol, _ location: ChatLocation, _ focus: ChatFocusTarget?, _ action: ChatInitialAction?) {
         openChat(nil, context, location, focus, action, false, nil)
     }
-    public var pushPeerMedia: (LoomScreenController?, any AccountContextProtocol, PeerId, ThreadInfo?, AnalyticsContext) -> Void = { _, _, _, _, _ in }
     public typealias PeerInfoRoute = (LoomScreenController?, any AccountContextProtocol, PeerId, ThreadInfo?, PeerExpiringStoryListContext?, PeerMediaCollectionMode?, Int32?, AnalyticsContext) -> Void
     public var pushPeerInfo: PeerInfoRoute = { _, _, _, _, _, _, _, _ in }
     public func navigateToChatObserved(_ source: LoomScreenController?, _ context: any AccountContextProtocol, _ location: ChatLocation, _ focus: ChatFocusTarget?, _ action: ChatInitialAction?, _ additional: Bool, analyticsContext: AnalyticsContext) {
@@ -77,10 +76,8 @@ public struct ChatUIHooks {
     public var showStories: (any AccountContextProtocol, Bool, StoryInitialIndex?, Bool, AnalyticsContext?) -> Void = { _, _, _, _, _ in }
     public var showInlineAudioPlayer: (APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _ in }
     public var restoreInlineAudioPlayer: (LoomNavigationHost, APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _, _ in }
-    public var showSendAudio: (any AccountContextProtocol, ChatInteraction, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
     public typealias PreviewSender = ([URL], ChatInteraction, Bool, Updated_ChatTextInputState?, AnalyticsContext, AnalyticsMediaJourney?, @escaping () -> Bool, @escaping () -> ModalMorphRegion?) -> Void
     public var showPreviewSender: PreviewSender = { _, _, _, _, _, journey, _, _ in journey?.discard() }
-    public var removeChatInteractively: (any AccountContextProtocol, PeerId, Int64?, PeerId?) -> Signal<Bool, NoError> = { _, _, _, _ in .single(false) }
     public var requestOrJoinGroupCall: (any AccountContextProtocol, PeerId?, PeerId, CachedChannelData.ActiveCall?, GroupCallInfo?, String?, InternalGroupCallReference?) -> Signal<ChatGroupCallJoinResult, NoError> = { _, _, _, _, _, _, _ in .single(.fail) }
     public var createVoiceChat: (any AccountContextProtocol, PeerId, Bool) -> Void = { _, _, _ in }
     public var editForumTopic: (PeerId, MessageHistoryThreadData, Int64, any AccountContextProtocol) -> Void = { _, _, _, _ in }

@@ -13,9 +13,7 @@ public final class Downloads {
     public struct Interrupted: Error {}
 
     private final class Entry {
-        var state: State
-        var fetch: DisposableSet?
-        var renew: (() -> Void)?
+        var state: State, fetch: DisposableSet?, renew: (() -> Void)?
         var waiting: [(Result<String, Error>) -> Void] = []
         let watch = MetaDisposable()
 
@@ -28,9 +26,8 @@ public final class Downloads {
     }
 
     public var changed: ((_ settled: Bool) -> Void)?
-    private let box: MediaBox
+    private let box: MediaBox, removals = MetaDisposable()
     private var entries: [String: Entry] = [:]
-    private let removals = MetaDisposable()
 
     public init(_ box: MediaBox) {
         self.box = box
@@ -72,22 +69,20 @@ public final class Downloads {
 
     public func cancel(_ resource: MediaResource) {
         guard let entry = entries[resource.id.stringRepresentation], entry.fetch != nil else { return }
-        entry.waiting = []
-        settle(entry, .remote)
+        _ = settle(entry, .remote)
     }
 
     private func finish(_ key: String, _ result: Result<String, Error>) {
         guard let entry = entries[key], entry.fetch != nil else { return }
-        let waiting = entry.waiting
-        entry.waiting = []
-        settle(entry, (try? result.get()) == nil ? .remote : .local)
-        waiting.forEach { $0(result) }
+        settle(entry, (try? result.get()) == nil ? .remote : .local).forEach { $0(result) }
     }
 
-    private func settle(_ entry: Entry, _ state: State) {
+    private func settle(_ entry: Entry, _ state: State) -> [(Result<String, Error>) -> Void] {
+        let waiting = entry.waiting
         entry.fetch?.dispose()
-        (entry.fetch, entry.renew, entry.state) = (nil, nil, state)
+        (entry.fetch, entry.renew, entry.waiting, entry.state) = (nil, nil, [], state)
         changed?(true)
+        return waiting
     }
 
     private func entry(_ resource: MediaResource) -> Entry {

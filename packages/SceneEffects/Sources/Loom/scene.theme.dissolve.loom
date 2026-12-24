@@ -1,0 +1,52 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+let blockSide = 2
+let mostBlocks = 480000
+let held = 1000000000000.0
+let fadeOut = 0.25
+let blockScale = [1.5, 0.25, 0.22, 0.35]
+let specks = [0.96, 0.09]
+
+state width = 0
+state height = 0
+state image = ""
+state mirrored = false
+state radial = false
+state since = 0.0
+state covered = true
+state fading = false
+
+on start(at) {
+    since = at
+    covered = false
+    after(sweep() + longest()) { emit("finished") }
+}
+
+on fade() {
+    fading = true
+    after(fadeOut) { emit("finished") }
+}
+
+func side() = mirrored ? -1 : 1
+func sweep() = radial ? 0.55 : 0.38
+func longest() = radial ? 0.75 : 0.6
+func timing() = radial ? [0.55, 0.1, 0.12, 9] : [0.38, 0.16, 0.18, 9]
+func front() = radial ? [width / 2, height / 2, 1] : [0 - side(), 0]
+func push() = radial ? [150, 0.35, 0.55, 0] : [125, 0.35, -0.3 * side(), -0.45]
+func wind() = radial ? [520, 0, 0.8, 3.9] : [-1500 * side(), -870, 0.8, 3.9]
+func life() = radial ? [0.4, 0.75, 0.3, 0] : [0.32, 0.6, 0.3, 0]
+
+ZStack(alignment: .topLeading) {
+    if !fading {
+        Image(image).frame(width: width, height: height)
+            .layerEffect("scatter", [blockSide, 0, mostBlocks], timing(), front(), push(), wind(), life(), blockScale, specks,
+                         animated: true, clock: ["since": since > 0 ? since : held])
+            .id("effect")
+    }
+    Image(image).frame(width: width, height: height)
+        .opacity(covered && !fading ? 1 : 0)
+        .animation(duration: fading ? fadeOut : 0, curve: "linear")
+        .id("still")
+}.frame(width: width, height: height)

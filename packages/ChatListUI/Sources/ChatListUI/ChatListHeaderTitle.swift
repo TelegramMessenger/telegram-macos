@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import Postbox
 import TelegramContext
 import InlineStickerLayer
@@ -9,11 +9,11 @@ import LoomCore
 import LoomUI
 
 final class ChatListHeaderTitle {
-    var statusPlacement: (() -> (window: Window, frame: NSRect)?)?
+    var statusPlacement: (() -> (window: PlatformWindow, frame: NSRect)?)?
     private(set) var badge: PremiumStatusLayer?
     private var hasStatus = false
     private var badgeGeneration = 0
-    private weak var effectPanel: Window?
+    private weak var effectPanel: PlatformAuxiliaryWindow?
 
     deinit {
         closeEffectPanel()
@@ -60,10 +60,8 @@ final class ChatListHeaderTitle {
     }
 
     private func closeEffectPanel() {
-        if let panel = effectPanel {
-            panel.parent?.removeChildWindow(panel)
-            panel.orderOut(nil)
-        }
+        effectPanel?.owner = nil
+        effectPanel?.hide()
         effectPanel = nil
     }
 
@@ -79,30 +77,7 @@ final class ChatListHeaderTitle {
             badge.playbackSuspended = false
             guard let placement = self.statusPlacement?() else { return }
 
-            let panel = Window(contentRect: NSMakeRect(0, 0, 160, 120), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-            panel._canBecomeMain = false
-            panel._canBecomeKey = false
-            panel.ignoresMouseEvents = true
-            panel.level = .popUpMenu
-            panel.backgroundColor = .clear
-            panel.isOpaque = false
-            panel.hasShadow = false
-
-            guard let player = FeatureSceneEffectsHooks.reactionSlot(frame: NSMakeSize(160, 120).bounds, context: context, fileId: fileId, onFinish: { [weak panel] in
-                if let panel = panel {
-                    panel.parent?.removeChildWindow(panel)
-                    panel.orderOut(nil)
-                }
-            })?.view else {
-                return
-            }
-            self.effectPanel = panel
-
-            let center = placement.frame
-            let rect = CGRect(x: center.midX - player.frame.width / 2, y: center.midY - player.frame.height / 2, width: player.frame.width, height: player.frame.height)
-            panel.setFrame(placement.window.convertToScreen(rect), display: true)
-            panel.contentView?.addSubview(player)
-            placement.window.addChildWindow(panel, ordered: .above)
+            self.effectPanel = FeatureSceneEffectsHooks.playReaction(fileId, size: CGSize(width: 160, height: 120), over: placement.frame, in: placement.window, context: context)
         }
         if let fromRect = status.rect, let toRect = statusPlacement?()?.frame {
             let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: badge.layer.frame.size)

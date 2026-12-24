@@ -35,9 +35,9 @@ public struct ChatLoomDrawnCard {
     public enum Layer {
         case fill(CGRect, PlatformColor, radius: CGFloat)
         case path(String, CGRect, fill: PlatformColor)
-        case blur(CGRect, tint: PlatformColor, radius: CGFloat, opacity: CGFloat, mask: CGImage?)
+        case blur(CGRect, tint: PlatformColor, radius: CGFloat, opacity: CGFloat, mask: LoomPixelImage?)
         case storyRing(CGRect, seen: PlatformColor?)
-        case picture(CGImage, CGRect, flipped: Bool, caps: PlatformEdgeInsets? = nil)
+        case picture(LoomPixelImage, CGRect, flipped: Bool, caps: PlatformEdgeInsets? = nil)
         case imageSource(String, CGRect)
         case giftRibbon(text: String, colors: [PlatformColor], glass: Bool)
         case text(ChatDrawnSelectableText, CGPoint)

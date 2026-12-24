@@ -1,6 +1,5 @@
 import Foundation
 import ChatModeTypes
-import InputDataUI
 import Postbox
 import SwiftSignalKit
 import LoomUI
@@ -23,15 +22,15 @@ public extension AppAction {
     static var chatResolveUsername: AppAction<String, Signal<Peer?, NoError>> { .init("chat.resolveUsername") }
     static var chatListTakeInteractiveStatus: AppAction<Void, (fileId: Int64?, rect: NSRect?)?> { .init("chatList.takeInteractiveStatus") }
     static var chatListSetReactionStatus: AppAction<(TelegramMediaFile, TelegramUser, Int32, Int32?, NSRect?, StarGift.UniqueGift?), Void> { .init("chatList.setReactionStatus") }
-    static var chatMakeEventLogHistory: AppAction<Peer, ChatEventLogHistoryHandle> { .init("chat.makeEventLogHistory") }
+    static func chatMakeEventLogHistory<Configuration>() -> AppAction<Peer, ChatEventLogHistoryHandle<Configuration>> { .init("chat.makeEventLogHistory") }
 }
 
-public struct ChatEventLogHistoryHandle {
-    public let configuration: LoomScreenConfiguration
+public struct ChatEventLogHistoryHandle<Configuration> {
+    public let configuration: Configuration
     public let bind: (@escaping (PeerId) -> Void, @escaping (Int64, Message) -> Void, @escaping (ChatFocusTarget) -> Void, @escaping (AnyObject) -> Void) -> () -> Void
     public let update: ([ChatHistoryEntry]) -> Void
 
-    public init(configuration: LoomScreenConfiguration,
+    public init(configuration: Configuration,
                 bind: @escaping (@escaping (PeerId) -> Void, @escaping (Int64, Message) -> Void, @escaping (ChatFocusTarget) -> Void, @escaping (AnyObject) -> Void) -> () -> Void,
                 update: @escaping ([ChatHistoryEntry]) -> Void) {
         (self.configuration, self.bind, self.update) = (configuration, bind, update)

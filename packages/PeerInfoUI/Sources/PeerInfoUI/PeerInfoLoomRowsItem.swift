@@ -1,6 +1,5 @@
 import Foundation; import PlatformServices
 import HostedRows
-import LoomAppKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -240,7 +239,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
             if let copy = items.first, let handler = copy.handler {
                 copy.handler = { [weak self] in
                     handler()
-                    if let window = self?.scrollHost?.window as? Window {
+                    if let window = self?.scrollHost?.window {
                         LoomAppUI.toast(L.share.linkCopied, for: window)
                     }
                 }
@@ -318,7 +317,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         guard rows.indices.contains(index) else { return }
         let model = rows[index]
         if kind.hasPrefix("code:"), let block = Int(kind.dropFirst("code:".count)) {
-            guard let window = control?.hostWindow as? Window else { return }
+            guard let window = control?.hostWindow else { return }
             (model as? PeerInfoSectionTextItem)?.copyCode(block, interactions: LinkHooks.shared.globalLinkExecutor(), in: window)
             (model as? TextAndLabelItem)?.copyCode(block, in: window)
             return

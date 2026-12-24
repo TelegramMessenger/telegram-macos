@@ -143,7 +143,6 @@ public final class BroadcastPlaybackController {
     private let environment: BroadcastPlaybackEnvironment
     let bandwidthStore: HLSBandwidthStore
     let configuration: Configuration
-    private let log: ((String) -> Void)?
 
     public private(set) var state: State = .idle {
         didSet {
@@ -180,8 +179,6 @@ public final class BroadcastPlaybackController {
     private var levelBitrates = BroadcastLevelBitrates()
     private var ttfb = BroadcastTTFBEstimator()
     private var lastChosen: [String: BroadcastQuality] = [:]
-    // Every estimator sample taken, for tests and logs.
-    private(set) var samples: [(durationMs: Double, bytes: Int64)] = []
 
     private var requestWake: BroadcastCancellable?
     private var requestWakeTime: Double?
@@ -202,12 +199,11 @@ public final class BroadcastPlaybackController {
     private var unifiedDelivered: [BroadcastSegment] = []
     private static let unifiedEndpointId = "unified"
 
-    public init(format: BroadcastFormat, environment: BroadcastPlaybackEnvironment, bandwidthStore: HLSBandwidthStore = .shared, configuration: Configuration = Configuration(), log: ((String) -> Void)? = nil) {
+    public init(format: BroadcastFormat, environment: BroadcastPlaybackEnvironment, bandwidthStore: HLSBandwidthStore = .shared, configuration: Configuration = Configuration()) {
         self.format = format
         self.environment = environment
         self.bandwidthStore = bandwidthStore
         self.configuration = configuration
-        self.log = log
         self.timeline = BroadcastListenerTimeline(startBufferMs: configuration.startBufferMs, resumeBufferMs: configuration.resumeBufferMs)
     }
 
@@ -233,7 +229,6 @@ public final class BroadcastPlaybackController {
         if isPlaying {
             if !self.hasStartedPlaying {
                 self.hasStartedPlaying = true
-                self.log?("broadcast: playing at \(positionMs)")
             }
             self.isHoldingAfterStall = false
             self.state = .playing
@@ -242,7 +237,6 @@ public final class BroadcastPlaybackController {
             self.stallCount += 1
             self.isHoldingAfterStall = true
             self.state = .stalled
-            self.log?("broadcast: player stalled at \(positionMs), \(self.stallCount) so far")
         }
         self.playerIsPlaying = isPlaying
         self.releaseUnified()
@@ -272,7 +266,6 @@ public final class BroadcastPlaybackController {
             return
         }
         self.networkClass = networkClass
-        self.log?("broadcast: network class \(networkClass.rawValue)")
     }
 
     public func start() {
@@ -312,7 +305,6 @@ public final class BroadcastPlaybackController {
         if !discarded.isEmpty {
             self.environment.discard(discarded)
         }
-        self.log?("broadcast: stopped")
     }
 
     // The channels the views ask for. A raised ceiling re-fetches the endpoint's part, at the new choice, in every segment
@@ -353,7 +345,6 @@ public final class BroadcastPlaybackController {
             return
         }
         self.isRejoining = false
-        self.log?("broadcast: rejoined")
         if let next = self.nextSegmentTimestamp, let edge = self.liveEdgeMs, next < edge - self.configuration.windowMs {
             switch self.format {
             case .listener:
@@ -411,7 +402,6 @@ public final class BroadcastPlaybackController {
         case .unified:
             self.pendingUnifiedPosition = position
         }
-        self.log?("broadcast: edge \(edge), start at \(position)")
         self.requestSegmentsIfNeeded()
     }
 
@@ -426,11 +416,9 @@ public final class BroadcastPlaybackController {
         let deliveredEnd = self.newestDeliveredTimestamp.map { $0 + BroadcastPlaybackController.partDurationMs }
         if let loadedEnd = self.unifiedLoadedEndMs ?? deliveredEnd, anchor <= loadedEnd {
             self.nextSegmentTimestamp = loadedEnd
-            self.log?("broadcast: stream edge \(edgeMs) behind the buffer, continuing at \(loadedEnd)")
         } else {
             self.nextSegmentTimestamp = anchor
             self.pendingUnifiedPosition = position
-            self.log?("broadcast: stream edge \(edgeMs), jumping to \(position)")
         }
     }
 
@@ -469,7 +457,6 @@ public final class BroadcastPlaybackController {
                 self.timeline.firstOffsetMs = Int(position - anchor)
             }
         }
-        self.log?("broadcast: re-anchored at edge \(edgeMs), next \(self.nextSegmentTimestamp ?? -1)")
     }
 
     // MARK: Requests
@@ -708,7 +695,6 @@ public final class BroadcastPlaybackController {
                 self.issue(load, in: segment)
             })
         case let .resyncNeeded(responseTimestamp):
-            self.log?("broadcast: resync at \(segment.timestampMs)")
             let nextAfterDrop = self.dropLoading()
             self.nextSegmentTimestamp = nextAfterDrop ?? self.nextSegmentTimestamp
             switch self.format {
@@ -724,7 +710,6 @@ public final class BroadcastPlaybackController {
                 }
             }
         case .rejoinNeeded:
-            self.log?("broadcast: join missing at \(segment.timestampMs)")
             if let next = self.dropLoading() {
                 self.nextSegmentTimestamp = next
             }
@@ -761,7 +746,6 @@ public final class BroadcastPlaybackController {
         }
         durationMs = max(durationMs, BroadcastPlaybackController.minimumSampleMs)
         let _ = self.bandwidthStore.sample(durationMs: durationMs, bytes: bytes, networkClass: self.networkClass, defaultEstimate: BroadcastPlaybackController.defaultEstimate, now: self.environment.now)
-        self.samples.append((durationMs, bytes))
     }
 
     // A segment's own audio part names its video channels: correct what was requested with an older mapping.
@@ -840,7 +824,6 @@ public final class BroadcastPlaybackController {
             choice = channel.maxQuality
             self.lastChosen[endpointId] = choice
         }
-        self.log?("broadcast: \(endpointId) raised to \(channel.maxQuality), refetching at \(choice)")
         // Segments still loading: replace the part in place.
         for segment in self.loading {
             guard let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.request.kind, quality.isLower(than: choice) else {
@@ -975,7 +958,6 @@ public final class BroadcastPlaybackController {
                 guard let decision = HLSAbr.abandonDecision(input), let level = BroadcastQuality(rawValue: min(max(decision.level, floor.rawValue), channel.maxQuality.rawValue)), level.isLower(than: quality) else {
                     continue
                 }
-                self.log?("broadcast: abandoning \(segment.timestampMs) \(endpointId) at \(quality) for \(level)")
                 self.cancel(load)
                 self.bandwidthStore.replace(decision.estimator, networkClass: self.networkClass, now: now)
                 self.lastChosen[endpointId] = level
@@ -1053,7 +1035,6 @@ public final class BroadcastPlaybackController {
             // Where the player is until it reports otherwise.
             self.playerPositionMs = target
             self.environment.setUnifiedPosition(target)
-            self.log?("broadcast: stream position \(target)")
         } else if self.isHoldingAfterStall {
             guard let position = self.playerPositionMs, let loadedEnd = self.unifiedLoadedEndMs, loadedEnd - position >= Int64(self.configuration.unifiedResumeBufferMs) else {
                 return
@@ -1083,16 +1064,12 @@ public final class BroadcastPlaybackController {
                 self.hasStartedPlaying = true
                 self.forgetPlayedSegments(before: timestampMs)
                 self.dropRefetches(where: { $0.timestampMs <= timestampMs })
-                if self.state != .playing {
-                    self.log?("broadcast: playing \(timestampMs) from \(offsetMs) ms")
-                }
                 self.state = .playing
                 self.startAbandonTimerIfNeeded()
             case let .stall(hostTime):
                 self.forgetPlayedSegments(before: Int64.max)
                 self.stallCount += 1
                 self.state = .stalled
-                self.log?("broadcast: stalled at \(hostTime), \(self.stallCount) so far")
             }
         }
         self.timelineWake?.cancel()

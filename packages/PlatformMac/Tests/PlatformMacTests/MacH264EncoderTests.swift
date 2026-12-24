@@ -70,9 +70,11 @@ final class MacH264EncoderTests: XCTestCase {
     func testAnInvalidatedEncoderRefusesFrames() throws {
         let encoder = try XCTUnwrap(MacPlatform().makeH264Encoder(configuration()))
         let buffer = try XCTUnwrap(encoder.prepareBuffer(from: try sample(at: 0)))
+        let refused = expectation(description: "refused")
         encoder.invalidate()
         encoder.invalidate()
-        XCTAssertFalse(encoder.encode(buffer) { _ in XCTFail("encoded") })
+        if !encoder.encode(buffer, completion: { XCTAssertEqual($0, .failed); refused.fulfill() }) { refused.fulfill() }
         encoder.finish()
+        wait(for: [refused], timeout: 10)
     }
 }

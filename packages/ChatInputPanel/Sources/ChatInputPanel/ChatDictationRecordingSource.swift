@@ -1,7 +1,7 @@
 import Foundation
 import SwiftSignalKit
-import OpusBinding
-import TelegramMedia
+import MediaRecorder
+import TelegramMedia; import OnDeviceSpeech
 
 final class ChatDictationRecordingSource: ChatDictationSource {
     private static let sampleRate: Double = 48000
@@ -109,12 +109,12 @@ final class ChatDictationRecordingSource: ChatDictationSource {
         let url = URL(fileURLWithPath: path)
         guard (try? snapshot.write(to: url)) != nil else { return }
         defer { try? FileManager.default.removeItem(at: url) }
-        guard let reader = OggOpusReader(path: path) else { return }
+        guard let reader = RecordedOpusReader(path: path) else { return }
         let capacity = ChatDictationRecordingSource.readCapacity
         var samples = [Int16](repeating: 0, count: capacity)
         var position = 0
         while !stopped {
-            let count = Int(reader.read(&samples, bufSize: Int32(samples.count)))
+            let count = reader.read(&samples)
             if count <= 0 || count > capacity { break }
             var lower = 0
             var upper = count

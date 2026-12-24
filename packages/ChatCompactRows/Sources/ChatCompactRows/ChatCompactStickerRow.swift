@@ -16,9 +16,9 @@ import LoomCore; import PlatformServices; import Colors; import FoundationUtils
 
 enum ChatServiceClockIcons {
     private static let lock = NSLock()
-    private static var cache: [UInt32: (face: CGImage, hour: CGImage, minute: CGImage)] = [:]
+    private static var cache: [UInt32: (face: LoomPixelImage, hour: LoomPixelImage, minute: LoomPixelImage)] = [:]
 
-    static func icons(_ color: PlatformColor) -> (face: CGImage, hour: CGImage, minute: CGImage) {
+    static func icons(_ color: PlatformColor) -> (face: LoomPixelImage, hour: LoomPixelImage, minute: LoomPixelImage) {
         let key = color.argb
         lock.lock()
         defer { lock.unlock() }

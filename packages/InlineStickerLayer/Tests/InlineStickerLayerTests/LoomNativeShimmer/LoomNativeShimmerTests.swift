@@ -1,5 +1,7 @@
 import Colors
-import LoomAppKit
+import Foundation
+import LoomUI
+import PlatformServices
 import LoomCore
 import XCTest
 @testable import InlineStickerLayer

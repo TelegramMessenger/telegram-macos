@@ -15,7 +15,6 @@ import SwiftSignalKit
 import PlatformServices
 import TelegramContext
 import TelegramCore
-import TelegramMediaPlayer
 import TelegramTheme
 
 public struct ChatLoomDrawnPreview: Equatable {
@@ -35,7 +34,7 @@ public protocol ChatDrawnUnsupportedWarningArtwork {
 public protocol ChatDrawnAttachmentParameters: AnyObject {
     var drawnVoiceTranscription: ChatMediaVoiceLayoutParameters.TranscribeData? { get }
     var drawnWaveformWidth: CGFloat? { get }
-    var drawnFileThumb: CGImage? { get }
+    var drawnFileThumb: LoomPixelImage? { get }
     func drawnTranscribeVoice()
     func drawnShowVoicePlayer(_ controller: APController)
 }

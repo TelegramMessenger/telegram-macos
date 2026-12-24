@@ -11,7 +11,7 @@ final class ProfileBusinessRowTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        LinkHooks.install(LinkHooks(callbackLink: { link, _ in link }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { link, _ in link }))
+        LinkHooks.install(LinkHooks(callbackLink: { link, _ in link }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { link, _ in link }))
     }
 
     func testLocationAddressHoursAndCardWidthAlignment() {

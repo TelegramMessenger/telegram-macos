@@ -1,5 +1,6 @@
 import XCTest
 @testable import InputView
+@testable import ChatInputText
 
 final class EditableClipboardRoutingTests: XCTestCase {
     func testRoutingMatchesNativeCallbackOrderForAllTypeAndImporterFacts() throws {

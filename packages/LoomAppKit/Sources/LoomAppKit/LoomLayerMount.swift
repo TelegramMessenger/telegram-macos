@@ -1,40 +1,8 @@
 import AppKit
 import LoomCore
 import LoomUI
-import Metal
 import PlatformServices
 import PlatformMac
-
-public struct LoomTextureRegion: Equatable {
-    public let texture: MTLTexture
-    public let uv: SIMD4<Float>
-    public var rect: CGRect
-    public let preservesColors: Bool
-
-    public init(texture: MTLTexture, uv: SIMD4<Float>, rect: CGRect, preservesColors: Bool = false) {
-        self.texture = texture
-        self.uv = uv
-        self.rect = rect
-        self.preservesColors = preservesColors
-    }
-
-    public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.texture === rhs.texture && lhs.uv == rhs.uv && lhs.rect == rhs.rect && lhs.preservesColors == rhs.preservesColors
-    }
-}
-
-open class LoomPlaybackSurface: LoomHostedLayer {
-    public let layer: CALayer
-    public var playsMedia: Bool { true }
-    public init(layer: CALayer) { self.layer = layer }
-
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        setDark(theme.isDark)
-    }
-
-    open func setDark(_ dark: Bool) {}
-    open func setPlayable(_ playable: Bool) {}
-}
 
 public final class LoomLayerMount {
     static func hasChildren(_ layer: LoomHostLayer) -> Bool { layer.appKitLayer?.sublayers?.isEmpty == false }
@@ -47,15 +15,15 @@ public final class LoomLayerMount {
         set { slot.view.frame = newValue }
     }
 
-    public init(layer: CALayer, frame: CGRect) {
-        self.layer = layer
+    public init(layer: LoomHostLayer, frame: CGRect) {
+        self.layer = layer.appKitLayer ?? SimpleLayer()
         slot.view.frame = frame
         slot.view.layer?.masksToBounds = false
         place(in: nil)
     }
 
-    public func place(in container: CALayer?) {
-        let parent = container ?? slot.view.layer
+    public func place(in container: LoomHostLayer?) {
+        let parent = container?.appKitLayer ?? slot.view.layer
         guard layer.superlayer !== parent else { return }
         layer.removeFromSuperlayer()
         parent?.addSublayer(layer)

@@ -42,7 +42,7 @@ let package = Package(
                 .product(name: "SceneEffects", package: "SceneEffects", condition: nil),
                 .product(name: "MediaPlayerCore", package: "MediaPlayerCore", condition: nil),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
-                .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
             ],
             path: "Sources/PremiumUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

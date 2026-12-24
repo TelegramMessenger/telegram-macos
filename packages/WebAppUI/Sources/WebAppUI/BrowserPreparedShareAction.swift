@@ -1,9 +1,9 @@
+import PlatformServices
 import AppAnalytics
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import LoomAppKit
 import InputDataUI
 
 final class BrowserPreparedShareAction {
@@ -29,7 +29,7 @@ final class BrowserPreparedShareAction {
         return self.generation == generation
     }
 
-    func open(context: any AccountContextProtocol, bot: Peer, id: String, window: Window, analyticsContext: AnalyticsContext, canPresent: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+    func open(context: any AccountContextProtocol, bot: Peer, id: String, window: PlatformWindow, analyticsContext: AnalyticsContext, canPresent: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
         guard !active, !id.isEmpty else { return }
         generation &+= 1; let generation = self.generation; active = true
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(peerId: bot.id)

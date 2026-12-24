@@ -1,5 +1,5 @@
 import TelegramCore
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 import XCTest
 
 final class LoomAuthCountdownTests: XCTestCase {

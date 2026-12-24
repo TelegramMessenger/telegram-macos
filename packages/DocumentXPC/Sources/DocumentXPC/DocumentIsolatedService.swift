@@ -1,20 +1,20 @@
 import Foundation
-import IOSurface
-
 import DocumentMessages
 import DocumentRecords
+#if canImport(IOSurface)
 import IsolatedBulk
+#endif
 import PlatformServices
 
 public struct DocumentRequest {
     public typealias Kind = DocumentRequestKind
 
     public let kind: Kind
-    public let surface: IOSurface?
+    public let surface: DocumentSurface?
     private let count: Int
     private let read: () -> Data?
 
-    public init(_ kind: Kind, data: Data = Data(), surface: IOSurface? = nil) {
+    public init(_ kind: Kind, data: Data = Data(), surface: DocumentSurface? = nil) {
         self.kind = kind
         self.surface = surface
         count = data.count
@@ -22,7 +22,7 @@ public struct DocumentRequest {
     }
 
     public init?(_ message: IsolatedMessage, as id: IsolatedOperationID) {
-        guard let operation = DocumentOperation(id), let parts = IsolatedBulkMessage(message), let kind = Kind.decode(operation, parts.head) else { return nil }
+        guard let operation = DocumentOperation(id), let parts = DocumentBulkMessage(message), let kind = Kind.decode(operation, parts.head) else { return nil }
         self.kind = kind
         surface = parts.surface
         count = parts.count
@@ -45,10 +45,10 @@ public struct DocumentRequest {
 }
 
 public enum DocumentReply {
-    public static func picture(_ metadata: Data, surface: IOSurface) -> IsolatedMessage { IsolatedMessage(head: metadata, bulk: Data(), surface: surface) }
+    public static func picture(_ metadata: Data, surface: DocumentSurface) -> IsolatedMessage { IsolatedMessage(head: metadata, bulk: Data(), surface: surface) }
 
-    static func picture(_ reply: IsolatedMessage) -> (metadata: Data, surface: IOSurface)? {
-        guard let parts = IsolatedBulkMessage(reply), parts.count == 0, let surface = parts.surface else { return nil }
+    static func picture(_ reply: IsolatedMessage) -> (metadata: Data, surface: DocumentSurface)? {
+        guard let parts = DocumentBulkMessage(reply), parts.count == 0, let surface = parts.surface else { return nil }
         return (Data(parts.head), surface)
     }
 
@@ -66,7 +66,7 @@ public enum DocumentReply {
         case .receivedPDF: return picture(reply).map { DocumentReceivedPDFWire.accepts(metadata: $0.metadata, surface: $0.surface) } == true
         case .liftSubject:
             if reply.data.isEmpty { return reply.attachments.isEmpty }
-            return picture(reply).map { DocumentSubjectWire.accepts($0.metadata, layout: DocumentLimits.surfaceLayout($0.surface)) != nil } == true
+            return picture(reply).map { DocumentSubjectWire.accepts($0.metadata, surface: $0.surface) != nil } == true
         case .naturalPDF, .text, .native, .recognize: return reply.bulkCount.map { (1 ... maximumBytes(request.kind)).contains($0) } == true
         }
     }

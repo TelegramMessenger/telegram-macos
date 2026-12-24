@@ -219,7 +219,6 @@ extension ChatHistoryMediaModeTests {
         let whole = try XCTUnwrap(photos().first)
         XCTAssertEqual(try photos().count, 1)
 
-        let deletedHeight = initial[3].height
         let updatedRow4 = try makeRow(3, itemType: .Full(rank: nil, rankType: .none, header: .short))
         let splitItems: [HostedRowItem] = [initial[0], initial[1], initial[2], updatedRow4, initial[5], initial[6]]
         host.surfaceBeginMotion(initial, range: NSRange(location: 0, length: initial.count), removing: [initial[3].stableId], reshaping: [updatedRow4.stableId])

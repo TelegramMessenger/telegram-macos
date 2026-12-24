@@ -2,7 +2,7 @@ import Foundation
 import AppAnalytics
 import InputView
 import LoomUI
-import LoomAppKit; import TelegramTheme
+import LoomCore; import PlatformServices; import TelegramTheme
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -30,7 +30,7 @@ public extension AppAction where Input == Void, Output == (any ChatInteractionPr
     static var entertainmentCurrentChatInteraction: Self { .init("entertainment.currentChatInteraction") }
 }
 
-public extension AppAction where Input == (Window, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Output == Void {
+public extension AppAction where Input == (PlatformWindow, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Output == Void {
     static var entertainmentMakeStickerImage: Self { .init("entertainment.makeStickerImage") }
 }
 
@@ -46,7 +46,7 @@ public extension AppAction where Input == EntertainmentDiceEmojiSource, Output =
 }
 
 enum EntertainmentAppActions {
-    static func makeStickerImageObserved(_ context: any AccountContextProtocol, _ window: Window, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
+    static func makeStickerImageObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
         AppActions.perform(.entertainmentMakeStickerImage, context, (window, analyticsContext, journey, doneMenu, completion))
     }
 }

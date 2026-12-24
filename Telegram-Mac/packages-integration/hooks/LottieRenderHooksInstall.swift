@@ -1,5 +1,4 @@
 import FeatureNavigation
-import Cocoa
 import CryptoKit
 import TelegramHelpers
 import InlineStickerLayer
@@ -8,7 +7,7 @@ import LockdownDialogs
 import LoomUI
 import SceneEffects
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import Colors
 import TelegramCore
 import TelegramMedia
 import LottieRenderXPC
@@ -192,7 +191,7 @@ private func installSceneEffectsHooks() {
             }
         },
         inlineStickerContent: { context, fileId, file in
-            LoomSizedLayer.Content { size in
+            .init { size in
                 let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
                 sticker.isPlayable = true
                 return sticker

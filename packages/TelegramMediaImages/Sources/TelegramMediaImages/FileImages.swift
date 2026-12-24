@@ -2,7 +2,6 @@ import ImageDecodeXPC
 import Foundation; import LoomCore
 import SwiftSignalKit
 import TelegramCore
-import ObjcUtils
 import Postbox
 import LoomUI
 import RangeSet
@@ -89,18 +88,18 @@ public func putToTemp(image: LoomPixelImage, compress: Bool = true, typeIdentifi
         
         if compress {
             if let data = compressImageToJPEG(image, quality: compress ? 0.83 : 1.0) {
-                let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).jpeg"
+                let path = NSTemporaryDirectory() + "tg_image_\(UInt32.random(in: .min ... .max)).jpeg"
                 try? data.write(to: URL(fileURLWithPath: path))
                 subscriber.putNext(path)
             }
         } else {
             
             var utType = typeIdentifier ?? (image.utType as String?) ?? "public.jpeg"
-            if typeIdentifier != nil, image.bitmapInfo.contains(.floatComponents) {
+            if typeIdentifier != nil, image.hasFloatComponents {
                 utType = "public.tiff"
             }
             let ext = imageFilenameExtension(for: utType, fallback: utType.nsstring.pathExtension)
-            let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).\(ext)"
+            let path = NSTemporaryDirectory() + "tg_image_\(UInt32.random(in: .min ... .max)).\(ext)"
             if let data = Platform.current.imageData(image, typeIdentifier: utType) {
                 try? data.write(to: URL(fileURLWithPath: path))
                 subscriber.putNext(path)
@@ -124,9 +123,9 @@ public func chatMessageImageFile(account: Account, fileReference: FileMediaRefer
 }
 
 func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
-    func decode(_ bytes: Data?, identity: String?, transform: Bool) -> CGImage? {
-        guard let bytes, let source = remoteImageSourceCreateWithData(bytes as CFData, nil, sourceIdentity: identity) else { return nil }
-        return remoteImageSourceCreateThumbnailAtIndex(source, 0, [RemoteImageOption.transform: transform] as CFDictionary)
+    func decode(_ bytes: Data?, identity: String?, transform: Bool) -> LoomPixelImage? {
+        guard let bytes, let source = remoteImageSourceCreateWithData(bytes, sourceIdentity: identity) else { return nil }
+        return remoteImageSourceCreateThumbnailAtIndex(source, 0, [RemoteImageOption.transform: transform])
             ?? (transform ? nil : remoteImageSourceCreateImageAtIndex(source, 0, nil))
     }
     let image = decode(data.fullSizeData, identity: data.fullSizeIdentity, transform: false)
@@ -167,13 +166,11 @@ func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRen
     }
 }
 
-private func isDarkTemplate(_ image: CGImage) -> Bool {
-    guard image.bitsPerComponent == 8, image.bitsPerPixel == 32,
-          [.first, .last, .premultipliedFirst, .premultipliedLast].contains(image.alphaInfo) else { return false }
+private func isDarkTemplate(_ image: LoomPixelImage) -> Bool {
+    guard image.isByteRGBA else { return false }
     let scale = min(1, 128 / CGFloat(min(image.width, image.height)))
     let size = CGSize(width: max(1, floor(CGFloat(image.width) * scale)), height: max(1, floor(CGFloat(image.height) * scale)))
-    guard let sample = LoomRaster.image(in: size.bounds, scale: 1, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: size.bounds) }),
-          let bytes = sample.dataProvider?.data as Data?, bytes.count >= sample.bytesPerRow * sample.height else { return false }
+    guard let sample = image.redrawn(size), let bytes = sample.bytes else { return false }
     var visible = 0, dark = 0, transparent = false
     for row in 0 ..< sample.height {
         let start = row * sample.bytesPerRow

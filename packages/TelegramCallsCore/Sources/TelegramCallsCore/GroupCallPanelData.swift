@@ -1,44 +1,21 @@
-import Strings
 import Postbox
+import TelegramContext
 import TelegramCore
 
-public protocol GroupCallContextProtocol: AnyObject {
+public protocol GroupCallContextProtocol: GroupCallHandle {
     var call: PresentationGroupCall { get }
 }
 
-public struct GroupCallPanelData : ValueEquatable {
-    public let peerId: PeerId?
-    public let info: GroupCallInfo?
-    public let isChannel: Bool
-    public let topParticipants: [GroupCallParticipantsContext.Participant]
-    public let participantCount: Int
-    public let activeSpeakers: Set<PeerId>
-    public private(set) weak var groupCall: (any GroupCallContextProtocol)?
-    public init(
-        peerId: PeerId?,
-        isChannel: Bool,
-        info: GroupCallInfo?,
-        topParticipants: [GroupCallParticipantsContext.Participant],
-        participantCount: Int,
-        activeSpeakers: Set<PeerId>,
-        groupCall: (any GroupCallContextProtocol)?
-    ) {
-        self.peerId = peerId
-        self.info = info
-        self.isChannel = isChannel
-        self.topParticipants = topParticipants
-        self.participantCount = participantCount
-        self.activeSpeakers = activeSpeakers
-        self.groupCall = groupCall
-    }
-    
-    public func isValueEqual(to rhs: GroupCallPanelData) -> Bool {
-        self.peerId == rhs.peerId &&
-            self.info == rhs.info &&
-            self.topParticipants == rhs.topParticipants &&
-            self.activeSpeakers == rhs.activeSpeakers &&
-            (self.groupCall != nil) == (rhs.groupCall != nil) &&
-            self.participantCount == rhs.participantCount &&
-            self.isChannel == rhs.isChannel
+public extension GroupCallContextProtocol {
+    func joinAsSpeakerIfNeeded(_ joinHash: String) { call.joinAsSpeakerIfNeeded(joinHash) }
+}
+
+public extension GroupCallPanelData {
+    var groupCall: (any GroupCallContextProtocol)? { joinedCall as? any GroupCallContextProtocol }
+
+    init(peerId: PeerId?, isChannel: Bool, info: GroupCallInfo?, topParticipants: [GroupCallParticipantsContext.Participant],
+         participantCount: Int, activeSpeakers: Set<PeerId>, groupCall: (any GroupCallContextProtocol)?) {
+        self.init(peerId: peerId, isChannel: isChannel, info: info, topParticipants: topParticipants, participantCount: participantCount,
+                  activeSpeakers: activeSpeakers, joinedCall: groupCall, joinedPeerId: groupCall?.call.peerId)
     }
 }

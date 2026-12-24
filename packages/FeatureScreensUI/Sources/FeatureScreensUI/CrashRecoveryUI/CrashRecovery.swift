@@ -1,5 +1,5 @@
 import Foundation; import PlatformServices
-import LoomAppKit; import FoundationUtils; import TelegramTheme
+import InputDataUI; import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import ColorPalette
 import Strings
@@ -40,7 +40,7 @@ public func runCrashRecovery(update: CrashRecoveryUpdate) -> CrashRecoveryResult
 }
 
 private func runFallbackRecovery() -> CrashRecoveryResult {
-    Window.confirmCritical(L.crashRecovery.resetTitle, L.crashRecovery.resetInfo, keep: L.crashRecovery.continueAnyway, destroy: L.crashRecovery.resetConfirm) ? .resetLocalData : .continueLaunch
+    confirmCritical(L.crashRecovery.resetTitle, L.crashRecovery.resetInfo, keep: L.crashRecovery.continueAnyway, destroy: L.crashRecovery.resetConfirm) ? .resetLocalData : .continueLaunch
 }
 
 private func systemPalette() -> ColorPalette {
@@ -52,7 +52,7 @@ private let appStoreURL = URL(string: "macappstore://apps.apple.com/app/id747648
 private let websiteURL = URL(string: "https://macos.telegram.org")!
 
 private final class CrashRecoveryWindowController {
-    private let update: CrashRecoveryUpdate, window: Window, view: CrashRecoveryView
+    private let update: CrashRecoveryUpdate, window: DialogWindow, view: CrashRecoveryView
     private let disposable = MetaDisposable()
     private var state: CrashRecoveryUpdateState = .checking
     private var pendingState: CrashRecoveryUpdateState?
@@ -61,17 +61,8 @@ private final class CrashRecoveryWindowController {
     init?(update: CrashRecoveryUpdate, palette: ColorPalette) {
         guard let view = CrashRecoveryView(palette: palette) else { return nil }
         (self.update, self.view) = (update, view)
-        self.window = Window(contentRect: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.title = L.crashRecovery.title
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        if #available(macOS 10.14, *) { window.appearance = .init(named: palette.isDark ? .darkAqua : .aqua) }
-        window.backgroundColor = palette.background.nsColor
-        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        window.standardWindowButton(.zoomButton)?.isHidden = true
+        window = dialogWindow(view.loomView, title: L.crashRecovery.title, background: palette.background, isDark: palette.isDark)
         window.closeInterceptor = { [weak self] in self?.dismiss(); return true }
-        window.contentView = view.loomView
     }
 
     func run() -> CrashRecoveryResult {
@@ -103,19 +94,16 @@ private final class CrashRecoveryWindowController {
             }))
             updater.check()
         }
-        window.set(handler: { [weak self] _ in
+        window.set(.Return, nil, with: self, priority: .high) { [weak self] _ in
             guard let self else { return .invoked }
             if self.confirmingReset { self.cancelResetConfirmation() } else if !self.openedExternal { self.view.loomView.runtime.handle("performPrimary", []) }
             return .invoked
-        }, with: self, for: .Return, priority: .high)
-        window.set(handler: { [weak self] _ in
+        }
+        window.set(.Escape, nil, with: self, priority: .high) { [weak self] _ in
             self?.dismiss()
             return .invoked
-        }, with: self, for: .Escape, priority: .high)
-        window.setContentSize(CGSize(width: CrashRecoveryView.width, height: view.requiredHeight))
-        window.center()
-        Platform.current.application.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        }
+        window.presentDialog(size: CGSize(width: CrashRecoveryView.width, height: view.requiredHeight))
         let quitMonitor = Platform.current.input.monitorLocal(matching: .keyDown) { event in
             if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.charactersIgnoringModifiers == "q" {
                 Platform.current.application.terminate()
@@ -130,7 +118,7 @@ private final class CrashRecoveryWindowController {
         if let quitMonitor { quitMonitor.cancel() }
         disposable.dispose()
         window.removeAllHandlers(for: self)
-        window.orderOut(nil)
+        window.hideDialog()
         return result
     }
 

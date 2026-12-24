@@ -22,7 +22,7 @@ public final class PremiumPrivacy: LoomBoundLibrary {
             })
         }
         libraries.bindAction("premiumPrivacy.subscribe") { _ in
-            prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["sourceName": "lastSeen", "openFeatures": .bool(true)]), for: context.window)
+            prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["sourceName": "lastSeen", "openFeatures": .bool(true)]), for: context.hostWindow)
         }
     }
 

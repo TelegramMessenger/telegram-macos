@@ -1,4 +1,3 @@
-import BoundedMemory
 import DocumentRecords
 import Foundation
 import PlatformServices
@@ -24,7 +23,7 @@ public enum DocumentFilePreview {
     }
 
     @discardableResult
-    public static func prepare(at url: URL, formatHint: String? = nil, size: CGSize = CGSize(width: 900, height: 1200), client: DocumentClient = .fast, raster: @escaping (Text, CGSize) -> CGImage?, completion: @escaping (CGImage?) -> Void) -> DocumentCancellation {
+    public static func prepare(at url: URL, formatHint: String? = nil, size: CGSize = CGSize(width: 900, height: 1200), client: DocumentClient = .fast, raster: @escaping (Text, CGSize) -> DocumentPixelImage?, completion: @escaping (DocumentPixelImage?) -> Void) -> DocumentCancellation {
         guard DocumentFilePreviewPolicy.isValidImageBounds(width: Double(size.width), height: Double(size.height)) else {
             let cancellation = DocumentCancellation()
             DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
@@ -58,11 +57,11 @@ public enum DocumentFilePreview {
     }
 
     private enum Content {
-        case image(CGImage)
+        case image(DocumentPixelImage)
         case text(Text)
     }
 
-    private static func pngData(_ image: CGImage) -> Data? {
+    private static func pngData(_ image: DocumentPixelImage) -> Data? {
         Platform.current.pngData(image)
     }
 

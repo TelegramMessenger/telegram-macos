@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import InputView
+@testable import ChatInputText
 import LoomAppKit; import Colors; import FoundationUtils
 import LoomUI
 

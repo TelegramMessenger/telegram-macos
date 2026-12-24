@@ -123,6 +123,7 @@ package-deps:
               - 'tools/lint-deps*'
               - 'tools/lint_deps*.py'
               - 'tools/tests/test_lint_deps.py'
+              - 'tools/tests/test_app_data_hooks.py'
               - 'Telegram-Mac/**/*.swift'
               - 'Telegram-Mac/Assets.xcassets/**/*'
               - 'TelegramShare/**/*.swift'
@@ -153,6 +154,7 @@ package-deps:
         - bash ./buildbox/ci-log.sh python3 -B ./tools/loom-bindings --check
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_deps*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-deps --ci
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_app_data_hooks*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-modal-progress --ci
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_native_ui*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-native-ui --ci

@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomCore
 
 public struct InstantPageV2RevealCostMap {
     public let total: Int

@@ -1,7 +1,7 @@
 import ImageDecodeXPC
 import Foundation
 import PlatformServices
-import LoomUI
+import LoomUI; import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -36,7 +36,7 @@ final class QrStudioPhasedAnimation {
     private var firstFrameDisposable: Disposable?
     private var framesDisposable: Disposable?
     private var placeholder: ImageDecodeTask?
-    private var firstFrame: CGImage?
+    private var firstFrame: LoomPixelImage?
     private var frames: QrStudioExportSticker?
     private var isPaused = false
 
@@ -81,7 +81,7 @@ final class QrStudioPhasedAnimation {
         })
     }
 
-    private func show(_ image: CGImage) {
+    private func show(_ image: LoomPixelImage) {
         firstFrame = image
         for member in members.values { member.layer?.contents = image }
         onFirstFrame?()

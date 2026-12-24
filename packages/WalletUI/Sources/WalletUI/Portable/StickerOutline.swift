@@ -47,7 +47,7 @@ enum StickerOutline {
                     else if edges[i] & (1 << previous) == 0 { direction = (previous + 3) % 4 }
                 }
                 if previous != direction || i == start {
-                    points.append(CGPoint(x: i % pitch, y: i / pitch))
+                    points.append(CGPoint(x: Double(i % pitch), y: Double(i / pitch)))
                 }
             } while i != start
             guard signedArea > 0 else { continue }

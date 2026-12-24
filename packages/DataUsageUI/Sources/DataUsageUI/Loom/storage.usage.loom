@@ -223,7 +223,7 @@ component CategoryRow(k, sub, chevron, revealed, size, total, on) {
     ZStack(alignment: .trailing) {
         VStack(spacing: 0) { Spacer(); RowSeparator(inset: sub ? 32 : 0) }.frame(height: height).fillWidth()
         HStack(spacing: 0) {
-            Checkbox(selected: on, selectedImage: "icon.storageUsage.check." + k).padding(leading: sub ? 32 : 0).onTap { emit("toggleCategory", k) }
+            Checkbox(selected: on, selectedImage: "icon.storageUsage.check." + k).padding(leading: sub ? 32 : 0).onTap { emit("toggleCategory", k) }.focusable(chevron)
             if compactStorage {
                 Label(text: title(k), role: .primary).lineLimit(1).padding(leading: 14)
                 if percentage > 0 {

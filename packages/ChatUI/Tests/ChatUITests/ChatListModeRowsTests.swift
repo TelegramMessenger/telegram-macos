@@ -19,7 +19,6 @@ final class ChatListModeRowsTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        ChatHistoryModelHooks.install(.placeholder)
         TelegramUtilsHooks.install(.init(isLite: { _ in true }))
         presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
     }

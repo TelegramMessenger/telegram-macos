@@ -62,7 +62,7 @@ final class SendAudioPicker: LoomBoundLibrary {
         }
         guard let id = value.asString else { return }
         if id == "files" {
-            FeatureFilePanelsHooks.filePanel(with: ["mp3", "m4a", "aac", "flac", "ogg", "wav", "opus"], for: context.window) { [weak screen] paths in
+            FeatureFilePanelsHooks.filePanel(with: ["mp3", "m4a", "aac", "flac", "ogg", "wav", "opus"], for: context.hostWindow) { [weak screen] paths in
                 if let paths, !paths.isEmpty { screen?.handle("filesSelected", [.list(paths.map(Value.string))]) }
             }
         } else if let file = audio(id) {

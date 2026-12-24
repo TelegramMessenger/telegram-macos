@@ -1,6 +1,6 @@
 import Colors; import Foundation; import LoomUI
 import InputTextView
-import InputView
+import ChatInputText
 import InstantPageRendering
 import LoomCore
 import LoomUI

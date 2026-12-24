@@ -1,8 +1,11 @@
 import Foundation
-import InlineStickerLayer
+import InlineText
 import PlatformServices; import FoundationUtils; import Colors
 import LoomCore
 import LoomUI
+#if canImport(PlatformTextMac)
+import PlatformTextMac
+#endif
 import Postbox
 import TelegramCore
 

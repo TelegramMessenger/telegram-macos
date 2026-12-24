@@ -1,17 +1,14 @@
 import Foundation
 import IsolatedXPC
 @_exported import ModelPreviewPolicy
+@_exported import ModelPreviewMessages
 import PlatformServices
 
-public enum ModelPreviewTrust: UInt32, CaseIterable {
-    case standard = 1, plugin = 2
-
+extension ModelPreviewTrust {
     public init?(_ operation: IsolatedOperationID) { self.init(rawValue: operation.rawValue) }
 
-    public var limits: ModelPreviewLimits { self == .plugin ? .plugin : .standard }
     var operation: IsolatedOperationID { IsolatedOperationID(rawValue: rawValue) }
     var formats: Set<String> { self == .plugin ? ModelPreviewLimits.pluginExtensions : ModelPreviewFormat.importExtensions }
-    var maximumReplyBytes: Int { min(limits.maxPayloadBytes, ModelPreviewAdmission.maximumReplyBytesPerRequest) }
 
     public func format(of request: IsolatedMessage) -> String? {
         guard request.attachments.files.count == 1, let format = String(data: request.data, encoding: .utf8), formats.contains(format),

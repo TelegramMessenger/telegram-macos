@@ -3,6 +3,7 @@ import PlatformServices
 import XCTest
 import AppKit
 @testable import InputView
+@testable import ChatInputText
 
 final class StateEchoingInputHost: ChatInputTextViewDelegate {
     weak var input: ChatInputTextView?

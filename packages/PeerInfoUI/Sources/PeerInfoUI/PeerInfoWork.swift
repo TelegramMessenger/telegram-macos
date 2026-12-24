@@ -2,9 +2,9 @@ import Foundation
 import SwiftSignalKit
 import LoomCore
 import InputDataUI
-import LoomAppKit
+import LoomUI; import PlatformServices
 
-func peerInfoWork<T, E>(_ signal: Signal<T, E>, work: PeerInfoWork?, window: Window) -> Signal<T, E> {
+func peerInfoWork<T, E>(_ signal: Signal<T, E>, work: PeerInfoWork?, window: PlatformWindow) -> Signal<T, E> {
     work?.track(signal) ?? pendingToast(signal, for: window)
 }
 

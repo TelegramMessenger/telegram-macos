@@ -43,7 +43,7 @@ enum StatisticsChartColumns {
 
     private static func number(_ value: Any) throws -> Double {
         if let n = value as? Int { return Double(n) }
-        if let n = value as? Float, n.isFinite { return Double(n) }
+        if let n = value as? Double, n.isFinite { return n }
         if let n = value as? Int64 { return Double(n) }
         if let s = value as? String, let n = Double(s), n.isFinite { return n }
         throw CocoaError(.fileReadCorruptFile)

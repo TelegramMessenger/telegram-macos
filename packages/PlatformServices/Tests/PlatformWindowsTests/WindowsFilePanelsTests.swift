@@ -28,12 +28,14 @@ final class WindowsFilePanelsTests: XCTestCase {
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: folder) }
-        let image = folder.appendingPathComponent("first.jpg")
-        let movie = folder.appendingPathComponent("second.mov")
-        try Data([1]).write(to: image)
-        try Data([2]).write(to: movie)
-        var sources = [image, movie]
-        var expected: [Data?] = [Data([1]), Data([2])]
+        var sources = ["first.jpg", "second.mov", "a.m4v", "b.MKV", "c.webm", "d.Avi"].map { folder.appendingPathComponent($0) }
+        let image = sources[0]
+        var expected: [Data?] = []
+        for (index, source) in sources.enumerated() {
+            let data = Data([UInt8(index + 1)])
+            try data.write(to: source)
+            expected.append(data)
+        }
         #if !os(Windows)
         for target in [image, folder, folder.appendingPathComponent("missing")] {
             let link = folder.appendingPathComponent("link\(sources.count).jpg")
@@ -46,7 +48,7 @@ final class WindowsFilePanelsTests: XCTestCase {
         #if os(Windows)
         let paths = try selection.map { try XCTUnwrap(WindowsFilePath.windowsPath(from: $0)) }
         #else
-        let paths = selection.map { "\\\\localhost" + $0.path.replacingOccurrences(of: "/", with: "\\") }
+        let paths = selection.map { "\\" + $0.path.replacingOccurrences(of: "/", with: "\\") }
         #endif
         let window = FakeWindow(windowHandle: 42)
         var photos: [PlatformPhoto] = []
@@ -54,18 +56,21 @@ final class WindowsFilePanelsTests: XCTestCase {
         XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), true)
         driver.respond(.chosen(paths))
         XCTAssertEqual(photos.count, sources.count)
-        for (photo, data) in zip(photos, expected) {
-            let copied = expectation(description: "copy")
+        for (index, (photo, data)) in zip(photos, expected).enumerated() {
+            let source = sources[index]
+            let copied = expectation(description: source.lastPathComponent)
             _ = photo.copy(into: folder) { url in
                 defer { copied.fulfill() }
                 guard let data else { return XCTAssertNil(url) }
                 guard let url else { return XCTFail("Missing copy") }
                 XCTAssertFalse(sources.contains(url))
+                XCTAssertEqual(url.pathExtension, source.pathExtension)
                 let attributes = try? files.attributesOfItem(atPath: url.path)
                 XCTAssertEqual(attributes?[.type] as? FileAttributeType, .typeRegular)
                 XCTAssertEqual(try? Data(contentsOf: url), data)
             }
             wait(for: [copied], timeout: 5)
+            if let data { XCTAssertEqual(try Data(contentsOf: source), data) }
         }
     }
 
@@ -151,6 +156,18 @@ final class WindowsFilePanelsTests: XCTestCase {
         XCTAssertEqual(results, ["cancelled"])
         XCTAssertEqual(driver.cancelledSessions, 1)
         XCTAssertEqual(window.observers, 0)
+    }
+
+    func testPanelsWithoutASheetBelongToTheOwner() {
+        let owner = FakeWindow(windowHandle: 7), sheet = FakeWindow(windowHandle: 42)
+        let panels = WindowsFilePanels(driver: driver, owner: owner, deliver: { $0() })
+        panels.open(PlatformOpenPanelRequest(), host: .floating) { [self] in results.append(describe($0) { _ in "open" }) }
+        panels.save(PlatformSavePanelRequest(), host: .modal) { [self] in results.append(describe($0) { _ in "save" }) }
+        panels.open(PlatformOpenPanelRequest(), host: .sheet(window: sheet)) { [self] in results.append(describe($0) { _ in "sheet" }) }
+        XCTAssertEqual(driver.requests.map(\.ownerWindowHandle), [7, 7, 42])
+        owner.close()
+        XCTAssertEqual(results, ["cancelled", "cancelled"])
+        XCTAssertEqual(sheet.observers, 1)
     }
 
     @discardableResult

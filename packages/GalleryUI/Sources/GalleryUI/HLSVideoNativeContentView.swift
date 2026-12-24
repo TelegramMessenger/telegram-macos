@@ -1,7 +1,6 @@
 import MediaPlayerCore
 import TelegramMedia
 import Foundation
-import LoomAppKit
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaPlayer
@@ -9,7 +8,7 @@ import RangeSet
 import LoomUI
 import HLSPlayback
 
-final class HLSVideoNativeContentView: View, UniversalVideoContentView {
+final class HLSVideoNativeContentView: UniversalVideoContentView {
     static func qualityFiles(file: FileMediaReference) -> (levels: [HLSLevel], files: [HLSNativeQualityFile])? {
         guard let qualitySet = HLSQualitySet(baseFile: file) else {
             return nil
@@ -65,7 +64,7 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
     }
 
     private let player: ChunkMediaPlayerV2
-    private let playerView: MediaPlayerView
+    let view = MediaPlayerView()
 
     private let levels: [HLSLevel]
     private let preloadLevel: Int
@@ -82,7 +81,7 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
     private var connectionStatusDisposable: Disposable?
     private var networkTypeDisposable: Disposable?
 
-    private let startInitTime = CFAbsoluteTimeGetCurrent()
+    private let startInitTime = Date.timeIntervalSinceReferenceDate
     private let controllerInitTime = ProcessInfo.processInfo.systemUptime
     private var startPlayTime: Double?
     private var didNoteFirstFrame = false
@@ -116,8 +115,6 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
             self.preloadLevel = HLSLevels.preloadQualityKey(keys: levels.map(\.key)).flatMap({ key in levels.firstIndex(where: { $0.key == key }) }) ?? 0
         }
 
-        self.playerView = MediaPlayerView()
-
         self.partStore = HLSNativePartStore(engine: engine, files: qualities.files)
         self.environment = HLSNativeEnvironment(engine: engine, userLocation: userLocation, files: qualities.files, partStore: self.partStore)
         self.playlistLoader = HLSNativePlaylistLoader(engine: engine, userLocation: userLocation, files: qualities.files, startLevel: self.preloadLevel)
@@ -131,15 +128,10 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
             enableSound: true,
             baseRate: baseRate,
             volume: volume,
-            playerNode: self.playerView
+            playerNode: self.view
         )
 
-        super.init(frame: .zero)
-
-        self.playerView.frame = CGRect(origin: .zero, size: self.frame.size)
-        self.addSubview(self.playerView)
-
-        self.playerView.hasSentFramesToDisplay = { [weak self] in
+        self.view.hasSentFramesToDisplay = { [weak self] in
             self?.noteFirstFrameIfNeeded()
         }
 
@@ -194,7 +186,7 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
             guard let self else {
                 return
             }
-            Logger.shared.log("HLSNative", "\(fileId): disk state known ms=\(Int((CFAbsoluteTimeGetCurrent() - self.startInitTime) * 1000.0))")
+            Logger.shared.log("HLSNative", "\(fileId): disk state known ms=\(Int((Date.timeIntervalSinceReferenceDate - self.startInitTime) * 1000.0))")
             self.controller.start()
         }
         self.networkTypeDisposable = (engine.account.networkType
@@ -226,14 +218,6 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
         if self.environment.isDiskStateKnown {
             self.controller.start()
         }
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -330,7 +314,7 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
         self.isPlayRequested = true
         self.updateDownloadPriority()
         if self.startPlayTime == nil {
-            self.startPlayTime = CFAbsoluteTimeGetCurrent()
+            self.startPlayTime = Date.timeIntervalSinceReferenceDate
         }
     }
 
@@ -341,7 +325,7 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
         self.didNoteFirstFrame = true
         self.stats.noteFirstFrame(now: ProcessInfo.processInfo.systemUptime)
 
-        let firstFrameTime = CFAbsoluteTimeGetCurrent()
+        let firstFrameTime = Date.timeIntervalSinceReferenceDate
         let initToPlayMs = self.startPlayTime.map { Int(($0 - self.startInitTime) * 1000.0) } ?? -1
         let playToFirstFrameMs = self.startPlayTime.map { Int((firstFrameTime - $0) * 1000.0) } ?? -1
         let initToFirstFrameMs = Int((firstFrameTime - self.startInitTime) * 1000.0)
@@ -368,10 +352,6 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
             return reportedDuration
         }
         return self.approximateDuration
-    }
-
-    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: self.playerView, frame: CGRect(origin: .zero, size: size))
     }
 
     func play() {
@@ -445,9 +425,5 @@ final class HLSVideoNativeContentView: View, UniversalVideoContentView {
         }
         let available = Array(Set(keys)).sorted(by: { $0 > $1 })
         return (self.levels[currentLevel].key, self.preferredVideoQuality, available)
-    }
-
-    func setVideoLayerGravity(_ gravity: VideoGravity) {
-        self.playerView.setVideoGravity(gravity)
     }
 }

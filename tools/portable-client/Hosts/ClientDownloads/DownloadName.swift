@@ -23,9 +23,7 @@ public struct DownloadName: Equatable {
     private static let replaced = Set("<>:\"/\\|?*".unicodeScalars)
     private static let devices = Set(["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"] + ["COM", "LPT"].flatMap { port in "0123456789¹²³".map { "\(port)\($0)" } })
 
-    private let system: System
-    private let stem: String
-    private let ending: String
+    private let system: System, stem: String, ending: String
 
     public init(_ name: String, fallback: String = "file", system: System = .current) {
         self.system = system

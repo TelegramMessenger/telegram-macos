@@ -3,7 +3,7 @@ import Foundation
 import InputDataUI
 import InputTextView
 import LoomUI; import FoundationUtils; import Colors
-import InputView
+import ChatInputText
 import Postbox
 import TelegramCore
 import ChatModeTypes

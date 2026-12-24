@@ -96,7 +96,7 @@ component RightRow(id, title, count, on, enabled, sub) {
             RichLabel(spans: [["text": title, "role": "list"], ["text": " " + count, "role": "count"]]).lineLimit(1).padding(top: 2, bottom: 1)
         }
         Spacer()
-        HStack(spacing: 0) { PermissionSettingSwitch(on: on, enabled: enabled) }.onTap { if !enabled { emit("disabled", id) } else if sub { emit("rightGroup", id) } else { emit("right", id) } }.id(id + ".switch")
+        HStack(spacing: 0) { PermissionSettingSwitch(on: on, enabled: enabled) }.onTap { if !enabled { emit("disabled", id) } else if sub { emit("rightGroup", id) } else { emit("right", id) } }.focusable(sub || !enabled).id(id + ".switch")
     }.disabled(!enabled).onTap { if !enabled { emit("disabled", id) } else if sub { emit("expand", id) } else { emit("right", id) } }.id(id)
 }
 

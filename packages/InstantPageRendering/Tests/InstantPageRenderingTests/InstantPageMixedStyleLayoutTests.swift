@@ -7,6 +7,15 @@ import TelegramCore
 import InAppSettings
 @testable import InstantPageRendering
 
+private struct MixedStyleArticleSize {
+    let paragraph, header, heading, script, offset: CGFloat
+
+    static let samples = [
+        MixedStyleArticleSize(paragraph: 17, header: 24, heading: 17, script: 14, offset: 6),
+        MixedStyleArticleSize(paragraph: 24, header: 33, heading: 23, script: 20, offset: 8),
+    ]
+}
+
 final class InstantPageMixedStyleLayoutTests: XCTestCase {
     private let article: [InstantPageBlock] = [
         .header(.concat([.plain("Mill "), .bold(.plain("Notes"))])),

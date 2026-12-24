@@ -1,3 +1,4 @@
+import PlatformServices
 import Foundation
 import AppAnalytics
 import FeatureNavigation
@@ -15,7 +16,7 @@ import TelegramUtils
 
 public typealias SidebarFolderDropAppearance = (identity: AnyObject, selected: Bool, images: () -> [(LoomPixelImage?, LoomPixelImage?, LoomPixelImage?)])
 
-public protocol SidebarFolderDropTarget: LoomHostDropTarget {}
+public protocol SidebarFolderDropTarget: PlatformDropHandler {}
 
 public struct SidebarState {
     public let tabs: [ChatListFilter], selectedFilterId: Int32

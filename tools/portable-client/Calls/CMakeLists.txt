@@ -129,20 +129,44 @@ file(GLOB tgcalls_sources
     ${tgcalls_loc}/v2/*.cpp
 )
 list(FILTER tgcalls_sources EXCLUDE REGEX "Test\\.cpp$")
+set(engine_loc ${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/TelegramCallsCore/Sources/CCallEngine)
+list(APPEND tgcalls_sources
+    ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioClock.cpp
+    ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioCore.cpp
+    ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioLevels.cpp
+    ${sources_loc}/tgcalls/macos/Sources/BroadcastMedia/BroadcastMediaIO.cpp
+    ${sources_loc}/tgcalls/macos/Sources/BroadcastMedia/BroadcastPartHeader.cpp
+    ${sources_loc}/tgcalls/macos/Sources/BroadcastMedia/BroadcastVideoDecoder.cpp
+)
 add_library(tgcalls STATIC ${tgcalls_sources})
 target_compile_definitions(tgcalls PRIVATE TGCALLS_ENABLE_OPUS_DRED=1)
-target_include_directories(tgcalls PUBLIC ${tgcalls_loc} ${sources_loc}/tgcalls)
+target_include_directories(tgcalls PUBLIC ${tgcalls_loc} ${sources_loc}/tgcalls ${engine_loc}/linux)
 target_link_libraries(tgcalls PUBLIC tg_owt rnnoise)
 
 foreach(library tg_owt rnnoise tgcalls)
     add_custom_command(TARGET ${library} POST_BUILD COMMAND ${CMAKE_OBJCOPY} --strip-unneeded $<TARGET_FILE:${library}>)
 endforeach()
 
+set(system_libraries avformat avcodec avutil opus vpx openh264 dav1d jpeg ssl crypto gio-2.0 gobject-2.0 glib-2.0 gbm drm z)
+
 add_executable(probe probe.cpp)
 set_target_properties(probe PROPERTIES LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,tgcalls,tg_owt")
 target_link_directories(probe PRIVATE ${CALLS_OUTPUT}/lib)
-target_link_libraries(probe PRIVATE
-    tgcalls opus vpx openh264 dav1d avcodec avutil jpeg ssl crypto
-    gio-2.0 gobject-2.0 glib-2.0 gbm drm z
-)
-add_custom_target(check COMMAND probe)
+target_link_libraries(probe PRIVATE tgcalls ${system_libraries})
+
+file(GLOB engine_sources ${engine_loc}/*.cpp)
+add_library(call_engine SHARED ${engine_sources})
+target_compile_definitions(call_engine PRIVATE CALL_ENGINE_BUILD)
+target_include_directories(call_engine PUBLIC ${engine_loc}/include)
+target_link_directories(call_engine PRIVATE ${CALLS_OUTPUT}/lib)
+target_link_libraries(call_engine PRIVATE tgcalls tde2e tdutils ${system_libraries})
+target_link_options(call_engine PRIVATE -Wl,-Bsymbolic -Wl,-z,defs -Wl,-s -Wl,--gc-sections -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
+set_target_properties(call_engine PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
+
+add_executable(engine_probe engine_probe.cpp)
+target_link_libraries(engine_probe PRIVATE call_engine)
+add_executable(group_probe group_probe.cpp)
+target_include_directories(group_probe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/TelegramCallsCore/Tests/CCallEngineTests)
+target_link_directories(group_probe PRIVATE ${CALLS_OUTPUT}/lib)
+target_link_libraries(group_probe PRIVATE call_engine tgcalls ${system_libraries})
+add_custom_target(check COMMAND probe COMMAND engine_probe COMMAND group_probe)

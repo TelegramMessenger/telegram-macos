@@ -16,7 +16,7 @@ enum WallpaperUploadRendering {
         TelegramMediaImageRepresentation(dimensions: file.dimensions ?? fallback, resource: file.resource,
             progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
     }
-    static func render(_ source: Signal<ImageDataTransformation, NoError>, _ arguments: TransformImageArguments) -> Signal<(CGImage, Bool, Bool), NoError> {
+    static func render(_ source: Signal<ImageDataTransformation, NoError>, _ arguments: TransformImageArguments) -> Signal<(LoomPixelImage, Bool, Bool), NoError> {
         source |> mapToSignal { transform in
             Signal<ImageDataTransformation, NoError> { subscriber in
                 let ready = {
@@ -32,7 +32,7 @@ enum WallpaperUploadRendering {
         }
     }
 
-    static func cropWallpaperImage(_ image: CGImage, dimensions: NSSize, rect: NSRect, outputSize: NSSize) -> CGImage {
+    static func cropWallpaperImage(_ image: LoomPixelImage, dimensions: NSSize, rect: NSRect, outputSize: NSSize) -> LoomPixelImage {
         let cropped = LoomRaster.image(in: rect.size.bounds, scale: 1.0, flipped: false, space: deviceColorSpace, draw: { [size = rect.size] ctx in
             ctx.clear(size.bounds)
             ctx.interpolationQuality = .high
@@ -48,7 +48,7 @@ enum WallpaperUploadRendering {
             func image(_ path: String) -> LoomPixelImage? {
                 MediaBoxContent.read(path: path).flatMap { isolatedCGImage(data: $0, displayColorSpace: .displayP3) }
             }
-            func save(_ image: CGImage, size: CGSize) -> Disposable {
+            func save(_ image: LoomPixelImage, size: CGSize) -> Disposable {
                 putToTemp(image: image, compress: false).start(next: { path in
                     guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return subscriber.putCompletion() }
                     let images = storeWallpaper(account.postbox, data, size: size, thumbnail: prepareWallpaperThumbnail(image, size: image.backingSize))
@@ -94,7 +94,7 @@ enum WallpaperUploadRendering {
         let tint: String, tintAlpha: Double, selected: String, selectedAlpha: Double
         let forBothSelected: String, forBothSelectedAlpha: Double
     }
-    static func serviceTints(_ wallpaper: Wallpaper, loadedImage: CGImage?, presentation: TelegramPresentationTheme) -> ServiceTints {
+    static func serviceTints(_ wallpaper: Wallpaper, loadedImage: LoomPixelImage?, presentation: TelegramPresentationTheme) -> ServiceTints {
         let service = serviceColor(wallpaper, loadedImage: loadedImage, background: presentation.colors.chatBackground)
         let serviceDarker = service.darker(), forBothDarker = presentation.chatServiceItemColor.darker()
         return ServiceTints(tint: rgbHex(service), tintAlpha: Double(service.alphaComponent),
@@ -102,7 +102,7 @@ enum WallpaperUploadRendering {
                             forBothSelected: rgbHex(forBothDarker), forBothSelectedAlpha: Double(forBothDarker.alphaComponent))
     }
 
-    private static func serviceColor(_ wallpaper: Wallpaper, loadedImage: CGImage?, background: PlatformColor) -> PlatformColor {
+    private static func serviceColor(_ wallpaper: Wallpaper, loadedImage: LoomPixelImage?, background: PlatformColor) -> PlatformColor {
         switch wallpaper {
         case let .color(color): return getAverageColor(PlatformColor(UInt32(color)))
         case let .gradient(_, colors, _): return blendedServiceColor(colors.map { PlatformColor(argb: $0) }) ?? getAverageColor(background)

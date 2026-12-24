@@ -213,40 +213,6 @@ public final class WindowsGeocoder: PlatformGeocoder {
     }
 
     static func normalizedLanguageTag(_ raw: String) -> String? {
-        guard !raw.isEmpty, raw.utf8.count <= 85 else { return nil }
-        guard raw.unicodeScalars.allSatisfy({ scalar in
-            let v = scalar.value
-            return (65 ... 90).contains(v) || (97 ... 122).contains(v) || (48 ... 57).contains(v) || scalar == "-" || scalar == "_"
-        }) else { return nil }
-        let parts = raw.split(omittingEmptySubsequences: false) { $0 == "-" || $0 == "_" }.map(String.init)
-        guard let first = parts.first,
-              (2 ... 3).contains(first.count),
-              isASCIILetters(first),
-              parts.dropFirst().allSatisfy({ (1 ... 8).contains($0.count) }),
-              parts.last?.count != 1 else { return nil }
-        let primary = first.lowercased()
-        guard !["und", "mul", "mis", "zxx"].contains(primary) else { return nil }
-        var formatted = [primary]
-        var hasScript = false
-        var inExtension = false
-        for (offset, part) in parts.dropFirst().enumerated() {
-            let lower = part.lowercased()
-            if part.count == 1 {
-                inExtension = true
-                formatted.append(lower)
-            } else if !inExtension, offset == 0, part.count == 4, isASCIILetters(part) {
-                hasScript = true
-                formatted.append(String(lower.prefix(1)).uppercased() + lower.dropFirst())
-            } else if !inExtension, (offset == 0 || (offset == 1 && hasScript)), part.count == 2, isASCIILetters(part) {
-                formatted.append(lower.uppercased())
-            } else {
-                formatted.append(lower)
-            }
-        }
-        return formatted.joined(separator: "-")
-    }
-
-    private static func isASCIILetters(_ text: String) -> Bool {
-        text.unicodeScalars.allSatisfy { (65 ... 90).contains($0.value) || (97 ... 122).contains($0.value) }
+        PlatformLanguageTag.normalized(raw)
     }
 }

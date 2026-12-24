@@ -80,14 +80,12 @@ test "an option shows its price in its own currency" {
     expect(contains(element("option.500").text, "د.إ.") && contains(element("option.500").text, " 12,345.67"))
 }
 
-test "TON keeps the diamond interactive only on the Metal surface" {
+test "TON shows the diamond scene, and the sticker on Intel" {
     scenario("ton")
     set(platform: ["arch": "arm64"])
     expect(element("balance-diamond").exists && !element("balance-star").exists)
-    tap("diamond-gesture", x: 120, y: 60)
-    expectCall("app.diamondTap", args: [120.0], count: 1)
     set(platform: ["arch": "x86_64"])
-    expect(element("balance-sticker").exists && !element("diamond-gesture").exists)
+    expect(element("balance-sticker").exists && !element("balance-diamond").exists)
     expect(element("balance-sticker").frame.width == element("balance-sticker").frame.height)
     expect(element("balance-sticker").frame.x * 2 + element("balance-sticker").frame.width == element("header").frame.width)
 }

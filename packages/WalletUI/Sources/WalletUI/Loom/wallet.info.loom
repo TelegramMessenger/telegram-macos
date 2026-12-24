@@ -21,7 +21,6 @@ import "./wallet.fiat-format.loom"
 
 state mode = "wallet"
 state terms = ""
-state appearance = ["dark": false] from app.theme()
 state platform = ["arch": "arm64"] from app.info()
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state facts = ["unitsPerGram": nil, "currencySymbol": ""] from payments.walletRate()
@@ -61,7 +60,7 @@ InfoSheet(card: true, blocks: [
     ["kind": "paragraphs", "gap": 30]
 ]) { slot custom(b) {
     if b.kind == "diamond" {
-        InfoDiamond(side: logo(), square: squareDiamond(), dark: appearance.dark, mediaId: "info_diamond")
+        InfoDiamond(side: logo(), square: squareDiamond(), mediaId: "info_diamond")
     } else {
         for item in slice(items(), 0, 3) key item.id { Paragraph(icon: item.icon, title: item.title, text: item.text, inline: item.inline) }
     }

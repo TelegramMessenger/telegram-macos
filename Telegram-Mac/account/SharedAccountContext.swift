@@ -1,9 +1,8 @@
-import Cocoa
+import Foundation
 import TelegramCore
-import InAppSettings
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import PlatformMac; import FoundationUtils
+import FoundationUtils; import LoomUI; import PlatformServices
 import BuildConfig
 import AccountResetSupport
 import ApiCredentials
@@ -27,11 +26,6 @@ import InputDataUI
 import TelegramTheme
 #endif
 
-
-private struct AccountAttributes: Equatable {
-    let sortIndex: Int32
-    let isTestingEnvironment: Bool
-}
 
 private enum AddedAccountResult {
     case upgrading(Float)
@@ -116,70 +110,56 @@ class SharedAccountContext: NSObject {
 
     private var accountPhotos: [PeerId : CGImage] = [:]
     private var cleaningUpAccounts = false
-    
-    
-    var callStatusBarMenuItems: (() -> [ContextMenuItem])? {
-        didSet { updateStatusBarMenuItem() }
-    }
 
+    var callStatusBarMenuItems: (() -> [ContextMenuItem])?
     private let menuBarItem = PlatformStatusItemSlot()
+    private var menuBarActions: [String: () -> Void] = [:]
     private var isLocked = false
 
-    
     func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) {
-        let icon = image.map { NSImage(cgImage: $0, size: $0.backingSize) } ?? (TelegramThemeHooks.shared.image(.statusIcon).nsImage.copy() as? NSImage) ?? NSImage()
-        icon.isTemplate = isTemplate || image == nil
-        menuBarItem.item?.nativeItem?.image = icon
-    }
-    
-    func updateStatusBarLock(_ isLocked: Bool) {
-        self.isLocked = isLocked
-        updateStatusBarMenuItem()
+        let icon = image.map { LoomImage($0, size: $0.backingSize) } ?? TelegramThemeHooks.shared.image(.statusIcon)
+        menuBarItem.item?.setImage(icon.identity, isTemplate: isTemplate || image == nil)
     }
 
-    @objc private func pickStatusItem(_ sender: NSMenuItem) {
-        (sender.representedObject as? ContextMenuItem)?.handler?()
+    func updateStatusBarLock(_ isLocked: Bool) { self.isLocked = isLocked }
+
+    private func showStatusBarItem() {
+        menuBarItem.item?.onMenuOpen = { [weak self] in self?.statusBarMenu() ?? [] }
+        menuBarItem.item?.onMenuAction = { [weak self] in self?.menuBarActions[$0]?() }
     }
 
-    private func updateStatusBarMenuItem() {
-        let menu = NSMenu()
-        func add(_ item: ContextMenuItem) {
-            let native = menu.addItem(withTitle: item.title, action: #selector(pickStatusItem(_:)), keyEquivalent: "")
-            native.target = self
-            native.representedObject = item
-            native.image = item.image?.nsImage
-            native.state = item.state == .on ? .on : .off
+    private func statusBarMenu() -> [PlatformStatusMenuItem] {
+        menuBarActions = [:]
+        var menu: [PlatformStatusMenuItem] = []
+        func add(_ title: String, image: LoomImage? = nil, isChecked: Bool = false, _ action: @escaping () -> Void) {
+            let id = String(menu.count)
+            menuBarActions[id] = action
+            menu.append(PlatformStatusMenuItem(id: id, title: title, isChecked: isChecked, nativeImage: image?.identity))
         }
         if let items = callStatusBarMenuItems?() {
-            items.forEach(add)
-        } else {
-            menu.delegate = self
-            if !isLocked, var info = activeAccountsInfoValue, info.accounts.count > 1 {
-                if let primary = info.accounts.firstIndex(where: { $0.account.id == info.primary }) {
-                    info.accounts.swapAt(primary, 0)
-                }
-                for account in info.accounts {
-                    let id = account.account.id
-                    let isPrimary = id == info.primary
-                    let image = accountPhotos[account.account.peerId].map { LoomImage($0, size: NSMakeSize(16, 16)) }
-                    add(ContextMenuItem(account.peer.displayTitle, handler: { [weak self] in
-                        self?.switchToAccount(id: id, action: nil)
-                    }, image: image, state: isPrimary ? .on : nil))
-                    if isPrimary { menu.addItem(.separator()) }
-                }
-                menu.addItem(.separator())
-            }
-            add(ContextMenuItem(L.statusBar.activate, handler: {
-                if mainWindow.isKeyWindow { Platform.current.application.hide() }
-                else {
-                    Platform.current.application.activate(ignoringOtherApps: true)
-                    mainWindow.deminiaturize(nil)
-                }
-            }))
-            menu.items.last?.tag = 1
-            add(ContextMenuItem(L.statusBar.quit, handler: { Platform.current.application.terminate() }))
+            items.forEach { item in add(item.title, image: item.image, isChecked: item.state == .on) { item.handler?() } }
+            return menu
         }
-        menuBarItem.item?.nativeItem?.menu = menu
+        if !isLocked, var info = activeAccountsInfoValue, info.accounts.count > 1 {
+            if let primary = info.accounts.firstIndex(where: { $0.account.id == info.primary }) { info.accounts.swapAt(primary, 0) }
+            for account in info.accounts {
+                let id = account.account.id, isPrimary = id == info.primary
+                let photo = accountPhotos[account.account.peerId].map { LoomImage($0, size: CGSize(width: 16, height: 16)) }
+                add(account.peer.displayTitle, image: photo, isChecked: isPrimary) { [weak self] in self?.switchToAccount(id: id, action: nil) }
+                if isPrimary { menu.append(.separator) }
+            }
+            menu.append(.separator)
+        }
+        #if !SHARE
+        add(mainWindow.isKeyWindow ? L.statusBar.hide : L.statusBar.activate) {
+            let window = mainWindow
+            guard !window.isKeyWindow else { return Platform.current.application.hide() }
+            Platform.current.application.activate(ignoringOtherApps: true)
+            window.deminiaturize(nil)
+        }
+        #endif
+        add(L.statusBar.quit) { Platform.current.application.terminate() }
+        return menu
     }
 
     init(accountManager: AccountManager<TelegramAccountManagerTypes>, networkArguments: NetworkInitializationArguments, rootPath: String, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters, displayUpgradeProgress: @escaping (Float) -> Void) {
@@ -200,7 +180,7 @@ class SharedAccountContext: NSObject {
         }
         _ = (baseAppSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { settings in
             _ = self._baseSettings.swap(settings)
-            if self.menuBarItem.show(settings.statusBar) { self.updateStatusBarMenuItem() }
+            if self.menuBarItem.show(settings.statusBar) { self.showStatusBarItem() }
             forceUpdateStatusBarIconByDockTile(sharedContext: self)
             self.syncLiquidGlassWithLite()
         })
@@ -213,37 +193,16 @@ class SharedAccountContext: NSObject {
         #endif
 
         let differenceDisposable = MetaDisposable()
-        typealias AccountRecordsSnapshot = (AccountRecordId?, [AccountRecordId: AccountAttributes], (AccountRecordId, Bool)?)
-        let mappedRecords: Signal<AccountRecordsSnapshot, NoError> = accountManager.accountRecords() |> map { view -> AccountRecordsSnapshot in
-            func isTesting(_ attribute: TelegramAccountRecordAttribute) -> Bool {
-                if case let .environment(environment) = attribute, case .test = environment.environment { return true }
-                return false
-            }
-            var result: [AccountRecordId: AccountAttributes] = [:]
-            records: for record in view.records {
-                var sortIndex: Int32 = 0
-                for attribute in record.attributes {
-                    if case .loggedOut = attribute { continue records }
-                    if case let .sortOrder(sortOrder) = attribute { sortIndex = sortOrder.order }
-                }
-                result[record.id] = AccountAttributes(sortIndex: sortIndex, isTestingEnvironment: record.attributes.contains(where: isTesting))
-            }
-            let authRecord = view.currentAuthAccount.map { ($0.id, $0.attributes.contains(where: isTesting)) }
-            return (view.currentRecord?.id, result, authRecord)
-        }
-        let distinctRecords = mappedRecords |> distinctUntilChanged(isEqual: { lhs, rhs in
-            lhs.0 == rhs.0 && lhs.1 == rhs.1 && lhs.2?.0 == rhs.2?.0 && lhs.2?.1 == rhs.2?.1
-        })
-        let deliveredRecords: Signal<AccountRecordsSnapshot, NoError> = distinctRecords |> deliverOnMainQueue
-        let _ = deliveredRecords.start(next: { primaryId, records, authRecord in
+        _ = (accountManager.accountRecords() |> map(AccountEntries.init) |> distinctUntilChanged |> deliverOnMainQueue).start(next: { entries in
                 var addedSignals: [Signal<AddedAccountResult, NoError>] = []
                 var addedAuthSignal: Signal<UnauthorizedAccount?, NoError> = .single(nil)
-                for (id, attributes) in records {
+                for entry in entries.accounts {
+                    let id = entry.id
                     if self.activeAccountsValue?.accounts.firstIndex(where: { $0.0 == id}) == nil {
                         let resetBackup = DeveloperAppResetBackupStore(accountBasePath: rootPath + "/" + accountRecordIdPathName(id), accountId: id, encryptionParameters: encryptionParameters)
                         let backupOnMain: Signal<DeveloperAppResetBackup?, DeveloperAppResetBackupError> = loadDeveloperAppResetBackup(store: resetBackup) |> deliverOnMainQueue
                         let openedAccount: Signal<AccountResult, DeveloperAppResetBackupError> = backupOnMain |> mapToSignal { backupData -> Signal<AccountResult, DeveloperAppResetBackupError> in
-                            let rawAccount: Signal<AccountResult, NoError> = accountWithId(accountManager: accountManager, networkArguments: networkArguments, id: id, encryptionParameters: encryptionParameters, supplementary: supplementary, isSupportUser: false, rootPath: rootPath, beginWithTestingEnvironment: attributes.isTestingEnvironment, backupData: backupData?.data, auxiliaryMethods: telegramAccountAuxiliaryMethods)
+                            let rawAccount: Signal<AccountResult, NoError> = accountWithId(accountManager: accountManager, networkArguments: networkArguments, id: id, encryptionParameters: encryptionParameters, supplementary: supplementary, isSupportUser: false, rootPath: rootPath, beginWithTestingEnvironment: entry.isTesting, backupData: backupData?.data, auxiliaryMethods: telegramAccountAuxiliaryMethods)
                             return rawAccount |> beforeNext { result in
                                 if case .authorized = result {
                                     try? resetBackup.completeRestoration(backupData)
@@ -263,19 +222,19 @@ class SharedAccountContext: NSObject {
                                 setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
                                 #endif
 
-                                return .ready(id, account, attributes.sortIndex)
+                                return .ready(id, account, entry.order)
                             case let .upgrading(progress):
                                 return .upgrading(progress)
                             default:
-                                return .ready(id, nil, attributes.sortIndex)
+                                return .ready(id, nil, entry.order)
                             }
                         }
                         addedSignals.append(addedAccount)
 
                     }
                 }
-                if let authRecord = authRecord, authRecord.0 != self.activeAccountsValue?.currentAuth?.id {
-                    addedAuthSignal = accountWithId(accountManager: accountManager, networkArguments: networkArguments, id: authRecord.0, encryptionParameters: encryptionParameters, supplementary: supplementary, isSupportUser: false, rootPath: rootPath, beginWithTestingEnvironment: authRecord.1, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
+                if let auth = entries.auth, auth.id != self.activeAccountsValue?.currentAuth?.id {
+                    addedAuthSignal = accountWithId(accountManager: accountManager, networkArguments: networkArguments, id: auth.id, encryptionParameters: encryptionParameters, supplementary: supplementary, isSupportUser: false, rootPath: rootPath, beginWithTestingEnvironment: auth.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
                         |> map { result -> UnauthorizedAccount? in
                             if case let .unauthorized(account) = result { return account }
                             return nil
@@ -329,7 +288,7 @@ class SharedAccountContext: NSObject {
                         account.resetStateManagement()
                         hadUpdates = true
                     }
-                    for (id, _, _) in self.activeAccountsValue!.accounts where records[id] == nil {
+                    for (id, _, _) in self.activeAccountsValue!.accounts where !entries.accounts.contains(where: { $0.id == id }) {
                         hadUpdates = true
                         self.activeAccountsValue!.accounts.removeAll { $0.0 == id }
                         self.managedAccountDisposables.set(nil, forKey: id)
@@ -340,13 +299,13 @@ class SharedAccountContext: NSObject {
                         #endif
                     }
                     let accounts = self.activeAccountsValue!.accounts
-                    let primary = accounts.first(where: { $0.0 == primaryId })?.1 ?? accounts.first?.1
+                    let primary = accounts.first(where: { $0.0 == entries.primary })?.1 ?? accounts.first?.1
                     if primary !== self.activeAccountsValue!.primary {
                         hadUpdates = true
                         self.activeAccountsValue!.primary?.postbox.clearCaches()
                         self.activeAccountsValue!.primary = primary
                     }
-                    if self.activeAccountsValue!.currentAuth?.id != authRecord?.0 {
+                    if self.activeAccountsValue!.currentAuth?.id != entries.auth?.id {
                         hadUpdates = true
                         self.activeAccountsValue!.currentAuth?.postbox.clearCaches()
                         self.activeAccountsValue!.currentAuth = nil
@@ -397,7 +356,7 @@ class SharedAccountContext: NSObject {
         
         let signal = self.activeAccountsWithInfoPromise.get() |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [PeerId : CGImage]), NoError> in
             let photos:[Signal<(PeerId, CGImage?), NoError>] = accounts.map { info in
-                return peerAvatarImage(account: info.account, photo: .peer(info.peer, info.peer.smallProfileImage, info.peer.namePeerColor, peerDisplayLetters(info.peer), nil, nil), displayDimensions: NSMakeSize(32, 32)) |> map {
+                return peerAvatarImage(account: info.account, photo: .peer(info.peer, info.peer.smallProfileImage, info.peer.namePeerColor, peerDisplayLetters(info.peer), nil, nil), displayDimensions: CGSize(width: 32, height: 32)) |> map {
                     (info.account.peerId, $0.0)
                 }
             }
@@ -417,7 +376,6 @@ class SharedAccountContext: NSObject {
         _ = signal.start(next: { (primary, accounts, photos) in
             self.activeAccountsInfoValue = (primary, accounts)
             self.accountPhotos = photos
-            self.updateStatusBarMenuItem()
             BrowserStateContext.checkActive(accounts.map { $0.account.id })
             
             let activeAccountIds = Set(accounts.map { $0.account.id })
@@ -503,10 +461,7 @@ class SharedAccountContext: NSObject {
         activeAccountsPromise.set(.single(value))
         activeAccountsValue = value
         #else
-        _ = accountManager.transaction { transaction in
-            guard transaction.getRecords().contains(where: { $0.id == id }), transaction.getCurrent()?.0 != id else { return }
-            transaction.setCurrentId(id)
-        }.start()
+        _ = accountManager.transaction { $0.switchCurrent(to: id) }.start()
         #endif
     }
 
@@ -605,9 +560,3 @@ class SharedAccountContext: NSObject {
 }
 
 extension SharedAccountContext: SharedAccountContextProtocol {}
-
-extension SharedAccountContext: NSMenuDelegate {
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.item(withTag: 1)?.title = mainWindow.isKeyWindow ? L.statusBar.hide : L.statusBar.activate
-    }
-}

@@ -137,15 +137,18 @@ final class ClientMembersTests: SampleProfileTests {
 
     func testARequestOutlivesItsPageAndAnOldAnswerChangesNothing() throws {
         final class SlowPeers: ClientPeers {
-            var answers: [(person: PeerId, subscriber: Subscriber<ClientMember?, ClientFailure>)] = [], ended: [PeerId] = []
+            var answers: [(person: PeerId, subscriber: Subscriber<Void, ClientFailure>)] = [], ended: [PeerId] = []
 
             func search(_ text: String) -> Signal<[Peer], NoError> { .never() }
 
-            func members(_ id: PeerId, after offset: Int) -> Signal<[ClientMember]?, NoError> { .single((2 ... 4).map { ClientMember(GroupParticipant.member(id: SamplePeers.id($0), invitedBy: id, invitedAt: 0, rank: nil)) }) }
+            func members(_ id: PeerId, _ updated: @escaping (ClientMemberPage) -> Void) -> (watching: Disposable, more: () -> Void) {
+                updated(ClientMemberPage(members: (2 ... 4).map { ClientMember(GroupParticipant.member(id: SamplePeers.id($0), invitedBy: id, invitedAt: 0, rank: nil)) }, isLoading: false))
+                return (EmptyDisposable, {})
+            }
 
-            func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure> { .never() }
+            func add(_ person: PeerId, to peer: Peer) -> Signal<Void, ClientFailure> { .never() }
 
-            func change(_ action: ClientMemberAction, _ person: PeerId, in peer: Peer, rights: TelegramChatAdminRightsFlags) -> Signal<ClientMember?, ClientFailure> {
+            func change(_ action: ClientMemberAction, _ person: PeerId, in peer: Peer, rights: TelegramChatAdminRightsFlags) -> Signal<Void, ClientFailure> {
                 Signal { subscriber in
                     self.answers.append((person, subscriber))
                     return ActionDisposable { self.ended.append(person) }

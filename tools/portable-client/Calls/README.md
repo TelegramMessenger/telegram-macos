@@ -1,6 +1,6 @@
 # Calls on Linux
 
-`calls.py` builds WebRTC (`submodules/tg_owt`) and tgcalls (`submodules/tgcalls`) for Linux x64 and arm64 as static libraries, without the Objective-C wrapper and Apple frameworks. At the end it links [probe.cpp](probe.cpp) with every object of the two libraries and runs it: the program creates and destroys an instance of each call version.
+`calls.py` builds WebRTC (`submodules/tg_owt`) and tgcalls (`submodules/tgcalls`) for Linux x64 and arm64 as static libraries, without the Objective-C wrapper and Apple frameworks. From them it links `libcall_engine.so`, the one library the client needs. At the end it runs three programs: [probe.cpp](probe.cpp) is linked with every object of the two libraries and creates and destroys an instance of each call version, [engine_probe.cpp](engine_probe.cpp) connects two calls through `libcall_engine.so` and quits at 300 moments of a call, and [group_probe.cpp](group_probe.cpp) runs the group call tests of the Mac: members of group and conference calls talk through a small media server in the same process.
 
 ## Build
 
@@ -8,7 +8,7 @@ On Ubuntu 24.04:
 
 ```sh
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates git python3 clang-18 lld-18 llvm-18 cmake ninja-build meson nasm make perl pkg-config \
+apt-get install -y --no-install-recommends ca-certificates git python3 clang-18 lld-18 llvm-18 cmake ninja-build meson nasm gperf make perl pkg-config \
     libasound2-dev libpulse-dev libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev
 git submodule update --init -- submodules/tg_owt submodules/tgcalls submodules/telegram-ios
 python3 -B tools/portable-client/calls.py <folder>
@@ -21,7 +21,7 @@ git config submodule.submodules/tg_owt.url https://github.com/macosswift/tg_owt.
 git config submodule.submodules/tgcalls.url https://github.com/TelegramMessenger/tgcalls.git
 git submodule update --init -- submodules/tg_owt submodules/tgcalls
 git clone --filter=blob:none --sparse --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
-git -C submodules/telegram-ios sparse-checkout set submodules/ffmpeg third-party/mozjpeg third-party/opus third-party/rnnoise
+git -C submodules/telegram-ios sparse-checkout set submodules/ffmpeg third-party/mozjpeg third-party/opus third-party/rnnoise third-party/td
 ```
 
 `--arch arm64` builds for arm64 on an x64 machine and runs the test program in QEMU. It needs `qemu-user-static` and the arm64 packages beside the x64 ones:
@@ -46,14 +46,14 @@ apt-get install -y --no-install-recommends qemu-user-static $(for name in libstd
 
 | Path below `<folder>/<arch>` | What it is |
 |---|---|
-| `lib` | `libtgcalls.a`, `libtg_owt.a` and the libraries they need |
+| `lib` | `libcall_engine.so`, which holds everything below it and exports only the functions of [call_engine.h](../../../packages/TelegramCallsCore/Sources/CCallEngine/include/call_engine.h), and `libtgcalls.a`, `libtg_owt.a` and the libraries they need |
 | `SHA256SUMS` | The checksums of `lib` |
 | `sources`, `include` | The headers the libraries were built with: `sources` has the submodules with `Patches/calls.patch` applied |
 | `build` | Work files and a log for every library. `include` links to the headers in it |
 
 The target `probe` in [CMakeLists.txt](CMakeLists.txt) shows what a program needs: the definitions and include folders of `tg_owt` and the order of the libraries.
 
-The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, sources in `core-xprojects`, `calls.py`, `Calls/`, `Patches/calls.patch` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
+The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, sources in `core-xprojects`, `calls.py`, `Calls/`, `Patches/calls.patch`, `packages/TelegramCallsCore/Sources/CCallEngine` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
 
 ## Only Opus
 
@@ -87,8 +87,9 @@ With 32 jobs for each architecture, both at the same time, on an AMD Threadrippe
 | libvpx | 1.17.0 | `core-xprojects/libvpx` | VP8 and VP9 |
 | OpenH264 | 2.7.0 | `core-xprojects/OpenH264` | The encoder and decoder for H.264 |
 | dav1d | 1.5.5 | `core-xprojects/dav1d` | The decoder for AV1 |
-| FFmpeg | 8.1.4 | `submodules/telegram-ios` | Only the H.264 decoder |
+| FFmpeg | 8.1.4 | `submodules/telegram-ios` | The decoders for H.264 and Opus (through libopus), and the readers for MP4 and Ogg, for group call broadcasts |
 | mozjpeg | 4.1.5 | `submodules/telegram-ios` | For cameras that send JPEG |
+| tde2e | pinned commit | `submodules/telegram-ios` | The encryption of conference calls, from TDLib |
 | RNNoise | pinned commit | `submodules/telegram-ios` | Its functions get the prefix `rnnoise_`, because Opus has the same names |
 
 The versions and checksums of OpenSSL, Opus and FFmpeg are read from the build scripts in `core-xprojects`, so macOS and Linux always have the same ones. The engine of the portable client has no OpenSSL of its own: its cryptography is Rust.
@@ -103,6 +104,8 @@ Everything is compiled by clang 18 in release mode against libstdc++, which the 
 
 ## Sound, cameras and screens
 
-- tgcalls has no sound device of its own on Linux. Give it `webrtc::CreateAudioDeviceModule` in `Descriptor::createAudioDeviceModule`: `kLinuxPulseAudio` uses PulseAudio or the PulseAudio server of PipeWire, `kLinuxAlsaAudio` uses ALSA. Call `Init` of the PulseAudio device first and take ALSA when the result isn't 0. Without a PulseAudio server `Init` fails, tgcalls drops the device, and WebRTC tries PulseAudio once more by itself and ends the process.
+- tgcalls has no sound device of its own on Linux. `systemAudio` in `call_engine.cpp` hands it PulseAudio (also the PulseAudio server of PipeWire), or ALSA when that doesn't start, or a silent device when the machine has no sound. It has to be one that starts: otherwise WebRTC tries PulseAudio once more by itself and ends the process.
+- WebRTC names sound devices on Linux but gives them no ids, so a call always uses the system's default microphone and speakers.
+- WebRTC's threads keep running after a call, and a program that exits while they work can crash in OpenSSL or tgcalls. Call `call_engine_prepare_to_quit` before `exit`; no call works after it.
 - `VideoCaptureInterface` opens cameras through V4L2 and screens through the desktop portal and PipeWire. WebRTC can also open cameras through the portal, tgcalls doesn't ask for it yet.
 - ALSA, PulseAudio and PipeWire are loaded when they are used, so the client also starts on a machine without them. GLib, GBM, DRM and zlib are linked dynamically.

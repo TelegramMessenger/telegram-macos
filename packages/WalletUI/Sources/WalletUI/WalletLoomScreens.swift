@@ -8,7 +8,7 @@ import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import LoomAppKit; import TelegramTheme
+import LoomUI; import PlatformServices; import TelegramTheme
 import WalletContext
 
 public extension AppAction where Input == Void, Output == Signal<Bool, NoError> {
@@ -19,7 +19,7 @@ public extension AppAction where Input == Void, Output == Void {
     static var walletOpenTonEarnings: Self { .init("wallet.openTonEarnings") }
 }
 
-public extension AppAction where Input == (StarGift.UniqueGift, Window), Output == Void {
+public extension AppAction where Input == (StarGift.UniqueGift, PlatformWindow), Output == Void {
     static var walletOpenGiftCraft: Self { .init("wallet.openGiftCraft") }
 }
 
@@ -42,7 +42,7 @@ public enum WalletLoomScreens {
     }
 
     @available(macOS 10.15, *)
-    static func replace(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, window: Window) {
+    static func replace(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, window: PlatformWindow) {
         func reopen(_ notice: String) {
             LoomModals.closeAll(in: window)
             showWalletNotice(notice, environment: environment, for: window)

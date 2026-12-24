@@ -1,3 +1,4 @@
+import LoomUI
 import Foundation
 import InputDataUI
 import NetworkPrimitives
@@ -5,7 +6,7 @@ import PremiumUI
 import SettingsUI
 import StarsUI
 import SwiftSignalKit
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 import TelegramContext
 import TelegramCore
 import TelegramLinks

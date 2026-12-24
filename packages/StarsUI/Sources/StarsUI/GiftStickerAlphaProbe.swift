@@ -1,5 +1,4 @@
-import Foundation
-import LoomAppKit
+import Foundation; import PlatformServices
 
 enum GiftStickerAlphaProbe {
     static func drawsSomething(_ image: PlatformImage) -> Bool {

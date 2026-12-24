@@ -12,6 +12,7 @@ int32_t client_protect(const uint8_t *_Nonnull data, int32_t count, uint8_t *_No
 int32_t client_unprotect(const uint8_t *_Nonnull data, int32_t count, uint8_t *_Nonnull result, int32_t capacity);
 #if defined(_WIN32)
 bool client_shell_open(const uint16_t *_Nonnull target);
+int64_t client_clipboard_bitmap(uint8_t *_Nullable bytes, int64_t capacity);
 int64_t client_light_theme(void);
 void client_theme_watch(void (*_Nonnull changed)(void));
 bool client_network_read(uint32_t *_Nonnull connectivity, uint32_t *_Nonnull cost);

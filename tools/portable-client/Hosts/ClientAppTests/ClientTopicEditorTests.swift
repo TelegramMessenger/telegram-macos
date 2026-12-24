@@ -19,11 +19,6 @@ final class ClientTopicEditorTests: XCTestCase {
         return sample
     }
 
-    private func topic(_ sample: SampleApp, _ id: Int64) -> MessageHistoryThreadData? {
-        let forum = forum
-        return first(sample.account.postbox.transaction { $0.getMessageHistoryThreadInfo(peerId: forum, threadId: id)?.data.get(MessageHistoryThreadData.self) }) ?? nil
-    }
-
     private func grid(_ sample: SampleApp) -> Screen? { sample.page?.embedded?("forumTopic:picker") }
 
     private func ids(_ screen: Screen?) -> [String] {
@@ -82,8 +77,8 @@ final class ClientTopicEditorTests: XCTestCase {
         try sample.settle("the new topic") { sample.history?.place.peerId == self.forum && sample.page == nil }
         let id = try XCTUnwrap(sample.history?.place.threadId)
         XCTAssertFalse(ClientSample.topics.contains { Int64($0.id) == id })
-        XCTAssertEqual(topic(sample, id)?.info.title, "Road map")
-        XCTAssertEqual(topic(sample, id)?.info.icon, ClientSample.emoji)
+        XCTAssertEqual(sample.topic(id)?.info.title, "Road map")
+        XCTAssertEqual(sample.topic(id)?.info.icon, ClientSample.emoji)
         try sample.settle("its row") { sample.rows.first == PeerAndThreadId(peerId: self.forum, threadId: id) || sample.rows.dropFirst().first == PeerAndThreadId(peerId: self.forum, threadId: id) }
         XCTAssertEqual(sample.selected, PeerAndThreadId(peerId: forum, threadId: id).row)
     }
@@ -112,7 +107,7 @@ final class ClientTopicEditorTests: XCTestCase {
         XCTAssertEqual(sample.page?.value("name"), "Ideas")
         try choose(Self.key(ClientSample.emoji + 1), sample)
         try sample.act("Done")
-        try sample.settle("the icon") { self.topic(sample, 5)?.info.icon == ClientSample.emoji + 1 }
+        try sample.settle("the icon") { sample.topic(5)?.info.icon == ClientSample.emoji + 1 }
         try sample.settle("the page of the topic") { sample.page?.value("person").fields?["icon"] == .string("forumTopic:icon:emoji:\(ClientSample.emoji + 1)") }
         try sample.act("Edit")
         try sample.settle("the editor again") { sample.title == "Edit Topic" }
@@ -122,9 +117,9 @@ final class ClientTopicEditorTests: XCTestCase {
         try sample.settle("the longer name") { sample.page?.value("name") == "Ideas and plans" }
         try choose("-1_0", sample)
         try sample.act("Done")
-        try sample.settle("the new name") { self.topic(sample, 5)?.info.title == "Ideas and plans" }
-        XCTAssertNil(topic(sample, 5)?.info.icon)
-        XCTAssertEqual(topic(sample, 5)?.info.iconColor, 0xcb86db)
+        try sample.settle("the new name") { sample.topic(5)?.info.title == "Ideas and plans" }
+        XCTAssertNil(sample.topic(5)?.info.icon)
+        XCTAssertEqual(sample.topic(5)?.info.iconColor, 0xcb86db)
         try sample.settle("the title of the chat") { sample.app.window?.value("chat").fields?["title"] == "Ideas and plans" }
     }
 
@@ -143,7 +138,7 @@ final class ClientTopicEditorTests: XCTestCase {
         XCTAssertFalse(sample.shows("leave"))
         XCTAssertFalse(sample.shows("message"))
         try sample.tap("mute")
-        try sample.settle("a muted topic") { self.topic(sample, 3)?.notificationSettings.isMuted == true }
+        try sample.settle("a muted topic") { sample.topic(3)?.notificationSettings.isMuted == true }
         try sample.settle("the button") { sample.page?.value("person").fields?["muted"] == true }
     }
 
@@ -156,8 +151,8 @@ final class ClientTopicEditorTests: XCTestCase {
         XCTAssertNil(grid(sample))
         try sample.tap("hidden")
         try sample.act("Done")
-        try sample.settle("a hidden topic") { self.topic(sample, 1)?.isHidden == true }
-        XCTAssertEqual(topic(sample, 1)?.info.title, "General")
+        try sample.settle("a hidden topic") { sample.topic(1)?.isHidden == true }
+        XCTAssertEqual(sample.topic(1)?.info.title, "General")
         XCTAssertNotNil(first(sample.account.postbox.transaction { $0.getPeer(forum) }) ?? nil)
     }
 
