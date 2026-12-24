@@ -70,61 +70,71 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertTrue(bus.requests.isEmpty)
     }
 
-    func testRemovingTheSourceDuringASharedDecodeDropsBothPreviews() throws {
-        try store(.normal, width: 128, height: 64)
-        var widths: [Int?] = []
-        bus.onDecode = { [unowned self] in
-            self.bus.onDecode = nil
-            self.load(side: 64, scale: 1) { widths.append($0?.width) }
-            do { try FileManager.default.removeItem(at: self.file) } catch { XCTFail(String(describing: error)) }
-        }
-        load(side: 64, scale: 2) { widths.append($0?.width) }
-        XCTAssertEqual(widths, [nil, nil])
-        XCTAssertEqual(bus.decoded, ["normal:128"])
-        XCTAssertTrue(bus.requests.isEmpty)
-    }
-
-    private func requireSubsecondTimes() throws {
-        func modified() throws -> Date {
-            try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
-        }
-        let original = try modified()
-        try setModified(1_700_000_000.875)
-        let updated = try modified()
+    private func subsecondEdit() throws -> () throws -> Void {
+        let edit = { try self.setModified(1_700_000_000.875) }
+        let original = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
+        try edit()
+        let updated = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
         try setModified(1_700_000_000.75)
         try XCTSkipIf(original == updated, "The fixture needs subsecond file times")
+        return edit
     }
 
-    func testSameSecondEditStartsANewDecode() throws {
-        try requireSubsecondTimes()
+    private func replaceSource() throws {
+        let before = try FileManager.default.attributesOfItem(atPath: file.path)
+        try Data("newPDF".utf8).write(to: file, options: .atomic)
+        try setModified(1_700_000_000.75)
+        let after = try FileManager.default.attributesOfItem(atPath: file.path)
+        XCTAssertEqual(try XCTUnwrap(before[.size] as? NSNumber), after[.size] as? NSNumber)
+        XCTAssertEqual(try XCTUnwrap(before[.modificationDate] as? Date), after[.modificationDate] as? Date)
+        XCTAssertNotEqual(try XCTUnwrap(before[.systemFileNumber] as? NSNumber), try XCTUnwrap(after[.systemFileNumber] as? NSNumber))
+    }
+
+    func testRemovingTheSourceDuringASharedDecodeDropsBothPreviews() throws {
+        try checkDecodeAfterChange(removed: true) { try FileManager.default.removeItem(at: self.file) }
+    }
+
+    func testSameSecondEditStartsANewDecode() throws { try checkDecodeAfterChange(subsecondEdit()) }
+    func testReplacementDuringSharedDecodeStartsANewDecode() throws { try checkDecodeAfterChange(replaceSource) }
+
+    private func checkDecodeAfterChange(removed: Bool = false, _ change: @escaping () throws -> Void) throws {
         try store(.normal, width: 128, height: 64)
-        var first: [Int?] = [], second: [Int?] = []
+        var first: [Int?] = [], joined: [Int?] = [], second: [Int?] = []
         bus.onDecode = { [unowned self] in
             self.bus.onDecode = nil
-            do { try self.setModified(1_700_000_000.875) } catch { XCTFail(String(describing: error)) }
+            self.load(side: 64, scale: 1) { joined.append($0?.width) }
+            do { try change() } catch { XCTFail(String(describing: error)) }
             self.load(side: 64, scale: 2) { second.append($0?.width) }
         }
         load(side: 64, scale: 2) { first.append($0?.width) }
         XCTAssertEqual(first, [nil])
-        XCTAssertEqual(second, [128])
-        XCTAssertEqual(bus.decoded, ["normal:128", "normal:128"])
+        XCTAssertEqual(joined, [nil])
+        XCTAssertEqual(second, [removed ? nil : 128])
+        XCTAssertEqual(bus.decoded, removed ? ["normal:128"] : ["normal:128", "normal:128"])
         XCTAssertTrue(bus.requests.isEmpty)
     }
 
-    func testSameSecondEditDoesNotJoinAnOlderServiceRequest() throws {
-        try requireSubsecondTimes()
+    func testNewVersionDoesNotJoinOlderRequest() throws {
+        try checkServiceAfterChange(modified: "1700000100") { try setModified(1_700_000_100) }
+    }
+
+    func testSameSecondEditDoesNotJoinAnOlderServiceRequest() throws { try checkServiceAfterChange(subsecondEdit()) }
+    func testReplacementDoesNotJoinAnOlderServiceRequest() throws { try checkServiceAfterChange(replaceSource) }
+
+    private func checkServiceAfterChange(modified: String = "1700000000", _ change: () throws -> Void) throws {
         bus.answers = false
         var first: [Int?] = [], second: [Int?] = []
         load(side: 64, scale: 2) { first.append($0?.width) }
-        try setModified(1_700_000_000.875)
+        try change()
         load(side: 64, scale: 2) { second.append($0?.width) }
         XCTAssertEqual(bus.requests.map(\.flavor), [.normal, .normal])
-        try store(.normal, width: 128, height: 64)
+        try store(.normal, width: 128, height: 64, modified: modified)
         bus.finish.first?()
+        timers.first?()
         XCTAssertEqual(first, [nil])
         XCTAssertTrue(second.isEmpty && bus.decoded.isEmpty)
+        timers.last?()
         bus.finish.last?()
-        timers.forEach { $0() }
         XCTAssertEqual(first, [nil])
         XCTAssertEqual(second, [128])
         XCTAssertEqual(bus.decoded, ["normal:128"])
@@ -223,19 +233,6 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertEqual(bus.cancellations, 2)
     }
 
-    func testNewVersionDoesNotJoinOlderRequest() throws {
-        bus.answers = false
-        var widths: [Int?] = []
-        load(side: 64, scale: 2) { widths.append($0?.width) }
-        try setModified(1_700_000_100)
-        load(side: 64, scale: 2) { widths.append($0?.width) }
-        try store(.normal, width: 128, height: 64) {
-            LinuxThumbnailPicture(image: $0.image, uri: $0.uri, modificationTime: "1700000100")
-        }
-        bus.finish.forEach { $0() }
-        XCTAssertEqual(widths, [nil, 128])
-    }
-
     func testSilentServiceTimesOutOnceAndIsCancelled() throws {
         bus.answers = false
         var results: [PlatformImage?] = []
@@ -278,13 +275,13 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(count: width * height * 4)))!
     }
 
-    private func store(_ flavor: LinuxThumbnailFlavor, width: Int, height: Int,
+    private func store(_ flavor: LinuxThumbnailFlavor, width: Int, height: Int, modified: String = "1700000000",
                        change: (LinuxThumbnailPicture) -> LinuxThumbnailPicture = { $0 }) throws {
         let directory = URL(fileURLWithPath: "\(cache)/\(flavor.rawValue)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let path = directory.appendingPathComponent(LinuxThumbnailName.md5(uri) + ".png")
         try Data().write(to: path)
-        bus.pictures[path.path] = change(LinuxThumbnailPicture(image: Self.image(width, height), uri: uri, modificationTime: "1700000000"))
+        bus.pictures[path.path] = change(LinuxThumbnailPicture(image: Self.image(width, height), uri: uri, modificationTime: modified))
     }
 
     private lazy var workspace: PortalWorkspace = {
