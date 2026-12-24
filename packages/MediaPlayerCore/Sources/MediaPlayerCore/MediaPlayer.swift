@@ -254,7 +254,7 @@ final class MediaPlayerContext {
     private func publishSeekingStatus(timestamp: Double, seekState: MediaPlayerSeekState?, action: MediaPlayerPlaybackAction) {
         let duration = seekState?.duration ?? 0.0
         let position = duration == 0.0 ? max(timestamp, 0.0) : min(max(timestamp, 0.0), duration)
-        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: duration, dimensions: .zero, timestamp: position, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .buffering(initial: false, whilePlaying: action == .play)))
+        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: duration, dimensions: .zero, timestamp: position, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .buffering(initial: false, whilePlaying: action == .play)))
     }
 
     private func updateSeekAction(_ action: MediaPlayerPlaybackAction) {
@@ -350,7 +350,7 @@ final class MediaPlayerContext {
                 self.audioRenderer?.setRate(0.0)
                 self.videoRenderer.state = nil
                 self.videoRenderer.flush(removeImage: true)
-                self.playerStatus.set(MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: failedState?.duration ?? 0, dimensions: .zero, timestamp: max(0, failedTimestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
+                self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: failedState?.duration ?? 0, dimensions: .zero, timestamp: max(0, failedTimestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
         }))
     }
     
@@ -634,7 +634,7 @@ final class MediaPlayerContext {
         self.videoRenderer.state = nil
         self.videoRenderer.flush(removeImage: true)
         self.timebasePromise.set(.single(nil))
-        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: loadedState.mediaBuffers.duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
+        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: loadedState.mediaBuffers.duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
     }
 
     private func scheduleTick(after delay: Double) {
@@ -760,7 +760,7 @@ final class MediaPlayerContext {
             })
         }
         
-        var statusTimestamp = CACurrentMediaTime()
+        var statusTimestamp = PlatformClock.now
         let playbackStatus: MediaPlayerPlaybackStatus
         if buffering {
             var whilePlaying = false
