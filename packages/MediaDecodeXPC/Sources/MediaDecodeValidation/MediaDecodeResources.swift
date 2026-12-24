@@ -1,18 +1,18 @@
 import Foundation
 
-final class MediaDecodeStreamBudget {
+public final class MediaDecodeStreamBudget {
     private let lock = NSLock()
     private let maximum: Int
     private let reservedForAudio: Int
     private var count = 0
     private var audioCount = 0
 
-    init(maximum: Int, reservedForAudio: Int = 0) {
+    public init(maximum: Int, reservedForAudio: Int = 0) {
         self.maximum = maximum
         self.reservedForAudio = reservedForAudio
     }
 
-    func reserve(audio: Bool = false) -> Bool {
+    public func reserve(audio: Bool = false) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard count < maximum, audio || count - audioCount < maximum - reservedForAudio else { return false }
         count += 1
@@ -20,14 +20,14 @@ final class MediaDecodeStreamBudget {
         return true
     }
 
-    func release(audio: Bool = false) {
+    public func release(audio: Bool = false) {
         lock.lock(); defer { lock.unlock() }
         count -= 1
         if audio { audioCount -= 1 }
     }
 }
 
-final class MediaDecodeSurfaceBudget {
+public final class MediaDecodeSurfaceBudget {
     private let maximumBytes: Int
     private let maximumResidentBytes: Int
     private let residentBytes: () -> Int
@@ -43,9 +43,9 @@ final class MediaDecodeSurfaceBudget {
     private var pendingBytes = 0
     private var bytes = 0
     private var residentOverhead: Int
-    var reservedBytes: Int { lock.lock(); defer { lock.unlock() }; return bytes }
+    public var reservedBytes: Int { lock.lock(); defer { lock.unlock() }; return bytes }
 
-    init(maximumBytes: Int, maximumSurfaceBytes: Int, maximumSurfacesPerOwner: Int = 64, maximumResidentBytes: Int = Int.max, residentBytes: @escaping () -> Int = { 0 }) {
+    public init(maximumBytes: Int, maximumSurfaceBytes: Int, maximumSurfacesPerOwner: Int = 64, maximumResidentBytes: Int = Int.max, residentBytes: @escaping () -> Int = { 0 }) {
         self.maximumBytes = max(0, maximumBytes)
         self.maximumResidentBytes = max(0, maximumResidentBytes)
         self.residentBytes = residentBytes
@@ -82,7 +82,7 @@ final class MediaDecodeSurfaceBudget {
         if next.charged < previous.charged { lock.broadcast() }
     }
 
-    func reserveWorking(owner: UUID, bytes: Int, outputHeadroom: Int = 0) -> Bool {
+    public func reserveWorking(owner: UUID, bytes: Int, outputHeadroom: Int = 0) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard bytes > 0, outputHeadroom >= 0, working[owner] == nil else { return false }
         let growth = bytes + outputGrowth(owner, headroom: outputHeadroom)
@@ -95,7 +95,7 @@ final class MediaDecodeSurfaceBudget {
         return true
     }
 
-    func resizeWorking(owner: UUID, bytes: Int, outputHeadroom: Int? = nil) -> Bool {
+    public func resizeWorking(owner: UUID, bytes: Int, outputHeadroom: Int? = nil) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard bytes > 0, outputHeadroom.map({ $0 >= 0 }) ?? true, let previous = working[owner] else { return false }
         let growth = bytes - previous + outputGrowth(owner, headroom: outputHeadroom)
@@ -108,7 +108,7 @@ final class MediaDecodeSurfaceBudget {
         return true
     }
 
-    func waitForWorking(owner: UUID, bytes: Int, cancelled: () -> Bool) -> Bool {
+    public func waitForWorking(owner: UUID, bytes: Int, cancelled: () -> Bool) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard bytes > 0, bytes <= maximumBytes else { return false }
         let deadline = Date(timeIntervalSinceNow: 0.05)
@@ -135,13 +135,13 @@ final class MediaDecodeSurfaceBudget {
         pendingWorking[owner] = updated
     }
 
-    func materializeWorking(owner: UUID) {
+    public func materializeWorking(owner: UUID) {
         lock.lock(); defer { lock.unlock() }
         pendingBytes -= pendingWorking.removeValue(forKey: owner) ?? 0
         lock.broadcast()
     }
 
-    func releaseWorking(owner: UUID) {
+    public func releaseWorking(owner: UUID) {
         lock.lock(); defer { lock.unlock() }
         if headroom[owner] != nil { updateOutput(owner, headroom: 0) }
         guard let bytes = working.removeValue(forKey: owner) else { return }
@@ -150,7 +150,7 @@ final class MediaDecodeSurfaceBudget {
         lock.broadcast()
     }
 
-    func reserveAllocation(owner: UUID, bytes: Int) -> Bool {
+    public func reserveAllocation(owner: UUID, bytes: Int) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard bytes > 0, bytes <= maximumSurfaceBytes, pendingSurfaces[owner] == nil else { return false }
         let current = output[owner] ?? 0
@@ -170,12 +170,12 @@ final class MediaDecodeSurfaceBudget {
         return bytes
     }
 
-    func releaseAllocation(owner: UUID) {
+    public func releaseAllocation(owner: UUID) {
         lock.lock(); defer { lock.unlock() }
         _ = removeAllocation(owner: owner)
     }
 
-    func reserve(owner: UUID, surface: UInt32, bytes: Int) -> Bool {
+    public func reserve(owner: UUID, surface: UInt32, bytes: Int) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard surface != 0, bytes > 0, bytes <= maximumSurfaceBytes else { return false }
         let allocation = removeAllocation(owner: owner)
@@ -194,7 +194,7 @@ final class MediaDecodeSurfaceBudget {
         return true
     }
 
-    func release(owner: UUID, surface: UInt32) {
+    public func release(owner: UUID, surface: UInt32) {
         lock.lock(); defer { lock.unlock() }
         guard let previous = reservations[owner]?[surface] else { return }
         if previous.leases > 1 {
@@ -207,7 +207,7 @@ final class MediaDecodeSurfaceBudget {
         }
     }
 
-    func release(owner: UUID) {
+    public func release(owner: UUID) {
         lock.lock(); defer { lock.unlock() }
         _ = removeAllocation(owner: owner)
         guard let surfaces = reservations.removeValue(forKey: owner) else { return }
@@ -216,8 +216,8 @@ final class MediaDecodeSurfaceBudget {
     }
 }
 
-enum MediaDecodeAudioFormat {
-    static func accepts(sampleRate: Int32, channels: Int32, expectedRate: Int32, expectedChannels: Int32) -> Bool {
+public enum MediaDecodeAudioFormat {
+    public static func accepts(sampleRate: Int32, channels: Int32, expectedRate: Int32, expectedChannels: Int32) -> Bool {
         return (8000 ... 192000).contains(sampleRate) && (1 ... 2).contains(channels) && sampleRate == expectedRate && channels == expectedChannels
     }
 }
