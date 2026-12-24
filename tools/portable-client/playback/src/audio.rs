@@ -138,7 +138,8 @@ impl Audio {
         }
         match &mut self.input {
             Input::Samples { samples, next, .. } => {
-                *next = samples.partition_point(|sample| micros(sample.decode_timestamp, sample.timescale) <= time as i64).saturating_sub(2);
+                let target = i64::try_from(time).unwrap_or(i64::MAX);
+                *next = samples.partition_point(|sample| micros(sample.decode_timestamp, sample.timescale) <= target).saturating_sub(2);
                 true
             }
             Input::Format { reader, track, mp3, .. } => {
@@ -325,14 +326,16 @@ pub fn stereo_weights(speakers: impl Iterator<Item = Speaker>) -> Vec<[f32; 2]> 
 fn append_decoded(pending: &mut Vec<i16>, position: &mut Position, rate: u32, channels: usize, samples: &[i16], time: i64, begin: Option<u64>) {
     let frames = |micros: i64| ((micros * i64::from(rate) + 500_000) / 1_000_000) as usize;
     if let Position::Seeking(target) = *position {
-        let first = begin.map_or(target, |begin| begin.max(target)) as i64;
-        let early = frames(first.saturating_sub(time).clamp(0, MAX_GAP)).min(samples.len() / channels);
+        let target = i128::from(target);
+        let time = i128::from(time);
+        let first = begin.map_or(target, |begin| i128::from(begin).max(target));
+        let early = frames((first - time).clamp(0, i128::from(MAX_GAP)) as i64).min(samples.len() / channels);
         if early * channels == samples.len() {
             return;
         }
-        let silence = begin.map_or(0, |_| (time.max(first) - target as i64).min(MAX_GAP));
+        let silence = begin.map_or(0, |_| (time.max(first) - target).clamp(0, i128::from(MAX_GAP)) as i64);
         pending.resize(pending.len() + frames(silence) * channels, 0);
-        *position = Position::Playing((time.max(first) - silence) as u64);
+        *position = Position::Playing((time.max(first) - i128::from(silence)).clamp(0, i128::from(u64::MAX)) as u64);
         pending.extend_from_slice(&samples[early * channels..]);
     } else {
         pending.extend_from_slice(samples);
@@ -383,5 +386,17 @@ mod tests {
         let samples: Vec<i16> = reply[40..].as_chunks::<2>().0.iter().map(|&b| i16::from_le_bytes(b)).collect();
         let expected: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
         assert_eq!(&reply[40..], expected.as_slice());
+    }
+
+    #[test]
+    fn seek_past_i64_max_ends_cleanly_without_overflow() {
+        let data = include_bytes!("../tests/media/tone.mp4");
+        let store = store_for(data);
+        let mp4 = Mp4::read(Reader::new(&store), store.size()).unwrap();
+        let mut audio = Audio::track(&mp4).unwrap();
+        let Step::Reply(reply) = audio.write_chunk(&store, (i64::MAX as u64) + 1, 120) else {
+            panic!("expected reply")
+        };
+        assert_eq!(u64::from_le_bytes(reply[16..24].try_into().unwrap()), 1);
     }
 }

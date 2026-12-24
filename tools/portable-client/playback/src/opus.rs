@@ -79,10 +79,26 @@ fn split_delimited(packet: &[u8]) -> Option<(Vec<u8>, &[u8])> {
 impl Opus {
     pub fn open(header: &[u8]) -> Option<Self> {
         let channels = usize::from(*header.get(9)?);
+        if channels == 0 {
+            return None;
+        }
         let delay = u64::from(u16::from_le_bytes([*header.get(10)?, *header.get(11)?])) * 1_000_000 / u64::from(RATE);
         let (count, coupled, mapping) = match *header.get(18)? {
-            0 => (1, channels.checked_sub(1)?, &[0, 1][..channels.min(2)]),
-            _ => (usize::from(*header.get(19)?), usize::from(*header.get(20)?), header.get(21..21 + channels)?),
+            0 if channels <= 2 => (1, channels - 1, &[0, 1][..channels]),
+            1 if channels <= 8 => {
+                let count = usize::from(*header.get(19)?);
+                let coupled = usize::from(*header.get(20)?);
+                let mapping = header.get(21..21 + channels)?;
+                let total = count + coupled;
+                if count == 0 || count > channels || coupled > count || total > 255 {
+                    return None;
+                }
+                if !mapping.iter().all(|&entry| entry == 255 || usize::from(entry) < total) {
+                    return None;
+                }
+                (count, coupled, mapping)
+            }
+            _ => return None,
         };
         let weights = speakers(channels).map_or(vec![[1., 0.], [0., 1.]], |speakers| stereo_weights(speakers.iter().copied()));
         let mut streams = Vec::new();
@@ -180,5 +196,40 @@ mod tests {
                 assert_eq!(fast.samples, slow.samples, "channels={channels}");
             }
         }
+    }
+
+    #[test]
+    fn rejects_invalid_opus_channel_mapping_headers() {
+        let mut zero_channels = [0u8; 21];
+        zero_channels[..8].copy_from_slice(b"OpusHead");
+        zero_channels[8] = 1;
+        zero_channels[9] = 0;
+        zero_channels[18] = 1;
+        zero_channels[19] = 1;
+        zero_channels[20] = 0;
+        assert!(Opus::open(&zero_channels).is_none());
+
+        let family0_three = opus_head(3);
+        assert!(Opus::open(&family0_three).is_none());
+
+        let mut huge_streams = [0u8; 22];
+        huge_streams[..8].copy_from_slice(b"OpusHead");
+        huge_streams[8] = 1;
+        huge_streams[9] = 1;
+        huge_streams[18] = 1;
+        huge_streams[19] = 255;
+        huge_streams[20] = 255;
+        huge_streams[21] = 0;
+        assert!(Opus::open(&huge_streams).is_none());
+
+        let mut bad_map = [0u8; 22];
+        bad_map[..8].copy_from_slice(b"OpusHead");
+        bad_map[8] = 1;
+        bad_map[9] = 1;
+        bad_map[18] = 1;
+        bad_map[19] = 1;
+        bad_map[20] = 0;
+        bad_map[21] = 2;
+        assert!(Opus::open(&bad_map).is_none());
     }
 }

@@ -134,12 +134,18 @@ fn declared_pixels(frame: &[u8]) -> Option<u64> {
     }
     let (is_inter, is_shown, is_resilient) = (bits.read(1)? == 1, bits.read(1)? == 1, bits.read(1)? == 1);
     if !is_inter {
-        bits.read(28)?;
+        if bits.read(24)? != 0x498342 || bits.read(3)? == 7 {
+            return None;
+        }
+        bits.read(1)?;
     } else {
         let is_intra_only = !is_shown && bits.read(1)? == 1;
         bits.read(if is_resilient { 0 } else { 2 })?;
         if is_intra_only {
-            bits.read(32)?;
+            if bits.read(24)? != 0x498342 || bits.read(3)? == 7 {
+                return None;
+            }
+            bits.read(9)?;
         } else {
             bits.read(20)?;
             for _ in 0..3 {
@@ -347,5 +353,37 @@ mod tests {
         let rest = webm.write_frames(333_000, crate::Batch::new(20, bytes)).unwrap();
         assert_eq!(u64::from_le_bytes(rest[16..24].try_into().unwrap()), 20);
         assert_eq!(webm.remaining(0), 30);
+    }
+
+    #[test]
+    fn intra_only_vp9_declared_pixels_checks_real_dimensions() {
+        let pack = |width: u16, height: u16, resilient: bool| {
+            let mut bits = Vec::new();
+            let mut push = |value: u64, count: usize| {
+                for shift in (0..count).rev() {
+                    bits.push(((value >> shift) & 1) as u8);
+                }
+            };
+            push(0b10000, 5);
+            push(1, 1);
+            push(0, 1);
+            push(u64::from(resilient), 1);
+            push(1, 1);
+            if !resilient {
+                push(0, 2);
+            }
+            push(0x498342, 24);
+            push(0, 4);
+            push(0, 8);
+            push(u64::from(width - 1), 16);
+            push(u64::from(height - 1), 16);
+            bits.chunks(8)
+                .map(|chunk| chunk.iter().enumerate().fold(0u8, |byte, (i, &bit)| byte | (bit << (7 - i))))
+                .collect::<Vec<u8>>()
+        };
+        assert_eq!(declared_pixels(&pack(4081, 4096, false)), None);
+        assert_eq!(declared_pixels(&pack(4081, 4096, true)), None);
+        assert_eq!(declared_pixels(&pack(512, 512, false)), Some(512 * 512));
+        assert_eq!(declared_pixels(&pack(512, 512, true)), Some(512 * 512));
     }
 }

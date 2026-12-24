@@ -148,7 +148,8 @@ impl Blocks {
             Some(last) if last.offset + last.length == offset => last.length * 2,
             _ => BLOCK,
         };
-        let length = grown.max(wanted.div_ceil(BLOCK) * BLOCK - offset).min(MAX_REQUEST).min(self.size - offset);
+        let aligned = wanted.div_ceil(BLOCK).saturating_mul(BLOCK);
+        let length = grown.max(aligned.saturating_sub(offset)).min(MAX_REQUEST).min(self.size - offset);
         self.missing = Some(Missing { offset, length });
         self.last = self.missing;
     }
@@ -262,5 +263,14 @@ mod tests {
             assert_eq!(blocks.items[&1].1.as_ptr() as usize, kept_ptr);
             assert_eq!(blocks.items[&1].1[0], 201);
         }
+    }
+
+    #[test]
+    fn miss_near_u64_max_does_not_overflow() {
+        let store = Store::new(u64::MAX);
+        assert!(store.range(u64::MAX - 1, 1).is_none());
+        let missing = store.missing().unwrap();
+        assert_eq!(missing.offset, u64::MAX - (u64::MAX - 1) % BLOCK - 1);
+        assert_eq!(missing.offset + missing.length, u64::MAX);
     }
 }
