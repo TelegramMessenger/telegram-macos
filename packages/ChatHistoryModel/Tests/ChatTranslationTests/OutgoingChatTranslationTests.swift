@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 import Postbox
 import TelegramCore
-@testable import ChatHistoryModel
+@testable import ChatTranslation
 
 final class OutgoingChatTranslationTests: XCTestCase {
     private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
@@ -325,23 +325,42 @@ final class OutgoingChatTranslationTests: XCTestCase {
     func testSelectTranslationBatchHandlesOversizedMessageAndCapsAt20() {
         let hugeText = String(repeating: "a", count: 30_000)
         let huge = Message(stableId: 99, stableVersion: 0, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 99), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: hugeText, attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        let hugeBatch = selectTranslationBatch(queued: [huge], existing: [:], toLang: "en")
+        let hugeBatch = selectTranslationBatch(queued: [QueuedMessage(huge)], existing: [:], toLang: "en")
         XCTAssertEqual(hugeBatch, [huge.id])
 
         var queued: [Message] = []
         for i in 1 ... 25 {
             queued.append(Message(stableId: UInt32(i), stableVersion: 0, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: Int32(i)), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "msg \(i)", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]))
         }
-        let batch = selectTranslationBatch(queued: queued, existing: [:], toLang: "en")
+        let batch = selectTranslationBatch(queued: queued.map(QueuedMessage.init), existing: [:], toLang: "en")
         XCTAssertEqual(batch.count, 20)
         XCTAssertEqual(batch.first?.id, 25)
         XCTAssertEqual(batch.last?.id, 6)
     }
 
-    func testSynchronizeableInputStateUpdatesTimestamp() {
-        let initial = ChatInterfaceState().withUpdatedTimestamp(100)
-        let sync = SynchronizeableChatInputState(replySubject: nil, text: "draft", entities: [], timestamp: 999, textSelection: nil, messageEffectId: nil, suggestedPost: nil)
-        let updated = initial.withUpdatedSynchronizeableInputState(sync)
-        XCTAssertEqual(updated.timestamp, 999)
+    func testTranslationStateCodableAndStripCodeEdgeCases() throws {
+        let original = ChatTranslationState(baseLang: "en", fromLang: "ru", toLang: "de", isEnabled: true, paywall: true, tone: .formal)
+        let decoded = try JSONDecoder().decode(ChatTranslationState.self, from: JSONEncoder().encode(original))
+        XCTAssertEqual(decoded.baseLang, "en")
+        XCTAssertEqual(decoded.fromLang, "ru")
+        XCTAssertEqual(decoded.toLang, "de")
+        XCTAssertEqual(decoded.isEnabled, true)
+        XCTAssertTrue(decoded.paywall)
+        XCTAssertEqual(decoded.tone, .formal)
+
+        let legacy = try JSONDecoder().decode(ChatTranslationState.self, from: Data(#"{"baseLang":"en","fromLang":"fr"}"#.utf8))
+        XCTAssertFalse(legacy.paywall)
+        XCTAssertNil(legacy.tone)
+
+        XCTAssertEqual(stripCodeEntitiesForLanguageDetection("plain", entities: nil), "plain")
+        XCTAssertEqual(stripCodeEntitiesForLanguageDetection("plain", entities: [MessageTextEntity(range: 0 ..< 5, type: .Bold)]), "plain")
+        XCTAssertEqual(stripCodeEntitiesForLanguageDetection("abcdef", entities: [
+            MessageTextEntity(range: 4 ..< 10, type: .Code),
+            MessageTextEntity(range: -2 ..< 2, type: .Pre(language: nil)),
+        ]), "cd")
+        XCTAssertEqual(ChatLiveTranslateContext.State.Result.loading(toLang: "es").toLang, "es")
+        XCTAssertEqual(ChatLiveTranslateContext.State.TranscriptionResult.complete(toLang: "es", text: "hola").text, "hola")
+        XCTAssertNil(ChatLiveTranslateContext.State.TranscriptionResult.loading(toLang: "es").text)
+        XCTAssertEqual(ChatLiveTranslateContext.State.SummarizeResult.complete(toLang: "es").toLang, "es")
     }
 }

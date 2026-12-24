@@ -1,5 +1,5 @@
 import Foundation
-@testable import OnDeviceSpeech
+@testable import TranslationLanguages
 import XCTest
 
 final class TranslateURLTests: XCTestCase {
