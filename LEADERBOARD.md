@@ -86,10 +86,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 48 | [@TinyFrontier](https://github.com/TinyFrontier) | 462 | Core | 7 | 6 | – |
 | 49 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 50 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 51 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 52 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 53 | [@RealMidnightman](https://github.com/RealMidnightman) | 375 | Core | 8 | 5 | – |
+| 50 | [@RealMidnightman](https://github.com/RealMidnightman) | 413 | Core | 9 | 5 | – |
+| 51 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
+| 52 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
+| 53 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 54 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
 | 55 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 56 | [@apolovenckov](https://github.com/apolovenckov) | 334 | Core | 22 | 1 | – |
