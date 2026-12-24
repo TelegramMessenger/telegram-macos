@@ -32,13 +32,41 @@ final class AudioDecodeProcessTests: XCTestCase {
         XCTAssertEqual(try client.decodeSync(Fixtures.wav, fileExtension: "wav"), expected)
         let refused: [(Data, String, IsolatedFailureCode)] = [
             (Fixtures.wav.prefix(1000), "wav", .malformedInput),
-            (Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(count: 200), "m4a", .unsupportedInput),
-            (Data("caff".utf8) + Data([0, 1]) + Data(count: 64), "caf", .unsupportedInput),
+            (Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(count: 200), "m4a", .malformedInput),
+            (Data("caff".utf8) + Data([0, 1]) + Data(count: 64), "caf", .malformedInput),
             (Fixtures.wavHeader(dataBytes: 976_000) + Data(count: 976_000), "wav", .resourceLimit),
         ]
         for (data, ext, code) in refused {
             XCTAssertThrowsError(try client.decodeSync(data, fileExtension: ext)) { XCTAssertEqual($0 as? IsolatedServiceError, .rejected(code)) }
             XCTAssertEqual(try client.decodeSync(Fixtures.wav, fileExtension: "wav"), expected)
+        }
+    }
+
+    func testTheProgramDecodesEveryFormatLikeLoomAndRefusesBrokenFiles() throws {
+        let client = client(in: try Self.programs.get())
+        let sounds: [(Data, String)] = [
+            (CompressedFiles.aacStereoM4A, "m4a"), (CompressedFiles.alacMonoM4A, "M4A"), (CompressedFiles.monoADTS, "aac"),
+            (CompressedFiles.pcmMonoCAF, "caf"), (CompressedFiles.alacStereoCAF, "caf"),
+        ]
+        for (data, ext) in sounds {
+            XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try LoomAudioPayload.decodeFile(data, limits: .plugin).encoded(), ext)
+            let refused: [(Data, String, IsolatedFailureCode)] = [
+                (data.prefix(data.count / 2), ext, .malformedInput), (data.dropLast(), ext, .malformedInput),
+                (data, ext == "caf" ? "m4a" : "caf", .unsupportedInput), (data, "wav", .unsupportedInput),
+            ]
+            for (broken, brokenExt, code) in refused {
+                XCTAssertThrowsError(try client.decodeSync(broken, fileExtension: brokenExt), ext) { XCTAssertEqual($0 as? IsolatedServiceError, .rejected(code), ext) }
+                XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try LoomAudioPayload.decodeFile(data, limits: .plugin).encoded(), ext)
+            }
+        }
+        let long: [(Data, String)] = [
+            (CompressedFiles.patched(CompressedFiles.aacStereoM4A, "stts", at: 16, [0x0f, 0xff, 0xff, 0xff]), "m4a"),
+            (CompressedFiles.patched(CompressedFiles.alacStereoCAF, "pakt", at: 24, [0xff, 0xff, 0xff, 0xff]), "caf"),
+            (CompressedFiles.longStream, "aac"),
+        ]
+        for (data, ext) in long {
+            XCTAssertThrowsError(try client.decodeSync(data, fileExtension: ext), ext) { XCTAssertEqual($0 as? IsolatedServiceError, .rejected(.resourceLimit), ext) }
+            XCTAssertNoThrow(try client.decodeSync(CompressedFiles.monoADTS, fileExtension: "aac"))
         }
     }
 

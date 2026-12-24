@@ -35,15 +35,14 @@ final class AudioDecodeXPCTests: XCTestCase {
         var files = [(Fixtures.wav, "WAV")]
         #if os(macOS)
         files += [(Fixtures.m4a, "m4a"), (Fixtures.alac, "caf")]
-        let brokenM4A = IsolatedFailureCode.malformedInput
         #else
-        let brokenM4A = IsolatedFailureCode.unsupportedInput
+        files += [(CompressedFiles.aacStereoM4A, "m4a"), (CompressedFiles.monoADTS, "aac"), (CompressedFiles.pcmMonoCAF, "caf"), (CompressedFiles.alacStereoCAF, "CAF")]
         #endif
         for (data, ext) in files {
             XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try AudioDecoder.decode(data, fileExtension: ext).encoded())
         }
         assertFailure(client, Fixtures.wav, "caf", is: .rejected(.unsupportedInput))
-        assertFailure(client, Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(repeating: 0x41, count: 200), "m4a", is: .rejected(brokenM4A))
+        assertFailure(client, Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(repeating: 0x41, count: 200), "m4a", is: .rejected(.malformedInput))
         assertFailure(client, Fixtures.wavHeader(dataBytes: 976_000) + Data(count: 976_000), is: .rejected(.resourceLimit))
         XCTAssertEqual(helpers.launchCount(of: IsolatedHelper.audioDecode.name), 1)
         assertFailure(client, Fixtures.wav, "mp3", is: .invalidRequest)
