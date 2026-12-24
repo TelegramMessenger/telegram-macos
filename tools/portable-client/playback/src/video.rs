@@ -96,6 +96,8 @@ pub(crate) struct ConvertScratch {
     mask: PlaneScratch,
     chroma_key: (usize, usize, usize, usize),
     chroma_cols: Vec<(usize, usize)>,
+    chroma_u: Vec<u8>,
+    chroma_v: Vec<u8>,
 }
 
 pub fn micros(units: i64, scale: u64) -> i64 {
@@ -529,21 +531,92 @@ impl<'a, 's> Plane<'a, 's> {
 }
 
 #[inline(always)]
-fn yuv_rgba(y: u8, r: i32, g: i32, b: i32, floor: i32, scale: i32, a: u8) -> [u8; 4] {
-    let base = scale * (i32::from(y) - floor) + 128;
-    [((r + base) >> 8).clamp(0, 255) as u8, ((g + base) >> 8).clamp(0, 255) as u8, ((b + base) >> 8).clamp(0, 255) as u8, a]
+fn yuv_opaque_u32<const SCALE: i32>(y: u8, r: i32, g: i32, b: i32) -> [u8; 4] {
+    let base = SCALE * i32::from(y);
+    let r = ((r + base) >> 8).clamp(0, 255) as u32;
+    let g = ((g + base) >> 8).clamp(0, 255) as u32;
+    let b = ((b + base) >> 8).clamp(0, 255) as u32;
+    (r | (g << 8) | (b << 16) | 0xff00_0000).to_le_bytes()
 }
 
 #[inline(always)]
-fn yuv_premultiplied(y: u8, r: i32, g: i32, b: i32, floor: i32, scale: i32, a: u8) -> [u8; 4] {
+fn yuv_premultiplied_folded<const SCALE: i32>(y: u8, r: i32, g: i32, b: i32, a: u8) -> [u8; 4] {
     if a == 0 {
         return [0; 4];
     }
-    let rgba = yuv_rgba(y, r, g, b, floor, scale, a);
-    if a == 255 { rgba } else { crate::pictures::premultiply_word(u32::from_le_bytes(rgba)).to_le_bytes() }
+    let base = SCALE * i32::from(y);
+    let r = ((r + base) >> 8).clamp(0, 255) as u32;
+    let g = ((g + base) >> 8).clamp(0, 255) as u32;
+    let b = ((b + base) >> 8).clamp(0, 255) as u32;
+    let word = r | (g << 8) | (b << 16) | (u32::from(a) << 24);
+    if a == 255 { word.to_le_bytes() } else { crate::pictures::premultiply_word(word).to_le_bytes() }
 }
 
-pub(crate) fn convert_with_scratch(
+#[inline(never)]
+fn convert_direct_opaque_span<
+    const FLOOR: i32,
+    const SCALE: i32,
+    const RED: i32,
+    const GREEN_U: i32,
+    const GREEN_V: i32,
+    const BLUE: i32,
+>(
+    line: &mut [[u8; 4]],
+    y_row: &[u8],
+    u_row: &[u8],
+    v_row: &[u8],
+) {
+    let c_r = 128 - SCALE * FLOOR - 128 * RED;
+    let c_g = 128 - SCALE * FLOOR + 128 * (GREEN_U + GREEN_V);
+    let c_b = 128 - SCALE * FLOOR - 128 * BLUE;
+    let (pairs, _) = line.as_chunks_mut::<2>();
+    let (y_pairs, _) = y_row.as_chunks::<2>();
+    for (((pair, &[y0, y1]), &ub), &vb) in pairs.iter_mut().zip(y_pairs).zip(u_row).zip(v_row) {
+        let ub = i32::from(ub);
+        let vb = i32::from(vb);
+        let r = RED * vb + c_r;
+        let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+        let b = BLUE * ub + c_b;
+        pair[0] = yuv_opaque_u32::<SCALE>(y0, r, g, b);
+        pair[1] = yuv_opaque_u32::<SCALE>(y1, r, g, b);
+    }
+}
+
+#[inline(never)]
+fn convert_scaled_opaque_span<
+    const FLOOR: i32,
+    const SCALE: i32,
+    const RED: i32,
+    const GREEN_U: i32,
+    const GREEN_V: i32,
+    const BLUE: i32,
+>(
+    line: &mut [[u8; 4]],
+    y_row: &[u8],
+    chroma_u: &[u8],
+    chroma_v: &[u8],
+) {
+    let c_r = 128 - SCALE * FLOOR - 128 * RED;
+    let c_g = 128 - SCALE * FLOOR + 128 * (GREEN_U + GREEN_V);
+    let c_b = 128 - SCALE * FLOOR - 128 * BLUE;
+    for (((dst, &yv), &ub), &vb) in line.iter_mut().zip(y_row).zip(chroma_u).zip(chroma_v) {
+        let ub = i32::from(ub);
+        let vb = i32::from(vb);
+        let r = RED * vb + c_r;
+        let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+        let b = BLUE * ub + c_b;
+        *dst = yuv_opaque_u32::<SCALE>(yv, r, g, b);
+    }
+}
+
+fn convert_rows<
+    const FLOOR: i32,
+    const SCALE: i32,
+    const RED: i32,
+    const GREEN_U: i32,
+    const GREEN_V: i32,
+    const BLUE: i32,
+>(
     colour: &client_vp9::Picture,
     alpha: Option<&client_vp9::Picture>,
     size: (u32, u32),
@@ -564,12 +637,6 @@ pub(crate) fn convert_with_scratch(
         let (first, end) = span(at, from, to);
         (first + end) / 4
     };
-    let (floor, scale, red, green_u, green_v, blue) = match (colour.is_bt709, colour.is_full_range) {
-        (false, false) => (16, 298, 409, 100, 208, 516),
-        (true, false) => (16, 298, 459, 55, 136, 541),
-        (false, true) => (0, 256, 359, 88, 183, 454),
-        (true, true) => (0, 256, 403, 48, 120, 475),
-    };
     let last = middle(rows - 1, height, rows);
     let end = middle(cols - 1, width, cols);
     let u_max = end.min(su - 1);
@@ -586,8 +653,18 @@ pub(crate) fn convert_with_scratch(
             }));
             scratch.chroma_key = chroma_key;
         }
+        if scratch.chroma_u.len() != cols {
+            scratch.chroma_u.resize(cols, 0);
+            scratch.chroma_v.resize(cols, 0);
+        }
     }
     let columns = &scratch.chroma_cols;
+    let chroma_u = &mut scratch.chroma_u[..];
+    let chroma_v = &mut scratch.chroma_v[..];
+    let c_r = 128 - SCALE * FLOOR - 128 * RED;
+    let c_g = 128 - SCALE * FLOOR + 128 * (GREEN_U + GREEN_V);
+    let c_b = 128 - SCALE * FLOOR - 128 * BLUE;
+    let mut prev_mid = usize::MAX;
     let offset = out.len();
     out.resize(offset + rows * cols * 4, 0);
     for (row, line) in out[offset..].as_chunks_mut::<4>().0.chunks_exact_mut(cols).enumerate() {
@@ -597,95 +674,243 @@ pub(crate) fn convert_with_scratch(
         let u_row = &u[mid * su..=mid * su + u_max];
         let v_row = &v[mid * sv..=mid * sv + v_max];
         if direct {
-            let (pairs, rem) = line.as_chunks_mut::<2>();
-            let (y_pairs, y_rem) = y_row.as_chunks::<2>();
+            let pair_count = cols / 2;
             if let Some(alpha_row) = alpha_row {
-                let (a_pairs, a_rem) = alpha_row.as_chunks::<2>();
-                if u_row.len() >= pairs.len() && v_row.len() >= pairs.len() {
+                if u_row.len() >= pair_count && v_row.len() >= pair_count {
+                    let (a16, a_tail) = alpha_row.as_chunks::<16>();
+                    let mut block = 0;
+                    while block < a16.len() {
+                        let a_bits = u128::from_ne_bytes(a16[block]);
+                        if a_bits == 0 {
+                            block += 1;
+                            continue;
+                        }
+                        if a_bits == u128::MAX {
+                            let start = block;
+                            block += 1;
+                            while block < a16.len() && u128::from_ne_bytes(a16[block]) == u128::MAX {
+                                block += 1;
+                            }
+                            convert_direct_opaque_span::<FLOOR, SCALE, RED, GREEN_U, GREEN_V, BLUE>(
+                                &mut line[start * 16..block * 16],
+                                &y_row[start * 16..block * 16],
+                                &u_row[start * 8..block * 8],
+                                &v_row[start * 8..block * 8],
+                            );
+                            continue;
+                        }
+                        let px = block * 16;
+                        let ch = block * 8;
+                        let as_ = &a16[block];
+                        for i in 0..8 {
+                            let a0 = as_[i * 2];
+                            let a1 = as_[i * 2 + 1];
+                            if (a0 | a1) == 0 {
+                                continue;
+                            }
+                            let ub = i32::from(u_row[ch + i]);
+                            let vb = i32::from(v_row[ch + i]);
+                            let r = RED * vb + c_r;
+                            let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+                            let b = BLUE * ub + c_b;
+                            if (a0 & a1) == 255 {
+                                line[px + i * 2] = yuv_opaque_u32::<SCALE>(y_row[px + i * 2], r, g, b);
+                                line[px + i * 2 + 1] = yuv_opaque_u32::<SCALE>(y_row[px + i * 2 + 1], r, g, b);
+                            } else {
+                                line[px + i * 2] = yuv_premultiplied_folded::<SCALE>(y_row[px + i * 2], r, g, b, a0);
+                                line[px + i * 2 + 1] =
+                                    yuv_premultiplied_folded::<SCALE>(y_row[px + i * 2 + 1], r, g, b, a1);
+                            }
+                        }
+                        block += 1;
+                    }
+                    let tail_px = a16.len() * 16;
+                    let tail_chroma = a16.len() * 8;
+                    let (pairs, rem) = line[tail_px..].as_chunks_mut::<2>();
+                    let (y_pairs, y_rem) = y_row[tail_px..].as_chunks::<2>();
+                    let (a_pairs, a_rem) = a_tail.as_chunks::<2>();
                     for ((((pair, &[y0, y1]), &[a0, a1]), &ub), &vb) in
-                        pairs.iter_mut().zip(y_pairs).zip(a_pairs).zip(u_row).zip(v_row)
+                        pairs.iter_mut().zip(y_pairs).zip(a_pairs).zip(&u_row[tail_chroma..]).zip(&v_row[tail_chroma..])
                     {
                         if (a0 | a1) == 0 {
                             continue;
                         }
-                        let cb = i32::from(ub) - 128;
-                        let cr = i32::from(vb) - 128;
-                        let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                        let ub = i32::from(ub);
+                        let vb = i32::from(vb);
+                        let r = RED * vb + c_r;
+                        let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+                        let b = BLUE * ub + c_b;
                         if (a0 & a1) == 255 {
-                            pair[0] = yuv_rgba(y0, r, g, b, floor, scale, 255);
-                            pair[1] = yuv_rgba(y1, r, g, b, floor, scale, 255);
+                            pair[0] = yuv_opaque_u32::<SCALE>(y0, r, g, b);
+                            pair[1] = yuv_opaque_u32::<SCALE>(y1, r, g, b);
                         } else {
-                            pair[0] = yuv_premultiplied(y0, r, g, b, floor, scale, a0);
-                            pair[1] = yuv_premultiplied(y1, r, g, b, floor, scale, a1);
+                            pair[0] = yuv_premultiplied_folded::<SCALE>(y0, r, g, b, a0);
+                            pair[1] = yuv_premultiplied_folded::<SCALE>(y1, r, g, b, a1);
                         }
                     }
+                    if let (Some(dst), Some(&y0), Some(&a0)) = (rem.first_mut(), y_rem.first(), a_rem.first())
+                        && a0 != 0
+                    {
+                        let ub = i32::from(u_row[pair_count.min(u_max)]);
+                        let vb = i32::from(v_row[pair_count.min(v_max)]);
+                        let r = RED * vb + c_r;
+                        let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+                        let b = BLUE * ub + c_b;
+                        *dst = yuv_premultiplied_folded::<SCALE>(y0, r, g, b, a0);
+                    }
                 } else {
+                    let (pairs, rem) = line.as_chunks_mut::<2>();
+                    let (y_pairs, y_rem) = y_row.as_chunks::<2>();
+                    let (a_pairs, a_rem) = alpha_row.as_chunks::<2>();
                     for (i, ((pair, &[y0, y1]), &[a0, a1])) in pairs.iter_mut().zip(y_pairs).zip(a_pairs).enumerate() {
                         if (a0 | a1) == 0 {
                             continue;
                         }
-                        let cb = i32::from(u_row[i.min(u_max)]) - 128;
-                        let cr = i32::from(v_row[i.min(v_max)]) - 128;
-                        let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
-                        pair[0] = yuv_premultiplied(y0, r, g, b, floor, scale, a0);
-                        pair[1] = yuv_premultiplied(y1, r, g, b, floor, scale, a1);
+                        let ub = i32::from(u_row[i.min(u_max)]);
+                        let vb = i32::from(v_row[i.min(v_max)]);
+                        let r = RED * vb + c_r;
+                        let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+                        let b = BLUE * ub + c_b;
+                        pair[0] = yuv_premultiplied_folded::<SCALE>(y0, r, g, b, a0);
+                        pair[1] = yuv_premultiplied_folded::<SCALE>(y1, r, g, b, a1);
                     }
-                }
-                if let (Some(dst), Some(&y0), Some(&a0)) = (rem.first_mut(), y_rem.first(), a_rem.first())
-                    && a0 != 0
-                {
-                    let i = pairs.len();
-                    let cb = i32::from(u_row[i.min(u_max)]) - 128;
-                    let cr = i32::from(v_row[i.min(v_max)]) - 128;
-                    let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
-                    *dst = yuv_premultiplied(y0, r, g, b, floor, scale, a0);
+                    if let (Some(dst), Some(&y0), Some(&a0)) = (rem.first_mut(), y_rem.first(), a_rem.first())
+                        && a0 != 0
+                    {
+                        let ub = i32::from(u_row[pair_count.min(u_max)]);
+                        let vb = i32::from(v_row[pair_count.min(v_max)]);
+                        let r = RED * vb + c_r;
+                        let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+                        let b = BLUE * ub + c_b;
+                        *dst = yuv_premultiplied_folded::<SCALE>(y0, r, g, b, a0);
+                    }
                 }
             } else {
-                if u_row.len() >= pairs.len() && v_row.len() >= pairs.len() {
-                    for (((pair, &[y0, y1]), &ub), &vb) in pairs.iter_mut().zip(y_pairs).zip(u_row).zip(v_row) {
-                        let cb = i32::from(ub) - 128;
-                        let cr = i32::from(vb) - 128;
-                        let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
-                        pair[0] = yuv_rgba(y0, r, g, b, floor, scale, 255);
-                        pair[1] = yuv_rgba(y1, r, g, b, floor, scale, 255);
-                    }
+                let (even, rem) = line.split_at_mut(pair_count * 2);
+                let (y_even, y_rem) = y_row.split_at(pair_count * 2);
+                if u_row.len() >= pair_count && v_row.len() >= pair_count {
+                    convert_direct_opaque_span::<FLOOR, SCALE, RED, GREEN_U, GREEN_V, BLUE>(
+                        even,
+                        y_even,
+                        &u_row[..pair_count],
+                        &v_row[..pair_count],
+                    );
                 } else {
+                    let (pairs, _) = even.as_chunks_mut::<2>();
+                    let (y_pairs, _) = y_even.as_chunks::<2>();
                     for (i, (pair, &[y0, y1])) in pairs.iter_mut().zip(y_pairs).enumerate() {
-                        let cb = i32::from(u_row[i.min(u_max)]) - 128;
-                        let cr = i32::from(v_row[i.min(v_max)]) - 128;
-                        let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
-                        pair[0] = yuv_rgba(y0, r, g, b, floor, scale, 255);
-                        pair[1] = yuv_rgba(y1, r, g, b, floor, scale, 255);
+                        let ub = i32::from(u_row[i.min(u_max)]);
+                        let vb = i32::from(v_row[i.min(v_max)]);
+                        let r = RED * vb + c_r;
+                        let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+                        let b = BLUE * ub + c_b;
+                        pair[0] = yuv_opaque_u32::<SCALE>(y0, r, g, b);
+                        pair[1] = yuv_opaque_u32::<SCALE>(y1, r, g, b);
                     }
                 }
                 if let (Some(dst), Some(&y0)) = (rem.first_mut(), y_rem.first()) {
-                    let i = pairs.len();
-                    let cb = i32::from(u_row[i.min(u_max)]) - 128;
-                    let cr = i32::from(v_row[i.min(v_max)]) - 128;
-                    let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
-                    *dst = yuv_rgba(y0, r, g, b, floor, scale, 255);
+                    let ub = i32::from(u_row[pair_count.min(u_max)]);
+                    let vb = i32::from(v_row[pair_count.min(v_max)]);
+                    let r = RED * vb + c_r;
+                    let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+                    let b = BLUE * ub + c_b;
+                    *dst = yuv_opaque_u32::<SCALE>(y0, r, g, b);
                 }
-            }
-        } else if let Some(alpha_row) = alpha_row {
-            for (((dst, &(ux, vx)), &yv), &a) in line.iter_mut().zip(columns).zip(y_row).zip(alpha_row) {
-                if a == 0 {
-                    continue;
-                }
-                let cb = i32::from(u_row[ux]) - 128;
-                let cr = i32::from(v_row[vx]) - 128;
-                let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
-                *dst = yuv_premultiplied(yv, r, g, b, floor, scale, a);
             }
         } else {
-            for ((dst, &(ux, vx)), &yv) in line.iter_mut().zip(columns).zip(y_row) {
-                let cb = i32::from(u_row[ux]) - 128;
-                let cr = i32::from(v_row[vx]) - 128;
-                let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
-                *dst = yuv_rgba(yv, r, g, b, floor, scale, 255);
+            if let Some(alpha_row) = alpha_row
+                && alpha_row.iter().all(|&a| a == 0)
+            {
+                continue;
+            }
+            if mid != prev_mid {
+                for ((&(ux, vx), u_dst), v_dst) in columns.iter().zip(chroma_u.iter_mut()).zip(chroma_v.iter_mut()) {
+                    *u_dst = u_row[ux];
+                    *v_dst = v_row[vx];
+                }
+                prev_mid = mid;
+            }
+            if let Some(alpha_row) = alpha_row {
+                let (a16, a_tail) = alpha_row.as_chunks::<16>();
+                let mut block = 0;
+                while block < a16.len() {
+                    let a_bits = u128::from_ne_bytes(a16[block]);
+                    if a_bits == 0 {
+                        block += 1;
+                        continue;
+                    }
+                    if a_bits == u128::MAX {
+                        let start = block;
+                        block += 1;
+                        while block < a16.len() && u128::from_ne_bytes(a16[block]) == u128::MAX {
+                            block += 1;
+                        }
+                        convert_scaled_opaque_span::<FLOOR, SCALE, RED, GREEN_U, GREEN_V, BLUE>(
+                            &mut line[start * 16..block * 16],
+                            &y_row[start * 16..block * 16],
+                            &chroma_u[start * 16..block * 16],
+                            &chroma_v[start * 16..block * 16],
+                        );
+                        continue;
+                    }
+                    let px = block * 16;
+                    let as_ = &a16[block];
+                    for i in 0..16 {
+                        let a = as_[i];
+                        if a != 0 {
+                            let ub = i32::from(chroma_u[px + i]);
+                            let vb = i32::from(chroma_v[px + i]);
+                            let r = RED * vb + c_r;
+                            let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+                            let b = BLUE * ub + c_b;
+                            line[px + i] = yuv_premultiplied_folded::<SCALE>(y_row[px + i], r, g, b, a);
+                        }
+                    }
+                    block += 1;
+                }
+                let tail_px = a16.len() * 16;
+                for ((((dst, &yv), &a), &ub), &vb) in line[tail_px..]
+                    .iter_mut()
+                    .zip(&y_row[tail_px..])
+                    .zip(a_tail)
+                    .zip(&chroma_u[tail_px..])
+                    .zip(&chroma_v[tail_px..])
+                {
+                    if a != 0 {
+                        let ub = i32::from(ub);
+                        let vb = i32::from(vb);
+                        let r = RED * vb + c_r;
+                        let g = -GREEN_U * ub - GREEN_V * vb + c_g;
+                        let b = BLUE * ub + c_b;
+                        *dst = yuv_premultiplied_folded::<SCALE>(yv, r, g, b, a);
+                    }
+                }
+            } else {
+                convert_scaled_opaque_span::<FLOOR, SCALE, RED, GREEN_U, GREEN_V, BLUE>(
+                    line,
+                    y_row,
+                    chroma_u,
+                    chroma_v,
+                );
             }
         }
     }
     Some(())
+}
+
+pub(crate) fn convert_with_scratch(
+    colour: &client_vp9::Picture,
+    alpha: Option<&client_vp9::Picture>,
+    size: (u32, u32),
+    out: &mut Vec<u8>,
+    scratch: &mut ConvertScratch,
+) -> Option<()> {
+    match (colour.is_bt709, colour.is_full_range) {
+        (false, false) => convert_rows::<16, 298, 409, 100, 208, 516>(colour, alpha, size, out, scratch),
+        (true, false) => convert_rows::<16, 298, 459, 55, 136, 541>(colour, alpha, size, out, scratch),
+        (false, true) => convert_rows::<0, 256, 359, 88, 183, 454>(colour, alpha, size, out, scratch),
+        (true, true) => convert_rows::<0, 256, 403, 48, 120, 475>(colour, alpha, size, out, scratch),
+    }
 }
 
 #[cfg(test)]
@@ -845,6 +1070,51 @@ mod tests {
                     _ => next(),
                 })
                 .collect();
+            for &(is_bt709, is_full_range) in &[(false, false), (true, false), (false, true), (true, true)] {
+                let colour = client_vp9::Picture {
+                    width: w, height: h, strides: [sy, su, sv], planes: [y.clone(), u.clone(), v.clone()], is_bt709, is_full_range,
+                };
+                let alpha = client_vp9::Picture {
+                    width: w, height: h, strides: [sy, su, sv], planes: [a_plane.clone(), vec![128], vec![128]], is_bt709, is_full_range,
+                };
+                for mask in [None, Some(&alpha)] {
+                    let mut got = Vec::new();
+                    convert(&colour, mask, dst, &mut got).unwrap();
+                    assert_eq!(got, convert_reference(&colour, mask, dst));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn convert_block_fast_paths_match_reference() {
+        let mut state = 0x9e37_79b9u32;
+        let mut next = || {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state >> 24) as u8
+        };
+        for &(w, h, sy, su, sv, dst) in &[
+            (65usize, 18usize, 72usize, 36usize, 36usize, (65u32, 18u32)),
+            (64, 16, 64, 32, 32, (64, 16)),
+            (96, 36, 96, 48, 48, (51, 20)),
+            (96, 36, 104, 52, 52, (64, 24)),
+        ] {
+            let y: Vec<u8> = (0..h * sy).map(|_| next()).collect();
+            let ch = h.div_ceil(2);
+            let u: Vec<u8> = (0..ch * su).map(|_| next()).collect();
+            let v: Vec<u8> = (0..ch * sv).map(|_| next()).collect();
+            let mut a_plane = vec![0u8; h * sy];
+            for row in 0..h {
+                for col in 0..w {
+                    a_plane[row * sy + col] = match row % 5 {
+                        0 => 0,
+                        1 => 255,
+                        2 => if col < 32 { 0 } else { 255 },
+                        3 => if col < 16 { 255 } else if col < 32 { 0 } else { next() },
+                        _ => next(),
+                    };
+                }
+            }
             for &(is_bt709, is_full_range) in &[(false, false), (true, false), (false, true), (true, true)] {
                 let colour = client_vp9::Picture {
                     width: w, height: h, strides: [sy, su, sv], planes: [y.clone(), u.clone(), v.clone()], is_bt709, is_full_range,
