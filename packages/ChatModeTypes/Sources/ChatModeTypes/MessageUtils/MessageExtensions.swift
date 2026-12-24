@@ -37,30 +37,6 @@ public extension Message {
         return false
     }
     
-    func translationAttribute(toLang: String) -> TranslationMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? TranslationMessageAttribute, attr.toLang == toLang {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    
-    func hasTranslationAttribute(toLang: String) -> Bool {
-        for attr in attributes {
-            if let attr = attr as? TranslationMessageAttribute, attr.toLang == toLang {
-                if let poll = self.media.first as? TelegramMediaPoll {
-                    if poll.results.solution != nil {
-                        return attr.pollSolution != nil
-                    }
-                }
-                return true
-            }
-        }
-        return false
-    }
-    
     var isMediaSpoilered: Bool {
         for attr in attributes {
             if attr is MediaSpoilerMessageAttribute {
@@ -96,15 +72,6 @@ public extension Message {
     
     var entities:[MessageTextEntity] {
         return self.textEntities?.entities ?? []
-    }
-    
-    var audioTranscription:AudioTranscriptionMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? AudioTranscriptionMessageAttribute {
-                return attr
-            }
-        }
-        return nil
     }
     
     var isImported: Bool {
@@ -307,15 +274,6 @@ public extension Message {
         }
         return nil
     }
-    var summarizeAttribute: SummarizationMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? SummarizationMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
     var publishedSuggestedPostMessageAttribute: PublishedSuggestedPostMessageAttribute? {
         for attr in attributes {
             if let attr = attr as? PublishedSuggestedPostMessageAttribute {

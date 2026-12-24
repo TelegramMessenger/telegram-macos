@@ -1,5 +1,5 @@
 {
-  "total": 169,
+  "total": 171,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -42,6 +42,7 @@
     "ChatDrawnRows": ["LinkProgressHit"],
     "ChatExportUI": ["ChatExport", "ExportArchive"],
     "ChatHeaderPanels": ["CaptureRegions", "HeaderStackFacts", "PinnedPreviewReuse"],
+    "ChatHistoryModel": ["ChatTranslation"],
     "ChatHistoryPosition": ["ChatHistoryChanges", "ChatHistoryPosition"],
     "ChatListUI": ["StoryStripInput"],
     "ChatMessageContent": ["ChatWalletTransferMotion"],
@@ -58,7 +59,7 @@
     "HTMLBubbles": ["HTMLBubblePolicy"],
     "HiddenChats": ["HiddenChats", "HiddenSpace", "HiddenSpaceArgon2"],
     "HotKey": ["HotKey"],
-    "ImageCanvasUI": ["CanvasMetrics"],
+    "ImageCanvasUI": ["CanvasMetrics", "PhotoEditing"],
     "ImageDecodePortable": ["ImageDecodeHelperCore", "ImageDecodeIsolated"],
     "ImageDecodeXPC": ["ImageDecodeValidation"],
     "InAppSettings": ["InAppSettings"],
@@ -80,7 +81,7 @@
     "ModelPreviewUI": ["ModelPreviewPolicy"],
     "NeuralActivityViews": ["NeuralActivityMotion"],
     "NumberPluralization": ["NumberPluralization", "PluralizationRules"],
-    "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative"],
+    "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative", "TranslationLanguages"],
     "PeerInfoUI": ["PeerInfoLayout"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
     "PlatformServices": ["PlatformLinux", "PlatformServices", "PlatformWindows"],

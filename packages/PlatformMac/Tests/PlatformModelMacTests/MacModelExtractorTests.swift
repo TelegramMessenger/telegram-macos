@@ -1,0 +1,222 @@
+import XCTest
+import SceneKit
+import LoomModelPayload
+@testable import PlatformModelMac
+
+func packedBytes<Element>(_ values: [Element]) -> Data {
+    return Data(bytes: values, count: values.count * MemoryLayout<Element>.stride)
+}
+
+final class MacModelExtractorTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("MacModelExtractorTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func testHalfFloats() {
+        XCTAssertEqual(MacModelExtractor.halfToFloat(0x3c00), 1)
+        XCTAssertEqual(MacModelExtractor.halfToFloat(0xc000), -2)
+        XCTAssertEqual(MacModelExtractor.halfToFloat(0x7bff), 65504)
+        XCTAssertEqual(MacModelExtractor.halfToFloat(0x0001), 5.9604645e-8, accuracy: 1e-12)
+        XCTAssertEqual(MacModelExtractor.halfToFloat(0x0000), 0)
+        XCTAssertEqual(MacModelExtractor.halfToFloat(0x7c00), .infinity)
+        XCTAssertTrue(MacModelExtractor.halfToFloat(0x7e00).isNaN)
+    }
+
+    private func triangleGeometry(_ element: SCNGeometryElement, vertices: [SCNVector3]) -> SCNGeometry {
+        return SCNGeometry(sources: [SCNGeometrySource(vertices: vertices)], elements: [element])
+    }
+
+    func testMirroredNodeKeepsFrontFaces() throws {
+        let element = SCNGeometryElement(indices: [UInt32(0), 1, 2], primitiveType: .triangles)
+        let geometry = triangleGeometry(element, vertices: [SCNVector3(0, 0, 0), SCNVector3(1, 0, 0), SCNVector3(0, 1, 0)])
+        for scale: CGFloat in [1, -1] {
+            let root = SCNNode()
+            let node = SCNNode(geometry: geometry)
+            node.scale = SCNVector3(scale, 1, 1)
+            root.addChildNode(node)
+            let payload = try MacModelExtractor.extract(root, limits: .standard)
+            let mesh = payload.meshes[0]
+            let point = { (i: Int) -> SIMD2<Float> in
+                let index = Int(mesh.indices[i]) * 3
+                return SIMD2(mesh.positions[index], mesh.positions[index + 1])
+            }
+            let a = point(1) - point(0), b = point(2) - point(0)
+            XCTAssertGreaterThan(a.x * b.y - a.y * b.x, 0, "scale \(scale)")
+        }
+    }
+
+    func testPolygonAndStripElements() throws {
+        let vertices = [SCNVector3(0, 0, 0), SCNVector3(1, 0, 0), SCNVector3(1, 1, 0), SCNVector3(0, 1, 0), SCNVector3(0.5, 2, 0)]
+        let polygonData = packedBytes([UInt32(5), 0, 1, 2, 4, 3])
+        let polygon = SCNGeometryElement(data: polygonData, primitiveType: .polygon, primitiveCount: 1, bytesPerIndex: 4)
+        let strip = SCNGeometryElement(indices: [UInt16(0), 1, 3, 2, 4], primitiveType: .triangleStrip)
+        let lines = SCNGeometryElement(indices: [UInt16(0), 1], primitiveType: .line)
+        let root = SCNNode()
+        root.addChildNode(SCNNode(geometry: SCNGeometry(sources: [SCNGeometrySource(vertices: vertices)], elements: [polygon, strip, lines])))
+        let payload = try MacModelExtractor.extract(root, limits: .standard)
+        XCTAssertEqual(payload.meshes.count, 2)
+        XCTAssertEqual(payload.meshes[0].triangleCount, 3)
+        XCTAssertEqual(payload.meshes[1].triangleCount, 3)
+    }
+
+    func testBrokenElementIsSkipped() throws {
+        let vertices = [SCNVector3(0, 0, 0), SCNVector3(1, 0, 0), SCNVector3(0, 1, 0)]
+        let polygonData = packedBytes([UInt32(1_000_000), 0, 1, 2])
+        let polygon = SCNGeometryElement(data: polygonData, primitiveType: .polygon, primitiveCount: 1, bytesPerIndex: 4)
+        let outOfRange = SCNGeometryElement(indices: [UInt32(0), 1, 7], primitiveType: .triangles)
+        let good = SCNGeometryElement(indices: [UInt32(0), 1, 2], primitiveType: .triangles)
+        let root = SCNNode()
+        root.addChildNode(SCNNode(geometry: SCNGeometry(sources: [SCNGeometrySource(vertices: vertices)], elements: [polygon, outOfRange, good])))
+        let payload = try MacModelExtractor.extract(root, limits: .standard)
+        XCTAssertEqual(payload.meshes.count, 1)
+        XCTAssertEqual(payload.meshes[0].indices, [0, 1, 2])
+    }
+
+    @available(macOS 13.0, *)
+    private func extractChannels(_ vertices: [SCNVector3], _ uv: [CGPoint], indices: [UInt32], primitiveType: SCNGeometryPrimitiveType, primitiveCount: Int, interleaved: Bool) throws -> ModelPreviewPayload.Mesh {
+        let element = SCNGeometryElement(data: packedBytes(indices), primitiveType: primitiveType, primitiveCount: primitiveCount, indicesChannelCount: 2, interleavedIndicesChannels: interleaved, bytesPerIndex: 4)
+        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(textureCoordinates: uv)], elements: [element], sourceChannels: [0, 1])
+        let root = SCNNode()
+        root.addChildNode(SCNNode(geometry: geometry))
+        let payload = try MacModelExtractor.extract(root, limits: .standard)
+        XCTAssertEqual(payload.meshes.count, 1)
+        return payload.meshes[0]
+    }
+
+    private func assertCorners(_ mesh: ModelPreviewPayload.Mesh, positions: [SCNVector3], uv: [CGPoint], file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(mesh.indices.count, positions.count, file: file, line: line)
+        XCTAssertEqual(mesh.texcoords.count, mesh.vertexCount * 2, file: file, line: line)
+        guard mesh.texcoords.count == mesh.vertexCount * 2 else {
+            return
+        }
+        for corner in 0 ..< min(mesh.indices.count, positions.count) {
+            let index = Int(mesh.indices[corner])
+            guard index < mesh.vertexCount else {
+                return XCTFail("corner \(corner) points past the mesh", file: file, line: line)
+            }
+            XCTAssertEqual(SIMD3(mesh.positions[index * 3], mesh.positions[index * 3 + 1], mesh.positions[index * 3 + 2]), SIMD3(Float(positions[corner].x), Float(positions[corner].y), Float(positions[corner].z)), "corner \(corner)", file: file, line: line)
+            XCTAssertEqual(SIMD2(mesh.texcoords[index * 2], mesh.texcoords[index * 2 + 1]), SIMD2(Float(uv[corner].x), Float(uv[corner].y)), "corner \(corner)", file: file, line: line)
+        }
+    }
+
+    func testTexcoordsOnTheirOwnIndexChannelAreKept() throws {
+        guard #available(macOS 13.0, *) else {
+            throw XCTSkip("index channels need macOS 13")
+        }
+        let vertices = [SCNVector3(0, 0, 0), SCNVector3(1, 0, 0), SCNVector3(1, 1, 0), SCNVector3(0, 1, 0)]
+        let uv = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0.5, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+        let positionIndices: [UInt32] = [0, 1, 2, 0, 2, 3]
+        let texcoordIndices: [UInt32] = [0, 1, 2, 3, 4, 5]
+        for interleaved in [false, true] {
+            let indices = interleaved ? zip(positionIndices, texcoordIndices).flatMap { [$0, $1] } : positionIndices + texcoordIndices
+            let mesh = try extractChannels(vertices, uv, indices: indices, primitiveType: .triangles, primitiveCount: 2, interleaved: interleaved)
+            XCTAssertEqual(mesh.triangleCount, 2)
+            XCTAssertEqual(mesh.vertexCount, 5, "the seam at the first corner splits it, the equal UVs at the third corner merge")
+            assertCorners(mesh, positions: positionIndices.map { vertices[Int($0)] }, uv: texcoordIndices.map { uv[Int($0)] })
+        }
+    }
+
+    func testPolygonsWithIndexChannelsAreTriangulatedPerChannel() throws {
+        guard #available(macOS 13.0, *) else {
+            throw XCTSkip("index channels need macOS 13")
+        }
+        let vertices = [SCNVector3(0, 0, 0), SCNVector3(1, 0, 0), SCNVector3(1, 1, 0), SCNVector3(0, 1, 0)]
+        let uv = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0.25, y: 0.25), CGPoint(x: 0.75, y: 0.75), CGPoint(x: 0, y: 1)]
+        let positionIndices: [UInt32] = [0, 1, 2, 3]
+        let texcoordIndices: [UInt32] = [0, 1, 2, 5]
+        for interleaved in [false, true] {
+            let indices = [UInt32(4)] + (interleaved ? zip(positionIndices, texcoordIndices).flatMap { [$0, $1] } : positionIndices + texcoordIndices)
+            let mesh = try extractChannels(vertices, uv, indices: indices, primitiveType: .polygon, primitiveCount: 1, interleaved: interleaved)
+            XCTAssertEqual(mesh.triangleCount, 2)
+            XCTAssertEqual(mesh.vertexCount, 4)
+            let fan = [0, 1, 2, 0, 2, 3]
+            assertCorners(mesh, positions: fan.map { vertices[Int(positionIndices[$0])] }, uv: fan.map { uv[Int(texcoordIndices[$0])] })
+        }
+    }
+
+    func testTexcoordChannelOutOfRangeDropsOnlyTheUVs() throws {
+        guard #available(macOS 13.0, *) else {
+            throw XCTSkip("index channels need macOS 13")
+        }
+        let vertices = [SCNVector3(0, 0, 0), SCNVector3(1, 0, 0), SCNVector3(0, 1, 0)]
+        let mesh = try extractChannels(vertices, [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0)], indices: [0, 1, 2, 0, 1, 9], primitiveType: .triangles, primitiveCount: 1, interleaved: false)
+        XCTAssertEqual(mesh.triangleCount, 1)
+        XCTAssertEqual(mesh.texcoords, [])
+    }
+
+    func testTooComplexModelIsRefused() {
+        var limits = ModelPreviewLimits.standard
+        limits.maxTriangles = 4
+        let root = SCNNode()
+        root.addChildNode(SCNNode(geometry: SCNSphere(radius: 1)))
+        XCTAssertThrowsError(try MacModelExtractor.extract(root, limits: limits)) { error in
+            guard case MacModelImportError.tooComplex = error else {
+                return XCTFail("\(error)")
+            }
+        }
+    }
+
+    func testTexturedUsdzTravelsAsRawPixels() throws {
+        let size = 16
+        let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: size / 2, width: size, height: size / 2))
+        let pngURL = directory.appendingPathComponent("top-red.png")
+        let destination = CGImageDestinationCreateWithURL(pngURL as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+        let scene = SCNScene()
+        let box = SCNBox(width: 1, height: 2, length: 3, chamferRadius: 0)
+        let material = SCNMaterial()
+        material.lightingModel = .physicallyBased
+        material.diffuse.contents = pngURL
+        box.materials = [material]
+        scene.rootNode.addChildNode(SCNNode(geometry: box))
+        let usdz = directory.appendingPathComponent("textured.usdz")
+        XCTAssertTrue(scene.write(to: usdz, options: nil, delegate: nil, progressHandler: nil))
+        try FileManager.default.removeItem(at: pngURL)
+
+        let raw = try MacModelImporter.importPayload(
+            url: usdz,
+            limits: .standard,
+            sceneKitExtensions: ["usdz"],
+            supportedExtensions: ["usdz"]
+        )
+        let payload = try ModelPreviewPayload.decode(raw.encoded(), limits: .standard)
+        XCTAssertEqual(payload.textures.count, 1)
+        let texture = payload.textures[0]
+        XCTAssertEqual(texture.width, size)
+        XCTAssertEqual(texture.height, size)
+        let top = Array(texture.pixels.prefix(4))
+        let bottom = Array(texture.pixels.suffix(4))
+        XCTAssertTrue(top[0] > 200 && top[2] < 60 && top[3] == 255, "\(top)")
+        XCTAssertTrue(bottom[2] > 200 && bottom[0] < 60 && bottom[3] == 255, "\(bottom)")
+        XCTAssertEqual(payload.materials.first?.lighting, .physicallyBased)
+        XCTAssertEqual(payload.materials.first?.texture, 0)
+        let ys = payload.meshes.flatMap { mesh in stride(from: 1, to: mesh.positions.count, by: 3).map { mesh.positions[$0] } }
+        let minY = try XCTUnwrap(ys.min())
+        let maxY = try XCTUnwrap(ys.max())
+        XCTAssertEqual(maxY - minY, 2, accuracy: 0.001)
+    }
+
+    func testOutsideTextureIsReadOnlyWithoutSandbox() throws {
+        let image = directory.appendingPathComponent("outside.png")
+        let context = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(red: 0, green: 1, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        let destination = CGImageDestinationCreateWithURL(image as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        XCTAssertEqual(TextureStore.image(from: image, maxDimension: 64)?.width, 4)
+    }
+}

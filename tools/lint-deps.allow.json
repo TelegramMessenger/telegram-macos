@@ -53,6 +53,7 @@
   "ChatInputPanel -> ChatCore": "Uses shared chat interaction, presentation state, and reply markup types across the input composer, controls, and rich-text conversion.",
   "ChatMessageContent -> ChatCore": "Uses chat interaction, media layout parameters, and media view base classes.",
   "ChatInputPanel -> LoomTelegramAPI": "Binds native input and media to the shared suggestion records and selection actions.",
+  "ChatTranslation -> TranslationLanguages": "Detects the language of messages and names the languages that Telegram translates to.",
   "ChatUI -> ChatCompactRows": "Builds the extracted compact rows in a separate Swift module for parallel compilation.",
   "ChatUI -> ChatHeaderPanels": "Splits the chat header bar, panels, search, pinned, group call, promo, and translation menu slice out of ChatUI for parallel compilation.",
   "ChatUI -> ChatInputPanel": "Splits the message input panel, recording, dictation, and input context slice out of ChatUI for parallel compilation.",
@@ -250,8 +251,12 @@
   "DocumentXPC -> PlatformRasterMac": "CoreGraphics rasters of the document service and its client live in the platform layer (#966)",
   "ImageDecodeTransport -> PlatformRasterMac": "CoreGraphics rasters of the image service and its client live in the platform layer (#966)",
   "MediaDecodeXPC -> PlatformRasterMac": "The CoreGraphics raster of rotated video thumbnails lives in the platform layer (#966)",
-  "ModelPreviewImport -> PlatformModelMac": "SceneKit hands animations out only as Core Animation objects; the platform layer reads them (#966)",
-  "ModelPreviewImport -> PlatformRasterMac": "The CoreGraphics raster of model textures lives in the platform layer (#966)",
+  "ModelPreviewImport -> PlatformModelMac": "SceneKit and ModelIO model import and extraction live in the platform layer (#1542)",
+  "ModelPreviewUI -> small package": "Standalone 3D model preview feature and its isolated XPC import helper (#1542)",
+  "PlatformModelMac -> LoomModelPayload": "SceneKit and ModelIO model extraction produces the portable ModelPreviewPayload (#1542)",
   "PlatformRasterMac -> BoundedMemory": "Rasters are drawn into the bounds-checked heap and surface memory of BoundedMemory (#966)",
-  "WidgetRenderXPC -> PlatformMac": "The widget client shows its frames in the platform layer's still layers (#966)"
+  "WidgetRenderXPC -> PlatformMac": "The widget client shows its frames in the platform layer's still layers (#966)",
+  "CaptureExclusion -> PlatformServices": "Tracks per-window capture exclusion regions through PlatformWindow and PlatformHost (#1542)",
+  "ChatDrawnRules -> PlatformServices": "Tests drawn-row pointer visibility through PlatformHost and PlatformWindow (#1542)",
+  "DataUsageRules -> PlatformServices": "Maps storage usage categories to portable PlatformColor values (#1542)"
 }
