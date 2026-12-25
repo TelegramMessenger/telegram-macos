@@ -34,6 +34,7 @@ final class NewsFeedReader {
     private let wheelPoint: CGPoint?
 
     init(rows: [NewsFixtureRow], swipeArea: Bool, height: CGFloat = 755) throws {
+        let start = ProcessInfo.processInfo.systemUptime
         NewsTestTheme.install()
         let list = NewsFeedList(scope: 0, scrollId: "feed0", surface: NewsLoomSurface())
         let libraries = LoomTelegramLibraries.registry()
@@ -72,7 +73,7 @@ final class NewsFeedReader {
         scroll = try XCTUnwrap(view.scrollElement(id: "feed0"))
         let rect = view.rect(of: scroll)
         wheelPoint = swipeArea ? CGPoint(x: rect.midX, y: rect.midY) : nil
-        stage.start(at: ProcessInfo.processInfo.systemUptime)
+        stage.start(at: start)
     }
 
     var view: LoomView { stage.view }
