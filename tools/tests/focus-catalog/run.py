@@ -40,9 +40,15 @@ with tempfile.TemporaryDirectory(prefix="focus-catalog-tests-") as directory:
 
     coordinator = test_adapter(root / "Telegram-Mac/account/FocusFilterCoordinator.swift")
     observations = test_adapter(root / "packages/FocusFilterCore/Sources/FocusFilterInfrastructure/FocusFilterChangeChannel.swift")
+    subprocess.run(compiler + [
+        "-emit-library", "-emit-module", "-module-name", "MacExtensionServices",
+        "-emit-module-path", str(directory / "MacExtensionServices.swiftmodule"),
+        "-o", str(directory / "libMacExtensionServices.dylib"),
+        str(root / "packages/PlatformMac/Sources/MacExtensionServices/MacExtensionServices.swift"),
+    ], check=True)
     executable = directory / "FocusCatalogCoordinatorTests"
     subprocess.run(compiler + [
-        "-parse-as-library", "-I", str(directory), "-L", str(directory), "-lSwiftSignalKit", "-Xlinker", "-rpath",
+        "-parse-as-library", "-I", str(directory), "-L", str(directory), "-lSwiftSignalKit", "-lMacExtensionServices", "-Xlinker", "-rpath",
         "-Xlinker", str(directory), *(str(path) for path in core), coordinator, observations,
         str(Path(__file__).with_name("FocusCatalogCoordinatorTests.swift")), "-o", str(executable),
     ], check=True)

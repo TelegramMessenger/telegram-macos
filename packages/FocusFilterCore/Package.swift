@@ -9,9 +9,13 @@ let package = Package(
         .library(name: "FocusFilterCore", targets: ["FocusFilterCore"]),
         .library(name: "FocusFilterInfrastructure", targets: ["FocusFilterInfrastructure"])
     ],
+    dependencies: [.package(name: "PlatformMac", path: "../PlatformMac")],
     targets: [
         .target(name: "FocusFilterCore"),
-        .target(name: "FocusFilterInfrastructure", dependencies: ["FocusFilterCore"]),
+        .target(name: "FocusFilterInfrastructure", dependencies: [
+            "FocusFilterCore",
+            .product(name: "MacExtensionServices", package: "PlatformMac")
+        ]),
         .testTarget(name: "FocusFilterCoreTests", dependencies: ["FocusFilterCore"]),
         .testTarget(name: "FocusFilterInfrastructureTests", dependencies: ["FocusFilterCore", "FocusFilterInfrastructure"])
     ]

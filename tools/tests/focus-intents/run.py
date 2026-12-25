@@ -17,13 +17,13 @@ with tempfile.TemporaryDirectory(prefix='telegram-focus-intents-') as directory:
     shared = ['xcrun', 'swiftc', '-swift-version', '5', '-target', f'{platform.machine()}-apple-macosx13.0', '-module-cache-path', str(directory / 'ModuleCache')]
     if args.benchmark:
         shared.append('-O')
-    for module in ['FocusFilterCore', 'FocusFilterInfrastructure']:
-        sources = sorted((package_sources / module).glob('*.swift'))
+    for module in ['MacExtensionServices', 'FocusFilterCore', 'FocusFilterInfrastructure']:
+        sources = sorted(((package_sources.parents[1] / 'PlatformMac/Sources' if module == 'MacExtensionServices' else package_sources) / module).glob('*.swift'))
         if not sources:
             raise SystemExit(f'Missing sources for {module}')
         command = shared + ['-emit-module', '-emit-library', '-module-name', module, '-I', str(directory), '-L', str(directory)]
         if module == 'FocusFilterInfrastructure':
-            command += ['-lFocusFilterCore']
+            command += ['-lMacExtensionServices', '-lFocusFilterCore']
         command += [str(source) for source in sources]
         command += ['-emit-module-path', str(directory / f'{module}.swiftmodule'), '-o', str(directory / f'lib{module}.dylib')]
         subprocess.run(command, check=True)
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='telegram-focus-intents-') as directory:
     executable = directory / 'tests'
     subprocess.run(shared + [
         '-parse-as-library', '-I', str(directory), '-L', str(directory),
-        '-lFocusFilterCore', '-lFocusFilterInfrastructure',
+        '-lMacExtensionServices', '-lFocusFilterCore', '-lFocusFilterInfrastructure',
         '-Xlinker', '-rpath', '-Xlinker', str(directory),
         str(root / 'FocusIntents/FocusEntities.swift'),
         *(str(source) for source in sources),
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix='telegram-focus-intents-') as directory:
         storage_tests = directory / 'storage-tests'
         subprocess.run(shared + [
             '-parse-as-library', '-I', str(directory), '-L', str(directory),
-            '-lFocusFilterCore', '-lFocusFilterInfrastructure', '-Xlinker', '-rpath', '-Xlinker', str(directory),
+            '-lMacExtensionServices', '-lFocusFilterCore', '-lFocusFilterInfrastructure', '-Xlinker', '-rpath', '-Xlinker', str(directory),
             str(root / 'FocusIntents/FocusIntentStorage.swift'),
             str(fixtures.parent / 'focus-catalog-queries/FocusIntentStorageTests.swift'), '-o', str(storage_tests),
         ], check=True)

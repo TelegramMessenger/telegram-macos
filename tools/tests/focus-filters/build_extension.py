@@ -185,7 +185,9 @@ def build_extension(fixture, output, configuration):
 def validate_bundle_versions(root, *products):
     expected = plistlib.loads((root / "Telegram-Mac/Info.plist").read_bytes())["CFBundleVersion"]
     for product in products:
-        assert plistlib.loads((product / "Contents/Info.plist").read_bytes())["CFBundleVersion"] == expected
+        info = plistlib.loads((product / "Contents/Info.plist").read_bytes())
+        actual = info.get("CFBundleVersion")
+        assert actual == expected, f"{product}: expected CFBundleVersion {expected!r}, got {actual!r}"
 
 
 def validate_extension_info(product, configuration):

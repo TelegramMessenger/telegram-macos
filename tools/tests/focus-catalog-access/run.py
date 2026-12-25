@@ -15,6 +15,12 @@ compiler = ['xcrun', 'swiftc'] if platform.system() == 'Darwin' else [os.environ
 
 with tempfile.TemporaryDirectory(prefix='telegram-focus-access-') as temporary:
     temporary = Path(temporary)
+    if platform.system() == 'Darwin':
+        subprocess.run(compiler + ['-swift-version', '5', '-emit-library', '-emit-module',
+            '-module-name', 'MacExtensionServices', '-emit-module-path', str(temporary / 'MacExtensionServices.swiftmodule'),
+            str(root / 'packages/PlatformMac/Sources/MacExtensionServices/MacExtensionServices.swift'),
+            '-o', str(temporary / 'libMacExtensionServices.dylib')], check=True)
+        compiler += ['-I', str(temporary), '-L', str(temporary), '-lMacExtensionServices']
     binary = temporary / 'fixture'
     subprocess.run(compiler + ['-swift-version', '5', '-parse-as-library',
         '-module-cache-path', str(temporary / 'ModuleCache'),

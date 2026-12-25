@@ -58,8 +58,8 @@ class FixtureProcess:
 
 
 def compile_modules(directory, sources, shared):
-    for module in ['FocusFilterCore', 'FocusFilterInfrastructure']:
-        files = sorted((sources / module).glob('*.swift'))
+    for module in ['MacExtensionServices', 'FocusFilterCore', 'FocusFilterInfrastructure']:
+        files = sorted(((sources.parents[1] / 'PlatformMac/Sources' if module == 'MacExtensionServices' else sources) / module).glob('*.swift'))
         if not files:
             raise AssertionError(f'Missing sources for {module}')
         command = shared + [
@@ -67,7 +67,7 @@ def compile_modules(directory, sources, shared):
             '-I', str(directory), '-L', str(directory),
         ]
         if module == 'FocusFilterInfrastructure':
-            command += ['-lFocusFilterCore']
+            command += ['-lMacExtensionServices', '-lFocusFilterCore']
         command += [str(file) for file in files]
         command += [
             '-emit-module-path', str(directory / f'{module}.swiftmodule'),
@@ -102,7 +102,7 @@ def make_application(path, build, directory, fixture, shared, identity):
             plistlib.dump(info, output)
     command = shared + [
         '-parse-as-library', '-I', str(directory), '-L', str(directory),
-        '-lFocusFilterCore', '-lFocusFilterInfrastructure',
+        '-lMacExtensionServices', '-lFocusFilterCore', '-lFocusFilterInfrastructure',
         '-Xlinker', '-rpath', '-Xlinker', str(directory),
     ]
     if build == 'A':

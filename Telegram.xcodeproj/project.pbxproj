@@ -5024,7 +5024,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\nbuild=$(/usr/bin/plutil -extract CFBundleVersion raw -o - \"$SCRIPT_INPUT_FILE_0\")\n/bin/cp \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_OUTPUT_FILE_0\"\n/usr/bin/plutil -insert CFBundleVersion -string \"$build\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
+			shellScript = "set -eu\nbuild=$(/usr/bin/plutil -extract CFBundleVersion raw -o - \"$SCRIPT_INPUT_FILE_0\")\ntest -n \"$build\"\n/bin/cp \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_OUTPUT_FILE_0\"\n/usr/bin/plutil -replace CFBundleVersion -string \"$build\" \"$SCRIPT_OUTPUT_FILE_0\"\ntest \"$(/usr/bin/plutil -extract CFBundleVersion raw -o - \"$SCRIPT_OUTPUT_FILE_0\")\" = \"$build\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -5940,7 +5940,7 @@
 				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_APP_SANDBOX = YES;
 				FOCUS_APP_GROUP = 6N38VWS5BX.ru.keepcoder.Telegram;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "$(DERIVED_FILE_DIR)/FocusIntents-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
@@ -5969,7 +5969,7 @@
 				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_APP_SANDBOX = YES;
 				FOCUS_APP_GROUP = 6N38VWS5BX.ru.keepcoder.Telegram;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "$(DERIVED_FILE_DIR)/FocusIntents-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
