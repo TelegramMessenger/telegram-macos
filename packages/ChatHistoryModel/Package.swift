@@ -94,7 +94,9 @@ let package = Package(
             name: "ChatHistoryModelTests",
             dependencies: [
                 "ChatHistoryModel",
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputView", package: "InputView"),
             ],

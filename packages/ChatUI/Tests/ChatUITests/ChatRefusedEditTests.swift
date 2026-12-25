@@ -1,0 +1,224 @@
+import ChatCore
+import ChatHistoryModel
+import InputDataUI
+import InputView
+import LoomUI
+import NetworkPrimitives
+import Postbox
+import SwiftSignalKit
+@testable import TelegramCore
+import XCTest
+@testable import ChatUI
+
+private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
+private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), accessHash: .personal(5), firstName: "Boris")
+
+private let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 7), representations: [.init(dimensions: PixelDimensions(width: 90, height: 90), resource: LocalFileMediaResource(fileId: 7), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
+                                       immediateThumbnailData: nil, reference: .cloud(imageId: 7, accessHash: 7, fileReference: Data([7])), partialReference: nil, flags: [])
+
+private final class EditRequests {
+    let held = Atomic<[NetworkEngineRequest]>(value: [])
+    var alerts = 0, toasts = 0
+
+    private let info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)
+
+    func answer(_ error: String) {
+        for request in held.swap([]) { refuse(request, error) }
+    }
+
+    func refuse(_ request: NetworkEngineRequest, _ error: String = "MESSAGE_EDIT_TIME_EXPIRED") {
+        request.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: error), info: info)))
+    }
+
+    func accept() throws {
+        for request in held.swap([]) { request.completed(.success(.init(result: try XCTUnwrap(request.parse(Data([0x7E, 0xAF, 0x17, 0xE3]))), info: info))) }
+    }
+}
+
+private extension OpenChat {
+    var edited: String? { state.interfaceState.editState?.inputState.inputText }
+    var field: String { state.interfaceState.inputState.inputText }
+
+    func pause(_ seconds: TimeInterval = 0.5) { reach(within: seconds) { false } }
+
+    func begin(_ id: Int32) {
+        chat.chatInteraction.beginEditingMessage(write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id)) })
+    }
+
+    func write(_ text: String) {
+        chat.chatInteraction.update { $0.updatedInterfaceState { state in
+            state.editState == nil ? state.withUpdatedInputState(ChatTextInputState(inputText: text)) : state.updatedEditState { $0?.withUpdated(state: ChatTextInputState(inputText: text)) }
+        } }
+    }
+
+    func submit(_ id: Int32, _ text: String, to requests: EditRequests) {
+        let sent = requests.held.with { $0.count }
+        begin(id)
+        write(text)
+        chat.chatInteraction.sendMessage(false, nil, nil)
+        XCTAssertNil(edited)
+        XCTAssertTrue(reach { requests.held.with { $0.count } == sent + 1 })
+    }
+
+    func refuse(_ requests: EditRequests) {
+        requests.answer("MESSAGE_EDIT_TIME_EXPIRED")
+        pause()
+    }
+}
+
+extension ChatHistoryMediaModeTests {
+    private func openEditing() throws -> (OpenChat, EditRequests) {
+        let requests = EditRequests(), chat = try makeChat()
+        OfflineRequests.received = { request in
+            if String(describing: request.metadata).contains("editMessage") { _ = requests.held.modify { $0 + [request] } }
+        }
+        let environment = AlertsLoomScreens.environment, toast = LoomToast.presentProvider
+        AlertsLoomScreens.environment = { _ in
+            requests.alerts += 1
+            return nil
+        }
+        LoomToast.presentProvider = { _, _ in
+            requests.toasts += 1
+            return nil
+        }
+        addTeardownBlock {
+            OfflineRequests.received = nil
+            (AlertsLoomScreens.environment, LoomToast.presentProvider) = (environment, toast)
+            for id in 1 ... 60 { RefusedEdits.shared.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), account: chat.context.peerId) }
+        }
+        for peer in [anna, boris] {
+            chat.seed([peer], (1 ... 60).map { id in
+                StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_000_000 + id * 60, flags: [], tags: [],
+                             globalTags: [], localTags: [], forwardInfo: nil, authorId: chat.context.peerId, text: "message \(id)", attributes: [], media: [])
+            })
+        }
+        chat.open(anna)
+        return (chat, requests)
+    }
+
+    func testRefusedEditComesBackWithItsTextAndTheReason() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "typed for ten minutes", to: requests)
+        chat.refuse(requests)
+        XCTAssertEqual(chat.edited, "typed for ten minutes")
+        XCTAssertEqual(requests.alerts, 1)
+        XCTAssertEqual(requests.toasts, 0)
+    }
+
+    func testAcceptedOrUnchangedEditDoesNotComeBack() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "message 60", to: requests)
+        requests.answer("MESSAGE_NOT_MODIFIED")
+        chat.pause()
+        XCTAssertNil(chat.edited)
+        XCTAssertEqual(requests.alerts, 0)
+    }
+
+    func testAcceptedEditDoesNotComeBack() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "typed for ten minutes", to: requests)
+        try requests.accept()
+        chat.pause()
+        XCTAssertNil(chat.edited)
+        XCTAssertEqual(requests.alerts, 0)
+    }
+
+    func testEditWithoutAnAnswerStaysPending() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "typed for ten minutes", to: requests)
+        chat.pause(1)
+        XCTAssertNil(chat.edited)
+        XCTAssertEqual(requests.alerts, 0)
+        XCTAssertEqual(requests.held.with { $0.count }, 1)
+    }
+
+    func testRefusedCaptionComesBackWithTheReplacedPhoto() throws {
+        let (chat, requests) = try openEditing()
+        chat.begin(60)
+        chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedMedia(photo) } } }
+        chat.write("a new caption")
+        chat.chat.chatInteraction.sendMessage(false, nil, nil)
+        XCTAssertTrue(chat.reach { requests.held.with { $0.count } == 1 })
+        chat.refuse(requests)
+        XCTAssertEqual(chat.edited, "a new caption")
+        XCTAssertEqual(chat.state.interfaceState.editState?.editMedia, .update(.standalone(media: photo)))
+    }
+
+    func testRefusedEditOfADeletedMessageSaysSoAndClosesLikeAnyEditOfIt() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "typed for ten minutes", to: requests)
+        chat.write { $0.deleteMessages([MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)], forEachMedia: nil) }
+        chat.write("a new message")
+        requests.answer("MESSAGE_ID_INVALID")
+        chat.pause()
+        chat.write("")
+        chat.pause()
+        XCTAssertNil(chat.edited)
+        XCTAssertEqual(requests.alerts + requests.toasts, 1)
+    }
+
+    func testTwoEditsRefusedInTheOtherOrderBothComeBack() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "the first edit", to: requests)
+        chat.submit(59, "the second edit", to: requests)
+        let held = requests.held.swap([])
+        requests.refuse(held[1])
+        chat.pause()
+        XCTAssertEqual(chat.edited, "the second edit")
+        requests.refuse(held[0])
+        chat.pause()
+        XCTAssertEqual(chat.edited, "the second edit")
+        chat.chat.chatInteraction.cancelEditing(true)
+        chat.pause()
+        XCTAssertEqual(chat.edited, "the first edit")
+    }
+
+    func testRefusedEditWaitsForTheMessageBeingTyped() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "typed for ten minutes", to: requests)
+        chat.write("a new message")
+        chat.refuse(requests)
+        XCTAssertNil(chat.edited)
+        XCTAssertEqual(chat.field, "a new message")
+        XCTAssertEqual(requests.alerts, 0)
+        XCTAssertEqual(requests.toasts, 1)
+        chat.write("")
+        chat.pause()
+        XCTAssertEqual(chat.edited, "typed for ten minutes")
+    }
+
+    func testRefusedEditWaitsForAnotherEdit() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "typed for ten minutes", to: requests)
+        chat.begin(59)
+        chat.write("another edit")
+        chat.refuse(requests)
+        XCTAssertEqual(chat.edited, "another edit")
+        chat.chat.chatInteraction.cancelEditing(true)
+        chat.pause()
+        XCTAssertEqual(chat.edited, "typed for ten minutes")
+    }
+
+    func testEditingTheMessageAgainShowsTheRefusedText() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "typed for ten minutes", to: requests)
+        chat.write("a new message")
+        chat.refuse(requests)
+        chat.begin(60)
+        XCTAssertEqual(chat.edited, "typed for ten minutes")
+        XCTAssertEqual(chat.field, "a new message")
+    }
+
+    func testRefusedEditOfAClosedChatComesBackWhenItOpens() throws {
+        let (chat, requests) = try openEditing()
+        chat.submit(60, "typed for ten minutes", to: requests)
+        chat.close()
+        chat.open(boris)
+        chat.refuse(requests)
+        XCTAssertNil(chat.edited)
+        XCTAssertEqual(requests.alerts, 0)
+        chat.close()
+        chat.open(anna)
+        XCTAssertTrue(chat.reach(within: 3) { chat.edited == "typed for ten minutes" })
+    }
+}
