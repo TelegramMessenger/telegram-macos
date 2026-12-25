@@ -1,5 +1,8 @@
+import io
+import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -56,14 +59,45 @@ class GateTests(unittest.TestCase):
         self.assertEqual(env["LOOM_SKIN_SOURCE"], str(root / "skins/desktop-base"))
         self.assertEqual(env["LOOM_LAYOUT_RESOURCES"], str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources"))
 
-    @patch("layout_gate.subprocess.run")
-    @patch("layout_gate.subprocess.Popen")
     @patch("layout_gate.git")
-    def test_identical_screen_moved_between_packages(self, git, archive, run):
-        git.side_effect = [b"", b"R100\0packages/A/Loom/nav.loom\0packages/B/Loom/nav.loom\0"]
-        archive.return_value.__enter__.return_value.wait.return_value = 0
-        old = gate.previous(gate.ROOT / "packages/B/Loom/nav.loom", "base", Path("/previous"))
-        self.assertEqual(old, Path("/previous/packages/A/Loom/nav.loom"))
+    def test_identical_screen_moved_between_packages(self, git):
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w") as archive:
+            data = b'Text("nav")\n'
+            info = tarfile.TarInfo("packages/A/Loom/nav.loom")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        git.side_effect = [b"", b"R100\0packages/A/Loom/nav.loom\0packages/B/Loom/nav.loom\0", buffer.getvalue()]
+        with tempfile.TemporaryDirectory() as folder:
+            old = gate.previous(gate.ROOT / "packages/B/Loom/nav.loom", "base", Path(folder))
+            self.assertEqual(old, Path(folder) / "packages/A/Loom/nav.loom")
+            self.assertEqual(old.read_text(encoding="utf-8"), 'Text("nav")\n')
+
+    def test_loom_binary_uses_bash_on_windows(self):
+        script = str(gate.ROOT / "tools/loom/loom")
+        clean_env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
+        with patch.dict(os.environ, {**clean_env, "LOOM_BIN": "/custom/loomc"}, clear=True):
+            self.assertEqual(gate.loom_binary(), "/custom/loomc")
+        for os_name, expected in (("nt", ["bash", script, "--print-bin-path"]), ("posix", [script, "--print-bin-path"])):
+            with self.subTest(os_name=os_name), \
+                    patch.dict(os.environ, clean_env, clear=True), \
+                    patch.object(gate.os, "name", os_name), \
+                    patch("layout_gate.subprocess.check_output", return_value="/bin/loomc\n") as check:
+                self.assertEqual(gate.loom_binary(), "/bin/loomc")
+                self.assertEqual(check.call_args.args[0], expected)
+                self.assertEqual(check.call_args.kwargs.get("encoding"), "utf-8")
+
+    def test_is_module_decodes_utf8_output(self):
+        run = subprocess.run
+
+        def loom(command, **kwargs):
+            kwargs.setdefault("encoding", "cp1252")
+            output = '{"error":"0:0: no views (Привет)","ok":false}'
+            script = f"import sys; sys.stdout.buffer.write({output.encode('utf-8')!r}); sys.exit(1)"
+            return run([sys.executable, "-c", script], **kwargs)
+
+        with tempfile.TemporaryDirectory() as folder, patch("layout_gate.subprocess.run", side_effect=loom):
+            self.assertTrue(gate.is_module("loom", Path(folder) / "rules.loom"))
 
     def test_git_reference_cannot_expand_recorded_allowances(self):
         issue = {"element": "x", "rule": "spacing", "detail": "3"}
