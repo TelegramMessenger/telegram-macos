@@ -278,11 +278,38 @@ final class DesktopNotificationCenterTests: XCTestCase {
         let older = try postPicture("m", title: "older")
         let newer = try postPicture("m", title: "newer")
         daemon.answer(1)
+        XCTAssertFalse(files.fileExists(atPath: older.path))
         daemon.answer(0)
         XCTAssertEqual(daemon.shown, [1: "newer"])
         center.delivered { XCTAssertEqual($0.first?.userInfo["revision"] as? String, "newer") }
         XCTAssertFalse(files.fileExists(atPath: older.path))
         XCTAssertTrue(files.fileExists(atPath: newer.path))
+    }
+
+    func testAcceptedEditReleasesOlderPicturesWhileAnotherEditIsPending() throws {
+        post("m")
+        post("other")
+        daemon.holdsReplies = true
+        var image = PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([1, 2, 3, 255])))
+        let hasImage = { [weak storage = image?.storage] in storage != nil }
+        post("m", image: image)
+        image = nil
+        let older = try postPicture("m", title: "older")
+        let other = try postPicture("other", title: "separate")
+        let accepted = try postPicture("m", title: "accepted")
+        daemon.rejects = true
+        post("m")
+        post("other")
+        XCTAssertTrue(hasImage())
+        daemon.answer(3)
+        XCTAssertFalse(hasImage())
+        XCTAssertFalse(files.fileExists(atPath: older.path))
+        XCTAssertTrue(files.fileExists(atPath: other.path))
+        [5, 4, 2, 1, 0].forEach(daemon.answer)
+        XCTAssertEqual(daemon.shown, [1: "accepted", 2: "separate"])
+        XCTAssertTrue(files.fileExists(atPath: accepted.path))
+        XCTAssertTrue(files.fileExists(atPath: other.path))
+        XCTAssertEqual(results, ["m ok", "other ok", "m ok", "other rejected", "m rejected", "other ok", "m ok", "m ok"])
     }
 
     func testRemovalBeforeRejectionDoesNotCompleteTwice() {
