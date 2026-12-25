@@ -1,5 +1,5 @@
 import XCTest
-@testable import PlatformServices
+@_spi(QRCode) @testable import PlatformServices
 
 final class PortableQRCodeReadingTests: XCTestCase {
     private let reader = HeadlessPlatform().qrCodes
