@@ -12,6 +12,7 @@ import IsolatedProcess
 import LoomCore
 import LoomNavigation
 import LoomUI
+import LottiePlayer
 import MediaRecorder
 import ModelPreviewGLTF
 import PlatformServices
@@ -46,6 +47,7 @@ final class AccountMediaTests: XCTestCase {
     private static let copiesOfACrash = copies.appendingPathComponent("2147483647-1"), copiesOfARunningProcess = copies.appendingPathComponent("0" + ownCopies.lastPathComponent)
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
+    private static let sticker = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../Resources/tgs/menu_apps.tgs").standardizedFileURL
     private static let photo = compressImageToJPEG(LoomPixelImage(width: 64, height: 36, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 36))!, quality: 0.9)!
     private static let gif = Data(base64Encoded: "R0lGODlhBgADAIIAAAAAAP8AAAD/AAAA/////wAAAAAAAAAAACH5BAUCAAAALAAAAAAGAAMAAAMMGBGBEREYEYERERiRACH5BAUDAAAALAEAAQACAAEAAAMCKJIAIfkECQAAAAAsAwAAAAMAAgAAAwU4M4MwCQAh+QQNAQAAACwAAAIABgABAAADBUhEhEQJACH5BAUFAAAALAUAAAABAAIAAAMCSJQAIfkEBQoAAAAsAAAAAAYAAwAAAwwIAIAAMAgAgAAACJAAOw==")!
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
@@ -346,6 +348,16 @@ final class AccountMediaTests: XCTestCase {
         let sticker = LocalFileMediaResource(fileId: 19), answer = try XCTUnwrap(box.fetchCachedResourceRepresentation)
         box.storeResourceData(sticker.id, data: Data([0x1F, 0x8B]), synchronous: true)
         guard case .ended = Self.outcome(answer(sticker, CachedAnimatedStickerRepresentation(thumb: false, size: CGSize(width: 32, height: 32)))) else { return XCTFail("the wait must end") }
+    }
+
+    func testAnAnimatedStickerGetsItsPicture() throws {
+        try needs("LottieRenderService")
+        let usual = makeLottieRenderer, sticker = LocalFileMediaResource(fileId: 20)
+        defer { makeLottieRenderer = usual }
+        box.storeResourceData(sticker.id, data: try Data(contentsOf: Self.sticker), synchronous: true)
+        LottieRemoteHooks.install()
+        MediaRenderHooks.install(AppHooks.media { nil })
+        XCTAssertEqual(picture(CachedAnimatedStickerRepresentation(thumb: false, size: CGSize(width: 32, height: 32)), of: sticker), CGSize(width: 64, height: 64))
     }
 
     func testAPictureThatWasStoredReadableStaysReadableHere() throws {

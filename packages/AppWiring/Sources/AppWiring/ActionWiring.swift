@@ -26,6 +26,7 @@ import InputView
 import LockdownDialogs
 import LoomCore
 import LoomUI
+import LottiePlayer
 import MediaRecorder
 import NewsUI
 import PeerMediaUI
@@ -122,7 +123,11 @@ public enum AppHooks {
             confirmLockdownCategory(for: $0, category: $1, scope: $2, title: $3, information: $4, action: $5, blockedInformation: $6, useLoomCaption: $7, completion: $8)
         }, alert: { LoomAppUI.info($1, for: $0) }, toast: { window, text, button, callback in
             LoomAppUI.toast(text, button: button, for: window, callback: callback.map { action in { _ in action() } })
-        }, presentStickerPreview: { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) })
+        }, presentStickerPreview: { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) }, makeLottieRendererFromData: { data, fitzModifier, maximumOutputSize in
+            LottieRemoteHooks.makeRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize).map { renderer in
+                MediaLottieRenderer(endFrame: { renderer.endFrame() }, renderFrameIfPossible: { renderer.renderFrameIfPossible(with: $0, pixels: &$1, width: $2, height: $3, bytesPerRow: $4) })
+            }
+        })
     }
 
     public static func install(account: @escaping () -> (any AppAccountContext)?) {
