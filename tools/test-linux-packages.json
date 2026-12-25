@@ -33,6 +33,7 @@
     "ChatHistoryModel",
     "ChatModeTypes",
     "DataUsageUI",
+    "GroupCallScreenUI",
     "InAppSettings",
     "InlineStickerLayer",
     "InputDataUI",
