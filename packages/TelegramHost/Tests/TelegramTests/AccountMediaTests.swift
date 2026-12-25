@@ -318,6 +318,12 @@ final class AccountMediaTests: XCTestCase {
         if case .waiting = Self.outcome(answer(report, CachedScaledImageRepresentation(size: CGSize(width: 32, height: 18)))) { XCTFail("the wait must end") }
     }
 
+    func testAnAnimatedStickerEndsTheWaitForItsPicture() throws {
+        let sticker = LocalFileMediaResource(fileId: 19), answer = try XCTUnwrap(box.fetchCachedResourceRepresentation)
+        box.storeResourceData(sticker.id, data: Data([0x1F, 0x8B]), synchronous: true)
+        guard case .ended = Self.outcome(answer(sticker, CachedAnimatedStickerRepresentation(thumb: false, size: CGSize(width: 32, height: 32)))) else { return XCTFail("the wait must end") }
+    }
+
     func testAPictureThatWasStoredReadableStaysReadableHere() throws {
         let earlier = MediaResourceId("earlier")
         try Self.photo.write(to: URL(fileURLWithPath: box.storePathsForId(earlier).complete))
