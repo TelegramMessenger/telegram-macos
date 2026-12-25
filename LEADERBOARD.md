@@ -118,9 +118,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 79 | [@SrlDnk](https://github.com/SrlDnk) | 309 | Core | 14 | 1 | – |
 | 80 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 81 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 82 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 83 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
-| 84 | [@jettsba](https://github.com/jettsba) | 264 | Regular | 9 | 1 | – |
+| 82 | [@jettsba](https://github.com/jettsba) | 289 | Regular | 10 | 1 | – |
+| 83 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
+| 84 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
 | 85 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 86 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 87 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
