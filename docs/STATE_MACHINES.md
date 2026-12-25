@@ -1308,7 +1308,7 @@ Regression harness: `python3 tools/tests/avatar-clip-cache/run.py --scratch-path
 | Any | Another level while a report waits for the observer's queue | — | Deliver one report with the worse level |
 | Any | Observation cancelled or released | — | Stop the sources; a report on its way is dropped |
 
-The D-Bus and Win32 hosts are not part of the app yet. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `WindowsMemoryPressureTests`, `MacMemoryPressureTests`.
+The app on Linux and Windows gets its D-Bus and Win32 hosts from Loom's desktop shell. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `WindowsMemoryPressureTests`, `MacMemoryPressureTests`.
 
 ### Time zone while the app runs (`LinuxTimeZone`)
 
@@ -1325,7 +1325,7 @@ Regression: `LinuxTimeZoneTests`.
 
 ### Unused-app release (`MemoryPressureMonitor`)
 
-`Telegram-Mac/utils/MemoryPressureMonitor.swift` owns two timers. The 20-second allocator trim is armed by `didResignActive` and cancelled by `didBecomeActive`. The 3-minute unused release runs only while the app is unused: inactive and with no main-capable window visible on screen (hidden, minimized, closed or fully covered; status-item and panel windows do not count). It is re-evaluated on activation, hide/unhide, app and window occlusion changes, miniaturize and window close, and at creation, so an app launched hidden is covered too. The release drops only what nothing on screen holds, so showing the app again needs no reload: `LoomScopedImageCache.removeUnusedFromAll()` turns unheld images that qualify for purgeable storage into volatile entries and drops the rest (small emoji, sample-buffer entries, caches without volatile storage), keeping every image a view or layer retains; `UniqueGiftPatternGlyphs` and `ModelPreviewStore` drop entries that visible views keep their own references to; `AIAssistantChats.releaseUnused()` releases AI chat contents that nothing shows or uses (see Assistant chat contents); and `Postbox.clearCaches()` (every active account, inside a Postbox transaction, as iOS does on every backgrounding) drops decoded table rows that views already copied. One release per unused period.
+`MemoryPressureMonitor` in `TelegramContext` holds the rules for every platform. `MemoryWiring.swift` in `AppWiring` passes the functions that release what the packages of both apps hold, and `Telegram-Mac/utils/MemoryPressureMonitor.swift` adds those of `StoriesUI`, `ModelPreviewUI` and `AIAssistantUI`, which only the Mac app links. The monitor owns two timers. The 20-second allocator trim is armed by `didResignActive` and cancelled by `didBecomeActive`. The 3-minute unused release runs only while the app is unused: inactive and with no main-capable window visible on screen (hidden, minimized, closed or fully covered; on the Mac status-item and panel windows do not count). It is re-evaluated on activation, hide/unhide, app and window occlusion changes, miniaturize and window close, and at creation, so an app launched hidden is covered too. The release drops only what nothing on screen holds, so showing the app again needs no reload: `LoomScopedImageCache.removeUnusedFromAll()` turns unheld images that qualify for purgeable storage into volatile entries and drops the rest (small emoji, sample-buffer entries, caches without volatile storage), keeping every image a view or layer retains; `UniqueGiftPatternGlyphs` and `ModelPreviewStore` drop entries that visible views keep their own references to; `AIAssistantChats.releaseUnused()` releases AI chat contents that nothing shows or uses (see Assistant chat contents); and `Postbox.clearCaches()` (every active account, inside a Postbox transaction, as iOS does on every backgrounding) drops decoded table rows that views already copied. One release per unused period.
 
 | State | Event | Guard | Transition |
 |---|---|---|---|
@@ -1336,7 +1336,7 @@ Regression: `LinuxTimeZoneTests`.
 | Any | Memory pressure warning or critical | — | Release idle AI chat contents; purge every image cache, the clip, gift and 3D caches, `URLCache`, Postbox table caches; trim the allocator |
 | Any | Monitor deinit | — | Invalidate both timers; a pending trim log is skipped |
 
-Regression lab: a scratch package that compiles the real `MemoryPressureMonitor.swift` against stub modules (`MonitorTests`, nine cases). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftRenderer).
+Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its own). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftRenderer).
 
 ### 3D preview and gift glyph caches
 

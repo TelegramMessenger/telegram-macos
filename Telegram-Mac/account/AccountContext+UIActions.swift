@@ -11,7 +11,6 @@ import TelegramContext
 import ChatHistoryModel
 import ChatModeTypes
 import ChatListUI
-import DataUsageUI
 import InputDataUI
 import TelegramCoreBackend
 import SettingsUI
@@ -29,10 +28,6 @@ extension AccountContextBindings {
 }
 
 extension AccountContext {
-    func presentOutOfMemoryWarning(freeSpace: UInt64) {
-        showOutOfMemoryWarning(freeSpace: freeSpace, context: self)
-    }
-
     func navigateToThread(_ threadId: MessageId, fromId: MessageId) {
         let signal = fetchAndPreloadReplyThreadInfo(context: self, subject: .channelPost(threadId))
         _ = withLoomSpinner(signal |> take(1), progress: LoomSpinnerBinding.current, window: window).start(next: { [weak self] result in

@@ -1,6 +1,7 @@
 import AppWiring
 import AuthUI
 import ChatListUI
+import DataUsageUI
 import Foundation
 import FoundationUtils
 import InputDataUI
@@ -40,6 +41,7 @@ public final class TelegramStart {
     private let libraries: StartLibraries
     private let settings = UserDefaults.settings
     private let screenScale = StartScale(frame: .zero)
+    private var memory: MemoryPressureMonitor?
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
     private var signIn: SignIn?
@@ -127,6 +129,8 @@ public final class TelegramStart {
             #endif
         }))
         subscriptions.add((accounts.states |> map { $0.primary } |> distinctUntilChanged(isEqual: { $0 === $1 }) |> deliverOnMainQueue).start(next: { [weak self] in self?.show($0, first: screen, state: state) }))
+        memory = MemoryPressureMonitor(accounts: { [weak shared] in shared })
+        subscriptions.add(CacheStorageEnforcement.enforce(accounts))
         accounts.start()
     }
 
@@ -140,6 +144,7 @@ public final class TelegramStart {
             LoomMenuPresenter.closeAll()
         }
         context = account.map { StartContext($0, shared: shared, window: window, environment: environment) }
+        context?.warnAboutLowDiskSpace()
         main = context.map { MainWindow($0, window: window) }
         navigation.view.isHidden = main != nil
         if main == nil { window.rootController = navigation }

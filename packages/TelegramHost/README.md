@@ -13,6 +13,8 @@ The account databases are encrypted. Their key is in the keyring of the desktop,
 
 The media files are encrypted too. Their key is in the encrypted database of the account. A film, a picture or a ZIP that has to be readable for a moment lies in `temp/app` of the folder of the accounts. Only the user can open it, and the next start removes what is left there. The same is true of `tg-plain` in the temporary folder of the system, which holds the copies for other programs.
 
+The program keeps the media of every open account within the storage limit of the settings, and warns when less than 5 GB of the disk are free (`DataUsageUI`). `MemoryPressureMonitor` in `TelegramContext` gives memory back when the system is short of it or nobody uses the app.
+
 The program uses Telegram's test servers unless it gets `--production`.
 
 Shortcuts changed on the Keyboard Shortcuts page are kept for the next start: `KeyboardShortcutsCatalog.install()` gives the list and the store to both apps. Two keys that the Mac takes from its menu bar are in `StartMenuKeys`: Ctrl+Q ends the program and Ctrl+M minimises the window.

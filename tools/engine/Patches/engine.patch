@@ -920,6 +920,46 @@
      }
      
      return tokens
+--- a/Sources/Postbox/TimeBasedCleanup.swift
++++ b/Sources/Postbox/TimeBasedCleanup.swift
+@@ -420,19 +420,21 @@
+                     }
+                     
+                     if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: totalSizeBasedPath), includingPropertiesForKeys: [.fileSizeKey, .fileResourceIdentifierKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
+-                        var fileIds = Set<Data>()
++                        var fileIds = Set<FileIdentity>()
+                         loop: for url in enumerator {
+                             guard let url = url as? URL else {
+                                 continue
+                             }
+-                            if let fileId = (try? url.resourceValues(forKeys: Set([.fileResourceIdentifierKey])))?.fileResourceIdentifier as? Data {
++                            var value = posix_stat()
++                            if posix_statPath(url.path, &value) == 0 {
++                                let fileId = FileIdentity(device: UInt64(UInt32(bitPattern: value.st_dev)), inode: UInt64(value.st_ino))
+                                 if fileIds.contains(fileId) {
+                                     continue loop
+                                 }
+                                 
+-                                if let value = (try? url.resourceValues(forKeys: Set([.fileSizeKey])))?.fileSize, value != 0 {
++                                if value.st_size != 0 {
+                                     fileIds.insert(fileId)
+-                                    totalApproximateSize += Int64(value)
++                                    totalApproximateSize += Int64(value.st_size)
+                                 }
+                             }
+                         }
+@@ -443,11 +445,6 @@
+                 if totalApproximateSize <= bytesLimit {
+                     performSizeMapping = false
+                 }
+-                #if DEBUG
+-                if "".isEmpty {
+-                    performSizeMapping = true
+-                }
+-                #endif
+                 
+                 print("TimeBasedCleanup: id: \(randomId) performSizeMapping: \(performSizeMapping)")
+                 
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
 @@ -49,7 +49,7 @@

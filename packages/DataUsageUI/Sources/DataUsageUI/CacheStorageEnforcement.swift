@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import Postbox
+import TelegramContext
 import TelegramCore
 
 public struct CacheStorageLimits: Equatable {
@@ -46,5 +47,23 @@ public enum CacheStorageEnforcement {
         return limits(settings: settings, rescans: rescans(every: interval, queue: Queue())).start(next: { [weak mediaBox] limits in
             mediaBox?.setMaxStoreTimes(general: limits.general, shortLived: limits.shortLived, gigabytesLimit: limits.gigabytes)
         })
+    }
+
+    public static func enforce(_ accounts: OpenAccounts) -> Disposable {
+        let folders = accounts.states |> map { state in Dictionary(uniqueKeysWithValues: state.accounts.map { ($0.0, $0.1.postbox.mediaBox) }) }
+        return enforce(folders, accountManager: accounts.manager)
+    }
+
+    static func enforce(_ folders: Signal<[AccountRecordId: MediaBox], NoError>, accountManager: AccountManager<TelegramAccountManagerTypes>) -> Disposable {
+        let running = DisposableDict<AccountRecordId>(), known = Atomic<Set<AccountRecordId>>(value: [])
+        let changes = folders.start(next: { folders in
+            let old = known.swap(Set(folders.keys))
+            old.subtracting(folders.keys).forEach { running.set(nil, forKey: $0) }
+            for (id, mediaBox) in folders where !old.contains(id) { running.set(enforce(mediaBox: mediaBox, accountManager: accountManager), forKey: id) }
+        })
+        return ActionDisposable {
+            changes.dispose()
+            running.dispose()
+        }
     }
 }

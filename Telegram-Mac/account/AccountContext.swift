@@ -31,8 +31,6 @@ import DataUsageUI
 import ChatListUI
 #endif
 
-private var lastTimeFreeSpaceNotified: TimeInterval?
-
 final class AccountContext: AccountContextBase {
     #if !SHARE
     private let skinTitlebar: SkinWindowTitlebar?
@@ -187,16 +185,10 @@ final class AccountContext: AccountContextBase {
         }))
 
         #if !SHARE
-        let freeSpace: Signal<UInt64?, NoError> = deferred { .single(freeSystemGigabytes()) } |> runOn(.concurrentDefaultQueue())
-        let freeSpaceSignal = (freeSpace |> then(.complete() |> suspendAwareDelay(60 * 30, queue: .concurrentDefaultQueue()))) |> restart
-        let isLocked = (Platform.current.application.delegate as? AppDelegate)?.passlock ?? .single(false)
-        subscriptions.add(combineLatest(queue: .mainQueue(), freeSpaceSignal, isKeyWindow, isLocked).start(next: { [weak self] space, isKeyWindow, locked in
-            guard let self, !self.isExternal, isKeyWindow, !locked, let space, space < 5 else { return }
-            let now = Date().timeIntervalSince1970
-            if let lastTimeFreeSpaceNotified, lastTimeFreeSpaceNotified + 60 * 60 * 3 >= now { return }
-            lastTimeFreeSpaceNotified = now
-            self.presentOutOfMemoryWarning(freeSpace: space)
-        }))
+        if !isExternal {
+            let isLocked = (Platform.current.application.delegate as? AppDelegate)?.passlock ?? .single(false)
+            subscriptions.add(LowDiskSpace.warn(in: self, when: combineLatest(isKeyWindow, isLocked) |> map { $0 && !$1 }))
+        }
 
         account.callSessionManager.updateVersions(versions: OngoingCallContext.versions(includeExperimental: true, includeReference: true).map { version, supportsVideo -> CallSessionManagerImplementationVersion in
             CallSessionManagerImplementationVersion(version: version, supportsVideo: supportsVideo)
