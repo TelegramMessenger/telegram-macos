@@ -39,9 +39,6 @@ struct ChatListSlots {
 
 final class ChatListShell {
     private final class Strings: LoomEnvironment {
-        var loomLocale: Locale { .current }
-        var loomTimeZone: TimeZone { .current }
-
         func localized(_ key: String) -> String { translate(key: key, []) }
 
         func formatted(_ key: String, _ args: [Value]) -> String? {

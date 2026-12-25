@@ -68,6 +68,7 @@ public final class LoomPluginInterface {
     private var selectedJournal = ""
     private lazy var journalDate: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = SystemLanguage.formats
         formatter.dateStyle = .short
         formatter.timeStyle = .medium
         return formatter
