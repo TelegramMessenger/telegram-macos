@@ -11,7 +11,7 @@ struct TIFFProfile {
         return UInt8((255 * (value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055)).rounded())
     }
 
-    init?(_ bytes: ArraySlice<UInt8>, levels: Int) {
+    init?(_ bytes: ArraySlice<UInt8>, levels: Int, keepsStandard: Bool = false) {
         let reader = Reader(Array(bytes))
         guard reader.text(36) == "acsp", reader.text(20) == "XYZ ", let count = reader.integer(128, 4), count <= 256 else { return nil }
         var tags: [String: Int] = [:]
@@ -32,7 +32,7 @@ struct TIFFProfile {
                 return curve.map { light * $0 }
             }
             (channels, reds, greens, blues) = (3, lights[0], lights[1], lights[2])
-            if isStandard(levels: levels) { return nil }
+            if !keepsStandard, isStandard(levels: levels) { return nil }
         default: return nil
         }
     }

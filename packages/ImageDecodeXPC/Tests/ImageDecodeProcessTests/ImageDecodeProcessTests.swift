@@ -589,6 +589,42 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
+    func testFloatUInt32AndYCbCrTIFFsComeThroughTheClient() throws {
+        let client = makeClient()
+        let float32 = PictureSample.floatTIFF(width: 64, height: 32, bits: 32)
+        let float16 = PictureSample.floatTIFF(width: 64, height: 32, bits: 16)
+        let uint32 = PictureSample.uint32TIFF(width: 64, height: 32)
+        let ycbcr = PictureSample.ycbcrTIFF(width: 64, height: 32)
+        for (name, file, tolerance) in [("Float32 Pred3", float32, 0), ("Float16 Pred3", float16, 0), ("UInt32 Pred2", uint32, 0), ("YCbCr 2x2", ycbcr, 1)] {
+            let result = try XCTUnwrap(decode(client, file).result, name)
+            XCTAssertEqual([result.raster?.width, result.raster?.height, result.orientation], [64, 32, 1], name)
+            XCTAssertEqual(result.typeIdentifier, "public.tiff", name)
+            try assertCorners(result.raster, name, within: tolerance)
+            let small = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 16)).result?.raster, name)
+            XCTAssertEqual([small.width, small.height], [16, 8], name)
+            try assertCorners(small, "\(name) thumbnail", within: tolerance)
+            let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: true)).result, name)
+            XCTAssertNil(probe.raster)
+            XCTAssertEqual([Int(probe.originalSize.width), Int(probe.originalSize.height)], [64, 32], name)
+        }
+        let turned = PictureSample.floatTIFF(width: 64, height: 32, bits: 32, orientation: 6)
+        let turnedResult = try XCTUnwrap(decode(client, turned, ImageDecodeOptions(maxPixelSize: 16)).result)
+        XCTAssertEqual([turnedResult.raster?.width, turnedResult.raster?.height, turnedResult.orientation], [8, 16, 6])
+        try assertCorners(turnedResult.raster, "Float32 turned", [Self.blue, Self.red, Self.white, Self.green], within: 0)
+        for file in [float32, uint32, ycbcr] {
+            for index in stride(from: 0, to: min(file.count, 160), by: 5) {
+                var damaged = file
+                damaged[index] ^= 0xff
+                for payload in [damaged, file.prefix(index)] {
+                    _ = decode(client, Data(payload))
+                    XCTAssertFalse(client.isPayloadPoisoned(Data(payload)))
+                }
+            }
+        }
+        try assertCorners(decode(client, float32).result?.raster, "after damaged")
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testAPhotoshopFileComesThroughTheClient() throws {
         let client = makeClient(), type = "com.adobe.photoshop-image", file = PictureSample.photoshop(width: 64, height: 32)
         let result = try XCTUnwrap(decode(client, file).result)

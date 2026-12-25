@@ -2,6 +2,7 @@ struct TIFFPainter {
     enum Colors {
         case table([SIMD3<UInt8>])
         case rgb
+        case linear
         case cmyk
         case profile(TIFFProfile)
         case lab(TIFFLab)
@@ -61,6 +62,13 @@ struct TIFFPainter {
             fill(values, place, count, &row, start) { table[Int(values[$0])] }
         case .rgb:
             fill(values, place, count, &row, start) { SIMD3(scale[Int(values[$0])], scale[Int(values[$0 + 1])], scale[Int(values[$0 + 2])]) }
+        case .linear:
+            let top = scale.count - 1
+            if blend == .associated {
+                associated(values, place, count, &row, start) { SIMD3(Self.linear($0, top), Self.linear($1, top), Self.linear($2, top)) }
+            } else {
+                fill(values, place, count, &row, start) { SIMD3(Self.linear(Int(values[$0]), top), Self.linear(Int(values[$0 + 1]), top), Self.linear(Int(values[$0 + 2]), top)) }
+            }
         case .cmyk:
             fill(values, place, count, &row, start) {
                 let light = 255 - Int(scale[Int(values[$0 + 3])])
@@ -70,16 +78,23 @@ struct TIFFPainter {
             fill(values, place, count, &row, start) { lab.color(Int(values[$0]), Int(values[$0 + 1]), Int(values[$0 + 2])) }
         case let .profile(profile):
             if blend == .associated {
-                fill(values, place, count, &row, start) {
-                    let alpha = Int(values[$0 + 3])
-                    guard alpha > 0 else { return .zero }
-                    let top = scale.count - 1
-                    let color = profile.color(min(top, (Int(values[$0]) * top + alpha / 2) / alpha), min(top, (Int(values[$0 + 1]) * top + alpha / 2) / alpha), min(top, (Int(values[$0 + 2]) * top + alpha / 2) / alpha)), light = Int(scale[alpha])
-                    return SIMD3(Self.product(Int(color.x), light), Self.product(Int(color.y), light), Self.product(Int(color.z), light))
-                }
+                associated(values, place, count, &row, start) { channels == 1 ? SIMD3(repeating: profile.gray($0)) : profile.color($0, $1, $2) }
             } else {
-                fill(values, place, count, &row, start) { profile.color(Int(values[$0]), Int(values[$0 + 1]), Int(values[$0 + 2])) }
+                fill(values, place, count, &row, start) { channels == 1 ? SIMD3(repeating: profile.gray(Int(values[$0]))) : profile.color(Int(values[$0]), Int(values[$0 + 1]), Int(values[$0 + 2])) }
             }
+        }
+    }
+
+    @inline(__always)
+    private func associated<Value: FixedWidthInteger & UnsignedInteger>(_ values: [Value], _ place: Int, _ count: Int, _ row: inout [UInt8], _ start: Int, color: (Int, Int, Int) -> SIMD3<UInt8>) {
+        let top = scale.count - 1
+        fill(values, place, count, &row, start) {
+            let alpha = Int(values[$0 + channels])
+            guard alpha > 0 else { return .zero }
+            let light = Int(scale[alpha])
+            func lift(_ offset: Int) -> Int { min(top, (Int(values[$0 + offset]) * top + alpha / 2) / alpha) }
+            let pixel = color(lift(0), channels > 1 ? lift(1) : 0, channels > 2 ? lift(2) : 0)
+            return SIMD3(Self.product(Int(pixel.x), light), Self.product(Int(pixel.y), light), Self.product(Int(pixel.z), light))
         }
     }
 
@@ -101,6 +116,9 @@ struct TIFFPainter {
             input += samples
         }
     }
+
+    @inline(__always)
+    private static func linear(_ value: Int, _ top: Int) -> UInt8 { TIFFProfile.encoded[(value * 16384 + top / 2) / top] }
 
     @inline(__always)
     private static func product(_ value: Int, _ scale: Int) -> UInt8 { UInt8(truncatingIfNeeded: (value * scale + 127) / 255) }
