@@ -26,7 +26,7 @@ extension ChatHistoryMediaModeTests {
         defer { nav.viewWillDisappear(false); window.orderOut(nil) }
         nav.push(h1, false); nav.push(h2, true); XCTAssertTrue(nav.hasPageMotion && nav.stack.count == 2 && nav.controller === h2 && styles == [.none])
         nav.push(hLink, true); XCTAssertTrue(nav.stack.count == 3 && nav.controller === hLink && styles == [.none, .push])
-        let deadline = Date().addingTimeInterval(1); while nav.isLocked && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        let deadline = Date().addingTimeInterval(1); while nav.isLocked && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)); window.showChanges() }
         nav.back(animated: true); XCTAssertTrue(nav.stack.count == 2 && nav.controller === h2 && styles == [.none, .push, .pop], "\(nav.stack.count) \(styles) \(nav.isLocked)")
     }
     func testTheModePolicyDocumentAnswersTheSwiftHost() throws {

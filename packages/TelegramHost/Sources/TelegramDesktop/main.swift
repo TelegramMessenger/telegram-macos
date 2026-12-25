@@ -48,7 +48,7 @@ do {
     Platform.install(MacPlatform(input: WindowInput.start()))
     windowButtons = CGPoint(x: 19, y: 19)
     #elseif os(Linux)
-    LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make(), films: StartFilms.make()))
+    LinuxServices.install(options: StartServices.options())
     StartSound.install()
     #elseif os(Windows)
     WindowsServices.install(options: WindowsServices.Options(input: WindowInput.start(), films: StartFilms.make()))

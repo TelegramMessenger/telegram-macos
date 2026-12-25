@@ -1,6 +1,10 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import InlineStickerLayer
 import LoomCore
+import LoomSignalBridge
 import LoomTelegram
 @testable import InputDataUI
 @testable import LoomUI
@@ -9,16 +13,12 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 
-private final class ReadMenuKeyWindow: Window {
-    override var isKeyWindow: Bool { true }
-}
-
-private extension NSView {
-    func descendant<T: NSView>(of type: T.Type) -> T? {
+private extension LoomPlatformView {
+    func descendant<T: LoomPlatformView>(of type: T.Type) -> T? {
         self as? T ?? subviews.lazy.compactMap { $0.descendant(of: type) }.first
     }
 }
@@ -52,7 +52,7 @@ extension ChatHistoryMediaModeTests {
         applyMacEnglishStrings()
         let shared = try sharedCardAccount()
         let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)
-        context.playbackWindow = Window(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: .borderless, backing: .buffered, defer: true)
+        context.playbackWindow = UITestBootstrap.window(size: CGSize(width: 400, height: 300))
         let ann = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(91201)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(91202))
         let chatId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(91200))
         let group = makeChatTestChannel(id: chatId, title: "Group", info: .group(.init(flags: [])), flags: [.isCreator])
@@ -141,31 +141,42 @@ extension ChatHistoryMediaModeTests {
         let submenu = try XCTUnwrap(item.documentSubmenu)
         XCTAssertTrue(submenu.items.isEmpty)
 
-        let window = ReadMenuKeyWindow(contentRect: NSRect(x: 200, y: 200, width: 420, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let anchor = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 300))
-        window.contentView = anchor
+        let window = UITestBootstrap.keyWindow(size: CGSize(width: 420, height: 300))
+        let anchor = LoomPlatformView(frame: NSRect(x: 0, y: 0, width: 420, height: 300))
+        window.show(anchor)
         window.makeKeyAndOrderFront(nil)
         let previous = LoomAppMenuHooks.context
         LoomAppMenuHooks.context = { _ in LoomUIContext(theme: .light, localize: { $0 }) }
         defer { LoomMenuPresenter.closeAll(); window.close(); LoomAppMenuHooks.context = previous }
-        func send(_ code: UInt16, _ characters: String) throws {
-            NSApp.sendEvent(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
+        func send(_ code: UInt16, _ characters: String) {
+            let event = UITestBootstrap.key(code, [], characters: characters, in: window)
+            #if canImport(AppKit)
+            NSApp.sendEvent(event.native()!)
+            #else
+            window.sendEvent(event)
+            #endif
         }
-        LoomAppMenu(menu: menu).show(event: try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 100, y: 180), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)), view: anchor)
+        LoomAppMenu(menu: menu).show(event: window.mouseEvent(.rightMouseDown, at: NSPoint(x: 100, y: 180)), view: anchor)
         XCTAssertTrue(menu.isShown)
+        #if canImport(AppKit)
         let content = try XCTUnwrap((LoomAppMenu.activeWindow as? NSWindow)?.contentView?.descendant(of: LoomView.self))
         XCTAssertTrue(content.accessibilityChildren()?.contains { ($0 as? NSAccessibilityElement)?.accessibilityLabel()?.contains("Forum") == true } == true)
-        try send(125, "\u{f701}")
-        try send(36, "\r")
+        #else
+        let content = try XCTUnwrap(window.root.descendant(of: LoomView.self))
+        var labels: [String] = []
+        content.runtime.root.forEachDescendant { labels.append($0.style.accessibilityLabel) }
+        XCTAssertTrue(labels.contains { $0.contains("Forum") }, "\(labels)")
+        #endif
+        send(125, "\u{f701}")
+        send(36, "\r")
         XCTAssertTrue(menu.isShown)
         waitUntil("Topics load once their submenu opens") { submenu.items.count == 2 }
         XCTAssertTrue(item.documentSubmenu === submenu)
         XCTAssertEqual(submenu.items.map(\.title), ["Support", "Releases"])
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        try send(125, "\u{f701}")
-        try send(125, "\u{f701}")
-        try send(36, "\r")
+        send(125, "\u{f701}")
+        send(125, "\u{f701}")
+        send(36, "\r")
         XCTAssertEqual(forwarded, [5])
         XCTAssertFalse(menu.isShown)
     }

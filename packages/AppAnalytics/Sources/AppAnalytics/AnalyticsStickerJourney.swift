@@ -328,30 +328,7 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
         attempt = 0
     }
 
-    var retainedStateCount: Int {
-        return scope?.policy.sync { () -> Int in
-            var count: Int = flow?.storedStepCount ?? 0
-            if entry != nil {
-                count += 1
-            }
-            if stage != nil {
-                count += 1
-            }
-            if destination != nil {
-                count += 1
-            }
-            if retryPending {
-                count += 1
-            }
-            if retryCount != 0 {
-                count += 1
-            }
-            if attempt != 0 {
-                count += 1
-            }
-            return count
-        } ?? 0
-    }
+    var retainedStateCount: Int { retained([entry != nil, stage != nil, destination != nil, retryPending, retryCount != 0, attempt != 0]) }
 
     deinit {
         discard()

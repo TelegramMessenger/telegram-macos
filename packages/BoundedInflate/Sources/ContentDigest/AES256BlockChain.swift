@@ -17,7 +17,7 @@ public final class AES256BlockChain {
         var prev1 = AES256.word(vector, at: 8)
         for start in stride(from: 0, to: input.count, by: AES256.blockLength) {
             var state = BitSlicedSingle(singleBlock: prev0 ^ AES256.word(input, at: start), prev1 ^ AES256.word(input, at: start + 8))
-            AES256.encryptSingle(&state, roundKeys: singleKeys)
+            AES256.encrypt(&state, roundKeys: singleKeys)
             (prev0, prev1) = state.finishSingleBlock()
             AES256.storeWord(prev0, to: &output, at: start)
             AES256.storeWord(prev1, to: &output, at: start + 8)

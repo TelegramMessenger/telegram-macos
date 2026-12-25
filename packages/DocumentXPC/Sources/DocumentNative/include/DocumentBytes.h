@@ -4,12 +4,9 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
 
-typedef struct sqlite3_stmt sqlite3_stmt;
-
 CF_ASSUME_NONNULL_BEGIN
 
 int32_t document_pixel_buffer_byte(CVPixelBufferRef buffer, size_t row, size_t column);
-int document_sqlite_bind_data(sqlite3_stmt *statement, int index, CFDataRef data);
 bool document_extension_is_image(CFStringRef extension);
 
 CF_ASSUME_NONNULL_END

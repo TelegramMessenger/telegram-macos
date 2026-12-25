@@ -143,7 +143,6 @@ public final class DesktopPasteboard: PlatformPasteboard {
         }
     }
 
-    public func clearContents() -> Int { replace(Copied()) }
     public func declareTypes(_ types: [PlatformPasteboardType]) -> Int { replace(Copied(declared: types)) }
 
     public func addTypes(_ types: [PlatformPasteboardType]) -> Int {
@@ -153,10 +152,6 @@ public final class DesktopPasteboard: PlatformPasteboard {
             owner = .app(copied)
             return count
         }
-    }
-
-    public func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
-        setData(Data(string.utf8), forType: type)
     }
 
     public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {

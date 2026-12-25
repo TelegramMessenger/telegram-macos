@@ -165,18 +165,22 @@ public struct PlatformRegularFiles {
         return try body(data)
     }
 
-    public func append(_ bytes: [UInt8], to path: String) -> Int? {
+    public func append(_ bytes: [UInt8], to path: String, synchronize: Bool = false) -> Int? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
         guard let file = openFile(path, DWORD(FILE_APPEND_DATA)) else { return nil }
         defer { CloseHandle(file.handle) }
         var count: DWORD = 0
-        return WriteFile(file.handle, bytes, DWORD(bytes.count), &count, nil) ? Int(count) : -1
+        guard WriteFile(file.handle, bytes, DWORD(bytes.count), &count, nil) else { return -1 }
+        if synchronize { FlushFileBuffers(file.handle) }
+        return Int(count)
         #else
         let descriptor = open(path, O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
-        return write(descriptor, bytes, bytes.count)
+        let count = write(descriptor, bytes, bytes.count)
+        if synchronize { fsync(descriptor) }
+        return count
         #endif
     }
 
