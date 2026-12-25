@@ -80,7 +80,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 42 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 43 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 842 | Legend | 20 | 10 | 9 |
-| 44 | [@vezmenov](https://github.com/vezmenov) | 825 | Legend | 22 | 6 | – |
+| 44 | [@vezmenov](https://github.com/vezmenov) | 828 | Legend | 23 | 6 | – |
 | 45 | [@v0id-core](https://github.com/v0id-core) | 814 | Legend | 35 | 6 | 16 |
 | 46 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 47 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
