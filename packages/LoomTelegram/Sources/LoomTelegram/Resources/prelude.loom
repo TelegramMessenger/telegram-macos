@@ -1431,11 +1431,10 @@ component MenuAvatars(images, color = "grayIcon@0.14") {
     let total = count(images)
     ZStack(alignment: .topLeading) {
         for name, i in images key i {
-            ZStack {
+            SideCutout(path: "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z", width: 18, height: 18, cuts: i < total - 1) {
                 Circle().background(color).frame(width: 18, height: 18)
                 if name != "" { Image(name).contentMode("stretch").frame(width: 18, height: 18) }
-            }.frame(width: 18, height: 18)
-                .mask(path: i < total - 1 ? "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z" : nil, fillRule: "evenOdd")
+            }
                 .offset(x: (total - 1 - i) * 16, y: 0)
         }
     }.frame(width: total > 0 ? total * 17 + 1 : 0, height: 18).accessibility(role: "none")
@@ -2640,12 +2639,19 @@ component AvatarStack(images, size = 35, step = 15, cut = 0) {
         for a, i in images key a { StackedAvatar(image: a, size: size, cut: cut, clipped: i > 0 && cut > 0).offset(x: i * step) }
     }.frame(width: size + (count(images) - 1) * step, height: size)
 }
+component SideCutout(path, width, height, cuts = true) {
+    ZStack {
+        ZStack { content }.frame(width: width, height: height).flipsForRightToLeft(cuts)
+    }.frame(width: width, height: height).mask(path: cuts ? path : nil, fillRule: "evenOdd").flipsForRightToLeft(cuts)
+}
 component StackedAvatar(image, size, cut, clipped = true) {
     let r = (size + cut) / 2
     let x = cut - size / 2 - r
     let y = size / 2
     let path = "M0 0H\(size)V\(size)H0Z M\(x) \(y)A\(r) \(r) 0 1 0 \(x + 2 * r) \(y)A\(r) \(r) 0 1 0 \(x) \(y)Z"
-    Image(image).frame(width: size, height: size).mask(path: clipped ? path : nil, fillRule: "evenOdd").accessibility(role: "none")
+    SideCutout(path: path, width: size, height: size, cuts: clipped) {
+        Image(image).frame(width: size, height: size)
+    }.accessibility(role: "none")
 }
 component PageDot(selected) {
     Svg("<svg viewBox='0 0 6 6' width='6' height='6'><circle cx='3' cy='3' r='3' fill='currentColor'/></svg>")

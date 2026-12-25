@@ -1,3 +1,3 @@
 component OverlappingPeerColor() {
-    ZStack { content }.frame(width: 24, height: 24).mask(path: "M0 0H24V24H0Z M16 12C16 4.268 22.268 -2 30 -2C37.732 -2 44 4.268 44 12C44 19.732 37.732 26 30 26C22.268 26 16 19.732 16 12Z", fillRule: "evenOdd")
+    SideCutout(path: "M0 0H24V24H0Z M16 12C16 4.268 22.268 -2 30 -2C37.732 -2 44 4.268 44 12C44 19.732 37.732 26 30 26C22.268 26 16 19.732 16 12Z", width: 24, height: 24) { content }
 }

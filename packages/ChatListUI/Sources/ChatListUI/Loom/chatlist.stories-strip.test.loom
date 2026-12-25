@@ -121,3 +121,8 @@ test "story clicks open the composer before upload and the viewer during upload"
     tap("stories-expand")
     expectEvent("reveal")
 }
+
+test "the hole for the plus lies under it in both directions" {
+    expect(composerAvatarMask(52, false).path == ellipse(0, 0, 26) + ellipse(33, 32, 10))
+    expect(composerAvatarMask(52, true).path == ellipse(0, 0, 26) + ellipse(-1, 32, 10))
+}

@@ -3,5 +3,7 @@ component StackedAvatar(image, size, cut, clipped = true) {
     let x = cut - size / 2 - r
     let y = size / 2
     let path = "M0 0H\(size)V\(size)H0Z M\(x) \(y)A\(r) \(r) 0 1 0 \(x + 2 * r) \(y)A\(r) \(r) 0 1 0 \(x) \(y)Z"
-    Image(image).frame(width: size, height: size).mask(path: clipped ? path : nil, fillRule: "evenOdd").accessibility(role: "none")
+    SideCutout(path: path, width: size, height: size, cuts: clipped) {
+        Image(image).frame(width: size, height: size)
+    }.accessibility(role: "none")
 }
