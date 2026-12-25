@@ -41,8 +41,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10200 | Legend | 722 | 104 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7370 | Legend | 340 | 60 | 3431 |
-| 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 6 | [@vedma1337](https://github.com/vedma1337) | 5008 | Legend | 147 | 37 | 830 |
+| 5 | [@vedma1337](https://github.com/vedma1337) | 5108 | Legend | 147 | 37 | 930 |
+| 6 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 7 | [@lincoln-study](https://github.com/lincoln-study) | 4675 | Legend | 83 | 57 | 50 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
@@ -110,12 +110,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@tkorsi](https://github.com/tkorsi) | 466 | Core | 7 | 6 | 3 |
 | 72 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 73 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 74 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 75 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 76 | [@vexi1es](https://github.com/vexi1es) | 386 | Core | 10 | 3 | – |
-| 77 | [@niikmynick](https://github.com/niikmynick) | 385 | Core | 12 | 3 | – |
-| 78 | [@gulldan](https://github.com/gulldan) | 376 | Core | 4 | 3 | 113 |
-| 79 | [@jettsba](https://github.com/jettsba) | 367 | Core | 13 | 1 | – |
+| 74 | [@jettsba](https://github.com/jettsba) | 405 | Core | 14 | 1 | – |
+| 75 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
+| 76 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
+| 77 | [@vexi1es](https://github.com/vexi1es) | 386 | Core | 10 | 3 | – |
+| 78 | [@niikmynick](https://github.com/niikmynick) | 385 | Core | 12 | 3 | – |
+| 79 | [@gulldan](https://github.com/gulldan) | 376 | Core | 4 | 3 | 113 |
 | 80 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 81 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 82 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
