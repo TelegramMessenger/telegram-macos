@@ -82,9 +82,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
 | 44 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 45 | [@apolovenckov](https://github.com/apolovenckov) | 670 | Legend | 33 | 1 | – |
-| 46 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
-| 47 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 48 | [@le-sanzhar](https://github.com/le-sanzhar) | 622 | Legend | 11 | 7 | 9 |
+| 46 | [@le-sanzhar](https://github.com/le-sanzhar) | 660 | Legend | 12 | 7 | 9 |
+| 47 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
+| 48 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 49 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 50 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 51 | [@vezmenov](https://github.com/vezmenov) | 613 | Legend | 15 | 5 | – |
