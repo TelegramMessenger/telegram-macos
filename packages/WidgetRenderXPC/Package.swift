@@ -3,6 +3,23 @@
 import PackageDescription
 import Foundation
 
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+var clientDependencies: [Target.Dependency] = [
+    "WidgetRenderContract",
+    .product(name: "PlatformServices", package: "PlatformServices"),
+    .product(name: "LoomAssetWire", package: "Loom"),
+    .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+    .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
+]
+if !portableOnly {
+    clientDependencies.append(.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])))
+}
+
 let package = Package(
     name: "WidgetRenderXPC",
     platforms: [.macOS(.v10_13)],
@@ -36,14 +53,7 @@ let package = Package(
             path: "Sources/WidgetRenderCore"),
         .target(
             name: "WidgetRenderXPC",
-            dependencies: [
-                "WidgetRenderContract",
-                .product(name: "PlatformMac", package: "PlatformMac"),
-                .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "LoomAssetWire", package: "Loom"),
-                .product(name: "WidgetSandbox", package: "WidgetSandbox"),
-                .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
-            ],
+            dependencies: clientDependencies,
             path: "Sources/WidgetRenderXPC"),
         .target(
             name: "WidgetRenderServer",
@@ -89,14 +99,40 @@ let package = Package(
     ]
 )
 
-#if os(macOS)
-let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
 if portableOnly {
-    package.dependencies.removeAll { ["PlatformMac", "Loom", "WidgetSandbox", "twidget"].contains($0.name) }
-    package.products.removeAll { ["WidgetRenderXPC", "WidgetRenderServer"].contains($0.name) }
-    package.targets.removeAll { ["WidgetRenderXPC", "WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
+    package.dependencies.removeAll { ["PlatformMac", "twidget"].contains($0.name) }
+    package.products.removeAll { $0.name == "WidgetRenderServer" }
+    package.targets.removeAll { ["WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
+    var missing: [String] = []
+#if os(Linux)
+    let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path + "/"
+    let loom = folder + "../Loom"
+    let sandbox = folder + "../../third-party/widget-sandbox"
+    if FileManager.default.fileExists(atPath: loom) && !FileManager.default.fileExists(atPath: loom + "/Package.swift") {
+        missing.append("Loom")
+    }
+    if FileManager.default.fileExists(atPath: sandbox)
+        && (try? String(contentsOfFile: sandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") != true {
+        missing.append("widget-sandbox")
+    }
+#else
+    missing.append("Linux")
+#endif
+    if missing.isEmpty {
+        package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+        let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+        let shared: [Target.Dependency] = ["WidgetRenderContract", process, .product(name: "PlatformServices", package: "PlatformServices")]
+        package.targets += [
+            .executableTarget(name: "WidgetServiceProbe", dependencies: shared, path: "Tests/WidgetServiceProbe"),
+            .testTarget(
+                name: "WidgetRenderProcessTests",
+                dependencies: shared + ["WidgetRenderXPC", "WidgetServiceProbe", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
+                                        .product(name: "WidgetSandbox", package: "WidgetSandbox")],
+                path: "Tests/WidgetRenderProcessTests"),
+        ]
+    } else {
+        package.dependencies.removeAll { ["Loom", "WidgetSandbox"].contains($0.name) }
+        package.products.removeAll { $0.name == "WidgetRenderXPC" }
+        package.targets.removeAll { $0.name == "WidgetRenderXPC" }
+    }
 }
