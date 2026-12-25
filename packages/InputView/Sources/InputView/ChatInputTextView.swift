@@ -55,6 +55,7 @@ public protocol ChatInputTextViewDelegate: AnyObject {
     func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool
     func inputViewMaybeClosed() -> Bool
     
+    var acceptsPastedImages: Bool { get }
     func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool
     
@@ -1151,7 +1152,7 @@ extension ChatInputTextView {
             { delegate.inputViewProcessPastepoard(pasteboard) }
         }
         return routing.handle(pasteCommand: pasteCommand, hasRichType: hasRichType, offerImport: offerImport, checkImage: {
-            pasteboard.canReadImage
+            self.canPasteAttachment(from: pasteboard)
         }, insertPlain: {
             if let text = pasteboard.string(forType: .string) {
                 self.textView.insertText(String(decoding: text.utf16.prefix(400_000), as: UTF16.self), replacementRange: self.textView.selectedRange())
@@ -1192,7 +1193,7 @@ extension ChatInputTextView {
         }, native: native)
     }
 
-    public var acceptsPastedImages: Bool { delegate != nil }
+    public var acceptsPastedImages: Bool { delegate?.acceptsPastedImages == true }
     public func editorDidBeginEditing() { delegate?.chatInputTextViewDidBeginEditing() }
     public func editorDidFinishEditing() { delegate?.chatInputTextViewDidFinishEditing() }
     public func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) { rules.adjustLine(&rect, at: index, in: text) }

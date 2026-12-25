@@ -83,9 +83,7 @@ public enum InputPasteboardParser {
         let analyticsPresentation = analyticsContext.beginPresentation()
         defer { analyticsPresentation.end() }
         let items = pasteboard.pasteboardItems
-        
-        
-        if !items.isEmpty {
+        if let first = items.first, !first.types.contains(PlatformPasteboardType("com.microsoft.appbundleid")) {
             var files = items.compactMap(\.fileURL)
             var imageData: Data?
             var imageType: String?
@@ -99,11 +97,7 @@ public enum InputPasteboardParser {
                     imageType = content.type.rawValue
                 }
             }
-            
-            if let _ = items[0].types.firstIndex(of: PlatformPasteboardType(rawValue: "com.microsoft.appbundleid")) {
-                return true
-            }
-            
+
             let previous = files.count
             var rejectedForSize = false
             let isMediaReplacement = chatInteraction.presentation.interfaceState.editState?.canEditMedia == true && (files.count == 1 || imageData != nil)

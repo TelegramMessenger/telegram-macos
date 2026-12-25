@@ -5,6 +5,7 @@ import Colors
 import Foundation
 import FoundationUtils
 import LoomCore
+import LoomUI
 import PlatformServices
 import XCTest
 @testable import InputView
@@ -30,6 +31,7 @@ final class StateEchoingInputHost: ChatInputTextViewDelegate {
     func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool { true }
     func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { false }
     func inputViewMaybeClosed() -> Bool { false }
+    let acceptsPastedImages = true
     func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { false }
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
     func inputViewRevealSpoilers() {}

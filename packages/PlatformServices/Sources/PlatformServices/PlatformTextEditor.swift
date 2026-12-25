@@ -194,6 +194,9 @@ public protocol PlatformTextEditorHost: PlatformTextEditingHost, PlatformTextLin
 
 public extension PlatformTextEditorHost {
     var acceptsPastedImages: Bool { false }
+    func canPasteAttachment(from board: PlatformPasteboard) -> Bool {
+        acceptsPastedImages && (board.canReadImage || board.availableType(from: [.fileURL]) != nil)
+    }
     var allowsInputContextChanges: Bool { true }
     func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
     func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }

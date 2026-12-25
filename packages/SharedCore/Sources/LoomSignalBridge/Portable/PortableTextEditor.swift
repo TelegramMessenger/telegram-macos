@@ -122,7 +122,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
             case .copy where selects: name = "copy:"
             case .paste where isEditable:
                 let board = Platform.current.pasteboard
-                guard board.hasString || host.acceptsPastedImages && (board.canReadImage || board.availableType(from: [.fileURL]) != nil) else { return nil }
+                guard board.hasString || host.canPasteAttachment(from: board) else { return nil }
                 name = "paste:"
             case .selectAll where !editor.string.isEmpty: name = "selectAll:"
             default: return nil
