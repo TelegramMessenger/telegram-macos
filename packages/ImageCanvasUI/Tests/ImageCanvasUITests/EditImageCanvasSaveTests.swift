@@ -22,7 +22,7 @@ final class EditImageCanvasSaveTests: XCTestCase {
         return EditImageCanvasSession(image: image, actions: [], entities: [], context: nil,
             updatedImage: { [unowned self] touches, _ in self.events.append("updated \(touches.count)") },
             closeHandler: { [unowned self] in self.events.append("closed") }, options: options,
-            initialToolSettings: (EditImageCanvasToolSettings.defaults(), .pen), persistToolSettings: false)
+            initialToolSettings: .init(), persistToolSettings: false)
     }
 
     private func save(_ session: EditImageCanvasSession) {

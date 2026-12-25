@@ -124,17 +124,17 @@ class ChatHeaderLoomPanelView {
     func capture(_ id: String, relativeTo parent: String) -> Value {
         let prefix = documentKey.isEmpty ? "" : documentKey + "|"
         guard let view = document?.view, let child = view.element(id: prefix + id), let anchor = view.element(id: prefix + parent),
-              let layer = (child.renderObject as? LoomHostLayer)?.appKitLayer else { return .null }
+              let opacity = view.shownOpacity(of: child) else { return .null }
         let rect = view.rect(of: child), origin = view.rect(of: anchor).origin
         return .record(["x": .double(rect.minX - origin.x), "y": .double(rect.minY - origin.y),
-            "width": .double(rect.width), "height": .double(rect.height), "opacity": .double(Double(layer.presentation()?.opacity ?? layer.opacity))])
+            "width": .double(rect.width), "height": .double(rect.height), "opacity": .double(opacity)])
     }
 
     var tappedElementId: String?
 
     var menuAnchor: PlatformHost? {
         guard let document else { return nil }
-        if let tappedElementId, let anchor = document.anchor(for: tappedElementId, slot: ChatHeaderDocumentView.menuSlot(documentKey)) {
+        if let tappedElementId, let anchor = document.view.popoverAnchor(id: tappedElementId, slot: "menu") {
             return anchor
         }
         return document.view
@@ -151,7 +151,7 @@ class ChatHeaderLoomPanelView {
     }
 
     func menuEvent() -> PlatformInputEvent? {
-        if let event = document?.view.menuEvent {
+        if let event = (document?.view.menuEvent as LoomInputEvent?)?.platformEvent {
             return event
         }
         let window = menuAnchor?.hostWindow

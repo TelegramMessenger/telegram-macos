@@ -107,6 +107,64 @@ final class WindowsWebViewsTests: XCTestCase {
         XCTAssertTrue(browser.loads.last! === load)
     }
 
+    func testTheRootSlashComesBeforeTheQueryAndFragment() throws {
+        for (requested, actual) in [("https://a.test", "https://a.test/"), ("http://a.test?q=1", "http://a.test/?q=1"),
+                                    ("https://a.test:8443#part", "https://a.test:8443/#part"),
+                                    ("https://a.test?start=x%2Fy#section", "https://a.test/?start=x%2Fy#section"),
+                                    ("site://a.test/page", "site://a.test/page/")] {
+            let browser = Browser()
+            let load = try XCTUnwrap(browser.load(requested))
+            XCTAssertTrue(browser.page.start(1, actual))
+            XCTAssertEqual(browser.take(), ["address \(requested)", "decide \(actual) mainFrame", "address \(actual)", "started"])
+            XCTAssertEqual(browser.view.url?.absoluteString, actual)
+            XCTAssertTrue(browser.page.start(1, three, isRedirect: true))
+            browser.page.send(.committed(1))
+            XCTAssertEqual(browser.take(), ["address \(three)", "decide \(three) mainFrame", "redirected", "committed"])
+            XCTAssertEqual(browser.loads.count, 2)
+            XCTAssertTrue(browser.loads.allSatisfy { $0 === load })
+        }
+    }
+
+    func testAChangedAddressDoesNotTakeTheRequestedLoad() throws {
+        for (requested, actual) in [(one, one + "/"), (one + "?q", one + "/?q"),
+                                    ("https://a.test/?q=x", "https://a.test/?q=x/"), ("https://a.test/#x", "https://a.test/#x/"),
+                                    ("https://a.test?x=%2F", "https://a.test/?x=/"), ("https://a.test?x", "https://b.test/?x"),
+                                    ("https://a.test?x", "http://a.test/?x"), ("https://a.test:8443#x", "https://a.test:8444/#x")] {
+            let browser = Browser()
+            let load = try XCTUnwrap(browser.load(requested))
+            browser.page.show(1, actual)
+            XCTAssertTrue(browser.take().contains("decide \(actual) mainFrame link"))
+            XCTAssertEqual(browser.loads.count, 1)
+            let other = try XCTUnwrap(browser.loads.first ?? nil)
+            XCTAssertFalse(other === load)
+        }
+    }
+
+    func testARefusedRootAddressDoesNotCommit() {
+        let browser = Browser()
+        browser.page.show(1, one)
+        _ = browser.take()
+        browser.answer = { _ in false }
+        _ = browser.load("https://a.test?q")
+        XCTAssertFalse(browser.page.start(2, "https://a.test/?q"))
+        browser.page.send(.committed(2))
+        XCTAssertEqual(browser.take(), ["address https://a.test?q", "decide https://a.test/?q mainFrame", "address \(one)"])
+        XCTAssertEqual(browser.view.url?.absoluteString, one)
+    }
+
+    func testAFragmentAtTheRootClearsOnlyItsOwnRequest() {
+        let browser = Browser()
+        browser.page.show(1, "https://a.test/")
+        _ = browser.load("https://a.test#next")
+        _ = browser.take()
+        browser.page.send(.address("https://a.test/#other"))
+        XCTAssertEqual(browser.take(), [])
+        XCTAssertEqual(browser.view.url?.absoluteString, "https://a.test#next")
+        browser.page.send(.address("https://a.test/#next"))
+        browser.page.send(.address("https://a.test/#last"))
+        XCTAssertEqual(browser.take(), ["address https://a.test/#next", "address https://a.test/#last"])
+    }
+
     func testAnAnswerWithAnErrorStatusStillFinishes() {
         let browser = Browser()
         _ = browser.load(one)

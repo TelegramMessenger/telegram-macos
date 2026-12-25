@@ -86,7 +86,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomHostedArtwork {
     private func finish(_ surface: ChatNeuralActivitySurface, item: ChatCompactActivityItem, id: MessageId) {
         let symbol = ChatLoomDrawnCard.activityBadgeSymbol(item.activity.state)
         guard host?.window != nil, !ChatCompactActivityItem.reducesMotion,
-              let mark = symbolImage(symbol, color: item.presentation.colors.background, size: 9, weight: .bold) else {
+              let mark = Hosts.current.symbol(symbol, color: item.presentation.colors.background, size: 9, weight: .bold) else {
             surface.layer.removeFromSuperlayer()
             if morphing == nil { ChatLoomDrawnActivityMotion.remove(.spinner, id) }
             return
@@ -116,7 +116,9 @@ private final class ChatLoomDrawnActivityBlackHole: LoomHostedControl {
 
     init?(item: @escaping () -> HostedRowItem?, size: CGSize) {
         guard let document = Self.document else { return nil }
+        #if canImport(Metal)
         LoomShaders.register(bundle: .module)
+        #endif
         currentItem = item
         hole = LoomView(document: document, frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
         super.init(hole)

@@ -44,14 +44,25 @@ if [ -x "$RUSTUP_BIN" ] && ! "$RUSTUP_BIN" run "$TOOLCHAIN" rustc --version >/de
 fi
 
 mkdir -p "$BUILD_DIR/source"
-rsync -a --delete --exclude target --exclude Cargo.lock --exclude .git --exclude web --exclude models "$SOURCE_DIR/" "$BUILD_DIR/source/"
+rm -rf "$BUILD_DIR/source/src"
+cp -Rp "$SOURCE_DIR/Cargo.toml" "$SOURCE_DIR/src" "$BUILD_DIR/source/"
+
+HOST_LIBRARY=""
+case "$(uname -s)" in
+    Darwin) RUST_TARGETS="aarch64-apple-darwin x86_64-apple-darwin" ;;
+    Linux) HOST_LIBRARY=linux/libtinyasr.a ;;
+    *) HOST_LIBRARY=windows/tinyasr.lib ;;
+esac
+if [ -n "$HOST_LIBRARY" ]; then
+    RUST_TARGETS="$(RUSTUP_TOOLCHAIN="$TOOLCHAIN" "$CARGO_BIN" -vV | sed -n 's/^host: *//p')"
+fi
 
 INSTALLED_TARGETS=""
 if [ -x "$RUSTUP_BIN" ]; then
     INSTALLED_TARGETS="$("$RUSTUP_BIN" target list --installed --toolchain "$TOOLCHAIN")"
 fi
 
-for RUST_TARGET in aarch64-apple-darwin x86_64-apple-darwin; do
+for RUST_TARGET in $RUST_TARGETS; do
     if [ -x "$RUSTUP_BIN" ] && ! printf '%s\n' "$INSTALLED_TARGETS" | grep -qx "$RUST_TARGET"; then
         "$RUSTUP_BIN" target add --toolchain "$TOOLCHAIN" "$RUST_TARGET" >/dev/null 2>&1
     fi
@@ -65,6 +76,12 @@ for RUST_TARGET in aarch64-apple-darwin x86_64-apple-darwin; do
         --target "$RUST_TARGET" \
         --config 'profile.release.lto=false'
 done
+
+if [ -n "$HOST_LIBRARY" ]; then
+    mkdir -p "$BUILD_DIR/$(dirname "$HOST_LIBRARY")"
+    cp "$BUILD_DIR/lib/$RUST_TARGETS/release/$(basename "$HOST_LIBRARY")" "$BUILD_DIR/$HOST_LIBRARY"
+    exit 0
+fi
 
 MERGED_LIBRARY="$(mktemp "$BUILD_DIR/libtinyasr.XXXXXX")"
 trap 'rm -f "$MERGED_LIBRARY"' EXIT

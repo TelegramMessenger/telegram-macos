@@ -215,7 +215,7 @@ final class StoryMorphTransition {
         let landing = StoryMorphTransition.active.values.first { $0.phase == .closing && $0.hold?.view === source.view && !$0.isStartPending }
         transition.run(prepare: { [weak landing] in
             if let landing = landing, landing.phase == .closing, !landing.isStartPending, let landingPlan = landing.timeline?.plan {
-                let t = max(0, ProcessInfo.processInfo.systemUptime - landing.startTime)
+                let t = max(0, PlatformClock.now - landing.startTime)
                 let state = landingPlan.state(at: t)
                 let velocity = landingPlan.velocity(at: t)
                 let current = landing.fades.values(openness: state.openness)
@@ -269,7 +269,7 @@ final class StoryMorphTransition {
         self.beginClose(to: control, completion: completion, start: {
             previousFaded?.morphLayer?.appKitLayer?.removeAnimation(forKey: "storyMorph.opacity")
             if let openPlan = openPlan {
-                let t = max(0, ProcessInfo.processInfo.systemUptime - openStart)
+                let t = max(0, PlatformClock.now - openStart)
                 let state = openPlan.state(at: t)
                 return (state, openPlan.velocity(at: t), openFades.values(openness: state.openness))
             }
@@ -345,7 +345,7 @@ final class StoryMorphTransition {
         StoryMorphTransition.active[ObjectIdentifier(self)] = self
         self.generation += 1
         let generation = self.generation
-        self.startTime = ProcessInfo.processInfo.systemUptime
+        self.startTime = PlatformClock.now
         self.cancelPendingStart()
         self.pendingStart = generation
         Platform.current.compositor.beforeCommit { [weak self] in
@@ -411,7 +411,7 @@ final class StoryMorphTransition {
             let p = layer?.appKitLayer?.anchorPoint ?? .zero
             return [.double(p.x), .double(p.y)]
         }
-        self.startTime = ProcessInfo.processInfo.systemUptime
+        self.startTime = PlatformClock.now
         let motion = storyViewerMotion("playback", timeline.frames, .list(timeline.keyTimes.map { .double($0.doubleValue) }),
             .double(duration), .double(self.startTime), .bool(self.phase == .closing), anchor(self.bubble.layer), anchor(self.content.layer),
             .double(self.fadedView.map { StoryMorphHold.originalAlpha(of: $0) } ?? 1))

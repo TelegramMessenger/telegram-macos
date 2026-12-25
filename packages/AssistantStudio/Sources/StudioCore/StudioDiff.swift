@@ -105,6 +105,7 @@ package enum StudioDiff {
 public protocol StudioEditorSurface: AnyObject {
     var path: String? { get }
     var text: String { get }
+    var problems: [String] { get }
     var onUserEdit: ((String) -> Void)? { get set }
     func show(path: String, text: String)
     func replace(_ range: NSRange, with text: String)
@@ -115,6 +116,7 @@ public protocol StudioEditorSurface: AnyObject {
 }
 
 public extension StudioEditorSurface {
+    var problems: [String] { [] }
     func compileIfReady() {}
 }
 

@@ -1,7 +1,7 @@
 import Foundation; import PlatformServices
 import FoundationUtils
 import TelegramTheme
-import SceneEffects
+import InteractiveDiamond; import SceneEffects
 import LoomUI
 import LoomCore
 import InputDataUI

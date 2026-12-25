@@ -3,14 +3,11 @@ import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 import LoomPlugins
+import PlatformServices
 
 extension LoomDeveloperProjects {
     public convenience init(root: URL) {
-        self.init(root: root, metadata: StudioPluginMetadata()) { folder in
-            var trashed: NSURL?
-            try FileManager.default.trashItem(at: folder, resultingItemURL: &trashed)
-            return trashed as URL?
-        }
+        self.init(root: root, metadata: StudioPluginMetadata()) { try Platform.current.workspace.trash($0) }
     }
 
     public static func packageFiles(_ snapshot: [String: Data]) throws -> [String: Data] {

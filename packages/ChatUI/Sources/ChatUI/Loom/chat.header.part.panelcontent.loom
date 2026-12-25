@@ -117,26 +117,15 @@ component PinnedContent(p, width, ns, flat = false, textSize = 0, inset = 24) {
         ZStack(alignment: .topLeading) {
             for it in p.items key it.key {
                 let textX = pinnedPreviewLeftInset + it.mediaInset
-                let cutout = it.hasMedia && it.glyphs != true ? it.mediaInset : 0
+                let cutout = it.hasMedia ? it.mediaInset : 0
                 let messageX = pinnedPreviewLeftInset + cutout + (it.hasPoll ? it.pollW + 4 : 0)
                 let messageY = it.headerHeight + 2
                 let pollY = messageY + pinnedFloor((it.messageHeight - it.pollH) / 2, p.scale) + 1
                 let textWidth = p.previewWidth - pinnedPreviewLeftInset - pinnedPreviewRightInset - it.mediaInset
                 ZStack(alignment: .topLeading) {
                     PinnedThumb(it: it, ns: ns)
-                    if it.glyphs == true {
-                        if it.headerHeight > 0 {
-                            Media("pinned:layer:header:" + it.key).value(it.glyphRevision ?? 0)
-                                .frame(width: it.headerWidth, height: it.headerHeight).margin(leading: textX, top: 2).id(ns + "pinned-heading." + it.key)
-                        }
-                        if it.messageHeight > 0 {
-                            Media("pinned:layer:message:" + it.key).value(it.glyphRevision ?? 0)
-                                .frame(width: it.messageWidth, height: it.messageHeight).margin(leading: messageX, top: messageY).id(ns + "pinned-summary." + it.key)
-                        }
-                    } else {
-                        BodySpans(variant: .pinned, spans: sizedSpans(it.header, textSize)).lineLimit(1).frame(maxWidth: max(0, textWidth)).margin(leading: textX, top: 2).disabled(true)
-                        BodySpans(variant: .panel, spans: sizedSpans(it.message, textSize)).lineLimit(1).frame(maxWidth: max(0, textWidth - cutout)).margin(leading: messageX, top: messageY).disabled(true)
-                    }
+                    BodySpans(variant: .pinned, spans: sizedSpans(it.header, textSize)).lineLimit(1).frame(maxWidth: max(0, textWidth)).margin(leading: textX, top: 2).disabled(true)
+                    BodySpans(variant: .panel, spans: sizedSpans(it.message, textSize)).lineLimit(1).frame(maxWidth: max(0, textWidth - cutout)).margin(leading: messageX, top: messageY).disabled(true)
                     if it.poll != "" {
                         Icon(name: partImage(ns, it.poll)).frame(width: it.pollW, height: it.pollH).margin(leading: textX, top: pollY)
                     }

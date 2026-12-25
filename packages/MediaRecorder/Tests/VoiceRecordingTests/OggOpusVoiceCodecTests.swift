@@ -179,6 +179,27 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
         XCTAssertEqual(samples(contents("resumed")), Array(ramp(4800)[480 ..< 1440]) + ramp(60000) + [-5])
     }
 
+    func testTheStoredPartEndsWithItsLastWholePage() throws {
+        let file = VoiceFile(path: path("part")), encoder = try XCTUnwrap(ogg.encoder(into: file))
+        for _ in 0 ..< 150 { XCTAssertTrue(encoder.write(bytes(ramp(960)))) }
+        XCTAssertTrue(encoder.finish())
+        XCTAssertEqual(file.storedDuration, 3, accuracy: 1e-9)
+        let whole = [UInt8](file.data), pages = whole.indices.filter { whole[$0...].starts(with: Array("OggS".utf8)) } + [whole.count]
+        XCTAssertGreaterThan(pages.count, 4)
+        var packets = -2, durations: [Double] = []
+        for (start, end) in zip(pages, pages.dropFirst()) {
+            for size in [start, start + 20, end - 1] {
+                try Data(whole[..<size]).write(to: URL(fileURLWithPath: file.path))
+                XCTAssertEqual(file.storedDuration, Double(max(0, packets * voiceFrameSamples - 312)) / Double(voiceSampleRate), "\(size)")
+            }
+            durations.append(file.storedDuration)
+            packets += whole[start + 27 ..< start + 27 + Int(whole[start + 26])].filter { $0 < 255 }.count
+        }
+        XCTAssertGreaterThan(durations.last ?? 0, 2)
+        try FileManager.default.removeItem(atPath: file.path)
+        XCTAssertEqual(file.storedDuration, 0)
+    }
+
     func testATrimmedRecordingThatCannotBeFinishedIsNotStored() throws {
         let voice = VoiceRecorder(path: path("full"), queue: .main, codec: ogg, devices: HeadlessCaptureDevices(), upload: nil,
                                   reportLevel: { _ in }, reportState: { _ in })

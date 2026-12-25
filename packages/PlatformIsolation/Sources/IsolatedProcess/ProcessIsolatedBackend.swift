@@ -27,6 +27,9 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
 
     public func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
         guard let program = program(helper) else { throw IsolatedServiceError.unavailable }
+        #if os(Windows)
+        for file in helper.files { isolated_process_share_file(directory.appendingPathComponent(file).path) }
+        #endif
         let link = ProcessIsolatedLink(cpuSeconds: cpuSeconds ?? Int32(helper.maximumTimeLimit.rounded(.up)) * Int32(helper.maximumConcurrentRequests) * 2 + 5, events: events)
         DispatchQueue(label: "org.telegram.IsolatedProcess.\(helper.name)", qos: .userInitiated).async { link.run(program) }
         return link

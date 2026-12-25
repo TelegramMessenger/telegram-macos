@@ -4,7 +4,9 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import PlatformServices
+#if canImport(AVFoundation)
 import TelegramMediaPlayer
+#endif
 import MediaPlayerCore
 import MediaDecodeXPC
 
@@ -80,7 +82,7 @@ public final class ChunkMediaPlayerV2 {
             let offset: Double
             let ignoreEditList: Bool
             
-            private(set) var reader: MediaDataReader?
+            private(set) var reader: IsolatedChunkMediaDataReader?
             private var input: IsolatedChunkMediaInput?
             
             var isFinished: Bool = false
@@ -517,7 +519,7 @@ public final class ChunkMediaPlayerV2 {
             }
 
             if isSoundEnabled, !loadedPartsMediaData.notifiedHasSound, let part = loadedPartsMediaData.parts.values.first,
-               (part.audio?.reader as? IsolatedChunkMediaDataReader)?.isOpening != true {
+               part.audio?.reader?.isOpening != true {
                 loadedPartsMediaData.notifiedHasSound = true
                 let hasSound = part.audio?.reader?.hasAudio == true
                 Queue.mainQueue().async {

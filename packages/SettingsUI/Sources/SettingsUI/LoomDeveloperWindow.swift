@@ -82,7 +82,7 @@ public final class LoomDeveloperWindow {
             return current
         }
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let window = documentWindow(name: "Telegram.LoomDeveloper", title: L.loomDeveloper.title,
+        let window = Hosts.current.documentWindow(name: "Telegram.LoomDeveloper", title: L.loomDeveloper.title,
                                     size: CGSize(width: 1280, height: 800), minimum: CGSize(width: 900, height: 520))
         let workspace = Self.workspace(for: context)
         guard let screen = LoomScreens.make(.bundled(id: "developer.workspace", bundle: .module), environment: environment, account: context, media: workspace.controls) as? LoomScreenController else { return nil }

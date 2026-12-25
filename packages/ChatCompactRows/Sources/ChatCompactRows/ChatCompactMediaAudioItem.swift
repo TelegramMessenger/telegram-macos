@@ -38,6 +38,8 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     private let neighbors: MessageBubbleImageNeighbors
     private var layoutWidth: CGFloat
     public private(set) var geometry: ChatCompactMediaGeometry
+    private let markupSource: ChatCompactChrome.MarkupSource?
+    public private(set) var markup: ChatCompactChrome.Markup?
 
     public var renderType: ChatItemRenderType { entry.renderType }
     public var hasBubble: Bool { isBubbled && kind == .music }
@@ -62,7 +64,10 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     public override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
         historyResizeAnchor(previous: previous)
     }
-    public override var height: CGFloat { geometry.height + bubbleGapDelta }
+    public override var height: CGFloat { geometry.height + markupHeight + bubbleGapDelta }
+    private var markupHeight: CGFloat {
+        markup.map { $0.source.height + (isBubbled ? ChatCompactChrome.markupInset : ChatHistoryMetrics.defaultContentInnerInset) } ?? 0
+    }
     public override var backdorColor: PlatformColor { .clear }
     public override var accessibilityIsSelected: Bool { isSelectedMessage }
     private var fullDateFacts: ChatMessageFullDate {
@@ -206,6 +211,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
             return message.peers[message.id.peerId] != nil && !interaction.isPeerSavedMessages && message.adAttribute == nil && !ChatMessageEligibility.isUnsupported(message)
         })
         self.reactionsLayout = reactions
+        markupSource = ChatCompactChrome.markupSource(message, entry: entry, presentation: presentation, isIncoming: incoming).source
         let measured = Self.measure(size.width, parameters: parameters, incoming: incoming, date: stamp.layoutSize,
                                 state: stateIcon?.backingSize, read: readIcon?.backingSize, reply: reply, chrome: chrome, list: list,
                                 caption: captionString, decorations: captionDecorations, rich: captionRich, comments: comments,
@@ -217,6 +223,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         listHeader = measured.listHeader
         layoutWidth = size.width
         super.init(size, stableId: entry.stableId)
+        markup = measureMarkup(measured.geometry)
         bubbleForward = measureBubbleForward(width: size.width, media: geometry.media, leading: geometry.leading ?? isIncoming)
         setCaption(measured.caption)
         captionInteractions.menuItems = { [weak self] type in
@@ -231,6 +238,11 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         captionInteractions.copyToClipboard = { text in
             Platform.current.pasteboard.copy(text)
         }
+    }
+
+    private func measureMarkup(_ geometry: ChatCompactMediaGeometry) -> ChatCompactChrome.Markup? {
+        let width = isBubbled ? geometry.bubble.width - ChatCompactRowGeometry.additionInset : geometry.media.width
+        return markupSource.flatMap { ChatCompactChrome.markup($0, width: width, scale: System.backingScale) }
     }
 
     private func setCaption(_ layout: ChatCompactCaption.Layout?) {
@@ -298,13 +310,13 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
 
     public override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
         if width != layoutWidth {
-            let (measured, bubbleForward) = ChatCompactRowHelpers.prepareMedia {
+            let (measured, bubbleForward, markup) = ChatCompactRowHelpers.prepareMedia {
                 let measured = Self.measure(width, parameters: self.parameters, incoming: self.isIncoming, date: self.date.layoutSize,
                                             state: self.stateIcon?.backingSize, read: self.readIcon?.backingSize,
                                             reply: self.compactReply, chrome: self.mediaChrome, list: self.listChrome,
                                             caption: self.captionString, decorations: self.captionDecorations, rich: self.captionRich, comments: self.comments,
                                             sending: self.sending, failed: self.isFailed ? self.statusLook.icon("failedIcon")?.backingSize : nil, reactions: self.reactionsLayout)
-                return (measured, self.measureBubbleForward(width: width, media: measured.geometry.media, leading: measured.geometry.leading ?? self.isIncoming))
+                return (measured, self.measureBubbleForward(width: width, media: measured.geometry.media, leading: measured.geometry.leading ?? self.isIncoming), self.measureMarkup(measured.geometry))
             }
             setCaption(measured.caption)
             geometry = measured.geometry
@@ -312,6 +324,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
             forwardHeader = measured.forward
             listHeader = measured.listHeader
             self.bubbleForward = bubbleForward
+            self.markup = markup
             layoutWidth = width
         }
         return super.makeSize(width, oldWidth: oldWidth)
@@ -361,6 +374,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
             return nil
         }
         guard result.addReactions(reactionsLayout == nil ? nil : geometry.reactions) else { return nil }
+        result.addMarkup(markup, bubble: isBubbled ? geometry.bubble : nil, content: geometry.media, above: [geometry.caption, geometry.reactions], leading: geometry.leading ?? isIncoming)
         result.addSingleTrack(self, message: parent, file: file, parameters: parameters)
         return result
     }
@@ -391,6 +405,14 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     }
     public override var accessibilityLabel: String? { accessibility.spoken.label }
     public override var accessibilityValue: String? { accessibility.spoken.value }
+    public override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
+        guard chatInteraction.presentation.selectionState == nil else { return nil }
+        return markup?.rows.enumerated().flatMap { row, buttons in
+            buttons.enumerated().map { column, button in
+                PlatformAccessibilityAction(button.source.button.title.fixed) { [weak self] in self?.activate("markup:\(row):\(column)") ?? false }
+            }
+        }
+    }
     public override func accessibilityPerformPress() -> Bool {
         if chatInteraction.presentation.selectionState != nil {
             toggleSelect()

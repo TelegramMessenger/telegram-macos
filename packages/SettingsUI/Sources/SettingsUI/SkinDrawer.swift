@@ -25,7 +25,7 @@ final class SkinDrawer {
     private var skinObserver: NSObjectProtocol?
 
     static func present(_ id: String, package: LoomSkinPackage, context: any AccountContextProtocol) {
-        guard !TelegramSkins.locked(id), let root = context.window.contentView, let document = package.document(id) else { return }
+        guard !TelegramSkins.locked(id), let root = context.window.contentHost, let document = package.document(id) else { return }
         let skin = SkinDrawer(context, package: package)
         let width = Double(package.style?.tokens?["drawerWidth"] ?? 304)
         guard let page = skin.page(document, width: min(width, max(0, Double(root.bounds.width) - 36)), height: Double(root.bounds.height)) else { return }
@@ -34,7 +34,7 @@ final class SkinDrawer {
         drawer.maximumPanelWidth = width
         drawer.onDismiss = { if let observer = skin.skinObserver { NotificationCenter.default.removeObserver(observer) } }
         skin.drawer = drawer
-        drawer.present(in: root)
+        drawer.present(in: root.native())
     }
 
     private init(_ context: any AccountContextProtocol, package: LoomSkinPackage) {

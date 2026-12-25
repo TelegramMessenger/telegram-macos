@@ -112,6 +112,7 @@ final class BlockStackTests: AppKitTestCase {
         XCTAssertEqual(vPh.placeholderDraws(in: bodyClip).first?.origin, vPh.boxes[2].textOrigin)
     }
 
+    #if os(macOS)
     func test_visibleRangeAndClippedDraw() throws {
         let blocks: [Block] = (0..<30).map { i in
             switch i {
@@ -141,4 +142,5 @@ final class BlockStackTests: AppKitTestCase {
         }
         XCTAssertGreaterThan(nonEmpty, 20)
     }
+    #endif
 }

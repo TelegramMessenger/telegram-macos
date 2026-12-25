@@ -66,13 +66,12 @@ final class EditableInputToken {
         font = .medium(CGFloat(titleSize))
         shapedTitle = nil
 
-        let image: LoomPixelImage?
-        if #available(macOS 11.0, *),
-           let symbol = LoomImage(symbol: "doc.on.clipboard", size: CGFloat(iconFont), weight: .medium) {
-            image = symbol.precomposed(theme.accentColor.cgColor, scale: scale)
-        } else {
-            image = nil
+        var image: LoomPixelImage?
+        #if canImport(AppKit)
+        if #available(macOS 11.0, *) {
+            image = LoomImage(symbol: "doc.on.clipboard", size: CGFloat(iconFont), weight: .medium)?.precomposed(theme.accentColor.cgColor, scale: scale)
         }
+        #endif
         iconSize = image?.backingSize ?? .zero
         var look = LoomTheme(colors: [
             "clear": PlatformColor.clear.cgColor,

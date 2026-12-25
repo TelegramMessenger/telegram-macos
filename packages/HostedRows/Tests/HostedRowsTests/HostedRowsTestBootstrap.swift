@@ -1,5 +1,8 @@
+#if os(macOS)
 import AppKit
+#endif
 import ColorPalette
+import Foundation
 import InAppSettings
 import LoomUI; import Colors
 import TelegramTheme
@@ -7,12 +10,13 @@ import ThemeSettings
 
 enum HostedRowsTestBootstrap {
     private static let installed: Void = {
-        _ = NSApplication.shared
-        NSApp.setActivationPolicy(.accessory)
+        #if os(macOS)
+        NSApplication.shared.setActivationPolicy(.accessory)
+        #endif
         System.updateScaleFactor(2)
         System.liquidGlass = false
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(NSImage(size: NSSize(width: 16, height: 16))) },
+            image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },

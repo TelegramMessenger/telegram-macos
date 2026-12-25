@@ -550,7 +550,7 @@ enum ChatLoomDrawnStickerActions {
             case dartSymbol: text = L.chat.emojiDartResultNew
             default: text = L.chat.emojiDefResultNew(dice.emoji)
             }
-            LoomTooltip.show(at: .init(view: anchor.view, rect: anchor.rect), text: text, openLink: LinkHooks.shared.globalLinkExecutor().processURL,
+            LoomTooltip.show(at: .init(view: anchor.view, rect: anchor.rect), text: text, openLink: LinkHooks.shared.openLink,
                     button: (L.chat.emojiSend, { [weak interaction] in interaction?.sendPlainText(dice.emoji) }),
                     offset: NSMakePoint(0, -30))
         }

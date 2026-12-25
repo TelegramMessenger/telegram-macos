@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import LoomTools
 @_spi(LoomTools) import LoomUI
 
 public final class StudioFloatingBubble {
@@ -21,7 +20,6 @@ public final class StudioFloatingBubble {
         view = screen.view
         view.backgroundToken = "clear"
         view.passesThroughUnpainted = true
-        view.setAccessibilityIdentifier("assistant.floatingBubble")
         view.isHidden = true
         hostSize.view.autoresizingMask = [.width, .height]
         hostSize.onResize = { [weak self] in self?.view.frame = StudioBubbleLayout.frame(in: $0) }
@@ -31,7 +29,7 @@ public final class StudioFloatingBubble {
         refresh()
     }
 
-    public func open(in host: LoomEditorView, target: AssistantDropTarget?) {
+    public func open(in host: LoomPlatformView, target: AssistantDropTarget?) {
         if let target {
             session.attachContext(target)
         }

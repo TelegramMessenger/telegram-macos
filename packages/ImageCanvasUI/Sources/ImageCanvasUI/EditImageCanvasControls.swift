@@ -236,9 +236,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        let available: Bool
-        if #available(macOS 14, *) { available = true } else { available = false }
-        screen.state["data"] = ["ready": true, "canCutOut": .bool(cutout), "cutoutAvailable": .bool(available), "doneString": screen.state["doneString"] ?? .null,
+        screen.state["data"] = ["ready": true, "canCutOut": .bool(cutout), "cutoutAvailable": .bool(canLiftSubjects), "doneString": screen.state["doneString"] ?? .null,
             "elementsHidden": false, "isExporting": false, "paintingCount": .int(data.paintings.count), "entityCount": .int(data.entities.count), "dimensions": .string(data.dimensions)]
         let libraries = LoomLibraries([LoomTelegramLibraries.imageCanvas])
         libraries.bindAction("imageCanvas.perform") { [weak self] (command: Value, _: LoomCall) in

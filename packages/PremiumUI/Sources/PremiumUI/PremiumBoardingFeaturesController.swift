@@ -15,7 +15,7 @@ import TelegramUtils
 public final class PremiumFeaturePages: LoomBoundLibrary {
     private let context: any AccountContextProtocol, configuration: PremiumPromoConfiguration, size: CGSize, back: () -> Void
     private let presentation: TelegramPresentationTheme, stickers: [TelegramMediaFile], accept: ((LoomCall) -> Void)?
-    private lazy var rain = textureEffect(vertex: "matrixVertex", fragment: "matrixFragment",
+    private lazy var rain = Hosts.current.textureEffect(vertex: "matrixVertex", fragment: "matrixFragment",
         images: ["chars.png", "random.jpg"], opacity: 0.6) { width, height, scale, elapsed in
         DataRain.frame(width: width, height: height, scale: scale, elapsed: elapsed,
                        reduceMotion: Platform.current.accessibility.reduceMotion)

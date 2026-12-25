@@ -1,8 +1,12 @@
-import LoomAssetWire
+#if canImport(AppKit)
+import AppKit
 import LoomAssetHelper
+import LoomAssetWire
 import LoomCMSHelperServer
 import LoomCMSVerifierServer
-import AppKit
+import Security
+#endif
+import Foundation
 import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
@@ -10,7 +14,6 @@ import LoomCore
 import PlatformServices
 import LoomStore
 @_spi(LoomTools) import LoomUI
-import Security
 import XCTest
 @_spi(AssistantStudio) @_spi(LoomPluginTools) @testable import LoomPlugins
 @_spi(LoomPluginTools) @testable import LoomPluginsCore
@@ -158,6 +161,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         restarted.didChange = nil
     }
 
+    #if canImport(AppKit)
     private func runOpenSSL(_ args: [String], in folder: URL) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/openssl")
@@ -235,6 +239,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         }
         XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(try XCTUnwrap(LoomCMSSignerExtractor.record(otherSignature)), digest: digest, certificate: appCertificate))
     }
+    #endif
 
     func testStaticAndMockSimulationIdentifyRiskCombinations() throws {
         let benign = try review(LoomPluginPackage(files: fixture(), compile: compile))
@@ -295,7 +300,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
     }
 
     func testInstallSheetGatesRequiredGrantsAndReassessesTheOptionalSelection() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let folder = try pluginTestDirectory()
         let fixture = try LoomPluginPackage.readFiles(fixtures.appendingPathComponent("ReviewNetwork"))
         let key = Ed25519.SigningKey()
@@ -304,7 +309,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let registry = try LoomPluginRegistry(root: folder.appendingPathComponent("registry"), store: { store },
                                               verifier: trust.verifier, requireTrustedInstall: true, compile: compile)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
-        let window = pluginTestWindow(NSRect(x: 0, y: 0, width: 620, height: 640))
+        let window = pluginTestWindow(CGRect(x: 0, y: 0, width: 620, height: 640))
         defer { window.close() }
         let phrase = "I understand the risks and want to install this plugin anyway"
         let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: folder.appendingPathComponent("panels.json"),
@@ -340,6 +345,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         XCTAssertEqual(presentation.acceptedGrants(), ["messages.read"])
     }
 
+    #if canImport(AppKit)
     func testConfirmationModalRefusesActionsWithoutDirectHardwareInput() throws {
         _ = NSApplication.shared
         let root = try pluginTestDirectory()
@@ -378,6 +384,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         XCTAssertEqual(answers, [true])
         XCTAssertNil(interface.interaction)
     }
+    #endif
 
     func testConfirmationRequiresExactCaseInsensitiveText() {
         let phrase = "Я понимаю риски и всё равно хочу установить плагин"
@@ -514,6 +521,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
     }
 }
 
+#if canImport(AppKit)
 final class PluginConfirmationFieldTests: XCTestCase {
     private final class TextDrag: NSObject, NSDraggingInfo {
         let draggingPasteboard: NSPasteboard
@@ -572,3 +580,4 @@ final class PluginConfirmationFieldTests: XCTestCase {
         XCTAssertFalse(field.writeSelection(to: pasteboard, type: .string))
     }
 }
+#endif

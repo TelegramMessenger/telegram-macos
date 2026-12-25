@@ -1,4 +1,5 @@
 import Foundation
+import InstantPageDocument
 import LoomCore
 import SwiftSignalKit
 import TelegramContext

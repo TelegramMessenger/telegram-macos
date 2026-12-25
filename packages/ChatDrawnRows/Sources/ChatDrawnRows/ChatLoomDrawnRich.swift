@@ -37,23 +37,7 @@ public struct ChatLoomDrawnElement {
         case media = "m"
     }
 
-    public struct Corners: Equatable {
-        public var topLeading: CGFloat
-        public var topTrailing: CGFloat
-        public var bottomLeading: CGFloat
-        public var bottomTrailing: CGFloat
-
-        public init(_ topLeading: CGFloat, _ topTrailing: CGFloat, _ bottomLeading: CGFloat, _ bottomTrailing: CGFloat) {
-            self.topLeading = topLeading
-            self.topTrailing = topTrailing
-            self.bottomLeading = bottomLeading
-            self.bottomTrailing = bottomTrailing
-        }
-
-        public var isUniform: Bool {
-            topLeading == topTrailing && topLeading == bottomLeading && topLeading == bottomTrailing
-        }
-    }
+    public typealias Corners = RichCorners
 
     public var kind: Kind
     public var id: String

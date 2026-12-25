@@ -99,16 +99,20 @@ public final class UniqueGiftLoomImages: LoomImageSource {
         }
     }
 
-    private weak var context: (any AccountContextProtocol)?
+    private let glyph: (UniqueGiftBackgroundContent.Pattern) -> Signal<UniqueGiftGlyph, NoError>?
     private let fallback: LoomImageSource?
     private var patterns: [Int64: UniqueGiftBackgroundContent.Pattern] = [:]
     private static var parsed: [String: Resolved] = [:]
     private static var names: [Backdrop: String] = [:]
     private var glyphWaits: [Int64: GlyphWait] = [:]
 
-    public init(context: any AccountContextProtocol, fallback: LoomImageSource? = nil) {
-        self.context = context
+    public convenience init(context: any AccountContextProtocol, fallback: LoomImageSource? = nil) {
+        self.init(fallback: fallback) { [weak context] pattern in context.map { UniqueGiftPatternGlyphs.shared.glyph(context: $0, pattern: pattern) } }
+    }
+
+    init(fallback: LoomImageSource? = nil, glyph: @escaping (UniqueGiftBackgroundContent.Pattern) -> Signal<UniqueGiftGlyph, NoError>?) {
         self.fallback = fallback
+        self.glyph = glyph
     }
 
     deinit {
@@ -122,18 +126,20 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             wait.add(load)
             return
         }
-        guard let context else { return }
+        guard let glyph = glyph(patterns[patternId] ?? .fileId(patternId)) else { return }
         let wait = GlyphWait()
         glyphWaits[patternId] = wait
         wait.add(load)
-        let pattern = patterns[patternId] ?? .fileId(patternId)
-        wait.disposable.set((UniqueGiftPatternGlyphs.shared.glyph(context: context, pattern: pattern) |> deliverOnMainQueue).start(next: { [weak self, weak wait] glyph in
+        wait.disposable.set((glyph |> deliverOnMainQueue).start(next: { [weak self, weak wait] glyph in
             guard let self, let wait, self.glyphWaits[patternId] === wait else { return }
             self.glyphWaits.removeValue(forKey: patternId)
             for load in wait.loads where !load.cancelled {
                 load.render(load.full, glyph: glyph)
             }
             wait.loads.removeAll()
+        }, completed: { [weak self, weak wait] in
+            guard let self, let wait, self.glyphWaits[patternId] === wait else { return }
+            self.glyphWaits.removeValue(forKey: patternId)
         }))
     }
 
@@ -303,9 +309,10 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             return fallback?.loadImage(name, size: size, scale: scale, update: update)
         }
         if name.hasPrefix(Self.glyphPrefix) {
-            guard let context, let id = Int64(name.dropFirst(Self.glyphPrefix.count)) else { update(nil, false); return nil }
-            let glyph = (UniqueGiftPatternGlyphs.shared.glyph(context: context, pattern: patterns[id] ?? .fileId(id)) |> deliverOnMainQueue).start(next: { update($0.template, false) })
-            return LoomImageRequest { glyph.dispose() }
+            guard let id = Int64(name.dropFirst(Self.glyphPrefix.count)), let glyph = glyph(patterns[id] ?? .fileId(id)) else { update(nil, false); return nil }
+            var answered = false
+            let load = (glyph |> deliverOnMainQueue).start(next: { answered = true; update($0.template, false) }, completed: { if !answered { update(nil, false) } })
+            return LoomImageRequest { load.dispose() }
         }
         guard let resolved = Self.resolved(named: name), size.width > 0, size.height > 0 else {
             update(nil, false)

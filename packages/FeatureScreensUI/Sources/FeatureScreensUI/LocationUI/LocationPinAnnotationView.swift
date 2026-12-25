@@ -22,7 +22,7 @@ class LocationMapView: LoomHostedControl {
     private var changed: ((Value) -> Void)?
     private var request = "", layout: PlatformObservation?
     private var pending: (PlatformCoordinate, Double, Bool)?
-    convenience init?(venue: Value, map: @autoclosure () -> PlatformPreviewMap? = Platform.current.makePreviewMap(showsPitchControl: false), changed: @escaping (Value) -> Void) {
+    convenience init?(venue: Value, map: @autoclosure () -> PlatformPreviewMap? = Platform.current.makePreviewMap(showsPitchControl: false, showsBuildings: true), changed: @escaping (Value) -> Void) {
         guard let coordinate = PlatformCoordinate(loomValue: venue), let map = map() else { return nil }
         self.init(map)
         self.changed = changed
@@ -73,7 +73,7 @@ final class LiveLocationMap: LocationMapView {
     private let authorDisposable = MetaDisposable()
     private var recenterRequest = 0, followsPin = true, isSettingRegion = false, hasFocused = false
 
-    init?(peer: Peer?, map: PlatformPreviewMap? = Platform.current.makePreviewMap(showsPitchControl: true), author: @escaping (PeerId) -> Signal<Peer?, NoError>,
+    init?(peer: Peer?, map: PlatformPreviewMap? = Platform.current.makePreviewMap(showsPitchControl: true, showsBuildings: true), author: @escaping (PeerId) -> Signal<Peer?, NoError>,
           avatar: @escaping (Peer, CGFloat) -> Signal<LoomPixelImage?, NoError>, recenter: @escaping () -> Void) {
         guard let map else { return nil }
         (self.initialPeer, self.author, self.avatar, self.recenter) = (peer, author, avatar, recenter)

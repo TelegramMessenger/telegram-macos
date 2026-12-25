@@ -928,7 +928,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             context.globalPeerHandler.set(.single(nil))
         }
 
-        context.window.set(handler: { [weak self] event in
+        context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
             if let strongSelf = self, let window = strongSelf.window {
                 let navigation = strongSelf.context.bindings.rootNavigation()
                 if FeatureNavigationHooks.shared.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !strongSelf.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .shift, .control]) {
@@ -951,10 +951,10 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 }
             }
             return .rejected
-        }, with: self, for: .All, priority: .supreme)
+        }
 
-        context.window.set(handler: { [weak self] _ in self?.escapeKeyAction() ?? .invokeNext }, with: self, for: .Escape)
-        context.window.set(handler: { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }, with: self, for: .Return)
+        context.window.set(.Escape, nil, with: self, priority: .low) { [weak self] _ in self?.escapeKeyAction() ?? .invokeNext }
+        context.window.set(.Return, nil, with: self, priority: .low) { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }
         for (key, modifiers, direction, wraps, priority) in [(KeyboardKey.UpArrow, PlatformModifierFlags.option, -1, true, HandlerPriority.medium), (.DownArrow, .option, 1, true, .medium),
                                                               (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)] {
             context.window.set(key, modifiers, with: self, priority: priority) { [weak self] _ in

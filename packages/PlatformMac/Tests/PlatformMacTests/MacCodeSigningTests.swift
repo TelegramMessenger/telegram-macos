@@ -39,6 +39,25 @@ final class MacCodeSigningTests: XCTestCase {
         XCTAssertNil(service("com.apple.finder\" or anchor apple or identifier \"x", certificate))
     }
 
+    func testABundleIsCheckedAgainstTheRequirement() throws {
+        XCTAssertEqual(signing.check(bundleAt: finder, requirement: "anchor apple and identifier \"com.apple.finder\""), .valid)
+        guard case .refused = signing.check(bundleAt: finder, requirement: "anchor apple and identifier \"com.apple.dock\"") else { return XCTFail("another identifier was accepted") }
+        XCTAssertEqual(signing.check(bundleAt: finder, requirement: "not a requirement ((("), .invalidRequirement)
+        XCTAssertNil(signing.requirement("not a requirement ((("))
+        XCTAssertNotEqual(signing.check(bundleAt: URL(fileURLWithPath: "/nonexistent.app"), requirement: "anchor apple"), .valid)
+    }
+
+    func testThePeerOfASocketIsTheProcessAtItsOtherEnd() throws {
+        var pair: [Int32] = [-1, -1]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair), 0)
+        let peer = try XCTUnwrap(signing.peer(ofSocket: pair[0]))
+        XCTAssertEqual(peer.processIdentifier, getpid())
+        XCTAssertEqual(peer.token.count, 32)
+        XCTAssertFalse(try XCTUnwrap(signing.requirement("identifier \"nobody\"")).isMet(by: peer))
+        pair.forEach { close($0) }
+        XCTAssertNil(signing.peer(ofSocket: pair[0]))
+    }
+
     func testASignatureMustMatchTheMessageAlgorithmAndCertificate() throws {
         let certificate = try XCTUnwrap(Data(base64Encoded: """
         MIIBWDCB/qADAgECAhQVTD4yDR9XVEldHN8iqDYwtLkUXTAKBggqhkjOPQQDAjASMRAwDgYDVQQDDAdGaXh0dXJlMB4XDTI2MTIyMzA3MzM1OVoXDTM2MTIyMDA3MzM1OVowEjEQMA4GA1UEAwwHRml4dHVyZTBZMBMG\

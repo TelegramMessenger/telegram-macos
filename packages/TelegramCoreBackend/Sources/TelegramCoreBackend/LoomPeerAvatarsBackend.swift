@@ -5,6 +5,7 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -50,7 +51,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         func hash(into hasher: inout Hasher) { hasher.combine(identity) }
     }
 
-    private static let prefix = "peer:", lookPrefix = "peerLook:"
+    private static let lookPrefix = "peerLook:"
     private static let lookCache: NSCache<AnyObject, LoomPixelImage> = {
         let c = NSCache<AnyObject, LoomPixelImage>(); c.countLimit = 64; c.totalCostLimit = 2 * 1024 * 1024; return c
     }()
@@ -60,7 +61,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     private let account: Account
     private var avatarAccounts: [PeerId: Account] = [:]
     private let fallback: LoomImageSource?
-    private let roundsForumAvatars: Bool
+    private let roundsForumAvatars: Bool, rules: PeerAvatarRules
     private let placeholderFont: (CGSize) -> LoomFont
     public var loadsPlaceholdersSynchronously = false
     public var inlineEmoji: ((_ id: String, _ size: CGSize, _ tint: LoomColor) -> LoomInlineMedia?)?
@@ -72,6 +73,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
 
     public init(account: Account, fallback: LoomImageSource? = nil, roundsForumAvatars: Bool = false, placeholderFont: @escaping (CGSize) -> LoomFont = { _ in .avatar(.text) }) {
         self.account = account; self.fallback = fallback; self.roundsForumAvatars = roundsForumAvatars; self.placeholderFont = placeholderFont
+        rules = PeerAvatarRules(roundsForumAvatars: roundsForumAvatars, isSynthetic: { $0.emptyAvatar != nil }, letters: TelegramUtils.peerDisplayLetters)
         self.resolve = Self.resolver.map { r in { r(account, $0) } }
     }
 
@@ -82,7 +84,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         LoomTelegramReadHooks.install(.init(peerDisplayTitle: { $0.displayTitle }, peerDisplayLetters: TelegramUtils.peerDisplayLetters))
     }
 
-    private static func owns(_ name: String) -> Bool { name.hasPrefix(prefix) || name.hasPrefix(lookPrefix) }
+    private static func owns(_ name: String) -> Bool { name.hasPrefix(PeerAvatarName.prefix) || name.hasPrefix(lookPrefix) }
 
     public static func savedLookName(_ peerId: PeerId, accountPeerId: PeerId) -> String {
         let colors = theme.colors.peerColors(5)
@@ -126,27 +128,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         return rendered
     }
 
-    private func avatarEquivalent(_ lhs: Peer, _ rhs: Peer) -> Bool {
-        if lhs === rhs { return true }
-        let lu = lhs as? TelegramUser, ru = rhs as? TelegramUser
-        let ld = lu.map { $0.firstName == nil && $0.lastName == nil } ?? false
-        let rd = ru.map { $0.firstName == nil && $0.lastName == nil } ?? false
-        if ld || rd { return ld && rd }
-        if lu == nil || ru == nil {
-            if lhs.emptyAvatar != nil || rhs.emptyAvatar != nil { return lhs.isEqual(rhs) }
-            guard lhs.isMonoForum == rhs.isMonoForum, (lhs is TelegramCommunity) == (rhs is TelegramCommunity) else { return false }
-            let linked = (lhs as? TelegramChannel)?.linkedMonoforumId
-            if linked != (rhs as? TelegramChannel)?.linkedMonoforumId { return false }
-            if let linked, !roundsForumAvatars, lhs.isMonoForum, linked != lhs.id, peers[linked] != nil { return true }
-        }
-        if !roundsForumAvatars && lhs.isForumOrMonoForum != rhs.isForumOrMonoForum { return false }
-        if let photo = lhs.smallProfileImage { return photo == rhs.smallProfileImage }
-        guard rhs.smallProfileImage == nil, lhs.namePeerColor == rhs.namePeerColor else { return false }
-        if let lu, let ru, lu.firstName == ru.firstName, lu.lastName == ru.lastName { return true }
-        if let lc = lhs as? TelegramChannel, let rc = rhs as? TelegramChannel, lc.title == rc.title { return true }
-        if let lg = lhs as? TelegramGroup, let rg = rhs as? TelegramGroup, lg.title == rg.title { return true }
-        return peerDisplayLetters(lhs) == peerDisplayLetters(rhs)
-    }
+    private func avatarEquivalent(_ lhs: Peer, _ rhs: Peer) -> Bool { rules.looksSame(lhs, rhs) { peers[$0] != nil } }
 
     public func peer(_ peerId: PeerId) -> Peer? { peers[peerId] }
     public func updateAccount(_ account: Account, peer: Peer) { guard peer.id == account.peerId else { return }; avatarAccounts[peer.id] = account; update([peer]) }
@@ -226,8 +208,8 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
             guard let img = Self.lookImage(name.dropFirst(Self.lookPrefix.count), size: size, scale: scale) else { return nil }
             update(img, false); return nil
         }
-        guard name.hasPrefix(Self.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
-        guard let parsed = Self.parseAvatar(name) else { return nil }
+        guard name.hasPrefix(PeerAvatarName.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
+        guard let parsed = PeerAvatarName(name) else { return nil }
         let load = Load(peerId: parsed.peerId, size: size, scale: scale, font: parsed.letters.map { .avatar($0) }, forceForum: parsed.forceForum, update: update)
         let id = ObjectIdentifier(load)
         loads[load.peerId, default: [:]][id] = load
@@ -242,16 +224,6 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
                 self.releaseResolvedPeer(load.peerId)
             }
         }
-    }
-
-    private static func parseAvatar(_ name: String) -> (peerId: PeerId, letters: CGFloat?, forceForum: Bool)? {
-        guard name.hasPrefix(prefix) else { return nil }
-        let forceForum = name.hasSuffix(":forum")
-        let parts = name.dropFirst(prefix.count).dropLast(forceForum ? 6 : 0).split(separator: ":", omittingEmptySubsequences: false)
-        guard let value = Int64(parts[0]) else { return nil }
-        guard parts.count > 1 else { return (PeerId(value), nil, forceForum) }
-        guard parts.count == 3, parts[1] == "letters", let pts = Double(parts[2]), pts >= 1, pts <= 200 else { return nil }
-        return (PeerId(value), CGFloat(pts), forceForum)
     }
 
     private func releaseResolvedPeer(_ id: PeerId) {

@@ -1,6 +1,4 @@
-import AppKit
 import InputDataUI
-import LoomAppKit
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -26,11 +24,8 @@ final class LoomFocusStateTests: XCTestCase {
         return try LoomScreenController(.binary(document.encoded()), environment: environment)
     }
 
-    private func turn() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-
     func testFocusStateFollowsTheFocusedFieldWhileTheScreenIsVisible() throws {
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }
         let screen = try makeScreen()
         screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200))
@@ -39,20 +34,23 @@ final class LoomFocusStateTests: XCTestCase {
         screen.viewDidAppear(false)
         let loom = try XCTUnwrap(screen.loomView)
         loom.updateNow()
-        for field in ["first", "second"] {
-            XCTAssertTrue(loom.focusField(id: field))
-            turn()
-            XCTAssertEqual(loom.runtime.value(of: "focused"), .string(field))
+        func focused(_ change: () -> Void) -> String? {
+            change()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            return loom.runtime.value(of: "focused")?.asString
         }
-        window.makeFirstResponder(nil)
-        turn()
-        XCTAssertEqual(loom.runtime.value(of: "focused"), .string(""))
-        _ = loom.focusField(id: "first")
-        turn()
+        for field in ["first", "second"] { XCTAssertEqual(focused { XCTAssertTrue(loom.focusField(id: field)) }, field) }
+        XCTAssertEqual(focused { window.makeFirstResponder(nil) }, "")
+        _ = focused { _ = loom.focusField(id: "first") }
         screen.viewWillDisappear(false)
         XCTAssertEqual(loom.runtime.value(of: "focused"), .string(""))
-        _ = loom.focusField(id: "second")
-        turn()
-        XCTAssertEqual(loom.runtime.value(of: "focused"), .string(""))
+        XCTAssertEqual(focused { _ = loom.focusField(id: "second") }, "")
     }
+
+    #if !os(macOS)
+    func testAProtectedViewStaysOutOfCaptures() {
+        let view = LoomHostView(frame: .zero)
+        for enabled in [true, false] { Hosts.current.protectFromCapture(view, enabled); XCTAssertEqual(view.preventsCapture, enabled) }
+    }
+    #endif
 }

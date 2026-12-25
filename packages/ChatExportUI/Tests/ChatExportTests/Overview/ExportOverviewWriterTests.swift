@@ -42,6 +42,7 @@ final class ExportOverviewWriterTests: XCTestCase {
         let directory = try makeDirectory()
         try ExportHTMLAssets.write(to: directory, colors: nil)
         let css = try String(contentsOf: directory.appendingPathComponent("css/style.css"), encoding: .utf8)
+        XCTAssertFalse(css.utf8.contains(0x0D))
         for selector in [".text pre", ".text code"] {
             let rule = try XCTUnwrap(css.components(separatedBy: "\n\(selector) {").dropFirst().first?.components(separatedBy: "}").first, selector)
             XCTAssertTrue(rule.contains("white-space: pre-wrap;"), selector)

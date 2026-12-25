@@ -407,7 +407,7 @@ func installStoriesUIHooks() {
     hooks.makeStoryReactionsList = { context, available, maxCount, allowToAll, presentation, add, reveal in
         let width = ContextAddReactionsListView.width(for: available.count, maxCount: maxCount, allowToAll: allowToAll)
         let rect = CGRect(x: 0, y: 0, width: width + 20 + (allowToAll ? 0 : 20), height: 40 + 20)
-        let panel = popupPanel(rect)
+        let panel = Hosts.current.popupPanel(rect, holding: nil)
         let revealHandler: ((StickerFrameSource) -> Void)? = reveal.map { reveal in { source in reveal(source.view) } }
         let view = ContextAddReactionsListView.make(frame: rect, context: context, list: available, add: { value, _, fromRect in
             add(value, fromRect)

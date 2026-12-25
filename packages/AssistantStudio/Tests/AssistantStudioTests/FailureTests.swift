@@ -88,7 +88,7 @@ final class FailureTests: StudioTestCase {
 
     func testF06DraftSizeBudget() {
         let id = "assistant.big"
-        let huge = "state context = [:]\n" + String(repeating: "Text(\"padding\")\n", count: 5000)
+        let huge = "state context = [:]\n" + String(repeating: "Text(\"padding\")\n", count: 9000)
         XCTAssertEqual(agent.perform("addon_write", ["id": id, "files": ["documents/main.loom": huge]])["kind"] as? String, "budget")
         ok(agent.perform("addon_new", ["kind": "panel", "name": "Big", "id": id]))
         ok(agent.perform("addon_write", ["id": id, "files": ["documents/extra.loom": "Text(\"small\")"]]))

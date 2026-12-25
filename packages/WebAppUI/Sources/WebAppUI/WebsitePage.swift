@@ -61,7 +61,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     }
     private lazy var findTargetStorage = WebPageFindTarget { [weak self] in self?.webView }
     var findTarget: (any BrowserPageFindTarget)? { findTargetStorage }
-    var window: PageWindow? { screen?.window }
+    var window: PageWindow? { screen?.window as? PageWindow }
 
     init(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager, webViews: PlatformWebViews, store: @escaping () -> PlatformWebStore) {
         self.context = context

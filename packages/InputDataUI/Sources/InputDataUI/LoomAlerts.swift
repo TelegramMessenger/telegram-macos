@@ -1,7 +1,7 @@
 import ColorPalette
 import Foundation
 import Localization
-import LoomAppKit
+import PlatformServices
 import LoomCore
 import Colors; import FoundationUtils
 import LoomTelegram

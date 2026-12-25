@@ -6,7 +6,7 @@ import LiveCaptionsStreams
 func littleEndianFloats(_ data: Data) -> [Float] {
     let bytes = [UInt8](data)
     return stride(from: 0, to: bytes.count - bytes.count % 4, by: 4).map { index in
-        Float(bitPattern: UInt32(bytes[index]) | UInt32(bytes[index + 1]) << 8 | UInt32(bytes[index + 2]) << 16 | UInt32(bytes[index + 3]) << 24)
+        Float(bitPattern: bytes[index ..< index + 4].reversed().reduce(0) { $0 << 8 | UInt32($1) })
     }
 }
 

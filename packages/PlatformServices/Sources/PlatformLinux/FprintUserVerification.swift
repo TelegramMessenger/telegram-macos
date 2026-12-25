@@ -88,7 +88,7 @@ public final class FprintUserVerification: PlatformUserVerification {
 
 private final class FprintRequest {
     private enum Phase {
-        case idle, claiming, starting, verifying, stopping, closed
+        case waiting, idle, claiming, starting, verifying, stopping, closed
     }
 
     private let bus: FprintBus
@@ -96,7 +96,7 @@ private final class FprintRequest {
     private let deliver: (@escaping () -> Void) -> Void
     private let lock = NSLock()
     private var completion: ((Result<Void, PlatformUserVerificationError>) -> Void)?
-    private var phase = Phase.idle
+    private var phase = Phase.waiting
     private var isFinished = false
     private var restarts = false
     private var attempts = FprintUserVerification.attempts
@@ -123,7 +123,12 @@ private final class FprintRequest {
     }
 
     func start() {
-        guard lock.withLock({ !isFinished }) else { return close() }
+        let isOpen = lock.withLock {
+            guard !isFinished else { return false }
+            phase = .idle
+            return true
+        }
+        guard isOpen else { return close() }
         keep(bus.onServiceLoss { [weak self] in self?.lose() })
         bus.defaultDevice { [self] in found($0) }
     }
@@ -141,6 +146,7 @@ private final class FprintRequest {
         observations = []
         lock.unlock()
         ended.forEach { $0.cancel() }
+        if phase == .idle { close() }
         if phase == .verifying { stop() }
         deliver { [self] in
             let completion: ((Result<Void, PlatformUserVerificationError>) -> Void)? = lock.withLock {

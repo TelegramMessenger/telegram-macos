@@ -14,6 +14,7 @@ import ui
 import payments
 import motion
 import text
+import g3d
 
 state address = ""
 state isOwnWallet = true
@@ -24,7 +25,13 @@ state platform = ["arch": "arm64"] from app.info()
 state appearance = ["dark": false] from app.theme()
 
 state qrRevealed = false
-state diamondIntro = diamondIntroTrack()
+state gem = receiveGemMotion()
+state gemShown = gramDiamondShown(receiveGemMotion(), receiveGemMotion(), 0)
+state gemOrigin = -1.0
+state gemNext = 0.0
+state gemDrag = [0, 0]
+state gemGrip = ["from": 0, "at": -1, "holding": false, "value": 0]
+state gemIntro = ["on": true, "lift": 0, "scale": 1]
 
 func addressGroups(addr) = map(range(0, ceil(count(addr) / 4)), i => substring(addr, i * 4, (i + 1) * 4))
 func ringText(groups) = count(groups) == 0 ? "" : "· " + upper(join(groups, " ")) + " "
@@ -216,7 +223,43 @@ func springScale(t) {
 }
 
 func diamondQr() = platform.arch == "arm64"
-func diamondPlayback(g) = ["x": g.cutX, "y": g.cutY, "side": g.cutSide, "width": g.cutSide * 0.72, "lightBackground": !appearance.dark]
+func receiveGemMotion() = [...gramDiamondMotion(), "interrupted": true, "sway": 1, "speed": 0.241660973353061, "bursts": []]
+func gemGripValue(g, now) {
+    let elapsed = max(0, now - g.at)
+    let t = min(1, elapsed / 0.46)
+    let s = t * t * (3 - 2 * t)
+    let settle = 1 - gramDiamondExp(-5.6 * s) * (cos(6.2 * s) + 5.6 / 6.2 * sin(6.2 * s))
+    return g.at < 0 ? 0 : (g.holding ? (t >= 1 ? 1 : g.from + (1 - g.from) * settle) : (elapsed >= 1.96 ? 0 : g.from * gramDiamondExp(-4.2 * elapsed) * cos(7 * elapsed)))
+}
+func gemGripMoving(g, now) = g.at >= 0 && now - g.at < (g.holding ? 0.46 : 1.96)
+func gemMoving() = gramDiamondBusy(gem) || gemIntro.on || gemGrip.at >= 0
+func gemHold(holding, now) = ["from": reduceMotion ? (holding ? 1 : 0) : gemGrip.value, "at": reduceMotion ? -1 : now, "holding": holding, "value": reduceMotion ? (holding ? 1 : 0) : gemGrip.value]
+func gemNow() = g3d.time() - gemOrigin
+func gemZoom(g) = min(2.4, max(0.05, g.cutSide * 0.72 * 1.52 / 236 * (1 + 2.75 * gemGrip.value) * gemIntro.scale))
+func gemLensRadius(width, zoom) = 0.96 * 1.12 * width / 2 * 0.948985 * zoom / 1.52
+func gemLens(g, zoom) = ["strength": gemGrip.value, "radius": gemLensRadius(236, zoom), "light": !appearance.dark,
+    "center": [0, -0.12 * zoom / 1.52 * 118], "rect": [-(g.cutX + g.cutSide / 2), -(g.cutY + g.cutSide / 2 + gemIntro.lift), 236, 236]]
+
+on tick(dt) {
+    if gemOrigin < 0 { gemOrigin = g3d.time() - dt }
+    let now = gemNow()
+    if gemIntro.on {
+        let p = diamondProgress(now)
+        gemIntro = now >= diamondIntroDuration || !qrRevealing() ? ["on": false, "lift": 0, "scale": 1] : ["on": true, "lift": diamondLift(p), "scale": diamondOpening(p)]
+    }
+    if gemGrip.at >= 0 {
+        gemGrip = [...gemGrip, "value": gemGripValue(gemGrip, now), "at": gemGrip.holding || gemGripMoving(gemGrip, now) ? gemGrip.at : -1]
+    }
+    if gemMoving() {
+        gem = gramDiamondAdvance(gem, now - gem.time)
+        gemShown = gramDiamondShown(gem, gem, 0)
+        gemNext = now
+    } else if now >= gemNext {
+        gem = gramDiamondCoast(gem, now - gem.time)
+        gemShown = gramDiamondAhead(gem, now)
+        gemNext = now + 0.05
+    }
+}
 
 func diamondProgress(elapsed) {
     let omega = 2 * 3.141592653589793 / 0.9
@@ -229,10 +272,7 @@ func diamondBounce(progress) = progress > 1 ? 0.49 : 1
 func diamondLift(progress) = -192 * progress * (1 - progress) * diamondBounce(progress)
 func diamondOpening(progress) = 1 + 4 * (progress > 1 ? -pow(progress - 1, 1.25) : pow(1 - progress, 1.25)) * diamondBounce(progress)
 let diamondIntroDuration = 0.71
-func diamondIntroTrack() {
-    let progress = map(range(128), i => diamondProgress(i / 127 * 0.71))
-    return ["lift": map(progress, p => diamondLift(p)), "scale": map(progress, p => diamondOpening(p))]
-}
+func qrRevealing() = !reduceMotion && !qrRevealed
 
 let markerSpringSamples = 40
 func markerScaleValues() = [0.01] + map(range(0, markerSpringSamples + 1), i => springScale(i / markerSpringSamples * 0.5))
@@ -361,18 +401,20 @@ ReceivePage(background: "#0079FF") {
                                                 .transition("none")
                                                 .keyframes(opacity: reveal ? [0, 0, 1] : [], times: [0, qrIntroDelay / (qrIntroDelay + qrFade), 1], duration: qrIntroDelay + qrFade, curves: ["linear", "easeOut"])
                                         }
-                                    }.frame(width: 236, height: 236).pixelSnap(false).id("qrArtwork")
+                                    }.frame(width: 236, height: 236).pixelSnap(false).id("gramDiamondLens")
                                     if diamondQr() {
-                                        Media("walletReceive:qrVisuals:" + address)
-                                            .frame(width: 236, height: 236)
+                                        let g = art.geometry
+                                        let zoom = gemZoom(g)
+                                        GramDiamondView(m: gem, shown: gemShown, width: 236, height: 236, origin: gemOrigin, reduced: reduceMotion,
+                                                        tickFps: gemMoving() ? 0 : gramDiamondTickFps(gem, gemNext), zoom: zoom,
+                                                        stars: [...gramDiamondStars, "on": false], mode: "continuous", lens: gemGrip.value > 0.001 ? gemLens(g, zoom) : nil)
+                                            .offset(x: g.cutX + g.cutSide / 2 - 118, y: g.cutY + g.cutSide / 2 + gemIntro.lift - 118)
                                             .transition("none")
-                                            .accessibility(role: "none")
-                                        Media("walletReceive:diamond:" + address)
-                                            .playback(diamondPlayback(art.geometry))
-                                            .keyframes(params: reveal ? diamondIntro : nil, events: [["at": 1, "name": "settled", "args": []]], duration: diamondIntroDuration)
-                                            .snapshotSource("qrArtwork")
-                                            .frame(width: 236, height: 236)
-                                            .transition("none")
+                                        Spacer().frame(width: g.cutSide, height: g.cutSide).offset(x: g.cutX, y: g.cutY + gemIntro.lift)
+                                            .onDrag { let now = gemNow()
+                                                if began { gem = gramDiamondPress(gramDiamondNow(gem, now), now); gemDrag = [0, 0]; gemNext = now; gemGrip = gemHold(true, now); gemIntro = ["on": false, "lift": 0, "scale": 1] }
+                                                gem = gramDiamondMove(gem, dx - gemDrag[0], dy - gemDrag[1], 220, now); gemDrag = [dx, dy]
+                                                if ended { gem = gramDiamondRelease(gem, now, reduceMotion ? 0 : vx, false); gemGrip = gemHold(false, now) } }
                                             .accessibility(role: "none")
                                     } else {
                                         VStack(spacing: 0, alignment: .center) {

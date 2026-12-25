@@ -6,8 +6,19 @@ import FoundationNetworking
 import Glibc
 #elseif canImport(Darwin)
 import Darwin
+#elseif os(Windows)
+import CRT
+import WinSDK
 #endif
 import PlatformServices
+
+func setTestEnvironment(_ name: String, _ value: String?) {
+    #if os(Windows)
+    _putenv_s(name, value ?? "")
+    #else
+    if let value { setenv(name, value, 1) } else { unsetenv(name) }
+    #endif
+}
 
 final class LocalTestNetwork: PlatformNetwork {
     private(set) var handlers: [PlatformSessionHandlers] = []
@@ -52,8 +63,16 @@ final class LocalTestServer: @unchecked Sendable {
         let text: String
     }
 
+    #if os(Windows)
+    private typealias Socket = SOCKET
+    private typealias Length = Int32
+    #else
+    private typealias Socket = Int32
+    private typealias Length = socklen_t
+    #endif
+
     let port: UInt16
-    private let listener: Int32
+    private let listener: Socket
     private let lock = NSLock()
     private var seen: [Request] = []
     private var stopped = false
@@ -65,22 +84,46 @@ final class LocalTestServer: @unchecked Sendable {
         self.answer = answer
         #if canImport(Glibc)
         listener = Glibc.socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        #elseif os(Windows)
+        var version = WSADATA()
+        guard WSAStartup(0x0202, &version) == 0 else { return nil }
+        listener = WinSDK.socket(AF_INET, SOCK_STREAM, 0)
         #else
         listener = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         #endif
         var address = sockaddr()
-        address.sa_family = sa_family_t(AF_INET)
+        address.sa_family = .init(AF_INET)
         address.sa_data = (0, 0, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
-        var length = socklen_t(MemoryLayout<sockaddr>.size)
+        var length = Length(MemoryLayout<sockaddr>.size)
         let ready = bind(listener, &address, length) == 0 && listen(listener, 16) == 0 && getsockname(listener, &address, &length) == 0
         port = UInt16(UInt8(truncatingIfNeeded: address.sa_data.0)) << 8 | UInt16(UInt8(truncatingIfNeeded: address.sa_data.1))
-        guard ready else { close(listener); return nil }
+        guard ready else { Self.close(listener); return nil }
         Thread.detachNewThread { [self] in serve() }
     }
 
     func stop() { lock.withLock { stopped = true } }
 
     func url(_ path: String, scheme: String = "http") -> URL { URL(string: "\(scheme)://127.0.0.1:\(port)\(path)")! }
+
+    private static func close(_ socket: Socket) {
+        #if canImport(Glibc)
+        _ = Glibc.close(socket)
+        #elseif os(Windows)
+        closesocket(socket)
+        #else
+        _ = Darwin.close(socket)
+        #endif
+    }
+
+    private static func isReadable(_ socket: Socket) -> Bool {
+        #if os(Windows)
+        var waiting = WSAPOLLFD(fd: socket, events: SHORT(POLLRDNORM), revents: 0)
+        return WSAPoll(&waiting, 1, 20) > 0
+        #else
+        var waiting = pollfd(fd: socket, events: Int16(POLLIN), revents: 0)
+        return poll(&waiting, 1, 20) > 0
+        #endif
+    }
 
     private static func isWhole(_ text: String) -> Bool {
         guard let end = text.range(of: "\r\n\r\n") else { return false }
@@ -90,19 +133,22 @@ final class LocalTestServer: @unchecked Sendable {
     }
 
     private func serve() {
-        defer { close(listener) }
+        defer { Self.close(listener) }
         while !lock.withLock({ stopped }) {
-            var waiting = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
-            guard poll(&waiting, 1, 20) > 0 else { continue }
+            guard Self.isReadable(listener) else { continue }
             let connection = accept(listener, nil, nil)
+            #if os(Windows)
+            guard connection != INVALID_SOCKET else { continue }
+            #else
             guard connection >= 0 else { continue }
+            #endif
             #if canImport(Darwin)
             var quiet: Int32 = 1
             setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &quiet, socklen_t(MemoryLayout<Int32>.size))
             #endif
             var text = "", buffer = [UInt8](repeating: 0, count: 4096)
             while !Self.isWhole(text) {
-                let count = read(connection, &buffer, buffer.count)
+                let count = Int(recv(connection, &buffer, .init(buffer.count), 0))
                 guard count > 0 else { break }
                 text += String(decoding: buffer[..<count], as: UTF8.self)
             }
@@ -114,13 +160,15 @@ final class LocalTestServer: @unchecked Sendable {
             while sent < bytes.count {
                 #if canImport(Glibc)
                 let count = send(connection, Array(bytes[sent...]), bytes.count - sent, Int32(MSG_NOSIGNAL))
+                #elseif os(Windows)
+                let count = Int(send(connection, bytes[sent...].map(CChar.init(bitPattern:)), Int32(bytes.count - sent), 0))
                 #else
                 let count = send(connection, Array(bytes[sent...]), bytes.count - sent, 0)
                 #endif
                 guard count > 0 else { break }
                 sent += count
             }
-            close(connection)
+            Self.close(connection)
         }
     }
 }

@@ -14,7 +14,7 @@ Task recipes for coding agents. Each one lists the steps, the files to touch, th
 ## Add a setting or a toggle to a Settings page
 
 1. Run `tools/tgdocs/tgdocs where "Check Spelling While Typing"` with a nearby title. In [settings.general.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom), trace `spellWhileTyping` from `settings.get("input.spell_check")` through `settingKeys`, `switches()` and the `SettingsPage` row to `on toggle(id)`.
-2. Check the [settings allow-list](loom/screens/app-data.md#settings-allow-list). For a new local key follow the matching storage helper in `LoomAppSettingsCatalog.make` in [LoomAppDataAppBackend.swift](../packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataAppBackend.swift). Update the table and `documentedKeys` in [the backend tests](../packages/TelegramCoreBackend/Tests/TelegramCoreBackendTests/LoomAppDataAppBackendTests.swift). Use TelegramEngine for server settings.
+2. Check the [settings allow-list](loom/screens/app-data.md#settings-allow-list). For a new local key follow the matching storage helper in `LoomAppSettingsCatalog.make` in [LoomAppDataAppBackend.swift](../packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataAppBackend.swift). Update the table and `documentedKeys` in [the backend tests](../packages/TelegramCoreBackend/Tests/TelegramEngineBackendTests/LoomAppDataAppBackendTests.swift). Use TelegramEngine for server settings.
 3. Add the localized row using the existing contracts. Include its state in the mock and check the expected write as in [settings.general.test.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.test.loom). Add searchable entries to [settings.search.catalog.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.search.catalog.loom) with a stable ID and route.
 4. [Verify live](START_HERE.md#4-fixing-a-ui-bug) in both themes, reopen the page to check persistence and follow the [pre-commit checks](#check-a-change-before-committing).
 
@@ -59,6 +59,12 @@ Read: [engine/telegram-api.md](loom/engine/telegram-api.md) (delivery modes, sou
 1. Reuse an existing key when the meaning matches. Preserve the UTF-16 BOM in `Telegram-Mac/en.lproj/Localizable.strings`. See [LocalizationArchitecture.md](swift/LocalizationArchitecture.md) for the append command and accessor naming.
 2. Use `l10n("FreezeAccount.Title")` with your key in Loom or the matching typed `L` accessor in Swift. Supply `_one` and `_other` for plural counts.
 3. After changing keys or their uses run `python3 -B tools/l10n gen` and include changed `Strings+<Target>.swift` files. Verify with `python3 -B tools/l10n gen --check --check-translations`. English strings reload live.
+
+## Update the phone number rules
+
+1. Check out the metadata of libphonenumber with `git submodule update --init -- submodules/telegram-ios`, or name another copy of its `submodules/libphonenumber/Sources` with `--metadata <folder>`.
+2. Run `python3 -B tools/phone-numbers` and commit `packages/Strings/Sources/PhoneNumbers/PhoneNumberTable.swift`. Never edit it by hand. `--check` only compares.
+3. Add a sample for every new calling code to `PhoneNumberSamples.swift`. Prove: `swift test --package-path packages/Strings --filter PhoneNumbersTests`.
 
 ## Fix a UI bug in a Loom screen
 
@@ -127,7 +133,8 @@ Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test class
 - Use `tools/tgtest FrozenAccountFlowTests` with the relevant Swift package test class. To run the whole package use `tools/tgtest --package packages/<Name>`.
 - For Xcode suites prepare the [native build inputs](../INSTALL.md) at the current pins. Run one suite at a time using the package test script, as in [ChatUI](START_HERE.md#proving-a-history-fix).
 - For the portable parser suites on Linux run `tools/test-linux-parsers`. On Windows run `python tools/test-linux-parsers`. To cover another suite add one entry to its `SUITES` list. Suites run optimized and one test at a time, because the parsers have time limits. A suite that is slow to build and has no time limits can set `"optimized": False`. `IsolatedProcessTests` starts real sandboxed helpers; on Windows run it from the logged-on desktop, because over SSH there is none and it skips.
-- To check that a package builds whole on Linux run `tools/test-linux-packages <Name>` with a Linux toolchain or a container in `--prefix`. When it builds, add it to `tools/test-linux-packages.json`; that list only grows. On a Mac `LOOM_PORTABLE=1 swift package --package-path packages/<Name> describe` shows the same targets as Linux.
+- To check that a package builds whole on Linux run `tools/test-linux-packages <Name>` with a Linux toolchain or a container in `--prefix`. When it builds, add it to `tools/test-linux-packages.json`; that list only grows. A package that needs the Telegram engine goes under `engine` there: set `TELEGRAM_ENGINE` as [the engine's README](../tools/engine/README.md#stage) says to build it. On a Mac `LOOM_PORTABLE=1 swift package --package-path packages/<Name> describe` shows the same targets as Linux.
+- `LiveCaptions` has a helper that needs the Rust library of `core-xprojects/tinyasr/build.sh`; without it Linux and Windows build only the client. Run `git submodule update --init submodules/tinyasr`, check out `submodules/telegram-ios` with `mtproto-engine` as for the [engine](../tools/engine/README.md#stage), because the script reads the Rust version there, and start the script, on Windows in Git Bash. If you built the package before, SwiftPM still leaves the helper out; run `swift package --package-path packages/LiveCaptions purge-cache` and touch its `Package.swift` then. With the library in place `tools/test-linux-parsers` needs `LOOM_PORTABLE=1`.
 - For markup alone check live day and night shots and skip test runs.
 
 ## Check ChatHistoryPosition and Loom on Linux
@@ -168,13 +175,13 @@ Four passes mean both packages built and passed their tests. If the first build 
 `tools/lint-portable` counts imports, and the Apple type names that reach a package without one, through the re-exports of LoomUI, LoomAppKit and PlatformMac (`CGImage`, `CGColor`, `NSView`, the `TextRun` aliases); the census is per file and only goes down, and `--all --package <Name>` lists the files. `tools/lint-linux` compiles every module of `packages/` for Linux in dependency order, on a Mac too. It checks declarations and function bodies and stops before machine code and linking, so it doesn't replace the tests in `tools/test-linux-parsers`.
 
 1. On a Mac install Swift 6.2.3 and its static Linux SDK from [swift.org](https://www.swift.org/install/) into `~/Library/Developer/Toolchains` and `~/Library/org.swift.swiftpm/swift-sdks`. `LINUX_SWIFT_TOOLCHAIN` and `LINUX_SWIFT_SDK` name other folders. On Linux it uses the `swiftc` on `PATH`.
-2. Stage the engine once: `python3 -B tools/portable-client/stage.py --engine <folder>` needs Python 3.10. Its TelegramCore, Postbox and SwiftSignalKit stand in for the submodules. Pass `--engine <folder>` or set `LINUX_ENGINE_TREE`. The `<folder>/tree` of the whole client works too. Without it the modules that need them are skipped.
+2. Stage the engine once: `python3 -B tools/engine/stage.py <folder>` needs Python 3.10. Its TelegramCore, Postbox and SwiftSignalKit stand in for the submodules. Pass `--engine <folder>` or set `LINUX_ENGINE_TREE`. Without it the modules that need them are skipped.
 3. Run `python3 -B tools/lint-linux <Package>` for the errors of one package, or `--all` for every module with its first errors or the modules that block it. The first full run takes a few minutes; later ones compile only what changed.
 4. Fix a module by its own errors first. Make a dependency on Mac code conditional in `Package.swift` with `.when(platforms: [.macOS])`, move the Mac part behind `Platform.current` or a Loom protocol, and use `#if os(macOS)` only for code that hands over native views.
 5. Record what passes with `python3 -B tools/lint-linux --update-baseline`. It adds modules to `tools/lint-linux.baseline.json` and removes only deleted ones. `--ci` fails when a recorded module stops compiling.
 6. A module that is itself the Mac side, such as an XPC service, goes into `tools/lint-linux.allow.json` under `mac_only` with a reason that names the portable part. It doesn't count towards its package, and a module that needs it on Linux still fails. `PlatformMac` is Mac only by definition. A prebuilt native library that also builds for Linux goes under `linux_libraries`; the check then reads its C headers and doesn't link it.
 
-To build one of these packages with SwiftPM on Linux or Windows, set `TELEGRAM_ENGINE` to the same folder, as [the portable client's README](../tools/portable-client/README.md#engine-for-the-repositorys-packages) shows.
+To build one of these packages with SwiftPM on Linux or Windows, set `TELEGRAM_ENGINE` to the same folder, as [its README](../tools/engine/README.md#stage) shows.
 
 The static SDK has no kernel headers, so the sandbox code of `PlatformIsolation` is compiled only on Linux itself.
 

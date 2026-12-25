@@ -97,7 +97,7 @@ class Endpoint:
     def summary(self):
         frequency = FREQUENCIES[self.binding.mode]
         result = self.binding.result or self.method.get("signalValue", self.method.get("result", "Value"))
-        return f"{frequency} {result}. Permission {self.binding.permission}."
+        return f"{frequency} {result}. Permission {self.binding.permission}. {self.binding.description}".rstrip()
 
 
 def quoted(value):
@@ -211,15 +211,17 @@ def declarations(endpoints):
         groups = collections.defaultdict(list)
         for item in endpoints:
             groups[expression(item)].append("." + item.case)
-        access = "private" if name == "resultType" else "public"
-        lines += ["", f"    {access} var {name}: {swift_type} {{", "        switch self {"]
+        lines += ["", f"    public var {name}: {swift_type} {{", "        switch self {"]
         for result, cases in groups.items():
             lines += [f"        case {', '.join(cases)}: return {result}"]
         lines += ["        }", "    }"]
     lines += ["", "    public var summary: String {", "        let frequency: String", "        switch delivery {"]
     for mode, frequency in FREQUENCIES.items():
         lines.append(f"        case .{mode}: frequency = {quoted(frequency)}")
-    lines += ["        }", '        return "\\(frequency) \\(resultType). Permission \\(permission.rawValue)."', "    }"]
+    lines += ["        }", '        return "\\(frequency) \\(resultType). Permission \\(permission.rawValue)." + (Self.descriptions[self].map { " " + $0 } ?? "")', "    }"]
+    lines += ["", "    public static let descriptions: [Self: String] = ["]
+    lines += [f"        .{item.case}: {quoted(item.binding.description)}," for item in endpoints if item.binding.description] or ["        :"]
+    lines.append("    ]")
     return "\n".join([*lines, "}", ""])
 
 

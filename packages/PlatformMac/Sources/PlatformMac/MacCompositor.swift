@@ -32,12 +32,6 @@ final class MacCompositor: PlatformCompositor {
         return true
     }
 
-    func attach(_ overlay: AnyObject, to host: PlatformHost) -> Bool {
-        guard let overlay = overlay as? CALayer, let host = host as? MacSnapshotHost else { return false }
-        host.attachSnapshotLayer(overlay)
-        return true
-    }
-
     func setPaused(_ paused: Bool, for host: PlatformHost) {
         guard let layer = host.compositingSurface as? CALayer else { return }
         if paused {
@@ -90,8 +84,8 @@ public final class MacHostedLayers {
 
     public init() {}
 
-    public func attach(_ token: String, to parent: CALayer) -> PlatformSurface? {
-        guard let layer = make?(token) else { return nil }
+    public func attach(_ token: String, to parent: PlatformSurface) -> PlatformSurface? {
+        guard let parent = parent.nativeLayer, let layer = make?(token) else { return nil }
         layer.zPosition = 0
         parent.addSublayer(layer)
         return layer

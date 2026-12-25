@@ -1,4 +1,4 @@
-#if !canImport(CoreVideo)
+#if !canImport(MacVideoPixels)
 import Foundation
 import XCTest
 @testable import MediaDecodeXPC
@@ -6,7 +6,7 @@ import XCTest
 final class MediaDecodeSampleTests: XCTestCase {
     func testAVideoSampleKeepsItsPictureAndMovesByTheOffset() throws {
         let buffer = try XCTUnwrap(MediaPlaneBuffer(format: .bgra, width: 1, height: 1, bytes: [1, 2, 3, 4]))
-        let frame = MediaDecodeVideoFrame(pixelBuffer: buffer, pts: MediaTime(value: 3, timescale: 30), duration: MediaTime(value: 1, timescale: 30))
+        let frame = MediaDecodeVideoFrame(pixels: buffer, pts: MediaTime(value: 3, timescale: 30), duration: MediaTime(value: 1, timescale: 30))
         XCTAssertEqual(frame.presentationTimestamp, MediaDecodeTimestamp(value: 3, timescale: 30))
         let sample = try XCTUnwrap(frame.displaySample(pixelBuffer: buffer, offset: XCTUnwrap(MediaDecodeTimestamp(value: 1, timescale: 1))))
         guard case let .video(picture) = sample.content else { return XCTFail("the sample holds no picture") }

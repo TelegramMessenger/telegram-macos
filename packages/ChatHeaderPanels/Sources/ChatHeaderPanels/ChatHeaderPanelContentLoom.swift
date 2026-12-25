@@ -168,15 +168,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
     }
 
     override func hostedLayer(_ element: Element) -> LoomHostedLayer? {
-        if tasks && element.style.image == "pinned:tasks" { return ActivitySurfaceHost(document?.view, ancestor: documentKey + "|open") }
-        let route = element.style.image.split(separator: ":")
-        guard route.count == 4, route[0] == "pinned", route[1] == "layer", let key = Int(route[3]),
-              let reply = replies.first(where: { $0.slot == key }) else { return nil }
-        switch route[2] {
-        case "header", "message": return ChatPinnedGlyphLayer(item: reply, header: route[2] == "header")
-        case "thumb": return ChatPinnedReplyThumbnailLayer(item: reply)
-        default: return nil
-        }
+        tasks && element.style.image == "pinned:tasks" ? ActivitySurfaceHost(document?.view, ancestor: documentKey + "|open") : nil
     }
 
     func updateCopyProtection(_ enabled: Bool) {

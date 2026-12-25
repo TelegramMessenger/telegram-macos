@@ -26,14 +26,22 @@ extension Ed25519 {
             scalar = Ed25519.littleEndianWords(digest[..<32])
             prefix = Array(digest[32...])
             rawRepresentation = Data(seed)
-            publicKey = Data(EdwardsPoint.base.multiplied(bySecret: scalar).words.littleEndianBytes)
+            publicKey = Data(EdwardsPoint.baseMultiplied(bySecret: scalar).words.littleEndianBytes)
         }
 
         public func signature(for message: Data) -> Data {
             let nonce = Ed25519.reduced(Ed25519.littleEndianWords(SHA512Digest.hash(prefix + message)[...]))
-            let commitment = EdwardsPoint.base.multiplied(bySecret: nonce).words.littleEndianBytes
+            let commitment = EdwardsPoint.baseMultiplied(bySecret: nonce).words.littleEndianBytes
             let challenge = Ed25519.reduced(Ed25519.littleEndianWords(SHA512Digest.hash(commitment + publicKey + message)[...]))
             return Data(commitment + Ed25519.product(challenge, scalar, adding: nonce).littleEndianBytes)
+        }
+
+        public func sharedSecret(with publicKey: Data) -> Data? {
+            guard publicKey.count == Ed25519.publicKeyBytes else { return nil }
+            let y = Curve25519Field(words: Ed25519.littleEndianWords([UInt8](publicKey)[...]))
+            let u = (.one + y) * (.one - y).inverse
+            let secret = MontgomeryPoint.multiple(of: u, bySecret: scalar).words
+            return secret.reduce(0, |) == 0 ? nil : Data(secret.littleEndianBytes)
         }
     }
 }

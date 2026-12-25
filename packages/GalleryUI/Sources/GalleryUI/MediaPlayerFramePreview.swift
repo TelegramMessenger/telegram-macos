@@ -1,67 +1,75 @@
+import LottiePlayer
 import Foundation
+import LoomCore
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-import LoomCore
+import MediaDecodeXPC
 
-public enum MediaPlayerFramePreviewResult {
-    case image(LoomPixelImage)
-    case waitingForData
-}
+typealias MediaPlayerFramePreviewResult = FramePreviewUpdate<LoomPixelImage>
+typealias MediaPlayerFramePreview = FramePreviews<IsolatedMediaPreviewStream>
 
-private final class MediaPlayerFramePreviewImpl {
-    private let queue: Queue
-    private let source: IsolatedMediaFramePreviewSource
-    private let currentFrameDisposable = MetaDisposable()
-    private var isTakingFrame = false
-    private var nextFrameTimestamp: Double?
-    let framePipe = ValuePipe<MediaPlayerFramePreviewResult>()
+final class IsolatedMediaPreviewStream: FramePreviewStream {
+    private let stream: MediaDecodeStream
 
-    init(queue: Queue, postbox: Postbox, fileReference: FileMediaReference) {
-        self.queue = queue
-        source = IsolatedMediaFramePreviewSource(queue: queue, postbox: postbox, fileReference: fileReference)
+    init(_ stream: MediaDecodeStream) {
+        self.stream = stream
     }
 
-    deinit { currentFrameDisposable.dispose() }
+    func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) {
+        stream.seek(toSeconds: seconds, preferredTimescale: preferredTimescale, completion: completion)
+    }
 
-    func generateFrame(at timestamp: Double) {
-        guard !isTakingFrame else {
-            nextFrameTimestamp = timestamp
-            return
+    func read(completion: @escaping (Result<MediaDecodeOutput?, FramePreviewFailure>) -> Void) {
+        stream.read { completion($0.mapError(FramePreviewFailure.init)) }
+    }
+
+    func image(_ frame: MediaDecodeOutput) -> LoomPixelImage? {
+        guard case let .video(frame) = frame else { return nil }
+        return isolatedMediaImage(frame, info: stream.info, maximumSize: CGSize(width: 1280, height: 1280))
+    }
+
+    func close() {
+        stream.close()
+    }
+}
+
+private extension FramePreviewFailure {
+    init(_ error: MediaDecodeError) {
+        switch error {
+        case .busy: self = .busy
+        case .poisoned, .rejected, .missingTrack: self = .permanent
+        default: self = .temporary
         }
-        isTakingFrame = true
-        let frames = source.ready |> filter { $0 } |> take(1) |> mapToSignal { [source] _ in source.takeFrame(at: timestamp) }
-        currentFrameDisposable.set((frames |> deliverOn(queue)).start(next: { [weak self] result in
-            guard let self else { return }
-            guard case let .image(image) = result else { return self.framePipe.putNext(.waitingForData) }
-            if let image { self.framePipe.putNext(.image(image)) }
-            self.isTakingFrame = false
-            if let next = self.nextFrameTimestamp {
-                self.nextFrameTimestamp = nil
-                self.generateFrame(at: next)
-            }
-        }))
-    }
-
-    func cancelPendingFrames() {
-        nextFrameTimestamp = nil
-        isTakingFrame = false
-        currentFrameDisposable.set(nil)
     }
 }
 
-final class MediaPlayerFramePreview {
-    private let impl: QueueLocalObject<MediaPlayerFramePreviewImpl>
+private extension FramePreviewDelays {
+    static let mediaDecode = FramePreviewDelays(
+        reopen: { MediaDecodeBackoff.delay(attempt: $0, initial: 0.5, maximum: 30, jitter: Double.random(in: 0 ... 1)) },
+        busy: { MediaDecodeBackoff.delay(attempt: $0, initial: 0.002, maximum: 0.032, jitter: Double.random(in: 0 ... 1)) }
+    )
+}
 
-    var generatedFrames: Signal<MediaPlayerFramePreviewResult, NoError> {
-        impl.signalWith { impl, subscriber in impl.framePipe.signal().start(next: subscriber.putNext) }
+extension FramePreviews where Stream == IsolatedMediaPreviewStream {
+    convenience init(postbox: Postbox, fileReference: FileMediaReference) {
+        self.init { queue in
+            FramePreviewSource(queue: queue, delays: .mediaDecode) { completion in
+                let opened: (Result<MediaDecodeStream, MediaDecodeError>) -> Void = { result in
+                    completion(result.map(IsolatedMediaPreviewStream.init).mapError(FramePreviewFailure.init))
+                }
+                let reference = fileReference.resourceReference(fileReference.media.resource)
+                if let size = fileReference.media.size ?? reference.resource.size, size > 0 {
+                    let input = IsolatedMediaResourceInput(postbox: postbox, reference: reference, size: size, location: fileReference.userLocation, contentType: fileReference.userContentType, fetchAutomatically: true)
+                    MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: false, hardware: false, completion: opened)
+                    return ActionDisposable { input.cancel() }
+                }
+                let fetch = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: reference, statsCategory: .generic).start()
+                let data = (postbox.mediaBox.resourceData(reference.resource) |> filter { $0.complete } |> take(1)).start(next: { value in
+                    openIsolatedMedia(path: value.storagePath, audio: false, hardware: false, completion: opened)
+                })
+                return ActionDisposable { data.dispose(); fetch.dispose() }
+            }
+        }
     }
-
-    init(postbox: Postbox, fileReference: FileMediaReference) {
-        let queue = Queue()
-        impl = QueueLocalObject(queue: queue) { MediaPlayerFramePreviewImpl(queue: queue, postbox: postbox, fileReference: fileReference) }
-    }
-
-    func generateFrame(at timestamp: Double) { impl.with { $0.generateFrame(at: timestamp) } }
-    func cancelPendingFrames() { impl.with { $0.cancelPendingFrames() } }
 }

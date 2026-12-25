@@ -110,6 +110,8 @@ public final class WindowsMediaControls: PlatformMediaControls {
     private var controlsGeneration = 0
     private var controlsPresent = true
     private var refresh: PlatformObservation?
+    private var refreshID = 0
+    private var refreshDeadline: Double?
     private var observation: PlatformObservation?
 
     public init(host: WindowsMediaHost, now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }, schedule: @escaping Schedule = WindowsMediaControls.scheduleOnBackgroundQueue) {
@@ -173,20 +175,40 @@ public final class WindowsMediaControls: PlatformMediaControls {
             shown = generation == controlsGeneration ? applied : nil
         }
         isApplying = false
+        let deadline = refreshDeadlineForShown()
+        if refreshDeadline == deadline {
+            lock.unlock()
+            return
+        }
         let previous = refresh
         refresh = nil
-        let generation = controlsGeneration
-        let delay = refreshDelay()
+        refreshID &+= 1
+        let id = refreshID
+        refreshDeadline = deadline
         lock.unlock()
         previous?.cancel()
-        guard let delay = delay else { return }
-        let next = schedule(delay) { [weak self] in self?.sync() }
-        let replaced: PlatformObservation? = lock.withLock {
-            guard generation == controlsGeneration else { return next }
-            defer { refresh = next }
-            return refresh
+        guard let deadline else { return }
+        let next = schedule(max(0.1, deadline - now())) { [weak self] in self?.fired(id) }
+        let obsolete = lock.withLock {
+            guard refreshID == id else { return true }
+            refresh = next
+            return false
         }
-        replaced?.cancel()
+        if obsolete { next.cancel() }
+    }
+
+    private func fired(_ id: Int) {
+        lock.lock()
+        guard refreshID == id else {
+            lock.unlock()
+            return
+        }
+        let completed = refresh
+        refresh = nil
+        refreshDeadline = nil
+        refreshID &+= 1
+        lock.unlock()
+        withExtendedLifetime(completed) { sync() }
     }
 
     private func nextStep() -> Step? {
@@ -210,9 +232,9 @@ public final class WindowsMediaControls: PlatformMediaControls {
         return .apply(Shown(state: next.state, artwork: next.artwork, position: last.position, at: last.at, advance: last.advance), changes)
     }
 
-    private func refreshDelay() -> TimeInterval? {
+    private func refreshDeadlineForShown() -> TimeInterval? {
         guard let shown = shown, shown.advance > 0, !shown.state.timeline.atEnd else { return nil }
-        return max(0.1, shown.at + Self.timelineInterval - now())
+        return shown.at + Self.timelineInterval
     }
 
     private func snapshot(at time: Double) -> Shown? {

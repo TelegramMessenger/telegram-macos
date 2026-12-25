@@ -21,14 +21,6 @@ final class HostedMediaBlock {
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func insertMediaBlock(kind: MediaKind, mediaID: String) {
-        guard !boxes.isEmpty else { return }
-        insertCaptionedMedia {
-            let block = MediaBlock(id: BlockID.generate(), kind: kind, mediaID: mediaID)
-            return MediaBlockBox(media: block, mapper: mapper, width: effectiveWidth)
-        }
-    }
-
     func syncMediaBlockViews() {
         guard !mediaBlockViews.isEmpty || boxes.contains(where: { $0 is MediaBlockBox }) else { return }
         var present = Set<String>()
@@ -90,17 +82,6 @@ extension DocumentCanvasSession {
         }
     }
 
-    func soleSelectedMedia<T: CanvasBlock>(of type: T.Type) -> T? {
-        guard selFrom != selTo else { return nil }
-        let lower = selFrom, upper = selTo
-        var selected: T?
-        for case let media as T in boxes where lower <= media.nodeStart && media.nodeStart < upper {
-            guard selected == nil, lower == media.nodeStart, upper <= media.textStart else { return nil }
-            selected = media
-        }
-        return selected
-    }
-
     func updateMediaSelectionHighlight() {
         guard let surface = mediaSelectionSurface else { return }
         surface.update(focusedColor: editorAppearance.selectionFocused, unfocusedColor: editorAppearance.selectionUnfocused) {
@@ -110,34 +91,6 @@ extension DocumentCanvasSession {
             $0.focused = window?.focusTarget === view
             $0.group = selectedCollageTile?.group.rawValue
             $0.tile = selectedCollageTile?.index
-        }
-    }
-
-    func selectMediaBlock(id: BlockID) {
-        guard let media = boxes.first(where: { $0.id == id }) as? MediaBlockBox else { return }
-        view.window?.makeFirstResponder(view)
-        if soleSelectedMedia(of: MediaBlockBox.self)?.id == media.id {
-            setCaret(global: media.nodeStart)
-        } else {
-            setCaret(global: media.nodeStart)
-            setSelectionHead(global: media.textStart)
-        }
-    }
-
-    func mediaBoxesFullyCovered() -> [CanvasBlock] {
-        guard selFrom != selTo else { return [] }
-        return boxes.filter { box in
-            if box is CaptionedMediaBlock {
-                return selFrom <= box.nodeStart && selTo >= box.textStart + box.textLength
-            }
-            if box is TableBlockBox {
-                guard let last = box.leafRegions().last else { return false }
-                return selFrom <= box.nodeStart && selTo >= last.globalStart + last.length
-            }
-            if box is ButtonRowBox {
-                return selFrom <= box.nodeStart && selTo >= box.nodeStart + box.nodeSize - 2
-            }
-            return false
         }
     }
 
@@ -152,13 +105,4 @@ extension DocumentCanvasSession {
         }
     }
 
-    func mediaContext(atCanvasPoint p: CGPoint) -> EditorMediaContext? {
-        for case let g as MediaGroupBlockBox in boxes where p.y >= g.frame.minY && p.y < g.textOrigin.y {
-            return EditorMediaContext(blockID: g.id.rawValue, kind: g.kind.rawValue)
-        }
-        for case let m as MediaBlockBox in boxes where p.y >= m.frame.minY && p.y < m.textOrigin.y {
-            return EditorMediaContext(blockID: m.id.rawValue, kind: m.kind.rawValue)
-        }
-        return nil
-    }
 }

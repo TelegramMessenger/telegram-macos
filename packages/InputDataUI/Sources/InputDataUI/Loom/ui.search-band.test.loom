@@ -1,5 +1,5 @@
 test "search keeps the cancel action outside the editor" {
-    set(width: 380, height: 50)
+    set(width: 380, height: 50, shown: true)
     expect(element("field").frame.x == 10 && element("field").frame.y == 10)
     expect(element("field").frame.height == 30)
     expect(element("field").frame.width + 20 == element("cancel").frame.x)
@@ -10,10 +10,39 @@ test "search keeps the cancel action outside the editor" {
 }
 
 test "profile search centers the editor inside the tab strip" {
-    set(width: 240, height: 40, embedded: true, ink: "accent")
+    set(width: 240, height: 40, embedded: true, ink: "accent", shown: true, inside: true)
     expect(element("field").frame.y == 5)
     expect(!element("separator").exists)
     expect(element("cancel").frame.x + element("cancel").frame.width == 230)
     tap("cancel")
     expectEvent("cancel", count: 1)
+}
+
+test "the band under the navigation bar slides by its height and reports when it is gone" {
+    handle("present", args: [true, false, true])
+    expect(shifts()[0] == -50 && shifts()[1] == 0 && count(fades()) == 0 && !sampled())
+    handle("present", args: [false, false, true])
+    expect(shifts()[0] == 0 && shifts()[1] == -50)
+    expectEvent("hidden", count: 0)
+    advance(200)
+    expectEvent("hidden", count: 1)
+}
+
+test "the band in the tab strip drops in on the host spring and fades out in place" {
+    handle("present", args: [true, true, true])
+    expect(sampled() && count(shifts()) == 61 && shifts()[0] == -10 && abs(shifts()[60]) < 0.02)
+    expect(fades()[0] == 0 && fades()[60] == 1 && fades()[30] == 1)
+    handle("present", args: [false, true, true])
+    expect(count(shifts()) == 0 && fades()[0] == 1 && fades()[1] == 0)
+}
+
+test "reopening search during its close keeps the band" {
+    handle("present", args: [true, false, false])
+    handle("present", args: [false, false, true])
+    advance(100)
+    handle("present", args: [true, false, true])
+    advance(300)
+    expectEvent("hidden", count: 0)
+    handle("present", args: [false, false, false])
+    expectEvent("hidden", count: 1)
 }

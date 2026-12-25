@@ -40,7 +40,8 @@ enum ExportHTMLTemplate: String, CaseIterable {
         guard let url = Bundle.module.url(forResource: name, withExtension: fileExtension, subdirectory: "Templates") else {
             throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: "Templates/\(name).\(fileExtension)"])
         }
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let raw = try String(contentsOf: url, encoding: .utf8)
+        let text = raw.utf8.contains(0x0D) ? raw.replacingOccurrences(of: "\r\n", with: "\n", options: .literal) : raw
         return !keepsFinalNewline && text.hasSuffix("\n") ? String(text.dropLast()) : text
     }
 

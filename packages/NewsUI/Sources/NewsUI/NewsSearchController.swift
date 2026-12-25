@@ -4,6 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
+import NewsRules
 
 enum NewsSearchResults: Equatable {
     case posts(query: String, posts: [NewsPost])

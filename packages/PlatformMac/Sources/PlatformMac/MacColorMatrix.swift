@@ -1,7 +1,10 @@
 import Accelerate
 import AssetBytes
+import BoundedMemory
 import CoreGraphics
 import CoreVideo
+import IOSurface
+import PlatformRasterMac
 import PlatformServices
 
 extension MacPlatform {
@@ -37,6 +40,7 @@ extension MacPlatform {
         switch CFGetTypeID(nativeBitmap) {
         case CGContext.typeID: return multiply(nativeBitmap as! CGContext, by: matrix)
         case CVPixelBufferGetTypeID(): return multiply(nativeBitmap as! CVPixelBuffer, by: matrix)
+        case IOSurfaceGetTypeID(): return SurfaceBytes.pixelBuffer(nativeBitmap as! IOSurface).map { multiply($0, by: matrix) } ?? false
         default: return false
         }
     }

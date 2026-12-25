@@ -23,6 +23,13 @@ public protocol PlatformMediaClock: AnyObject {
     @discardableResult func setRate(_ rate: Double) -> Bool
     func setTime(_ seconds: Double)
     @discardableResult func setRate(_ rate: Double, anchoredAt seconds: Double) -> Bool
+    func ticks(timescale: Int32) -> Int64?
+    func schedule(_ timer: DispatchSourceTimer, atSeconds seconds: Double) -> (() -> Void)?
+}
+
+public extension PlatformMediaClock {
+    func ticks(timescale: Int32) -> Int64? { Int64(exactly: (seconds * Double(timescale)).rounded(.towardZero)) }
+    func schedule(_ timer: DispatchSourceTimer, atSeconds seconds: Double) -> (() -> Void)? { nil }
 }
 
 public protocol PlatformPCMOutput: AnyObject {

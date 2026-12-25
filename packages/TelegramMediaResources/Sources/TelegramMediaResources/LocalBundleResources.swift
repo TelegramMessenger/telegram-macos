@@ -12,7 +12,7 @@ public enum LocalBundleResources {
     private static let source = Atomic<LocalBundleRemoteSource?>(value: nil)
     private static let exported = Atomic<[String: String]>(value: [:])
     private static let directory: String = {
-        let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("remote-animations-\(getpid())-\(UUID().uuidString)")
+        let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("remote-animations-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)")
         _ = Platform.current.regularFiles.createPrivateDirectory(path)
         return path
     }()

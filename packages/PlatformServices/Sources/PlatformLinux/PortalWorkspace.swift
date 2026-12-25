@@ -149,6 +149,13 @@ public final class PortalWorkspace: PlatformWorkspace {
         base.recycle(urls, completion: completion)
         #endif
     }
+    public func trash(_ item: URL) throws -> URL? {
+        #if os(Linux)
+        return try trash.trash(item)
+        #else
+        return try base.trash(item)
+        #endif
+    }
     public func markDownloaded(_ file: URL) { base.markDownloaded(file) }
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
@@ -157,6 +164,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         guard let linkHandler = linkHandler else { return base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
         linkHandler.register(scheme: scheme)
     }
+    public var isScreenLocked: Bool? { sessionEvents?.isScreenLocked ?? base.isScreenLocked }
     public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
         sessionEvents?.observe(event, handler) ?? base.observe(event, handler)
     }

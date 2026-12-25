@@ -758,7 +758,7 @@ component UnicodeSectionBlock(section) {
     LazyGrid(columns: 1, spacing: 0, cellHeight: 34) {
         for row in range(ceil(count(section.items) / cols)) key row {
             HStack(spacing: 0) {
-                for item in slice(section.items, row * cols, min((row + 1) * cols, count(section.items))) key item.id {
+                for item in catalog.unicodeCells(section, row * cols, (row + 1) * cols) key item.id {
                     UnicodeCell(item: item, isRecent: section.isRecent, cellW: cellW)
                 }
             }.justify(.start).frame(height: 34).fillWidth()

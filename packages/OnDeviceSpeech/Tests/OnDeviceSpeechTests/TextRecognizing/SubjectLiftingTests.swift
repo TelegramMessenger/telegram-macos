@@ -36,11 +36,7 @@ final class SubjectLiftingTests: XCTestCase {
     }
 
     private func alpha(_ image: CGImage, x: Int, y: Int) -> UInt8 {
-        let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let index = (y * image.width + x) * 4 + 3
-        guard let pixels = context.makeImage()?.dataProvider?.data as Data?, index < pixels.count else { return 0 }
-        return pixels[pixels.startIndex + index]
+        rgba(image, x: x, y: y).3
     }
 
     func testLiftsSubjectWithItsFrame() {
@@ -111,14 +107,21 @@ final class SubjectLiftingTests: XCTestCase {
         XCTAssertNil(liftSync(image, at: nil))
     }
 
-    func testStickerIsWebPWith512LongSideAndTransparency() throws {
+    private func stickerSubject() -> TextRecognizing.Subject {
         let cutout = makeCanvas(CGSize(width: 300, height: 600)) { context in
             context.clear(CGRect(x: 0, y: 0, width: 300, height: 600))
             context.setFillColor(CGColor(srgbRed: 0.9, green: 0.2, blue: 0.3, alpha: 1))
             context.fillEllipse(in: CGRect(x: 30, y: 30, width: 240, height: 540))
         }
-        let subject = TextRecognizing.Subject(image: cutout, rect: .zero)
+        return TextRecognizing.Subject(image: cutout, rect: .zero)
+    }
+
+    func testStickerIsWebPWith512LongSideAndTransparency() throws {
+        let subject = stickerSubject()
         let data = try XCTUnwrap(subject.stickerData())
+        let direct = try XCTUnwrap(stickerWebP(from: subject.image))
+        XCTAssertEqual(direct.data, data)
+        XCTAssertEqual(direct.size, CGSize(width: 256, height: 512))
         XCTAssertEqual(String(data: data.subdata(in: 8 ..< 12), encoding: .ascii), "WEBP")
 
         let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
@@ -138,12 +141,7 @@ final class SubjectLiftingTests: XCTestCase {
     }
 
     func testOutlinedStickerAddsWhiteBorderAndEncodesWebP() throws {
-        let cutout = makeCanvas(CGSize(width: 300, height: 600)) { context in
-            context.clear(CGRect(x: 0, y: 0, width: 300, height: 600))
-            context.setFillColor(CGColor(srgbRed: 0.9, green: 0.2, blue: 0.3, alpha: 1))
-            context.fillEllipse(in: CGRect(x: 30, y: 30, width: 240, height: 540))
-        }
-        let subject = TextRecognizing.Subject(image: cutout, rect: .zero)
+        let subject = stickerSubject()
         let outlined = try XCTUnwrap(subject.stickerImage(outline: true))
         XCTAssertEqual(outlined.width, 266)
         XCTAssertEqual(outlined.height, 512)

@@ -1,7 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 import TelegramTheme
 import ColorPalette
 import Localization

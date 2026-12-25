@@ -20,7 +20,7 @@ public struct DocumentPreviewDispatcher<Surface> {
     public var receivedPDF: ((Data, () -> Void) -> (metadata: Data, surface: Surface, colorSpaces: Int)?)?
     public var naturalPDF: ((Data, Int, Bool) -> Data?)?
     public var favicon: ((DocumentFaviconInput, CGSize?) -> DocumentImagePreview?)?
-    public var preparedSVG: ((DocumentFaviconInput) -> DocumentImagePreview?)?
+    public var preparedSVG: (validate: (Data) -> Bool, render: (DocumentFaviconInput) -> DocumentImagePreview?)?
     public var wallpaper: ((DocumentWallpaperInput) -> DocumentWallpaperResult?)?
     public var boundedImage: ((DocumentFaviconInput) -> Data?)?
     public var recognize: ((Surface, DocumentRecognitionMode, ((Double) -> Void)?, @escaping Register) throws -> [DocumentRecognition]?)?
@@ -100,7 +100,8 @@ public struct DocumentPreviewDispatcher<Surface> {
             return .bytes(bytes)
         case .preparedSVG:
             guard let preparedSVG else { return .unavailable }
-            guard let input = DocumentImageWire.decodeInput(data), DocumentSVGPreflight.validPreparedSVG(input.data), let image = preparedSVG(input),
+            guard let input = DocumentImageWire.decodeInput(data), input.data.count <= 8 * 1024 * 1024,
+                  preparedSVG.validate(input.data), let image = preparedSVG.render(input),
                   let bytes = DocumentImageWire.encode(image) else { return .malformedInput }
             return .bytes(bytes)
         case .boundedImage:

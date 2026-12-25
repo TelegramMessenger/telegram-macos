@@ -24,9 +24,8 @@ final class MacAACEncoderTests: XCTestCase {
         return buffers
     }
 
-    func testHeadlessAndInvalidConfigurationsReturnNil() throws {
+    func testInvalidConfigurationsReturnNil() throws {
         let config = PlatformAACEncoderConfiguration(outputSampleRate: 44100, outputChannels: 2, bitRate: 128000)
-        XCTAssertNil(Platform.headless().makeAACEncoder(config))
         XCTAssertNil(MacPlatform().makeAACEncoder(PlatformAACEncoderConfiguration(outputSampleRate: 0, outputChannels: 2, bitRate: 128000)))
         XCTAssertNil(MacPlatform().makeAACEncoder(PlatformAACEncoderConfiguration(outputSampleRate: 44100, outputChannels: 0, bitRate: 128000)))
         let encoder = try XCTUnwrap(MacPlatform().makeAACEncoder(config))

@@ -2,13 +2,6 @@ import LoomCore
 import LoomUI
 
 public final class LoomSizedLayer: LoomLayerProvider {
-    public struct Content {
-        let make: (CGSize) -> LoomHostLayer
-        public init(_ make: @escaping (CGSize) -> LoomHostLayer) { self.make = make }
-        public init() { self.init { _ in SimpleLayer() } }
-        public func hosted() -> LoomSizedLayer { LoomSizedLayer(content: make) }
-    }
-
     public let nativeContent: LoomHostLayer
     private let resize: (CGSize) -> Void
 
@@ -34,4 +27,8 @@ public final class LoomSizedLayer: LoomLayerProvider {
         if nativeContent.bounds.size != size { nativeContent.bounds = CGRect(origin: .zero, size: size) }
         resize(size)
     }
+}
+
+extension LayerContent {
+    func layer(_ size: CGSize) -> LoomHostLayer { make?(size) ?? SimpleLayer() }
 }

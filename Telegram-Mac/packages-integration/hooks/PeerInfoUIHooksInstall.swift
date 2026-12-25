@@ -124,10 +124,8 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
     }
 
     private static func isWalletAvailable(_ context: any AccountContextProtocol) -> Bool {
-        guard #available(macOS 10.15, *), let accountContext = context as? AccountContext else {
-            return false
-        }
-        return widgetWalletAvailable(accountContext)
+        guard #available(macOS 10.15, *) else { return false }
+        return widgetWalletAvailable(context)
     }
 
     private func installHandlers() {
@@ -140,7 +138,7 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
         }
         state.widgetRequestHandler = { [weak self] request, complete in self?.perform(request: request, botId: botId, complete: complete) }
         state.widgetWalletHandler = { [weak self] call, complete in
-            guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else {
+            guard #available(macOS 10.15, *), LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else {
                 complete(.failure(.notAllowed))
                 return
             }
@@ -148,11 +146,7 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
                 complete(.failure(.failed))
                 return
             }
-            guard #available(macOS 10.15, *), let accountContext = self.context as? AccountContext else {
-                complete(.failure(.notAllowed))
-                return
-            }
-            openProfileWidgetWallet(context: accountContext, bot: self.peer, call: call, complete: complete)
+            openProfileWidgetWallet(context: self.context, bot: self.peer, call: call.checked) { complete($0.map(WidgetRequestAnswer.init(result:))) }
         }
         state.widgetCopyHandler = { [weak self] text in
             guard let self else { return }
@@ -212,21 +206,9 @@ private func peerInfoVideoAvatarState(_ state: VideoAvatarGeneratorState) -> Pee
 }
 
 func peerMediaProfileColors(_ arguments: LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> {
-    let colors: Signal<PeerInfoMediaColors?, NoError> = arguments.native("colors") ?? .single(nil)
-    return colors |> map { value in
-        value.map {
-            PeerMediaProfileColors(
-                backgroundColor: $0.backgroundColor,
-                textColor: $0.textColor,
-                accentColor: $0.accentColor,
-                borderColor: $0.borderColor,
-                grayForeground: $0.grayForeground,
-                grayTextColor: $0.grayTextColor,
-                selectedImage: $0.selectedImage,
-                unselectedImage: $0.unselectedImage
-            )
-        }
-    }
+    let colors: Signal<PeerInfoRowTheme?, NoError> = arguments.native("colors") ?? .single(nil)
+    return colors |> map { $0.map { PeerMediaProfileColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground,
+                                                           grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) } }
 }
 
 private func matchingProfileMusicController(_ controller: AnyObject?, peerId: PeerId, accountId: AccountRecordId) -> APProfileSavedController? {

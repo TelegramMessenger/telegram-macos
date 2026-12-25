@@ -59,8 +59,8 @@ public extension AppearanceViewProtocol {
 }
 #if canImport(QuartzCore)
 extension LoomHostView: AppearanceViewProtocol { public func updateLocalizationAndTheme(theme: PresentationTheme) { applyAppearance(theme) } }
-public extension LoomScreenHost { func updateLocalizationAndTheme(theme: PresentationTheme) { applyAppearance(theme) } }
 #endif
+public extension LoomScreenHost { func updateLocalizationAndTheme(theme: PresentationTheme) { applyAppearance(theme) } }
 
 public final class TelegramTabBarTheme { init() {} }
 public final class TelegramChatListTheme {

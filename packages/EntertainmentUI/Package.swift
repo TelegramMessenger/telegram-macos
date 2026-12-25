@@ -5,6 +5,9 @@ import PackageDescription
 let pickerTargets: [Target] = [
     .target(name: "PickerHitTest"), .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
     .target(name: "GifPickerState"), .testTarget(name: "GifPickerStateTests", dependencies: ["GifPickerState"]),
+    .target(name: "PickerLifecycle", dependencies: [.product(name: "LoomCore", package: "Loom")]),
+    .testTarget(name: "PickerLifecycleTests", dependencies: ["PickerLifecycle", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
+                linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
 ]
 
 #if os(macOS)
@@ -32,7 +35,7 @@ package = Package(
         .target(name: "EmojiCatalog", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
         .testTarget(name: "EmojiCatalogTests", dependencies: ["EmojiCatalog", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
         .target(name: "EntertainmentUI", dependencies: [
-            "EmojiCatalog", "GifPickerState", "PickerHitTest", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
+            "EmojiCatalog", "GifPickerState", "PickerHitTest", "PickerLifecycle", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
             "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
             "FeatureNavigation", "ChatModeTypes", .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
@@ -47,7 +50,7 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let engineModules: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")] + ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
 package = Package(
     name: "EntertainmentUI",
-    dependencies: engine.isEmpty ? [] : [.package(path: "../Loom"), .package(name: "TelegramEngine", path: engine)],
+    dependencies: [.package(path: "../Loom")] + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]),
     targets: pickerTargets + (engine.isEmpty ? [] : [
         .target(name: "EmojiCatalog", dependencies: engineModules),
         .testTarget(name: "EmojiCatalogTests", dependencies: ["EmojiCatalog"] + engineModules),

@@ -73,6 +73,11 @@ public struct PlatformVideoFrame: Equatable {
 public protocol PlatformVideoSurface: AnyObject {
     func show(_ frame: PlatformVideoFrame)
     func clear()
+    func setAspectFill(_ fill: Bool)
+}
+
+public extension PlatformVideoSurface {
+    func setAspectFill(_ fill: Bool) {}
 }
 
 public struct PlatformVideoFrameDisplay<Sample> {

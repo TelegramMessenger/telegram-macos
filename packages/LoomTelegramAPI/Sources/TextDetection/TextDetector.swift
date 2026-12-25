@@ -17,6 +17,7 @@ public struct DetectedText: Equatable {
 public enum TextDetector {
     public static func matches(in text: String, links: Bool, phoneNumbers: Bool) -> [DetectedText] {
         #if canImport(Darwin)
+        guard phoneNumbers || mayHoldLink(text) else { return [] }
         let end = ProcessInfo.processInfo.systemUptime + longestSearch
         return systemMatches(in: text, links: links, phoneNumbers: phoneNumbers) { ProcessInfo.processInfo.systemUptime >= end }
         #else
@@ -26,6 +27,7 @@ public enum TextDetector {
 
     public static func firstLink(in text: String) -> Range<Int>? {
         #if canImport(Darwin)
+        guard mayHoldLink(text) else { return nil }
         return linkDetector?.firstMatch(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)).flatMap(detected)?.range
         #else
         return matches(in: text, links: true, phoneNumbers: false).first?.range
@@ -79,12 +81,25 @@ public enum TextDetector {
 
     static func systemMatches(in text: String, links: Bool, phoneNumbers: Bool, until isOver: () -> Bool) -> [DetectedText] {
         guard let detector = detector(links: links, phoneNumbers: phoneNumbers) else { return [] }
+        let units = Array(text.utf16)
         var found: [DetectedText] = []
-        detector.enumerateMatches(in: text, options: .reportProgress, range: NSRange(location: 0, length: text.utf16.count)) { result, _, stop in
+        detector.enumerateMatches(in: String(utf16CodeUnits: units, count: units.count), options: .reportProgress, range: NSRange(location: 0, length: units.count)) { result, _, stop in
             if let match = result.flatMap(detected) { found.append(match) }
             if isOver() { stop.pointee = true }
         }
         return found
+    }
+
+    static func mayHoldLink(_ text: String) -> Bool {
+        var followsMark = false
+        for unit in text.utf16 {
+            if followsMark, unit > 0x20 { return true }
+            switch unit {
+            case 0x2E, 0x3A, 0x40, 0x2024, 0x3002, 0xFE52, 0xFE55, 0xFE6B, 0xFF0E, 0xFF1A, 0xFF20, 0xFF61: followsMark = true
+            default: followsMark = false
+            }
+        }
+        return false
     }
 
     private static func detector(links: Bool, phoneNumbers: Bool) -> NSDataDetector? {

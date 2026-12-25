@@ -2,7 +2,7 @@ import Cocoa
 import WebKit
 import XCTest
 import AppAnalytics; import InputDataUI
-import LoomAppKit; import Colors
+import Colors
 @testable import LockdownMode
 import LoomCore
 import LoomUI

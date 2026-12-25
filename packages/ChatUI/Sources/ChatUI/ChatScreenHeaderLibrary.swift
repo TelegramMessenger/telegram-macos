@@ -198,7 +198,7 @@ extension ChatControllerView {
         if view.superview != nil {
             updateLayout(transition: panelTransition(animated: animated))
         } else if let screen = screenPlan() {
-            updateHeaderInsets(screen, animated: animated)
+            updateHeaderInsets(screen)
         }
     }
 

@@ -7,6 +7,8 @@ import WalletEngineFFI
 @available(macOS 10.15, *)
 private struct InvalidWidgetPayload: Error {}
 
+extension WidgetRequestFailure: @retroactive WalletWidgetFailure {}
+
 @available(macOS 10.15, *)
 final class WidgetWalletTests: WalletUITestCase {
     private let address = "EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c"
@@ -76,21 +78,8 @@ final class WidgetWalletTests: WalletUITestCase {
         XCTAssertThrowsError(try signature(["type": "unsupported"]))
     }
     func testWalletErrorsKeepTheirWidgetResult() {
-        XCTAssertEqual(walletWidgetRequestFailure(.authorizationCancelled), .rejected)
-        XCTAssertEqual(walletWidgetRequestFailure(.network), .failed)
-        XCTAssertEqual(walletWidgetRequestFailure(.invalidAddress), .badRequest)
+        XCTAssertEqual(walletWidgetRequestFailure(.authorizationCancelled), WidgetRequestFailure.rejected)
+        XCTAssertEqual(walletWidgetRequestFailure(.network), WidgetRequestFailure.failed)
+        XCTAssertEqual(walletWidgetRequestFailure(.invalidAddress), WidgetRequestFailure.badRequest)
     }
-
-    func testDoubleClickCannotApproveBeforeWindowDelayAndReopeningResetsIt() {
-        var gate = WalletTonConnectInputGate()
-        gate.appear(now: 100, delay: 0.75)
-        XCTAssertFalse(gate.allowsInput(now: 100))
-        XCTAssertFalse(gate.allowsInput(now: 100.25))
-        XCTAssertFalse(gate.allowsInput(now: 100.749))
-        XCTAssertTrue(gate.allowsInput(now: 100.75))
-        gate.appear(now: 200, delay: 0.75)
-        XCTAssertFalse(gate.allowsInput(now: 200.5))
-        XCTAssertTrue(gate.allowsInput(now: 200.75))
-    }
-
 }

@@ -3,6 +3,7 @@ import LoomAssetClient
 import LoomAssetWire
 import LoomCore
 import LoomUI
+import PlatformServices
 
 public struct LoomPluginMetadataPending: Error, LocalizedError {
     public let inputs: [Data]
@@ -169,16 +170,9 @@ public enum LoomPluginMetadata {
     }
 
     package static func read(_ url: URL, upTo limit: Int) throws -> Data {
-        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        defer { file.closeFile() }
-        var details = stat()
-        guard fstat(descriptor, &details) == 0, details.st_mode & S_IFMT == S_IFREG,
-              details.st_size >= 0, details.st_size <= limit else {
-            throw LoomPluginError.invalid("Invalid metadata file or size")
-        }
-        let data = file.readData(ofLength: limit + 1)
+        let file = try Platform.current.regularFiles.openFile(url.path)
+        guard file.kind == .file, file.size >= 0, file.size <= limit else { throw LoomPluginError.invalid("Invalid metadata file or size") }
+        let data = try file.read(upTo: limit + 1)
         guard data.count <= limit else { throw LoomPluginError.invalid("Metadata exceeds its size limit") }
         return data
     }

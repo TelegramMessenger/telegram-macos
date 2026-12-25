@@ -65,9 +65,12 @@ extension ChatController {
             self.context.cancelGlobalSearch.set(true)
         }
 
-        let _afterSentTransition:(Bool)->Void = { [weak self] flushInput in
+        let _afterSentTransition:(Bool, Bool)->Void = { [weak self] flushInput, sentOffer in
             self?.chatInteraction.update({ presentation in
-                let keepsInput = (!flushInput || presentation.textRestriction != nil) && presentation.interfaceState.editState == nil && !presentation.interfaceState.inputState.inputText.isEmpty
+                let suggestsEdit = presentation.interfaceState.suggestPost.map { $0.mode != .new } == true
+                let keepsEdit = !flushInput && !suggestsEdit && presentation.interfaceState.editState?.inputState.inputText.isEmpty == false
+                let keepsOffer = !flushInput && !sentOffer && !suggestsEdit && !presentation.interfaceState.inputState.inputText.isEmpty
+                let keepsInput = keepsEdit || ((!flushInput || presentation.textRestriction != nil) && presentation.interfaceState.editState == nil && !presentation.interfaceState.inputState.inputText.isEmpty)
                 return presentation.updatedInputQueryResult { current in
                     return keepsInput ? current : nil
                 }.updatedInterfaceState { current in
@@ -83,8 +86,12 @@ extension ChatController {
                     }
                     value = value.withUpdatedReplyMessageId(nil)
                         .withUpdatedMessageEffect(nil)
-                        .withUpdatedSuggestPost(nil)
-                        .withoutEditMessage()
+                    if !keepsOffer {
+                        value = value.withUpdatedSuggestPost(nil)
+                    }
+                    if !keepsEdit {
+                        value = value.withoutEditMessage()
+                    }
                 
                     if let message = presentation.keyboardButtonsMessage, let replyMarkup = message.replyMarkup {
                         if replyMarkup.flags.contains(.setupReply) {
@@ -101,7 +108,7 @@ extension ChatController {
         }
 
         let afterSentTransition:()->Void = {
-            _afterSentTransition(true)
+            _afterSentTransition(true, true)
         }
 
         let editMessage:(ChatEditState, Date?)->Void = { [weak self] state, atDate in
@@ -633,11 +640,11 @@ extension ChatController {
             self.alwaysUseAIRequestId = id
             let inputView = self.genericView.inputView
             if !context.isLite(.animations), !Platform.current.accessibility.reduceMotion,
-               let send = inputView.sendButton.sendAnchor, let environment = (context as? LoomUIContextProviding)?.loomUI,
-               let animation = ChatAIRewriteAnimation(field: inputView.textFieldContainer, send: send, editor: inputView.textView, environment: environment) {
+               let animation = ChatAIRewriteAnimation(composer: inputView.sendButton, editor: inputView.textView) {
                 self.alwaysUseAIAnimation = animation
+            } else {
+                inputView.sendButton.rewrite("busy")
             }
-            inputView.sendButton.setAIRewriteInProgress(true)
             let deferred = interaction.captureDeferredSendAction()
             let origin = interaction.captureAnalyticsContext(inherited: submission?.context ?? Analytics.shared.unresolvedContext())
             let finish: (ChatTextInputState?) -> Void = { [weak self, weak interaction] input in
@@ -662,7 +669,7 @@ extension ChatController {
                 }
                 guard let animation = self.alwaysUseAIAnimation else {
                     self.alwaysUseAIRequestId = nil
-                    self.genericView.inputView.sendButton.setAIRewriteInProgress(false)
+                    self.genericView.inputView.sendButton.rewrite("end")
                     sendMessage(silent, atDate, messageEffect, submission, part, input)
                     return
                 }
@@ -778,7 +785,7 @@ extension ChatController {
 
                 let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveHint.frame.height + 4)
                 
-                let panel = popupPanel(rect)
+                let panel = Hosts.current.popupPanel(rect, holding: nil)
 
                 var selectedItems: [ChatHistoryEmojiSelectedItem] = []
                 
@@ -910,7 +917,8 @@ extension ChatController {
                         _ = origin.preservingPresentation(enqueueMessages(account: context.account, peerId: peerId, messages: [message])).start(next: { ids in
                             sendObservation?.complete(expectedCount: 1, ids: ids)
                         })
-                        _ = controller.nextTransaction.swap(afterSentTransition)
+                        controller.chatInteraction.clearInput()
+                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false) } }
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
@@ -970,7 +978,7 @@ extension ChatController {
                         resultGroup?.end()
                         scrollAfterSend()
                     })
-                    _ = controller.nextTransaction.swap(afterSentTransition)
+                    _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false) } }
                 }
                 switch strongSelf.mode {
                 case .scheduled:
@@ -1043,7 +1051,7 @@ extension ChatController {
                     func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
                         let replyId = controller.chatInteraction.replySubject
                         controller.nextTransaction.swap(nil)?()
-                        let hasFwd = !controller.chatInteraction.presentation.interfaceState.forwardMessageIds.isEmpty
+                        let hasFwd = !controller.chatInteraction.presentation.interfaceState.forwardMessageIds.isEmpty && controller.chatInteraction.presentation.interfaceState.editState == nil
                         let resultContext = controller.chatInteraction.captureAnalyticsContext(inherited: origin).restricting(peerId: peerId)
                         let presentation = resultContext.beginPresentation()
                         defer { presentation.end() }
@@ -1071,12 +1079,12 @@ extension ChatController {
                         let afterSent: () -> Void = {
                             let presentation = resultContext.beginPresentation()
                             defer { presentation.end() }
-                            if hasFwd {
+                            if hasFwd, atDate == nil {
                                 DispatchQueue.main.async {
                                     resultContext.withChatPresentation { self?.chatInteraction.sendMessage(false, nil, self?.chatInteraction.presentation.messageEffect) }
                                 }
                             } else {
-                                _afterSentTransition(false)
+                                _afterSentTransition(false, false)
                             }
                         }
                         if atDate != nil {
@@ -1191,7 +1199,7 @@ extension ChatController {
                             resultGroup?.end()
                             scrollAfterSend()
                         })
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false) } }
+                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, true) } }
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
@@ -1234,7 +1242,7 @@ extension ChatController {
                             _ = (Sender.shareContact(context: context, peerId: peerId, media: media, replyId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, threadId: strongSelf.chatInteraction.sendingThread(), sendPaidMessageStars: strongSelf.chatInteraction.presentation.sendPaidMessageStars) |> deliverOnMainQueue).start(next: { ids in
                                 sendObservation?.complete(expectedCount: 1, ids: ids)
                             }, completed: scrollAfterSend)
-                            _ = strongSelf.nextTransaction.swap(afterSentTransition)
+                            strongSelf.chatInteraction.update { $0.updatingHeader { $0.botMenu?.revealed = false } }
                         })
                     }
                 }
@@ -1268,8 +1276,10 @@ extension ChatController {
                         _ = (Sender.enqueue(input: input, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, ephemeralBotPeerId: ephemeralBotPeerId, observedResult: { expectedCount, ids in
                             sendObservation?.complete(expectedCount: expectedCount, ids: ids)
                         }) |> deliverOnMainQueue).start(completed: scrollAfterSend)
-                        controller.chatInteraction.updateInput(with: "")
-                        _ = controller.nextTransaction.swap(afterSentTransition)
+                        if controller.chatInteraction.presentation.effectiveInput.inputText.hasPrefix("/") {
+                            controller.chatInteraction.updateInput(with: "")
+                        }
+                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false) } }
                     })
                 }
                 switch strongSelf.mode {
@@ -1352,7 +1362,6 @@ extension ChatController {
             }
             if let peer = strongSelf.chatInteraction.peer, strongSelf.canSend(to: peer) {
                 _ = (context.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: peer.id, timeout: seconds) |> deliverOnMainQueue).start(completed: scrollAfterSend)
-                _ = strongSelf.nextTransaction.swap(afterSentTransition)
             }
             scrollAfterSend()
         }

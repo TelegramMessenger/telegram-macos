@@ -1,5 +1,7 @@
 import LoomCore; import Foundation
+import InputDataUI
 import LoomUI
+import PlatformServices
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -31,8 +33,5 @@ enum ChatListBadgeTemplates {
 
     static let gram = template(TelegramVectorIcons.named("Icon_ChatList_GramBadgeBackground"))
     static let gramStar = template(TelegramVectorIcons.named("Icon_ChatList_GramBadgeForeground"))
-    static let assistant: LoomPixelImage? = {
-        guard #available(macOS 11.0, *) else { return nil }
-        return template(LoomImage(symbol: "sparkles", size: 11, weight: .semibold))
-    }()
+    static let assistant = Hosts.current.symbol("sparkles", color: .black, size: 11, weight: .semibold)
 }

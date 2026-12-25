@@ -99,7 +99,7 @@ package final class LoomPluginFixtureImages: LoomPluginHostImageProvider {
             }
         }
         completion(PlatformImage(width: side, height: side, pixels: PlatformPixels(premultipliedRGBA: Data(bytes)))
-            .flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) })
+            .flatMap(LoomPluginImages.native))
         return nil
     }
 }

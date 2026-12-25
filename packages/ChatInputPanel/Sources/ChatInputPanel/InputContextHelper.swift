@@ -113,7 +113,7 @@ public final class InputContextHelper {
     private var position: InputContextPosition = .above
     private var presentationViewport: (() -> NSRect)?, anchor: (() -> NSRect)?
 
-    var isHostedByChatComposer: Bool { anchor != nil }
+    var isHostedByChatComposer: Bool { anchor != nil && !highlightInsteadOfSelect }
 
     public var getHeight: (() -> CGFloat)?
     public var fullWidthInset: CGFloat?

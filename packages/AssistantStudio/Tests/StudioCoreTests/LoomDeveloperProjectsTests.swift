@@ -163,6 +163,13 @@ final class LoomDeveloperProjectsTests: XCTestCase {
         for folder in [try XCTUnwrap(root), projects.root, projects.projectsFolder, URL(fileURLWithPath: "/"), FileManager.default.homeDirectoryForCurrentUser, root.appendingPathComponent("missing")] {
             XCTAssertThrowsError(try projects.toolFolder(folder), folder.path)
         }
+        #if os(Windows)
+        let drive = String(root.path.prefix(3))
+        XCTAssertTrue(drive.hasSuffix(":/"), drive)
+        for path in [drive, projects.projectsFolder.path.uppercased(), FileManager.default.homeDirectoryForCurrentUser.path.uppercased()] {
+            XCTAssertThrowsError(try projects.toolFolder(URL(fileURLWithPath: path, isDirectory: true)), path)
+        }
+        #endif
         let project = try projects.create(kind: "empty", name: "Manual")
         let damaged = Data("unreadable".utf8)
         let settings = projects.root.appendingPathComponent("run-settings.json")

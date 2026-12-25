@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import PlatformWindows
+@testable import PlatformWindows
 import XCTest
 
 final class WindowsFileThumbnailsTests: XCTestCase {
@@ -8,9 +8,17 @@ final class WindowsFileThumbnailsTests: XCTestCase {
         var state: WindowsFileState? = WindowsFileState(attributes: 0x20, lastWriteTime: 1, size: 10)
         var paths: [String] = [], requests: [WindowsThumbnailRequest] = [], replies: [(PlatformImage?) -> Void] = [], cancelled: [Int] = []
         var immediate: PlatformImage?
+        var onState: (() -> Void)?
+        var identityPaths: [String] = []
+        var identityReader: (() -> String?)?
+        func fileIdentity(at path: String) -> String? {
+            identityPaths.append(path)
+            return identityReader?()
+        }
 
         func fileState(at path: String) -> WindowsFileState? {
             paths.append(path)
+            onState?()
             return state
         }
 
@@ -26,7 +34,10 @@ final class WindowsFileThumbnailsTests: XCTestCase {
     private let shell = FakeShell()
     private var timers: [(delay: TimeInterval, action: () -> Void)] = []
     private var answers: [PlatformImage?] = []
-    private lazy var workspace = WindowsWorkspace(shell: FakeShellBus(), base: FakeBaseWorkspace(), thumbnails: WindowsFileThumbnails(shell: shell, work: { $0() }, schedule: { [unowned self] in
+    private var jobs: [() -> Void]?
+    private lazy var workspace = WindowsWorkspace(shell: FakeShellBus(), base: FakeBaseWorkspace(), thumbnails: WindowsFileThumbnails(shell: shell, work: { [unowned self] job in
+        if self.jobs == nil { job() } else { self.jobs?.append(job) }
+    }, schedule: { [unowned self] in
         self.timers.append(($0, $1))
         return PlatformBlockObservation {}
     }), deliver: { $0() })
@@ -38,6 +49,125 @@ final class WindowsFileThumbnailsTests: XCTestCase {
     private func image(_ width: Int, _ height: Int) throws -> PlatformImage {
         try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(count: width * height * 4))))
     }
+
+    private func localMetadata(_ file: URL) -> WindowsFileState? {
+        guard let values = try? FileManager.default.attributesOfItem(atPath: file.path),
+              let size = values[.size] as? NSNumber, let date = values[.modificationDate] as? Date else { return nil }
+        return WindowsFileState(attributes: 0x20, lastWriteTime: UInt64(date.timeIntervalSince1970 * 1000), size: size.uint64Value)
+    }
+
+    private func withSameMetadataReplacement(_ test: (URL, () throws -> Void) throws -> Void) throws {
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appendingPathComponent("windows-thumb-identity-\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: folder) }
+        let original = folder.appendingPathComponent("a.pdf"), replacement = folder.appendingPathComponent("next.pdf")
+        let oldBytes = Data([1, 2, 3, 4]), newBytes = Data([8, 7, 6, 5])
+        try oldBytes.write(to: original); try newBytes.write(to: replacement)
+        let time = Date(timeIntervalSince1970: 1_600_000_000)
+        try manager.setAttributes([.modificationDate: time], ofItemAtPath: original.path)
+        try manager.setAttributes([.modificationDate: time], ofItemAtPath: replacement.path)
+        let before = try XCTUnwrap(localMetadata(original))
+        XCTAssertEqual(before, localMetadata(replacement))
+        let previousVersion = try XCTUnwrap(Platform.current.regularFiles.version(ofFile: original.path)).stamp
+        shell.onState = { [unowned self] in self.shell.state = self.localMetadata(original) }
+        shell.identityReader = { Platform.current.regularFiles.version(ofFile: original.path)?.stamp }
+        defer {
+            shell.onState = nil
+            shell.identityReader = nil
+        }
+        try test(original) {
+            try Platform.current.regularFiles.replaceItem(at: original, with: replacement)
+            XCTAssertEqual(try Data(contentsOf: original), newBytes)
+            XCTAssertEqual(before, self.localMetadata(original))
+            XCTAssertNotEqual(previousVersion, try XCTUnwrap(Platform.current.regularFiles.version(ofFile: original.path)).stamp)
+        }
+    }
+
+    func testSameMetadataReplacementDiscardsCachedPicture() throws {
+        try withSameMetadataReplacement { _, replace in
+            try ask()
+            try replace()
+            shell.replies[0](try image(80, 60))
+            XCTAssertEqual(answers.count, 1)
+            XCTAssertNil(answers[0], "A thumbnail of the previous file is not a thumbnail of the new file")
+        }
+    }
+
+    func testSameMetadataReplacementPreventsExtraction() throws {
+        try withSameMetadataReplacement { _, replace in
+            try ask()
+            try replace()
+            shell.replies[0](nil)
+            XCTAssertEqual(shell.requests.map(\.flags), [0x18])
+            XCTAssertEqual(answers.count, 1)
+            XCTAssertNil(answers.first ?? nil)
+        }
+    }
+
+    func testSameMetadataReplacementDiscardsExtractedPicture() throws {
+        try withSameMetadataReplacement { _, replace in
+            try ask()
+            shell.replies[0](nil)
+            XCTAssertEqual(shell.requests.map(\.flags), [0x18, 0x09])
+            try replace()
+            shell.replies[1](try image(80, 60))
+            XCTAssertEqual(answers.count, 1)
+            XCTAssertNil(answers[0], "Do not deliver the image from the replaced file")
+        }
+    }
+
+    func testAStableLocalIdentityKeepsTheCachedThumbnail() throws {
+        shell.identityReader = { "volume:file" }
+        try ask()
+        shell.replies[0](try image(80, 60))
+        XCTAssertEqual(shell.identityPaths, ["C:\\Docs\\a b.pdf", "C:\\Docs\\a b.pdf"])
+        XCTAssertNotNil(answers.first ?? nil)
+    }
+
+    func testLossOfKnownIdentityDiscardsTheCachedThumbnail() throws {
+        shell.identityReader = { "volume:file" }
+        try ask()
+        shell.identityReader = { nil }
+        shell.replies[0](try image(80, 60))
+        XCTAssertEqual(answers.count, 1)
+        XCTAssertNil(answers.first ?? nil)
+    }
+
+    #if os(Windows)
+    private final class MetadataProbe: WindowsThumbnailShell {
+        func fileState(at path: String) -> WindowsFileState? { nil }
+        func thumbnail(_ request: WindowsThumbnailRequest, reply: @escaping (PlatformImage?) -> Void) -> PlatformObservation {
+            reply(nil)
+            return PlatformBlockObservation {}
+        }
+    }
+
+    func testNativeMetadataOnlyFileIdentityChangesWhenTheFileIsReplaced() throws {
+        try withSameMetadataReplacement { original, replace in
+            let path = try XCTUnwrap(WindowsFilePath.windowsPath(from: original))
+            let probe = MetadataProbe()
+            let before = try XCTUnwrap(probe.fileIdentity(at: path))
+            XCTAssertEqual(before, Platform.current.regularFiles.version(ofFile: original.path)?.stamp)
+            XCTAssertEqual(before, probe.fileIdentity(at: path))
+            shell.identityReader = { probe.fileIdentity(at: path) }
+            try ask()
+            try replace()
+            let after = try XCTUnwrap(probe.fileIdentity(at: path))
+            XCTAssertNotEqual(before, after)
+            shell.replies[0](try image(80, 60))
+            XCTAssertEqual(answers.count, 1)
+            XCTAssertNil(answers.first ?? nil)
+        }
+    }
+
+    func testMetadataIdentityRejectsNonlocalAndMalformedPaths() {
+        let probe = MetadataProbe()
+        for path in ["relative.pdf", "C:\\", "\\\\server\\share\\preview.tmp", "C:\\temp\\bad\u{7f}.pdf"] {
+            XCTAssertNil(probe.fileIdentity(at: path))
+        }
+    }
+    #endif
 
     func testValuesMatchWindows() {
         XCTAssertEqual([WindowsThumbnailRequest.biggerSizeOK, WindowsThumbnailRequest.thumbnailOnly, WindowsThumbnailRequest.inCacheOnly], [1, 8, 16])
@@ -90,6 +220,72 @@ final class WindowsFileThumbnailsTests: XCTestCase {
             try ask()
             shell.replies[1](try image(80, 60))
             XCTAssertNotNil(answers[1])
+        }
+        XCTAssertTrue(shell.identityPaths.isEmpty, "Cache-only placeholders must not open a file to read its identity")
+    }
+
+    private func startCacheMiss() throws {
+        (shell.requests, shell.replies, shell.cancelled, shell.paths, answers, timers, jobs) = ([], [], [], [], [], [], [])
+        shell.state = WindowsFileState(attributes: 0x20, lastWriteTime: 1, size: 10)
+        try ask()
+        try runJob()
+        try XCTUnwrap(shell.replies.first)(nil)
+        XCTAssertEqual(shell.requests.map(\.flags), [0x18])
+        XCTAssertEqual(shell.paths.count, 1)
+    }
+
+    private func runJob() throws {
+        let job = try XCTUnwrap(jobs?.first)
+        jobs?.removeFirst()
+        job()
+    }
+
+    private func checkRefusal() {
+        XCTAssertEqual(shell.requests.map(\.flags), [0x18])
+        XCTAssertEqual(shell.cancelled, [0])
+        XCTAssertEqual(answers.map { $0?.width }, [nil])
+        timers.forEach { $0.action() }
+        XCTAssertEqual(answers.count, 1)
+    }
+
+    func testCacheMissRechecksTheFileBeforeAllowingExtraction() throws {
+        let states: [WindowsFileState?] = [0x1000, 0x4_0000, 0x40_0000, 0x10].map {
+            WindowsFileState(attributes: $0, lastWriteTime: 1, size: 10)
+        } + [nil, WindowsFileState(attributes: 0x20, lastWriteTime: 2, size: 10), WindowsFileState(attributes: 0x20, lastWriteTime: 1, size: 11)]
+        for state in states {
+            try startCacheMiss()
+            shell.state = state
+            try runJob()
+            checkRefusal()
+        }
+    }
+
+    func testTimeoutBeforeOrDuringTheFileRecheckPreventsExtraction() throws {
+        try startCacheMiss()
+        timers.forEach { $0.action() }
+        try runJob()
+        XCTAssertEqual(shell.paths.count, 1)
+        checkRefusal()
+
+        try startCacheMiss()
+        shell.onState = { [unowned self] in self.timers.forEach { $0.action() } }
+        try runJob()
+        XCTAssertEqual(shell.paths.count, 2)
+        checkRefusal()
+    }
+
+    func testTheFileIsStillCheckedAfterExtraction() throws {
+        for state in [WindowsFileState(attributes: 0x80, lastWriteTime: 1, size: 11), WindowsFileState(attributes: 0x10, lastWriteTime: 1, size: 10)] {
+            try startCacheMiss()
+            shell.state = WindowsFileState(attributes: 0x80, lastWriteTime: 1, size: 10)
+            try runJob()
+            XCTAssertEqual(shell.requests.map(\.flags), [0x18, 0x09])
+            shell.state = state
+            try XCTUnwrap(shell.replies.last)(image(80, 60))
+            try runJob()
+            XCTAssertEqual(answers.map { $0?.width }, [nil])
+            timers.forEach { $0.action() }
+            XCTAssertEqual(answers.count, 1)
         }
     }
 

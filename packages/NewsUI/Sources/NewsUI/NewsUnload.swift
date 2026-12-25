@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import LoomUI
 import SwiftSignalKit
+import NewsRules
 
 enum NewsUnload {
     #if DEBUG

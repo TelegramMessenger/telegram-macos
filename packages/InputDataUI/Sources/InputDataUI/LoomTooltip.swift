@@ -3,7 +3,7 @@ import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 
 public enum LoomTooltip {
     static let screenId = "app.tooltip"
@@ -15,7 +15,7 @@ public enum LoomTooltip {
     #else
     private static let document: Document? = try? LoomScreenSource.bundled(id: screenId, bundle: .module).bundledDocument()
     #endif
-    private static let active = NSMapTable<Window, TooltipSession>.weakToWeakObjects()
+    private static let active = NSMapTable<AnyObject, TooltipSession>.weakToWeakObjects()
 
     public static func install() {
         #if !DEBUG
@@ -28,7 +28,7 @@ public enum LoomTooltip {
         if let onShow { return onShow(region, text, alignment) }
         #endif
         let anchor = region.view
-        guard let window = anchor.window as? Window, let content = window.contentView else { return }
+        guard let window = anchor.window as? HandlerWindow, let content = anchor.window?.contentView else { return }
         let existing = active.object(forKey: window)
         let (tooltip, loom): (TooltipSession, LoomView)
         if let existing, let current = existing.loom, current.superview === content {
@@ -53,7 +53,7 @@ public enum LoomTooltip {
         ] { loom.runtime.set(slot, value) }
         if loom.superview !== content { content.addSubview(loom) }
         else if unparks, content.subviews.last !== loom { content.addSubview(loom, positioned: .above, relativeTo: nil) }
-        tooltip.anchorRect = { [weak anchor, rect = region.rect] in anchor.flatMap { view in (view.window as? Window).map { ($0, view.convert(rect, to: nil)) } } }
+        tooltip.anchorRect = { [weak anchor, rect = region.rect] in anchor.flatMap { view in (view.window as? HandlerWindow).map { ($0, view.convert(rect, to: nil)) } } }
         tooltip.place(animated: reused)
         if unparks { loom.isHidden = false }
         if !reused { loom.runtime.set("shown", .bool(true)); loom.updateNow() }
@@ -75,7 +75,7 @@ public enum LoomTooltip {
         guard let document, let context = context(theme) else { return nil }
         let loom = LoomView(document: document, context: context, initialState: [:], frame: NSRect(origin: .zero, size: canvas), trust: .app)
         loom.backgroundToken = "clear"
-        loom.layer?.masksToBounds = false
+        loom.clipsContent(false)
         loom.acceptsFocus = false
         loom.structuralAnimation = 0
         return loom
@@ -91,13 +91,13 @@ private final class TooltipSession {
     var openLink: ((Any) -> Void)?
     var pointsAtMouse = false
     var offset: CGFloat = 0
-    var anchorRect: (() -> (Window, NSRect)?)?
+    var anchorRect: (() -> (HandlerWindow, NSRect)?)?
     var isClosing: Bool { closing != nil }
     var isParked = false
     private var closing: DispatchWorkItem?
     var windowObservation: PlatformObservation?
     private var removesOnMouseUp = true
-    private weak var handlersWindow: Window?
+    private weak var handlersWindow: HandlerWindow?
 
     init(loom: LoomView) {
         self.loom = loom
@@ -117,7 +117,7 @@ private final class TooltipSession {
         loom.setFrameSize(LoomTooltip.canvas)
         let natural = LoomMenuLayout.naturalSize(loom)
         let size = NSSize(width: ceil(natural.width), height: ceil(natural.height))
-        let pointer = pointsAtMouse ? window.mouseLocationOutsideOfEventStream.x : target.midX
+        let pointer = pointsAtMouse ? window.pointerLocation.x : target.midX
         _ = loom.runtime.handle("place", [.record(LoomRecord([
             "midX": .double(Double(target.midX)), "maxY": .double(Double(target.maxY)), "offset": .double(Double(offset)),
             "pointer": .double(Double(pointer)), "windowWidth": .double(Double(window.frame.width)), "scale": .double(Double(System.backingScale)),
@@ -130,20 +130,20 @@ private final class TooltipSession {
         LoomDrawerMotion.named(placement["curve"]?.asString, milliseconds: animated ? duration * 1000 : 0).move(loom, to: frame)
     }
 
-    func watch(window: Window, reused: Bool) {
+    func watch(window: HandlerWindow, reused: Bool) {
         removesOnMouseUp = reused ? false : (Platform.current.input.pressedMouseButtons & 1) == 0
         handlersWindow?.removeAllHandlers(for: self)
         handlersWindow = window
-        window.set(mouseHandler: { [weak self] _ in
+        window.set(.mouseUp, with: self, priority: .supreme) { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self else { return }
                 if self.removesOnMouseUp { self.close(animated: true) }
                 self.removesOnMouseUp = true
             }
             return .rejected
-        }, with: self, for: .mouseUp, priority: .supreme)
-        window.set(mouseHandler: { [weak self] _ in self?.close(animated: false); return .rejected }, with: self, for: .scroll, priority: .supreme)
-        window.set(handler: { [weak self] _ in self?.close(animated: false); return .rejected }, with: self, for: .All, priority: .supreme)
+        }
+        window.set(.scroll, with: self, priority: .supreme) { [weak self] _ in self?.close(animated: false); return .rejected }
+        window.set(.All, nil, with: self, priority: .supreme) { [weak self] _ in self?.close(animated: false); return .rejected }
     }
 
     func cancelClosing() { closing?.cancel(); closing = nil }

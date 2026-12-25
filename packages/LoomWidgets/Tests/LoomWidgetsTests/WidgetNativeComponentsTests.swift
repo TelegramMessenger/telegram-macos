@@ -1,14 +1,16 @@
 import XCTest
 import LoomCompiler
-@_spi(LoomTools) import LoomUI
+import LoomUI
 import LoomCompilerXPC
 import LoomCore
 @testable import LoomWidgets
 
+#if os(macOS)
 private final class StubGlass: LoomHostedGlass {
     let view = NSView()
     func update(_ spec: LoomGlassSpec, size: CGSize, transition: LoomGlassTransition?) {}
 }
+#endif
 
 final class WidgetNativeComponentsTests: XCTestCase {
     private let client = LoomCompilerClient.inProcess()
@@ -34,20 +36,20 @@ final class WidgetNativeComponentsTests: XCTestCase {
         TokenField("Add", text: $query, tokens: tokens).id("tokens")
         ColorPicker(color: color).onChange { color = newValue }.frame(width: 200, height: 160).id("color")
         HList { Text("One"); Text("Two") }.frame(height: 24).id("hlist")
-        Waveform([0.1, 0.8, 0.4, 0.9], progress: level).frame(width: 120, height: 28).id("waveform")
         VoiceBlob(level: level).frame(width: 60, height: 60).id("blob")
         FireTimer(deadline: 1795000000, timeout: 60).frame(width: 24, height: 24).id("fire")
-        StoryRing(count: 3, unseen: 1).frame(width: 60, height: 60).id("ring")
     }
     """
 
     static let ids = ["switch", "glass", "group", "material", "steps", "segments", "radial", "infinite", "tokens", "color",
-                      "hlist", "waveform", "blob", "fire", "ring"]
+                      "hlist", "blob", "fire"]
 
+    #if os(macOS)
     override func tearDown() {
         LoomSandboxNatives.installed = LoomSandboxNatives()
         super.tearDown()
     }
+    #endif
 
     private func failure(_ source: String) -> String? {
         do {
@@ -60,6 +62,7 @@ final class WidgetNativeComponentsTests: XCTestCase {
         }
     }
 
+    #if os(macOS)
     func testNativeComponentsCompileInTheWidgetServiceAndRenderWithTheAppKit() throws {
         _ = NSApplication.shared
         var glasses = 0
@@ -88,6 +91,7 @@ final class WidgetNativeComponentsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(glasses, 1)
         XCTAssertEqual(LoomWidgetSession.allowedViews, LoomSandboxViews.allowedViews(.widget))
     }
+    #endif
 
     func testBlockedComponentsAreRejectedByTheWidgetService() {
         XCTAssertEqual(failure("Media(\"photo:1\").frame(width: 40, height: 40)"),
@@ -97,5 +101,7 @@ final class WidgetNativeComponentsTests: XCTestCase {
         XCTAssertEqual(failure("VStack { for i in range(3) key i { Text(\"\\(i)\").glass(radius: 8) } }"),
                        "Glass and material backgrounds can't repeat inside for loops or lists; put one behind the whole list")
         XCTAssertNil(failure("Text(\"Glass\").glass(radius: 8)"))
+        XCTAssertEqual(failure("Waveform([0.1, 0.8, 0.4, 0.9], progress: 0.4)"), "unknown view Waveform")
+        XCTAssertEqual(failure("StoryRing(count: 3, unseen: 1)"), "unknown view StoryRing")
     }
 }

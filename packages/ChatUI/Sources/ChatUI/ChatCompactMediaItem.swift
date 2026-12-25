@@ -501,10 +501,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         cache.markupScale = scale
     }
 
-    func activate(_ anchor: String) -> Bool {
-        ChatCompactChrome.activateMarkup(anchor, markup: markup, message: parent, interaction: chatInteraction) ?? false
-    }
-
     var statusMarks: [ChatLoomTextBubble.Check] {
         [(stateIcon, geometry.state), (readIcon, geometry.read)].compactMap { icon, rect in
             guard let icon, let rect else { return nil }

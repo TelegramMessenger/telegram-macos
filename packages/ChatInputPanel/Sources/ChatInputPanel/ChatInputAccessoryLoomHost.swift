@@ -56,10 +56,6 @@ final class ChatInputAccessoryProvider {
     private let screen: ChatInputPartScreen
     private var displayed: ChatInputAccessoryResolution?
     private let images = Images()
-    private let hostText = ChatInputAccessoryHostText()
-    private var cachedContent: ContentKey?
-    private var content: Value = .string("")
-    private var lastControls: (size: NSSize, menu: Value, hasTap: Bool, progress: EditStateLoading?)?
     private typealias Update = (size: NSSize, publication: ChatInputAccessoryResolution, model: ChatAccessoryModel, appearance: Appearance)
     private var publishing = false
     private var pending: Update?
@@ -85,48 +81,23 @@ final class ChatInputAccessoryProvider {
         }
     }
 
-    private struct ContentKey: Equatable {
-        let model: ObjectIdentifier
-        let header, message: ChatInputAccessoryHostText.Measurement?
-        let size: NSSize
-        let scale: CGFloat
-        let palette: Int
-        let thumb: String?
-    }
-
     private func apply(_ update: Update) {
-        let scale = backingScale, model = update.model, publication = update.publication
-        let thumb = ChatInputAccessoryThumbs.key(model)
-        let controls = (size: update.size, menu: publication.menu, hasTap: publication.tap != nil, progress: publication.editLoading)
-        var replaced = false
-        screen.performPresentationUpdate(appearance: update.appearance) { theme in
-            let key = ContentKey(model: ObjectIdentifier(model), header: model.measuredHistoryHeader.map(ChatInputAccessoryHostText.Measurement.init),
-                                 message: model.measuredHistoryMessage.map(ChatInputAccessoryHostText.Measurement.init),
-                                 size: model.size, scale: scale, palette: theme.identity, thumb: thumb)
+        let publication = update.publication, model = ChatInputAccessoryLoomContent.eligible(update.model) ? update.model : nil
+        screen.performPresentationUpdate(appearance: update.appearance) { _ in
             displayed = publication
             screen.updateStandaloneFrame(NSRect(origin: .zero, size: update.size))
-            replaced = cachedContent != key || !hostText.isCurrent
-            if !replaced, let lastControls, controls == lastControls { return }
-            lastControls = controls
-            if replaced {
-                hostText.begin()
-                cachedContent = key
-                let eligible = ChatInputAccessoryLoomContent.eligible(model) ? model : nil
-                images.thumbs.prepare(eligible, key: thumb)
-                let built = eligible.map { ChatInputAccessoryLoomContent.make($0, scale: scale, hostText: hostText, palette: theme.identity) }
-                images.quote = eligible?.quoteIcon
-                images.poll = (eligible as? ReplyModel)?.pollIcon
-                images.emojis = built?.emojis ?? [:]
-                content = built?.value ?? .string("")
-            }
+            images.thumbs.prepare(model, key: ChatInputAccessoryThumbs.key(update.model))
+            images.quote = model?.quoteIcon
+            images.poll = (model as? ReplyModel)?.pollIcon
+            let content = model.map { ChatInputAccessoryLoomContent.make($0, scale: backingScale) }
+            images.emojis = content?.emojis ?? [:]
             let value: Value = [
                 "width": loomD(update.size.width), "height": loomD(update.size.height), "canDismiss": true,
-                "menu": controls.menu, "hasTap": .bool(controls.hasTap), "content": content, "thumb": .string(images.thumbs.name),
-                "progress": ChatInputAccessoryLoomContent.progress(controls.progress)
+                "menu": publication.menu, "hasTap": .bool(publication.tap != nil), "content": content?.value ?? .string(""), "thumb": .string(images.thumbs.name),
+                "progress": ChatInputAccessoryLoomContent.progress(publication.editLoading)
             ]
             if screen.value(of: "acc") != value { screen.handle("update", [value]) }
         }
-        if replaced { hostText.publish() }
     }
 
     func attach(to document: ChatInputDocumentHost) {
@@ -237,11 +208,11 @@ enum ChatInputAccessoryLoomContent {
 
     private struct Facts: LoomEncodableRecord {
         let main: String, second, third: String?, secondaryAlpha: CGFloat?
-        let lineY, lineH, left, media, cutout, width, scale, headerW, headerH, messageW, messageH: CGFloat
+        let lineY, lineH, left, media, cutout, width, scale, headerH, messageH: CGFloat
         let title, text: String, pollW, pollH, quoteW, quoteH: CGFloat, poll, quote: String
     }
 
-    static func make(_ model: ChatAccessoryModel, scale: CGFloat, hostText: ChatInputAccessoryHostText, palette: Int) -> (value: Value, emojis: [String: TextInputTextCustomEmojiAttribute]) {
+    static func make(_ model: ChatAccessoryModel, scale: CGFloat) -> (value: Value, emojis: [String: TextInputTextCustomEmojiAttribute]) {
         guard let header = model.measuredHistoryHeader, let message = model.measuredHistoryMessage else { return (.string(""), [:]) }
         var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         let lineHeight = model.size.height - model.topOffset
@@ -250,23 +221,20 @@ enum ChatInputAccessoryLoomContent {
         let poll = (model as? ReplyModel)?.pollIcon
         let pollSize = poll?.backingSize ?? .zero
         let cutoutX: CGFloat = model.updatedMedia != nil && model.cutout?.topLeading != nil ? (message.layout.lines.first?.frame.minX ?? 0) : 0
-        let firstWidth = message.layout.quotes.isEmpty ? message.layout.lines.first?.frame.width : nil
-        let messageWidth = firstWidth ?? max(0, min(message.layout.size.width, message.constrainedWidth) - cutoutX)
         let headerSpans = model.headerSpans?.displayRecords(emojis: &emojis) ?? .list([])
         let messageSpans = model.messageSpans?.displayRecords(emojis: &emojis) ?? .list([])
         let facts = Facts(
             main: ChatTextSpans.loomColor(colors.main), second: colors.secondary.map(ChatTextSpans.loomColor), third: colors.tertiary.map(ChatTextSpans.loomColor),
             secondaryAlpha: colors.secondary?.alphaComponent, lineY: model.topOffset, lineH: lineHeight, left: model.leftInset,
-            media: model.mediaInset, cutout: cutoutX, width: model.size.width, scale: scale, headerW: header.layout.size.width, headerH: header.layout.size.height,
-            messageW: messageWidth, messageH: message.layout.size.height, title: model.headerSpans?.string ?? "", text: model.messageSpans?.string ?? "",
+            media: model.mediaInset, cutout: cutoutX, width: model.size.width, scale: scale, headerH: header.layout.size.height,
+            messageH: message.layout.size.height, title: model.headerSpans?.string ?? "", text: model.messageSpans?.string ?? "",
             pollW: pollSize.width, pollH: pollSize.height, quoteW: quote?.backingSize.width ?? 0, quoteH: quote?.backingSize.height ?? 0,
             poll: poll.map { "chatAccessory:poll:\(UInt(bitPattern: ObjectIdentifier($0).hashValue))" } ?? "",
             quote: quote.map { "chatAccessory:quote:\(UInt(bitPattern: ObjectIdentifier($0).hashValue))" } ?? ""
         )
         guard case let .record(record) = facts.loomValue else { return (.string(""), [:]) }
         return (.record(record.merging([
-            "header": hostText.spans(headerSpans, field: "header", text: header, width: header.layout.size.width, palette: palette),
-            "message": hostText.spans(messageSpans, field: "message", text: message, width: messageWidth, palette: palette)
+            "header": headerSpans, "message": messageSpans
         ])), emojis)
     }
 }

@@ -74,11 +74,11 @@ func dayStart(year, month, day) {
     let days = floor((153 * (month > 2 ? month - 3 : month + 9) + 2) / 5) + day - 1
     return (y * 365 + floor(y / 4) - floor(y / 100) + floor(y / 400) + days - 719468) * 86400
 }
-func birthdayText(birthday) {
+func birthdayText(birthday, locale) {
     let start = birthday == nil ? 0 : dayStart(birthday.year ?? 2000, birthday.month, birthday.day)
     let date = dateParts(start, "UTC")
     return birthday == nil || date.month != birthday.month || date.day != birthday.day ? ""
-        : formatDate(start, birthday.year == nil ? ["pattern": "MMM d", "calendar": "gregorian"] : ["style": "medium", "calendar": "gregorian"], nil, "UTC") ?? ""
+        : formatDate(start, birthday.year == nil ? ["pattern": datePattern("MMMd", locale), "calendar": "gregorian"] : ["style": "medium", "calendar": "gregorian"], locale, "UTC") ?? ""
 }
 func uploadShare(progress, stage) = progress == nil ? nil : stage == "converting" ? progress * 0.2 : stage == "video" ? 0.2 + progress * 0.8 : progress
 func profileFields(profile) = profile == nil ? nil : [
@@ -88,7 +88,7 @@ func profileFields(profile) = profile == nil ? nil : [
     "aboutKnown": profile.cachedProfile != nil,
     "aboutLimit": profile.premium ? profile.premiumAboutLimit : profile.defaultAboutLimit,
     "premium": profile.premium,
-    "birthday": birthdayText(profile.cachedProfile.birthday),
+    "birthday": birthdayText(profile.cachedProfile.birthday, nil),
     "birthdayPrivacy": birthdayPrivacyKey(profile.birthdayPrivacy),
     "username": profileUsername(profile),
     "phone": profile.phone == nil || profile.phone == "" ? "" : app.formatPhone(profile.phone) ?? profile.phone,

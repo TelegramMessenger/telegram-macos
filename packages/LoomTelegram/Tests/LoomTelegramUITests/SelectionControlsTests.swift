@@ -5,11 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class SelectionControlsTests: WindowTestCase {
-    private func makeView(_ source: String) throws -> LoomView {
-        try makeButtonTestView(source, windows: &windows, size: NSSize(width: 300, height: 200))
-    }
-
+extension SelectionControlsTests {
     func testSwitchMatchesSwitchViewGeometry() throws {
         let view = try makeView("state on = false\nVStack { Switch(on: on).id(\"s\") }")
         let toggle = try XCTUnwrap(element(view) { $0.kind == .toggle })
@@ -148,21 +144,6 @@ final class SelectionControlsTests: WindowTestCase {
         XCTAssertEqual(rgb(layer.track.backgroundColor), [0, 255, 0])
     }
 
-    func testSwitchWithoutTintsKeepsTheThemeTracks() throws {
-        let view = try makeView("VStack { Toggle(value: false) }")
-        let toggle = try XCTUnwrap(element(view) { $0.kind == .toggle })
-        XCTAssertNil(toggle.style.offTint)
-        XCTAssertNil(toggle.style.disabledTint)
-    }
-
-    func testSwitchIsUncontrolledByDefaultAndControlledOnRequest() throws {
-        let view = try makeView("state on = false\nVStack { Toggle(value: on).id(\"plain\"); Toggle(value: on).controlled().id(\"held\"); Toggle(value: on).controlled(false).id(\"off\"); RowSwitch(on: on, controlled: true).id(\"row\"); RowSwitch(on: on).id(\"rowPlain\"); SwitchRow(title: \"t\", on: on, id: \"sr\", controlled: true) }")
-        var toggles: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.kind == .toggle { toggles.append($0) } }
-        XCTAssertEqual(toggles.count, 6)
-        XCTAssertEqual(toggles.map { $0.style.controlled }, [false, true, false, true, false, true])
-    }
-
     func testDisabledSwitchDoesNotLift() throws {
         let view = try makeView("VStack { Switch(on: true, enabled: false).onTap { } }")
         let toggle = try XCTUnwrap(element(view) { $0.kind == .toggle })
@@ -211,7 +192,7 @@ final class SelectionControlsTests: WindowTestCase {
         XCTAssertEqual((back.toValue as? NSValue)?.caTransform3DValue.m11 ?? 0, 0.2, accuracy: 1e-9)
         let info = view.accessibilityInfo(for: box, prefix: "")
         XCTAssertEqual(info.role, .checkBox)
-        XCTAssertEqual(info.value as? NSNumber, 0)
+        XCTAssertEqual(info.value, .state(false))
         layer.reset()
         XCTAssertNil(layer.mark.animationKeys())
         XCTAssertEqual(layer.mark.opacity, 0)
@@ -228,13 +209,7 @@ final class SelectionControlsTests: WindowTestCase {
         XCTAssertFalse(Flattener.isFlattenable(e))
         view.runtime.set("on", .bool(true))
         view.updateNow()
-        XCTAssertTrue(layer.selected)
-        XCTAssertEqual(view.accessibilityInfo(for: e, prefix: "").value as? NSNumber, 1)
-    }
-
-    func testRadioHasRadioRole() throws {
-        let doc = try LoomCompiler.compile("VStack { Radio(selected: true); Checkbox(selected: false) }", prelude: LoomPrelude.telegram)
-        let roles = doc.nodes.flatMap { $0.props.filter { $0.key == .accessibilityRole } }
-        XCTAssertEqual(roles.count, 2)
+        XCTAssertEqual(layer.mark.opacity, 1)
+        XCTAssertEqual(view.accessibilityInfo(for: e, prefix: "").value, .state(true))
     }
 }

@@ -132,7 +132,8 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
         release?.cancel(); release = nil
         if movie == nil {
             let display = takeSampleBufferLayer()
-            (display.layer.videoGravity, display.layer.backgroundColor, display.layer.frame) = (.resizeAspectFill, PlatformColor.clear.cgColor, CGRect(origin: .zero, size: size))
+            display.video?.gravity = .resizeAspectFill
+            (display.layer.backgroundColor, display.layer.frame) = (PlatformColor.clear.cgColor, CGRect(origin: .zero, size: size))
             layer.addSublayer(display.layer)
             let manager = SoftwareVideoLayerFrameManager(account: account, fileReference: reference, layerHolder: display)
             movie = (manager, display)

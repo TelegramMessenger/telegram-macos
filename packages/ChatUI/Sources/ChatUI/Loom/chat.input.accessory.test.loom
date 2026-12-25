@@ -75,9 +75,11 @@ test "A panel without a menu shows an empty one" {
 
 test "Accessory preview places measured spans, poll and quote in the same row" {
     set(acc: accessoryContent(["left": 8, "media": 34, "cutout": 3, "lineY": 1, "headerH": 17, "messageH": 15.5,
-        "poll": "p", "pollW": 12, "pollH": 12, "scale": 2, "width": 200, "quoteW": 10, "title": "Reply", "text": "Hello"]))
+        "poll": "p", "pollW": 12, "pollH": 12, "scale": 2, "width": 200, "quoteW": 10, "title": "Reply", "text": "Hello"], 220))
     expect(acc.headerX == 52 && acc.headerY == 3 && acc.messageX == 37 && acc.messageY == 20)
     expect(acc.pollX == 52 && acc.pollY == 22.5 && acc.quoteX == 198 && acc.label == "Reply. Hello")
+    expect(acc.headerW == 144 && acc.messageW == 183)
+    expect(accessoryContent([...acc, "quoteW": 0], 220).headerW == 168 && accessoryContent(acc, 20).messageW == 0)
     expect(accessoryProgress(0).kind == "radial" && accessoryProgress(0.5).value == 0.5)
     expect(accessoryProgress("loading").kind == "loading" && accessoryProgress(nil) == nil)
 }

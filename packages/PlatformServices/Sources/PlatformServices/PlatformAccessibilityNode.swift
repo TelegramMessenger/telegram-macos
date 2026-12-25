@@ -21,6 +21,7 @@ public protocol PlatformAccessibilityNode: AnyObject {
     var label: String? { get }
     var value: Any? { get }
     var help: String? { get }
+    var isSecure: Bool { get }
     var isEnabled: Bool { get }
     var isSelected: Bool { get }
     var isFocused: Bool { get }
@@ -39,6 +40,7 @@ public extension PlatformAccessibilityNode {
     var label: String? { nil }
     var value: Any? { nil }
     var help: String? { nil }
+    var isSecure: Bool { false }
     var isEnabled: Bool { true }
     var isSelected: Bool { false }
     var isFocused: Bool { false }

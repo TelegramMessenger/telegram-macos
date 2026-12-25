@@ -1,5 +1,6 @@
 import XCTest
 import InputDataUI
+import InstantPageDocument
 import InstantPageRendering
 import LoomCore
 import Postbox

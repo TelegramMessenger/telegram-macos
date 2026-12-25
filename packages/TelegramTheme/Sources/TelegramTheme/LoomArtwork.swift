@@ -88,19 +88,25 @@ public enum LoomArtwork {
         return document
     }
 
-    #if canImport(QuartzCore)
+    public static func image(of host: LoomLayerHost, space: LoomColorSpace) -> LoomPixelImage? {
+        #if canImport(QuartzCore)
+        return LoomLayerSnapshot.image(of: host, space: space)
+        #else
+        return host.view.snapshotImage(scale: host.scale)
+        #endif
+    }
+
     public static func image(_ id: String, bundle: Bundle, state: [String: Value], colors: [String: LoomColor] = [:], images: LoomImageSource? = nil, scale: CGFloat, space: LoomColorSpace) -> LoomPixelImage? {
         guard let document = document(id, bundle: bundle) else { return nil }
         let host = host(id, document: document, state: state, size: .zero, scale: scale, images: images, rendersInitially: false, colors: colors)
         func render(_ host: LoomLayerHost) -> LoomPixelImage? {
             host.sizesToFit = true
             host.updateNow()
-            return LoomLayerSnapshot.image(of: host, space: space)
+            return image(of: host, space: space)
         }
         if let output = render(host) { return output }
         var theme = LoomTheme.light
         theme.colors.merge(colors) { _, next in next }
         return render(LoomLayerHost(document: document, theme: theme, initialState: state, images: images, trust: .app, scale: scale, startsSources: false, rendersInitially: false))
     }
-    #endif
 }

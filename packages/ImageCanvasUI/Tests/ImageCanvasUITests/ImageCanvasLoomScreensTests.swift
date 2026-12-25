@@ -178,7 +178,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
                 let black = try XCTUnwrap(CGContext(data: nil, width: 135, height: 240, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage())
                 let media = EditImageCanvasMedia(photo: black)
                 let surface = try XCTUnwrap(media.makeSurface(size: CGSize(width: 135, height: 240), scale: CGFloat(scale), sampling: false))
-                media.update(EditImageCanvasState(tool: .pen, tools: [:], touches: [], entities: draft))
+                media.update(EditImageCanvasState(settings: .init(), touches: [], entities: draft))
                 let preview = try XCTUnwrap(LoomLayerSnapshot.image(of: surface))
                 let export = try XCTUnwrap(EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: draft).videoPaintOverlay(size: size))
                 XCTAssertEqual([preview.width, preview.height], [export.width, export.height])
@@ -210,7 +210,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         var flipped = entity
         flipped.mirrored.toggle()
         for entity in [flipped, entity] {
-            media.update(EditImageCanvasState(tool: .pen, tools: [:], touches: [], entities: [entity]))
+            media.update(EditImageCanvasState(settings: .init(), touches: [], entities: [entity]))
             surface.updateNow()
         }
         let export = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: [entity]).videoPaintOverlay(size: CGSize(width: 240 * scale, height: 240 * scale))

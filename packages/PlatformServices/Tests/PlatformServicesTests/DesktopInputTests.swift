@@ -70,6 +70,13 @@ final class DesktopInputTests: XCTestCase {
         XCTAssertEqual(events, [.interrupted])
     }
 
+    func testTypingLanguagesAreTheKeyboardLanguagesUnlessAPlatformKnowsBetter() {
+        let host = FakeHost()
+        host.keyboardLanguages = ["en", "ru"]
+        let input: PlatformInput = DesktopInput(host: host)
+        XCTAssertEqual(input.typingLanguages, ["en", "ru"])
+    }
+
     func testEventNormalizesCoordinatesAndButtonCount() {
         let event = DesktopInputEvent(typeMask: keyDown, location: CGPoint(x: Double.nan, y: -Double.infinity), buttonCount: -3)
         XCTAssertEqual(event.locationInWindow, .zero)

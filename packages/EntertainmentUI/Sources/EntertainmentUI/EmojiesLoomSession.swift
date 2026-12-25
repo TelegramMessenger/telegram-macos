@@ -221,7 +221,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         screen.state["width"] = popupMaterial.isEmpty ? 350 : 320
         screen.state["popoverBackground"] = glassSurface ? "clear" : ""
         let libraries = LoomLibraries([LoomTelegramLibraries.emojiPanel])
-        LoomEmojiCommand.install(libraries, time: { ProcessInfo.processInfo.systemUptime }, controlClick: {
+        LoomEmojiCommand.install(libraries, time: { PlatformClock.now }, controlClick: {
             Platform.current.input.currentEvent?.modifiers.contains(.control) == true
         }, selection: subscribeSelection, perform: apply)
         screen.libraries = libraries
@@ -1066,7 +1066,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
         guard let sticker, stars == nil, let slot = slot.appKitLayer, source.playback != nil || source.layer is InlineStickerItemLayer,
               source.layer.superlayer != nil,
               !source.layer.bounds.isEmpty, !slot.bounds.isEmpty else { return nil }
-        let carried = source.layer.mountFilling(slot)
+        let carried = Hosts.current.mountFilling(source.layer, in: slot)
         let carry = ReactionCarry(layer: carried, start: start, end: carried.frame)
         sticker.isPlayable = false
         if let inline = source.layer as? InlineStickerItemLayer {

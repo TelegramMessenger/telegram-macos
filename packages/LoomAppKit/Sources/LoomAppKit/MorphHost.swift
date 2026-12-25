@@ -1,17 +1,18 @@
 import AppKit
 import LoomUI
 
-public extension PlatformHost {
-    var morphLayer: LoomHostLayer? { (self as? LoomHost)?.appKitView?.layer }
+extension MacHosts {
+    func morphLayer(of host: PlatformHost) -> LoomHostLayer? { (host as? LoomHost)?.appKitView?.layer }
 
-    var morphImage: CGImage? {
-        if let control = self as? LoomInteractionView { return control.elementSnapshot }
-        guard let contents = morphLayer?.appKitLayer?.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else { return nil }
+    func morphImage(of host: PlatformHost) -> LoomPixelImage? {
+        if let control = host as? LoomInteractionView { return control.elementSnapshot }
+        guard let contents = (host as? LoomHost)?.appKitView?.layer?.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else { return nil }
         return (contents as! CGImage)
     }
 
-    var visibleFraction: CGFloat {
-        guard let view = (self as? LoomHost)?.appKitView, let window = view.window, bounds.width > 0, bounds.height > 0 else { return 0 }
+    func visibleFraction(of host: PlatformHost) -> CGFloat {
+        let bounds = host.bounds
+        guard let view = (host as? LoomHost)?.appKitView, let window = view.window, bounds.width > 0, bounds.height > 0 else { return 0 }
         let full = view.convert(bounds, to: nil)
         var visible = full
         for ancestor in sequence(first: view, next: \.superview).dropFirst()

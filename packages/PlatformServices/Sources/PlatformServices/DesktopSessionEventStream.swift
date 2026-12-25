@@ -19,10 +19,12 @@ private struct DesktopSessionState {
     private var isLocked = false
     private var awaitsUnlock = false
     private var isScreenSaverActive = false
+    private var isLockKnown = false
     private var areDisplaysAsleep = false
     private var inputGeneration: UInt64 = 0
 
     private var isScreenLocked: Bool { isLocked || isScreenSaverActive }
+    var knownScreenLock: Bool? { isLockKnown ? isScreenLocked : nil }
     var isAvailable: Bool { isActive && !isScreenLocked }
     var activeInputSession: UInt64? { isAvailable && !isSleeping && !areDisplaysAsleep ? inputGeneration : nil }
 
@@ -34,9 +36,11 @@ private struct DesktopSessionState {
         case let .active(value):
             isActive = value
         case let .locked(value):
+            isLockKnown = true
             if value { awaitsUnlock = false }
             if !awaitsUnlock { isLocked = value }
         case let .screenSaver(value):
+            isLockKnown = true
             isScreenSaverActive = value
             if !value, awaitsUnlock { (isLocked, awaitsUnlock) = (false, false) }
         case let .displaysAsleep(value):
@@ -95,6 +99,7 @@ public final class DesktopSessionEventStream<Signal> {
     deinit { observation?.cancel() }
 
     public var isSessionAvailable: Bool { lock.withLock { state.isAvailable } }
+    public var isScreenLocked: Bool? { lock.withLock { state.knownScreenLock } }
     public var activeInputSession: UInt64? { lock.withLock { state.activeInputSession } }
 
     public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {

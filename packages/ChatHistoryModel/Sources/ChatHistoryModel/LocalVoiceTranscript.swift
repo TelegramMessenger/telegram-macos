@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -51,7 +52,7 @@ public struct LocalVoiceTranscript: Codable, Equatable {
             time = max(start, Double(b.milliseconds) / 1000)
             guard b.offset > a.offset, time > start else { continue }
             let span = NSRange(location: Int(a.offset), length: Int(b.offset - a.offset))
-            let ranges = spokenWords(in: source, span)
+            let ranges = source.wordRanges(in: span)
             let total = ranges.reduce(0) { $0 + $1.length }
             var passed = 0
             for range in ranges {
@@ -61,29 +62,6 @@ public struct LocalVoiceTranscript: Codable, Equatable {
             }
         }
         return words
-    }
-
-    static func spokenWords(in source: NSString, _ span: NSRange) -> [NSRange] {
-        var ranges: [NSRange] = []
-        #if canImport(Darwin)
-        source.enumerateSubstrings(in: span, options: [.byWords, .substringNotRequired]) { _, range, _, _ in ranges.append(range) }
-        #else
-        var location = span.location, last: Character?, link: Character?
-        for character in source.substring(with: span) {
-            let length = character.utf16.count
-            defer { location += length }
-            guard character.isLetter || character.isNumber else {
-                link = last != nil && link == nil && "'\u{2019}._,".contains(character) ? character : nil
-                if link == nil { last = nil }
-                continue
-            }
-            let isIdeographic = character.unicodeScalars.contains { $0.properties.isIdeographic }
-            let joins = !isIdeographic && last != nil && (link != "," || last?.isNumber == true && character.isNumber)
-            if joins, let word = ranges.last { ranges[ranges.count - 1].length = location + length - word.location } else { ranges.append(NSRange(location: location, length: length)) }
-            (last, link) = (isIdeographic ? nil : character, nil)
-        }
-        #endif
-        return ranges
     }
 
     public static func canOpenOnDevice(in message: Message, resourceId: String, preferred: Bool, enabled: Bool) -> Bool {

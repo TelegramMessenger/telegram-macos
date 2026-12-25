@@ -3,6 +3,7 @@ import TelegramThemeShare
 import TelegramIconsTheme
 
 let shareThemeAssets: [TelegramThemeImage: String] = [
+    .iconAppUpdate: "Icon_AppUpdate",
     .iconAuthorHidden: "Icon_AuthorHidden",
     .iconChannelCommentsOverlay: "Icon_ChannelComments_Overlay",
     .iconChannelViews: "Icon_ChannelViews",
@@ -47,6 +48,7 @@ let shareThemeAssets: [TelegramThemeImage: String] = [
 ]
 
 let shareThemeVectors: Set<String> = [
+    "Icon_AppUpdate",
     "Icon_AuthorHidden",
     "Icon_ChannelComments_Overlay",
     "Icon_ChannelViews",
@@ -100,6 +102,7 @@ let shareEagerThemeImages: [TelegramThemeImage] = [
 ]
 
 let shareIconKeys: [TelegramIconsTheme.Key] = [
+    .appUpdate,
     .chatEntertainmentSticker,
     .chatNavigationBack,
     .chatSendMessage,

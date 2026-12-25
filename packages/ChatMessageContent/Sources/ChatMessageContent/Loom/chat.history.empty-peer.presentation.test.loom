@@ -98,52 +98,6 @@ test "premium requirement precedes business intros and greeting stickers only fi
     expect(output.variant == "intro" && !output.greetingSticker && output.parts[0].text == "Welcome" && output.parts[2].text == "Ask me anything")
 }
 
-test "fallback keeps the stand image, business link, and composer clearance in their legacy positions" {
-    handle("measureWidth", args: [600, true, ["stand": 280, "margin": 80, "maximum": 250]])
-    expect(output == 280)
-    handle("measureWidth", args: [280, false, ["stand": 280, "margin": 80, "maximum": 250]])
-    expect(output == 200)
-    set(card: ["w": 600, "h": 400, "padding": 20, "minimumWidth": 300, "bottom": 200, "obstructionGap": 16,
-         "vertical": true, "verticalOffset": 40, "background": "card",
-         "body": ["id": "empty-peer-text", "w": 180, "h": 48, "lines": 3, "spans": ["Business link"]],
-         "stand": ["source": "icon.settingsPrivacy", "w": 50, "h": 50],
-         "link": ["id": "empty-peer-link", "w": 130, "h": 16, "spoken": "t.me/m/A", "spans": ["t.me/m/A"]]])
-    expect(placement(card).x == 190 && placement(card).y == 12)
-    expect(element("empty-peer-card").frame.width == 300 && element("empty-peer-card").frame.height == 172)
-    expect(placement(card).bodyX == 60 && placement(card).bodyY == 80)
-    expect(element("empty-peer-art").frame.width == 50 && element("empty-peer-art").frame.height == 50)
-    expect(element("empty-peer-link").frame.width == 130 && element("empty-peer-link").frame.height == 16)
-}
-
-test "fallback routes the greeting sticker and intro actions through Loom" {
-    set(card: ["w": 600, "h": 400, "padding": 20, "minimumWidth": 300, "obstructionGap": 16, "background": "card",
-         "body": ["id": "empty-peer-text", "w": 180, "h": 48, "lines": 3, "spans": ["Welcome"]],
-         "sticker": ["source": "emptyPeerSticker:greeting:sample", "w": 150, "h": 150],
-         "intro": ["lines": [["y": 0, "w": 180, "h": 14], ["y": 15, "w": 126, "h": 14]],
-             "label": ["id": "empty-peer-intro-text", "w": 192, "h": 27, "spoken": "About this intro", "spans": ["About this intro"]]]])
-    expect(placement(card).x == 200 && placement(card).y == 86 && placement(card).bodyBottom == 58)
-    expect(element("empty-peer-sticker").frame.width == 150 && element("empty-peer-intro").frame.height == 31)
-    tap("empty-peer-sticker")
-    expectEvent("sendSticker", count: 1)
-    tap("empty-peer-intro")
-    expectEvent("premium", args: ["empty-peer-intro"])
-}
-
-test "premium uses the former button frame and emits its typed action" {
-    set(card: ["w": 600, "h": 400, "padding": 20, "minimumWidth": 300, "obstructionGap": 16, "background": "card", "accent": "accent",
-         "body": ["id": "empty-peer-text", "w": 180, "h": 48, "lines": 3, "spoken": "Open documentation",
-             "spans": [["text": "Open documentation", "link": "empty-peer-text#0"]]],
-         "stand": ["source": "icon.settingsPrivacy", "w": 100, "h": 100], "premium": true])
-    expect(element("empty-peer-premium").frame.width == 104)
-    expect(element("empty-peer-premium").frame.height == 36)
-    expect(element("empty-peer-premium-title").frame.x == element("empty-peer-premium").frame.x + 10)
-    expect(element("empty-peer-premium-title").frame.y == element("empty-peer-premium").frame.y + 10)
-    expect(element("empty-peer-premium-title").text == premiumTitle())
-    expect(placement(card).radius == 20 && placement(card).bodyBottom == 178)
-    tap("empty-peer-premium")
-    expectEvent("premium", args: ["empty-peer-premium"])
-}
-
 test "the intro contour separates drawing dimensions from the interactive pill" {
     handle("introPillLayout", args: [["label": ["w": 219], "lines": [["y": 12, "w": 180, "h": 16], ["y": 28, "w": 111, "h": 16]]]])
     expect(output.w == 239 && output.h == 46)
@@ -161,4 +115,11 @@ test "bold markup splits parts into strong pieces and leaves an unpaired marker 
         ["text": "b", "style": "body", "strong": true], ["text": " c", "style": "body", "strong": false]])
     expect(strongParts([["text": "**b**", "style": "medium"], ["text": "x**y", "style": "gap"]]) == [["text": "b", "style": "medium", "strong": true],
         ["text": "x", "style": "gap", "strong": false], ["text": "y", "style": "gap", "strong": false]])
+}
+
+test "the measured text width follows the card's picture and the chat's width" {
+    handle("measureWidth", args: [["width": 600, "art": true, "stand": 280, "margin": 80, "maximum": 250]])
+    expect(output == 280)
+    handle("measureWidth", args: [["width": 280, "art": false, "stand": 280, "margin": 80, "maximum": 250]])
+    expect(output == 200)
 }

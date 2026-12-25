@@ -85,6 +85,16 @@ final class DesktopTrashTests: XCTestCase {
         wait(for: [finished], timeout: 5)
     }
 
+    func testTrashReturnsTheNewPlaceAtOnce() throws {
+        let item = URL(fileURLWithPath: root + "/home/project")
+        try write(item.path + "/plugin.json", "first")
+        let moved = try trash.trash(item)
+        XCTAssertFalse(exists(item.path))
+        XCTAssertEqual(try String(contentsOfFile: moved.path + "/plugin.json", encoding: .utf8), "first")
+        XCTAssertEqual(moved.path, data + "/Trash/files/project")
+        XCTAssertThrowsError(try trash.trash(item)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileNoSuchFile) }
+    }
+
     func testHomeTrashKeepsTheOriginalPathAndDate() throws {
         let path = root + "/home/Отчёт #1% draft.txt"
         try write(path, "hello")

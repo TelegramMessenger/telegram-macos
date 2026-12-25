@@ -62,6 +62,7 @@ final class ExportJsonWriterTests: XCTestCase {
     }
 
     func testInterruptedPartialWritesKeepEveryByteInOrder() throws {
+        #if !os(Windows)
         var action = sigaction()
         #if os(macOS)
         action.__sigaction_u.__sa_handler = { _ in }
@@ -71,16 +72,21 @@ final class ExportJsonWriterTests: XCTestCase {
         var previous = sigaction()
         XCTAssertEqual(sigaction(SIGURG, &action, &previous), 0)
         defer { sigaction(SIGURG, &previous, nil) }
+        #endif
 
         let text = String(repeating: "Ж字🌍é", count: 100_000)
         let pipe = Pipe()
-        let started = DispatchSemaphore(value: 0)
         let finished = DispatchSemaphore(value: 0)
+        #if !os(Windows)
+        let started = DispatchSemaphore(value: 0)
         var writer: pthread_t?
+        #endif
         var failure: Error?
         Thread.detachNewThread {
+            #if !os(Windows)
             writer = pthread_self()
             started.signal()
+            #endif
             do {
                 try pipe.fileHandleForWriting.writeUTF8(text)
             } catch {
@@ -89,14 +95,18 @@ final class ExportJsonWriterTests: XCTestCase {
             pipe.fileHandleForWriting.closeFile()
             finished.signal()
         }
+        #if !os(Windows)
         started.wait()
         let thread = try XCTUnwrap(writer)
+        #endif
         var received = Data()
         for _ in 0 ..< 20 {
+            #if !os(Windows)
             for _ in 0 ..< 3 {
                 usleep(2_000)
                 XCTAssertEqual(pthread_kill(thread, SIGURG), 0)
             }
+            #endif
             received.append(pipe.fileHandleForReading.readData(ofLength: 10_007))
         }
         received.append(pipe.fileHandleForReading.readDataToEndOfFile())
@@ -111,13 +121,17 @@ final class ExportJsonWriterTests: XCTestCase {
         try writer.begin(about: "Чаты")
         let url = directory.appendingPathComponent("result.json")
         let written = try Data(contentsOf: url)
-        let output = try OpenOutput(url)
+        let output = try OpenOutput(url, writer: writer)
 
-        output.makeUnwritable()
+        try output.makeUnwritable()
         writer.writeSection("contacts", object: ["name": "Ж🌍"])
         let first = try XCTUnwrap(writer.writeError as NSError?)
+        #if os(Windows)
+        XCTAssertEqual((writer.writeError as? CocoaError)?.code, .fileWriteNoPermission)
+        #else
         XCTAssertEqual(first.domain, NSPOSIXErrorDomain)
         XCTAssertEqual(first.code, Int(EBADF))
+        #endif
 
         output.restore()
         writer.beginChats(about: "Чаты")
@@ -138,6 +152,21 @@ final class ExportJsonWriterTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: writer.finish()), written)
     }
 
+    #if os(Windows)
+    func testJsonWriterHandlesPathsPastClassicLimit() throws {
+        var directory = makeDirectory()
+        for _ in 0 ..< 6 {
+            directory = directory.appendingPathComponent(String(repeating: "long folder ", count: 5) + "x", isDirectory: true)
+        }
+        XCTAssertGreaterThan(directory.appendingPathComponent("result.json").path.utf16.count, 260)
+        let writer = ExportJsonWriter(baseURL: directory)
+        try writer.begin(about: "Long path")
+        let url = writer.finish()
+        XCTAssertNil(writer.writeError)
+        XCTAssertEqual(try Data(contentsOf: url), Data("{\n\"about\": \"Long path\"\n}\n".utf8))
+    }
+    #endif
+
     private func makeDirectory() -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ExportJsonWriterTests-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
@@ -145,9 +174,66 @@ final class ExportJsonWriterTests: XCTestCase {
     }
 }
 
+#if os(Windows)
+final class OpenOutput {
+    private let url: URL
+    private let getHandle: () -> FileHandle?
+    private let setHandle: (FileHandle?) -> Void
+    private var original: FileHandle?
+    private var unwritable: FileHandle?
+
+    convenience init(_ url: URL, writer: ExportJsonWriter) throws {
+        try self.init(url, get: { writer.handle }, set: { writer.handle = $0 })
+    }
+
+    convenience init(_ url: URL, writer: ChatExportHtmlWriter) throws {
+        try self.init(url, get: { writer.handle }, set: { writer.handle = $0 })
+    }
+
+    private init(_ url: URL, get: @escaping () -> FileHandle?, set: @escaping (FileHandle?) -> Void) throws {
+        self.url = url
+        self.getHandle = get
+        self.setHandle = set
+    }
+
+    func makeUnwritable() throws {
+        original = getHandle()
+        let readOnly = try FileHandle(forReadingFrom: url)
+        unwritable = readOnly
+        setHandle(readOnly)
+    }
+
+    func restore() {
+        if getHandle() === unwritable {
+            unwritable?.closeFile()
+        }
+        unwritable = nil
+        if let original {
+            setHandle(original)
+            self.original = nil
+        }
+    }
+
+    deinit {
+        if getHandle() === unwritable {
+            unwritable?.closeFile()
+            setHandle(nil)
+        }
+        original?.closeFile()
+    }
+}
+#else
 final class OpenOutput {
     private let descriptor: Int32
     private let original: Int32
+
+    convenience init(_ url: URL, writer: ExportJsonWriter) throws {
+        try self.init(url)
+    }
+
+    convenience init(_ url: URL, writer: ChatExportHtmlWriter) throws {
+        try self.init(url)
+    }
 
     init(_ url: URL) throws {
         var file = stat()
@@ -161,7 +247,7 @@ final class OpenOutput {
         XCTAssertGreaterThanOrEqual(original, 0)
     }
 
-    func makeUnwritable() {
+    func makeUnwritable() throws {
         let readOnly = open("/dev/null", O_RDONLY)
         XCTAssertGreaterThanOrEqual(readOnly, 0)
         defer { close(readOnly) }
@@ -176,3 +262,4 @@ final class OpenOutput {
         close(original)
     }
 }
+#endif

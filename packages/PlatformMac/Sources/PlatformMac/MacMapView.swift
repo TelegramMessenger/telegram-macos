@@ -35,18 +35,18 @@ class LocationPickerMap: NSObject, PlatformMapView, MKMapViewDelegate {
     func mapView(_: MKMapView, didFailToLocateUserWithError error: Error) { if (error as? CLError)?.code == .denied { onEvent?(.locationDenied) } }
 }
 
-public final class LocationPinAnnotationView: MKAnnotationView {
+final class LocationPinAnnotationView: MKAnnotationView {
     static let avatarIdentifier = "live-location-peer"
-    public static var reuseIdentifier: String { "peer" }
+    static var reuseIdentifier: String { "peer" }
     private let pinLayer = MacStillLayer.make()
     private var avatarLayer: CALayer?
     private var avatarRequest: PlatformObservation?
     private var pin: PlatformMapPin? { (annotation as? MacMapPin)?.pin }
-    public override var annotation: MKAnnotation? { didSet { updateArtwork() } }
+    override var annotation: MKAnnotation? { didSet { updateArtwork() } }
     private var pressed = false
-    public override var isFlipped: Bool { false }
+    override var isFlipped: Bool { false }
 
-    public override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
+    override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         frame = CGRect(x: 0, y: 0, width: 60, height: 60)
         wantsLayer = true
@@ -74,7 +74,7 @@ public final class LocationPinAnnotationView: MKAnnotationView {
         updateArtwork()
     }
 
-    public required convenience init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func updateArtwork() {
         if avatarLayer == nil, case let .icon(image)? = pin?.artwork { pinLayer.contents = image.cgImage }
@@ -84,22 +84,22 @@ public final class LocationPinAnnotationView: MKAnnotationView {
         avatarRequest = load(scale) { [weak avatarLayer] in avatarLayer?.contents = $0?.cgImage }
     }
 
-    public override func viewDidMoveToWindow() {
+    override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if avatarLayer != nil { updateArtwork() }
     }
 
-    public override func viewDidChangeBackingProperties() {
+    override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         if avatarLayer != nil { updateArtwork() } else { pinLayer.contentsScale = window?.backingScaleFactor ?? 2 }
     }
 
-    public override func mouseDown(with event: NSEvent) {
+    override func mouseDown(with event: NSEvent) {
         guard pin?.press != nil else { super.mouseDown(with: event); return }
         pressed = true
     }
 
-    public override func mouseUp(with event: NSEvent) {
+    override func mouseUp(with event: NSEvent) {
         guard let press = pin?.press else { super.mouseUp(with: event); return }
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         guard pressed else { return }
@@ -107,22 +107,22 @@ public final class LocationPinAnnotationView: MKAnnotationView {
         if inside { press() }
     }
 
-    public override func isAccessibilityElement() -> Bool { pin?.press != nil ? true : super.isAccessibilityElement() }
-    public override func accessibilityRole() -> NSAccessibility.Role? { pin?.press != nil ? .button : super.accessibilityRole() }
-    public override func accessibilityLabel() -> String? { pin?.press != nil ? pin?.accessibilityLabel : super.accessibilityLabel() }
+    override func isAccessibilityElement() -> Bool { pin?.press != nil ? true : super.isAccessibilityElement() }
+    override func accessibilityRole() -> NSAccessibility.Role? { pin?.press != nil ? .button : super.accessibilityRole() }
+    override func accessibilityLabel() -> String? { pin?.press != nil ? pin?.accessibilityLabel : super.accessibilityLabel() }
 
-    public override func accessibilityPerformPress() -> Bool {
+    override func accessibilityPerformPress() -> Bool {
         guard let press = pin?.press else { return super.accessibilityPerformPress() }
         press()
         return true
     }
 }
 
-public final class MacMapPin: NSObject, MKAnnotation {
-    public let coordinate: CLLocationCoordinate2D
+final class MacMapPin: NSObject, MKAnnotation {
+    let coordinate: CLLocationCoordinate2D
     let pin: PlatformMapPin
 
-    public init(_ pin: PlatformMapPin, at coordinate: PlatformCoordinate) {
+    init(_ pin: PlatformMapPin, at coordinate: PlatformCoordinate) {
         (self.pin, self.coordinate) = (pin, CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude))
     }
 }
@@ -130,9 +130,9 @@ public final class MacMapPin: NSObject, MKAnnotation {
 final class LocationPreviewMap: LocationPickerMap, PlatformPreviewMap {
     private var pin: MacMapPin?
 
-    init(showsPitchControl: Bool) {
+    init(showsPitchControl: Bool, showsBuildings: Bool) {
         super.init(accessibilityLabel: nil)
-        (map.showsZoomControls, map.showsBuildings, showsUserLocation) = (true, true, true)
+        (map.showsZoomControls, map.showsBuildings, showsUserLocation) = (true, showsBuildings, true)
         for identifier in [LocationPinAnnotationView.reuseIdentifier, LocationPinAnnotationView.avatarIdentifier] {
             map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: identifier)
         }

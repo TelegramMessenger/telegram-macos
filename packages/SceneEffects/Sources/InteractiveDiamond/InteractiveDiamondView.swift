@@ -1,7 +1,7 @@
 import Foundation
 import Colors
 import InputDataUI
-import SceneSimulation
+import SceneEffectsCore; import SceneSimulation
 import Strings
 import PlatformServices; import FoundationUtils
 import LoomUI
@@ -120,7 +120,7 @@ public final class InteractiveDiamondView {
     }
 
     public init(frame frameRect: CGRect) {
-        mount = layerMount(diamondLayer, frame: frameRect)
+        mount = Hosts.current.layerMount(diamondLayer, frame: frameRect)
         slot.onMove = { [weak self] changed in
             if changed { self?.viewDidMoveToWindow() }
         }

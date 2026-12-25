@@ -516,7 +516,7 @@ private final class FullExportRun {
             }
             if overview != nil, let entryURL = run.resultEntryURL {
                 let relative = "chats/\(folder)/\(entryURL.lastPathComponent)"
-                let subtitle = "\(chat.typeLabel) · \(run.resultMessageCount) messages"
+                let subtitle = "\(chat.typeLabel) · \(run.resultMessageCount) message\(run.resultMessageCount == 1 ? "" : "s")"
                 let avatarRelative = "chats/\(folder)/photos/avatar.jpg"
                 let photoSrc = FileManager.default.fileExists(atPath: baseURL.appendingPathComponent(avatarRelative).path) ? avatarRelative : nil
                 paneItems.append(ExportChatPaneItem(colorIndex: chat.colorIndex, initials: chat.initials, title: chat.title, subtitle: subtitle, messagesHref: relative, photoSrc: photoSrc))

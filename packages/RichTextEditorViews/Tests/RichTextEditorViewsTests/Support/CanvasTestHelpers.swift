@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+#endif
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -12,7 +16,9 @@ func cell(_ id: String, _ text: String) -> Cell {
     Cell(id: BlockID(id), blocks: [.paragraph(ParagraphBlock(id: BlockID(id + "p"), runs: [TextRun(text: text)]))])
 }
 
+#if os(macOS)
 private var retainedTestWindows: [NSWindow] = []
+#endif
 
 @available(macOS 12, *)
 func makeCanvas(_ blocks: [Block], width: CGFloat = 320, height: CGFloat = 600, host: Bool = false) -> DocumentCanvasSession {
@@ -24,6 +30,7 @@ func makeCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320, height: CGFl
     let v = DocumentCanvasSession()
     v.setModelBlocks(blocks, width: width)
     v.frame = CGRect(x: 0, y: 0, width: width, height: height)
+    #if os(macOS)
     if host {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800),
                          styleMask: [.borderless], backing: .buffered, defer: false)
@@ -32,6 +39,7 @@ func makeCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320, height: CGFl
         w.makeFirstResponder(v.view)
         retainedTestWindows.append(w)
     }
+    #endif
     v.layoutSubtreeIfNeeded()
     return v
 }
@@ -107,6 +115,7 @@ func hasTable(_ v: DocumentCanvasSession) -> Bool {
     v.currentBlocks().contains { if case .table = $0 { return true } else { return false } }
 }
 
+#if os(macOS)
 @available(macOS 12, *)
 func pressReturn(_ v: DocumentCanvasSession, shift: Bool, in win: NSWindow) {
     pressReturn(v, shift: shift, window: win.windowNumber)
@@ -141,3 +150,4 @@ func hostedSlider(_ provider: @escaping ([String], [Bool], CGFloat, NSView?) -> 
 func hostedControls(_ provider: @escaping (MediaControlsContext) -> NSView?) -> (MediaControlsContext) -> HostedMediaControls? {
     { context in provider(context).map { HostedMediaControls(view: $0, context: context) } }
 }
+#endif

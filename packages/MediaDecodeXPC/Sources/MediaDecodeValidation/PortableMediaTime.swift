@@ -90,14 +90,4 @@ public struct PortableMediaTime: Hashable, Comparable {
     private static func divisor(_ first: Int64, _ second: Int64) -> Int64 { second == 0 ? first : divisor(second, first % second) }
 }
 
-#if canImport(CoreMedia)
-import CoreMedia
-
-public typealias MediaTime = CMTime
-
-public extension CMTime {
-    func roundedUp(timescale: Int32) -> Int64 { convertScale(timescale, method: .roundTowardPositiveInfinity).value }
-}
-#else
 public typealias MediaTime = PortableMediaTime
-#endif

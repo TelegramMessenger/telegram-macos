@@ -346,7 +346,7 @@ enum TelegramLoomPlugins {
                     AIAssistantAttachment.Command(text: "stop", description: "Stop the running project", run: request.stop),
                 ]
             )
-            return AIAssistantEmbeddedChat.contents(context: context, window: window as? AssistantWindow ?? context.window, key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
+            return AIAssistantEmbeddedChat.contents(context: context, window: window as? AssistantWindow ?? context.window.native(), key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
         }
         LoomDeveloperHooks.dictatorState = {
             let service = AIAssistantService.shared

@@ -1,5 +1,3 @@
-import AppKit
-import LoomAppKit
 import LoomCore
 import LoomUI
 import XCTest
@@ -10,12 +8,9 @@ final class LoomPopoverLifetimeTests: XCTestCase {
     private var anchor: LoomView!
 
     override func setUp() {
-        super.setUp()
         UITestBootstrap.install()
         windows = [0, 500].map {
-            let window = Window(contentRect: NSRect(x: $0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
-            window.isReleasedWhenClosed = false
-            return window
+            UITestBootstrap.window(400, 300, x: $0, titled: true)
         }
         anchor = LoomView(document: Document(nodes: [Node(kind: .spacer)]), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
                           frame: NSRect(x: 100, y: 100, width: 40, height: 20), trust: .app)
@@ -25,7 +20,6 @@ final class LoomPopoverLifetimeTests: XCTestCase {
     override func tearDown() {
         windows.forEach { LoomPopovers.closeAll(in: $0); $0.close() }
         (windows, anchor) = ([], nil)
-        super.tearDown()
     }
 
     private func open() throws -> LoomPopoverHandle {

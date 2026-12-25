@@ -6,7 +6,6 @@ import ChatDrawnRows
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
-import InAppSettings
 import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices; import FoundationUtils
@@ -34,7 +33,6 @@ public struct ChatCompactRowsHooks {
     public var contentSize: (Media, CGFloat) -> NSSize = { _, _ in .zero }
     public var audioMediaKind: (TelegramMediaFile) -> ChatLoomDrawnAudio.Kind? = { _ in nil }
     public var activateSticker: (ChatCompactStickerItem) -> Bool = { _ in false }
-    public var bigEmojiMessage: (BaseApplicationSettings, Message) -> Bool = { _, _ in false }
     public var restrictCopyingWhen: (TextViewInteractions, Message, ChatInteraction, @escaping () -> Bool) -> Void = { _, _, _, _ in }
     public var isRichShowMoreExpanded: (MessageId) -> Bool = { _ in false }
     public var historyListItem: (AnyObject, Int) -> HostedRowItem? = { _, _ in nil }

@@ -1,5 +1,5 @@
 #if os(macOS)
-import CodeHighlightBootstrap
+import HelperBootstrap
 import IsolatedXPC
 #else
 import IsolatedProcess
@@ -27,8 +27,8 @@ public enum CodeHighlightService {
         XPCIsolatedHelper.run(.codeHighlight, prepare: {
             _ = tokenizer
             _ = Bundle.main.preferredLocalizations
-            code_highlight_bootstrap_prepare("CodeHighlightService")
-        }, willServe: { _ = code_highlight_bootstrap_drop() }) { request, _ in answer(request.payload, tokenizer: tokenizer) }
+            helper_bootstrap_prepare("CodeHighlightService", false)
+        }, willServe: { _ = helper_bootstrap_drop() }) { request, _ in answer(request.payload, tokenizer: tokenizer) }
         #else
         ProcessIsolatedHelper.run(.codeHighlight, prepare: {
             _ = tokenizer
@@ -36,19 +36,26 @@ public enum CodeHighlightService {
         #endif
     }
 
-    static func grammarURLs(bundle: Bundle = .main, executable: URL? = executableURL()) -> [URL] {
+    private static var mainBundle: Bundle? {
+        #if os(Windows)
+        return nil
+        #else
+        return .main
+        #endif
+    }
+
+    static func grammarURLs(bundle: Bundle? = mainBundle, executable: URL? = executableURL(), invoked: URL? = invokedExecutableURL()) -> [URL] {
         var candidates: [URL] = []
-        if let bundled = bundle.url(forResource: "grammars", withExtension: "dat") {
+        if let bundled = bundle?.url(forResource: "grammars", withExtension: "dat") {
             candidates.append(bundled)
         }
         #if !os(macOS)
-        let bundleSibling = bundle.bundleURL.appendingPathComponent("grammars.dat")
-        if !candidates.contains(bundleSibling) {
+        if let bundleSibling = bundle?.bundleURL.appendingPathComponent("grammars.dat"), !candidates.contains(bundleSibling) {
             candidates.append(bundleSibling)
         }
         #endif
-        if let executable {
-            let sibling = executable.deletingLastPathComponent().appendingPathComponent("grammars.dat")
+        for binary in [invoked, executable].compactMap({ $0 }) {
+            let sibling = binary.deletingLastPathComponent().appendingPathComponent("grammars.dat")
             if !candidates.contains(sibling) {
                 candidates.append(sibling)
             }
@@ -56,12 +63,16 @@ public enum CodeHighlightService {
         return candidates
     }
 
+    static func invokedExecutableURL() -> URL? {
+        guard let argument = CommandLine.arguments.first, !argument.isEmpty else { return nil }
+        return URL(fileURLWithPath: argument).standardizedFileURL
+    }
+
     static func executableURL() -> URL? {
         #if os(Linux)
         return URL(fileURLWithPath: "/proc/self/exe").resolvingSymlinksInPath()
         #else
-        guard let argument = CommandLine.arguments.first, !argument.isEmpty else { return nil }
-        return URL(fileURLWithPath: argument).standardizedFileURL
+        return invokedExecutableURL()
         #endif
     }
 

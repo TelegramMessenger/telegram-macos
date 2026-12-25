@@ -104,7 +104,7 @@ on open(id) {
     } else if id == "unlink" && linked.id != "" && (!isChannel || canUnlink()) {
         emit("askUnlink")
     } else if linked.id != "" && id == linked.id {
-        navigate.openChat(id, "")
+        navigate.pushChat(id, "")
     } else if isChannel && linked.id == "" && contains(available, id) {
         emit("askLink", id)
     }

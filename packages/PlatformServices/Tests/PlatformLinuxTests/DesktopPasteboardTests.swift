@@ -75,6 +75,22 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.data(forType: .string), Data("ÿþ\né".utf8))
     }
 
+    func testUTF16ByteOrderMarkGivesTextAndHTMLTheSameUTF8Bytes() throws {
+        let value = "<b>Я👋A</b>"
+        for (marker, encoding) in [(Data([0xFF, 0xFE]), String.Encoding.utf16LittleEndian), (Data([0xFE, 0xFF]), .utf16BigEndian)] {
+            let bytes = marker + (try XCTUnwrap((value + "\0\0").data(using: encoding)))
+            clipboard.copyElsewhere(["text/plain": bytes, "text/html": bytes, "image/png": bytes])
+            for type in [PlatformPasteboardType.string, .html] {
+                XCTAssertEqual(pasteboard.string(forType: type), value)
+                XCTAssertEqual(pasteboard.data(forType: type), Data(value.utf8))
+            }
+            XCTAssertEqual(pasteboard.data(forType: .png), bytes)
+            clipboard.copyElsewhere(["text/html": marker + Data([65]), "text/html;charset=utf-8": Data(value.utf8)])
+            XCTAssertEqual(pasteboard.data(forType: .html), Data(value.utf8))
+            XCTAssertEqual(pasteboard.string(forType: .html), value)
+        }
+    }
+
     func testClipboardPrefersUTF8AndSkipsIncompleteUTF16() {
         clipboard.copyElsewhere(["text/plain;charset=utf-16le": Data([65, 0]), "UTF8_STRING": Data("B".utf8)])
         XCTAssertEqual(pasteboard.string(forType: .string), "B")
@@ -160,6 +176,29 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
         XCTAssertEqual(pasteboard.availableType(from: [.string, .fileURL]), .fileURL)
         XCTAssertEqual(clipboard.reads, ["text/uri-list"])
+    }
+
+    func testFilesStayWithTheOriginalClipboardDuringPaste() {
+        let uri = "text/uri-list"
+        clipboard.copyElsewhere([uri: Data("file:///home/u/first.txt\r\n".utf8), "text/plain": Data("first".utf8)])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere([uri: Data("file:///home/u/second.txt\r\n".utf8)]) }
+        let initial = pasteboard.pasteboardItems
+        XCTAssertTrue(initial.isEmpty, "\(initial)")
+        XCTAssertEqual(clipboard.reads, [uri])
+        let next = pasteboard.pasteboardItems
+        XCTAssertEqual(next.map(\.fileURL?.lastPathComponent), ["second.txt"])
+        XCTAssertEqual(next.first?.types, [.fileURL, .fileNames])
+    }
+
+    func testFileFallbackStopsWhenAnotherCopyOffersTheSameFormats() {
+        let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
+        clipboard.unavailable = uri
+        clipboard.copyElsewhere([uri: Data(), gnome: Data("copy\nfile:///tmp/first".utf8)])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere([uri: Data(), gnome: Data("copy\nfile:///tmp/second".utf8)]) }
+        XCTAssertTrue(pasteboard.pasteboardItems.isEmpty)
+        XCTAssertEqual(clipboard.reads, [uri])
+        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/tmp/second"])
+        XCTAssertEqual(clipboard.reads, [uri, uri, gnome])
     }
 
     func testGnomeFilesAreReadWithoutAURIList() {
@@ -408,8 +447,7 @@ private final class FakeClipboard: DesktopClipboardBus {
 
     func read(_ format: String, limit: Int) -> Data? {
         reads.append(format)
-        if format == unavailable { return nil }
-        let data = contents[format].flatMap { $0.count <= limit ? $0 : nil }
+        let data = format == unavailable ? nil : contents[format].flatMap { $0.count <= limit ? $0 : nil }
         let hook = duringRead
         duringRead = nil
         hook?()

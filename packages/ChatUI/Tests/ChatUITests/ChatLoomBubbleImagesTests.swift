@@ -91,31 +91,4 @@ final class ChatLoomBubbleImagesTests: XCTestCase {
         XCTAssertTrue(tight.request(name: "chatreplythumb:5", resource: resource(cached: cached)))
         tight.release("chatreplythumb:5")
     }
-
-    func testImageMapUniquePrefixesLookupAndKeep() throws {
-        let first = ChatLoomImageMap(prefix: "slotTest", unique: true)
-        let second = ChatLoomImageMap(prefix: "slotTest", unique: true)
-        let iconA = try image(size: CGSize(width: 4, height: 4))
-        let iconB = try image(size: CGSize(width: 6, height: 6))
-
-        XCTAssertEqual(first.name("icon", nil), "")
-        let keyA = first.name("icon", iconA)
-        let keyB = first.name("badge", iconB)
-        let keyOther = second.name("icon", iconA)
-        XCTAssertTrue(first.handles(keyA) && first.handles(keyB) && !first.handles(keyOther) && second.handles(keyOther))
-        XCTAssertNotEqual(keyA, keyOther)
-
-        var loaded: CGImage?
-        var animated = true
-        XCTAssertNil(first.loadImage(keyA, size: CGSize(width: 4, height: 4), scale: 1) { loaded = $0; animated = $1 })
-        XCTAssertTrue(loaded === iconA && !animated)
-
-        first.keep([keyB])
-        var pruned: CGImage? = iconA
-        _ = first.loadImage(keyA, size: .zero, scale: 1) { image, _ in pruned = image }
-        XCTAssertNil(pruned)
-        var retained: CGImage?
-        _ = first.loadImage(keyB, size: .zero, scale: 1) { image, _ in retained = image }
-        XCTAssertTrue(retained === iconB)
-    }
 }

@@ -1,5 +1,4 @@
 import Foundation
-@_spi(LoomTools) import Loom3D
 import LoomCompilerXPC
 import LoomCore
 import LoomPlugins
@@ -67,11 +66,8 @@ enum StudioBubbleRenderer {
     }
 
     static func capture(_ view: LoomView, directory: URL, name: String) throws -> [String: Any] {
-        if let scene = view.plugin(LoomScenePlugin.self), scene.stats.metal {
-            let captured = scene.withSnapshot { Result { try StudioCapture.describe(view, directory: directory, name: name) } }
-            if let captured { return try captured.get() }
-        }
-        return try StudioCapture.describe(view, directory: directory, name: name)
+        func describe() -> Result<[String: Any], Error> { Result { try StudioCapture.describe(view, directory: directory, name: name) } }
+        return try (view.withSceneStill(describe) ?? describe()).get()
     }
 
     static func smoke(_ document: Document, entry: LoomPluginManifest.Entry) -> [String: Any] {

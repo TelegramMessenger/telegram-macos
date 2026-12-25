@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 @testable import LoomPluginsCore
 import LoomPluginsTestSupport
 
@@ -66,7 +69,10 @@ final class PluginPackageBytesTests: XCTestCase {
     }
 
     func testFolderRejectsHiddenUnicodeAndLinkedNames() throws {
-        let unsafeNames = [".hidden", "documents/.env", "documents/caf\u{e9}.loom", "assets/\u{65E5}\u{672C}.png", "documents/line\nbreak.loom", "l10n/sp ace.json"]
+        var unsafeNames = [".hidden", "documents/.env", "documents/caf\u{e9}.loom", "assets/\u{65E5}\u{672C}.png", "l10n/sp ace.json"]
+        #if !os(Windows)
+        unsafeNames.append("documents/line\nbreak.loom")
+        #endif
         for name in unsafeNames {
             var files = folderFiles
             files[name] = Data([1])
@@ -81,6 +87,60 @@ final class PluginPackageBytesTests: XCTestCase {
         let longName = "documents/" + String(repeating: "x", count: 240) + ".loom"
         let longRoot = try writeFolder(folderFiles.merging([longName: Data([2])]) { $1 })
         XCTAssertThrowsError(try LoomPluginPackage.readFiles(longRoot))
+    }
+
+    func testFolderRejectsHardLinksLinkedFoldersAndALinkedRoot() throws {
+        let root = try writeFolder(folderFiles), outside = try writeFolder(["main.loom": Data("Text(\"out\")".utf8)])
+        let linkedRoot = outside.appendingPathComponent("package"), linkedFolder = root.appendingPathComponent("documents/linked")
+        let hardLink = root.appendingPathComponent("documents/hard.loom")
+        #if os(Windows)
+        XCTAssertTrue(CreateHardLinkW(Array(hardLink.path.utf16) + [0], Array(outside.path.utf16) + Array("/main.loom".utf16) + [0], nil))
+        #else
+        try FileManager.default.linkItem(at: outside.appendingPathComponent("main.loom"), to: hardLink)
+        #endif
+        XCTAssertThrowsError(try LoomPluginPackage.readFiles(root)) { XCTAssertTrue("\($0)".contains("documents/hard.loom"), "\($0)") }
+        try FileManager.default.removeItem(at: hardLink)
+        try FileManager.default.createSymbolicLink(at: linkedRoot, withDestinationURL: root)
+        XCTAssertThrowsError(try LoomPluginPackage.readFiles(linkedRoot)) { XCTAssertTrue("\($0)".contains("folder is unavailable"), "\($0)") }
+        XCTAssertEqual(try LoomPluginPackage.readFiles(root), folderFiles)
+        try FileManager.default.createSymbolicLink(at: linkedFolder, withDestinationURL: outside)
+        XCTAssertThrowsError(try LoomPluginPackage.readFiles(root)) { XCTAssertTrue("\($0)".contains("documents/linked"), "\($0)") }
+    }
+
+    #if os(Windows)
+    func testFolderRejectsJunctions() throws {
+        let root = try writeFolder(folderFiles), outside = try writeFolder(["main.loom": Data("Text(\"out\")".utf8)])
+        let junction = root.appendingPathComponent("documents/linked")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "C:/Windows/System32/cmd.exe")
+        process.arguments = ["/c", "mklink", "/J"] + [junction, outside].map { $0.path.replacingOccurrences(of: "/", with: "\\") }
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(try Data(contentsOf: junction.appendingPathComponent("main.loom")), Data("Text(\"out\")".utf8))
+        XCTAssertThrowsError(try LoomPluginPackage.readFiles(root)) { XCTAssertTrue("\($0)".contains("documents/linked"), "\($0)") }
+        try FileManager.default.removeItem(at: junction)
+        XCTAssertEqual(try LoomPluginPackage.readFiles(root), folderFiles)
+    }
+    #endif
+
+    func testMetadataAndArchivesAreReadWithinTheirLimitsAndNeverThroughLinks() throws {
+        let root = try writeFolder(["index.json": Data("[1]".utf8), "empty.json": Data()])
+        let index = root.appendingPathComponent("index.json"), empty = root.appendingPathComponent("empty.json"), link = root.appendingPathComponent("link.json")
+        let archive = { try LoomPluginPackage.readRegularFile(at: $0, size: $1, openingError: "closed", sizeError: "size") }
+        XCTAssertEqual(try LoomPluginMetadata.read(index, upTo: 3), Data("[1]".utf8))
+        XCTAssertEqual(try LoomPluginMetadata.read(empty, upTo: 3), Data())
+        XCTAssertThrowsError(try LoomPluginMetadata.read(index, upTo: 2))
+        XCTAssertThrowsError(try LoomPluginMetadata.read(root, upTo: 1 << 20))
+        XCTAssertThrowsError(try LoomPluginMetadata.read(root.appendingPathComponent("gone.json"), upTo: 3)) { XCTAssertEqual(($0 as? POSIXError)?.code, .ENOENT) }
+        XCTAssertEqual(try archive(index, 1 ... 3), Data("[1]".utf8))
+        XCTAssertEqual(try archive(empty, 0 ... 3), Data())
+        for (url, size) in [(index, 1 ... 2), (empty, 1 ... 3), (root, 0 ... 1 << 20)] {
+            XCTAssertThrowsError(try archive(url, size)) { XCTAssertTrue("\($0)".contains("size"), "\($0)") }
+        }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: index)
+        XCTAssertThrowsError(try LoomPluginMetadata.read(link, upTo: 3)) { XCTAssertTrue($0 is POSIXError, "\($0)") }
+        XCTAssertThrowsError(try archive(link, 1 ... 3)) { XCTAssertTrue("\($0)".contains("closed"), "\($0)") }
     }
 
     func testFolderReadsTheLongestAllowedName() throws {

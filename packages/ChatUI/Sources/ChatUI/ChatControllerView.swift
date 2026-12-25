@@ -143,13 +143,6 @@ public final class ChatControllerView: ChatInputDelegate {
 
         bubblesView = ChatHeaderBubblesView(frame: initial?.rect("bar") ?? .zero, chatInteraction: chatInteraction, scene: host.header)
         inputView = ChatInputView(frame: initial?.rect("input") ?? .zero, chatInteraction: chatInteraction, scene: host.composer)
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.acceptsTouchEvents = true
-        view.autoresizesSubviews = false
-        if #available(macOS 14.0, *) { view.clipsToBounds = false }
-        view.layer?.masksToBounds = false
-        view.hostAccessibilityParent = { Platform.accessibilityTreeEnabled ? $0() : nil }
 
         let sharedContext = chatInteraction.interactionContext.sharedContext
         host.watchSecurity(serviceChat: chatInteraction.peerId == PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777000)), activeCall: { sharedContext.hasActiveCall }, back: { [weak self] in
@@ -159,11 +152,8 @@ public final class ChatControllerView: ChatInputDelegate {
             LoomAppUI.ask(text, title: title, ok: button, destructive: true, for: window) { answer in if answer.ok { confirmed() } }
         })
         screenHost.slots.mount(LoomViewSlot(history.view), slot: .history, placement: .fill)
-        history.mountViewportAccessory = { [weak self] control, anchor in
-            guard let self else { return }
-            self.screenHost.slots.mountHistoryAccessory(control, above: anchor)
-            control.view.protectFromCapture(self.isCopyProtectionEnabled)
-        }
+        loomHistoryList.pins.attach(to: view, sources: host.pins)
+        history.onEmpty = { [pins = loomHistoryList.pins] in pins.empty.show($0, animated: $1) }
 
         screenHost.partClaims = { [weak bubblesView, weak composer = inputView.document] in bubblesView?.claims($0) == true || composer?.claims($0) == true }
         header.glassStack = bubblesView
@@ -171,7 +161,6 @@ public final class ChatControllerView: ChatInputDelegate {
             self?.updateLayout(transition: transition)
         }
         inputView.delegate = self
-        history.view.autoresizingMask = []
         screenHost.onEvent = { [weak self, weak chatInteraction] name, args in
             guard name == "tap" else {
                 switch name {
@@ -239,7 +228,7 @@ public final class ChatControllerView: ChatInputDelegate {
             screenHost.flush()
             screen = planScreen("place", transition) ?? screen
         }
-        updateHeaderInsets(screen, animated: transition.isAnimated)
+        updateHeaderInsets(screen)
         mountHeader(screen, transition: transition)
         loomHistoryList.holdContent(transition) { screenHost.flush() }
         mountComposer(screen, transition: transition)
@@ -263,7 +252,7 @@ public final class ChatControllerView: ChatInputDelegate {
         header.updateLocalizationAndTheme(theme: chatTheme)
         if let topicTabs { showTopics(topicTabs, animated: false) }
         loomHistoryList.list.updateTheme(chatTheme)
-        loomHistoryList.headers.update()
+        loomHistoryList.pins.headers.update()
 
         bubblesView.updateLocalizationAndTheme(theme: chatTheme)
         bubblesView.updatePresentation(chatInteraction.presentation, force: true)

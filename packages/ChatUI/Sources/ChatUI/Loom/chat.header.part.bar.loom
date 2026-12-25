@@ -2,7 +2,7 @@ import "./chat.header.part.common.loom"
 
 func headerClusterIcon(p, id, done) {
     let icon = id == "menu" && done ? "done" : id == "call" && p.group && !p.customCall ? "voice" : id == "forum" && p.open && p.icons.forumOpen != nil ? "forumOpen" : id
-    let asset = id == "panel" ? mergeRecord(p.icons.panel, ["puzzle": p.icons.puzzle, "orange": p.orange]) : p.icons[icon]
+    let asset = id == "panel" ? mergeRecord(p.icons.panel, ["puzzle": p.icons.puzzle, "orange": "systemOrange"]) : p.icons[icon]
     return id == "infoPanel" ? ["id": id, "icon": "", "w": 20, "h": 20, "selected": p.infoVisible == true, "label": l10n("VoiceOver.Common.Info")] : mergeRecord(asset, ["id": id, "savedPanel": id == "forum" && p.savedPanel == true, "customCall": id == "call" && p.customCall == true, "alternate": id == "call" ? p.group && !p.customCall : id == "forum" && p.chats, "selected": id == "forum" && p.open])
 }
 

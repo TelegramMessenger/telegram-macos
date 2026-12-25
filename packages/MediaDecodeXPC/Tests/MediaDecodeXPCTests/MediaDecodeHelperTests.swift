@@ -52,9 +52,9 @@ final class MediaDecodeHelperTests: XCTestCase {
                 XCTAssertEqual(times.count, expected.count, name)
                 for (time, reference) in zip(times, expected) { XCTAssertEqual(time, reference, accuracy: 0.001, name) }
                 XCTAssertNil(try readVideo(stream))
-                XCTAssertTrue(try seekStream(stream, to: CMTime(value: 1, timescale: 1)))
+                XCTAssertTrue(try seekStream(stream, to: MediaTime(value: 1, timescale: 1)))
                 let sought = try XCTUnwrap(readVideo(stream))
-                XCTAssertGreaterThan(CMTimeAdd(sought.pts, sought.duration).seconds, 1); XCTAssertLessThanOrEqual(sought.pts.seconds, 1.001)
+                XCTAssertGreaterThan((sought.pts + sought.duration).seconds, 1); XCTAssertLessThanOrEqual(sought.pts.seconds, 1.001)
             }
         }
     }
@@ -65,10 +65,10 @@ final class MediaDecodeHelperTests: XCTestCase {
             let url = fixtureURL("packages/PlatformMac/Tests/PlatformMacTests/AudioFixtures/\(name).m4a"), data = try Data(contentsOf: url)
             let stream = try openStream(client, MediaInput(data), size: Int64(data.count), identity: name, audio: true)
             defer { stream.close() }
-            var samples = 0, end = CMTime.zero
+            var samples = 0, end = MediaTime.zero
             while let frame = try readAudio(stream) {
                 XCTAssertEqual(frame.sampleRate, stream.info.sampleRate); XCTAssertEqual(frame.data.count, frame.sampleCount * frame.channels * 2)
-                samples += frame.sampleCount; end = CMTimeAdd(frame.pts, frame.duration)
+                samples += frame.sampleCount; end = frame.pts + frame.duration
             }
             let duration = AVURLAsset(url: url).duration.seconds
             XCTAssertEqual(end.seconds, duration, accuracy: 0.05); XCTAssertEqual(Double(samples) / Double(stream.info.sampleRate), duration, accuracy: 0.1)

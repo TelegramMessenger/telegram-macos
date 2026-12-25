@@ -73,7 +73,8 @@ Open the bottom panel's **Plugin** tab to manage the full plugin project in the 
 | Developer session, verification & self-repair loop | `packages/AssistantStudio/Sources/AssistantStudio/StudioDeveloperSession.swift` |
 | Manifest form & validation (`StudioManifestForm`) | `packages/AssistantStudio/Sources/StudioCore/StudioManifestForm.swift` |
 | Panel, bubble & stage Loom documents (`StudioPanelDocuments` loads them) | `packages/AssistantStudio/Sources/AssistantStudio/Loom/studio.plugin.panel.loom`, `studio.bubble.loom`, `studio.stage.loom`; loader `StudioPanelDocuments.swift` |
-| Plugin panel (`StudioPluginPanel`), standalone assistant bubble (`StudioFloatingBubble`), shared Loom host (`StudioLoomScreen`) & editor workbench | `packages/AssistantStudio/Sources/AssistantStudio/StudioPluginPanel.swift`, `StudioFloatingBubble.swift`, `StudioLoomScreen.swift`, `StudioWorkbench.swift` |
+| Plugin panel (`StudioPluginPanel`), standalone assistant bubble (`StudioFloatingBubble`), shared Loom host (`StudioLoomScreen`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioPluginPanel.swift`, `StudioFloatingBubble.swift`, `StudioLoomScreen.swift` |
+| Editor workbench (`StudioWorkbench`) and its editor surface (`StudioEditorAdapter`), macOS only | `packages/AssistantStudio/Sources/AssistantStudioEditor/` |
 | Sandboxed extension-point stage (`StudioStage`, `StudioStageWindow`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioStage.swift` |
 | App Debug wiring (⌘⌥L, Demo, Editor button, `LocalAgentClient`) | `Telegram-Mac/packages-integration/hooks/LoomDebugPreview.swift`, `LoomPluginsInstall.swift` |
 

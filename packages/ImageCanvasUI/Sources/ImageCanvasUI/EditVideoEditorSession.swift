@@ -13,7 +13,7 @@ import FoundationUtils
 
 final class EditVideoEditorSurfaceView: LoomHostView {
     var playerLayer: LoomHostLayer? {
-        didSet { (playerLayer?.appKitLayer).map { layer?.addSublayer($0) } }
+        didSet { (playerLayer as? LoomPlatformLayer).map { layer?.addSublayer($0) } }
     }
     var onWindowChange: ((HandlerWindow?) -> Void)?
 

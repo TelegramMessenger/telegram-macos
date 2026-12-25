@@ -1,6 +1,8 @@
 import Foundation
 import DocumentXPC
+import MacPixels
 import PlatformRasterMac
+import PlatformServices
 
 final class DocumentServiceWarmup {
     private var pdfReady = false
@@ -41,11 +43,11 @@ final class DocumentServiceWarmup {
         if subjectReady { return true }
         let side = 128
         let image = MacRaster.image(width: side, height: side, space: CGColorSpaceCreateDeviceRGB(), .bgra) { context in
-            context.setFillColor(CGColor(gray: 0.92, alpha: 1))
+            context.setFillColor(gray: 0.92, alpha: 1)
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            context.setFillColor(CGColor(red: 0.85, green: 0.2, blue: 0.15, alpha: 1))
+            context.setFillColor(red: 0.85, green: 0.2, blue: 0.15, alpha: 1)
             context.fillEllipse(in: CGRect(x: 32, y: 24, width: 64, height: 80))
-        }
+        }.map { PlatformImage($0) }
         guard let image, DocumentSubjectLifting.lift(image: image, point: nil, register: register) != nil else { return false }
         subjectReady = true
         return true
@@ -55,10 +57,10 @@ final class DocumentServiceWarmup {
     func prepareRecognition(runtime: DocumentRecognitionRuntime) -> Bool {
         if visionReady { return true }
         let image = MacRaster.image(width: 320, height: 120, space: CGColorSpaceCreateDeviceRGB()) { context in
-            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.setFillColor(gray: 1, alpha: 1)
             context.fill(CGRect(x: 0, y: 0, width: 320, height: 120))
             MacRaster.draw("Document service 0123456789", font: "Helvetica", size: 20, at: CGPoint(x: 12, y: 50), in: context)
-        }
+        }.map { PlatformImage($0) }
         guard let image else { return false }
         visionReady = DocumentParser.recognize(image: image, mode: .textAndQR, runtime: runtime) != nil
         return visionReady

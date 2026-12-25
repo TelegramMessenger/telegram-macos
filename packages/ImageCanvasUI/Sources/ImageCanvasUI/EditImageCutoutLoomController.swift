@@ -7,6 +7,12 @@ import SwiftSignalKit
 import FoundationUtils
 import OnDeviceSpeech
 
+#if os(macOS)
+var canLiftSubjects: Bool { if #available(macOS 14.0, *) { return true } else { return false } }
+#else
+let canLiftSubjects = false
+#endif
+
 @available(macOS 14.0, *)
 public final class ImageCutout: LoomScreenLibrary {
     private struct Previews {
@@ -33,7 +39,7 @@ public final class ImageCutout: LoomScreenLibrary {
                 "x": .double(rect.minX), "y": .double(rect.minY),
                 "w": .double(rect.width), "h": .double(rect.height),
                 "plain": dimensions(plain), "outlined": dimensions(outlined),
-                "time": .double(ProcessInfo.processInfo.systemUptime),
+                "time": .double(PlatformClock.now),
             ])
         }
     }

@@ -11,8 +11,6 @@ enum ColdStartLockState: Equatable {
         case .deviceKeyUnavailable, .databaseUnavailable: self = .unavailable(status)
         case .deviceKeyMissing, .deviceKeyMismatch, .deviceKeyDamaged, .damaged:
             self = .unrecoverable(status)
-        @unknown default:
-            self = .unavailable(status)
         }
     }
 }

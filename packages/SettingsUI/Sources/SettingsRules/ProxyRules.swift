@@ -66,8 +66,8 @@ extension ProxyServerSettings {
         }
     }
 
-    package var loomKind: String { type.rawValue }
-    package var loomId: String { "\(loomKind):\(host):\(port):\(typed.link)" }
+    public var loomKind: String { type.rawValue }
+    public var loomId: String { "\(loomKind):\(host):\(port):\(typed.link)" }
 
     private var type: ProxyType {
         switch connection {
@@ -78,12 +78,12 @@ extension ProxyServerSettings {
     }
 }
 
-package struct ProxyForm {
-    package let state: [String: Value]
-    package let secret, password: String
+public struct ProxyForm {
+    public let state: [String: Value]
+    public let secret, password: String
     private let original: String
 
-    package init(_ saved: ProxyServerSettings?, prefill: ProxyServerSettings? = nil) {
+    public init(_ saved: ProxyServerSettings?, prefill: ProxyServerSettings? = nil) {
         let server = (saved ?? prefill)?.typed ?? ProxyServerSettings(host: "", port: 0, connection: .socks5(username: nil, password: nil))
         var username: String?, passwordText: String?
         switch server.connection {
@@ -109,14 +109,14 @@ package struct ProxyForm {
         return ProxyServerSettings(host: fields.host, port: type.port(fields.port), connection: connection)
     }
 
-    package static func server(_ fields: LoomProxyFields, secret: String, password: String) -> ProxyServerSettings { typed(fields, secret, password).parsed }
+    public static func server(_ fields: LoomProxyFields, secret: String, password: String) -> ProxyServerSettings { typed(fields, secret, password).parsed }
 
-    package static func link(_ fields: LoomProxyFields, secret: String, password: String) -> String {
+    public static func link(_ fields: LoomProxyFields, secret: String, password: String) -> String {
         let server = server(fields, secret: secret, password: password)
         return server.isEmpty ? "" : server.link
     }
 
-    package func check(_ values: LoomProxyFields, secret: String, password: String) -> Value {
+    public func check(_ values: LoomProxyFields, secret: String, password: String) -> Value {
         let current = Self.typed(values, secret, password), converted = current.parsed
         var fields: [String: Value] = ["kind": .string(current.loomKind), "host": .string(current.host), "port": .int(Int(current.port)), "changed": .bool((converted.isEmpty ? "" : converted.link) != original)]
         switch converted.connection {
@@ -133,7 +133,7 @@ package struct ProxyForm {
     }
 }
 
-package func proxyServerRecord(_ server: ProxyServerSettings, id: String, settings: ProxySettings, network: String, status: ProxyServerStatus?) -> Value {
+public func proxyServerRecord(_ server: ProxyServerSettings, id: String, settings: ProxySettings, network: String, status: ProxyServerStatus?) -> Value {
     let availability: Value, active = server == settings.effectiveActiveServer
     var seconds = Value.null
     switch status {
@@ -148,7 +148,7 @@ package func proxyServerRecord(_ server: ProxyServerSettings, id: String, settin
     ]
 }
 
-package func proxyNetworkState(_ connection: ConnectionStatus) -> String {
+public func proxyNetworkState(_ connection: ConnectionStatus) -> String {
     switch connection {
     case .connecting: return "connecting"
     case .waitingForNetwork: return "waitingForNetwork"
@@ -157,7 +157,7 @@ package func proxyNetworkState(_ connection: ConnectionStatus) -> String {
     }
 }
 
-package func proxySettingsRecord(_ settings: ProxySettings) -> Value {
+public func proxySettingsRecord(_ settings: ProxySettings) -> Value {
     [
         "enabled": .bool(settings.enabled), "selectedKind": settings.activeServer.map { .string($0.loomKind) } ?? .null,
         "serverCount": .int(settings.servers.count), "calls": .bool(settings.useForCalls),

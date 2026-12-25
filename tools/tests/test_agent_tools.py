@@ -53,6 +53,17 @@ class SilentReport(tgprecommit.Report):
         self.rows.append((name, status, list(details)))
 
 
+
+class AffectedTestsTests(unittest.TestCase):
+    def test_targets_that_this_system_does_not_build_are_left_out(self):
+        found = [("packages/A", "ATests", "A", "run A"), ("packages/A", "ALinuxTests", "A", "run A on Linux"), ("packages/B", "BTests", "B", "run B"), (None, "CTests", "C", "run C")]
+        with mock.patch.object(tgprecommit, "manifest_tests", {"packages/A": {"ATests"}, "packages/B": None}.get):
+            self.assertEqual(tgprecommit.without_foreign_tests(found), [("A", "run A"), ("B", "run B"), ("C", "run C")])
+
+    def test_a_package_without_a_manifest_hides_nothing(self):
+        self.assertIsNone(tgprecommit.manifest_tests("packages/NoSuchPackage"))
+
+
 class PrecommitTests(unittest.TestCase):
     def test_invalid_precommit_options_stop_before_change_selection(self):
         with mock.patch.object(tgprecommit, "Change") as change, contextlib.redirect_stdout(io.StringIO()):
@@ -641,6 +652,20 @@ class TgcheckTests(unittest.TestCase):
             self.skipTest(result.stdout.decode().strip())
         self.assertEqual(result.returncode, 0, result.stdout.decode())
         self.assertIn("FeatureScreensUI: ok", result.stdout.decode())
+
+    def test_skins_verify_reports_unavailable_desktop_runner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, LOOM_DESKTOP_BIN=os.path.join(directory, "missing-LoomDesktop"))
+            result = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "tools/skins/verify"), "builtin"],
+                cwd=str(ROOT),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LoomDesktop runner is unavailable", result.stdout)
 
 
 if __name__ == "__main__":

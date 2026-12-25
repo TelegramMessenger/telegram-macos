@@ -434,7 +434,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     private func setupWindowHandlers() {
         if let originView {
             originView.postsFrameChangedNotifications = true
-            cancelFrameObserver = observeFrame(of: originView) { [weak self] in if let self, let view = self.originView { resize(view.frame.size) } }
+            cancelFrameObserver = Hosts.current.observeFrame(of: originView) { [weak self] in if let self, let view = self.originView { resize(view.frame.size) } }
             resize(originView.frame.size)
         }
         guard let window = resolvedWindow() else { return }
@@ -659,7 +659,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         guard let message = messageTexts[messageID], let location = Int(token),
               let link = AppActions.perform(.groupCallMessageLink, data.call.accountContext, (message.text, message.entities, location)) ?? nil,
               let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
-        LinkHooks.shared.globalLinkExecutor().processURL(link)
+        LinkHooks.shared.openLink(link)
     }
 
     func openReactionPicker() {

@@ -2,6 +2,7 @@ import Foundation
 import PlatformServices
 import HostedRows
 import InputDataUI
+import InputView
 import InputTextView
 import LoomCore
 import Colors
@@ -27,7 +28,7 @@ struct PeerInfoEditField {
     var record: Value {
         var values: LoomRecord = ["id": .string(id.rawValue), "text": .string(text), "position": viewType.documentPosition]
         if let peerKind { values["peerKind"] = .string(peerKind) }
-        if id == .note { values["entities"] = LoomRichText.records(entities) }
+        if id == .note { values["entities"] = ChatTextRecords.records(entities) }
         return .record(values)
     }
 
@@ -82,7 +83,7 @@ struct PeerInfoEditEditing {
         .record(["firstName": draft.editingFirstName.map(Value.string) ?? .null,
                  "lastName": draft.editingLastName.map(Value.string) ?? .null,
                  "note": draft.editingNotes.map { .string($0.text) } ?? .null,
-                 "entities": LoomRichText.records(draft.editingNotes?.entities ?? [])])
+                 "entities": ChatTextRecords.records(draft.editingNotes?.entities ?? [])])
     }
 
     init?<Context: AccountContextProtocol>(_ arguments: PeerInfoArguments<Context>, session: Int) {
@@ -100,7 +101,7 @@ struct PeerInfoEditEditing {
                 switch id {
                 case .firstName: current.editingFirstName = text
                 case .lastName: current.editingLastName = text
-                case .note: current.editingNotes = .init(text: text, entities: LoomRichText.messageEntities(text, entities))
+                case .note: current.editingNotes = .init(text: text, entities: ChatTextRecords.messageEntities(text, entities))
                 case .title, .about: return
                 }
                 arguments.updateEditingNames(firstName: current.editingFirstName, lastName: current.editingLastName, notes: current.editingNotes, refreshRows: false)
@@ -265,7 +266,7 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
         cards.lazy.compactMap(\.rowRange).flatMap { $0 }.first { rows.indices.contains($0) && rows[$0].stableId == stableId }.map { "row:a\($0)" }
     }
     func tapAction(_ index: Int) { if cards.contains(where: { $0.rowRange?.contains(index) == true }), rows.indices.contains(index) { _ = rows[index].accessibilityPerformPress() } }
-    func openLink(_ value: String) { if let link = linkValue(value) { LinkHooks.shared.globalLinkExecutor().processURL(link) } }
+    func openLink(_ value: String) { if let link = linkValue(value) { LinkHooks.shared.openLink(link) } }
     func linkValue(_ value: String) -> Any? { footers.values.lazy.compactMap { $0.linkValues[value] }.first }
 
     init(_ size: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, environment: LoomUIEnvironment,

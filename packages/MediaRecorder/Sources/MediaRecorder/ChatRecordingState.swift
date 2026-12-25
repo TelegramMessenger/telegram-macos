@@ -420,7 +420,7 @@ public final class ChatRecordingAudioState : ChatRecordingState {
         let recorder = self.recorder
         let path = self.path, context = self.context, shortest = 0.5
         let takeMedia: () -> Signal<[MediaSenderContainer], NoError> = {
-            return recorder.takenRecordedData(notStored: { if $0 > shortest { MediaRecorderHooks.shared.recordingNotStored(context) } }) |> map { value in
+            return recorder.takenRecordedData(notStored: { if $0 > shortest { MediaRecorderHooks.shared.recordingNotStored(context, $1 > shortest ? $1 : nil) } }) |> map { value in
                 guard let value, value.duration > shortest else {
                     removeFile(at: path)
                     return []

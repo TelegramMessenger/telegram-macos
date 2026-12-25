@@ -1,5 +1,7 @@
 import AppKit
+import MacPixels
 import PDFKit
+import PlatformServices
 
 public final class MacDocumentPicture {
     private let data: Data
@@ -14,6 +16,11 @@ public final class MacDocumentPicture {
 
     public convenience init(image: CGImage, size: CGSize) {
         self.init(data: Data(), source: NSImage(cgImage: image, size: size))
+    }
+
+    public convenience init?(image: PlatformImage, size: CGSize) {
+        guard let cgImage = image.cgImage else { return nil }
+        self.init(image: cgImage, size: size)
     }
 
     public static func isBitmap(_ data: Data) -> Bool { NSBitmapImageRep(data: data) != nil }
@@ -36,11 +43,11 @@ public final class MacDocumentPicture {
         return MacDocumentPicture(data: data, source: resized)
     }
 
-    public func raster(scale: CGFloat? = nil) -> (image: CGImage, width: Int, height: Int)? {
+    public func raster(scale: CGFloat? = nil) -> (image: PlatformImage, width: Int, height: Int)? {
         var rect = CGRect(origin: .zero, size: source.size)
         let image = scale.map { source.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: $0)]) }
             ?? source.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        return image.map { ($0, $0.width, $0.height) }
+        return image.map { (PlatformImage($0), $0.width, $0.height) }
     }
 
     public func contents(ofPage page: Int, includeText: Bool) -> (text: String, pageCount: Int, size: CGSize)? {

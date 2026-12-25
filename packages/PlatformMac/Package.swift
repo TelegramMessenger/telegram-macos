@@ -1,5 +1,6 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
 let package = Package(
@@ -17,7 +18,7 @@ let package = Package(
         .library(name: "PlatformColorMac", targets: ["PlatformColorMac"]), .library(name: "PlatformTextMac", targets: ["PlatformTextMac"]),
         .library(name: "PlatformDocumentMac", targets: ["PlatformDocumentMac"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
-        .library(name: "PlatformModelMac", targets: ["PlatformModelMac"]),
+        .library(name: "PlatformImageMac", targets: ["PlatformImageMac"]),
         .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
         .library(name: "PlatformRasterMac", targets: ["PlatformRasterMac"]),
     ],
@@ -37,22 +38,9 @@ let package = Package(
         .target(name: "AudioDecodeNative", linkerSettings: [.linkedFramework("AudioToolbox")]),
         .target(name: "PlatformAudioMac", dependencies: ["AudioDecodeNative"]),
         .testTarget(name: "PlatformAudioMacTests", dependencies: ["AudioDecodeNative", "PlatformAudioMac"]),
-        .target(name: "PlatformDocumentMac", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
+        .target(name: "PlatformDocumentMac", dependencies: ["MacPixels", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
-        .target(
-            name: "PlatformModelMac",
-            dependencies: [
-                "PlatformRasterMac",
-                .product(name: "LoomModelPayload", package: "Loom"),
-                .product(name: "LoomWireBytes", package: "Loom"),
-            ],
-            linkerSettings: [.linkedFramework("SceneKit"), .linkedFramework("ModelIO")]),
-        .testTarget(
-            name: "PlatformModelMacTests",
-            dependencies: [
-                "PlatformModelMac",
-                .product(name: "LoomModelPayload", package: "Loom"),
-            ]),
+        .target(name: "PlatformImageMac", linkerSettings: [.linkedFramework("Accelerate"), .linkedLibrary("z")]),
         .target(
             name: "IsolatedBulk",
             dependencies: [
@@ -65,7 +53,7 @@ let package = Package(
         .target(name: "MacVideoNative", linkerSettings: [.linkedFramework("Accelerate"), .linkedFramework("CoreVideo")]),
         .target(
             name: "MacVideoPixels",
-            dependencies: ["MacPixels", "MacVideoNative", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: ["IsolatedBulk", "MacPixels", "MacVideoNative", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")],
             linkerSettings: [.linkedFramework("CoreImage")]),
         .target(
             name: "IsolatedXPC",
@@ -119,6 +107,7 @@ let package = Package(
                 "PlatformColorMac",
                 "PlatformFormulaMac",
                 "PlatformRasterMac",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/PlatformMac"),
@@ -151,3 +140,13 @@ let package = Package(
             resources: [.copy("AudioFixtures")]),
     ]
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+    package.targets.first { $0.name == "PlatformLoom" }?.dependencies = ["PlatformMac"]
+}

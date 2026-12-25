@@ -91,7 +91,7 @@ public enum InputPasteboardParser {
             var imageType: String?
             if files.isEmpty, let content = isolatedImagePasteboardData(pasteboard) {
                 if content.type == .pdf {
-                    let url = URL(fileURLWithPath: NSTemporaryDirectory() + "ios_scan_\(arc4random()).pdf")
+                    let url = URL(fileURLWithPath: NSTemporaryDirectory() + "ios_scan_\(UInt32.random(in: .min ... .max)).pdf")
                     try? content.data.write(to: url)
                     files.append(url)
                 } else {
@@ -195,7 +195,7 @@ public enum InputPasteboardParser {
         if typeIdentifier == "public.svg-image" {
             let rendered: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
                 let request = DocumentClient.fast.renderPDFNatural(data: imageData, includeText: false) { page in
-                    subscriber.putNext(page?.image)
+                    subscriber.putNext(page?.raster.cgImage)
                     subscriber.putCompletion()
                 }
                 return ActionDisposable { request.cancel() }

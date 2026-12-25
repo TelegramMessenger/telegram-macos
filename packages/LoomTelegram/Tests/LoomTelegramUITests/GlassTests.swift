@@ -46,7 +46,7 @@ final class GlassTests: WindowTestCase {
         view.runtime.set("w", .int(200))
         view.updateNow()
         XCTAssertEqual(glass.root.bounds.size, CGSize(width: 200, height: 40))
-        let metrics = LoomGlass.metrics(CGSize(width: 200, height: 40))
+        let metrics = LoomGlassMetrics.metrics(CGSize(width: 200, height: 40))
         XCTAssertEqual(metrics.bleed, 14, accuracy: 0.001)
         XCTAssertEqual(metrics.refraction, -20)
         XCTAssertEqual(metrics.refractionHeight, 10)

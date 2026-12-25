@@ -34,6 +34,7 @@ final class LoomAlertsBackendTests: XCTestCase {
         XCTAssertEqual(alert.data.title, "Second")
     }
 
+#if os(macOS)
     func testATableFooterMeasuresItsRowsFromTheDocument() {
         let row = ModalAlertData.TableRow(title: "Fee", value: "10")
         let one = LoomAlertsBackend.makeTableFooterRegion(rows: [row], titleColor: nil, onEvent: nil)
@@ -42,4 +43,5 @@ final class LoomAlertsBackendTests: XCTestCase {
         XCTAssertGreaterThan(heights[0], 0)
         XCTAssertGreaterThan(heights[1], heights[0])
     }
+#endif
 }

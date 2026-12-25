@@ -98,13 +98,6 @@ extension XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    func makeTempPoisonFile(prefix: String = "document-test") throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("\(prefix)-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory.appendingPathComponent("poison.bin")
-    }
-
     func withExclusiveSQLiteLock(file: URL, mode: String = "IMMEDIATE", _ body: (_ release: () -> Void) throws -> Void) throws {
         var database: OpaquePointer?
         XCTAssertEqual(sqlite3_open(file.appendingPathExtension("sqlite3").path, &database), SQLITE_OK)
@@ -149,8 +142,12 @@ extension XCTestCase {
         try XCTUnwrap(image.bytes(in: space, MacRasterLayout(bits: 8, info: bitmapInfo), limit: DocumentLimits.maximumPixelBytes))
     }
 
-    func bitmap(_ surface: IOSurface) throws -> CGContext {
-        try XCTUnwrap(SurfaceBytes.context(surface, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: (surface.pixelFormat == 0x42475241 ? MacRasterLayout.bgra : .rgba).info))
+    func normalizeRGBA(_ image: PlatformImage, space: CGColorSpace = CGColorSpaceCreateDeviceRGB(), bitmapInfo: UInt32 = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) throws -> Data {
+        try normalizeRGBA(XCTUnwrap(image.cgImage), space: space, bitmapInfo: bitmapInfo)
+    }
+
+    func bitmap(_ surface: DocumentSurface) throws -> CGContext {
+        try XCTUnwrap(SurfaceBytes.context(XCTUnwrap(surface as? IOSurface), width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: (surface.pixelFormat == 0x42475241 ? MacRasterLayout.bgra : .rgba).info))
     }
 
     @discardableResult
@@ -212,4 +209,38 @@ extension DocumentClient {
 
 extension DocumentImagePreview {
     init?(image: CGImage, size: CGSize) { self.init(image: PlatformImage(image), size: size) }
+}
+
+extension DocumentPDFPage {
+    var image: CGImage { raster.cgImage! }
+}
+
+extension DocumentNaturalWire {
+    static func encode(metadata: DocumentPDFMetadata, image: CGImage) -> Data? {
+        encode(metadata: metadata, image: PlatformImage(image))
+    }
+}
+
+extension DocumentReceivedPDFWire {
+    static func encodeSurface(metadata: DocumentPDFMetadata, image: CGImage, rejected: () -> Void = {}) -> (metadata: Data, surface: DocumentSurface)? {
+        encodeSurface(metadata: metadata, image: PlatformImage(image), rejected: rejected)
+    }
+}
+
+@available(macOS 14.0, *)
+extension DocumentSubjectLifting {
+    static func lift(image: CGImage, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> Output?? {
+        lift(image: PlatformImage(image), point: point, register: register)
+    }
+}
+
+extension DocumentParser {
+    static func receivedPDFSurface(metadata: DocumentPDFMetadata, image: CGImage, rejected: () -> Void = {}) -> (metadata: Data, surface: DocumentSurface)? {
+        receivedPDFSurface(metadata: metadata, image: PlatformImage(image), rejected: rejected)
+    }
+
+    @available(macOS 10.15, *)
+    static func recognize(image: CGImage, mode: DocumentRecognitionMode, runtime: DocumentRecognitionRuntime? = nil) -> [DocumentRecognition]? {
+        recognize(image: PlatformImage(image), mode: mode, runtime: runtime)
+    }
 }

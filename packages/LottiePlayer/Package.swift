@@ -2,34 +2,36 @@
 
 import PackageDescription
 
-let frameStorage: [Target] = [
-    .target(name: "LottieFrameStorage"),
-    .testTarget(name: "LottieFrameStorageTests", dependencies: ["LottieFrameStorage"]),
-]
-
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
+let native: [Target.Dependency] = [
+    .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+    .product(name: "MacVideoPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+]
 #else
-let portableOnly = true
+let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
+let platform: [Package.Dependency] = [.package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC")]
+let native: [Target.Dependency] = [.product(name: "ImageDecodeXPC", package: "ImageDecodeXPC")]
 #endif
 
-let package: Package
-if !portableOnly {
-package = Package(
+let package = Package(
     name: "LottiePlayer",
     platforms: [.macOS(.v10_13)],
-    products: [
+    products: portableOnly ? [] : [
         .library(name: "LottiePlayer", targets: ["LottiePlayer"]),
     ],
-    dependencies: [
+    dependencies: portableOnly ? [] : [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(path: "../ApiCredentials"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"),
-    ],
-    targets: frameStorage + [
+    ] + platform,
+    targets: [
+        .target(name: "LottieFrameStorage"),
+        .testTarget(name: "LottieFrameStorageTests", dependencies: ["LottieFrameStorage"]),
+    ] + (portableOnly ? [] : [
         .target(
             name: "LottiePlayer",
             dependencies: [
@@ -38,10 +40,8 @@ package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-                .product(name: "MacVideoPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
-            ],
+            ] + native,
             path: "Sources/LottiePlayer"),
         .testTarget(
             name: "LottiePlayerTests",
@@ -51,8 +51,5 @@ package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Tests/LottiePlayerTests"),
-    ]
+    ])
 )
-} else {
-package = Package(name: "LottiePlayer", targets: frameStorage)
-}

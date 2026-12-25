@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 import WidgetRenderCore
 
@@ -13,9 +14,9 @@ final class WidgetColorMatrixCoreTests: XCTestCase {
     }
 
     func testRGBRowsBecomeBGRASourceCoefficients() throws {
-        let halfStep = 0.5 / Double(WidgetColorMatrix.divisor)
+        let halfStep = 0.5 / Double(PlatformColorMatrix.divisor)
         let matrix = try XCTUnwrap(WidgetColorMatrix([1, 2, 3, 4, 0, -4, halfStep, -halfStep, 0.25]))
-        XCTAssertEqual(matrix.coefficients, [
+        XCTAssertEqual(matrix.rows.coefficients(channels: [2, 1, 0]), [
             256, -4096, 3072, 0,
             -1, 0, 2048, 0,
             1, 4096, 1024, 0,
@@ -26,7 +27,7 @@ final class WidgetColorMatrixCoreTests: XCTestCase {
     func testEqualityDistinguishesSettingsThatRoundToTheSameCoefficients() throws {
         let identity = try XCTUnwrap(WidgetColorMatrix([1, 0, 0, 0, 1, 0, 0, 0, 1]))
         let changed = try XCTUnwrap(WidgetColorMatrix([1, 0, 0, 0, 1, 0, 0, 0, 1.0.nextDown]))
-        XCTAssertEqual(identity.coefficients, changed.coefficients)
+        XCTAssertEqual(identity.rows.coefficients(channels: [2, 1, 0]), changed.rows.coefficients(channels: [2, 1, 0]))
         XCTAssertNotEqual(identity, changed)
     }
 }

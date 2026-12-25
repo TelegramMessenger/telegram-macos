@@ -56,7 +56,7 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
                 return nil
             }
         } else {
-            guard !message.text.isEmpty, ChatCompactRowsHooks.shared.bigEmojiMessage(interaction.interactionContext.sharedContext.baseSettings, message) else { return nil }
+            guard interaction.interactionContext.sharedContext.baseSettings.bigEmoji, message.isOnlyEmoji else { return nil }
             kind = .bigEmoji
         }
         guard let data = Entry(entry, interaction: interaction, allowsPrivateContent: true) else { return nil }

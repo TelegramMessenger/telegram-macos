@@ -72,9 +72,10 @@ class ScriptTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         tool.os.environ.pop("GITHUB_STEP_SUMMARY", None)
+        tool.os.environ.pop("TELEGRAM_ENGINE", None)
 
-    def record(self, *names):
-        (self.root / tool.LIST).write_text(json.dumps({"packages": names, "blocked": {"Engine": "needs the engine"}}))
+    def record(self, *names, engine=()):
+        (self.root / tool.LIST).write_text(json.dumps({"packages": names, "engine": engine, "blocked": {"Camera": "needs a camera"}}))
 
     def run_tool(self, *arguments):
         output = io.StringIO()
@@ -91,7 +92,15 @@ class ScriptTests(unittest.TestCase):
         calls = (self.root / "calls").read_text().splitlines()
         self.assertEqual([call.split(" --scratch-path")[0] for call in calls], [f"build --package-path {self.root / 'packages' / name}" for name in ["First", "Second"]])
         self.assertIn("2 of 2 packages build whole.", output)
-        self.assertIn("- Engine: needs the engine", output)
+        self.assertIn("- Camera: needs a camera", output)
+
+    def test_packages_of_the_engine_are_built_only_with_it(self):
+        self.record("First", engine=["Second"])
+        self.assertRegex(self.run_tool()[1], r"1 of 1 packages(.|\n)*Not built without TELEGRAM_ENGINE.*\n\n- Second")
+        tool.os.environ["TELEGRAM_ENGINE"] = "/engine"
+        output = self.run_tool()[1]
+        self.assertRegex(output, r"\| First .*\n\| Second .*")
+        self.assertNotIn("Not built without", output)
 
     def test_a_failure_doesnt_hide_the_packages_after_it(self):
         self.record("Broken", "First")
@@ -117,7 +126,7 @@ class ScriptTests(unittest.TestCase):
         (self.root / tool.LIST).unlink()
         self.git("init", "-q")
         self.git("commit", "-q", "--allow-empty", "-m", "before the list")
-        self.record("First", "Second")
+        self.record("First", engine=["Second"])
         self.assertEqual(self.run_tool("--base", "HEAD")[0], 0)
         self.git("add", tool.LIST)
         self.git("commit", "-q", "-m", "list")
@@ -139,8 +148,10 @@ class ListTests(unittest.TestCase):
         names = listed["packages"]
         self.assertGreaterEqual(len(names), 15)
         self.assertEqual(names, sorted(set(names), key=str.lower))
-        self.assertFalse(set(names) & set(listed["blocked"]))
-        for name in [*names, *listed["blocked"]]:
+        self.assertEqual(listed["engine"], sorted(listed["engine"], key=str.lower))
+        every = [*tool.whole(listed), *listed["blocked"]]
+        self.assertEqual(len(every), len(set(every)))
+        for name in every:
             self.assertTrue((tool.ROOT / "packages" / name / "Package.swift").is_file(), name)
         for workflow_path in [".github/workflows/isolated-parsers-linux.yml", ".github/workflows/isolated-parsers-windows.yml"]:
             workflow = (tool.ROOT / workflow_path).read_text(encoding="utf-8")

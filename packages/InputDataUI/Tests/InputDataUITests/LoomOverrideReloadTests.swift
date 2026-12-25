@@ -1,6 +1,6 @@
 import XCTest
 import Foundation
-import LoomAppKit; import FoundationUtils; import Colors
+
 @testable import InputDataUI
 import LoomCore
 import LoomUI
@@ -30,7 +30,6 @@ final class LoomOverrideReloadTests: XCTestCase {
     private let bundledSource = "bundled-\(UUID().uuidString)"
 
     override func setUp() {
-        super.setUp()
         UITestBootstrap.install()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-reload-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -52,7 +51,6 @@ final class LoomOverrideReloadTests: XCTestCase {
     override func tearDown() {
         LoomCompilation.compile = savedCompile
         try? FileManager.default.removeItem(at: directory)
-        super.tearDown()
     }
 
     private func environment() -> LoomUIEnvironment {

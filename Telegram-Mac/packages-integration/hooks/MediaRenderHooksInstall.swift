@@ -87,7 +87,7 @@ func installMediaRenderHooks() {
         return DocumentReceivedMedia.requiresPDFService(data, isLocal: isLocal)
     }, renderReceivedPDFPreview: { data, completion in
         let request = DocumentClient.shared.renderReceivedPDFPreview(data: data) { page in
-            completion(page.map { LoomImage($0.image, size: $0.imageSize) })
+            completion(page.flatMap { page in page.raster.cgImage.map { LoomImage($0, size: page.imageSize) } })
         }
         return ActionDisposable { request.cancel() }
     }, makeLottieRendererFromData: { data, fitz, maxSize in

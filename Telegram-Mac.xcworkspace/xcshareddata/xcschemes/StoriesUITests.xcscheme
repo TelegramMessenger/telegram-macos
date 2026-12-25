@@ -26,6 +26,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "StoryContentTests"
+               BuildableName = "StoryContentTests"
+               BlueprintName = "StoryContentTests"
+               ReferencedContainer = "container:packages/StoriesUI">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "StoryRulesTests"
                BuildableName = "StoryRulesTests"
                BlueprintName = "StoryRulesTests"

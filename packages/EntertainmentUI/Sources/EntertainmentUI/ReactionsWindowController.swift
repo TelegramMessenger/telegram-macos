@@ -31,7 +31,7 @@ public final class ReactionsWindowController {
 
     private func makeView(_ controller: LoomScreenController, frame: CGRect, inset: CGFloat, material: String) -> (PopupWindow, ReactionsPopup) {
         let popup = ReactionsPopup(controller, theme: self.presentation, material: material)
-        let panel = popupWindow(frame)
+        let panel = Hosts.current.popupWindow(frame)
         
         popup.panel.bodyRect = popup.panel.bounds.offsetBy(dx: inset, dy: inset)
         popup.panel.clipsContentHitsToReveal = true
@@ -180,10 +180,10 @@ public final class ReactionsWindowController {
         let barInScreen = initialWindow.convertToScreen(initialView.convert(barInInitial, to: nil))
         popup.initFake(popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
 
-        if let host = context.window.contentView, let shield = motion?.view {
+        if let host = context.window.contentHost, let shield = motion?.view {
             shield.frame = host.bounds
             shield.firstMouse = { _ in false }
-            host.addSubview(shield)
+            host.attachSlot(shield, below: nil)
             shield.updateNow()
         }
 
@@ -198,7 +198,7 @@ public final class ReactionsWindowController {
             LoomMenuPresenter.closeAll()
             withoutLayerActions {
                 let sources = collect().compactMap { source in
-                    source.layer.frameOnScreen(in: initialView, root: initialView.layer).map { (source, $0) }
+                    Hosts.current.frameOnScreen(source.layer, in: initialView).map { (source, $0) }
                 }
                 reveal()
                 if raiseBy != 0 {

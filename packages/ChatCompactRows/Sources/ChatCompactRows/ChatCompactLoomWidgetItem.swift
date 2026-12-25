@@ -17,7 +17,9 @@ import FoundationUtils
 import PlatformServices
 
 public final class ChatCompactLoomWidgetItem: HostedRowItem, ChatSurfaceRow {
-    public static let focusedEventRoute = { (view: LoomView) in LoomWidgetHostView.router(for: view)?.route ?? view.routeCapturedPointer }
+    public static func focusedEventRoute(_ view: LoomView) -> (PlatformInputEvent) -> Bool {
+        LoomWidgetHostView.router(for: view)?.route ?? { $0.loomEvent.map(view.routeCapturedPointer) == true }
+    }
     static let askPrefix = "ask:"
 
     let entry: ChatHistoryEntry

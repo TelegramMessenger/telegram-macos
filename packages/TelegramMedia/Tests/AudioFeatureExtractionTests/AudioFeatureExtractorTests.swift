@@ -44,4 +44,51 @@ final class AudioFeatureExtractorTests: XCTestCase {
         XCTAssertEqual(extractor.append(tone(2048)).map(\.time), [3])
         XCTAssertNil(AudioFeatureExtractor(sampleRate: 0))
     }
+    private func noise(_ count: Int) -> [Float] {
+        var state: UInt64 = 11
+        return (0 ..< count).map { _ in
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Float(state >> 44) / 524288 - 1
+        }
+    }
+
+    func testMatchesADirectTransformAtEverySampleRate() throws {
+        let length = AudioFeatureExtractor.frameLength, samples = noise(length)
+        let windowed = samples.indices.map { index -> Double in
+            let angle = 2 * .pi * Double(index) / Double(length)
+            return Double(samples[index]) * (2.0 / 3).squareRoot() * (1 - cos(angle))
+        }
+        let powers = (0 ..< length / 2).map { bin -> Double in
+            var real = 0.0, imaginary = 0.0
+            for index in windowed.indices {
+                let angle = 2 * .pi * Double(bin * index % length) / Double(length)
+                real += windowed[index] * cos(angle)
+                imaginary += windowed[index] * sin(angle)
+            }
+            return 4 * (real * real + imaginary * imaginary)
+        }
+        for rate in [8000.0, 22050, 44100, 96000, 192000] {
+            let frames = try XCTUnwrap(AudioFeatureExtractor(sampleRate: rate)).append(samples)
+            XCTAssertEqual(frames.count, 1)
+            let hertz = rate / Double(length), top = min(Int(9000 / hertz), length / 2 - 1)
+            let bass = powers[max(Int(30 / hertz), 1) ... max(Int(160 / hertz), 2)].reduce(0, +), level = powers[1 ... top].reduce(0, +)
+            let flux = powers[1 ... top].reduce(0) { $0 + log1p($1.squareRoot()) }
+            XCTAssertEqual(Double(frames[0].bassDB), 10 * log10(bass), accuracy: 0.001)
+            XCTAssertEqual(Double(frames[0].levelDB), 10 * log10(level), accuracy: 0.001)
+            XCTAssertEqual(Double(frames[0].flux), flux, accuracy: flux * 0.00001)
+        }
+    }
+
+    func testReadsChannelsFromAnyCollection() throws {
+        let sound = noise(12000).map { Int16($0 * 32000) }
+        let scale: Float = 1 / (32768 * 3)
+        let mixed = stride(from: 0, to: sound.count, by: 3).map { index -> Float in
+            sound[index ..< index + 3].reduce(Float(0)) { $0 + Float($1) } * scale
+        }
+        let expected = try XCTUnwrap(AudioFeatureExtractor(sampleRate: rate)).append(mixed)
+        XCTAssertEqual(expected.count, 4)
+        XCTAssertEqual(try XCTUnwrap(AudioFeatureExtractor(sampleRate: rate)).append(int16: sound, channels: 3), expected)
+        XCTAssertEqual(try XCTUnwrap(AudioFeatureExtractor(sampleRate: rate)).append(int16: sound.lazy.map { $0 }, channels: 3), expected)
+        XCTAssertEqual(try XCTUnwrap(AudioFeatureExtractor(sampleRate: rate)).append(int16: sound[...], channels: 0), [])
+    }
 }

@@ -112,6 +112,12 @@ class AppEncryptionParametersTests: XCTestCase {
         return try XCTUnwrap(CryptoAES(true, digest.subdata(in: 0..<32), digest.subdata(in: 48..<64), plain))
     }
 
+    fileprivate func holdsLegacyDigest(_ parameters: AppEncryptionParameters) -> Bool {
+        let digest = Mirror(reflecting: parameters).children.first { $0.label == "legacyDigest" }
+        XCTAssertNotNil(digest)
+        return digest.flatMap { $0.value as? [UInt8] } != nil
+    }
+
     func testFreshStoreSurvivesRestartWithPrivateFilePermissions() throws {
         let parameters = makeParameters()
         let original = try bytes(parameters)
@@ -183,7 +189,7 @@ class AppEncryptionParametersTests: XCTestCase {
             let passcode = NSString(format: "security-regression-%@", UUID().uuidString)
             suppliedPasscode = passcode
             XCTAssertTrue(parameters.change(passcode as String))
-            _ = parameters.perform(NSSelectorFromString("applyPasscode:"), with: passcode)
+            parameters.applyPasscode(passcode as String)
             XCTAssertEqual(try bytes(parameters), original)
         }
         XCTAssertNil(suppliedPasscode)
@@ -193,16 +199,16 @@ class AppEncryptionParametersTests: XCTestCase {
     func testModernCredentialsDoNotRetainLegacyPasswordDigest() throws {
         let parameters = makeParameters()
         let original = try bytes(parameters)
-        XCTAssertNil(parameters.value(forKey: "legacyDigest"))
+        XCTAssertFalse(holdsLegacyDigest(parameters))
         XCTAssertTrue(parameters.change("1234"))
-        XCTAssertNil(parameters.value(forKey: "legacyDigest"))
+        XCTAssertFalse(holdsLegacyDigest(parameters))
         parameters.applyPasscode("1234")
-        XCTAssertNil(parameters.value(forKey: "legacyDigest"))
+        XCTAssertFalse(holdsLegacyDigest(parameters))
         let unknown = root.appendingPathComponent(".tempkeyEncrypted.guard-unrelated")
         let unrelated = Data(repeating: 0x9a, count: 64)
         try unrelated.write(to: unknown)
         parameters.applyPasscode("1234")
-        XCTAssertNil(parameters.value(forKey: "legacyDigest"))
+        XCTAssertFalse(holdsLegacyDigest(parameters))
         XCTAssertEqual(try Data(contentsOf: unknown), unrelated)
         XCTAssertEqual(try bytes(parameters), original)
     }
@@ -256,12 +262,12 @@ class AppEncryptionParametersTests: XCTestCase {
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path) }
         let parameters = makeParameters(passcode: "1234")
         XCTAssertEqual(try bytes(parameters), payload)
-        XCTAssertNotNil(parameters.value(forKey: "legacyDigest"))
+        XCTAssertTrue(holdsLegacyDigest(parameters))
         XCTAssertEqual(try Data(contentsOf: legacyEncrypted), old)
         XCTAssertFalse(FileManager.default.fileExists(atPath: encrypted.path))
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
         XCTAssertEqual(try bytes(parameters), payload)
-        XCTAssertNil(parameters.value(forKey: "legacyDigest"))
+        XCTAssertFalse(holdsLegacyDigest(parameters))
         XCTAssertEqual(try bytes(parameters), payload)
         XCTAssertEqual(try Data(contentsOf: encrypted).count, envelopeLength)
         XCTAssertTrue(try legacyEncrypted.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true)

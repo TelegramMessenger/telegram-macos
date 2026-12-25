@@ -1,18 +1,16 @@
 import XCTest
 import AppKit
-import IOSurface
 @testable import DocumentXPC
 @testable import DocumentServer
-import BoundedMemory
 
 final class DocumentPDFSurfaceCopyTests: XCTestCase {
     private func checkCopy(sourceRow: Int, targetRow: Int, activeRow: Int, height: Int, tail: Int) throws {
         let source = Data(repeating: 0x5a, count: sourceRow * height) as NSData
         let allocationSize = targetRow * height + tail
         guard let allocation = DocumentLimits.makeSurface(width: 64, height: 8, clear: false) else { throw XCTSkip("IOSurface is unavailable") }
-        XCTAssertTrue(SurfaceBytes.write(Data(repeating: 0xe7, count: allocationSize + 32), to: allocation, at: 0))
+        XCTAssertTrue(allocation.writeBytes(Data(repeating: 0xe7, count: allocationSize + 32), range: 0 ..< allocationSize + 32, at: 0))
         let target = DocumentReceivedPDFWire.PixelTarget.region(allocation, 16 ..< 16 + allocationSize)
-        let bytes = { (offset: Int, count: Int) in SurfaceBytes.copy(allocation, offset: offset, count: count) }
+        let bytes = { (offset: Int, count: Int) in allocation.copyBytes(offset: offset, count: count) }
         #if DEBUG
         var cleared = 0
         DocumentReceivedPDFWire.testDidClearPixels = { cleared += $0 }

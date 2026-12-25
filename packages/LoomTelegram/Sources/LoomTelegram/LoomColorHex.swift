@@ -21,5 +21,7 @@ public enum LoomColorHex {
         let rgba = components.reduce(UInt32(0)) { $0 << 8 | UInt32(max(0, min(255, ($1 * 255).rounded()))) }
         return ColorRef.rgba(rgba).string
     }
+    #else
+    public static func clampedSRGB(_ color: LoomColor) -> String? { clampedSRGB(PlatformColor(color), prefixed: true) }
     #endif
 }

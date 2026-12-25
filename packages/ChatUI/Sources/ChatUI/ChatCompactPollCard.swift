@@ -413,7 +413,7 @@ struct ChatCompactPollCard {
     }
 
     static func explanationText(_ block: ExplanationSource, maxWidth: CGFloat, style: RichStyle?) -> ChatDrawnSelectableText? {
-        let interactions = LinkHooks.shared.globalLinkExecutor()
+        let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
         return text(block.spans, rich: block.richSpans, maxWidth: maxWidth, maxLines: explanationMaxLines, interactions: interactions, style: style)
     }
 

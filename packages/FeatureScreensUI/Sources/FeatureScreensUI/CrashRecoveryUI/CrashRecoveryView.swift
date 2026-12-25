@@ -1,6 +1,6 @@
 import Foundation
 import LoomCore
-import PlatformServices; import PlatformLoom; import Colors; import TelegramTheme
+import PlatformServices; import LoomSignalBridge; import Colors; import TelegramTheme
 import LoomUI
 import ColorPalette
 import Localization
@@ -88,7 +88,7 @@ final class CrashRecoveryView {
             return text == "UndefinedKey" ? nil : text
         }
         let installedTheme = presentation
-        context.makeGlass = { Platform.current.glass.loomSurface($0, palette: { installedTheme.colors }) }
+        Hosts.current.useSystemGlass(in: &context) { installedTheme.colors }
 
         let hasGlow: Bool
         if #available(macOS 10.14, *) { hasGlow = true } else { hasGlow = false }

@@ -56,7 +56,7 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             }
             screen.navigationController?.updateLocalizationAndTheme(theme: theme)
             root.viewDidAppear()
-            context.window.set(handler: { [weak screen] _ in screen?.escapeKeyAction() ?? .invokeNext }, with: screen, for: .Escape, priority: .low)
+            context.window.set(.Escape, nil, with: screen, priority: .low) { [weak screen] _ in screen?.escapeKeyAction() ?? .invokeNext }
             context.starsContext.load(force: true)
             context.tonContext.load(force: true)
         case "hide":

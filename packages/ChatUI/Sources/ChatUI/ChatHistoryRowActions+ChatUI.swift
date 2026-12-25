@@ -108,7 +108,7 @@ extension ChatHistoryRowActions {
             let width = compact ? 269 : ContextAddReactionsListView.width(for: available.count, maxCount: 7, allowToAll: accessToAll) + 20
             let aboveText = menu["tagHint"]?.asString.map { ContextAddReactionsListView.premiumHint($0, width: width, compact: compact, openPremium: openSavedTagsPremium) }
             let rect = NSMakeRect(0, 0, width, 60 + (aboveText.map { $0.frame.height + (compact ? 5 : 4) } ?? 0))
-            let panel = popupPanel(rect)
+            let panel = Hosts.current.popupPanel(rect, holding: nil)
             let recentCustomIds = reactions.compactMap { item -> Value? in
                 guard case let .custom(file) = item.content else { return nil }
                 return reactionMediaId(file.fileId)

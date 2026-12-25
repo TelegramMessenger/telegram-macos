@@ -27,6 +27,13 @@ public protocol PlatformSpeech: AnyObject {
     func requestAuthorization(_ completion: @escaping (Bool) -> Void)
     func isAvailable(locale: String, requiresOnDevice: Bool) -> Bool
     func makeRecognizer(locale: String, requiresOnDevice: Bool, punctuates: @escaping () -> Bool, completion: @escaping (PlatformSpeechRecognizer?) -> Void)
+    var transcribesFiles: Bool { get }
+    func transcribe(url: URL, language: String, timeout: TimeInterval) -> String?
+}
+
+public extension PlatformSpeech {
+    var transcribesFiles: Bool { false }
+    func transcribe(url: URL, language: String, timeout: TimeInterval) -> String? { nil }
 }
 
 public extension PlatformServicing {

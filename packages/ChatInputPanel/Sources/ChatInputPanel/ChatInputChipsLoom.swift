@@ -43,7 +43,7 @@ extension ChatInputPartScreen {
 
     static func chipRecords(_ chips: [ChatCustomInputChip]) -> Value {
         let records = chips.map { chip in
-            let icon = chip.symbol.flatMap { symbolImage($0, color: .black, size: 12) }
+            let icon = chip.symbol.flatMap { Hosts.current.symbol($0, color: .black, size: 12, weight: .medium) }
             let size = icon?.systemSize ?? .zero
             return ChatInputChipFacts(id: chip.id, title: chip.title, on: chip.isOn, icon: icon == nil ? "" : chip.symbol ?? "",
                                       iconW: size.width, iconH: size.height, toggle: chip.toggle != nil)

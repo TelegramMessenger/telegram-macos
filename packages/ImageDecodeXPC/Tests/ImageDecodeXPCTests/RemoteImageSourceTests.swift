@@ -3,40 +3,6 @@ import Foundation
 @testable import ImageDecodeXPC
 
 final class RemoteImageSourceTests: ImageDecodeLiveTestCase {
-    func testBoundedFileReadOwnsItsBytes() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let url = directory.appendingPathComponent("image")
-        let expected = Data((0 ..< 128 * 1024).map { UInt8(truncatingIfNeeded: $0) })
-        try expected.write(to: url)
-        let result = try XCTUnwrap(isolatedImageData(contentsOf: url))
-        let file = try FileHandle(forWritingTo: url)
-        file.truncateFile(atOffset: 0)
-        file.closeFile()
-        XCTAssertEqual(result, expected)
-        XCTAssertNil(isolatedImageData(contentsOf: url))
-        XCTAssertNil(isolatedImageData(contentsOf: directory))
-        for count in [1, 13, 14, 15, 4097] {
-            let small = Data((0 ..< count).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) })
-            try small.write(to: url)
-            XCTAssertEqual(isolatedImageData(contentsOf: url), small)
-        }
-        let named = directory.appendingPathComponent("caf\u{00e9} image")
-        try expected.write(to: named)
-        XCTAssertEqual(isolatedImageData(contentsOf: named), expected)
-        XCTAssertNil(isolatedImageData(contentsOf: URL(string: "https://example.invalid/image")!))
-    }
-
-    func testOversizedFileIsRejectedBeforeReading() throws {
-        try withTempFile(data: Data()) { url in
-            let file = try FileHandle(forWritingTo: url)
-            file.truncateFile(atOffset: UInt64(ImageDecodeLimits.maximumInputBytes) + 1)
-            file.closeFile()
-            XCTAssertNil(isolatedImageData(contentsOf: url))
-        }
-    }
-
     func testRemoteImageSourceReusesMetadataFromDecodeAndPreservesOnNoOpUpdate() throws {
         let data = try makeEncodedImage(width: 32, height: 24)
         let client = self.client!

@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 import LoomCore
 import LoomUI
@@ -122,4 +121,3 @@ public enum AnalyticsLifecycle {
         }
     }
 }
-#endif

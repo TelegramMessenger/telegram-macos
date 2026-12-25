@@ -6,6 +6,23 @@ import XCTest
 final class WindowsWorkspaceTests: XCTestCase {
     private let shell = FakeShellBus()
 
+    func testCaptureSettingsUseEachDevicesWindowsPage() {
+        let service: PlatformWorkspace = workspace
+        XCTAssertTrue(service.openCapturePrivacySettings(for: .audio))
+        XCTAssertTrue(service.openCapturePrivacySettings(for: .video))
+        XCTAssertEqual(shell.links, ["ms-settings:privacy-microphone", "ms-settings:privacy-webcam"])
+        XCTAssertTrue(shell.files.isEmpty)
+    }
+
+    func testCaptureSettingsReportShellFailureWithoutChangingOrdinaryLinkHandling() throws {
+        shell.accept = false
+        XCTAssertFalse(workspace.openCapturePrivacySettings(for: .audio))
+        shell.accept = true
+        XCTAssertFalse(workspace.open(try XCTUnwrap(URL(string: "ms-settings:privacy-microphone"))))
+        XCTAssertEqual(shell.links, ["ms-settings:privacy-microphone"])
+        XCTAssertFalse(base.openCapturePrivacySettings(for: .video))
+    }
+
     func testRevealKeepsDistinctUnicodeSpellingsOfFilesAndFolders() throws {
         let paths = ["C:\\docs\\\u{e9}.txt", "C:\\docs\\e\u{301}.txt",
                      "C:\\\u{e9}\\a.txt", "C:\\e\u{301}\\b.txt"]
@@ -254,6 +271,21 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(failureError as? WindowsWorkspaceError, .recycleFailed)
     }
 
+    func testTrashWaitsForTheShellAndMapsItsAnswer() throws {
+        let file = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/project"))
+        let driveRoot = try XCTUnwrap(URL(string: "file:///C:/"))
+        XCTAssertThrowsError(try workspace.trash(driveRoot)) { XCTAssertEqual($0 as? WindowsWorkspaceError, .invalidPath) }
+        XCTAssertTrue(shell.recycled.isEmpty)
+
+        shell.answers = DispatchQueue(label: "test.shell")
+        shell.recycleResult = .success(["C:\\Users\\Alice\\project": "C:\\$Recycle.Bin\\S-1\\$R123"])
+        XCTAssertEqual(try workspace.trash(file)?.absoluteString, "file:///C:/$Recycle.Bin/S-1/$R123")
+        XCTAssertEqual(shell.recycled, [["C:\\Users\\Alice\\project"]])
+
+        shell.recycleResult = .failure(WindowsWorkspaceError.recycleFailed)
+        XCTAssertThrowsError(try workspace.trash(file)) { XCTAssertEqual($0 as? WindowsWorkspaceError, .recycleFailed) }
+    }
+
     func testDownloadedFilesWithoutAMarkGoToTheBaseWorkspace() {
         let file = URL(fileURLWithPath: "/tmp/report #1.pdf")
         WindowsWorkspace(shell: shell, base: base, downloadMark: nil).markDownloaded(file)
@@ -263,6 +295,9 @@ final class WindowsWorkspaceTests: XCTestCase {
     func testObserveRoutesThroughWindowsSessionEventsOrBase() {
         var received: [PlatformWorkspaceEvent] = []
         let obs = workspace.observe(.willSleep) { received.append(.willSleep) }
+        XCTAssertNil(workspace.isScreenLocked)
+        sessionBus.emit(.sessionLocked(true))
+        XCTAssertEqual(workspace.isScreenLocked, true)
         sessionBus.emit(.suspend)
         XCTAssertEqual(received, [.willSleep])
         XCTAssertEqual(base.observedEvents, [])
@@ -296,6 +331,7 @@ final class FakeShellBus: WindowsBrowserShell {
     var revealed: [(folder: String, paths: [String])] = []
     var openedFolders: [String] = []
     var recycled: [[String]] = []
+    var answers: DispatchQueue?
     var recycleResult: Result<[String: String], Error> = .success([:])
 
     func openURI(_ uri: String) -> Bool {
@@ -319,7 +355,8 @@ final class FakeShellBus: WindowsBrowserShell {
 
     func recycle(_ paths: [String], completion: @escaping (Result<[String: String], Error>) -> Void) {
         recycled.append(paths)
-        completion(recycleResult)
+        guard let answers else { return completion(recycleResult) }
+        answers.async { [recycleResult] in completion(recycleResult) }
     }
 }
 

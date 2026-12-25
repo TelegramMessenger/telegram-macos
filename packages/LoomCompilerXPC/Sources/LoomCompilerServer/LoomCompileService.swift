@@ -16,7 +16,7 @@ public enum LoomCompileService {
         #if os(macOS)
         XPCIsolatedHelper.run(.loomCompile) { request, _ in answer(request) }
         #else
-        ProcessIsolatedHelper.run(.loomCompile) { request, _ in answer(request) }
+        ProcessIsolatedHelper.run(.loomCompile, prepare: LoomCompileHelper.prepare) { request, _ in answer(request) }
         #endif
     }
 

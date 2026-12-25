@@ -40,27 +40,22 @@ let package = Package(
                 "WidgetRenderContract",
                 .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
             ],
             path: "Sources/WidgetRenderXPC"),
         .target(
-            name: "WidgetRenderNative",
-            path: "Sources/WidgetRenderNative",
-            linkerSettings: [.linkedFramework("Accelerate", .when(platforms: [.macOS])), .linkedFramework("IOSurface", .when(platforms: [.macOS]))]),
-        .target(
             name: "WidgetRenderServer",
             dependencies: [
                 .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "IsolatedBulk", package: "PlatformMac"),
                 .product(name: "ServiceSandbox", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "LoomAssetServer", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
+                "WidgetRenderContract",
                 "WidgetRenderCore",
-                "WidgetRenderNative",
                 "WidgetRenderXPC",
                 .product(name: "TwidgetRenderer", package: "twidget"),
                 .product(name: "LiteHTML", package: "twidget"),
@@ -76,17 +71,9 @@ let package = Package(
             ],
             path: "Tests/WidgetRenderCoreTests"),
         .testTarget(
-            name: "WidgetRenderNativeTests",
-            dependencies: [
-                "WidgetRenderCore",
-                "WidgetRenderNative",
-            ],
-            path: "Tests/WidgetRenderNativeTests"),
-        .testTarget(
             name: "WidgetRenderXPCTests",
             dependencies: [
                 "WidgetRenderCore",
-                "WidgetRenderNative",
                 "WidgetRenderXPC",
                 "WidgetRenderServer",
                 .product(name: "BoundedMemory", package: "BoundedInflate"),

@@ -32,9 +32,9 @@ public struct ImageDecodePDFStreamScan {
 
     public init?(_ data: Data) {
         hidden = Data(data)
-        let data = hidden, bytes = Array(data), keyword = Data("stream".utf8)
+        let bytes = Array(data)
         var cursor = 0, previous = 0
-        while let found = data.range(of: keyword, in: cursor ..< bytes.count) {
+        while let found = Self.keyword(in: bytes, from: cursor) {
             cursor = found.upperBound
             guard Self.follows(dictionaryIn: bytes, keyword: found) else { continue }
             guard let header = Self.header(in: bytes, range: previous ..< found.lowerBound),
@@ -48,6 +48,22 @@ public struct ImageDecodePDFStreamScan {
             }
         }
         for name in filterNames { hidden[name + 5] = UInt8(ascii: "X") }
+    }
+
+    private static func keyword(in bytes: [UInt8], from start: Int) -> Range<Int>? {
+        var end = start + 6
+        while end <= bytes.count {
+            switch bytes[end - 1] {
+            case UInt8(ascii: "s"): end += 5
+            case UInt8(ascii: "t"): end += 4
+            case UInt8(ascii: "r"): end += 3
+            case UInt8(ascii: "e"): end += 2
+            case UInt8(ascii: "a"): end += 1
+            case UInt8(ascii: "m") where bytes[end - 6 ..< end].elementsEqual("stream".utf8): return end - 6 ..< end
+            default: end += 6
+            }
+        }
+        return nil
     }
 
     private static func space(_ byte: UInt8) -> Bool {

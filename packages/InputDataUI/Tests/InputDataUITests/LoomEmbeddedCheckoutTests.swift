@@ -20,7 +20,6 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
     private var savedLiveDocuments: (revisions: LoomLiveRevisions, register: (String, URL) -> Void)?
 
     override func setUp() {
-        super.setUp()
         UITestBootstrap.install()
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         root = caches.appendingPathComponent("loom-embedded-checkout-\(UUID().uuidString)")
@@ -42,7 +41,6 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
         LoomCompilation.compile = savedCompile
         LoomCompilation.compileWithModules = savedCompileWithModules
         try? FileManager.default.removeItem(at: root)
-        super.tearDown()
     }
 
     private func writePart(_ text: String) throws {

@@ -97,6 +97,7 @@ let package = Package(
                 "AudioDecodeServer",
                 .target(name: "AudioDecodeServiceRunner", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "IsolatedServiceChecks", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "LoomAudioPayload", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
@@ -120,12 +121,12 @@ let package = Package(
             dependencies: ["CodeHighlightCore"],
             path: "Sources/CodeHighlightTokenizerCore"),
         .target(
-            name: "CodeHighlightBootstrap",
-            path: "Sources/CodeHighlightBootstrap"),
+            name: "HelperBootstrap",
+            path: "Sources/HelperBootstrap"),
         .target(
             name: "CodeHighlightServer",
             dependencies: [
-                .target(name: "CodeHighlightBootstrap", condition: .when(platforms: [.macOS])),
+                .target(name: "HelperBootstrap", condition: .when(platforms: [.macOS])),
                 "CodeHighlightCore",
                 "CodeHighlightTokenizerCore",
                 .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
@@ -150,23 +151,37 @@ let package = Package(
                 "CodeHighlightServer",
                 "CodeHighlightTokenizerCore",
                 "CodeHighlightXPC",
+                .target(name: "CodeHighlightServiceRunner", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "IsolatedServiceChecks", package: "PlatformIsolation", condition: .when(platforms: [.windows])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/CodeHighlightXPCTests"),
 
         .target(
             name: "TLottie",
+            dependencies: ["TLottieNative"],
             path: "Sources/TLottie",
-            publicHeadersPath: "include",
-            cSettings: [.unsafeFlags(["-I\(tlottieHeaders)"])],
+            publicHeadersPath: "include"),
+        .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(
+            name: "TLottieNative",
             cxxSettings: [.unsafeFlags(["-I\(tlottieHeaders)"])],
             linkerSettings: [
                 .unsafeFlags(["-L\(tlottieLibrary)"]),
                 .linkedLibrary("tlottie"),
+            ] + ["ntdll", "userenv", "ws2_32", "dbghelp", "synchronization"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
+        .target(
+            name: "LottieRenderPortable",
+            dependencies: [
+                "LottieRenderCore",
+                "LottieRenderHelper",
+                "TLottieNative",
+                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
-        .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
-        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices")]),
-        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(
             name: "LottieRenderXPC",
             dependencies: [
@@ -175,14 +190,11 @@ let package = Package(
             ],
             path: "Sources/LottieRenderXPC"),
         .target(
-            name: "LottieRenderBootstrap",
-            path: "Sources/LottieRenderBootstrap"),
-        .target(
             name: "LottieRenderServer",
             dependencies: [
                 "LottieRenderCore",
                 "LottieRenderHelper",
-                "LottieRenderBootstrap",
+                "HelperBootstrap",
                 "TLottie",
                 .product(name: "BoundedInflateNative", package: "BoundedInflate"),
                 .product(name: "IsolatedXPC", package: "PlatformMac"),
@@ -195,10 +207,12 @@ let package = Package(
                 "LottieRenderXPC",
                 "LottieRenderServer",
                 "LottieRenderHelper",
+                "LottieRenderPortable",
                 "LottieRenderCore",
                 "TLottie",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "IsolatedBulk", package: "PlatformMac"),
+                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
             ],
             path: "Tests/LottieRenderXPCTests",
@@ -293,6 +307,36 @@ let package = Package(
     cxxLanguageStandard: .cxx20
 )
 
+#if os(Linux) || os(Windows)
+package.products.append(.executable(name: "LottieRenderService", targets: ["LottieRenderService"]))
+package.targets += [
+    .executableTarget(
+        name: "LottieRenderService",
+        dependencies: [
+            "LottieRenderCore",
+            "LottieRenderHelper",
+            "LottieRenderPortable",
+            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+        ]),
+    .testTarget(
+        name: "LottieRenderProcessTests",
+        dependencies: [
+            "LottieRenderCore",
+            "LottieRenderHelper",
+            "LottieRenderPortable",
+            "LottieRenderService",
+            "LottieRenderXPC",
+            .product(name: "BoundedInflateNative", package: "BoundedInflate"),
+            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+            .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ]),
+]
+let withoutLottie: [String] = []
+#else
+let withoutLottie = ["LottieRenderPortable", "TLottieNative"]
+#endif
+
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -300,13 +344,14 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-    let macOnly = ["CodeHighlightBootstrap", "LottieRenderBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
-                   "WidgetEngineServer", "WidgetEngineXPC", "WidgetEngineXPCTests", "WidgetServiceServer", "WidgetServiceTests"]
+    let macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
+                   "WidgetEngineServer", "WidgetEngineXPC", "WidgetEngineXPCTests", "WidgetServiceServer", "WidgetServiceTests"] + withoutLottie
     package.dependencies.removeAll {
         guard case let .fileSystem(name, _) = $0.kind else { return false }
         return ["PlatformMac", "WidgetRenderXPC", "WidgetSandbox", "twidget"].contains(name)
     }
-    package.products.removeAll { macOnly.contains($0.name) }
+    package.products.removeAll { macOnly.contains($0.name) || $0.name.hasSuffix("ServiceRunner") }
+    package.products += ["AudioDecodeService", "CodeHighlightService"].map { .executable(name: $0, targets: [$0 + "Runner"]) }
     package.targets.removeAll { macOnly.contains($0.name) }
     for target in package.targets {
         target.dependencies.removeAll {

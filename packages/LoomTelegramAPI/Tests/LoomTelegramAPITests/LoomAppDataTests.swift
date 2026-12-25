@@ -201,23 +201,6 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomAppDataAction.saveShareStyle.normalized([true]))
     }
 
-    func testAttachmentDeliveryValidatesAlbumBoundariesAndCaptionPlacement() throws {
-        func delivery(_ size: Int, _ caption: Value, album: Bool = true) -> LoomAttachmentDelivery? {
-            LoomAttachmentDelivery(["album": .bool(album), "leading": false, "stride": .int(size), "captionItem": caption], count: 23)
-        }
-        let split = try XCTUnwrap(delivery(10, 10))
-        XCTAssertEqual(split.parts.map { $0.range }, [0..<10, 10..<20, 20..<23])
-        XCTAssertEqual(split.parts.map { $0.caption }, [false, true, false])
-        XCTAssertEqual(delivery(10, .null)?.parts.map { $0.caption }, [true, true, true])
-        XCTAssertEqual(delivery(23, .null, album: false)?.parts.count, 1)
-        XCTAssertNil(delivery(0, 1))
-        XCTAssertNil(delivery(11, 1))
-        XCTAssertNil(delivery(10, 23))
-        XCTAssertNil(delivery(10, -1))
-        XCTAssertNil(delivery(10, "missing"))
-        XCTAssertNil(delivery(10, 1, album: false))
-    }
-
     func testAttachmentControlArguments() {
         XCTAssertNil(LoomAttachmentCommand.decode("app.replaceAttachment", []))
         XCTAssertNil(LoomAttachmentCommand.decode("app.replaceAttachment", [1]))
@@ -855,7 +838,8 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(LoomAppDataAction.audioPlaylistMove.normalized(["t1", "t2"]), ["t1", "t2"])
         XCTAssertEqual(LoomAppDataAction.audioPlaylistMove.normalized(["t1", .null]), ["t1", .null])
         XCTAssertNil(LoomAppDataAction.foldersSidebarPerform.normalized(["3", "bogus"]))
-        XCTAssertNil(LoomAppDataAction.foldersSidebarSelect.normalized(["abc"]))
+        XCTAssertNil(LoomAppDataAction.foldersSidebarSelect.normalized(["abc", true]))
+        XCTAssertNil(LoomAppDataAction.foldersSidebarSelect.normalized(["2"]))
         XCTAssertNil(LoomAppDataAction.foldersSidebarMove.normalized([-1, 0]))
         XCTAssertNil(LoomAppDataAction.foldersSidebarEdit.normalized(["extra"]))
         XCTAssertNil(LoomAppDataWrite.foldersSidebarAllMuted.normalized(["abc"]))
@@ -1002,6 +986,24 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomTransferLink("ton://transfer/alice.ton?text=").comment)
         for bad in ["ton://bob.ton?amount=-1", "ton://transfer/alice.ton?amount=0", "ton://transfer/alice.ton?amount=oops", "ton://bob.ton?amount=9223372036854775808"] {
             XCTAssertNil(LoomTransferLink(bad).amount, bad)
+        }
+    }
+
+    func testALinkThatNeedsMoreThanATransferOfGramsHasNoDestinationAmountOrComment() {
+        for detail in ["jetton=token", "bin=AA%3D%3D", "init=AA%3D%3D", "Jetton=token", "jetton=&jetton=token"] {
+            for link in ["ton://transfer/alice.ton?amount=5000000000&text=invoice&\(detail)", "ton://alice.ton?\(detail)&amount=5000000000&text=invoice"] {
+                let parsed = LoomTransferLink(link)
+                XCTAssertEqual(parsed.address, "", link)
+                XCTAssertNil(parsed.amount, link)
+                XCTAssertNil(parsed.comment, link)
+            }
+        }
+        XCTAssertEqual(LoomTransferLink("ton://transfer:port/alice.ton?amount=5000000000").address, "")
+        for detail in ["jetton=", "bin=&init=", "jetton", "exp=1800000000"] {
+            let parsed = LoomTransferLink("ton://transfer/alice.ton?\(detail)&amount=5000000000&text=invoice")
+            XCTAssertEqual(parsed.address, "alice.ton", detail)
+            XCTAssertEqual(parsed.amount, 5_000_000_000, detail)
+            XCTAssertEqual(parsed.comment, "invoice", detail)
         }
     }
 
@@ -1190,13 +1192,6 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomAppDataAction.stageShareStyle.normalized([["kind": "emoji", "emoji": .list(Array(repeating: symbol, count: 7)), "gifts": []]]))
         XCTAssertNil(LoomAppDataAction.stageShareStyle.normalized([["kind": "gift", "giftId": "?", "gifts": [], "emoji": []]]))
 
-        let split = LoomAttachmentDelivery(["album": true, "leading": false, "stride": 10, "captionItem": 10], count: 23)
-        XCTAssertEqual(split?.parts.map(\.range), [0..<10, 10..<20, 20..<23])
-        XCTAssertEqual(split?.parts.map(\.caption), [false, true, false])
-        XCTAssertEqual(LoomAttachmentDelivery(["album": false, "leading": false, "stride": 23, "captionItem": .null], count: 23)?.parts.count, 1)
-        for (stride, cap, album): (Int, Value, Bool) in [(0, 1, true), (11, 1, true), (10, 23, true), (10, -1, true), (10, "x", true), (10, 1, false)] {
-            XCTAssertNil(LoomAttachmentDelivery(["album": .bool(album), "leading": false, "stride": .int(stride), "captionItem": cap], count: 23))
-        }
         XCTAssertNil(LoomAttachmentCommand.decode("app.setAttachmentSpoiler", [2, true]))
         XCTAssertNil(LoomAttachmentCommand.decode("app.positionCaption", ["above"]))
         XCTAssertNotNil(LoomAttachmentCommand.decode("app.setAttachmentSpoiler", [.null, true]))
@@ -1489,7 +1484,7 @@ final class LoomAppDataTests: XCTestCase {
             (.channelAdminTransfer, ["10", "77", "done", "T", "D", ["generic": "err"]], ["10", "77", "done", "T", "D", ["generic": "err"]]),
             (.recentActionsMessages, [["10"], ["10"], "a", "Original"], [["10"], ["10"], "a", "Original"]), (.recentActionsMenu, [[]], [[]]), (.recentActionsOpenPeer, ["42"], ["42"]), (.recentActionsFocusMessage, [7], [7]),
             (.foldersOpen, ["4"], ["4"]), (.foldersAddRecommended, [1], [1]), (.foldersMove, [0, 2], [0, 2]),
-            (.foldersSidebarSelect, ["-1"], ["-1"]), (.foldersSidebarSelect, [2], ["2"]),
+            (.foldersSidebarSelect, ["-1", true], ["-1", true]), (.foldersSidebarSelect, [2, false], ["2", false]),
             (.foldersSidebarPerform, ["3", "unmute"], ["3", "unmute"]), (.foldersSidebarMove, [2, 1], [2, 1]),
             (.foldersSidebarEdit, [], []),
             (.foldersSetSidebar, [true], [true]), (.foldersSetTags, [false], [false]), (.foldersRemove, ["4"], ["4"]),

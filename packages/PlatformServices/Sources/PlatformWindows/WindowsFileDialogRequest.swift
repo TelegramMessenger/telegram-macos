@@ -143,8 +143,8 @@ public struct WindowsFileDialogRequest: Equatable {
         }
         guard let contentTypes, !contentTypes.isEmpty else { return [] }
         let mapping: [String: (String, [String])] = [
-            "public.image": ("Images", ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic"]),
-            "public.movie": ("Videos", ["mp4", "mov", "m4v", "mkv", "webm", "avi"]),
+            "public.image": ("Images", mediaFileExtensions(for: "public.image")),
+            "public.movie": ("Videos", mediaFileExtensions(for: "public.movie")),
             "public.audio": ("Audio", ["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav"]),
         ]
         var names: [String] = []

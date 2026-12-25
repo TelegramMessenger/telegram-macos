@@ -31,10 +31,7 @@ final class LeftSidebarSession {
               let row = view.element(id: selectedId), let filter = state.tabs.first(where: { "folder.\($0.sidebarId)" == selectedId }) else { return nil }
         return (filter, view.convert(view.renderedFrame(row), to: nil))
     }
-    func entry(_ id: Value?) -> (filter: ChatListFilter, selected: Bool)? {
-        guard let target = id.flatMap({ Int32($0.text) }), let filter = state.tabs.first(where: { $0.sidebarId == target }) else { return nil }
-        return (filter, state.selectedFilterId == target)
-    }
+    func entry(_ id: Int32) -> ChatListFilter? { state.tabs.first { $0.sidebarId == id } }
 }
 
 private struct SidebarRowRecord: Encodable {
@@ -167,7 +164,7 @@ public final class LeftSidebar {
                 },
                 selectionFrame: { [weak self, weak view] in view.flatMap { self?.session.selectedFolderFrame(in: $0) } }
             )
-            (folderDrop, folderDropHost) = (drop, view.acceptDrops(drop))
+            (folderDrop, folderDropHost) = (drop, Hosts.current.acceptDrops(drop, on: view))
             view.onHostHide = { [weak drop] in drop?.exit() }
             view.onWindowChange = { [weak drop] change in if case .attachment(nil) = change { drop?.exit() } }
         }

@@ -76,8 +76,8 @@ public extension PlatformImage {
         self.init(width: image.width, height: image.height, scale: scale, storage: MacImage(image))
     }
 
-    init?(surface: IOSurface, layout: PlatformPixelLayout) {
-        guard layout.offset == 0, let count = layout.byteCount, let image = layout.image(SurfaceBytes.dataProvider(surface, count: count, useCount: true)) else { return nil }
+    init?(surface: PlatformFrameSurface, layout: PlatformPixelLayout) {
+        guard layout.offset == 0, let surface = surface as? IOSurface, let count = layout.byteCount, let image = layout.image(SurfaceBytes.dataProvider(surface, count: count, useCount: true)) else { return nil }
         self.init(image)
     }
 
@@ -104,9 +104,35 @@ public extension PlatformImage {
         cgImage?.visitStrips(of: rows, in: CGColorSpaceCreateDeviceRGB(), visit) ?? false
     }
 
-    func draw(in surface: IOSurface, colorSpace: PlatformColorSpace) -> Bool {
-        guard let image = cgImage, let space = colorSpace.cgColorSpace else { return false }
+    func draw(in surface: PlatformFrameSurface, colorSpace: PlatformColorSpace) -> Bool {
+        guard let surface = surface as? IOSurface, let image = cgImage, let space = colorSpace.cgColorSpace else { return false }
         return SurfaceBytes.draw(image, in: surface, space: space, surface.pixelFormat == 0x42475241 ? .bgra : .rgba)
+    }
+
+    func standardBGRA(prefix: Data, limit: Int) -> Data? {
+        guard let image = cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        if image.colorSpace == space, image.bitmapInfo.rawValue == MacRasterLayout.bgra.info, image.bitsPerComponent == 8, image.bitsPerPixel == 32,
+           let rows = image.rows(rowBytes: image.width * 4, prefix: prefix) { return rows }
+        return image.bytes(in: space, .bgra, prefix: prefix, limit: limit)
+    }
+
+    func convertedToStandardBGRA() -> PlatformImage? {
+        guard let image = cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return MacRaster.image(width: image.width, height: image.height, space: space, .bgra, bytesPerRow: image.width * 4) { context in
+            context.setBlendMode(.copy)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }.map { PlatformImage($0) }
+    }
+
+    func raster(spaces: [PlatformColorSpace]) -> (bits: Int, pixelBits: Int, info: UInt32, bytesPerRow: Int, space: Int?, profile: Data, pixels: () -> NSData?)? {
+        guard let image = cgImage, image.decode == nil, !image.isMask, image.height > 0, image.bytesPerRow >= image.width * image.bitsPerPixel / 8,
+              let space = image.colorSpace else { return nil }
+        let index = PlatformColorSpace(space).flatMap(spaces.firstIndex(of:))
+        let display = index == nil ? MacDisplayProfile.current(matching: space) : nil
+        guard index != nil || display?.native == space else { return nil }
+        return (image.bitsPerComponent, image.bitsPerPixel, image.bitmapInfo.rawValue, image.bytesPerRow, index, display?.fingerprint ?? Data(), {
+            image.dataProvider?.data.flatMap { image.bytesPerRow <= CFDataGetLength($0) / image.height ? $0 as NSData : nil }
+        })
     }
 
     var png: Data? {

@@ -11,6 +11,8 @@ state m = gramDiamondMotion()
 state shown = gramDiamondShown(gramDiamondMotion(), gramDiamondMotion(), 0)
 state origin = -1.0
 state nextKey = 0.0
+state legEnd = -1.0
+state ramped = -1.0
 state backdrop = [0, 0, 0, 1] from theme.components(.background)
 state drag = [0, 0]
 state playback = [:]
@@ -29,13 +31,17 @@ func referenceStep(m, dt) {
     return [...held, "time": moved.time, "speed": m.speed]
 }
 func transferStars() = ["on": values.done == 1, "zoom": 0.55, "opacity": 1, "emission": 0.3, "fade": 0, "burst": 0.7, "steady": false]
-func stoneZoom() = transfer() || reference() ? min(2.4, max(0.05, (transfer() ? values.width : playback.width ?? 0) * 1.52 / max(width, 1))) : 0.72
+func stoneZoom() = transfer() || reference() ? min(2.4, max(0.05, (transfer() ? values.width : playback.width ?? 0) * 1.52 / max(transfer() ? values.canvas ?? width : width, 1))) : 0.72
+func moving() = gramDiamondBusy(m) || (ramped >= 0 && m.time - ramped < 0.1)
 func motionMode() = transfer() ? "continuous" : (reference() ? "reference" : "entrance")
 
 on values(v) {
     let finishing = (v.done ?? 0) == 1 && values.done != 1
     values = [...values, ...v]
-    if transfer() { m = [...m, "speed": values.speed] }
+    if transfer() && m.speed != values.speed {
+        m = [...m, "speed": values.speed]
+        ramped = m.time
+    }
     if finishing { m = gramDiamondBurst(gramDiamondSpin(m, 12, 0.7), false) }
 }
 
@@ -65,18 +71,20 @@ on tick(dt) {
     if reference() {
         m = referenceStep(m, dt)
         shown = gramDiamondShown(m, m, 0)
-    } else if gramDiamondBusy(m) {
+    } else if moving() {
         m = gramDiamondAdvance(m, now - m.time)
         shown = gramDiamondShown(m, m, 0)
         nextKey = now
     } else if now >= nextKey {
         m = gramDiamondCoast(m, now - m.time)
-        shown = gramDiamondShown(m, gramDiamondCoast(m, 0.12), 0.12)
-        nextKey = now + 0.05
+        let start = gramDiamondLegStart(m, legEnd, now)
+        shown = gramDiamondAhead(m, start)
+        legEnd = start + shown.ease
+        nextKey = now + (gramDiamondFast(m) ? 0 : 0.05)
     }
 }
 
-ZStack { if !resting { GramDiamondView(m: m, shown: shown, width: width, height: height, origin: origin, reduced: env.reduceMotion, backdrop: backdrop, tickFps: gramDiamondBusy(m) ? 0 : 10,
+ZStack { if !resting { GramDiamondView(m: m, shown: shown, width: width, height: height, origin: origin, reduced: env.reduceMotion, backdrop: backdrop, tickFps: moving() ? 0 : gramDiamondTickFps(m, legEnd),
     zoom: stoneZoom(), stars: transfer() ? transferStars() : (reference() ? [...gramDiamondStars, "on": false] : gramDiamondStars), mode: motionMode(), paused: referenceDone()) } }.frame(width: width, height: height)
     .onTap { if !env.reduceMotion { let now = g3d.time() - origin; m = gramDiamondTap(gramDiamondNow(m, now), x - width / 2); nextKey = now } }
     .onDrag { let now = g3d.time() - origin

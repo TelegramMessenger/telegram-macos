@@ -1,3 +1,4 @@
+#ifndef _WIN32
 #include "SpeechNative.h"
 
 #include <stdio.h>
@@ -34,3 +35,4 @@ bool telegram_speech_unpack(const char *source, const char *destination, size_t 
     }
     return valid;
 }
+#endif

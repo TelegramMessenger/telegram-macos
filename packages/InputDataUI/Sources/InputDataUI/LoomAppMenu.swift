@@ -1,6 +1,6 @@
 import ColorPalette; import PlatformServices
 import Foundation
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import TelegramTheme
 import LoomCore
 import LoomUI
@@ -90,7 +90,7 @@ public final class LoomAppMenu {
     }
 
     public static var activeWindow: PlatformWindow? {
-        shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first
+        shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first as? PlatformWindow
     }
 
     public func show(event: PlatformInputEvent, view: PlatformHost) {
@@ -147,7 +147,7 @@ public final class LoomAppMenu {
         presenter.rootSource = menu
         presenter.bottomAnchor = menu.options.bottomAnchor
         presenter.betterInside = menu.options.betterInside
-        presenter.sidePanelWindow = menu.options.sideWindow as? Window
+        presenter.sidePanelWindow = menu.options.sideWindow as? LoomHostWindow
         presenter.anchor(to: view)
         presenter.topPanel = menu.options.topWindow.flatMap(LoomMenuOptions.topPanel)
         presenter.onEvent = { [weak self] name, args in
@@ -184,18 +184,17 @@ public final class LoomAppMenu {
     }
 
     private func presentSideWindow(menu frame: NSRect, parent: PlatformWindow) {
-        guard let side = menu.options.sideWindow as? Window, let visible = parent.visibleScreenFrame else { return }
+        guard let side = menu.options.sideWindow as? HandlerWindow, let visible = parent.visibleScreenFrame else { return }
         let size = side.frame.size
         var origin = NSPoint(x: frame.maxX - 14, y: frame.maxY - 12 - size.height)
         if origin.x + size.width > visible.maxX { origin.x = frame.minX + 14 - size.width }
         origin.y = max(visible.minY, min(origin.y, visible.maxY - size.height))
-        side.setFrame(NSRect(origin: origin, size: size), display: true)
-        if let host = presenter?.windows.first { side.order(.below, relativeTo: host.windowNumber) } else { side.makeKeyAndOrderFront(nil) }
-        LoomHostMotion.host.play("menuSideShow", [.double(Double(size.width)), .double(Double(size.height)), .bool(origin.x < frame.minX)], [.play("menu.side", on: side.contentView?.layer, flippedParent: side.contentView?.superview?.isFlipped ?? false)])
+        side.place(NSRect(origin: origin, size: size), below: presenter?.windows.first)
+        LoomHostMotion.host.play("menuSideShow", [.double(Double(size.width)), .double(Double(size.height)), .bool(origin.x < frame.minX)], [.play("menu.side", on: (side.contentHost as? LoomPlatformView)?.layer, flippedParent: side.contentHost?.parentHost?.isFlipped ?? false)])
     }
 
     private func closeSideWindow() {
-        guard let window = menu.options.sideWindow as? Window, let view = window.contentView else { return }
+        guard let window = menu.options.sideWindow as? HandlerWindow, let view = window.contentHost as? LoomPlatformView else { return }
         LoomHostMotion.host.play("menuSideHide", [], [.hold("menu.side", on: view.layer, flippedParent: view.superview?.isFlipped ?? false)]) { [weak view, weak window] in
             view?.removeFromSuperview()
             window?.orderOut(nil)
@@ -368,8 +367,16 @@ public final class LoomAppMenu {
             }
             return .record(LoomRecord(fields))
         default:
-            return CFGetTypeID(any as CFTypeRef) == LoomPixelImage.typeID ? .string(images.register(any as! LoomPixelImage)) : .null
+            return Self.image(any).map { .string(images.register($0)) } ?? .null
         }
+    }
+
+    private static func image(_ any: Any) -> LoomPixelImage? {
+        #if canImport(CoreGraphics)
+        return CFGetTypeID(any as CFTypeRef) == LoomPixelImage.typeID ? (any as! LoomPixelImage) : nil
+        #else
+        return any as? LoomPixelImage
+        #endif
     }
 
     static func any(_ value: Value) -> Any? {
@@ -439,7 +446,7 @@ extension LoomMenuPresenter {
         }
         Platform.current.cursor.set(.arrow)
         routeKeyboardThroughParent(window)
-        if let event = event as? LoomInputEvent { show(event: event, from: anchor) }
+        if let event = event.loomEvent { show(event: event, from: anchor) }
         guard menuFrame != nil else {
             LoomModalMorphContext.clearOwner(anchor)
             return false
@@ -448,7 +455,7 @@ extension LoomMenuPresenter {
     }
 
     func routeKeyboardThroughParent(_ parent: PlatformWindow?) {
-        guard !blocksParentInput, let window = parent as? Window else { return }
+        guard !blocksParentInput, let window = parent as? HandlerWindow else { return }
         usesWindowKeyboardRouting = true
         let onShow = self.onShow
         self.onShow = { [weak self, weak window] in
@@ -458,8 +465,8 @@ extension LoomMenuPresenter {
                     self.handleKeyDown(event)
                     return .invoked
                 }
-                window.set(handler: handle, with: self, for: .All, priority: .modal)
-                window.set(handler: handle, with: self, for: .Escape, priority: .supreme)
+                window.set(.All, nil, with: self, priority: .modal, handle)
+                window.set(.Escape, nil, with: self, priority: .supreme, handle)
                 window.set(copyHandler: { [weak self] in self?.invokeKeyEquivalent("⌘C") }, with: self)
             }
             onShow?()

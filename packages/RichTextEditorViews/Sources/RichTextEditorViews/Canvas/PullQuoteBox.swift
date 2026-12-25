@@ -130,8 +130,4 @@ extension PullQuoteBox: CanvasBlock {
         }
         return regions
     }
-    func contextualPaint() -> [LoomContextPaint] {
-        let quote = layout.textPaint(at: textOrigin)
-        return shouldShowAuthor ? [quote, authorLayout.textPaint(at: authorOrigin)] : [quote]
-    }
 }

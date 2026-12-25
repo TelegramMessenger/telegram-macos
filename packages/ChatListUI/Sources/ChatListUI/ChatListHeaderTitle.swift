@@ -92,7 +92,7 @@ final class ChatListHeaderTitle {
                     Platform.current.haptics.perform(.levelChange, performanceTime: .default)
                 }
             }
-            LoomParabola.animate(layer, fromPoint: from, toPoint: to, in: context.window, completion: completed)
+            _ = context.window.fly(layer, from: from, to: to, completion: completed)
         } else {
             play()
         }

@@ -1,5 +1,10 @@
 enum DocumentHTMLReference {
-    private static let longestName = 8, longestStandardName = 31
+    static let longestName = 8
+    private static let longestStandardName = 31
+
+    static func scalar(named name: ArraySlice<UInt8>) -> Unicode.Scalar? {
+        name.count <= longestName ? named[name.reduce(0) { $0 << 8 | UInt64($1) }] : nil
+    }
 
     static func decode(_ bytes: [UInt8], at position: Int, inAttribute: Bool) -> (value: Unicode.Scalar, end: Int)? {
         guard position + 1 < bytes.count else { return nil }

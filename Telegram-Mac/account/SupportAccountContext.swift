@@ -12,6 +12,8 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
+extension AccountContext { var window: Window { hostWindow as! Window } }
+
 private func installAccountWindowContent(on window: Window) {
     guard let nativeContent = window.contentView else { return }
     let content = FlippableView(frame: nativeContent.frame)

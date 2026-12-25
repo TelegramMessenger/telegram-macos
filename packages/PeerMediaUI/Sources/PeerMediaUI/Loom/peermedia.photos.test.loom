@@ -189,8 +189,26 @@ test "month titles omit the year within three months of a year boundary" {
 test "month titles follow the Telegram language" {
     set(appLocale: ["language": "en"])
     expect(monthTitle(1760529600, 1760529600) == "October")
+    expect(monthTitle(1757937600, 1768478400) == "September 2025")
     set(appLocale: ["language": "de"])
     expect(monthTitle(1760529600, 1760529600) == "Oktober")
+}
+
+test "months and days are written in the order of the Telegram language" {
+    set(appLocale: ["language": "en"], data: ["ready": true, "items": [
+        ["id": "a", "image": true, "timestamp": 1794744000, "month": 1795996800],
+        ["id": "b", "image": true, "timestamp": 1790942400, "month": 1792065600]
+    ]])
+    expect(dayTitle(1757937600, 1757937600) == "September 15" && dayTitle(1757937600, 1768478400) == "September 15, 2025")
+    expect(profileMonths() || element("date.1792065600").text == "OCTOBER 2026")
+    set(appLocale: ["language": "ja"])
+    expect(monthTitle(1757937600, 1768478400) == "2025年9月")
+    expect(dayTitle(1757937600, 1757937600) == "9月15日" && dayTitle(1757937600, 1768478400) == "2025年9月15日")
+    expect(profileMonths() || element("date.1792065600").text == "2026年10月")
+    set(appLocale: ["language": "ru"])
+    expect(startsWith(monthTitle(1757937600, 1768478400), "Сентябрь 2025"))
+    expect(dayTitle(1757937600, 1757937600) == "15 сентября")
+    expect(profileMonths() || startsWith(element("date.1792065600").text, "ОКТЯБРЬ 2026"))
 }
 
 test "the scroll date follows the first picture across partial rows and month breaks" {

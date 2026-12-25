@@ -2,8 +2,6 @@ import AppKit
 import LoomCore
 import LoomUI
 
-public typealias LayerGlide = (begin: CFTimeInterval, duration: CFTimeInterval, isAdditive: Bool, offsets: [CGFloat], times: [Double])
-
 public extension LoomView {
     func dropAppearAnimations() {
         layer?.dropAppearAnimations()
@@ -23,13 +21,6 @@ public extension CALayer {
             removeAnimation(forKey: key)
         }
         for sublayer in sublayers ?? [] where !(sublayer.delegate is NSResponder) { sublayer.dropAppearAnimations() }
-    }
-
-    var glide: LayerGlide? {
-        guard let animation = animation(forKey: LoomView.glideAnimationKey) as? CAKeyframeAnimation, animation.calculationMode == .discrete,
-              let offsets = animation.values?.compactMap({ ($0 as? NSValue)?.pointValue.y }), let times = animation.keyTimes?.map(\.doubleValue),
-              !offsets.isEmpty, times.count >= offsets.count else { return nil }
-        return (animation.beginTime, animation.duration, animation.isAdditive, offsets, times)
     }
 
     func dropStaleMoves() {

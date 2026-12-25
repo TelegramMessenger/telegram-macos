@@ -5,7 +5,7 @@ import LoomCore
 import LoomUI
 
 final class ConfirmationParticleField {
-    private static let program = spriteProgram("lockdown")
+    private static let program = Hosts.current.spriteProgram("lockdown")
     let pipeline: SpriteProgram?
     private(set) var caption: SpriteMask?
 

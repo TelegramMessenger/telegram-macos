@@ -1,3 +1,4 @@
+#if canImport(AVFoundation)
 import AssetBytes
 import Foundation
 import LoomCore
@@ -18,3 +19,4 @@ public func generatePlatformVideoScrubberThumbs(asset: AnyObject, composition: A
 public func generatePlatformVideoAvatarPreview(asset: AnyObject, composition: AnyObject, highSize: CGSize, lowSize: CGSize, seconds: Double) -> Signal<(LoomPixelImage?, LoomPixelImage?), NoError>? {
     AssetThumbnails.fromPlatformAsset(asset, composition: composition)?.avatarPreview(highSize: highSize, lowSize: lowSize, at: seconds)
 }
+#endif

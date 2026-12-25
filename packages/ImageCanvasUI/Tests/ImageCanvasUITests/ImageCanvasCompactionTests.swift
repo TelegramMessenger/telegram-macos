@@ -3,14 +3,14 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import LoomAppKit; import Colors
+import LoomAppKit; import Colors; import PhotoEditing
 import TelegramTheme
 import XCTest
 @testable import ImageCanvasUI
 
 func canvasFixture(_ image: CGImage, _ entities: [EditImageCanvasEntity]) -> EditImageCanvasSession {
     EditImageCanvasSession(image: image, actions: [], entities: entities, context: nil, updatedImage: { _, _ in },
-        closeHandler: {}, options: EditImageCanvasOptions(), initialToolSettings: (EditImageCanvasToolSettings.defaults(), .pen),
+        closeHandler: {}, options: EditImageCanvasOptions(), initialToolSettings: .init(),
         persistToolSettings: false)
 }
 
@@ -41,7 +41,7 @@ final class ImageCanvasCompactionTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        for (name, expected) in zip(["arrow", "marker", "neon", "blur", "eraser", "pen"], [.arrow, .marker, .neon, .blur, .eraser, .pen] as [EditImageCanvasTool]) {
+        for (name, expected) in zip(["arrow", "marker", "neon", "blur", "eraser", "pen"], [.arrow, .marker, .neon, .blur, .eraser, .pen] as [CanvasTool]) {
             send("selectTool", [.string(name)])
             XCTAssertEqual(screen.state.tool, expected)
         }

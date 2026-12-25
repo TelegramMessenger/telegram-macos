@@ -31,8 +31,15 @@ final class CodeHighlightServiceTests: XCTestCase {
 
         let executable = scratch.appendingPathComponent("CodeHighlightService")
         let sibling = scratch.appendingPathComponent("grammars.dat")
-        let candidates = CodeHighlightService.grammarURLs(executable: executable)
+        let invokedDir = scratch.appendingPathComponent("invoked", isDirectory: true)
+        let invokedExecutable = invokedDir.appendingPathComponent("CodeHighlightService")
+        let invokedSibling = invokedDir.appendingPathComponent("grammars.dat")
+        let candidates = CodeHighlightService.grammarURLs(executable: executable, invoked: invokedExecutable)
+        XCTAssertTrue(candidates.contains(invokedSibling))
         XCTAssertTrue(candidates.contains(sibling))
+        if let invokedIndex = candidates.firstIndex(of: invokedSibling), let resolvedIndex = candidates.firstIndex(of: sibling) {
+            XCTAssertLessThan(invokedIndex, resolvedIndex)
+        }
         XCTAssertNil(CodeHighlightService.loadGrammarData(from: sibling))
 
         let empty = scratch.appendingPathComponent("empty.dat")

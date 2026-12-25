@@ -9,39 +9,6 @@ import LoomUI
 import HLSPlayback
 
 final class HLSVideoNativeContentView: UniversalVideoContentView {
-    static func qualityFiles(file: FileMediaReference) -> (levels: [HLSLevel], files: [HLSNativeQualityFile])? {
-        guard let qualitySet = HLSQualitySet(baseFile: file) else {
-            return nil
-        }
-        var candidates: [(level: HLSLevel, file: FileMediaReference, playlist: FileMediaReference, size: Int64)] = []
-        for (key, qualityFile) in qualitySet.qualityFiles {
-            guard let playlistFile = qualitySet.playlistFiles[key], let size = qualityFile.media.size, size > 0 else {
-                continue
-            }
-            let dimensions = qualityFile.media.dimensions?.size ?? CGSize(width: 1280.0, height: 720.0)
-            let bandwidth: Int
-            if let duration = qualityFile.media.duration ?? file.media.duration, duration > 0.0 {
-                bandwidth = Int(Double(size) / duration) * 8
-            } else {
-                bandwidth = 1_000_000
-            }
-            let level = HLSLevel(key: key, width: Int(dimensions.width), height: Int(dimensions.height), bandwidth: bandwidth)
-            candidates.append((level, qualityFile, playlistFile, size))
-        }
-        if candidates.isEmpty {
-            return nil
-        }
-        let levels = HLSLevels.sorted(candidates.map(\.level))
-        var files: [HLSNativeQualityFile] = []
-        for (index, level) in levels.enumerated() {
-            guard let candidate = candidates.first(where: { $0.level == level }) else {
-                return nil
-            }
-            files.append(HLSNativeQualityFile(level: index, file: candidate.file, playlistFile: candidate.playlist, size: candidate.size))
-        }
-        return (levels, files)
-    }
-
     private let engine: TelegramEngine
     private let qualityResourceIds: [String]
     private let fileReference: FileMediaReference
@@ -92,7 +59,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
     private var networkClass = "unknown"
 
     init?(engine: TelegramEngine, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, baseRate: Double, volume: Float, initialQuality: UniversalVideoContentVideoQuality) {
-        guard let qualities = HLSVideoNativeContentView.qualityFiles(file: fileReference) else {
+        guard let qualities = hlsNativeQualities(file: fileReference) else {
             return nil
         }
         let levels = qualities.levels
@@ -116,8 +83,8 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
         }
 
         self.partStore = HLSNativePartStore(engine: engine, files: qualities.files)
-        self.environment = HLSNativeEnvironment(engine: engine, userLocation: userLocation, files: qualities.files, partStore: self.partStore)
-        self.playlistLoader = HLSNativePlaylistLoader(engine: engine, userLocation: userLocation, files: qualities.files, startLevel: self.preloadLevel)
+        self.environment = HLSNativeEnvironment(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: qualities.files, partStore: self.partStore)
+        self.playlistLoader = HLSNativePlaylistLoader(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: qualities.files, startLevel: self.preloadLevel)
         self.controller = HLSPlaybackController(levels: levels, preloadLevel: self.preloadLevel, environment: self.environment)
         self.playerSource = HLSNativePlayerSource()
 

@@ -50,31 +50,32 @@ public func createSvgImage(_ data: Data, _ size: CGSize, _ backgroundColor: SvgC
     return canvas.image()
 }
 
+public func validatePreparedSvg(_ data: Data, dimensions: (Int, Int) -> Bool) -> Bool {
+    SvgPlayback.validate(data, dimensions: dimensions)
+}
+
 public func createPreparedSvgImage(_ data: Data, _ size: CGSize, _ backgroundColor: SvgColor?, _ scale: CGFloat) -> SvgImage? {
-    let bytes = [UInt8](data)
-    var playback = SvgPlayback(), command = SvgCommand()
-    guard SvgReadCanvas(bytes, bytes.count, &playback) else { return nil }
-    let picture = CGSize(width: Int(playback.width), height: Int(playback.height)), size = size == .zero ? picture : size
+    guard var playback = SvgPlayback(data) else { return nil }
+    let picture = CGSize(width: playback.width, height: playback.height), size = size == .zero ? picture : size
     guard let canvas = SvgCanvas(size: size, scale: scale) else { return nil }
     if let backgroundColor, backgroundColor.alpha != 0 { canvas.fill(CGRect(origin: .zero, size: size), backgroundColor) } else { canvas.clear(CGRect(origin: .zero, size: size)) }
     canvas.fill(picture, in: size)
-    while playback.offset < bytes.count {
-        guard SvgReadCommand(bytes, bytes.count, &playback, &command) else { return nil }
-        func point(_ x: Float, _ y: Float) -> CGPoint { CGPoint(x: CGFloat(x), y: CGFloat(y)) }
-        switch command.operation {
-        case SvgFillStyle: canvas.setInk(white: 1, alpha: CGFloat(command.opacity) / 255, isStroke: false)
-        case SvgStrokeStyle:
-            canvas.setInk(white: 1, alpha: CGFloat(command.opacity) / 255, isStroke: true)
-            canvas.setLine(width: CGFloat(command.lineWidth), miterLimit: CGFloat(command.miterLimit), cap: Int32(command.cap), join: Int32(command.join))
-        case SvgBeginPath: canvas.beginPath()
-        case SvgMove: canvas.move(to: point(command.x1, command.y1))
-        case SvgLine: canvas.line(to: point(command.x1, command.y1))
-        case SvgCurve: canvas.curve(point(command.x1, command.y1), point(command.x2, command.y2), to: point(command.x3, command.y3))
-        case SvgClose: canvas.closePath()
-        case SvgEvenOddFill: canvas.fillPath(isEvenOdd: true)
-        case SvgFill: canvas.fillPath(isEvenOdd: false)
-        case SvgStroke: canvas.strokePath()
-        default: return nil
+    func point(_ x: Float, _ y: Float) -> CGPoint { CGPoint(x: CGFloat(x), y: CGFloat(y)) }
+    while !playback.isAtEnd {
+        guard let command = playback.next() else { return nil }
+        switch command {
+        case let .fillStyle(opacity): canvas.setInk(white: 1, alpha: CGFloat(opacity) / 255, isStroke: false)
+        case let .strokeStyle(opacity, miter, width, cap, join):
+            canvas.setInk(white: 1, alpha: CGFloat(opacity) / 255, isStroke: true)
+            canvas.setLine(width: CGFloat(width), miterLimit: CGFloat(miter), cap: Int32(cap), join: Int32(join))
+        case .beginPath: canvas.beginPath()
+        case let .move(x, y): canvas.move(to: point(x, y))
+        case let .line(x, y): canvas.line(to: point(x, y))
+        case let .curve(x1, y1, x2, y2, x3, y3): canvas.curve(point(x1, y1), point(x2, y2), to: point(x3, y3))
+        case .close: canvas.closePath()
+        case .evenOddFill: canvas.fillPath(isEvenOdd: true)
+        case .fill: canvas.fillPath(isEvenOdd: false)
+        case .stroke: canvas.strokePath()
         }
     }
     return canvas.image()

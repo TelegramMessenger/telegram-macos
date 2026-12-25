@@ -1,6 +1,0 @@
-meta background = "card"
-
-state text = ""
-state loading = false
-
-SearchInput(text: $text, loading: loading).frame(height: 30).fillWidth().id("seek-field").onChange { emit("seek", text) }

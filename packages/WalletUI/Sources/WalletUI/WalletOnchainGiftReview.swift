@@ -5,6 +5,7 @@ import TelegramContext
 import TelegramCore
 import LoomUI; import PlatformServices
 import WalletContext
+import WalletRules
 import InputDataUI
 
 @available(macOS 10.15, *)

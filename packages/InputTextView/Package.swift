@@ -10,7 +10,7 @@ let portableOnly = true
 
 let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
 let loomText: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
-let portableTargets: [Target] = [
+let layoutTargets: [Target] = [
     .target(name: "RichTextPasteCore"),
     .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
     .target(name: "CaptionText", dependencies: loomText),
@@ -44,7 +44,7 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: portableTargets + [
+    targets: layoutTargets + [
         .target(
             name: "InputTextView",
             dependencies: [
@@ -87,6 +87,6 @@ package = Package(
 package = Package(
     name: "InputTextView",
     dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")],
-    targets: portableTargets
+    targets: layoutTargets
 )
 }

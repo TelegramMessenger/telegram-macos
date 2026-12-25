@@ -21,7 +21,6 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
     public static let prefix = "chataudio:"
     public static let tapEvent = "chatAudio", scrubEvent = "chatAudioScrub"
     public static let stateName = "live"
-    private static var associationKey = 0
     private static let owners = NSMapTable<AnyObject, ChatLoomDrawnAudioLive>.weakToWeakObjects()
 
     public enum RoundDownloadProgress: Equatable {
@@ -136,7 +135,7 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
 
     public static func install(on root: LoomView, owner: ChatLoomDrawnRows, context: any AccountContextProtocol) {
         let live = ChatLoomDrawnAudioLive(root: root, owner: owner, context: context)
-        objc_setAssociatedObject(root, &associationKey, live, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        root.companions[ObjectIdentifier(ChatLoomDrawnAudioLive.self)] = live
         owners.setObject(live, forKey: owner)
         live.previousEmit = root.onEmit
         root.onEmit = { [weak live] name, arguments in
@@ -874,7 +873,7 @@ final class ChatLoomModelPreview: LoomHostedControl {
 
     init?(context: any AccountContextProtocol, file: TelegramMediaFile, presentation: ChatMediaPresentation, restricted: Bool,
           fetch: @escaping () -> Void, fallback: @escaping () -> Void) {
-        guard let slot = nativeSlot("model.preview.bubble"), let owner = slot.owner as? ChatModelPreviewView else { return nil }
+        guard let slot = LoomNativeSlots.slot("model.preview.bubble", ()), let owner = slot.owner as? ChatModelPreviewView else { return nil }
         self.context = context
         self.file = file
         self.restricted = restricted
@@ -929,8 +928,12 @@ final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
     }
 
     static func pointerMoved() {
-        guard live.count != 0, TelegramUtilsHooks.shared.isLite(.video),
-              let players = live.objectEnumerator()?.allObjects as? [ChatLoomRoundVideoLayer] else { return }
+        guard live.count != 0, TelegramUtilsHooks.shared.isLite(.video) else { return }
+        #if canImport(ObjectiveC)
+        let players = live.objectEnumerator()?.allObjects as? [ChatLoomRoundVideoLayer] ?? []
+        #else
+        let players = live.allValues
+        #endif
         for player in players where player.isPlayable { player.updatePlayer() }
     }
 

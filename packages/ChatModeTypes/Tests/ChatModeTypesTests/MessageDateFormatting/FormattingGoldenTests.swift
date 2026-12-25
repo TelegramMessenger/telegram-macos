@@ -49,10 +49,9 @@ final class FormattingGoldenTests: XCTestCase {
 
     override class func setUp() {
         super.setUp()
+        UserDefaults.standard.setVolatileDomain(["AppleLocale": "en_GB@rg=aezzzz"], forName: UserDefaults.argumentDomain)
         let pixel = LoomBitmap.image([0, 0, 0, 0], width: 1, height: 1, bytesPerRow: 4, space: LoomRasterSpace.sRGB)!
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(pixel, size: CGSize(width: 1, height: 1)) }, icons: { palette, bubbled in
-            return generateIcons(from: palette, bubbled: bubbled)
-        }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(pixel, size: CGSize(width: 1, height: 1)) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
         updateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper()))
     }
 
@@ -68,11 +67,34 @@ final class FormattingGoldenTests: XCTestCase {
 
     private func withTimeZone<T>(_ identifier: String, _ body: () -> T) -> T {
         let previous = NSTimeZone.default
-        NSTimeZone.default = TimeZone(identifier: identifier)!
-        defer { NSTimeZone.default = previous }
+        setenv("TZ", identifier, 1)
+        (NSTimeZone.default, _) = (TimeZone(identifier: identifier)!, tzset())
+        defer { (NSTimeZone.default, _, _) = (previous, unsetenv("TZ"), tzset()) }
         return body()
     }
 
+    private func recorded() throws -> [String] {
+        try String(contentsOf: FormattingGoldenTests.fixture, encoding: .utf8).split(whereSeparator: \.isNewline).map(String.init)
+    }
+
+    private func compare(_ lines: [String], with expected: [String]) {
+        XCTAssertEqual(lines.count, expected.count)
+        for (line, recorded) in zip(lines, expected) where line != recorded {
+            XCTFail("\(line)\n   recorded: \(recorded)")
+        }
+    }
+
+    func testTextsWithoutRegionOrTimeZoneMatchTheRecordedOutput() throws {
+        let names = ["autoremoveLocalized", "stringForDuration", "stringForTime", "stringForTimestamp", "timeIntervalString", "timerText"]
+        func fixed(_ lines: [String]) -> [String] {
+            lines.filter { line in names.contains { line.hasPrefix("UTC \($0) ") } }
+        }
+        let lines = fixed(render().map { "UTC \($0)" })
+        XCTAssertEqual(Set(lines.map { $0.split(separator: " ")[1] }).count, names.count)
+        compare(lines, with: fixed(try recorded()))
+    }
+
+    #if os(macOS)
     func testFormattingMatchesTheRecordedOutput() throws {
         let lines = ["UTC", "Asia/Dubai", "America/Los_Angeles"].flatMap { zone in
             withTimeZone(zone) { render().map { "\(zone) \($0)" } }
@@ -81,25 +103,22 @@ final class FormattingGoldenTests: XCTestCase {
             try lines.joined(separator: "\n").appending("\n").write(to: FormattingGoldenTests.fixture, atomically: true, encoding: .utf8)
             return
         }
-        let expected = try String(contentsOf: FormattingGoldenTests.fixture, encoding: .utf8).split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines.count, expected.count)
-        for (line, recorded) in zip(lines, expected) where line != recorded {
-            XCTFail("\(line)\n   recorded: \(recorded)")
-        }
+        compare(lines, with: try recorded())
     }
+    #endif
 
     func testFormattingTimings() throws {
         var report: [String] = []
         for probe in probes() {
             var best = Double.infinity
             for _ in 0 ..< 5 {
-                let start = CFAbsoluteTimeGetCurrent()
+                let start = ProcessInfo.processInfo.systemUptime
                 for _ in 0 ..< 20 {
                     for index in probe.inputs.indices {
                         _ = probe.run(index)
                     }
                 }
-                best = min(best, CFAbsoluteTimeGetCurrent() - start)
+                best = min(best, ProcessInfo.processInfo.systemUptime - start)
             }
             report.append(String(format: "%@ %.3f", probe.name, best * 1000))
         }

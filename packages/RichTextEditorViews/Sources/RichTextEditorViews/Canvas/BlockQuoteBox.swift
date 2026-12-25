@@ -9,7 +9,7 @@ final class BlockQuoteBox {
     static let trailingInset = BlockMetrics.shared["quoteTrailing"]
 
     static func previewAttributes(mapper: AttributedStringMapper) -> [NSAttributedString.Key: Any] {
-        [.font: mapper.styleSheet.font(for: .body, attributes: .plain),
+        [.font: mapper.styleSheet.font(for: .body, attributes: .plain).stored,
          .foregroundColor: mapper.appearance.defaultForeground.ink,
          .paragraphStyle: mapper.styleSheet.paragraphStyle(for: .body, attributes: .default, truncates: true).attribute]
     }
@@ -24,7 +24,7 @@ final class BlockQuoteBox {
 
     let children: BlockStack
 
-    private let previewLayout: BlockLayout?
+    let previewLayout: BlockLayout?
     private let emptyLayout = BlockLayout(width: 1)
 
     init(blockQuote: BlockQuote, mapper: AttributedStringMapper, width: CGFloat) {
@@ -54,11 +54,11 @@ final class BlockQuoteBox {
         max(width - leadingInset - trailingInset, 1)
     }
 
-    private static func previewTextWidth(_ width: CGFloat) -> CGFloat {
+    static func previewTextWidth(_ width: CGFloat) -> CGFloat {
         max(width - leadingInset - (trailingInset + expandGlyphSize + expandGlyphGap), 1)
     }
 
-    private var contentOrigin: CGPoint {
+    var contentOrigin: CGPoint {
         CGPoint(x: frame.minX + Self.leadingInset, y: frame.minY + BlockBox.defaultVerticalInset)
     }
 
@@ -66,7 +66,7 @@ final class BlockQuoteBox {
         let font = mapper.styleSheet.font(for: .body, attributes: .plain)
         return font.ascender - font.descender + font.leading
     }
-    private var previewHeight: CGFloat {
+    var previewHeight: CGFloat {
         guard let layout = previewLayout else { return 0 }
         return min(layout.boundingHeight, lineHeight * BlockMetrics.shared["quoteLines"])
     }
@@ -193,15 +193,6 @@ extension BlockQuoteBox: CanvasBlock {
 
     func closestPosition(toCanvasPoint point: CGPoint) -> Int {
         collapsed ? nodeStart : children.closestPosition(toCanvasPoint: point)
-    }
-
-    func contextualPaint() -> [LoomContextPaint] {
-        if let layout = previewLayout {
-            let origin = contentOrigin
-            let clip = CGRect(origin: origin, size: CGSize(width: Self.previewTextWidth(frame.width), height: previewHeight))
-            return [.clipped(.rect(clip), [layout.textPaint(at: origin)])]
-        }
-        return children.contextualPaint()
     }
 
     var textLayout: BlockLayout { emptyLayout }

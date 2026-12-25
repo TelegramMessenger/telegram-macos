@@ -79,15 +79,17 @@ component ComposerPreviewStripe(m) {
     }.margin(leading: m.lineX, top: m.lineY)
 }
 
-func accessoryContent(m) {
+func accessoryContent(m, right) {
     let x = m.left + 10
     let y = m.lineY + 2
     let messageY = y + m.headerH
     let label = m.title == "" ? m.text : m.text == "" ? m.title : m.title + ". " + m.text
-    return [...m, "line": m.line ?? "", "lineX": 10, "headerX": x + m.media, "headerY": y, "messageY": messageY,
-        "messageX": x + m.cutout + (m.poll != "" ? m.pollW + 4 : 0),
+    let quoteX = 8 + m.width - m.quoteW
+    let messageX = x + m.cutout + (m.poll != "" ? m.pollW + 4 : 0)
+    return [...m, "line": m.line ?? "", "lineX": 10, "headerX": x + m.media, "headerY": y, "messageY": messageY, "messageX": messageX,
+        "headerW": max(0, (m.quoteW > 0 ? min(right, quoteX - 2) : right) - x - m.media), "messageW": max(0, right - messageX),
         "pollX": x + m.media, "pollY": messageY + floor((m.messageH - m.pollH) / 2 * m.scale) / m.scale + 1,
-        "quoteX": 8 + m.width - m.quoteW, "quoteY": 2, "label": label]
+        "quoteX": quoteX, "quoteY": 2, "label": label]
 }
 
 func accessoryProgress(value) = value == nil || value == "" ? nil
@@ -96,9 +98,9 @@ func accessoryProgress(value) = value == nil || value == "" ? nil
 
 component ChatInputAccessoryPart(key, st) {
     let idp = key == "" ? "" : key + "."
-    let acc = [...st.acc, "thumbX": 18, "thumbY": 4, "content": st.acc.content == "" ? "" : accessoryContent(st.acc.content), "progress": accessoryProgress(st.acc.progress)]
-    let left = acc.bar ? (acc.menu.kind == "reply" && acc.menu.another ? 49 : 0) : 10
     let size = imageSize("icon.chatHeaderDismiss") ?? [20, 20]
+    let acc = [...st.acc, "thumbX": 18, "thumbY": 4, "content": st.acc.content == "" ? "" : accessoryContent(st.acc.content, st.acc.width - size[0] - 12), "progress": accessoryProgress(st.acc.progress)]
+    let left = acc.bar ? (acc.menu.kind == "reply" && acc.menu.another ? 49 : 0) : 10
     ZStack(alignment: .topLeading) {
         if !acc.bar && acc.content.main != nil { ComposerPreviewStripe(m: acc.content) }
         ComposerAccessoryPreview(acc: acc, idp: idp)

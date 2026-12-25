@@ -18,6 +18,14 @@ public struct PlatformVideoTime: Equatable {
         self.timescale = timescale
     }
 
+    package func ticks(in scale: Int32) -> Int64? {
+        guard scale > 0 else { return nil }
+        let from = Int64(timescale), to = Int64(scale)
+        let whole = (ticks / from).multipliedReportingOverflow(by: to)
+        let sum = whole.partialValue.addingReportingOverflow((ticks % from * to + from / 2) / from)
+        return whole.overflow || sum.overflow ? nil : sum.partialValue
+    }
+
     func isLater(than other: PlatformVideoTime) -> Bool {
         let a = ticks.multipliedFullWidth(by: Int64(other.timescale))
         let b = other.ticks.multipliedFullWidth(by: Int64(timescale))

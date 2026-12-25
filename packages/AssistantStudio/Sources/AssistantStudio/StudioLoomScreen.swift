@@ -2,17 +2,17 @@ import PlatformServices
 import Foundation; import LoomCore
 @_spi(LoomTools) import LoomUI
 
-final class StudioFileImages: LoomImageSource {
-    static let prefix = StudioFileImagesPolicy.prefix
+package final class StudioFileImages: LoomImageSource {
+    package static let prefix = StudioFileImagesPolicy.prefix
     let directory: URL
 
-    init(directory: URL) {
+    package init(directory: URL) {
         self.directory = directory.standardizedFileURL
     }
 
-    func handles(_ name: String) -> Bool { StudioFileImagesPolicy.handles(name) }
+    package func handles(_ name: String) -> Bool { StudioFileImagesPolicy.handles(name) }
 
-    func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+    package func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let file = StudioFileImagesPolicy.resolvedPNGURL(for: name, in: directory) else {
             update(nil, false)
             return nil
@@ -28,7 +28,7 @@ final class StudioFileImages: LoomImageSource {
         return nil
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+    package func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         loadImage(name, size: size, scale: scale, update: update)
     }
 }
@@ -62,6 +62,7 @@ enum StudioTelegramTheme {
         return LoomTheme(colors: colors, isDark: dark)
     }
 
+    static var isDark: Bool { Platform.current.application.effectiveAppearance == .dark }
 }
 
 final class StudioLoomScreen {
@@ -69,13 +70,14 @@ final class StudioLoomScreen {
     var onRefresh: (() -> Void)?
     private let localize: (String) -> String
     private var refreshScheduled = false
+    private var appearance: PlatformObservation?
 
     init(document id: String, localize: @escaping (String) -> String, images: LoomImageSource? = nil, frame: CGRect) {
         self.localize = localize
         let document = try! StudioPanelDocuments.document(id)
-        let theme = StudioTelegramTheme.theme(dark: Platform.current.application.effectiveAppearance == .dark)
+        let theme = StudioTelegramTheme.theme(dark: StudioTelegramTheme.isDark)
         view = LoomView(document: document, context: LoomUIContext(theme: theme, localize: localize), initialState: [:], frame: frame, images: images, trust: .app)
-        view.onHostAppearanceChange = { [weak self] in self?.applyAppearance() }
+        appearance = Platform.current.application.observeAppearance { [weak self] in self?.setTheme(dark: StudioTelegramTheme.isDark) }
     }
 
     func setTheme(dark: Bool) {
@@ -88,10 +90,6 @@ final class StudioLoomScreen {
             previous?()
             self?.scheduleRefresh()
         }
-    }
-
-    private func applyAppearance() {
-        setTheme(dark: view.effectiveAppearance.loomIsDark)
     }
 
     private func scheduleRefresh() {

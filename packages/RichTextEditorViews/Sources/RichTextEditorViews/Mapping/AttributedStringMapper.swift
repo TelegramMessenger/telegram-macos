@@ -42,19 +42,19 @@ public struct AttributedStringMapper {
 
     public func attributes(for ca: CharacterAttributes, style: ParagraphStyleName) -> [NSAttributedString.Key: Any] {
         if let button = ca.button {
-            return [.font: styleSheet.font(for: style, attributes: ca),
+            return [.font: styleSheet.font(for: style, attributes: ca).stored,
                     .attachment: buttonAttachment(button: button, isBlockPill: false, maxWidth: nil).attribute]
         }
         if let emoji = ca.emoji {
             let font = styleSheet.font(for: style, attributes: ca)
-            return [.font: font,
+            return [.font: font.stored,
                     .attachment: EmojiTextAttachment(ref: emoji, scale: emojiScale,
                                                      renderBoost: emojiRenderBoost(forFont: font)).attribute]
         }
         if let latex = ca.formula {
             let font = styleSheet.font(for: style, attributes: ca)
             let color = ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
-            var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex]
+            var dict: [NSAttributedString.Key: Any] = [.font: font.stored, .foregroundColor: color.ink, .rtFormula: latex]
             if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) {
                 dict[.attachment] = att.attribute
             }
@@ -62,7 +62,7 @@ public struct AttributedStringMapper {
         }
         var dict: [NSAttributedString.Key: Any] = [:]
         let font = styleSheet.font(for: style, attributes: ca)
-        dict[.font] = font
+        dict[.font] = font.stored
         dict[.foregroundColor] = (ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)).ink
         if let hl = ca.highlight { dict[.backgroundColor] = hl.platformColor.ink }
         if ca.underline { dict[.underlineStyle] = PendingFormatToggle.underline.enabledValue }
@@ -73,7 +73,7 @@ public struct AttributedStringMapper {
         }
         if let b = ca.baselineOffset { dict[.baselineOffset] = b }
         if ca.inlineCode {
-            dict[.font] = font.inlineCode(true)
+            dict[.font] = font.inlineCode(true).stored
             dict[.backgroundColor] = appearance.inlineCodeBackground.ink
             dict[.rtInlineCode] = true
         }
@@ -96,7 +96,7 @@ public struct AttributedStringMapper {
         }
         var ca = CharacterAttributes()
         let isCode = (dict[.rtInlineCode] as? Bool) == true
-        if let font = LoomFont.attribute(dict[.font]) {
+        if let font = LoomFont.stored(dict[.font]) {
             ca.bold = font.isBold
             ca.italic = font.isItalic
             if !isCode {
@@ -120,7 +120,7 @@ public struct AttributedStringMapper {
     }
 
     public func attributedString(for block: ParagraphBlock) -> NSAttributedString {
-        let result = NSMutableAttributedString()
+        let result = NSMutableAttributedString(string: "")
         let paragraphStyle = styleSheet.paragraphStyle(for: block.style, attributes: block.paragraph,
                                                        list: block.list)
         for run in block.runs {
@@ -160,11 +160,11 @@ public struct AttributedStringMapper {
                     let base = runFont.ascender - runFont.descender
                     let side = isPlainLink ? base + emojiRenderBoost(forFont: runFont) : base
                     span.spacer = .init(width: side, ascent: runFont.ascender, descent: -runFont.descender)
-                    span.attachment = native(EmojiTextAttachment(ref: emoji, scale: base > 0 ? side / base : emojiScale).attribute)
+                    span.attach(EmojiTextAttachment(ref: emoji, scale: base > 0 ? side / base : emojiScale).attribute)
                 } else if let latex = attributes.formula {
                     let sourceFont = styleSheet.font(for: .body, attributes: attributes)
-                    span.attachment = native(FormulaTextAttachment(latex: latex, fontSize: sourceFont.pointSize,
-                                                            color: attributes.foreground?.platformColor ?? appearance.defaultForeground)?.attribute)
+                    span.attach(FormulaTextAttachment(latex: latex, fontSize: sourceFont.pointSize,
+                                                      color: attributes.foreground?.platformColor ?? appearance.defaultForeground)?.attribute)
                 } else {
                     span.background = attributes.inlineCode ? appearance.inlineCodeBackground.cgColor : attributes.highlight?.platformColor.cgColor
                     span.underline = attributes.underline
@@ -173,7 +173,7 @@ public struct AttributedStringMapper {
                     span.baseline = attributes.baselineOffset
                 }
             }
-            if !isBlockPill && !isPlainLink && span.attachment == nil {
+            if !isBlockPill && !isPlainLink && !span.hasAttachment {
                 let smaller = runFont.resized(runFont.pointSize * 0.75)
                 var start = run.text.startIndex
                 for index in run.text.indices where richTextStringIsSingleEmoji(String(run.text[index])) {
@@ -188,7 +188,7 @@ public struct AttributedStringMapper {
         }
         let label = LoomCoreTextBackend.Label(spans: spans, color: colors.label.cgColor)
         let (effective, truncated) = maxWidth.map { label.fitting(width: max(0, $0 - hPad * 2.0)) } ?? (label, false)
-        let ink = Platform.current.textStyles.metrics(of: effective.bridged)
+        let ink = effective.inkMetrics
         var (ascent, descent) = (ink.ascent, ink.descent)
         if effective.string.isEmpty {
             let emptyFont = isPlainLink ? styleSheet.font(for: .body, attributes: CharacterAttributes()) : font
@@ -200,8 +200,6 @@ public struct AttributedStringMapper {
                                     descent: descent + vPad,
                                     horizontalPadding: hPad, isTruncated: truncated, colors: colors)
     }
-
-    private func native<Value>(_ value: AnyObject?) -> Value? { value as? Value }
 
     public func runs(from attr: NSAttributedString) -> [TextRun] {
         var runs: [TextRun] = []
@@ -236,8 +234,8 @@ extension PendingFormatToggle {
 
     func isEnabled(_ value: Any?) -> Bool {
         switch self {
-        case .bold: return LoomFont.attribute(value)?.isBold == true
-        case .italic: return LoomFont.attribute(value)?.isItalic == true
+        case .bold: return LoomFont.stored(value)?.isBold == true
+        case .italic: return LoomFont.stored(value)?.isItalic == true
         case .strikethrough, .underline: return (value as? Int ?? 0) != 0
         case .inlineCode, .spoiler: return value as? Bool ?? false
         }
@@ -246,11 +244,11 @@ extension PendingFormatToggle {
     func selectionValue(_ value: Any?) -> Bool? {
         guard key == .font else { return isEnabled(value) }
         let font = editorFont(value)
-        return font.hasColorGlyphs ? nil : isEnabled(font)
+        return font.hasColorGlyphs ? nil : isEnabled(font.stored)
     }
 }
 
-private func editorFont(_ value: Any?) -> LoomFont { LoomFont.attribute(value) ?? .editorDefault }
+private func editorFont(_ value: Any?) -> LoomFont { LoomFont.stored(value) ?? .editorDefault }
 
 @available(macOS 12, *)
 private extension LoomFont {
@@ -278,9 +276,9 @@ extension AttributedStringMapper {
                         storage.removeAttribute(key, range: subrange)
                         storage.removeAttribute(.backgroundColor, range: subrange)
                     }
-                    storage.addAttribute(.font, value: font.inlineCode(enabled), range: subrange)
+                    storage.addAttribute(.font, value: font.inlineCode(enabled).stored, range: subrange)
                 } else if !font.hasColorGlyphs {
-                    storage.addAttribute(.font, value: font.setting(format, enabled: enabled), range: subrange)
+                    storage.addAttribute(.font, value: font.setting(format, enabled: enabled).stored, range: subrange)
                 }
             }
         default:
@@ -294,7 +292,7 @@ extension AttributedStringMapper {
         var font = editorFont(result[.font])
         for format in [PendingFormatToggle.bold, .italic] where formats.contains(format) {
             if font.hasColorGlyphs { font = .systemFont(ofSize: font.pointSize) }
-            font = font.setting(format, enabled: !format.isEnabled(font))
+            font = font.setting(format, enabled: !format.isEnabled(font.stored))
         }
         if formats.contains(.inlineCode) {
             let enabled = !PendingFormatToggle.inlineCode.isEnabled(result[.rtInlineCode])
@@ -302,7 +300,7 @@ extension AttributedStringMapper {
             result[.backgroundColor] = enabled ? appearance.inlineCodeBackground.ink : nil
             font = font.inlineCode(enabled)
         }
-        result[.font] = font
+        result[.font] = font.stored
         for format in [PendingFormatToggle.strikethrough, .underline, .spoiler] where formats.contains(format) {
             result[format.key] = format.isEnabled(result[format.key]) ? nil : format.enabledValue
         }

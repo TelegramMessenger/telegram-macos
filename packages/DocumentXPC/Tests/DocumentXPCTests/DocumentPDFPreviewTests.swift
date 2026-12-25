@@ -23,7 +23,7 @@ final class DocumentPDFPreviewTests: XCTestCase {
     func testNaturalFormatFractionalSVGAndImageOnlyPreviewParity() throws {
         let colored = try fixture(colored: true)
         let original = try XCTUnwrap(NSImage(data: colored)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        let actual = try XCTUnwrap(DocumentParser.renderPDFNaturalImage(data: colored, page: 0, includeText: false)?.1)
+        let actual = try XCTUnwrap(DocumentParser.renderPDFNaturalImage(data: colored, page: 0, includeText: false)?.1.cgImage)
         XCTAssertEqual(actual.colorSpace, original.colorSpace)
         XCTAssertEqual(actual.bitmapInfo, original.bitmapInfo)
         XCTAssertEqual(actual.bytesPerRow, original.bytesPerRow)

@@ -19,7 +19,11 @@ def recorded(base):
     if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", base + "^{commit}"], stdout=subprocess.DEVNULL).returncode:
         raise SystemExit(f"error: {base} is not a commit in this checkout")
     shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:{LIST}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    return [] if shown.returncode else json.loads(shown.stdout)["packages"]
+    return [] if shown.returncode else whole(json.loads(shown.stdout))
+
+
+def whole(listed):
+    return [*listed["packages"], *listed.get("engine", [])]
 
 
 def removed(before, now):
@@ -37,16 +41,17 @@ def build(name, prefix):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=f"Build whole packages on Linux or Windows, with every target of the manifest. The packages are listed in {LIST}.")
+    parser = argparse.ArgumentParser(description=f"Build whole packages on Linux or Windows, with every target of the manifest. The packages are listed in {LIST}; those under engine are built when TELEGRAM_ENGINE is set.")
     parser.add_argument("packages", nargs="*", help="only these packages; a package that isn't listed yet is allowed")
     parser.add_argument("--prefix", type=shlex.split, default=[], help="command that runs the toolchain, for example in a container")
     parser.add_argument("--base", metavar="REF", help="also fail when the list at this commit has a package that the list here has lost")
     options = parser.parse_args(argv)
     listed = json.loads((ROOT / LIST).read_text(encoding="utf-8"))
-    names = options.packages or listed["packages"]
+    engine = bool(os.environ.get("TELEGRAM_ENGINE"))
+    names = options.packages or (whole(listed) if engine else listed["packages"])
     if unknown := [name for name in names if not (ROOT / "packages" / name / "Package.swift").is_file()]:
         parser.error(f"no such package: {', '.join(unknown)}")
-    if lost := removed(recorded(options.base), listed["packages"]) if options.base else []:
+    if lost := removed(recorded(options.base), whole(listed)) if options.base else []:
         print(f"error: {LIST} lost {', '.join(lost)}\n{RULE}")
         return 1
     version = subprocess.run([*options.prefix, "swift", "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0]
@@ -60,6 +65,8 @@ def main(argv=None):
         lines.append(f"| {name} | {time.time() - started:.0f} | {'failed' if name in failed else 'built'} |")
     lines += ["", f"{len(names) - len(failed)} of {len(names)} packages build whole.", "", "Known blockers, not built:", ""]
     lines += [f"- {name}: {reason}" for name, reason in listed["blocked"].items()]
+    if not engine:
+        lines += ["", "Not built without TELEGRAM_ENGINE, the folder of tools/engine/stage.py:", "", f"- {', '.join(listed['engine'])}"]
     lines += ["", f"Failed: {', '.join(failed)}. {RULE}"] if failed else []
     print("\n".join(lines))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):

@@ -1,3 +1,4 @@
+import account
 import chats
 import dates from "telegram:dates"
 import media
@@ -10,6 +11,9 @@ import ui
 import "./chat.input.bar.loom"
 import "./chat.screen.chrome.view.loom"
 import "./chat.screen.topics.view.loom"
+import "./chat.history.pins.view.loom"
+import "./chat.history.empty.view.loom"
+import "./chat.history.topic-separator.view.loom"
 import "./chat.header.part.layout.loom"
 import "./chat.header.part.bar.loom"
 import "./chat.header.part.title.loom"
@@ -41,12 +45,14 @@ import "./chat.input.recording.view.loom"
 import "./chat.input.actionchips.view.loom"
 import "./chat.input.dictation.enhance.view.loom"
 import "./chat.input.transcription.aura.view.loom"
+import "./chat.input.airewrite.view.loom"
 
 title "Telegram.ChatController"
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 meta containerCornerRadius = 0
+meta accessibilityLinkFrames = true
 meta priority = "medium"
 meta column = true
 meta keepsTimers = true
@@ -331,7 +337,7 @@ func composerAreas() = composerOff || !composerDoc.on ? [] : [composerArea()] + 
 func pointerAreas() = filter([headerArea] + (column ? [topics] : []) + composerAreas(), r => r[2] > 0 && r[3] > 0)
 
 func track() {
-    emit("pointerRegions", pointerAreas() + hoverRegions(nav, stars() + videos()), pressRegions(stars() + videos()))
+    emit("pointerRegions", pointerAreas() + pinAreas() + emptyAreas() + hoverRegions(nav, stars() + videos()), pressRegions(stars() + videos()))
 }
 
 func paintEdges(next, selecting, duration, curve) {
@@ -487,6 +493,7 @@ on initialScreen(w, h, bar, preview, m) {
     headerArea = [0, 0, w, bar]
     composerOff = preview
     width = w
+    photoRise = composerInset(preview, 0, 0, m)
     emit("screenResult", initialPlacement(w, h, bar, preview, m))
 }
 
@@ -498,6 +505,7 @@ on composer(inaccessible, group, left, member, drag) {
 
 on inputInset(height, previous) {
     let bottom = composerInset(previewing, picksTheme() ? selectorHeight() : height, chipsReach(stripHeight()), stripMetrics)
+    photoRise = bottom
     emit("screenResult", ["bottom": bottom, "changed": previous != bottom])
 }
 
@@ -506,11 +514,6 @@ func selectorHeight() = 230
 
 func historyObstruction(tableBottom, top) {
     return ["height": top == nil ? 0 : max(0, tableBottom - top)]
-}
-
-on obstruction() {
-    let chips = overlays.actionchips.frame
-    emit("screenResult", historyObstruction(s.h, chips == nil ? nil : (composerDoc.top ?? 0) + chips[1]))
 }
 
 func chipsPlacement(field, height) = [field[0], field[1] - chipsReach(height), field[2], height]
@@ -752,6 +755,7 @@ func placeScreen(facts, g, plan, next, d, c) {
     headerArea = headerFrame(plan)
     width = headerArea[2]
     placing = ["d": d, "c": c]
+    headerLine = plan.stick
     paintChrome(plan.chrome, d, c)
     placeBar(g, plan, d, c)
     placePanels(next)
@@ -771,6 +775,228 @@ on open(w, h, wallpaper) {
 
 on wallpaper(value) {
     bg = value
+}
+
+let dateLinger = 1.8
+let countDelay = 0.3
+let countLifetime = 30
+
+state headerLine = 0
+state headerPage = nil
+state headerRows = []
+state pinsNear = [0, -1]
+state pinsFloating = [:]
+state pinsScrolling = false
+state pinsJob = nil
+state datePointed = nil
+state dateHovered = nil
+state dateCounts = nil
+state dateExpanded = false
+state countJob = nil
+state forgetJob = nil
+state photoRise = 0
+state photoPage = nil
+state senderRows = []
+state senderRuns = []
+state senderPhotos = []
+state photoSerial = 0
+state photoMoves = nil
+state photoSettles = false
+state photosNear = [0, -1]
+state photosEntering = false
+
+func dateShown(id) = pinsScrolling || datePointed == id || pinsFloating[id] == "near"
+func headerFacts() = [...headerPage, "w": s.w]
+func photoFacts() = [...photoPage, "w": s.w]
+func photoLine() = s.h - photoRise
+
+func photoColumn() = photoPage.size + photoPage.shift + max(0, first(senderRuns).row.inset ?? 0)
+func pinAreas() = (photoPage == nil || count(senderRuns) == 0 ? [] : [[photoPage.mirror ? s.w - photoColumn() : 0, 0, photoColumn(), s.h]])
+    + (count(headerRows) == 0 ? [] : [[0, headerLine, s.w, 80]])
+
+func endCount() {
+    dateHovered = nil
+    dateExpanded = false
+    countJob.cancel()
+    countJob = nil
+}
+
+func showPhotos() {
+    photoSerial += 1
+    senderPhotos = namedPhotos(nearRuns(senderRuns, photosNear), senderPhotos, photoSerial)
+}
+
+func takeSenders(next) {
+    photosNear = nearIn(next, senderRows, photosNear)
+    senderRows = next
+    senderRuns = photoRuns(next)
+    showPhotos()
+}
+
+on historyHeaders(page, rows) {
+    headerPage = page
+    headerRows = rows
+    track()
+}
+
+on historyPhotos(page, rows, animated) {
+    photoPage = page
+    if senderRows != rows {
+        photosEntering = animated
+        if animated {
+            withAnimation(0.2) { takeSenders(rows) }
+        } else {
+            takeSenders(rows)
+        }
+    }
+    track()
+}
+
+on photoReveals(next, released) {
+    photoSettles = released
+    photoMoves = next
+}
+
+on rowPinRows(first, last) {
+    photosEntering = false
+    pinsNear = [first, last]
+    photosNear = [first, last]
+    showPhotos()
+}
+
+on rowPinHeld(id, held, away) {
+    let was = pinsFloating[id] != nil
+    pinsFloating[id] = !held ? nil : away ? "away" : "near"
+    if was != held && any(headerRows, h => h.id == id) { emit("headerFloats", id, held) }
+    if !held && datePointed == id { datePointed = nil }
+    if !held && dateHovered == id { endCount() }
+}
+
+on rowPinScroll(moving) {
+    pinsJob.cancel()
+    pinsJob = nil
+    if moving {
+        pinsScrolling = true
+    } else {
+        pinsJob = after(dateLinger) {
+            pinsScrolling = false
+            if dateHovered != nil && !dateShown(dateHovered) { endCount() }
+        }
+    }
+}
+
+on dateNear(id, over) { datePointed = over ? id : datePointed == id ? nil : datePointed }
+
+on dateHover(id, over, canCount) {
+    datePointed = over ? id : datePointed == id ? nil : datePointed
+    if !over {
+        if dateHovered == id { endCount() }
+    } else if dateHovered != id {
+        endCount()
+        dateHovered = id
+        if dateCounts != nil && dateCounts.id == id {
+            dateExpanded = true
+        } else if canCount {
+            countJob = after(countDelay) {
+                countJob = nil
+                if dateHovered == id { emit("countDate", id) }
+            }
+        }
+    }
+}
+
+on dateCounted(id, value) {
+    if dateHovered == id && value != nil && value > 0 {
+        dateCounts = ["id": id, "value": value]
+        dateExpanded = true
+        forgetJob.cancel()
+        forgetJob = after(countLifetime) { dateCounts = dateHovered == id ? dateCounts : nil }
+    }
+}
+
+on dateOpened { endCount() }
+
+state empty = nil
+state emptyMotion = nil
+state emptyClear = nil
+state emptyStars = nil from account.stars()
+
+on historyEmpty(kind, facts, animated, clock) {
+    let entering = empty == nil || empty.kind != kind || emptyMotion?.kind == "leave"
+    emptyClear.cancel()
+    emptyClear = nil
+    if kind != nil {
+        empty = ["kind": kind, "facts": facts]
+        emptyMotion = animated ? ["kind": entering ? "enter" : "rise", "since": clock] : entering ? nil : emptyMotion
+    } else if empty != nil && animated {
+        emptyMotion = ["kind": "leave", "since": clock]
+        emptyClear = after(0.2) { empty = nil }
+    } else {
+        empty = nil
+    }
+    track()
+}
+
+on emptyFacts(facts) {
+    if empty != nil { empty = [...empty, "facts": facts] }
+}
+
+func emptyObstruction() = historyObstruction(s.h, stripFrame() == nil ? nil : (composerDoc.top ?? 0) + stripFrame()[1]).height
+func emptyPage() = [...empty.facts, "w": s.w, "h": s.h, "bottom": emptyObstruction()]
+func emptyAreas() = empty == nil ? [] : [[0, 0, s.w, s.h]]
+
+component EmptyHistory() {
+    if empty != nil && empty.facts != nil {
+        let page = emptyPage()
+        HistoryEmptyMotion(m: emptyMotion) {
+            ZStack(alignment: .topLeading) {
+                if empty.kind == "paid" {
+                    VStack(spacing: 0, alignment: .center) {
+                        Spacer()
+                        EmptyPaidCard(p: page, stars: emptyStars, reduced: reducedMotion)
+                        Spacer()
+                    }.padding(leading: 2 * paidLeading(page)).frame(width: page.w, height: paidFreeHeight(page))
+                } else if empty.kind == "compact" {
+                    EmptyCompactCard(p: compactBody(page))
+                } else {
+                    EmptyProfileCard(p: page)
+                }
+            }.fillWidth().fillHeight()
+        }
+    }
+}
+
+component SenderPhotos(live) {
+    if photoPage != nil {
+        let page = photoFacts()
+        for photo in filter(slice(senderPhotos, 0, 60), photo => livePhoto(photo.row, page) == live) key photo.id {
+            ZStack(alignment: .topLeading) {
+                FloatingPhoto(photo: photo, page: page, x: photoX(photo, page, photoLine(), photoMoves), settling: photoSettles)
+            }.frame(width: s.w, height: page.size).transition(photosEntering ? "" : "none")
+                .rowPin(id: photo.id, from: photo.first, to: photo.last, line: photoRise, edge: .bottom, top: photoInset, bottom: photoGap(photo.row, page))
+        }
+    }
+}
+
+component HistoryPins() {
+    SenderPhotos(live: false)
+    if headerPage != nil {
+        let page = headerFacts()
+        for h in slice(nearHeaders(headerRows, "topic", pinsNear), 0, 60) key h.id {
+            ZStack(alignment: .topLeading) {
+                if pinsFloating[h.id] != nil {
+                    TopicSeparatorContent(row: topicRow(h, page))
+                }
+            }.frame(width: s.w, height: h.h).rowPin(id: h.id, from: h.key, until: h.until, line: headerLine, level: 1)
+        }
+        for h in slice(nearHeaders(headerRows, "date", pinsNear), 0, 60) key h.id {
+            ZStack(alignment: .topLeading) {
+                if pinsFloating[h.id] != nil {
+                    FloatingDate(h: h, page: page, shown: dateShown(h.id), expanded: dateExpanded && dateHovered == h.id, counted: dateCounts, scrolling: pinsScrolling)
+                }
+            }.frame(width: s.w, height: h.h).rowPin(id: h.id, from: h.key, until: h.until, line: headerLine)
+        }
+    }
 }
 
 state pinnedOrder = nil
@@ -1340,13 +1566,13 @@ state partBindings = [
     "staged": ["update": ["s"]],
     "accessory": ["update": ["acc"]],
     "iconbutton": ["update": ["s"]],
-    "recording.panel": ["update": ["s"], "clock": ["clock"], "blink": ["blink"], "position": ["position"]],
+    "recording.panel": [:],
     "dictation.enhance": ["update": ["e"]],
     "transcription.aura": ["update": ["a"]]
 ]
 
 state composerParts = []
-state recordingElapsed = 0 from time.frame(60, recordingPanelClock().at, recordingPanelClock().running == true, true)
+state recordingElapsed = 0 from time.frame(60, recorder.clock.at, recorder.clock.running == true, true)
 
 state composition = [:]
 state stage = ["opacity": 1, "contentOpacity": 1]
@@ -1364,6 +1590,8 @@ state overlays = [:]
 state strip = ["on": false, "held": false, "bare": false, "animated": false, "flown": [], "plan": nil]
 state stripJob = nil
 state recordingAt = nil
+state recordingSend = nil
+state recorder = nil
 state shown = [:]
 state entrance = nil
 state glassSeed = nil
@@ -1453,7 +1681,7 @@ on fieldButtonsVisibility(v) {
 
 on fieldButtonPopover(v) {
     let button = first(fieldButtons.buttons, b => b.id == "entertainments")
-    emit("composerResult", ["popover": fieldButtonPopover([...v, "width": fieldButtons.w, "buttonRight": button.x + button.w, "buttonWidth": button.w, "tokens": composerTokens(stripMetrics)])])
+    emit("composerResult", ["popover": fieldButtonPopover([...v, "hidden": placements.fieldbuttons.hidden == true, "width": fieldButtons.w, "buttonRight": button.x + button.w, "buttonWidth": button.w, "tokens": composerTokens(stripMetrics)])])
 }
 
 on fieldButtonsLayout(settings, animated, now) {
@@ -1709,9 +1937,9 @@ func composerTransition(v) {
         "fade": (input || hide) && v.animated ? ["duration": 0.2, "curve": "easeOut"] : nil,
         "morphIn": input && morph, "morphOut": !input && morph && !keep && kind != "botStart",
         "input": input, "selection": kind == "selecting", "panel": hide && kind != "selecting",
-        "recording": recording, "dictation": dictation, "attach": dictation ? true : (v.link ? nil : v.chips),
+        "recording": recording, "dictation": dictation,
         "resume": input && v.wasRecording && v.animated && !v.transcribing,
-        "from": 0.1, "duration": 0.25, "glassRight": 12 + sendControl.width, "lock": kind == "normal",
+        "from": 0.1, "duration": 0.25, "lock": kind == "normal",
         "morphDuration": 0.22, "fadeIn": 0.12, "fadeOut": 0.08
     ]
 }
@@ -1732,8 +1960,12 @@ func panelGlass(panel, h) = panel == nil ? nil
     : panel.role == "selection" ? (panel.st.s.count == nil ? nil
         : [panel.st.s.delete.enabled ? panelBox(panel.st.s.delete, h) : nil, panelBox(panel.st.s.count, h), panelBox(panel.st.s.forward, h)])
     : panel.role == "state" ? stateGlass(panel.st.s, h)
-    : recordingAt == nil || panel.st.geometry.morphAttach == nil ? nil
-    : [recordingGlassAt(panel.st.geometry.morphAttach, recordingAt), recordingGlassAt(panel.st.geometry.glass, recordingAt), recordingGlassAt(panel.st.geometry.voice, recordingAt)]
+    : recorderGlass()
+
+func recorderGlass() {
+    let g = recorderBar()
+    return g == nil ? nil : [recordingGlassAt(g.morphAttach, recordingAt), recordingGlassAt(g.glass, recordingAt), recordingGlassAt(g.voice, recordingAt)]
+}
 
 func morphTargets(h) {
     let row = first(composerParts, p => p.key == composerMorph.key)
@@ -1765,7 +1997,10 @@ on transitionComposer(v) {
     let from = back ? v.now : plan.morphIn && !composerMorph.out && stage.hidden == true ? panelGlass(v.panel, composed.h ?? 0) : nil
     quietGlass = filter(quietGlass, q => q.role == "recording" || q.key == v.panel.key || any(composerParts, p => p.key == q.key))
     if composerMorph.out && !back { endComposerMorph() }
-    if plan.recording && !v.wasRecording { recordingAt = nil }
+    if plan.recording && !v.wasRecording {
+        recordingAt = nil
+        recorder = nil
+    }
     if back { composerMorph = ["out": false, "key": "", "role": ""] }
     if from != nil {
         if !back { quietGlass = quietGlass + [["key": v.panel.key, "role": v.panel.role]] }
@@ -1785,6 +2020,7 @@ on settleComposer(panel) {
     let covered = plan.leaves ? (into == nil ? ["contentHidden": true, "hidden": true] : [:])
         : mergeRecord(plan.contentHidden == nil || plan.opacity == nil ? [:] : ["contentHidden": plan.contentHidden], plan.hidden == nil ? [:] : ["hidden": plan.hidden])
     if panel.role == "recording" { quietGlass = filter(quietGlass, q => q.role != "recording" || q.key == panel.key) }
+    if (plan.dictation == true) != (stage.chipControlsHidden == true) { hideChipControls(plan.dictation == true) }
     stage = [...stage, "fieldHidden": plan.fieldHidden, ...content, ...covered]
     if into != nil {
         composerMorph = [...panel, "out": true]
@@ -1840,11 +2076,10 @@ on composerStage(changes) {
     }
 }
 
-on chipControls(hidden, animated) {
-    let entering = composition.chips == true && !hidden && animated
+func hideChipControls(hidden) {
+    let entering = composition.chips == true && !hidden
     chipsJob.cancel()
     stage = [...stage, "chipControlsHidden": hidden, "chipsEntering": entering]
-    placements = composerStaged(composition, stage, entrance)
     if entering {
         chipsJob = after(0.2) {
             stage = [...stage, "chipsEntering": false]
@@ -1983,9 +2218,32 @@ func recordingBar(w, h, left, right, paused, transcribing, sendX) {
     ]
 }
 
-on recordingBarLayout(w, h, left, right, paused, transcribing, sendX, sendY) {
-    let g = recordingBar(w, h, left, right, paused, transcribing, sendX)
-    emit("composerResult", [...g, "voice": sendY == nil ? nil : [sendX - 2, sendY - 2, 4, 4], "samples": g.trim == nil ? 0 : max(1, floor(recordingTrack(g.trim[2]) / 3))])
+func recorderInset() = 12 + sendControl.width
+
+func recorderBar() = recorder == nil || recordingAt == nil ? nil
+    : [...recordingBar(recordingAt[2], recordingAt[3], 0, recorderInset(), recorder.paused == true, recorder.transcribing == true, recordingSend[0]),
+        "voice": [recordingSend[0] - 2, recordingSend[1] - 2, 4, 4]]
+
+func recordingPeaks(wave, n) {
+    let c = count(wave)
+    return c == 0 ? [] : map(range(n), i => reduce(slice(wave, floor(i * c / n), max(floor(i * c / n) + 1, floor((i + 1) * c / n))), 0, (peak, next) => max(peak, next)))
+}
+
+func drawRecorder(motion) {
+    let g = recorderBar()
+    let r = recorder
+    let samples = g.trim == nil || r.wave == nil ? 0 : max(1, floor(recordingTrack(g.trim[2]) / 3))
+    let peaks = samples == 0 ? [] : count(r.peaks ?? []) == samples ? r.peaks : recordingPeaks(r.wave, samples)
+    let bar = [...r, "w": recordingAt[2], "h": recordingAt[3], "width": recordingAt[2] - recorderInset(), "m": motion.duration > 0 ? motion : 0]
+    let trim = r.paused ? [...bar, "t": ["video": r.video, "wave": r.wave != nil, "peaks": peaks]] : nil
+    recorder = [...r, "peaks": peaks, "panel": recordingPanel(g, bar, trim, r.panel)]
+}
+
+on recorder(facts, motion) {
+    recorder = facts == nil ? nil : [...(recorder ?? ["timeline": [:], "clock": [:]]), ...facts,
+        "peaks": facts.wave == recorder.wave ? recorder.peaks : [], "motion": motion ?? recorder.motion]
+    if recorder != nil && recordingAt != nil { drawRecorder(motion) }
+    emit("composerResult", ["animated": motion.duration > 0, "trim": recorderBar().trim])
 }
 
 func recordingDescriptionWidth(w, transcribing, timer) = transcribing ? w - 160 : max(0, min(w - 110, w - 44 - timer - 12 - 20))
@@ -1998,12 +2256,17 @@ func recordingHint(w, hold, transcribing, canTranscribe, timer) {
     return ["mode": mode, "text": text, "width": recordingDescriptionWidth(w, transcribing, timer)]
 }
 
-func recordingPanelClock() = first(composerParts, p => p.kind == "recording.panel").st.clock ?? [:]
+func recorderPart() = ["s": recorder.panel, "timer": recordingTimerValue(recorder.clock, recordingElapsed), "position": recorder.timeline.position ?? 0,
+    "blink": recorder.attached && !recorder.paused && !recorder.dismissing ? 1 : -1]
 
-on recordingClock(old, duration, running, now) {
+func recordingClockAt(old, duration, running, now) {
     let shown = (old.duration ?? 0) + (old.running == true ? max(0, now - old.at) : 0)
     let steady = running && old.running == true && abs(shown - duration) < 0.1
-    emit("composerResult", steady ? old : ["duration": duration ?? shown, "running": running, "at": now])
+    return steady ? old : ["duration": duration ?? shown, "running": running, "at": now]
+}
+
+on recordingClock(duration, running, now) {
+    recorder = [...recorder, "clock": recordingClockAt(recorder.clock, duration, running, now)]
 }
 
 func recordingRange(duration, start, end) {
@@ -2042,8 +2305,11 @@ func recordingTimeline(old, name, event) = name == "load" ? recordingTimelineLoa
     : name == "drag" ? recordingTimelineDragged(old, event)
     : name == "commit" ? recordingTimelineCommitted(old, event) : [:]
 
-on recordingTimeline(old, name, event) {
-    emit("composerResult", recordingTimeline(old, name, event))
+on recordingTimeline(name, event) {
+    let next = recordingTimeline(recorder.timeline, name, [...event, "enabled": !recorder.resuming && !recorder.submitting])
+    recorder = [...recorder, "timeline": next]
+    if recordingAt != nil { drawRecorder(["duration": 0]) }
+    emit("composerResult", next)
 }
 
 func recordingPillText(r) = recordingClock(r.playing ? floor(max(0, r.position - r.start)) : round(max(0, r.end - r.start)))
@@ -2083,10 +2349,6 @@ func recordingPanel(g, v, r, old) {
             "descW": hint.width, "fade": fade]]
     return ["mode": hint.mode, "fade": fade, "w": v.w, "h": v.h, "m": v.m, "bar": bar,
         "del": recordingDelete(v, g.delete, old.del), "trim": g.trim == nil ? ["on": false] : recordingScrubber(g.trim, r == nil ? r : [...recordingTimelineRest(), ...r.timeline, ...r], v.scale)]
-}
-
-on recordingPanel(g, v, r, old) {
-    emit("composerResult", recordingPanel(g, v, r, old))
 }
 
 func recordingReleaseAction(transcribing, insideSend, paused, insidePreview) = transcribing ? "edit"
@@ -2132,18 +2394,18 @@ func composerRecording(x, y, w, h, transcribing, sendW, edge) {
 
 func composerFlip(r, h) = r == nil ? nil : [r[0], h - (r[1] + r[3]), r[2], r[3]]
 
-func composerOverlays(v, field) {
-    let fill = ["frame": [0, 0, v.w, v.h]]
-    return [
-        "actionchips": !strip.on || field == nil ? nil : ["frame": chipsPlacement(field, stripHeight())],
-        "dictation.enhance": v.enhance == nil || field == nil ? nil : ["frame": enhancePlacement(field, v.enhance[0], v.enhance[1])],
-        "transcription": field == nil ? nil : ["frame": field], "selection": v.selection ? fill : nil, "state": v.panel ? fill : nil,
-        "recording": v.recording && recordingAt != nil ? ["frame": composerFlip(recordingAt, v.h)] : nil
-    ]
-}
+func stripFrame() = !strip.on || placements.field.frame == nil ? nil : chipsPlacement(placements.field.frame, stripHeight())
 
-on composerOverlays(v) {
-    overlays = composerOverlays(v, placements.field.frame)
+func composerOverlays(v, field) {
+    let h = v.h - (v.top ?? 0)
+    let fill = ["frame": [0, 0, v.w, h]]
+    let chips = stripFrame()
+    return [
+        "actionchips": chips == nil ? nil : ["frame": chips],
+        "dictation.enhance": v.enhance == nil || field == nil ? nil : ["frame": enhancePlacement(field, v.enhance[0], v.enhance[1])],
+        "transcription": field == nil ? nil : ["frame": field], "selection": fill, "state": fill,
+        "recording": recorder != nil && recordingAt != nil ? ["frame": composerFlip(recordingAt, h)] : nil
+    ]
 }
 
 func composerSendAsInset(sendAs) = sendAs ? 37 + composerSendAsGap(stripMetrics) : 0
@@ -2194,7 +2456,7 @@ func composerBase(f, measured) {
     return composerContent([...f, "measured": measured, "accessory": extra.total, "chips": extra.chips])
 }
 
-func composerOwn(f) = [...f, "send": sendControl.width, "inField": sendControl.inside == true, "actions": fieldButtons.width, "sendAs": sendAs.off != true,
+func composerOwn(f) = [...f, "attach": f.link ? 20 : 40, "send": sendControl.width, "inField": sendControl.inside == true, "actions": fieldButtons.width, "sendAs": sendAs.off != true,
     "bot": menuButton.on && f.menu != nil ? composerBotMenu(f, false).box : nil]
 
 func composerBotMenu(f, animated) {
@@ -2320,7 +2582,7 @@ func composerPlacements(height, side, root, field, visible, extras) {
     let botMenu = held == nil ? placementContainer(placementOffset(root.botMenu, contentX, contentY), height)
         : [extras.botMenuEdge ?? held[0], held[1], held[2], held[3]]
     let contentStyle = ["hidden": visible.contentHidden, "opacity": visible.contentOpacity, "fade": visible.contentFade]
-    let attachStyle = ["hidden": visible.contentHidden || visible.attachHidden, "opacity": visible.contentOpacity, "fade": visible.contentFade]
+    let attachStyle = ["hidden": visible.contentHidden || extras.attachHidden, "opacity": visible.contentOpacity, "fade": visible.contentFade]
     return [
         "keyboard": composerPlacement(viewport, visible, ["clip": viewport, "radius": 16,
             "contentHeight": extras.keyboardHeight, "start": placementContainer(start.keyboard, height)]),
@@ -2338,16 +2600,17 @@ func composerPlacements(height, side, root, field, visible, extras) {
         "fieldbuttons": composerFieldPlacement(field.actions, fieldRect, visible,
             ["hidden": visible.actionsHidden, "from": visible.chipsFrom, "fade": visible.chipsFade]),
         "send": composerPlacement(placementContainer(root.send, height), visible,
-            ["hidden": visible.sendHidden, "start": placementContainer(start.send, height), "motion": start.motion]),
+            ["hidden": visible.fieldHidden, "start": placementContainer(start.send, height), "motion": start.motion]),
         "glass": ["frame": [0, 0, 0, height], "hidden": visible.hidden]
     ]
 }
 
 func composerStaged(c, visible, entrance) = c.root == nil ? [:] : composerPlacements(c.h, 40, c.root, c.field, [
-    "opacity": 1, "contentOpacity": 1, ...visible, "preview": visible.preview == true,
-    "chipsHidden": visible.chipControlsHidden == true && c.chips, "actionsHidden": visible.preview == true || (visible.chipControlsHidden == true && c.chips),
+    "opacity": 1, "contentOpacity": 1, ...visible,
+    "chipsHidden": visible.chipControlsHidden == true && c.chips, "actionsHidden": c.preview || (visible.chipControlsHidden == true && c.chips),
     "chipsFrom": visible.chipsEntering ? 0 : nil, "chipsFade": visible.chipsEntering ? ["duration": 0.2, "curve": "easeOut"] : nil
 ], ["accessoryShown": c.accessoryShown, "keyboardHeight": visible.keyboardHeight,
+    "attachHidden": c.link || c.chips || visible.fieldHidden || visible.chipControlsHidden,
     "botMenu": botFrame ?? [12, c.h - placementMinY(c.root.content) - 40, 40, 40],
     "botMenuEdge": composerEdge(stripMetrics, 12), "entrance": entrance])
 
@@ -2366,15 +2629,22 @@ func composerAccessoryState(st, fold) = fold == "shown" ? st : ["acc": [...st.ac
 on compose(facts, motion) {
     let f = composerOwn(facts)
     if f.bot != nil { layoutBotMenu(f, motion) }
-    composed = [...f, "stage": [:]]
+    composed = f
     layoutComposer(f, motion)
     if aiButton.on != composition.ai { aiButton = ["on": composition.ai, "anim": motion.duration > 0] }
     let buttons = composition.field.actions
     if f.buttons != nil { layoutFieldButtons(buttons[2], buttons[3], f.buttons, motion, false, 0) }
     let at = composition.root.content
     let bar = f.kind == "recording" ? composerRecording(at[0], at[1], at[2], at[3], f.dictating, f.send, 12) : nil
-    recordingAt = bar == nil ? recordingAt : bar.frame
-    emit("composerResult", ["recording": bar, "fieldW": composition.root.field[2], "field": composition.field])
+    if bar != nil {
+        recordingAt = bar.frame
+        recordingSend = [bar.centerX, bar.centerY]
+        if recorder != nil {
+            recorder = [...recorder, "motion": motion]
+            drawRecorder(motion)
+        }
+    }
+    emit("composerResult", ["recording": bar == nil ? nil : [...bar, "trim": recorderBar().trim], "fieldW": composition.root.field[2], "field": composition.field])
 }
 
 func layoutComposer(f, motion) {
@@ -2383,7 +2653,6 @@ func layoutComposer(f, motion) {
         accessoryFold = f.accessoryShown == true ? "shown" : accessoryFold == "shown" ? "folding" : accessoryFold
         if accessoryFold == "folding" { accessoryJob = after(0.3) { accessoryFold = "rested" } }
     }
-    stage = [...stage, ...f.stage]
     let fit = composerFit(f, dictationHold)
     let content = composerBase(f, fit.height)
     let root = rootPlan(composerRootFacts(f, content.height, content.ai))
@@ -2391,7 +2660,7 @@ func layoutComposer(f, motion) {
     let animated = motion.duration > 0
     dictationHold = fit.hold
     if f.bot != nil { botFrame = [12, f.h - root.content[1] - f.bot.pill[1] - f.bot.pill[3], f.bot.pill[2], f.bot.pill[3]] }
-    composition = ["h": f.h, "ai": content.ai, "root": root, "field": field, "accessoryShown": f.accessoryShown, "chips": f.chips]
+    composition = ["h": f.h, "ai": content.ai, "root": root, "field": field, "accessoryShown": f.accessoryShown, "chips": f.chips, "link": f.link, "preview": f.preview]
     let glass = composerGlass(glassRoot, "layout", ["root": root, "morph": morphTargets(f.h), "chips": f.chips, "inField": f.inField,
         "keyboard": f.bottomHeight > 12, "spring": f.spring && animated && f.merges, "motion": motion])
     glassSeed = glass.seed ?? glassSeed
@@ -2570,6 +2839,29 @@ on sendFlags(flags, animated) {
     let turned = next.send.c.voice.video != sendControl.c.voice.video
     sendControl = next.send
     emit("composerResult", [...sendControlFacts(next.send), "animated": turned ? animated : next.animated])
+}
+
+state rewrite = ["on": false, "start": 0, "revealed": nil, "dark": false]
+
+func rewriteSpot() = first(composerParts, p => p.kind == "sendcluster")
+
+on aiRewrite(step, clock, dark) {
+    let on = step == "start" ? field.on && sendControl.active == "send" && rewriteSpot() != nil : step != "end" && rewrite.on
+    rewrite = step == "start" ? ["on": on, "start": clock, "revealed": nil, "dark": dark == true] : [...rewrite, "on": on, "revealed": on && step == "reveal" ? clock : nil]
+    sendControl = sendControlFaces([...sendControl, "flags": [...sendControl.flags, "busy": step != "end", "hidden": on]], false).send
+    emit("composerResult", ["on": on])
+}
+
+component ComposerRewrite() {
+    let spot = rewriteSpot()
+    ComposerRewriteLight(width: field.w, height: field.h, radius: composerFieldRadius(stripMetrics), dark: rewrite.dark, start: rewrite.start, revealed: rewrite.revealed)
+        .margin(leading: field.x, top: field.y)
+        .id("composer.rewrite.light")
+    if spot != nil {
+        ComposerRewritePlane(width: 40, height: 32, face: sendControl.s, start: rewrite.start, revealed: rewrite.revealed)
+            .margin(leading: spot.x + (spot.w - 40) / 2, top: spot.y + (spot.h - 32) / 2)
+            .id("composer.rewrite.plane")
+    }
 }
 
 on sendDictating(on, o, now) {
@@ -2873,6 +3165,7 @@ func composerLock(lock, text, top, visible) = lock == nil || !visible
         "boosts": lock.boosts, "allowed": lock.allowed ?? [], "color": lock.color ?? ""]
 
 on composerSync(v) {
+    overlays = composerOverlays(v, placements.field.frame)
     let placed = [...placements, ...overlays]
     let plans = composerRows(v, composerParts, placed, entrance != nil)
     let rows = map(plans, plan => plan.row)
@@ -3005,7 +3298,8 @@ func composerGlassGroup(v, root, placed) {
     let recording = placed.recording.frame
     return ["on": true, "w": v.w, "h": v.h, "tint": v.tint ?? [1, 1, 1, 0.4], "appearance": v.appearance ?? "", "members": composerGlassMembers([
         "root": root, "top": v.top, "bottom": place == nil ? nil : place.frame[1] + place.frame[3] + v.top, "hidden": place.hidden == true,
-        "extra": ["recording": v.extra.recording == nil || recording == nil ? nil : [...v.extra.recording, "x": recording[0], "y": recording[1]]]
+        "extra": ["recording": recorder == nil || recording == nil ? nil : ["geometry": recorderBar(), "motion": recorder.motion ?? ["duration": 0, "curve": "easeOut"],
+            "transcribing": recorder.transcribing == true, "x": recording[0], "y": recording[1]]]
     ])]
 }
 
@@ -3083,7 +3377,7 @@ component ChatInputDocumentPart(p) {
             ChatInputSendAsPart(key: p.key, st: ["s": sendAs])
         }
         if p.kind == "recording.panel" {
-            ChatInputRecordingPanelPart(key: p.key, st: [...p.st, "timer": recordingTimerValue(p.st.clock, recordingElapsed)])
+            ChatInputRecordingPanelPart(key: p.key, st: recorderPart())
         }
         if p.kind == "actionchips" {
             ChatInputActionChipsPart(key: p.key, st: ["c": chipStripDrawn(strip.plan, false, p.w, p.h, strip.on ? !stripGrouped() : strip.bare == true, strip.animated, strip.flown)])
@@ -3179,6 +3473,9 @@ component ChatComposer() {
             for media in (effectMedia == "" ? [] : [effectMedia]) key media {
                 MessageEffectPlayback(media: media, w: composerDoc.w, h: composerDoc.h)
             }
+            if rewrite.on && field.on {
+                ComposerRewrite()
+            }
             if field.on {
                 Media("composer:field")
                     .frame(width: field.w, height: field.h)
@@ -3244,6 +3541,18 @@ ZStack(alignment: .topLeading) {
             .id("screen.header")
         for m in slice(slots.header, 0, 64) key m.id { Member(m: m).zIndex(1) }
         for m in slice(slots.history, 0, 64) key m.id { Member(m: m) }
+        ZStack(alignment: .topLeading) { EmptyHistory() }
+            .frame(width: max(0, s.w), height: max(0, s.h))
+            .accessibility(role: covered() ? "none" : "")
+            .id("screen.empty")
+        ZStack(alignment: .topLeading) { SenderPhotos(live: true) }
+            .frame(width: max(0, s.w), height: max(0, s.h))
+            .accessibility(role: covered() ? "none" : "")
+        ZStack(alignment: .topLeading) { HistoryPins() }
+            .frame(width: max(0, s.w), height: max(0, s.h))
+            .clip()
+            .accessibility(role: covered() ? "none" : "")
+            .id("screen.pins")
         ScreenChrome(nav: nav, spinner: spinner, edges: edges, toasts: toasts(), stars: stars(), videos: videos(), motion: noticeMotion)
             .accessibility(role: covered() ? "none" : "")
         if columnHeld {

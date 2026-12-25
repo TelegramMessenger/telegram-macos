@@ -28,7 +28,6 @@ final class LoomDownloadedScreensTests: XCTestCase {
         LoomDownloadedScreens.report = nil
         LoomScreenSource.forgetDecodedScreens()
         try? FileManager.default.removeItem(at: root)
-        super.tearDown()
     }
 
     private func binary(_ source: String) throws -> Data {

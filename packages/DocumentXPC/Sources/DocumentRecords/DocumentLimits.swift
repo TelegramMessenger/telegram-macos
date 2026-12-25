@@ -1,3 +1,5 @@
+import Foundation
+
 public enum DocumentLimits {
     public static let maximumInputBytes = 64 * 1024 * 1024
     public static let maximumRichTextBytes = maximumInputBytes
@@ -10,6 +12,8 @@ public enum DocumentLimits {
     public static let maximumObservations = 4096
     public static let maximumSubjectSide = 4096
     public static let maximumColorSpaceBytes = 1024 * 1024
+    public static let maximumQueued = 16
+    public static let watchdog: TimeInterval = 120
 
     public static func validDimensions(width: Int, height: Int, maximumSide: Int = 8192) -> Bool {
         width > 0 && height > 0 && width <= maximumSide && height <= maximumSide

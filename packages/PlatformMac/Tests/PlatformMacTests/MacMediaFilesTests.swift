@@ -130,6 +130,13 @@ final class MacMediaFilesTests: XCTestCase {
         XCTAssertEqual(audioTags(asset), ["performer": "MP3 Artist", "title": "MP3 Title"])
     }
 
+    func testID3LeadPerformerReplacesAnEarlierArtist() {
+        let asset = MetadataAsset([
+            (.id3Metadata, [item(.commonIdentifierArtist, "Other Artist"), item(.id3MetadataLeadPerformer, "Lead Performer"), item(.id3MetadataTitleDescription, "MP3 Title")])
+        ])
+        XCTAssertEqual(audioTags(asset), ["performer": "Lead Performer", "title": "MP3 Title"])
+    }
+
     func testCommonArtistAndTitleRemainSupported() {
         XCTAssertEqual(tags([
             item(.commonIdentifierArtist, "Common Artist"),
@@ -161,5 +168,32 @@ final class MacMediaFilesTests: XCTestCase {
         XCTAssertNil(files.artwork(path: path))
         XCTAssertNil(files.firstFrame(path: path, maximumSize: CGSize(width: 320, height: 320)))
         XCTAssertEqual(files.audio(path: "/missing.m4a"), PlatformAudioFile())
+    }
+
+    private func video(_ name: String, renaming atom: String? = nil, to replacement: String = "") throws -> PlatformVideoFile? {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0 ..< 5 { root.deleteLastPathComponent() }
+        var data = try Data(contentsOf: root.appendingPathComponent("tools/tests/video-playback/fixtures/\(name)"))
+        if let atom {
+            data.replaceSubrange(try XCTUnwrap(data.range(of: Data(atom.utf8), options: .backwards)), with: Data(replacement.utf8))
+        }
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        try data.write(to: copy)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        return MacMediaFiles().video(path: copy.path)
+    }
+
+    func testVideoSizeFollowsTheTrackRotationAndSoundIsReported() throws {
+        for (name, size) in [("h264.mp4", CGSize(width: 128, height: 96)), ("h264-rotated.mp4", CGSize(width: 96, height: 128))] {
+            let file = try XCTUnwrap(try video(name), name)
+            XCTAssertEqual(file.size, size, name)
+            XCTAssertEqual(file.duration, 3, accuracy: 0.1, name)
+            XCTAssertTrue(file.hasAudio, name)
+        }
+        XCTAssertEqual(try video("h264.mp4", renaming: "trak", to: "free")?.hasAudio, false)
+    }
+
+    func testADamagedVideoIsNotAVideo() throws {
+        XCTAssertNil(try video("h264.mp4", renaming: "moov", to: "xxxx"))
     }
 }

@@ -161,7 +161,7 @@ public final class ChatInteraction {
         if let destination, let execute = ChatHistoryUIHooks.shared.executeTrackedMessageLink {
             execute(link, destination)
         } else {
-            LinkHooks.shared.globalLinkExecutor().processURL(link)
+            LinkHooks.shared.openLink(link)
         }
     }
     private var mediaEditJourney: AnalyticsMediaEditJourney?

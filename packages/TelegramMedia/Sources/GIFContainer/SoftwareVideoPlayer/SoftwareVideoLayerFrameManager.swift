@@ -134,7 +134,7 @@ final class SoftwareVideoLayerFrameManager {
         self.resetTimeline()
         if self.hasRendered {
             self.hasRendered = false
-            self.layerHolder.layer.flushAndRemoveImage()
+            self.layerHolder.video?.flushAndRemoveImage()
             DispatchQueue.main.async { [weak self] in
                 self?.onFailure?()
             }
@@ -178,10 +178,10 @@ final class SoftwareVideoLayerFrameManager {
                     for i in (0 ... latestFrameIndex).reversed() {
                         self.frames.remove(at: i)
                     }
-                    if self.layerHolder.layer.status == .failed {
-                        self.layerHolder.layer.flush()
+                    if self.layerHolder.video?.hasFailed == true {
+                        self.layerHolder.video?.flush()
                     }
-                    self.layerHolder.layer.enqueue(frame.trackFrame.sampleBuffer)
+                    self.layerHolder.show(frame.trackFrame.sampleBuffer)
                     self.hasRendered = true
                     DispatchQueue.main.async {
                         self.onRender?()

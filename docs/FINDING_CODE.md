@@ -39,7 +39,8 @@ Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"
 | Chat history rows and bubbles | `packages/ChatUI`: `prepareEntries` in `ChatHistoryPipeline.swift`, `ChatCompact*Item`, `chat.history.list.drawn.loom`, `chat.history.drawn.*.loom` |
 | Chat list rows | `packages/ChatListUI`: `chatlist.list.loom` hosted by `ChatListLoomBody` |
 | Settings pages | `packages/SettingsUI/Sources/SettingsUI/Loom/settings.*.loom` with `*LoomLibrary.swift` next to them |
-| App-wide Loom functions (`ui`, `navigate`, `account`), colours, fonts, images | `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift` |
+| App-wide Loom functions | `ui`: `packages/InputDataUI/Sources/InputDataUI/LoomInterfaceActions.swift`; `navigate`, `account`: `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift` |
+| Colours, fonts and images of documents | `packages/ColorPalette/Sources/ColorPalette/DocumentColors.swift`, `packages/InputDataUI/Sources/InputDataUI/TelegramLoomTheme.swift` and `TelegramLoomImages.swift` |
 | Library declarations | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` |
 | Telegram components (`Card`, `Row`, …) | `packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom` (the core), `families/<family>.loom` (contracts by family) and `prelude.md` |
 | Screen hosts | `packages/InputDataUI/Sources/InputDataUI/` (`LoomScreens`, `LoomScreenRegistry`, `LoomScreenController`, `LoomScreenModal`) |

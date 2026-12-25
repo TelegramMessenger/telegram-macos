@@ -2,7 +2,7 @@ import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
-#if os(macOS)
+#if !LOOM_PORTABLE
 @_spi(LoomTools) import LoomUI
 #endif
 
@@ -145,7 +145,7 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     private func makeScreen(_ stub: StubState, itemsSource: ((String, Int64, String, LoomEmit) -> () -> Void)? = nil) throws -> LoomRuntime {
         let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension, LoomTelegramLibraries.ui]).merged(with: .standard)
-        #if os(Linux) || os(Windows)
+        #if LOOM_PORTABLE
         libraries.implement("text.ink") { args in
             guard let letter = args.first?.asString, !letter.isEmpty else { return .null }
             return .list([0, -8, 7, 8])
@@ -556,7 +556,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         try assertAvatar("custom", .media, "shareExt:topic:42")
     }
 
-    #if os(macOS)
+    #if !LOOM_PORTABLE
     func testRenderedTopicBadges() throws {
         final class Avatars: LoomImageSource {
             var requests: [String: CGSize] = [:]

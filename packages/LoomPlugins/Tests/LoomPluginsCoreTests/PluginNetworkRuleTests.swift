@@ -14,8 +14,8 @@ final class PluginNetworkRuleTests: XCTestCase {
     override func setUp() {
         super.setUp()
         for (name, value) in ProcessInfo.processInfo.environment where LoomPluginNetwork.hasEnvironmentProxy([name: value]) {
-            unsetenv(name)
-            addTeardownBlock { setenv(name, value, 1) }
+            setTestEnvironment(name, nil)
+            addTeardownBlock { setTestEnvironment(name, value) }
         }
         let previous = Platform.current
         Platform.install(Platform.headless(network: network))
@@ -135,8 +135,8 @@ final class PluginNetworkRuleTests: XCTestCase {
     func testAProxyFromTheEnvironmentGetsNoRequest() throws {
         let proxy = try server { _ in self.sized("proxy") }
         let server = try server { _ in self.sized("direct") }
-        setenv("http_proxy", proxy.url("").absoluteString, 1)
-        defer { unsetenv("http_proxy") }
+        setTestEnvironment("http_proxy", proxy.url("").absoluteString)
+        defer { setTestEnvironment("http_proxy", nil) }
         #if canImport(FoundationNetworking)
         assertRefused(try download(server.url("/")), .unavailable("Networking is unavailable"))
         XCTAssertTrue(server.requests.isEmpty)

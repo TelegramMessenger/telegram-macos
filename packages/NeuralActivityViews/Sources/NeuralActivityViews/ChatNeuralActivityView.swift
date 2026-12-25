@@ -272,37 +272,29 @@ public class ChatNeuralSurface {
     fileprivate private(set) var size: CGSize = .zero
     fileprivate private(set) var scale: CGFloat = 2
 
-    #if canImport(CoreGraphics)
     public let layer = SimpleLayer()
     let canvas = SimpleLayer()
 
     init() {
         layer.addSublayer(canvas)
     }
-    #endif
 
     fileprivate func resize(to size: CGSize, scale: CGFloat, rect: CGRect?) {
         let resized = size != self.size || scale != self.scale
         self.size = size
         self.scale = scale
-        #if canImport(CoreGraphics)
         canvas.contentsScale = scale
-        #endif
         if resized, let rect { place(frame?.image, in: rect) }
     }
 
     fileprivate func present(_ image: LoomPixelImage?, in rect: CGRect) {
-        #if canImport(CoreGraphics)
         canvas.contents = image
-        #endif
         place(image, in: rect)
     }
 
     private func place(_ image: LoomPixelImage?, in rect: CGRect) {
-        #if canImport(CoreGraphics)
         let y = layer.contentsAreFlipped() ? rect.minY : size.height - rect.maxY
         canvas.frame = CGRect(x: rect.minX, y: y, width: rect.width, height: rect.height)
-        #endif
         guard image != nil || frame != nil else { return }
         frame = image.map { Frame(image: $0, rect: rect, scale: scale) }
         onFrame?(frame)

@@ -18,6 +18,8 @@ public struct DocumentPreparedMarkdown: Codable {
         }
     }
 
+    public static let maximumImageBytes = 16 * 1024 * 1024
+
     public let markdown: DocumentMarkdownText
     public let formulas: [Formula]
 
@@ -41,7 +43,7 @@ public struct DocumentPreparedMarkdown: Codable {
             units += count
             guard units <= 20_000 else { return false }
             if let image = formula.image {
-                guard formula.raster?.isValid == true, image.data.count <= 16 * 1024 * 1024 - imageBytes else { return false }
+                guard formula.raster?.isValid == true, image.data.count <= Self.maximumImageBytes - imageBytes else { return false }
                 imageBytes += image.data.count
             }
         }

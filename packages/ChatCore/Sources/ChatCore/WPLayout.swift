@@ -128,7 +128,7 @@ open class WPLayout: Equatable {
                                           parsing: adAttribute == nil ? parsing : nil, dotInMention: wname == "instagram")
         let length = (spans.string as NSString).length
         if length > 0 {
-            let interactions = LinkHooks.shared.globalLinkExecutor()
+            let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
             interactions.resolveLink = { value in
                 guard let link = value as? ChatHistoryInAppLinkValue else { return nil }
                 if case let .external(url, _) = link.chatHistoryInAppLink,

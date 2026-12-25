@@ -3,7 +3,6 @@ import AppKit
 import IsolatedXPC
 import LocalAuthentication
 import MapKit
-import Metal
 @_exported import PlatformColorMac
 import PlatformFormulaMac
 import PlatformMacSystem
@@ -43,6 +42,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let modelPreview: PlatformModelPreview? = MacModelPreview()
     public let processUsage: PlatformProcessUsage = MacProcessUsage()
     public let codeSigning: PlatformCodeSigning = MacCodeSigning()
+    public let blockCipher: PlatformBlockCipher? = MacBlockCipher()
     public var application: PlatformApplication { macApplication }
     public var input: PlatformInput { macApplication }
     public let glass: PlatformGlassFactory = MacGlassFactory()
@@ -61,18 +61,13 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let compositor: PlatformCompositor = MacCompositor()
     public let pictures: PlatformPictures = MacPictures()
 
-    public func shaderLibraryContains(_ functionName: String, in bundle: Bundle) -> Bool {
-        guard let library = try? MTLCreateSystemDefaultDevice()?.makeDefaultLibrary(bundle: bundle) else { return false }
-        return library.functionNames.contains(functionName)
-    }
-
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeMapView(accessibilityLabel: String) -> PlatformMapView? { LocationPickerMap(accessibilityLabel: accessibilityLabel) }
     public func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? {
         guard let content = content as? PlatformHost else { return nil }
         return MacWidgetStage(content: content, origin: origin, canvasSize: canvasSize, scale: scale)
     }
-    public func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap? { LocationPreviewMap(showsPitchControl: showsPitchControl) }
+    public func makePreviewMap(showsPitchControl: Bool, showsBuildings: Bool) -> PlatformPreviewMap? { LocationPreviewMap(showsPitchControl: showsPitchControl, showsBuildings: showsBuildings) }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
     public func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { MacH264Encoder(configuration: configuration) }
     public let videoMedia: PlatformVideoMedia? = MacVideoMedia()
@@ -95,7 +90,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
         }
     }
 
-    public func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { InstantPageWebEmbed(embed).webView }
+    public func webEmbed(_ embed: PlatformWebEmbed) -> PlatformWebEmbedPage? { InstantPageWebEmbed(embed).webView }
 
     private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
     public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
@@ -183,7 +178,7 @@ public protocol MacSnapshotHost: PlatformHost {
 
 extension NSScrollView: @retroactive PlatformScrollBoundary {}
 
-extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, MacSnapshotHost {
+extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, MacSnapshotHost, MacInspectedHost {
     public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
     public func attachSnapshotLayer(_ overlay: CALayer) {
         wantsLayer = true

@@ -1,5 +1,5 @@
 import Foundation
-#if os(macOS)
+#if !LOOM_PORTABLE
 import LoomTools
 import LoomUI
 #endif
@@ -285,7 +285,7 @@ final class BundledScreensTests: TelegramLoomTestCase {
             do {
                 let file = url.standardizedFileURL.resolvingSymlinksInPath()
                 let directory = file.deletingLastPathComponent()
-                #if os(macOS)
+                #if !LOOM_PORTABLE
                 let modules = LoomModules.fileResolver(root: directory)
                 #else
                 let modules = LoomScreenBuild.moduleFiles(root: directory)
@@ -323,7 +323,7 @@ final class BundledScreensTests: TelegramLoomTestCase {
         XCTAssertEqual(Set(strict).sorted(), [], "loops over records without an id that move or animate need an explicit key")
     }
 
-    #if os(macOS)
+    #if !LOOM_PORTABLE
     func testBundledScreenFixtures() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
@@ -496,7 +496,7 @@ final class EmbeddedDocsTests: TelegramLoomTestCase {
         let properties = PropKey.allCases.filter { !$0.isInternal }.map { String(describing: $0) }
         let undocumentedProperties = properties.filter { p in !["`\(p)`", "`\(p)(", "`\(p) {", ".\(p)(", "\(p):"].contains { doc.contains($0) } }
         XCTAssertEqual(undocumentedProperties, [], "document these properties in the Docs pages")
-        let undocumentedFunctions = Builtin.allCases.map { String(describing: $0) }.filter { !doc.contains("`\($0)") }
+        let undocumentedFunctions = Builtin.allCases.filter { !$0.isInternal }.map { String(describing: $0) }.filter { !doc.contains("`\($0)") }
         XCTAssertEqual(undocumentedFunctions, [], "document these functions in the Docs pages")
     }
 

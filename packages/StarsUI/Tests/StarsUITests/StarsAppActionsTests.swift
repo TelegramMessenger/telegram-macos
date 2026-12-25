@@ -5,7 +5,7 @@ import FeatureNavigation
 import InputDataUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import LoomUI; import PlatformServices; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramMedia

@@ -15,7 +15,7 @@ final class LoomDerivedEnvironmentTests: XCTestCase {
         let derived = base.derived {
             builds += 1
             var context = base.context
-            context.theme.colors["accent"] = CGColor(red: 1, green: 0, blue: 0, alpha: 1)
+            context.theme.colors["accent"] = LoomColor(red: 1, green: 0, blue: 0, alpha: 1)
             return context
         }
         XCTAssertEqual(derived.resolver.directory, directory)
@@ -23,7 +23,7 @@ final class LoomDerivedEnvironmentTests: XCTestCase {
         XCTAssertTrue(derived.resolver.requireSignatures)
         XCTAssertEqual(derived.resolver.overrideTrust, .user)
         XCTAssertEqual(builds, 1)
-        XCTAssertEqual(derived.context.theme.colors["accent"], CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        XCTAssertEqual(derived.context.theme.colors["accent"], LoomColor(red: 1, green: 0, blue: 0, alpha: 1))
     }
 
     func testADerivedEnvironmentRejectsAnUnsignedOverride() throws {

@@ -30,8 +30,8 @@ final class TableBlockBox: CanvasBlock {
     var rowMinHeights: [CGFloat]
     var cellIDs: [[BlockID]]
     var cellBackgrounds: [[RGBAColor?]]
-    private let frameUnder = DocumentInk<DocumentTableFrame>()
-    private let frameOver = DocumentInk<DocumentTableFrame>()
+    let frameUnder = DocumentInk<DocumentTableFrame>()
+    let frameOver = DocumentInk<DocumentTableFrame>()
     var cellHAlign: [[TextAlignment]]
     var cellVAlign: [[VerticalAlignment]]
     var cells: [[BlockStack]]
@@ -441,24 +441,6 @@ final class TableBlockBox: CanvasBlock {
 
     func isHeaderRow(_ r: Int) -> Bool { rowIsHeader.indices.contains(r) && rowIsHeader[r] }
 
-    func contextualPaint() -> [LoomContextPaint] {
-        let fills = cellBackgrounds.enumerated().flatMap { row, colors in
-            colors.enumerated().compactMap { column, color in color.map { DocumentTableFrame.Cell(row: row, column: column, color: $0.hex) } }
-        }
-        var frame = DocumentTableFrame(border: borderWidth, columns: columnWidths, rows: rowHeights, cells: fills)
-        let height = borderWidth + rowHeights.reduce(0) { $0 + $1 + borderWidth }
-        let size = CGSize(width: ceil(totalGridWidth) + 1, height: ceil(height) + 1)
-        let theme = mapper.appearance.isDark ? LoomTheme.dark : LoomTheme.light
-        let place = CGAffineTransform(translationX: contentMinX, y: self.frame.minY)
-        var content: [LoomContextPaint] = [.transformed(place, [frameUnder.prepare(frame, size: size, theme: theme)])]
-        content.append(contentsOf: cells.joined().flatMap { $0.contextualPaint() })
-        if bordered {
-            frame.over = true
-            content.append(.transformed(place, [frameOver.prepare(frame, size: size, theme: theme)]))
-        }
-        return visibleRect.map { [.clipped(.rect($0), content)] } ?? content
-    }
-
     var visibleRect: CGRect? {
         totalGridWidth > layoutWidth ? CGRect(x: frame.minX, y: frame.minY, width: layoutWidth, height: frame.height) : nil
     }
@@ -493,10 +475,4 @@ final class TableBlockBox: CanvasBlock {
     var textStart: Int { nodeStart }
     var textLength: Int { 0 }
     var textOrigin: CGPoint { frame.origin }
-}
-
-private extension RGBAColor {
-    var hex: String {
-        "#" + [red, green, blue, alpha].map { String(format: "%02X", Int((min(1, max(0, $0)) * 255).rounded())) }.joined()
-    }
 }

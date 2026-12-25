@@ -14,6 +14,7 @@ import TelegramCoreBackend
 import ChatHistoryModel
 import ChatListUI
 import WebAppUI
+import WidgetSandbox
 import ImageCanvasUI
 import InputDataUI
 import LoomCore
@@ -35,6 +36,18 @@ import PeerModerationUI
 import TelegramMedia
 import TelegramUtils
 import GroupCallScreenUI
+
+extension WidgetRequestFailure: @retroactive WalletWidgetFailure {}
+
+extension WalletCall {
+    var checked: WalletWidgetCall {
+        switch self {
+        case let .sendTransaction(transaction, data): return (method, data, transaction.json)
+        case let .signData(signature, data): return (method, data, signature.json)
+        }
+    }
+}
+
 private func mapGroupCallJoinResult(_ result: RequestOrJoinGroupCallResult) -> ChatGroupCallJoinResult {
     switch result {
     case let .success(callContext): return .success(callContext)
@@ -436,7 +449,7 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     }
     HTMLWidgetWallet.open = { context, message, call, complete in
         guard #available(macOS 10.15, *), let context = context as? AccountContext else { complete(.failure(.notAllowed)); return }
-        openWidgetWallet(context: context, message: message, call: call, complete: complete)
+        openWidgetWallet(context: context, message: message, call: call.checked) { complete($0.map(WidgetRequestAnswer.init(result:))) }
     }
     hooks.showCalendar = { interaction, current, before, select in
         let context = interaction.interactionContext, peerId = interaction.peerId, threadId = interaction.chatLocation.threadId

@@ -10,14 +10,22 @@ struct ByteSet: Hashable {
 
     init() {}
 
+    init(_ byte: UInt8, ignoresCase: Bool) {
+        insert(byte)
+        guard ignoresCase, (65 ... 90).contains(byte) || (97 ... 122).contains(byte) else { return }
+        insert(byte ^ 32)
+    }
+
     init(where contains: (UInt8) -> Bool) {
         for byte in UInt8.min ... .max where contains(byte) { insert(byte) }
     }
 
+    init(_ range: ClosedRange<UInt8>) {
+        for byte in range { insert(byte) }
+    }
+
     init(of bytes: ArraySlice<UInt8>) {
-        var isPresent = [Bool](repeating: false, count: 256)
-        for byte in bytes { isPresent[Int(byte)] = true }
-        self.init { isPresent[Int($0)] }
+        for byte in bytes { insert(byte) }
     }
 
     subscript(byte: UInt8) -> Bool { bits[Int(byte >> 6)] >> UInt64(byte & 63) & 1 == 1 }
@@ -28,9 +36,42 @@ struct ByteSet: Hashable {
         return set
     }
 
+    var count: Int { bits[0].nonzeroBitCount + bits[1].nonzeroBitCount + bits[2].nonzeroBitCount + bits[3].nonzeroBitCount }
+
     var only: UInt8? {
-        guard (0 ..< 4).reduce(0, { $0 + bits[$1].nonzeroBitCount }) == 1 else { return nil }
-        return (UInt8.min ... .max).first { self[$0] }
+        guard count == 1 else { return nil }
+        for place in 0 ..< 4 where bits[place] != 0 { return UInt8(place << 6 + bits[place].trailingZeroBitCount) }
+        return nil
+    }
+
+    var ignoringCase: ByteSet {
+        let upper: UInt64 = 0x07ff_fffe
+        var set = self
+        set.bits[1] = bits[1] & ~upper | bits[1] >> 32 & upper
+        return set
+    }
+
+    static func == (left: ByteSet, right: ByteSet) -> Bool {
+        left.bits[0] == right.bits[0] && left.bits[1] == right.bits[1] && left.bits[2] == right.bits[2] && left.bits[3] == right.bits[3]
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(bits[0] ^ bits[1] &* 0x9e37_79b9_7f4a_7c15 ^ bits[2] &* 0xc2b2_ae3d_27d4_eb4f ^ bits[3] &* 0x1656_67b1_9e37_79f9)
+    }
+
+    @inline(__always)
+    func forEach(_ body: (Int) -> Void) {
+        for word in 0 ..< 4 {
+            var rest = bits[word]
+            if rest == .max {
+                for byte in word << 6 ..< (word + 1) << 6 { body(byte) }
+            } else {
+                while rest != 0 {
+                    body(word << 6 + rest.trailingZeroBitCount)
+                    rest &= rest - 1
+                }
+            }
+        }
     }
 
     mutating func insert(_ byte: UInt8) { bits[Int(byte >> 6)] |= 1 << UInt64(byte & 63) }
@@ -55,14 +96,14 @@ enum HighlightError: Error {
     case limit
 }
 
-indirect enum HighlightNode {
+enum HighlightNode {
     case bytes(ByteSet)
     case sequence([HighlightNode])
-    case choice([HighlightNode])
-    case group(Int, HighlightNode)
-    case look(HighlightNode, isNegative: Bool)
-    case whole(HighlightNode)
-    case loop(HighlightNode, least: Int, most: Int, isGreedy: Bool)
+    case choice([HighlightNode], isShared: Bool)
+    indirect case group(Int, HighlightNode)
+    indirect case look(HighlightNode, isNegative: Bool)
+    indirect case whole(HighlightNode)
+    indirect case loop(HighlightNode, least: Int, most: Int, isGreedy: Bool)
     case reference(Int)
     case textStart, textEnd, lineStart, lineEnd, wordEdge, wordInside
 }
@@ -90,10 +131,9 @@ struct HighlightPatternParser {
 
     private func peek(_ offset: Int = 0) -> UInt8? { position + offset < source.count ? source[position + offset] : nil }
 
-    private mutating func take(_ text: StaticString) -> Bool {
-        let bytes = Array(text.description.utf8)
-        guard source[position...].starts(with: bytes) else { return false }
-        position += bytes.count
+    private mutating func take(_ first: Unicode.Scalar, _ second: Unicode.Scalar? = nil) -> Bool {
+        guard peek() == UInt8(ascii: first), second.map({ peek(1) == UInt8(ascii: $0) }) ?? true else { return false }
+        position += second == nil ? 1 : 2
         return true
     }
 
@@ -111,7 +151,7 @@ struct HighlightPatternParser {
                 try items.append(parseItem(byte))
             }
         }
-        return choices.isEmpty ? joined(items) : .choice(choices + [joined(items)])
+        return choices.isEmpty ? joined(items) : .choice(choices + [joined(items)], isShared: false)
     }
 
     private func joined(_ items: [HighlightNode]) -> HighlightNode { items.count == 1 ? items[0] : .sequence(items) }
@@ -129,16 +169,14 @@ struct HighlightPatternParser {
         }
     }
 
-    private func literal(_ byte: UInt8) -> HighlightNode {
-        .bytes(ByteSet { ignoresCase ? ByteSet.lowered($0) == ByteSet.lowered(byte) : $0 == byte })
-    }
+    private func literal(_ byte: UInt8) -> HighlightNode { .bytes(ByteSet(byte, ignoresCase: ignoresCase)) }
 
     private mutating func parseGroup() throws -> HighlightNode {
         var kind: (HighlightNode) -> HighlightNode = { $0 }
-        if take("?:") {
-        } else if take("?=") {
+        if take("?", ":") {
+        } else if take("?", "=") {
             kind = { .look($0, isNegative: false) }
-        } else if take("?!") {
+        } else if take("?", "!") {
             kind = { .look($0, isNegative: true) }
         } else if peek() == UInt8(ascii: "?") || peek() == UInt8(ascii: "*") {
             throw HighlightError.pattern
@@ -264,16 +302,16 @@ struct HighlightPatternParser {
                     guard peek() != UInt8(ascii: "-") || peek(1) == UInt8(ascii: "]") else { throw HighlightError.pattern }
                     let range = ignoresCase ? (ByteSet.lowered(first), ByteSet.lowered(last)) : (first, last)
                     guard range.0 <= range.1 else { throw HighlightError.pattern }
-                    set = set | ByteSet { (range.0 ... range.1).contains($0) }
+                    set = set | ByteSet(range.0 ... range.1)
                 } else {
-                    set = set | ByteSet { ignoresCase ? ByteSet.lowered($0) == ByteSet.lowered(first) : $0 == first }
+                    set = set | ByteSet(first, ignoresCase: ignoresCase)
                 }
             }
             isEmpty = false
         }
         guard take("]") else { throw HighlightError.pattern }
         let members = isInverted ? set.inverted : set
-        return .bytes(ignoresCase ? ByteSet { members[ByteSet.lowered($0)] } : members)
+        return .bytes(ignoresCase ? members.ignoringCase : members)
     }
 
     private mutating func parseMember() throws -> UInt8 {

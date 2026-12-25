@@ -187,8 +187,9 @@ final class InputContextLoomSessionTests: XCTestCase {
 
         let suite = "InputContextLoomLockdown-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
+        let previous = LockdownMode.defaults
         LockdownMode.defaults = defaults
-        defer { defaults.removePersistentDomain(forName: suite); LockdownMode.defaults = .standard }
+        defer { defaults.removePersistentDomain(forName: suite); LockdownMode.defaults = previous }
 
         let session = InputContextLoomMedia(chatInteraction: nil, widgetHeights: cache.widgetHeights)
         _ = session.prepare(.init(value: .list([]), kind: "inline", entries: ["7": .contextResult(col, w1, 7)], peers: [], widgetIds: ["7"]), result: nil)

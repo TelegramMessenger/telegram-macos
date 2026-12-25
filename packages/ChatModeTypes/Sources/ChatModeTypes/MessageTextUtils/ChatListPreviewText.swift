@@ -387,11 +387,8 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
                 result.mark(NSRange(location: 0, length: label), .service)
             }
         }
-        if !notifications, let media = message.media.first as? TelegramMediaPoll {
-            result.embedEmoji(media.textEntities, associatedMedia: message.associatedMedia, offset: 3)
-        }
-        if !notifications, let media = message.media.first as? TelegramMediaTodo {
-            result.embedEmoji(media.textEntities, associatedMedia: message.associatedMedia, offset: 3)
+        if !notifications, let list = listPreview(message.media.first, innerSubject: innerSubject) {
+            result.embedEmoji(list.entities, associatedMedia: message.associatedMedia, offset: result.length - list.text.utf16.count)
         }
     } else if let action = actionMedia {
         let service = serviceMessageText(message, accountPeerId: accountPeerId, isReplied: isReplied)

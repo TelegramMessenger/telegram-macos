@@ -46,7 +46,7 @@ final class AttributedCopyTests: XCTestCase {
         let copied = try XCTUnwrap(box.copied.first)
         XCTAssertEqual(copied.string, "Pay now via the site today")
         let site = (copied.string as NSString).range(of: "the site")
-        XCTAssertEqual(copied.attribute(.link, at: site.location, effectiveRange: nil) as? LoomMarkdownLink, LoomMarkdownLink(target: "https://telegram.org"))
+        XCTAssertEqual(copied.attribute(.link, at: site.location, effectiveRange: nil) as? LoomUI.LoomMarkdownLink, LoomUI.LoomMarkdownLink(target: "https://telegram.org"))
         var linkRange = NSRange()
         _ = copied.attribute(.link, at: site.location, effectiveRange: &linkRange)
         XCTAssertEqual(linkRange, site)
@@ -68,7 +68,7 @@ final class AttributedCopyTests: XCTestCase {
         let copied = try XCTUnwrap(box.copied.first)
         XCTAssertEqual(copied.string, "site today")
         var range = NSRange()
-        XCTAssertEqual(copied.attribute(.link, at: 0, effectiveRange: &range) as? LoomMarkdownLink, LoomMarkdownLink(target: "https://telegram.org"))
+        XCTAssertEqual(copied.attribute(.link, at: 0, effectiveRange: &range) as? LoomUI.LoomMarkdownLink, LoomUI.LoomMarkdownLink(target: "https://telegram.org"))
         XCTAssertEqual(range, NSRange(location: 0, length: 4))
     }
 

@@ -103,8 +103,7 @@ This takes a while, mostly because of WebRTC. The script:
    `SpeechNative` builds the on-device speech static library (`libtelegram_speech.a`) from
    `third-party/speech-native` into `core-xprojects/speech-native/build`.
 3. Copies public headers into the `SharedHeaders` directories that `tgcalls`, the
-   OpusBinding, FFMpegBinding, OpenSSLEncryptionProvider, libwebp and Mozjpeg packages
-   expect.
+   OpusBinding, FFMpegBinding, OpenSSLEncryptionProvider and ImageDecodeXPC packages expect.
 4. Runs the `td` macOS cleanup for `TdBinding`.
 
 Framework preparation compares source, toolchain and dependency fingerprints and
@@ -149,9 +148,8 @@ sh core-xprojects/nova-engine/nova-engine/build.sh \
 
 Package resolution stops until it is built ("local binary target 'NovaEngineFFI' … does
 not contain a binary artifact"), and the app never builds without it: Nova is the only
-JavaScript engine widgets have. On widget-sandbox's macOS branch the `WidgetSandbox`
-library the app links has no QuickJS; QuickJS is in `WidgetSandboxQuickJS`, which only
-widget-sandbox's tests and tools link to compare the engines. twidget's in-process
+JavaScript engine widgets have. widget-sandbox's macOS branch
+builds no QuickJS. twidget's in-process
 `HTMLScript` runs on JavaScriptCore and is not linked by the app.
 
 ## 4. Build the app

@@ -9,7 +9,7 @@ import XCTest
 final class DocumentHostileMessageTests: XCTestCase {
     private typealias Answer = HeadlessIsolatedHelpers.Answer
 
-    private func surface(_ width: Int = 8, _ height: Int = 8) throws -> IOSurface { try XCTUnwrap(DocumentLimits.makeSurface(width: width, height: height)) }
+    private func surface(_ width: Int = 8, _ height: Int = 8) throws -> DocumentSurface { try XCTUnwrap(DocumentLimits.makeSurface(width: width, height: height)) }
 
     private func requests() throws -> [DocumentRequest] {
         [DocumentRequest(.warmUp([.pdf, .text])), DocumentRequest(.warmUp(.subject)), DocumentRequest(.receivedPDF, data: Data("%PDF".utf8)), DocumentRequest(.naturalPDF(page: 3, includeText: true), data: Data([1, 2])),
@@ -66,7 +66,7 @@ final class DocumentHostileMessageTests: XCTestCase {
             body(&writer)
             return writer.data
         }
-        let forged: [(DocumentOperation, Data, Data, IOSurface?)] = [
+        let forged: [(DocumentOperation, Data, Data, DocumentSurface?)] = [
             (.warmUp, head { $0.put(Int32(16)) }, Data(), nil), (.warmUpSubject, head { $0.put(Int32(1)) }, Data(), nil), (.warmUp, head { $0.put(Int32(-1)) }, Data(), nil),
             (.naturalPDF, head { $0.put(Int32(-1)); $0.put(true) }, Data([1]), nil), (.text, head { $0.put(Int32(99)); $0.put(false) }, Data([1]), nil),
             (.text, head { $0.put(DocumentTextFormat.inlineMarkdown.rawValue); $0.put(true); $0.put(String(repeating: "x", count: 4097)); $0.put("") }, Data([1]), nil),
@@ -88,7 +88,7 @@ final class DocumentHostileMessageTests: XCTestCase {
         let text = DocumentWire.encode(DocumentAttributedText(text: "ok", runs: [])), contact = DocumentWire.encode(FakeDocumentHelper.contact())
         let page = FakeDocumentHelper.naturalPage()
         func carrying(_ data: Data?) -> Answer { .uncheckedMessage(IsolatedMessage(head: Data(), bulk: data ?? Data(), surface: extra)) }
-        func forged(_ metadata: DocumentPDFMetadata, _ surface: IOSurface) throws -> Answer {
+        func forged(_ metadata: DocumentPDFMetadata, _ surface: DocumentSurface) throws -> Answer {
             .uncheckedMessage(DocumentReply.picture(try XCTUnwrap(DocumentWire.encode(metadata)), surface: surface))
         }
         typealias Call = (DocumentClient) -> Bool

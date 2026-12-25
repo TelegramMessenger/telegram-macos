@@ -11,7 +11,6 @@ struct WalletHomeState: Equatable {
     var isResolvingSigningAccess: Bool = false
     var pendingControl: String = ""
     var hiddenChats: FeatureHiddenChatsVisibility = .unfiltered
-
 }
 
 @available(macOS 10.15, *)

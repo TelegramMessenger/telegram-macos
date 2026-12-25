@@ -1,3 +1,7 @@
+import BoundedMemory
+import MacPixels
+import PlatformRasterMac
+import PlatformServices
 import Vision
 
 @available(macOS 10.15, *)
@@ -10,6 +14,21 @@ public final class MacDocumentReader {
 
     public enum Picture {
         case image(CGImage), buffer(CVPixelBuffer)
+
+        public init?(image: PlatformImage) {
+            guard let native = image.cgImage else { return nil }
+            self = .image(native)
+        }
+
+        public init?(surface: PlatformFrameSurface) {
+            guard surface.pixelFormat == kCVPixelFormatType_32RGBA || surface.pixelFormat == kCVPixelFormatType_32BGRA,
+                  let buffer = (surface as? IOSurface).flatMap(SurfaceBytes.pixelBuffer),
+                  CVPixelBufferGetWidth(buffer) == surface.width, CVPixelBufferGetHeight(buffer) == surface.height,
+                  CVPixelBufferGetBytesPerRow(buffer) == surface.bytesPerRow, CVPixelBufferGetPixelFormatType(buffer) == surface.pixelFormat else { return nil }
+            CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, CGColorSpaceCreateDeviceRGB(), .shouldPropagate)
+            CVBufferSetAttachment(buffer, kCVImageBufferAlphaChannelModeKey, kCVImageBufferAlphaChannelMode_PremultipliedAlpha, .shouldPropagate)
+            self = .buffer(buffer)
+        }
     }
 
     public struct Session {

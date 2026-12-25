@@ -108,11 +108,12 @@ typedef struct {
 typedef struct {
     MDMediaTiming timing;
     double duration;
-    int32_t width;
-    int32_t height;
+    double width;
+    double height;
     double frameRate;
 } MDMediaFacts;
 
+bool MDProbeInputTiming(void *context, int64_t size, MDInputRead read, MDMediaTiming *result);
 bool MDProbeInput(void *context, int64_t size, MDInputRead read, MDMediaFacts *result, char *title, char *performer, size_t capacity);
 
 static inline void *MDSessionContext(uintptr_t token) { return (void *)token; }

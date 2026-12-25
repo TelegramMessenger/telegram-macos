@@ -4,7 +4,7 @@ import InputView
 func chatQuoteTextRange(in shown: ChatTextValue, text: String, offset: Int?) -> NSRange? {
     guard !text.isEmpty else { return nil }
     var replacements: [(layout: NSRange, original: NSRange)] = []
-    let originalString = NSMutableString()
+    let originalString = NSMutableString(string: "")
     let layoutText = shown.string as NSString
     var cursor = 0
     for substitution in shown.substitutions where substitution.range.location >= cursor && NSMaxRange(substitution.range) <= layoutText.length {

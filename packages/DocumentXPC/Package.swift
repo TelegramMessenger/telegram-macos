@@ -8,6 +8,7 @@ let package = Package(
     name: "DocumentXPC",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "DocumentRecords", targets: ["DocumentRecords"]),
         .library(name: "DocumentXPC", targets: ["DocumentXPC"]),
         .library(name: "DocumentServer", targets: ["DocumentServer"]),
     ],
@@ -26,11 +27,12 @@ let package = Package(
         .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),
         .target(name: "DocumentTextCore", dependencies: ["DocumentRecords", .product(name: "TextDetection", package: "LoomTelegramAPI")]),
         .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore"]),
+        .target(name: "DocumentClientCore", dependencies: ["DocumentRecords", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "DocumentXPC", dependencies: [
+            "DocumentClientCore",
             "DocumentMessages",
             .target(name: "DocumentNative", condition: mac),
             "DocumentRecords",
-            .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
             .product(name: "MacPixels", package: "PlatformMac", condition: mac),
@@ -40,14 +42,50 @@ let package = Package(
         .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedLibrary("sqlite3")]),
         .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentContactCore", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
         .testTarget(name: "DocumentRecordsTests", dependencies: ["DocumentRecords", "DocumentContactCore"]),
+        .testTarget(name: "DocumentClientCoreTests", dependencies: ["DocumentClientCore", "DocumentRecords", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "DocumentTextCoreTests", dependencies: ["DocumentTextCore", "DocumentRecords"]),
         .testTarget(name: "DocumentMessagesTests", dependencies: ["DocumentMessages", "DocumentRecords"]),
         .testTarget(name: "DocumentImportCoreTests", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentRecords"]),
-        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
     ],
     cxxLanguageStandard: .cxx20
 )
 
+#if os(Linux) || os(Windows)
+let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionService"]
+let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
+#if os(Linux)
+let wallpaperDependencies: [Target.Dependency] = [.product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "Svg", package: "Svg")]
+package.dependencies.removeAll { ["PlatformMac", "libphonenumber"].contains($0.name) }
+#else
+let wallpaperDependencies: [Target.Dependency] = []
+package.dependencies.removeAll { ["PlatformMac", "Svg", "libphonenumber"].contains($0.name) }
+#endif
+package.dependencies.append(.package(name: "Loom", path: "../Loom"))
+package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+package.dependencies.append(.package(name: "Strings", path: "../Strings"))
+package.targets.removeAll { macOnly.contains($0.name) }
+for target in package.targets where target.name == "DocumentXPC" {
+    target.linkerSettings = nil
+    target.dependencies.removeAll {
+        switch $0 {
+        case let .productItem(_, package, _, _): return package == "PlatformMac"
+        case let .targetItem(name, _), let .byNameItem(name, _): return macOnly.contains(name)
+        @unknown default: return false
+        }
+    }
+}
+package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
+    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "PhoneNumbers", package: "Strings")
+] + wallpaperDependencies))
+package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
+package.products += services.map { .executable(name: $0, targets: [$0]) }
+package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process]) }
+package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentRecords"], sources: ["DocumentPoisonFileTests.swift"]))
+package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }))
+#else
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -55,7 +93,8 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-    package.dependencies.removeAll { $0.name != "LoomTelegramAPI" }
+    package.dependencies.removeAll { !["BoundedInflate", "LoomTelegramAPI", "PlatformServices"].contains($0.name) }
     package.targets.removeAll { ["DocumentXPC", "DocumentNative", "DocumentServer", "DocumentXPCTests"].contains($0.name) }
     package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 }
+#endif

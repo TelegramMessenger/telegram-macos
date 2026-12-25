@@ -1,10 +1,5 @@
 import Foundation
 import PlatformServices
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
 
 public enum RemoteImageOption {
     public static let maxPixelSize = "kCGImageSourceThumbnailMaxPixelSize"
@@ -183,15 +178,8 @@ public func isolatedIcnsRaster(_ data: Data, identity: String?, pixels: Int) -> 
 }
 
 public func isolatedFileIdentity(_ url: URL, count: Int) -> String? {
-    guard url.isFileURL else { return nil }
-    var info = stat()
-    guard stat(url.path, &info) == 0, Int(info.st_size) == count else { return nil }
-    #if os(macOS)
-    let modified = info.st_mtimespec
-    #elseif os(Linux)
-    let modified = info.st_mtim
-    #endif
-    return "file:\(url.path):\(info.st_size):\(modified.tv_sec).\(modified.tv_nsec):\(info.st_ino)"
+    guard url.isFileURL, let file = Platform.current.regularFiles.version(ofFile: url.path), Int(file.size) == count else { return nil }
+    return "file:\(url.path):\(file.size):\(file.stamp)"
 }
 
 public struct RemoteWebPImageFrame {

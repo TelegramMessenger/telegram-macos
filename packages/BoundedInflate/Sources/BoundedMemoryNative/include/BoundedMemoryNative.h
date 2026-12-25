@@ -28,6 +28,7 @@ void BMCrashLeave(uintptr_t previous);
 #ifdef __OBJC__
 @class IOSurface;
 ptrdiff_t BMSurfaceCapacity(IOSurface *surface);
+ptrdiff_t BMSurfacePlaneOffset(IOSurfaceRef surface, size_t plane);
 #endif
 bool BMSurfaceZero(IOSurfaceRef surface, size_t offset, size_t count);
 bool BMSurfaceWrite(IOSurfaceRef surface, size_t offset, CFDataRef data, size_t sourceOffset, size_t count);

@@ -20,7 +20,7 @@ final class ChatInputStagedFilesProvider {
     private static let timedExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif", "mp4", "mov", "m4v", "webm", "mkv", "avi"]
     private final class Images: LoomImageSource {
         var files: [Int: ChatCustomStagedFile] = [:]
-        let remove = symbolImage("xmark", color: .white, size: 9, weight: .bold)
+        let remove = Hosts.current.symbol("xmark", color: .white, size: 9, weight: .bold)
         private var cache: [String: LoomPixelImage] = [:]
 
         func handles(_ name: String) -> Bool { name.hasPrefix("chatStaged:") }

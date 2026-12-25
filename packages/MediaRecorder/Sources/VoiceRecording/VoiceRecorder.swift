@@ -32,6 +32,7 @@ public final class VoiceRecorder {
     private var pendingPacket: [UInt8] = []
     private var microphone: PlatformMicrophone?
     private var paused = true
+    private var keptDuration: Double?
 
     private var waveformMeter = RecorderWaveformMeter()
     private var upsampler: RecorderPCM16Upsampler?
@@ -229,13 +230,22 @@ public final class VoiceRecorder {
         self.finishPCM()
         var tail = self.pendingPacket
         self.pendingPacket = []
-        guard recorderFinishEncoderPacket(&tail, write: { self.encode($0) }, end: { self.encoder?.finish() == true && self.file.store() }) else {
+        guard recorderFinishEncoderPacket(&tail, write: { self.encode($0) }, end: { self.encoder?.finish() == true }) else {
             self.pendingPacket = tail
             return nil
         }
+        guard self.file.store() || self.keepStoredPart() else { return nil }
         let voice = self.recorded(displays: false)
         self.upload?.fileDidChangedSize(true)
         return voice
+    }
+
+    private func keepStoredPart() -> Bool {
+        let whole = self.duration, stored = self.file.storedDuration
+        guard stored > 0, stored <= whole else { return false }
+        self.waveformMeter.trim(from: 0, to: stored / whole)
+        self.keptDuration = stored
+        return true
     }
 
     public var unstoredDuration: Double? { self.file.isStored ? nil : self.duration }
@@ -245,7 +255,7 @@ public final class VoiceRecorder {
     }
 
     private func recorded(displays: Bool) -> RecordedVoice {
-        return RecordedVoice(duration: self.duration, waveform: self.waveform(buckets: 100),
+        return RecordedVoice(duration: self.keptDuration ?? self.duration, waveform: self.waveform(buckets: 100),
                              displayWaveform: displays ? self.waveform(buckets: 400) : nil, uploadId: self.upload?.id, path: self.file.path)
     }
 

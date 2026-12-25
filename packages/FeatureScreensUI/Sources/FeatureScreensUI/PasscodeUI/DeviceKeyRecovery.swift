@@ -1,4 +1,5 @@
 import BuildConfig
+import Foundation
 import SwiftSignalKit
 import PlatformServices
 

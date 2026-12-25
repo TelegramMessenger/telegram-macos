@@ -172,10 +172,7 @@ final class ChatHistoryProjector {
             MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
         }
         return (older.isEmpty ? shown : (older + shown).sorted { $0.index < $1.index }).map { entry in
-            guard let reply = entry.message.replyAttribute,
-                  entry.message.associatedMessages[reply.messageId].map({ hiddenChats.isVisibleWithoutHistory($0, floor: floor) }) != true else { return entry }
-            let message = entry.message.withUpdatedAttributes(entry.message.attributes.filter { !($0 is ReplyMessageAttribute) && !($0 is QuotedReplyMessageAttribute) })
-            return MessageHistoryEntry(message: message, isRead: entry.isRead, location: entry.location, monthLocation: entry.monthLocation, attributes: entry.attributes)
+            MessageHistoryEntry(message: hiddenChats.withoutHiddenReply(entry.message, floor: floor), isRead: entry.isRead, location: entry.location, monthLocation: entry.monthLocation, attributes: entry.attributes)
         }
     }
 
@@ -231,5 +228,13 @@ final class ChatHistoryProjector {
             return ChatWrappedEntry(appearance: AppearanceWrapperEntry(entry: isPrompt ? entry.withUpdatedRenderType(.bubble) : entry, appearance: style.appearance),
                                     tag: view.tag, commentDiscussionGroupId: groupId)
         }
+    }
+}
+
+extension HiddenChatsContext {
+    func withoutHiddenReply(_ message: Message, floor: Int32) -> Message {
+        guard let reply = message.replyAttribute,
+              message.associatedMessages[reply.messageId].map({ isVisibleWithoutHistory($0, floor: floor) }) != true else { return message }
+        return message.withUpdatedAttributes(message.attributes.filter { !($0 is ReplyMessageAttribute) && !($0 is QuotedReplyMessageAttribute) })
     }
 }

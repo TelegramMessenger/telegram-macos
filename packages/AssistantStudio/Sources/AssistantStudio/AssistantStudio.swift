@@ -424,7 +424,7 @@ public final class AssistantStudio {
         }
     }
 
-    func prepareMetadata(_ id: String) {
+    package func prepareMetadata(_ id: String) {
         guard let files = try? draftFiles(id) else { return }
         var inputs = LoomPluginPackage.metadataInputs(files)
         if let stamped = try? stamped(id, files: files, version: nil) {

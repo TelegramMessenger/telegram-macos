@@ -4,32 +4,6 @@ import Strings
 
 public extension LoomView {
     static var focusedEventRoute: (LoomView) -> (NSEvent) -> Bool = { $0.routeCapturedPointer }
-
-    func onAccessibility(press: @escaping () -> Bool, showMenu: @escaping () -> Bool) {
-        hostAccessibilityActions = [
-            #selector(NSAccessibilityProtocol.accessibilityPerformPress): press,
-            #selector(NSAccessibilityProtocol.accessibilityPerformShowMenu): showMenu
-        ]
-    }
-
-    func setAccessibility(role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
-        setAccessibilityRole(role.map(NSAccessibility.Role.init))
-        setAccessibilityCustomActions(actions?.map(NSAccessibilityCustomAction.init))
-    }
-
-    static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(LoomModifierFlags(rawValue: flags.rawValue)) }
-
-    @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { (event as? LoomInputEvent).flatMap { keyName($0) } }
-
-    func scroll(_ event: PlatformInputEvent, in scroll: Element) { (event as? NSEvent).map { scrollWheel(with: $0, scrolling: scroll) } }
-    @_disfavoredOverload func autoscroll(_ scroll: Element, with event: PlatformInputEvent) { (event as? LoomInputEvent).map { autoscroll(scroll, with: $0) } }
-    func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool { (event as? NSEvent).map { handleRevealScrollWheel($0, at: point) } ?? false }
-}
-
-public extension AssistantContextResolver {
-    static func resolve(in window: PlatformWindow, atWindowPoint point: CGPoint) -> AssistantDropTarget? {
-        (window as? NSWindow).flatMap { resolve(in: $0, atWindowPoint: point) }
-    }
 }
 
 public extension PlatformResponder {
@@ -41,42 +15,6 @@ public extension Window {
     func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint { source === self ? point : convertFromScreen(source.convertToScreen(CGRect(origin: point, size: .zero))).origin }
 
     func point(of event: PlatformInputEvent) -> CGPoint? { event.hostWindow.map { point(event.locationInWindow, from: $0) } }
-
-    func set(_ kind: PlatformEventKind, with owner: AnyObject, priority: HandlerPriority = .low, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult) {
-        set(mouseHandler: handler, with: owner, for: kind, priority: priority)
-    }
-
-    func remove(_ kind: PlatformEventKind, of owner: AnyObject) {
-        remove(object: owner, for: kind)
-    }
-
-    func remove(_ key: KeyboardKey, of owner: AnyObject) {
-        remove(object: owner, for: key)
-    }
-
-    func set(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags?, with owner: AnyObject, priority: HandlerPriority = .low, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult) {
-        set(handler: handler, with: owner, for: key, priority: priority, modifierFlags: modifiers)
-    }
-}
-
-public extension PlatformCurve {
-    init(_ name: CAMediaTimingFunctionName) {
-        switch name {
-        case .linear: self = .linear
-        case .easeIn: self = .easeIn
-        case .easeInEaseOut: self = .easeInOut
-        case .spring: self = .spring
-        default: self = .easeOut
-        }
-    }
-}
-
-public extension CAMediaTimingFunction {
-    static func curve(_ curve: PlatformCurve) -> CAMediaTimingFunction { LoomTiming.curve(curve).function }
-}
-
-public extension LoomTiming {
-    static func curve(_ curve: PlatformCurve) -> LoomTiming { curve == .spring ? LoomView.scrollTiming : .named(curve.rawValue) }
 }
 
 public final class HoverTooltip: NSObject {

@@ -22,19 +22,6 @@ private final class FlowRow: HostedRowItem {
     override func makeSize(_ width: CGFloat = CGFloat.greatestFiniteMagnitude, oldWidth: CGFloat = 0) -> Bool { measured.append(width); return super.makeSize(width, oldWidth: oldWidth) }
 }
 
-private final class FlowEmptyOverlay: HostedRowItem, ChatHistoryEmptyOverlayItem {
-    private(set) var overlayView: LoomView?
-    private(set) var updates: [NSSize] = []
-    init() { super.init(NSMakeSize(400, 400), stableId: 0) }
-    func makeEmptyOverlay(frame: NSRect) -> ChatHistoryEmptyOverlay? {
-        let env = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let doc = Document(nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Empty")))])])
-        guard let screen = LoomEmbeddedScreen(.binary(doc.encoded()), environment: env, account: nil, frame: frame) else { return nil }
-        overlayView = screen.view
-        return ChatHistoryEmptyOverlay(self, screen: screen) { $0.updates.append(screen.view.bounds.size) }
-    }
-}
-
 private final class FlowSurface: ChatHistoryTestSurface {
     var presented: [[AnyHashable]] = [], motionDepth = 0, animations: [(distance: CGFloat, from: CGFloat?)] = []
     var distancesBeforeAnimations: [CGFloat] = [], animationDurations: [Double] = [], completesScrollAnimations = true
@@ -103,18 +90,13 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         wait(for: [drained], timeout: 5)
     }
 
-    func testEmptyOverlayWheelSettleRoundVideoPIPAndLayoutLookup() throws {
+    func testEmptyNoticeWheelSettleRoundVideoPIPAndLayoutLookup() throws {
         UITestBootstrap.install()
-        let (emptyModel, _) = makeModel(rows: 0), first = FlowEmptyOverlay()
-        emptyModel.emptyItem = first; emptyModel.updateEmpties()
-        let view = try XCTUnwrap(first.overlayView)
-        XCTAssertTrue(view.superview === emptyModel.container && first.updates.last == NSMakeSize(400, 400))
-        let replacement = FlowEmptyOverlay(); emptyModel.emptyItem = replacement; emptyModel.updateEmpties()
-        emptyModel.container.setFrameSize(NSMakeSize(320, 480))
-        XCTAssertTrue(replacement.overlayView == nil && replacement.updates.last == NSMakeSize(320, 480))
-        let countBefore = replacement.updates.count; emptyModel.updateEmptyLayout(transition: .immediate)
-        XCTAssertEqual(replacement.updates.count, countBefore + 1)
-        emptyModel.emptyChecker = { _ in false }; emptyModel.updateEmpties(); XCTAssertNil(view.superview)
+        let (emptyModel, _) = makeModel(rows: 0)
+        var shown: [Bool] = []
+        emptyModel.onEmpty = { empty, _ in shown.append(empty) }
+        emptyModel.updateEmpties(); emptyModel.emptyChecker = { _ in false }; emptyModel.updateEmpties()
+        XCTAssertEqual(shown, [true, false])
 
         let (wheelModel, _) = makeModel(rows: 20), bridge = wheelModel.positionBridge, settle = 0.4, t0 = CACurrentMediaTime()
         bridge.inputStep(.wheel, settleAfter: settle); XCTAssertEqual(bridge.engine.summary.tracking, .wheel)

@@ -1,6 +1,6 @@
 import Foundation
-#if canImport(IOSurface)
-import BoundedMemory
+#if canImport(IsolatedBulk)
+import IsolatedBulk
 import MacPixels
 #endif
 import DocumentMessages
@@ -21,7 +21,7 @@ public enum DocumentReceivedPDFWire {
     }
 }
 
-#if canImport(IOSurface)
+#if canImport(IsolatedBulk)
 extension DocumentReceivedPDFWire {
     #if DEBUG
     static var testDidClearPixels: ((Int) -> Void)?
@@ -31,29 +31,29 @@ extension DocumentReceivedPDFWire {
         _ = MacDisplayProfile.current(useCached: true)
     }
 
-    public static func encodeSurface(metadata: Data, width: Int, height: Int, pixelBits: Int, info: UInt32, sourceRow: Int, pixels: NSData) -> (metadata: Data, surface: IOSurface)? {
+    public static func encodeSurface(metadata: Data, width: Int, height: Int, pixelBits: Int, info: UInt32, sourceRow: Int, pixels: NSData) -> (metadata: Data, surface: DocumentSurface)? {
         let pixelBytes = pixelBits / 8
-        let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * pixelBytes)
+        let row = XPCFrameSurface.alignedRow(bytes: width * pixelBytes)
         let format = DocumentSurfaceLayout.format(pixelBits: pixelBits, info: info)
         guard row <= DocumentLimits.maximumPixelBytes / height,
-              let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: pixelBytes, .bytesPerRow: row, .pixelFormat: format]),
+              let surface = XPCFrameSurface.make(width: width, height: height, bytesPerElement: pixelBytes, bytesPerRow: row, pixelFormat: format),
               DocumentLimits.surfaceLayout(surface).isValid(width: width, height: height, pixelBytes: pixelBytes, format: format) else { return nil }
         guard initializePixels(source: pixels, sourceRow: sourceRow, surface: surface, activeRow: width * pixelBytes) else { return nil }
         return (metadata, surface)
     }
 
-    public static func initializePixels(source: NSData, offset: Int = 0, sourceRow: Int, surface: IOSurface, activeRow: Int) -> Bool {
+    public static func initializePixels(source: NSData, offset: Int = 0, sourceRow: Int, surface: DocumentSurface, activeRow: Int) -> Bool {
         guard surface.planeCount == 0, surface.allocationSize > 0, surface.allocationSize <= DocumentLimits.maximumPixelBytes else { return false }
         return initializePixels(source: source, offset: offset, sourceRow: sourceRow, target: .surface(surface), targetRow: surface.bytesPerRow, activeRow: activeRow, height: surface.height)
     }
 
     enum PixelTarget {
-        case surface(IOSurface)
-        case region(IOSurface, Range<Int>)
+        case surface(DocumentSurface)
+        case region(DocumentSurface, Range<Int>)
     }
 
     static func initializePixels(source: NSData, offset: Int = 0, sourceRow: Int, target: PixelTarget, targetRow: Int, activeRow: Int, height: Int) -> Bool {
-        let surface: IOSurface, region: Range<Int>
+        let surface: DocumentSurface, region: Range<Int>
         switch target {
         case let .surface(value):
             surface = value
@@ -67,15 +67,14 @@ extension DocumentReceivedPDFWire {
         guard height > 0, height <= 8192, activeRow > 0, activeRow <= sourceRow, activeRow <= targetRow,
               offset >= 0, offset <= source.length, sourceRow <= (source.length - offset) / height,
               targetRow <= allocationSize / height, allocationSize <= DocumentLimits.maximumPixelBytes else { return false }
-        let surfaceRef = surface as IOSurfaceRef
         let count = targetRow * height
         let copied = if sourceRow == activeRow && targetRow == activeRow {
-            BMSurfaceWrite(surfaceRef, region.lowerBound, source as CFData, offset, count)
+            surface.writeBytes(source as Data, range: offset ..< offset + count, at: region.lowerBound)
         } else {
-            BMSurfaceWriteRows(surfaceRef, region.lowerBound, targetRow, source as CFData, offset, sourceRow, activeRow, height)
+            surface.writeRows(source as Data, from: offset, sourceRow: sourceRow, rowBytes: activeRow, rows: height, at: region.lowerBound, targetRow: targetRow)
         }
         guard copied else { return false }
-        if allocationSize > count, !SurfaceBytes.zero(surface, offset: region.lowerBound + count, count: allocationSize - count) { return false }
+        if allocationSize > count, !surface.zeroBytes(offset: region.lowerBound + count, count: allocationSize - count) { return false }
         #if DEBUG
         testDidClearPixels?((targetRow - activeRow) * height + allocationSize - count)
         #endif
@@ -87,14 +86,14 @@ extension DocumentReceivedPDFWire {
         return space.map { PlatformPixelLayout(width: frame.width, height: frame.height, bytesPerRow: row, format: frame.bits == 16 ? .rgba16Float : frame.info == 0x2002 ? .bgra8 : .rgba8, colorSpace: $0) }
     }
 
-    public static func decode(metadata data: Data, surface: IOSurface) -> DocumentPDFPage? {
+    public static func decode(metadata data: Data, surface: DocumentSurface) -> DocumentPDFPage? {
         guard let (frame, row) = surfaceFrame(data, surface: surface) else { return nil }
         return page(frame, raster: layout(frame, row: row).flatMap { PlatformImage(surface: surface, layout: $0) })
     }
 
-    static func accepts(metadata: Data, surface: IOSurface) -> Bool { surfaceFrame(metadata, surface: surface) != nil }
+    static func accepts(metadata: Data, surface: DocumentSurface) -> Bool { surfaceFrame(metadata, surface: surface) != nil }
 
-    private static func surfaceFrame(_ data: Data, surface: IOSurface) -> (frame: DocumentRasterFrame, row: Int)? {
+    private static func surfaceFrame(_ data: Data, surface: DocumentSurface) -> (frame: DocumentRasterFrame, row: Int)? {
         guard let frame = DocumentLimits.surfaceLayout(surface).rasterFrame(data, colorSpaces: colorSpaceCount) else { return nil }
         return (frame, surface.bytesPerRow)
     }

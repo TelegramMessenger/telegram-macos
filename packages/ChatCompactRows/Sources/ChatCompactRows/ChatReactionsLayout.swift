@@ -14,6 +14,7 @@ import Strings
 import TelegramContext
 import InlineStickerLayer
 import Foundation; import InputTextView
+import ReactionsLayout
 import TelegramTheme
 import TelegramUtils
 
@@ -24,10 +25,11 @@ public final class ChatReactionsLayout {
         public let textColor: PlatformColor
         public let selectedColor: PlatformColor
         public let textSelectedColor: PlatformColor
-        public let reactionSize: NSSize
-        public let avatarSize: NSSize
-        public let insetOuter: CGFloat
-        public let insetInner: CGFloat
+        public let metrics: ReactionMetrics
+        public var reactionSize: NSSize { metrics.reactionSize }
+        public var avatarSize: NSSize { metrics.avatarSize }
+        public var insetOuter: CGFloat { metrics.insetOuter }
+        public var insetInner: CGFloat { metrics.insetInner }
 
         public let overlay: Bool
 
@@ -72,8 +74,7 @@ public final class ChatReactionsLayout {
                 selectedText = selection.underTextColor
             }
             return .init(bgColor: background, textColor: text, selectedColor: selection,
-                         textSelectedColor: selectedText, reactionSize: CGSize(width: 16, height: 16), avatarSize: CGSize(width: 20, height: 20),
-                         insetOuter: 10, insetInner: 5, overlay: renderType == .bubble && isOutOfBounds && hasWallpaper)
+                         textSelectedColor: selectedText, metrics: .standard, overlay: renderType == .bubble && isOutOfBounds && hasWallpaper)
         }
     }
     
@@ -134,7 +135,7 @@ public final class ChatReactionsLayout {
         }
 
         public let value: MessageReaction
-        public let text: TelegramTextLayout?
+        public let text: ReactionText?
         public let presentation: Theme
         
         public let source: Source
@@ -170,18 +171,13 @@ public final class ChatReactionsLayout {
             self.starReact = starReact
             let peers = value.value.isEmpty ? [] : recentPeers
             self.avatars = peers
-            let title = savedMessageTags?.tags.first(where: { $0.reaction == value.value })?.title
-                ?? (peers.isEmpty && mode != .tag ? Int(value.count).prettyNumber : nil)
-            self.text = value.value.isEmpty ? nil : title.map {
-                TelegramTextLayout(LoomCoreTextBackend.Label($0, font: .normal(.text), color: (value.isSelected ? presentation.textSelectedColor : presentation.textColor).cgColor))
-            }
+            self.text = ReactionText(value.facts, tagTitle: savedMessageTags?.tags.first(where: { $0.reaction == value.value })?.title,
+                                     avatars: peers.count, mode: mode, font: .normal(.text),
+                                     color: (value.isSelected ? presentation.textSelectedColor : presentation.textColor).cgColor, counter: \.prettyNumber)
         }
 
-        fileprivate var chip: Value {
-            let builtin: Bool
-            if case .builtin = value.value { builtin = true } else { builtin = false }
-            return ["text": text.map { .double($0.layoutSize.width) } ?? .null, "avatars": .int(avatars.count),
-                    "builtin": .bool(builtin), "tag": .bool(mode == .tag), "empty": .bool(value.value.isEmpty)]
+        fileprivate var chip: ReactionChip {
+            ReactionChip(value.facts, textWidth: text?.size.width, avatars: avatars.count, mode: mode)
         }
 
         private var menu: LoomMenuHost?
@@ -196,7 +192,7 @@ public final class ChatReactionsLayout {
             
             let context = self.context
             let tag = self.value.value
-            let label = self.text?.value.string
+            let label = self.text?.string
             let origin = self.analyticsContext
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
@@ -275,14 +271,13 @@ public final class ChatReactionsLayout {
     }
     public let presentation: Theme
     
-    public private(set) var size: NSSize = .zero
+    private var rows = ReactionRows.unmeasured
+    public var size: NSSize { rows.size }
+    public var oneLine: Bool { rows.oneLine }
+    public var lastLineSize: NSSize { rows.lastLineSize }
     public let reactions: [Reaction]
-    public private(set) var oneLine = false
     
-    public enum Mode {
-        case full
-        case tag
-    }
+    public typealias Mode = ReactionsMode
     
     public init(context: any AccountContextProtocol, message: Message, available: AvailableReactions?, savedMessageTags: SavedMessageTags?, engine:Reactions, theme: TelegramPresentationTheme, renderType: ChatItemRenderType, currentTag: MessageReaction.Reaction?, isIncoming: Bool, isOutOfBounds: Bool, hasWallpaper: Bool, canSendReactions: @escaping () -> Bool, sendStars: @escaping () -> Void, openInfo:@escaping(PeerId)->Void, runEffect: @escaping(MessageReaction.Reaction, Bool)->Void, tagAction:@escaping(MessageReaction.Reaction)->Void, starReact:@escaping()->Void, reactionsDisabled:@escaping()->Void = {}, analyticsContext: AnalyticsContext? = nil, isReadOnly: Bool = false) {
         
@@ -297,8 +292,10 @@ public final class ChatReactionsLayout {
         let reactions = message.effectiveReactions(context.peerId, isTags: mode == .tag)!
         let chatPeer = message.peers[message.id.peerId]
         let isDirect = message.id.peerId.namespace == Namespaces.Peer.CloudUser
-        let allowsRecentAvatars = mode == .full && !isDirect && chatPeer?.isChannel != true
-            && reactions.reactions.reduce(0) { $0 + $1.count } <= 3
+        let audience = ReactionAudience<MessageReaction.Reaction, Peer>(
+            mode: mode, isDirect: isDirect, isChannel: chatPeer?.isChannel == true, own: context.myPeer, partner: chatPeer,
+            counts: reactions.reactions.map(\.count),
+            recent: reactions.recentPeers.compactMap { recent in message.peers[recent.peerId].map { (reaction: recent.value, peer: $0) } })
         self.reactions = Self.ordered(reactions.reactions).compactMap { reaction in
             let source: Reaction.Source
             switch reaction.value {
@@ -306,29 +303,14 @@ public final class ChatReactionsLayout {
                 let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
                 source = .custom(fileId, message.associatedMedia[mediaId] as? TelegramMediaFile)
             case .builtin:
-                guard let current = available?.reactions.first(where: { $0.value == reaction.value || reaction.value.isEmpty }) else { return nil }
+                guard let current = available.flatMap({ reaction.facts.artwork(in: $0.reactions, id: \.value) }) else { return nil }
                 source = .builtin(current)
             case .stars:
                 source = .stars(LocalAnimatedSticker.premium_reaction_6.file)
             }
 
-            var recentPeers: [Peer] = []
-            if mode == .full && isDirect {
-                if reaction.isSelected, let myPeer = context.myPeer {
-                    recentPeers.append(myPeer)
-                }
-                if (!reaction.isSelected || reaction.count > 1), let chatPeer {
-                    recentPeers.append(chatPeer)
-                }
-            } else if allowsRecentAvatars {
-                let peers = reactions.recentPeers.compactMap { recent in
-                    recent.value == reaction.value ? message.peers[recent.peerId] : nil
-                }
-                if peers.count >= reaction.count { recentPeers = peers }
-            }
-
             let presentation = reaction.value == .stars ? palette(stars: true) : standard
-            return .init(value: reaction, recentPeers: recentPeers, canViewList: reactions.canViewList, message: message, savedMessageTags: savedMessageTags, currentTag: currentTag, context: context, mode: mode, source: source, presentation: presentation, action: { value, isFilterTag in
+            return .init(value: reaction, recentPeers: audience.avatars(reaction.facts), canViewList: reactions.canViewList, message: message, savedMessageTags: savedMessageTags, currentTag: currentTag, context: context, mode: mode, source: source, presentation: presentation, action: { value, isFilterTag in
                 guard !isReadOnly else { return }
                 if message.id.peerId == context.peerId, !isFilterTag, mode == .tag {
                     tagAction(value)
@@ -349,34 +331,31 @@ public final class ChatReactionsLayout {
         }
     }
 
-    public var lastLineSize: NSSize {
-        guard let lastItem = reactions.last else { return .zero }
-        return CGSize(width: lastItem.rect.maxX, height: lastItem.rect.height)
-    }
-
-    private static let layout = ChatPresentationDocument("chat.reaction.layout", bundle: .module)
+    private static let document = ChatPresentationDocument("chat.reaction.layout", bundle: .module)
+    private static let rules = ReactionRules { document.value($0, $1, slot: "plan") }
 
     public static func ordered(_ reactions: [MessageReaction]) -> [MessageReaction] {
-        guard reactions.count > 1 else { return reactions }
-        let facts: [Value] = reactions.enumerated().map { index, reaction in
-            ["index": .int(index), "stars": .bool(reaction.value == .stars), "count": .int(Int(reaction.count)),
-             "order": reaction.chosenOrder.map { .int(Int($0)) } ?? .null]
-        }
-        guard let indices = layout.value("order", [.list(facts)], slot: "plan")?.asList?.compactMap(\.asInt),
-              indices.count == reactions.count, Set(indices) == Set(reactions.indices) else { return reactions }
-        return indices.map { reactions[$0] }
+        rules.order(reactions.map(\.facts)).map { reactions[$0] }
     }
 
     public func measure(for width: CGFloat) {
-        let metrics: Value = ["width": .double(width), "gap": .double(presentation.insetInner), "edge": .double(presentation.insetOuter),
-                              "icon": .double(presentation.reactionSize.width), "height": .double(presentation.reactionSize.height + 2 * presentation.insetInner)]
-        guard case let .record(plan)? = Self.layout.value("measure", [.list(reactions.map(\.chip)), metrics], slot: "plan"),
-              case let .list(frames)? = plan["frames"], frames.count == reactions.count else { return }
-        for (reaction, frame) in zip(reactions, frames) {
-            reaction.rect = ChatHistoryStatus.rect(frame) ?? .zero
+        guard let rows = Self.rules.rows(reactions.map(\.chip), metrics: presentation.metrics, width: width) else { return }
+        for (reaction, frame) in zip(reactions, rows.frames) {
+            reaction.rect = frame
         }
-        oneLine = plan["oneLine"]?.isTruthy == true
-        size = CGSize(width: plan["w"]?.asFiniteDouble ?? 0, height: plan["h"]?.asFiniteDouble ?? 0)
+        self.rows = rows
+    }
+}
+
+private extension MessageReaction {
+    var facts: ReactionFacts<Reaction> {
+        let kind: ReactionFacts<Reaction>.Kind
+        switch value {
+        case .builtin: kind = .builtin
+        case .custom: kind = .custom
+        case .stars: kind = .stars
+        }
+        return ReactionFacts(id: value, kind: kind, isEmpty: value.isEmpty, count: count, chosenOrder: chosenOrder)
     }
 }
 

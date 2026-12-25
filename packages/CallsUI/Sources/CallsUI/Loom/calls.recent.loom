@@ -43,12 +43,13 @@ func clockTime(p, locale) {
         ? str(hour12) + ":" + minutes + (p.hour < 12 ? " AM" : " PM")
         : padStart(str(p.hour), 2, "0") + ":" + minutes
 }
+func daysInYear(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365
+func dayDiff(p, q) = p.dayOfYear - q.dayOfYear - (p.year == q.year ? 0 : p.year + 1 == q.year ? daysInYear(p.year) : 1000)
 func messageListDate(ts, now, locale, zone) {
     let p = dateParts(ts, zone)
     let n = dateParts(floor(now), zone)
-    let diff = p.dayOfYear - n.dayOfYear
-    return p.year != n.year ? numericDate(p, locale)
-        : diff == 0 ? clockTime(p, locale)
+    let diff = dayDiff(p, n)
+    return diff == 0 ? clockTime(p, locale)
         : diff < 0 && diff > -7 ? weekdayShort(p.weekday)
         : numericDate(p, locale)
 }

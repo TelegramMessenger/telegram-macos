@@ -12,6 +12,11 @@ struct HighlightTokenizer {
         var match: HighlightMatch?
     }
 
+    private struct Entry {
+        let outline: HighlightOutline
+        var program: HighlightProgram?
+    }
+
     private struct Part {
         let node: Int
         let start: Int
@@ -27,10 +32,11 @@ struct HighlightTokenizer {
     private static let budget = 20_000_000
     private static let mostNodes = 1 << 18
 
-    private let grammars: HighlightGrammars
+    private var grammars: HighlightGrammars
     private var tables = HighlightTables()
-    private var programs: [HighlightProgram?]
-    private var searches: [Search]
+    private var places: [Int32]
+    private var entries: [Entry] = []
+    private var searches: [Search] = []
     private var texts = 0
     private var matcher = HighlightMatcher()
     private var tokens = HighlightTokens()
@@ -38,14 +44,16 @@ struct HighlightTokenizer {
 
     init(_ grammars: HighlightGrammars) {
         self.grammars = grammars
-        programs = [HighlightProgram?](repeating: nil, count: grammars.patterns.count)
-        searches = [Search](repeating: Search(), count: grammars.patterns.count * 2)
+        places = [Int32](repeating: -1, count: grammars.patternCount)
     }
 
     mutating func tokenize(_ text: [UInt8], language: String) throws -> (tokens: HighlightTokens, list: Int) {
         (tokens, depth, matcher.budget) = (HighlightTokens(), 0, Self.budget)
         defer { tokens = HighlightTokens() }
-        guard let (grammar, fixed) = resolve(language) else { return (tokens, tokens.makeList(text: text.count)) }
+        guard let (grammar, fixed) = resolve(language) else {
+            let list = tokens.makeList(text: text.count)
+            return (tokens, list)
+        }
         let list = try tokenize(text, grammar)
         var named: Int?
         try highlightEmbedded(list, 0, text, fixed, &named)
@@ -53,11 +61,11 @@ struct HighlightTokenizer {
     }
 
     private func resolve(_ language: String) -> (Int, Int?)? {
-        if let grammar = grammars.languages[language] { return (grammar, nil) }
+        if let grammar = grammars.language(language.utf8) { return (grammar, nil) }
         var host: Int?
         for split in language.indices where language[split] == "-" {
-            guard let prefix = grammars.languages[String(language[..<split])] else { continue }
-            if let suffix = grammars.languages[String(language[language.index(after: split)...])] { return (prefix, suffix) }
+            guard let prefix = grammars.language(language[..<split].utf8) else { continue }
+            if let suffix = grammars.language(language[language.index(after: split)...].utf8) { return (prefix, suffix) }
             host = host ?? prefix
         }
         return host.map { ($0, nil) }
@@ -80,23 +88,31 @@ struct HighlightTokenizer {
         try descend {
             let list = $0.tokens.makeList(text: range.count)
             var rematch: Rematch?
-            let present = range.count < 256 ? ByteSet.all : ByteSet(of: text[range])
+            let present = $0.tokens.bytes(of: $0.tokens.first(in: list), text, from: range.lowerBound)
             $0.matcher.budget -= range.count >> 4
             try $0.match(text, range, present, grammar, list, list, range.lowerBound, &rematch)
             return list
         }
     }
 
-    private mutating func program(_ index: Int) throws -> HighlightProgram {
-        if let program = programs[index] { return program }
-        let pattern = grammars.patterns[index]
-        let program = try HighlightProgram(pattern.source, ignoresCase: pattern.ignoresCase, isMultiline: pattern.isMultiline, keepsLead: pattern.keepsLead, tables: &tables)
-        programs[index] = program
+    private mutating func entry(_ pattern: Int) throws -> Int {
+        if places[pattern] < 0 {
+            entries.append(Entry(outline: try HighlightOutline(grammars.pattern(pattern))))
+            places[pattern] = Int32(entries.count - 1)
+            searches += [Search(), Search()]
+        }
+        return Int(places[pattern])
+    }
+
+    private mutating func program(_ entry: Int) -> HighlightProgram {
+        if let program = entries[entry].program { return program }
+        let program = HighlightProgram(entries[entry].outline, tables: &tables)
+        entries[entry].program = program
         return program
     }
 
-    private mutating func search(_ index: Int, _ text: [UInt8], _ range: Range<Int>) throws -> HighlightMatch? {
-        let program = try program(index), slot = index * 2 + (range.upperBound == text.count ? 1 : 0), last = searches[slot]
+    private mutating func search(_ program: HighlightProgram, _ index: Int, _ text: [UInt8], _ range: Range<Int>) throws -> HighlightMatch? {
+        let slot = index * 2 + (range.upperBound == text.count ? 1 : 0), last = searches[slot]
         let next = last.match?.range.lowerBound ?? .max
         if last.text == texts, last.end == range.upperBound, last.start < next, range.lowerBound < next {
             let match = try matcher.match(program, tables.bytes, text, range, through: max(last.start, range.lowerBound))
@@ -108,8 +124,8 @@ struct HighlightTokenizer {
         return match
     }
 
-    private mutating func find(_ index: Int, _ text: [UInt8], _ range: Range<Int>) throws -> Range<Int>? {
-        guard let match = try search(index, text, range) else { return nil }
+    private mutating func find(_ program: HighlightProgram, _ index: Int, _ text: [UInt8], _ range: Range<Int>) throws -> Range<Int>? {
+        guard let match = try search(program, index, text, range) else { return nil }
         guard let lead = match.lead else { return match.range }
         let start = match.range.lowerBound + lead.count
         guard start <= range.upperBound else { throw HighlightError.pattern }
@@ -120,34 +136,34 @@ struct HighlightTokenizer {
         guard depth < Self.deepest else { throw HighlightError.limit }
         depth += 1
         defer { depth -= 1 }
-        for token in grammars.grammars[grammar] {
-            for (number, index) in token.patterns.enumerated() {
-                if let rematch, rematch.pattern == number, rematch.name == token.name { return }
-                guard matcher.budget > 0, tokens.nodes.count < Self.mostNodes else { throw HighlightError.limit }
-                guard try program(index).canMatch(present) else { continue }
-                var node = tokens[start].next, position = offset
-                while node != list {
-                    matcher.budget -= 1
-                    if let rematch, position >= rematch.reach { break }
-                    if tokens.length(of: list) > range.count { return }
-                    if tokens[node].isToken {
-                        (position, node) = (position + tokens[node].length, tokens[node].next)
-                        continue
-                    }
-                    guard try replace(text, range, present, grammar, list, token, number, index, &node, &position, &rematch) else { break }
+        for rule in try grammars.rules(of: grammar) {
+            if let rematch, rematch.pattern == rule.number, rematch.name == rule.name { return }
+            guard matcher.budget > 0, tokens.nodes.count < Self.mostNodes else { throw HighlightError.limit }
+            let entry = try entry(rule.pattern), outline = entries[entry].outline
+            guard outline.canMatch(present) else { continue }
+            let program = program(entry)
+            let earlier = tokens.nodes.count
+            var node = tokens[start].next, position = offset
+            while node != list {
+                matcher.budget -= 1
+                if let rematch, position >= rematch.reach { break }
+                if tokens.length(of: list) > range.count { return }
+                if tokens[node].isToken || !program.pattern.isGreedy && node < earlier && !outline.canMatch(tokens.bytes(of: node, text, from: position)) {
                     (position, node) = (position + tokens[node].length, tokens[node].next)
+                    continue
                 }
+                guard try replace(text, range, present, grammar, list, rule, entry, program, &node, &position, &rematch) else { break }
+                (position, node) = (position + tokens[node].length, tokens[node].next)
             }
         }
     }
 
-    private mutating func replace(_ text: [UInt8], _ range: Range<Int>, _ present: ByteSet, _ grammar: Int, _ list: Int, _ token: HighlightGrammars.Token, _ number: Int, _ index: Int,
+    private mutating func replace(_ text: [UInt8], _ range: Range<Int>, _ present: ByteSet, _ grammar: Int, _ list: Int, _ rule: HighlightGrammars.Rule, _ entry: Int, _ program: HighlightProgram,
                                   _ node: inout Int, _ position: inout Int, _ rematch: inout Rematch?) throws -> Bool {
-        let pattern = grammars.patterns[index]
         var count = 1, end = position + tokens[node].length
         let found: Range<Int>
-        if pattern.isGreedy {
-            guard let match = try find(index, text, position ..< range.upperBound), match.lowerBound < range.upperBound else { return false }
+        if program.pattern.isGreedy {
+            guard let match = try find(program, entry, text, position ..< range.upperBound), match.lowerBound < range.upperBound else { return false }
             while match.lowerBound >= end {
                 matcher.budget -= 1
                 (position, node) = (end, tokens[node].next)
@@ -160,7 +176,7 @@ struct HighlightTokenizer {
             }
             found = match
         } else {
-            guard let match = try find(index, text, position ..< end) else { return true }
+            guard let match = try find(program, entry, text, position ..< end) else { return true }
             found = match
         }
         matcher.budget -= 4 * count
@@ -171,11 +187,11 @@ struct HighlightTokenizer {
             position = found.lowerBound
         }
         tokens.remove(count, after: previous, in: list)
-        let children = try pattern.inside.map { try tokenize(text, found, $0) } ?? tokens.makeList(text: found.count)
-        node = tokens.insert(.init(length: found.count, name: token.name, kind: pattern.kind == 0 ? token.kind : pattern.kind, children: children), after: previous, in: list)
+        let children = try program.pattern.inside.map { try tokenize(text, found, $0) } ?? tokens.makeList(text: found.count)
+        node = tokens.insert(.init(length: found.count, name: rule.name, kind: program.pattern.kind == 0 ? rule.kind : program.pattern.kind, children: children), after: previous, in: list)
         if end > found.upperBound { tokens.insert(.init(length: end - found.upperBound), after: node, in: list) }
         if count > 1 {
-            var nested: Rematch? = Rematch(name: token.name, pattern: number, reach: end)
+            var nested: Rematch? = Rematch(name: rule.name, pattern: rule.number, reach: end)
             try match(text, range, present, grammar, list, previous, position, &nested)
             if let reach = rematch?.reach, let further = nested?.reach, further > reach { rematch?.reach = further }
         }
@@ -198,7 +214,7 @@ struct HighlightTokenizer {
                 }
             } else if item.isToken {
                 if item.name == HighlightGrammars.embeddedName, fixed == nil {
-                    named = grammars.languages[String(decoding: text[range].map(ByteSet.lowered), as: UTF8.self)]
+                    named = grammars.language(text[range].map(ByteSet.lowered))
                 }
                 try highlightEmbedded(item.children, position, text, fixed, &named)
             }

@@ -11,6 +11,7 @@ public extension CTLine {
         return TextLineMetrics(width: width, ascent: ascent, descent: descent, leading: leading)
     }
     var width: CGFloat { CTLineGetTypographicBounds(self, nil, nil, nil) }
+    var descent: CGFloat { metrics.descent }
     var inkBounds: CGRect { CTLineGetImageBounds(self, nil) }
     var glyphBounds: CGRect { CTLineGetBoundsWithOptions(self, .useGlyphPathBounds) }
     var trimmedWidth: CGFloat { width - trailingWhitespace }

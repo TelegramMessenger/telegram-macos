@@ -20,9 +20,15 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "LocalAnimations",
+            name: "LocalAnimationsCore",
             dependencies: [
                 .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(
+            name: "LocalAnimations",
+            dependencies: [
+                "LocalAnimationsCore",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
@@ -34,6 +40,9 @@ let package = Package(
             ],
             path: "Sources/LocalAnimations",
             resources: [.copy("Resources/remote_animations.json")]),
+        .testTarget(
+            name: "LocalAnimationsCoreTests",
+            dependencies: ["LocalAnimationsCore"]),
         .testTarget(
             name: "LocalAnimationsTests",
             dependencies: ["LocalAnimations"],

@@ -150,6 +150,14 @@ ptrdiff_t BMSurfaceCapacity(IOSurface *surface) {
     return size <= PTRDIFF_MAX && IOSurfaceGetBaseAddress(ref) ? (ptrdiff_t)size : -1;
 }
 
+ptrdiff_t BMSurfacePlaneOffset(IOSurfaceRef surface, size_t plane) {
+    uintptr_t base = (uintptr_t)IOSurfaceGetBaseAddress(surface);
+    uintptr_t address = (uintptr_t)IOSurfaceGetBaseAddressOfPlane(surface, plane);
+    size_t size = IOSurfaceGetAllocSize(surface);
+    if (!base || address < base || address - base >= size || size > PTRDIFF_MAX) return -1;
+    return (ptrdiff_t)(address - base);
+}
+
 bool BMSurfaceZero(IOSurfaceRef surface, size_t offset, size_t count) {
     uint8_t *target = BMSurfaceBytes(surface, offset, count);
     if (!target) return false;

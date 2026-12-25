@@ -1,7 +1,4 @@
 import XCTest
-import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
-import PlatformMac; import PlatformLoom
 @testable import InputDataUI
 import LoomCore
 import LoomUI
@@ -32,6 +29,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         let document = try String(contentsOf: LoomTestFixtures.packages.appendingPathComponent("InputDataUI/Sources/InputDataUI/Loom/modal.chrome.loom"), encoding: .utf8)
         return try LoomCompiler.compile(document, prelude: prelude, libraries: LoomTelegramLibraries.registry())
     }
+    #if os(macOS)
     func testModalNavigationBackEscapeAndClose() throws {
         final class PointerWindow: Window {
             var pointer = CGPoint.zero
@@ -106,6 +104,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.05)); XCTAssertFalse(controls.effectiveAppearance.loomIsDark)
     }
+    #endif
     func testOnBackRunsInsteadOfLeavingUntilTheScreenLeavesItself() throws {
         var events: [String] = []
         let screen = try screen("Fixtures/back.confirm.loomb") { events.append($0) }
@@ -124,7 +123,7 @@ final class LoomBackConfirmationTests: XCTestCase {
     func testEscapeGoesToOnKeyOnPushedScreensOnly() throws {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         libraries.implementAction("ui.pass") { _, call in
-            guard let view = call.origin as? NSView else { return }
+            guard let view = call.origin as? LoomPlatformView else { return }
             LoomScreenController.owner(of: view)?.passKey()
         }
         var events: [String] = []
@@ -167,8 +166,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         page.readyOnce(); return page
     }
     func testSwitchDesktopToBuiltinAndBackFromAppearanceModal() throws {
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; defer { LoomModals.closeAll(in: window); window.close() }
+        let window = UITestBootstrap.window(800, 600); defer { LoomModals.closeAll(in: window); window.close() }
         let chrome = try setupChrome(height: 62), saved = (LoomSkinHost.split, LoomSkinHost.official)
         defer { (LoomSkinHost.split, LoomSkinHost.official) = saved }; LoomSkinHost.official = true
         let desktop = try desktopPresentations(), empty = LoomScreenHost(), frame = try XCTUnwrap(window.contentView).bounds
@@ -182,7 +180,7 @@ final class LoomBackConfirmationTests: XCTestCase {
             LoomModals.skinned = { base, _ in useDesktop ? chrome : base }
         }
         func switchSkin(_ useDesktop: Bool) throws {
-            LoomView.replaceAppearance {
+            LoomAppearance.change {
                 apply(useDesktop)
                 LoomSkinHost.rebuildPresentation(in: window, navigation: navigation, host: (
                     activeTab: tab, hasTab: { $0 == settings }, selectTab: { tab = $0 }, selectDefaultTab: { tab = nil },
@@ -209,9 +207,9 @@ final class LoomBackConfirmationTests: XCTestCase {
         restored.back(animated: false); XCTAssertEqual(restored.stack.count, 1)
         XCTAssertEqual((restored.controller as? LoomScreenController)?.screenId, settings)
     }
+    #if os(macOS)
     func testDesktopProfileModalChannelTapClosesModalAndOpensInMainPane() throws {
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; defer { LoomModals.closeAll(in: window); window.close() }
+        let window = UITestBootstrap.window(800, 600); defer { LoomModals.closeAll(in: window); window.close() }
         let chrome = try setupChrome(height: 62), saved = (LoomSkinHost.split, LoomSkinHost.official)
         defer { (LoomSkinHost.split, LoomSkinHost.official) = saved }; LoomSkinHost.official = true
         LoomSkinHost.presentations = try desktopPresentations(); LoomModals.skinned = { _, _ in chrome }
@@ -258,8 +256,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         telegramUpdateTheme(light, animated: false)
         let tracking = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = loomTheme(theme.colors) }, makeContext)
         LoomModals.makeContext = makeContext
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 760, height: 520), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(760, 520)
         defer { LoomModals.closeAll(in: window); window.close() }
         LoomWindowScale.shared.install(on: window, percent: 100) { _ in NSRect(x: 0, y: 0, width: 1920, height: 1080) }
         telegramUpdateTheme(dark, window: window, animated: false)
@@ -314,4 +311,5 @@ final class LoomBackConfirmationTests: XCTestCase {
         LoomWindowScale.shared.setPercent(125); try verify(dark: true, "scale-125-dark")
         LoomWindowScale.shared.setPercent(100); try verify(dark: true, "scale-100-dark")
     }
+    #endif
 }

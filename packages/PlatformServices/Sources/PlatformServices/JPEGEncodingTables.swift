@@ -14,7 +14,7 @@ struct JPEGEncodingTables {
 
     let luminance: [UInt8]
     let chrominance: [UInt8]
-    let scales: [SIMD4<Float>]
+    let scales: [[Float]]
 
     init(quality: Double) {
         let percent = max(1, Int((quality * 100).rounded()))
@@ -35,29 +35,21 @@ struct JPEGEncodingTables {
         luminance = Self.zigzag.map { luma[$0] }
         chrominance = Self.zigzag.map { chroma[$0] }
         let aan: [Float] = [1, 1.38703985, 1.30656296, 1.17587560, 1, 0.78569496, 0.54119610, 0.27589938]
-        scales = (0..<64).map { i in
-            let normal = 1 / (8 * aan[i / 8] * aan[i % 8])
-            let chromaScale = normal / Float(chroma[i])
-            return SIMD4(normal / Float(luma[i]), chromaScale, chromaScale, 0)
-        }
-    }
-
-    struct Code {
-        let value: Int
-        let length: Int
+        let normal = (0..<64).map { i -> Float in 1 / (8 * aan[i / 8] * aan[i % 8]) }
+        scales = [luma, chroma].map { table in zip(normal, table).map { $0 / Float($1) } }
     }
 
     struct Huffman {
         let definition: [UInt8]
-        let codes: [Code]
+        let codes: [UInt32]
 
         init(_ id: UInt8, _ counts: [UInt8], _ symbols: [UInt8]) {
             definition = [id] + counts + symbols
-            var entries = [Code](repeating: Code(value: 0, length: 0), count: 256)
-            var index = 0, code = 0
+            var entries = [UInt32](repeating: 0, count: 256)
+            var index = 0, code: UInt32 = 0
             for (level, count) in counts.enumerated() {
                 for _ in 0..<count {
-                    entries[Int(symbols[index])] = Code(value: code, length: level + 1)
+                    entries[Int(symbols[index])] = code << 8 | UInt32(level + 1)
                     code += 1
                     index += 1
                 }

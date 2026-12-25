@@ -1,5 +1,4 @@
 import Foundation
-#if os(macOS)
 import LoomCore
 
 public enum LoomSkinThemeKeys {
@@ -34,9 +33,7 @@ public enum LoomSkinThemeKeys {
         }
     }
 
-    private static func srgb(_ hex: UInt32) -> LoomColor? {
-        let channels = [CGFloat((hex >> 16) & 0xff), CGFloat((hex >> 8) & 0xff), CGFloat(hex & 0xff)].map { $0 / 255 } + [1]
-        return LoomColorSpace(name: LoomColorSpace.sRGB).flatMap { LoomColor(colorSpace: $0, components: channels) }
+    private static func srgb(_ hex: UInt32) -> LoomColor {
+        .loomSRGB(red: CGFloat(hex >> 16 & 0xff) / 255, green: CGFloat(hex >> 8 & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: 1)
     }
 }
-#endif

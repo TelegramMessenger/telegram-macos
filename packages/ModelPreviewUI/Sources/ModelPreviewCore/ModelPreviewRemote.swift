@@ -1,5 +1,7 @@
 import Foundation
-import IsolatedXPC
+#if canImport(IsolatedBulk)
+import IsolatedBulk
+#endif
 import ModelPreviewPolicy
 import PlatformServices
 
@@ -26,9 +28,13 @@ public final class ModelPreviewRemote {
     }
 
     init(isEmbedded: Bool = true, failurePolicy: ModelPreviewFailurePolicy = ModelPreviewFailurePolicy(), service: @escaping () -> IsolatedService) {
-        isAvailable = isEmbedded && ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0))
+        isAvailable = isEmbedded && Self.isSupported
         self.failurePolicy = failurePolicy
         self.service = service
+    }
+
+    private static var isSupported: Bool {
+        if #available(macOS 15, *) { return true } else { return false }
     }
 
     static func isEmbedded(in bundle: Bundle = .main) -> Bool {

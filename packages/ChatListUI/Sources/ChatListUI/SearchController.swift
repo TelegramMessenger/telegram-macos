@@ -429,7 +429,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     private func handleLoomResult(_ action: String, key: String, token: Int, detail: String, forceClose: Bool = false) {
         guard hasResultsForScope, let row = loomSearch.current(key, token: token), let payload = loomSearch.payload else { return }
         let valid = loomSearch.activation(key, token: token)
-        let event = loomSearch.menuView?.menuEvent ?? Platform.current.input.currentEvent
+        let event = loomSearch.menuView?.menuInput ?? Platform.current.input.currentEvent
         let isRecent = key.hasPrefix("recent.") || (key.hasPrefix("secret.") && payload.isRecentMode)
 
         switch action {

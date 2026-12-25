@@ -51,7 +51,7 @@ public final class CommunityDialogs: LoomBoundLibrary {
         let folders = chatListFilterPreferences(engine: context.engine)
             |> map { Value.record(["sidebar": .bool($0.sidebar), "hasFilters": .bool(!$0.isEmpty)]) } |> distinctUntilChanged
         let visibility = HiddenChatsContext.context(for: context.account).visibility
-        return combineLatest(data, visibility, selection, layout, folders, context.engine.chatListActivities())
+        return combineLatest(data, visibility, selection, layout, folders, context.engine.communityActivities(id))
         |> deliverOnMainQueue
         |> map { [weak self] snapshot, hidden, selected, layout, folders, activities in
             self?.snapshot = snapshot

@@ -210,7 +210,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
                   self?.openInfo(peerId, action)
               })) ?? nil else { return false }
         openedChat = false
-        LinkHooks.shared.globalLinkExecutor().processURL(link)
+        LinkHooks.shared.openLink(link)
         return openedChat
     }
 
@@ -243,7 +243,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         guard let controller = pageController else { return }
         pageController = nil
         controller.viewWillDisappear(animated)
-        controller.window?.removeAllHandlers(for: controller)
+        (controller.hostWindow as? HandlerWindow)?.removeAllHandlers(for: controller)
     }
 
     private func option(for months: Int?) -> PremiumPromoConfiguration.PremiumProductOption? {

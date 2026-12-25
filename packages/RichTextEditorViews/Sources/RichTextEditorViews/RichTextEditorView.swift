@@ -3,12 +3,6 @@ import RichTextEditorCore
 import struct RichTextEditorCore.Document
 
 @available(macOS 12, *)
-public struct EditorMediaContext {
-    public let blockID: String
-    public let kind: String
-}
-
-@available(macOS 12, *)
 public struct EditorEmojiLayer {
     let layer: LoomHostLayer
     let hosted: (LoomHost?) -> Void

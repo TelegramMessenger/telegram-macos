@@ -208,7 +208,7 @@ public final class PeerListPane: LoomScreenLibrary {
         screen.view.claimsUnhandledHit = { [weak self, weak screen] point in
             guard let pane = self?.page?.loomView, let view = screen?.view,
                   let region = pane.element(id: "drag-region") else { return false }
-            return view.claimsWindowDrag(at: point, within: view.convert(pane.rect(of: region), from: pane))
+            return view.handlerWindow?.claimsDrag(view, at: point, within: view.convert(pane.rect(of: region), from: pane)) == true
         }
         title.statusPlacement = { [weak screen] in
             guard let view = screen?.view, let window = view.hostWindow, let element = view.element(id: "header-status") else { return nil }
@@ -282,7 +282,7 @@ public final class PeerListPane: LoomScreenLibrary {
 
     private func showMenu(anchor id: String) {
         guard let header, let menu = arguments?.contextMenu(), let anchor = header.view.popoverAnchor(id: id), let window = anchor.window else { return }
-        let current = header.view.menuEvent ?? Platform.current.input.currentEvent
+        let current = header.view.menuInput ?? Platform.current.input.currentEvent
         let isClick = current.map { $0.hostWindow === window && [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp].contains($0.kind) } ?? false
         guard let event = isClick ? current : anchor.centeredMenuEvent() else { return }
         var options = LoomMenuOptions(event: event, anchor: anchor)
@@ -313,7 +313,7 @@ public final class PeerListPane: LoomScreenLibrary {
         if panels["forumTitle"], let forumData = state.forumPeer {
             forum = (forumData.peer.id, .record(["title": .string(forumData.peer.displayTitle),
                                                  "status": .string(stringStatus(for: forumData.peerView, context: arguments.context).status),
-                                                 "controlsInset": .double(Double(windowControlsInset()))]))
+                                                 "controlsInset": .double(Double(Hosts.current.controlsInset))]))
         } else {
             forum = nil
         }

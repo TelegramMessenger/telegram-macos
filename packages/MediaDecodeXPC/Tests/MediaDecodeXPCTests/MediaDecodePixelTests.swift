@@ -1,3 +1,4 @@
+import BoundedMemory
 import XCTest
 import IOSurface
 import CoreVideo
@@ -20,12 +21,12 @@ final class MediaDecodePixelTests: XCTestCase {
 
     func testPlaneOffsets() throws {
         let planar64 = try makePixelBuffer(width: 64, height: 48, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
-        let planarSurface = try XCTUnwrap(CVPixelBufferGetIOSurface(planar64)?.takeUnretainedValue())
-        let luma = MDSurfacePlaneOffset(planarSurface, 0), chroma = MDSurfacePlaneOffset(planarSurface, 1)
+        let planarSurface = try XCTUnwrap(CVPixelBufferGetIOSurface(planar64).map { $0.takeUnretainedValue() as IOSurface })
+        let luma = BMSurfacePlaneOffset(planarSurface, 0), chroma = BMSurfacePlaneOffset(planarSurface, 1)
         XCTAssertGreaterThanOrEqual(luma, 0)
         XCTAssertGreaterThan(chroma, luma)
-        XCTAssertLessThan(chroma, Int64(IOSurfaceGetAllocSize(planarSurface)))
-        XCTAssertEqual(MDSurfacePlaneOffset(planarSurface, 7), -1)
+        XCTAssertLessThan(chroma, planarSurface.allocationSize)
+        XCTAssertEqual(BMSurfacePlaneOffset(planarSurface, 7), -1)
         XCTAssertNotNil(MediaDecodeLimits.pixels(planarSurface)?.buffer)
     }
 

@@ -2,9 +2,7 @@ import LoomCore; import Foundation
 import TelegramCore
 import Postbox
 import LoomUI; import PlatformServices; import FoundationUtils
-import TelegramUtils
-import TelegramTheme
-
+import Colors
 
 public struct InstantPageV2Layout {
     public let contentSize: CGSize
@@ -544,7 +542,7 @@ private func layoutBlockSequenceV2(
             context: &context
         )
         var effectiveBlock = effectiveBlockV2(block, items: localItems)
-        if case let .image(id, _, _, _, _) = effectiveBlock, context.media[id] is InstantPageFormulaMedia {
+        if case let .image(id, _, _, _, _) = effectiveBlock, context.media[id] is InstantPageStoredFormula {
             effectiveBlock = .formula(latex: "")
         }
         let blockSpacing = instantPageV2Spacing(upper: previousBlock, lower: effectiveBlock)
@@ -744,7 +742,7 @@ private func layoutBlockV2(
                                  horizontalInset: horizontalInset, context: &context)
 
     case let .image(id, _, _, _, _):
-        if let formula = context.media[id] as? InstantPageFormulaMedia {
+        if let formula = context.media[id] as? InstantPageStoredFormula {
             return layoutFormulaV2(latex: formula.latex, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
                                    context: context, raster: formula)
         }
@@ -1789,7 +1787,7 @@ private func layoutFormulaV2(
     boundingWidth: CGFloat,
     horizontalInset: CGFloat,
     context: LayoutContextV2,
-    raster: InstantPageFormulaMedia? = nil
+    raster: InstantPageStoredFormula? = nil
 ) -> [InstantPageV2LaidOutItem] {
     let textColor = context.theme.textCategories.paragraph.color
     let fontSize = context.theme.textCategories.paragraph.font.size

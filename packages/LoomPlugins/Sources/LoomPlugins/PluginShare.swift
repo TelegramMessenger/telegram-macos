@@ -162,10 +162,7 @@ enum LoomPluginSnapshotCapture {
     }
 
     private static func render(_ view: LoomView, scale: CGFloat) -> LoomPixelImage? {
-        #if canImport(AppKit)
-        if let scene = view.plugin(LoomScenePlugin.self), scene.stats.metal { return scene.withSnapshot { view.snapshotImage(scale: scale) } ?? nil }
-        #endif
-        return view.snapshotImage(scale: scale)
+        view.withSceneStill { view.snapshotImage(scale: scale) } ?? nil
     }
 
     static func preview(_ image: LoomPixelImage) -> LoomPixelImage? {
@@ -173,4 +170,13 @@ enum LoomPluginSnapshotCapture {
     }
 
     static func png(_ image: LoomPixelImage) -> Data? { Platform.current.pngData(image) }
+}
+
+public extension LoomView {
+    func withSceneStill<T>(_ capture: () -> T) -> T? {
+        #if canImport(AppKit)
+        if let scene = plugin(LoomScenePlugin.self), scene.stats.metal { return scene.withSnapshot(capture) }
+        #endif
+        return capture()
+    }
 }

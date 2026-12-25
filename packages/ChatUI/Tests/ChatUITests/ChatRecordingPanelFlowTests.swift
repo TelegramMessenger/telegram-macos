@@ -1,7 +1,9 @@
 import AppKit
+import InputDataUI
 import InputTextView
 import LoomAppKit
 import LoomCore
+import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -41,19 +43,25 @@ private final class ScriptedDictation: ChatDictationEngine, ChatVoiceTranscripti
 
 extension ChatHistoryMediaModeTests {
     private struct Stage {
-        let window: Window, panel: ChatInputRecordingPanel, recorder: ScriptedRecorder
+        let window: Window, host: ChatInputDocumentHost, panel: ChatInputRecordingPanel, recorder: ScriptedRecorder
         var level: Double? { panel.overlayScreen?.value(of: "level")?.asDouble }
         func trim(isEnd: Bool, from: Double, to: Double) {
-            panel.updateTimeline("drag", ["isEnd": .bool(isEnd), "from": .double(from), "to": .double(to), "ended": true, "w": 300, "enabled": true])
+            panel.updateTimeline("drag", ["isEnd": .bool(isEnd), "from": .double(from), "to": .double(to), "ended": true, "w": 300])
+        }
+        func compose(width: CGFloat) throws {
+            let facts: Value = ["w": loomD(width + 24), "h": 52, "kind": "recording", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0]
+            guard case let .record(bar)? = host.drive("compose", [facts, ["duration": 0]])["recording"] else { return XCTFail("the composer placed no recording bar") }
+            host.place(transition: .immediate)
+            panel.place(bar, transition: .immediate)
         }
         func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 
         func point(at offset: CGFloat) throws {
-            panel.updateSendButtonCenter(NSPoint(x: 440, y: 20), transition: .immediate)
+            try compose(width: 480)
             let view = try XCTUnwrap(panel.overlayScreen?.presenter?.view), overlay = try XCTUnwrap(view.window)
             let disc = overlay.convertToScreen(view.convert(view.rect(of: try XCTUnwrap(view.element(id: "overlay.disc"))), to: nil)), mouse = NSEvent.mouseLocation
             window.setFrameOrigin(NSPoint(x: window.frame.minX + mouse.x - disc.midX + offset, y: window.frame.minY + mouse.y - disc.midY))
-            panel.updateSendButtonCenter(NSPoint(x: 440, y: 20), transition: .immediate)
+            try compose(width: 480)
         }
 
         func release() throws {
@@ -67,16 +75,17 @@ extension ChatHistoryMediaModeTests {
         let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
         var counts = (sent: 0, cleared: 0)
         MediaRecorderHooks.install(.init(setPendingRecording: { _, _, _, _ in counts.sent += 1 }, clearRecordingState: { _ in counts.cleared += 1 }))
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 480, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 504, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         context.playbackWindow = window
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history), recorder = ScriptedRecorder(autohold: false)
-        let panel = try XCTUnwrap(ChatInputRecordingPanel(chatInteraction: interaction, recorder: recorder))
-        panel.screen.view.frame = NSRect(x: 0, y: 0, width: 480, height: 40)
-        window.contentView?.addSubview(panel.screen.view)
+        let panel = ChatInputRecordingPanel(chatInteraction: interaction, recorder: recorder), content = try XCTUnwrap(window.contentView)
+        let host = try ChatInputDocumentHost.inScene(LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, size: content.bounds.size, frame: NSRect(x: 0, y: 248, width: 504, height: 52))
+        content.addSubview(host.view)
+        panel.screen.attach(to: host, role: "recording")
         panel.setWindow(window)
-        panel.updateLayout(size: NSSize(width: 480, height: 40), transition: .immediate)
-        let stage = Stage(window: window, panel: panel, recorder: recorder)
+        let stage = Stage(window: window, host: host, panel: panel, recorder: recorder)
+        try stage.compose(width: 480)
         defer { panel.setWindow(nil); window.close() }
         stage.settle()
         try run(stage) { counts }
@@ -91,8 +100,10 @@ extension ChatHistoryMediaModeTests {
             stage.recorder.levels.putNext(2)
             stage.settle()
             XCTAssertEqual(stage.level, 2)
-            try stage.release()
-            try stage.release()
+            for _ in 0 ..< 2 {
+                try stage.point(at: 0)
+                try stage.release()
+            }
             XCTAssertEqual(counts().sent, 1)
             XCTAssertEqual(stage.recorder.stops, 1)
             stage.panel.animateOut {}
@@ -135,7 +146,7 @@ extension ChatHistoryMediaModeTests {
                 stage.trim(isEnd: false, from: 2, to: 10)
                 stage.trim(isEnd: true, from: 2, to: 7)
                 XCTAssertEqual(stage.recorder.trimRange, 2 ..< 7)
-                stage.panel.updateLayout(size: NSSize(width: 360, height: 40), transition: .immediate)
+                try stage.compose(width: 360)
                 XCTAssertEqual(stage.panel.trimRange, 2 ..< 7)
                 stage.recorder.send(from: stage.panel, via: .release)
                 stage.recorder.send(from: stage.panel, via: .release)
@@ -152,7 +163,7 @@ extension ChatHistoryMediaModeTests {
     func testTheClockRunsInTheDocumentAndFollowsTheRecorderAfterAJump() throws {
         try recording { stage, _ in
             func clock(_ key: String) -> Double? {
-                guard case let .record(clock)? = stage.panel.screen.value(of: "clock") else { return nil }
+                guard case let .record(recorder)? = stage.host.view.runtime.value(of: "recorder"), case let .record(clock)? = recorder["clock"] else { return nil }
                 return clock[key]?.asDouble
             }
             let started = try XCTUnwrap(clock("at"))

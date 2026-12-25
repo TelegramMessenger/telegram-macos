@@ -98,10 +98,10 @@ let package = Package(
                 "ChatPeerRules",
                 "ChatPollRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "ChatPermissions", package: "ChatModeTypes"),
+                .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "InteractiveDiamond", package: "SceneEffects"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor", condition: nil),
                 .product(name: "InputView", package: "InputView"),
@@ -116,7 +116,7 @@ let package = Package(
             .product(name: "AIAssistantUI", package: "AIAssistantUI"),
             .product(name: "ChatCompactRows", package: "ChatCompactRows"),
             .product(name: "ChatDrawnRows", package: "ChatDrawnRows"),
-            .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+            .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "HiddenChats", package: "HiddenChats"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "PeerPresenceRefresh", package: "TelegramUtils"),
             .product(name: "TelegramCoreBackend", package: "TelegramCoreBackend"),
@@ -151,7 +151,7 @@ let portableOnly = true
 if portableOnly {
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 if engine.isEmpty {
-    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/portable-client/stage.py --engine <folder> and set it to the absolute path of that folder\n".utf8))
+    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
     exit(1)
 }
 let engineModules: [Target.Dependency] = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }

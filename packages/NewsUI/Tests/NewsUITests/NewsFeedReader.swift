@@ -4,6 +4,7 @@ import LoomCompiler
 import LoomCore
 import LoomTelegram
 @_spi(LoomBench) import LoomUI
+import NewsRules
 @testable import NewsUI
 
 final class NewsFixtureRow: NewsRow {

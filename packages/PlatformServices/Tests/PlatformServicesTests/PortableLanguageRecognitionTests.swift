@@ -251,6 +251,41 @@ final class PortableLanguageRecognitionTests: XCTestCase {
         }
     }
 
+    private func probabilityOfAnotherLanguage(in text: String, than language: String) -> Double {
+        recognition.probabilityOfAnotherLanguage(in: text) { $0.rawValue == language }
+    }
+
+    func testATextBetweenTwoCloseLanguagesIsStillForeignToOtherReaders() {
+        for (language, relative, text) in [
+            ("id", "ms", "Saya pergi keluar sebentar."), ("da", "nb", "Jeg kommer hjem om en time."), ("cs", "sk", "Budu doma za hodinu."), ("ru", "uk", "Мама дома, приходи.")
+        ] {
+            XCTAssertLessThan(best(text)?.value ?? 1, certain, text)
+            XCTAssertGreaterThanOrEqual(probabilityOfAnotherLanguage(in: text, than: "en"), certain, text)
+            XCTAssertLessThan(probabilityOfAnotherLanguage(in: text, than: language), certain, text)
+            XCTAssertLessThan(probabilityOfAnotherLanguage(in: text, than: relative), certain, text)
+        }
+    }
+
+    func testNamesAndWordsOfManyLanguagesAreNotForeign() {
+        for text in ["Tom", "Anna", "Hallo Tom", "ok", "taxi", "12:30", ""] {
+            for language in ["en", "ru", "cs"] {
+                XCTAssertLessThan(probabilityOfAnotherLanguage(in: text, than: language), certain, "\(text) for \(language)")
+            }
+        }
+    }
+
+    func testARecognitionWithoutItsOwnRuleTakesTheBestLanguage() {
+        final class Recognition: PlatformLanguageRecognition {
+            let languages = ["da", "nb"].map(PlatformLanguage.init)
+            func sentences(in text: String) -> [String] { [text] }
+            func hypotheses(for text: String, maximum: Int) -> [PlatformLanguage: Double] {
+                Dictionary(uniqueKeysWithValues: [("da", 0.6), ("nb", 0.4)].prefix(maximum).map { (PlatformLanguage(rawValue: $0.0), $0.1) })
+            }
+        }
+        XCTAssertEqual(Recognition().probabilityOfAnotherLanguage(in: "Hej") { $0.rawValue == "en" }, 0.6)
+        XCTAssertEqual(Recognition().probabilityOfAnotherLanguage(in: "Hej") { $0.rawValue == "da" }, 0)
+    }
+
     func testLetterTablesAgreeWithUnicode() {
         var different: [UInt32] = []
         for scalar in (0 ... UInt32(0x1FFFF)).compactMap(Unicode.Scalar.init) {

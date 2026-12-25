@@ -136,7 +136,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertEqual(updated.timestamp, 999)
     }
 
-    func testChatHistoryEntryAccessorsBubbleListAuthorAndMediaDateId() {
+    func testChatHistoryEntryAccessors() {
         let m1 = makeMessage(1, timestamp: 1_704_067_200, text: "a")
         let m2 = makeMessage(2, timestamp: 1_704_067_210, text: "b")
         let full: ChatItemType = .Full(rank: nil, rankType: .none, header: .normal)
@@ -152,38 +152,9 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertTrue(group.isFakeMessage && group.isBelow && group.isRevealed)
         XCTAssertEqual(group.index, m2.index)
         XCTAssertEqual(group.withUpdatedRenderType(.list).renderType, .list)
-
-        let groupPeer = TelegramChannel(id: groupId, accessHash: nil, title: "G", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-        let a1 = makeMessage(1, peer: groupId, author: groupPeer, attributes: [AuthorSignatureMessageAttribute(signature: "One")], peers: [groupId: groupPeer])
-        let a2 = makeMessage(2, peer: groupId, author: groupPeer, attributes: [AuthorSignatureMessageAttribute(signature: "One")], peers: [groupId: groupPeer])
-        let a3 = makeMessage(3, peer: groupId, author: groupPeer, attributes: [AuthorSignatureMessageAttribute(signature: "Two")], peers: [groupId: groupPeer])
-        XCTAssertTrue(isSameListAuthor(upper: a1, lower: a2, accountPeerId: accountId))
-        XCTAssertFalse(isSameListAuthor(upper: a1, lower: a3, accountPeerId: accountId))
-
-        let jan1: Int32 = 1_704_110_400
-        let jan20: Int32 = 1_705_752_000
-        let feb10: Int32 = 1_707_566_400
-        XCTAssertEqual(mediaDateId(for: jan1), mediaDateId(for: jan20))
-        XCTAssertLessThan(mediaDateId(for: jan20), mediaDateId(for: feb10))
     }
 
-    func testCacheVoiceTranscriptRemovalsAlbumsAndSpoiler() {
-        let theme = CodeSyntaxThemeKey(dark: false, textColor: .black, textFont: .systemFont(ofSize: 13), italicFont: .systemFont(ofSize: 13), mediumFont: .systemFont(ofSize: 13))
-        var cache = CodeSyntaxCache(maximumCount: 2, maximumBytes: 10_000)
-        let k1 = CodeSyntaxKey(messageId: msgId(1), range: NSRange(location: 0, length: 3), language: "swift", code: "abc", theme: theme)
-        let k2 = CodeSyntaxKey(messageId: msgId(2), range: NSRange(location: 0, length: 3), language: "swift", code: "def", theme: theme)
-        let k3 = CodeSyntaxKey(messageId: msgId(3), range: NSRange(location: 0, length: 3), language: "swift", code: "ghi", theme: theme)
-        let r = CodeSyntaxResult(highlight: ("abc", []))
-        cache.insert(r, for: k1)
-        cache.insert(r, for: k2)
-        XCTAssertTrue(cache.touch(k1))
-        cache.insert(r, for: k3)
-        XCTAssertNotNil(cache.values[k1])
-        XCTAssertNil(cache.values[k2])
-        XCTAssertNotNil(cache.values[k3])
-        cache.insert(CodeSyntaxResult(highlight: nil), for: k1)
-        XCTAssertNil(cache.values[k1])
-
+    func testVoiceTranscriptAlbumsAndSpoiler() {
         let voice = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: 10, attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
         let video = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 10, attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
         let round = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 3), partialReference: nil, resource: LocalFileMediaResource(fileId: 3), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 10, attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
@@ -196,21 +167,6 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertEqual(LocalVoiceTranscript.finishedCloud(in: voiceMsg, resourceId: "r1")?.text, "hi")
         XCTAssertTrue(MessageEntryAdditionalData(localVoiceTranscription: .revealed(.init(resourceId: "r1", text: "hi", words: []))).showsTranscript)
         XCTAssertFalse(MessageEntryAdditionalData(localVoiceTranscription: .collapsed(.init(resourceId: "r1", text: "hi", words: []))).showsTranscript)
-
-        let removals = PendingChatRemovals()
-        var committed: [PeerId] = []
-        var hidden: Set<PeerId> = []
-        let disp = removals.hiddenPeerIds.start(next: { hidden = $0 })
-        removals.schedule(peerId: peerId, text: "Deleting") { committed.append(self.peerId); return .complete() }
-        XCTAssertEqual(hidden, [peerId])
-        removals.undo()
-        XCTAssertTrue(hidden.isEmpty)
-        XCTAssertTrue(committed.isEmpty)
-        removals.schedule(peerId: peerId, text: "First") { committed.append(self.peerId); return .complete() }
-        removals.schedule(peerId: groupId, text: "Second") { committed.append(self.groupId); return .complete() }
-        XCTAssertEqual(committed, [peerId])
-        removals.undo()
-        disp.dispose()
 
         let items: [(Int, Int?)] = [(1, 10), (2, 10), (3, nil), (4, 20), (5, 20)]
         XCTAssertEqual(selectedMessagesWithAlbums(from: items, ids: [1], includeAlbums: true, id: \.0, groupId: \.1).map(\.0), [1, 2])

@@ -46,7 +46,7 @@ enum LoomEditorTools {
     }
 
     static var imageNames: [String] {
-        (["next"] + Array(loomNamedImages(check: nil, icons: theme.icons, upright: { $0 }).keys)).sorted()
+        (["next"] + Array(TelegramLoomImages.named(check: nil, icons: theme.icons, upright: { $0 }).keys)).sorted()
     }
 
     private static var baseline: LoomBaselineSources.Catalog?
@@ -193,8 +193,7 @@ enum LoomEditorTools {
     static var themes: [(name: String, theme: LoomTheme)] {
         let current = liveTheme(telegramLoomUI.context.theme)
         func make(_ palette: ColorPalette) -> LoomTheme {
-            let next = TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(palette.grayText.withAlphaComponent(0.5))
-            return LoomTheme.telegram(palette, nextIcon: next, images: { current.images?($0) })
+            return LoomTheme.telegram(palette, nextIcon: TelegramLoomImages.next(palette), images: { current.images?($0) })
         }
         return [("Current", current), ("Day", make(dayClassicPalette)), ("Night", make(nightAccentPalette))]
     }

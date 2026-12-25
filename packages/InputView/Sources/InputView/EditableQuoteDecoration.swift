@@ -52,7 +52,9 @@ final class EditableQuoteDecoration {
             overlay = controls
         } else {
             overlay = Self.makeView(document: view.runtime.document, controls: true)
+            #if canImport(AppKit)
             overlay.userInterfaceLayoutDirection = .leftToRight
+            #endif
             overlay.onEmit = { [weak self] name, values in
                 if name == "toggleQuote", let id = values.first?.asInt { self?.toggle?(id) }
             }

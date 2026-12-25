@@ -1,0 +1,10 @@
+[package]
+name = "playback-vp9"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+publish = false
+links = "playback_vp9"
+
+[build-dependencies]
+cc = "1"

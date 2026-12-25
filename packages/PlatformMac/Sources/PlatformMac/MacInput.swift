@@ -111,6 +111,7 @@ public extension PlatformInput {
 
 extension MacApplication {
     var keyboardLanguages: [String] { MacSystem.keyboardLanguages() }
+    var typingLanguages: [String] { MacSystem.typingLanguages() }
     var keyboardLanguage: String? { MacSystem.keyboardLanguage() }
     var keyboardSelectionDidChange: Notification.Name { NSTextInputContext.keyboardSelectionDidChangeNotification }
     var idleTime: TimeInterval { MacSystem.idleTime() }

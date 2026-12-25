@@ -1,9 +1,9 @@
 import Foundation
 import InputDataUI
 import ChatCore
-import TelegramTheme
 import LoomCore
 import LoomUI
+import TelegramTheme
 
 public final class ChatInputSendProvider {
     enum Part: String { case voice, send, stop, cancel, slow, progress, paid }
@@ -11,7 +11,6 @@ public final class ChatInputSendProvider {
     let screen: ChatInputPartScreen
     let chatInteraction: ChatInteraction
     private let images = ChatInputLoomImageMap(prefix: "chatCluster")
-    private var chatTheme: TelegramPresentationTheme?
     private var facts: LoomRecord = ["active": "voice", "width": 40, "enabled": true]
     var active: Part { facts["active"]?.asString.flatMap(Part.init(rawValue:)) ?? .voice }
     private(set) var isDictating = false
@@ -21,7 +20,6 @@ public final class ChatInputSendProvider {
     private var glassDragPart: Part = .voice
     private var suppressDrag = false
     var rootGlassPress: ChatInputGlassPress?
-    var isHidden = false
 
     private var animates: Bool { ChatInputSendModel.animatesDictation(chatInteraction.context) }
 
@@ -104,21 +102,6 @@ public final class ChatInputSendProvider {
 
     var currentActionRegion: InteractionContentAnchor.Region? { actionRegion(for: active) }
 
-    public var sendAnchor: ChatInputSendAnchor? {
-        guard active == .send, let anchor = actionRegion(for: .send) else { return nil }
-        return ChatInputSendAnchor(screen: screen, rect: { [weak self, weak view = anchor.view] in
-            guard let region = self?.actionRegion(for: .send), region.view === view else { return nil }
-            return region.rect
-        }, icon: ChatInputSendModel.sendIcon(theme: chatInputResolvedTheme(chatTheme), editing: facts["editing"] == .bool(true)), setIconHidden: { [weak self] hidden in
-            self?.flag(["hidden": .bool(hidden)])
-        })
-    }
-
-    func updateLocalizationAndTheme(theme: PresentationTheme) {
-        chatTheme = theme as? TelegramPresentationTheme
-        prepare()
-    }
-
     @discardableResult
     private func drive(_ name: String, _ args: [Value]) -> LoomRecord {
         guard let plan = screen.documentHost?.drive(name, args) else { return LoomRecord() }
@@ -144,7 +127,10 @@ public final class ChatInputSendProvider {
 
     public func setAIRewriteAvailable(_ available: Bool) { flag(["available": .bool(available)]) }
 
-    public func setAIRewriteInProgress(_ inProgress: Bool) { flag(["busy": .bool(inProgress)]) }
+    @discardableResult
+    public func rewrite(_ step: String, at clock: Double = 0, dark: Bool = false) -> Bool {
+        drive("aiRewrite", [.string(step), .double(clock), .bool(dark)])["on"] == .bool(true)
+    }
 
     func setDictating(_ value: Bool, animated: Bool) {
         guard isDictating != value else { return }

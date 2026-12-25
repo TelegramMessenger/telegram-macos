@@ -57,6 +57,7 @@ int64_t MDDecoderReservingOutputBytes(void) { return MDReservingOutputBytes; }
 
 enum { MDOutputHeadroomSurfaces = 6 };
 enum { MDMaximumInputReadBytes = 512 * 1024 };
+enum { MDSkippedPacketsPerRead = 4096, MDSkippedFramePixels = 1 << 21, MDSkippedPixelsPerRead = 16 * MDSkippedFramePixels };
 
 struct MDSession {
     int fd;
@@ -80,6 +81,9 @@ struct MDSession {
     int audioCapacity;
     int audioByteCount;
     int64_t nextAudioTimestamp;
+    int64_t nextOutputSample;
+    int64_t target;
+    AVRational targetUnit;
     int stream;
     bool video;
     bool draining;
@@ -91,6 +95,7 @@ struct MDSession {
     int64_t softwareWorkingBytes;
     int64_t outputHeadroomBytes;
     bool workingHardware;
+    bool convertsFrames;
     const MDSessionPlatform *platform;
     void *platformContext;
     bool platformDecodes;
@@ -145,7 +150,8 @@ static const AVCodec *select_decoder(enum AVCodecID id, const MDSessionPlatform 
         const AVCodec *native = hardware ? hardware->hardwareAV1Decoder() : NULL;
         return native ? native : avcodec_find_decoder_by_name("libdav1d");
     }
-    return avcodec_find_decoder(id);
+    const AVCodec *transparent = id == AV_CODEC_ID_VP9 ? avcodec_find_decoder_by_name("libvpx-vp9") : NULL;
+    return transparent ? transparent : avcodec_find_decoder(id);
 }
 
 static bool hardware_frame(const AVFrame *frame) {
@@ -198,7 +204,7 @@ static MDWorkingEstimate working_estimate(const MDSession *session, const AVStre
         int64_t borderedPixels = (alignedWidth + 64) * (alignedHeight + 64);
         frameBytes = borderedPixels * 9 * 3;
     }
-    if ((format && (format->comp[0].depth > 8 || format->log2_chroma_w == 0 || format->log2_chroma_h == 0)) || (stream->codecpar->codec_id == AV_CODEC_ID_VP9 && stream->codecpar->profile > 0)) frameBytes = (alignedWidth + 64) * (alignedHeight + 64) * 112;
+    if ((format && (format->comp[0].depth > 8 || format->log2_chroma_w == 0 || format->log2_chroma_h == 0)) || (stream->codecpar->codec_id == AV_CODEC_ID_VP9 && stream->codecpar->profile > 0) || session->convertsFrames) frameBytes = (alignedWidth + 64) * (alignedHeight + 64) * (session->convertsFrames || (!session->platform && format && (format->comp[0].depth > 10 || format->log2_chroma_w == 0 || format->log2_chroma_h == 0)) ? 115 : 112);
     int64_t software = frameBytes + 2 * 1024 * 1024;
     int64_t hardware = pixels * (format && format->comp[0].depth > 8 ? 8 : 4) + 2 * 1024 * 1024;
     return (MDWorkingEstimate){ software, hardware < software ? hardware : software, MDOutputHeadroomSurfaces * output_surface_bytes(stream->codecpar) };
@@ -286,6 +292,26 @@ static bool header_has_stream_info(AVFormatContext *format) {
     return true;
 }
 
+void MDReadDisplay(AVFormatContext *format, AVStream *stream, MDMediaInfo *info) {
+    AVRational aspect = av_guess_sample_aspect_ratio(format, stream, NULL);
+    info->sampleAspectRatio = aspect.num > 0 && aspect.den > 0 ? av_q2d(aspect) : 1.0;
+    info->transformA = 1;
+    info->transformD = 1;
+    const AVPacketSideData *matrix = av_packet_side_data_get(stream->codecpar->coded_side_data, stream->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+    if (matrix && matrix->size >= 9 * sizeof(int32_t)) {
+        const int32_t *values = (const int32_t *)matrix->data;
+        info->transformA = values[0] / 65536.0;
+        info->transformB = values[1] / 65536.0;
+        info->transformC = values[3] / 65536.0;
+        info->transformD = values[4] / 65536.0;
+        info->transformTX = values[6] / 65536.0;
+        info->transformTY = values[7] / 65536.0;
+        if (values[2] != 0 || values[5] != 0 || values[8] != 1073741824) info->transformA = NAN;
+        double angle = -av_display_rotation_get(values) * (3.14159265358979323846 / 180.0);
+        info->rotationRadians = isfinite(angle) ? angle : 0;
+    }
+}
+
 static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead read, const MDSessionOptions *options, bool thumbnail, MDThumbnailReserve reserve) {
     MDSession *session = calloc(1, sizeof(*session));
     if (!session) return NULL;
@@ -311,6 +337,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
     session->stream = -1;
     session->resamplerFormat = AV_SAMPLE_FMT_NONE;
     session->nextAudioTimestamp = AV_NOPTS_VALUE;
+    session->target = AV_NOPTS_VALUE;
     if (session->fd < 0 && !read) goto failed;
     session->format = avformat_alloc_context();
     uint8_t *buffer = av_malloc(65536);
@@ -371,7 +398,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
         if (!video && (stream->codecpar->sample_rate < 8000 || stream->codecpar->sample_rate > 192000 || stream->codecpar->ch_layout.nb_channels < 1 || stream->codecpar->ch_layout.nb_channels > 64)) continue;
         if (!open_stream_codec(session, stream, options)) continue;
         session->stream = (int)index;
-        if (thumbnail) {
+        if (thumbnail || session->format->iformat == av_find_input_format("mov")) {
             for (unsigned int other = 0; other < session->format->nb_streams; other++) {
                 session->format->streams[other]->discard = other == index ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
             }
@@ -384,23 +411,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
         session->info.durationTimescale = AV_TIME_BASE;
         AVRational rate = stream->avg_frame_rate.num != 0 && stream->avg_frame_rate.den != 0 ? stream->avg_frame_rate : stream->r_frame_rate;
         session->info.frameRate = video ? (rate.num != 0 && rate.den != 0 ? av_q2d(rate) : 1.0 / 24.0) : 0;
-        AVRational aspect = av_guess_sample_aspect_ratio(session->format, stream, NULL);
-        session->info.sampleAspectRatio = aspect.num > 0 && aspect.den > 0 ? av_q2d(aspect) : 1.0;
-        session->info.transformA = 1;
-        session->info.transformD = 1;
-        const AVPacketSideData *matrix = av_packet_side_data_get(stream->codecpar->coded_side_data, stream->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
-        if (matrix && matrix->size >= 9 * sizeof(int32_t)) {
-            const int32_t *values = (const int32_t *)matrix->data;
-            session->info.transformA = values[0] / 65536.0;
-            session->info.transformB = values[1] / 65536.0;
-            session->info.transformC = values[3] / 65536.0;
-            session->info.transformD = values[4] / 65536.0;
-            session->info.transformTX = values[6] / 65536.0;
-            session->info.transformTY = values[7] / 65536.0;
-            if (values[2] != 0 || values[5] != 0 || values[8] != 1073741824) session->info.transformA = NAN;
-            double angle = -av_display_rotation_get(values) * (3.14159265358979323846 / 180.0);
-            session->info.rotationRadians = isfinite(angle) ? angle : 0;
-        }
+        MDReadDisplay(session->format, stream, &session->info);
         break;
     }
     if (session->stream < 0) { MDMissingTrack = !foundTrack; goto failed; }
@@ -499,13 +510,113 @@ bool MDSessionCopyAudio(const MDSession *session, uint8_t *destination, size_t c
     return true;
 }
 
+static bool reserve_conversion(MDSession *session) {
+    if (!session->reserveWorking || session->thumbnailInput || session->convertsFrames) return true;
+    session->convertsFrames = true;
+    MDWorkingEstimate estimate = working_estimate(session, session->format->streams[session->stream]);
+    session->convertsFrames = reserve_working(session, estimate.software, estimate.output);
+    return session->convertsFrames;
+}
+
+static bool converts_to_420(const AVFrame *frame, const AVPixFmtDescriptor *format) {
+    const uint64_t refused = AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PAL | AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER | AV_PIX_FMT_FLAG_FLOAT;
+    if (!format || !(format->flags & AV_PIX_FMT_FLAG_PLANAR) || (format->flags & refused) || format->nb_components < 3 || !MDValidDimensions(frame->width, frame->height)) return false;
+    if (frame->colorspace == AVCOL_SPC_RGB || frame->colorspace == AVCOL_SPC_YCGCO || frame->colorspace >= AVCOL_SPC_ICTCP) return false;
+    int sampleBytes = format->comp[0].depth > 8 ? 2 : 1;
+    for (int plane = 0; plane < format->nb_components; plane++) {
+        AVComponentDescriptor component = format->comp[plane];
+        int width = plane == 1 || plane == 2 ? AV_CEIL_RSHIFT(frame->width, format->log2_chroma_w) : frame->width;
+        if (component.plane != plane || component.step != sampleBytes || component.offset != 0 || component.shift != 0 || component.depth != format->comp[0].depth) return false;
+        if (!frame->data[plane] || FFABS((int64_t)frame->linesize[plane]) < width * sampleBytes) return false;
+    }
+    return true;
+}
+
+static void convert_plane(const AVFrame *source, const AVPixFmtDescriptor *format, AVFrame *target, int plane, int targetDepth) {
+    bool chroma = plane == 1 || plane == 2;
+    int span = chroma ? 2 : 1;
+    int shiftX = chroma ? format->log2_chroma_w : 0;
+    int shiftY = chroma ? format->log2_chroma_h : 0;
+    int lastColumn = AV_CEIL_RSHIFT(source->width, shiftX) - 1;
+    int lastRow = AV_CEIL_RSHIFT(source->height, shiftY) - 1;
+    int width = (source->width + span - 1) / span;
+    int height = (source->height + span - 1) / span;
+    int depth = format->comp[0].depth;
+    int shift = 2 + depth - targetDepth;
+    int maximum = (1 << targetDepth) - 1;
+    for (int row = 0; row < height; row++) {
+        const uint8_t *upper = source->data[plane] + (ptrdiff_t)((row * span) >> shiftY) * source->linesize[plane];
+        const uint8_t *lower = source->data[plane] + (ptrdiff_t)FFMIN((row * span + span - 1) >> shiftY, lastRow) * source->linesize[plane];
+        uint8_t *line = target->data[plane] + (ptrdiff_t)row * target->linesize[plane];
+        for (int column = 0; column < width; column++) {
+            int left = (column * span) >> shiftX;
+            int right = FFMIN((column * span + span - 1) >> shiftX, lastColumn);
+            int sum = depth > 8 ? ((const uint16_t *)upper)[left] + ((const uint16_t *)upper)[right] + ((const uint16_t *)lower)[left] + ((const uint16_t *)lower)[right] : upper[left] + upper[right] + lower[left] + lower[right];
+            int value = FFMIN((sum + (1 << (shift - 1))) >> shift, maximum);
+            if (targetDepth > 8) ((uint16_t *)line)[column] = value;
+            else line[column] = value;
+        }
+    }
+}
+
+static MDSessionOutput convert_output(MDSession *session, bool fullRange) {
+    const AVFrame *frame = session->frame;
+    const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(frame->format);
+    if (!converts_to_420(frame, format)) return MDSessionOutputFailed;
+    if (!reserve_conversion(session)) return MDSessionOutputBusy;
+    bool alpha = format->nb_components == 4;
+    AVFrame *target = session->outputFrame;
+    target->width = frame->width;
+    target->height = frame->height;
+    target->format = alpha ? AV_PIX_FMT_YUVA420P : (format->comp[0].depth > 8 ? AV_PIX_FMT_YUV420P10LE : AV_PIX_FMT_YUV420P);
+    target->color_range = fullRange ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
+    if (av_frame_get_buffer(target, 0) < 0) return MDSessionOutputFailed;
+    for (int plane = 0; plane < format->nb_components; plane++) convert_plane(frame, format, target, plane, target->format == AV_PIX_FMT_YUV420P10LE ? 10 : 8);
+    return MDSessionOutputReady;
+}
+
 static MDSessionOutput retain_output(MDSession *session, MDSessionFrame *output) {
     MDFrameLayout layout;
-    if (!MDFrameGetLayout(session->frame, &layout)) return MDSessionOutputFailed;
+    if (MDFrameGetLayout(session->frame, &layout)) {
+        av_frame_move_ref(session->outputFrame, session->frame);
+    } else {
+        MDSessionOutput result = convert_output(session, output->fullRange);
+        if (result != MDSessionOutputReady) return result;
+        if (!MDFrameGetLayout(session->outputFrame, &layout)) return MDSessionOutputFailed;
+    }
     output->layout = layout;
     output->videoRange420 = !layout.alpha && !layout.tenBit && !layout.fullRange;
-    av_frame_move_ref(session->outputFrame, session->frame);
     return MDSessionOutputReady;
+}
+
+static int read_audio(MDSession *session, AVFrame *frame, MDSessionFrame *output) {
+    int channels = session->info.channels;
+    int samples = frame ? frame->nb_samples : 0;
+    int capacity = swr_get_out_samples(session->resampler, samples);
+    if (!frame && capacity == 0) return 0;
+    if (capacity < 1 || capacity > 131072) return -1;
+    int bytes = capacity * channels * 2;
+    if (bytes > session->audioCapacity) {
+        uint8_t *audio = av_realloc(session->audio, bytes);
+        if (!audio) return -1;
+        session->audio = audio;
+        session->audioCapacity = bytes;
+    }
+    int count = swr_convert(session->resampler, &session->audio, capacity, frame ? (const uint8_t **)frame->extended_data : NULL, samples);
+    if (count <= 0) return count;
+    if (session->resamplerRate != session->info.sampleRate) {
+        output->pts = session->nextOutputSample;
+        output->timescale = session->info.sampleRate;
+        output->duration = count;
+        if (__builtin_add_overflow(output->pts, count, &session->nextOutputSample)) return -1;
+    }
+    output->audioBytes = session->audio;
+    output->audioByteCount = count * channels * 2;
+    session->audioByteCount = output->audioByteCount;
+    output->sampleCount = count;
+    output->sampleRate = session->info.sampleRate;
+    output->channels = channels;
+    return 1;
 }
 
 static int convert_audio(MDSession *session, AVFrame *frame, MDSessionFrame *output) {
@@ -519,26 +630,21 @@ static int convert_audio(MDSession *session, AVFrame *frame, MDSessionFrame *out
         int result = swr_alloc_set_opts2(&session->resampler, &destination, AV_SAMPLE_FMT_S16, session->info.sampleRate, &frame->ch_layout, (enum AVSampleFormat)frame->format, frame->sample_rate, 0, NULL);
         av_channel_layout_uninit(&destination);
         if (result < 0 || swr_init(session->resampler) < 0 || av_channel_layout_copy(&session->resamplerLayout, &frame->ch_layout) < 0) return -1;
+        session->nextOutputSample = AV_NOPTS_VALUE;
         session->resamplerRate = frame->sample_rate;
         session->resamplerFormat = frame->format;
     }
-    int capacity = swr_get_out_samples(session->resampler, frame->nb_samples);
-    if (capacity < 1 || capacity > 131072) return -1;
-    int bytes = capacity * channels * 2;
-    if (bytes > session->audioCapacity) {
-        uint8_t *audio = av_realloc(session->audio, bytes);
-        if (!audio) return -1;
-        session->audio = audio;
-        session->audioCapacity = bytes;
+    int rate = session->info.sampleRate;
+    if (frame->sample_rate != rate) {
+        int64_t start = av_rescale(output->pts, rate, output->timescale);
+        if (start == AV_NOPTS_VALUE || __builtin_sub_overflow(start, swr_get_delay(session->resampler, rate), &start)) return -1;
+        int64_t tolerance = av_rescale_rnd(1, rate, output->timescale, AV_ROUND_UP);
+        int64_t gap;
+        if (session->nextOutputSample == AV_NOPTS_VALUE || __builtin_sub_overflow(start, session->nextOutputSample, &gap) || gap < -tolerance || gap > tolerance) {
+            session->nextOutputSample = start;
+        }
     }
-    int count = swr_convert(session->resampler, &session->audio, capacity, (const uint8_t **)frame->extended_data, frame->nb_samples);
-    if (count <= 0) return count;
-    output->audioBytes = session->audio;
-    output->audioByteCount = count * channels * 2;
-    output->sampleCount = count;
-    output->sampleRate = session->info.sampleRate;
-    output->channels = channels;
-    return 1;
+    return read_audio(session, frame, output);
 }
 
 static int read_thumbnail_packet(MDSession *session) {
@@ -591,11 +697,14 @@ static MDSessionOutput output_video(MDSession *session, const AVCodecParameters 
     output->height = frame->height;
     describe_color(frame, output);
     bool infersColor = lacks_h264_color(session, parameters, frame);
+    bool professional = !session->platform && parameters->codec_id == AV_CODEC_ID_PRORES;
+    bool infersMatrix = infersColor || (professional && frame->colorspace == AVCOL_SPC_UNSPECIFIED);
+    bool infersPrimaries = infersColor || (professional && frame->color_primaries == AVCOL_PRI_UNSPECIFIED);
     MDSessionOutput result = session->platform ? session->platform->output(session->platformContext, parameters, frame, output) : retain_output(session, output);
-    if (result == MDSessionOutputReady && infersColor && output->videoRange420) {
-        bool hd = output->width > 704 || output->height > 576;
-        output->colorMatrix = hd ? 2 : 1;
-        output->colorPrimaries = hd ? 1 : 2;
+    if (result == MDSessionOutputReady && (professional || output->videoRange420)) {
+        bool hd = output->width >= (session->thumbnailInput ? 1280 : 705) || output->height > 576;
+        if (infersMatrix) output->colorMatrix = hd ? 2 : 1;
+        if (infersPrimaries) output->colorPrimaries = hd ? 1 : 2;
     }
     return result;
 }
@@ -606,11 +715,18 @@ void MDSessionReleaseOutput(MDSession *session) {
     session->audioByteCount = 0;
 }
 
+static bool ends_before_target(const MDSession *session, int64_t timestamp, int64_t duration) {
+    int64_t end;
+    return session->target != AV_NOPTS_VALUE && timestamp != AV_NOPTS_VALUE && duration > 0 && !__builtin_add_overflow(timestamp, duration, &end) &&
+        av_compare_ts(end, session->format->streams[session->stream]->time_base, session->target, session->targetUnit) <= 0;
+}
+
 int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
     if (!session || !output || session->failed) return MDDecodeError;
     memset(output, 0, sizeof(*output));
     MDSessionReleaseOutput(session);
     AVStream *stream = session->format->streams[session->stream];
+    int64_t skippedPixels = 0;
     for (int attempt = 0; attempt < 16384; attempt++) {
         int result = session->pendingFrame ? 0 : (session->platformDecodes ? session->platform->receive(session->platformContext, stream->codecpar, session->frame) : avcodec_receive_frame(session->codec, session->frame));
         if (result == 0) {
@@ -640,6 +756,14 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
             }
             bool timing = timestamp != AV_NOPTS_VALUE && duration >= 0 && !__builtin_mul_overflow(timestamp, stream->time_base.num, &output->pts) && !__builtin_mul_overflow(duration, stream->time_base.num, &output->duration);
             output->timescale = stream->time_base.den;
+            bool isEarly = session->video && timing && ends_before_target(session, timestamp, duration);
+            if (isEarly && skippedPixels < MDSkippedPixelsPerRead) {
+                skippedPixels += FFMAX((int64_t)session->frame->width * session->frame->height, MDSkippedFramePixels);
+                session->pendingFrame = false;
+                av_frame_unref(session->frame);
+                continue;
+            }
+            if (!isEarly) session->target = AV_NOPTS_VALUE;
             bool converted = false;
             if (timing) {
                 if (session->video) {
@@ -657,7 +781,6 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
                         continue;
                     }
                     converted = audioStatus > 0;
-                    if (converted) session->audioByteCount = output->audioByteCount;
                 }
             }
             session->pendingFrame = false;
@@ -665,7 +788,14 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
             if (converted) return MDDecodeFrame;
             break;
         }
-        if (result == AVERROR_EOF) return MDDecodeEnd;
+        if (result == AVERROR_EOF) {
+            if (session->resampler && session->resamplerRate != session->info.sampleRate) {
+                int status = read_audio(session, NULL, output);
+                if (status < 0) break;
+                if (status > 0) return MDDecodeFrame;
+            }
+            return MDDecodeEnd;
+        }
         if (result != AVERROR(EAGAIN) || session->draining) break;
         do {
             av_packet_unref(session->packet);
@@ -677,6 +807,10 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
             if (result < 0) break;
         } else {
             if (result < 0 || session->packet->stream_index != session->stream || session->packet->size > 67108864) break;
+            if (session->video) {
+                bool isUnneeded = attempt < MDSkippedPacketsPerRead && ends_before_target(session, session->packet->pts, session->packet->duration);
+                session->codec->skip_frame = isUnneeded ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
+            }
             result = session->platformDecodes ? session->platform->send(session->platformContext, session->packet) : avcodec_send_packet(session->codec, session->packet);
             session->thumbnailPacketSent = result >= 0 && !(session->packet->flags & AV_PKT_FLAG_DISCARD);
             if (result < 0) break;
@@ -701,6 +835,8 @@ bool MDSessionSeek(MDSession *session, int64_t value, int32_t timescale) {
     av_channel_layout_uninit(&session->resamplerLayout);
     session->resamplerFormat = AV_SAMPLE_FMT_NONE;
     session->nextAudioTimestamp = AV_NOPTS_VALUE;
+    session->target = session->video && value > 0 ? value : AV_NOPTS_VALUE;
+    session->targetUnit = (AVRational){1, timescale};
     session->draining = false;
     session->pendingFrame = false;
     return true;

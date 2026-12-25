@@ -3,7 +3,6 @@ import LoomCore
 import InstantPageRendering
 import AppAnalytics
 import LoomUI
-import SceneEffects
 import TelegramContext
 import Postbox
 import TelegramCore
@@ -355,8 +354,4 @@ func installChatHistoryUIHooks() {
 }
 
 @available(macOS 10.15, *)
-extension WalletChatCardView: @retroactive ChatWalletCardView {
-    public func acceptTransferDiamond(_ slot: LoomViewSlot) {
-        if let diamond = slot.owner as? InteractiveDiamondView { acceptTransferDiamond(diamond) }
-    }
-}
+extension WalletChatCardView: @retroactive ChatWalletCardView {}

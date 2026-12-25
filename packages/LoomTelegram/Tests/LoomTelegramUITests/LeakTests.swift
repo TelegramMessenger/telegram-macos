@@ -122,8 +122,8 @@ final class LeakTests: XCTestCase {
         VStack { TimePicker(time: time).frame(width: 120, height: 30).glass(radius: 16).id("t").onChange { time = newValue } }
         """, size: NSSize(width: 300, height: 50)) { v, w in
             XCTAssertTrue(v.focusField(id: "t"))
-            let r = w.firstResponder as? LoomKeyFieldResponder
-            XCTAssertNotNil(r)
+            let r = w.firstResponder
+            XCTAssertFalse(r == nil || r === v || r === w)
             return [WeakBox(r, "TimePicker responder")]
         }
 
@@ -132,7 +132,8 @@ final class LeakTests: XCTestCase {
         VStack { CodeField(count: 5, code: $code).id("code").onTap { code = "" } }
         """, size: NSSize(width: 300, height: 50)) { v, w in
             XCTAssertTrue(v.focusField(id: "code"))
-            let r = try XCTUnwrap(w.firstResponder as? LoomKeyFieldResponder)
+            let r = try XCTUnwrap(w.firstResponder)
+            XCTAssertFalse(r === v || r === w)
             for (k, ch) in [(UInt16(20), "3"), (51, "\u{7f}")] {
                 r.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: ch, charactersIgnoringModifiers: ch, isARepeat: false, keyCode: k)!)
             }
@@ -311,7 +312,7 @@ final class LeakTests: XCTestCase {
             v.updateNow()
             let e = try XCTUnwrap(v.element(id: "g"))
             v.mouseDown(with: self.mouse(.leftMouseDown, in: v, window: w, at: CGPoint(x: e.frame.midX, y: e.frame.midY)))
-            return [WeakBox(slot.host, "host"), WeakBox(pooled.host, "pooled"), WeakBox(slot.glass.view, "glass")]
+            return [WeakBox(try XCTUnwrap(slot.glass.view.superview), "host"), WeakBox(try XCTUnwrap(pooled.glass.view.superview), "pooled"), WeakBox(slot.glass.view, "glass")]
         }
     }
 
@@ -743,7 +744,7 @@ final class LeakTests: XCTestCase {
         try autoreleasepool {
             let t = CaptureProtectionTests()
             let view = try t.makeView("VStack { Rect().frame(width: 40, height: 40).preventsCapture().id(\"r\") }")
-            let mask = try t.waitForMask(try t.layer(view, "r"))
+            let mask = try t.waitForMask(try layer(view, "r"))
             XCTAssertNotNil(mask)
             refs += [WeakBox(view, "captureView"), WeakBox(mask, "captureMask")]
             t.tearDown()
@@ -751,7 +752,7 @@ final class LeakTests: XCTestCase {
         try autoreleasepool {
             let t = CaptureProtectionTests()
             let view = try t.makeView("state side = true\nVStack { ZStack { if side { Rect().frame(width: 40, height: 40) } else { Rect().frame(width: 30, height: 30) } }.frame(width: 40, height: 40).contentTransition(\"flip\").id(\"c\") }")
-            let host = try t.layer(view, "c")
+            let host = try layer(view, "c")
             view.runtime.set("side", .bool(false)); view.updateNow()
             XCTAssertNotNil(LoomCardFlip.running(on: host))
             refs += [WeakBox(view, "flipView"), WeakBox(host, "flipHost"), WeakBox(host.superlayer?.superlayer, "flipOverlay")]

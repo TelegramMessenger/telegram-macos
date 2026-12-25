@@ -192,13 +192,13 @@ public final class StoryPostMedia: LoomScreenLibrary {
     }
 
     private func rewrite(_ target: Stories.PendingTarget, _ text: String, _ entities: Value, _ send: @escaping (String, [MessageTextEntity]) -> Void) {
-        let caption = LoomRichText.state(text, entities)
+        let caption = ChatTextRecords.state(text, entities)
         storyAgentCaption(context: context, target: target, textState: caption) { send($0, caption.messageTextEntities()) }
     }
 
     private func prepare(_ text: String, _ entities: Value) -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError> {
         guard case let .create(submission) = reason else { return .single(nil) }
-        let caption = LoomRichText.state(text, entities)
+        let caption = ChatTextRecords.state(text, entities)
         let account = context.account
         return submission.render() |> mapToSignal { media -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError> in
             guard let media, media.count == submission.captions.count, !media.isEmpty else { return .single(nil) }

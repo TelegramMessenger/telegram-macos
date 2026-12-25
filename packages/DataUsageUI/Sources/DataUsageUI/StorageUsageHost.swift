@@ -180,11 +180,18 @@ private final class LowDiskWarningOwner {}
 private weak var openLowDiskWarning: LowDiskWarningOwner?
 
 public func showOutOfMemoryWarning<Context: AccountContextProtocol>(freeSpace: UInt64, context: Context) {
+    showLowDiskWarning(L.system.memoryWarningText(freeSpace == 0 ? L.system.memoryWarningLessThen1GB : L.system.memoryWarningFreeSpace(Int(freeSpace))), context: context)
+}
+
+public func showVoiceNotStoredWarning<Context: AccountContextProtocol>(sentDuration: Double?, context: Context) {
+    showLowDiskWarning(sentDuration.map { L.system.memoryWarningVoiceCut(.durationTransformed(elapsed: Int($0))) } ?? L.system.memoryWarningVoiceLost, context: context)
+}
+
+private func showLowDiskWarning<Context: AccountContextProtocol>(_ info: String, context: Context) {
     guard openLowDiskWarning == nil else { return }
     let owner = LowDiskWarningOwner()
     openLowDiskWarning = owner
     Analytics.shared.screens.showStandalone(.appLowDiskSpace, owner: owner)
-    let info = L.system.memoryWarningText(freeSpace == 0 ? L.system.memoryWarningLessThen1GB : L.system.memoryWarningFreeSpace(Int(freeSpace)))
     showModalAlert(for: context.window, data: ModalAlertData(title: L.system.memoryWarningHeader, info: info, ok: L.system.memoryWarningOK, mode: .confirm(text: L.system.memoryWarningDataAndStorage, isThird: true)), completion: { result in
         if result.selected[0] == true { LoomScreens.open("storage.usage", context: context, presentation: .push) }
     }, onDeinit: { Analytics.shared.screens.hideStandalone(owner: owner) })

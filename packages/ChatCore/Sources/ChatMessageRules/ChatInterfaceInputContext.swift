@@ -67,28 +67,6 @@ private func contextRequestRanges(in text: String) -> (address: Range<String.Ind
     return nil
 }
 
-private func substringContainsOnlyEmoji(_ slice: Substring) -> Bool {
-    guard !slice.isEmpty else {
-        return false
-    }
-    var nextShouldBeVariationSelector = false
-    for scalar in slice.unicodeScalars {
-        if nextShouldBeVariationSelector {
-            if scalar == UnicodeScalar.VariationSelector {
-                nextShouldBeVariationSelector = false
-                continue
-            }
-            return false
-        }
-        if !scalar.isEmoji && scalar.maybeEmoji {
-            nextShouldBeVariationSelector = true
-        } else if !scalar.isEmoji && scalar != UnicodeScalar.ZeroWidthJoiner {
-            return false
-        }
-    }
-    return !nextShouldBeVariationSelector
-}
-
 private func isSingleEmojiSelection(_ slice: Substring) -> Bool {
     guard !slice.isEmpty, slice.unicodeScalars.contains(where: \.isEmoji) else {
         return false
@@ -187,7 +165,7 @@ public func textInputContextQueryRangeAndType(
     }
 
     var index = inputText.index(before: maxIndex)
-    if substringContainsOnlyEmoji(inputText[index ..< maxIndex]) {
+    if inputText[index ..< maxIndex].unicodeScalars.isOnlyEmoji {
         let types: PossibleContextQueryTypes = index == inputText.startIndex ? [.swapEmoji, .stickers] : [.swapEmoji]
         return (index ..< maxIndex, types, nil)
     }

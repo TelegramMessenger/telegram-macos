@@ -1,27 +1,51 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-var platformTestDependencies: [Target.Dependency] = []
-#if !os(Windows)
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let offersAssetClient = !portableOnly
+#else
+let portableOnly = true
+let offersAssetClient = true
+#endif
+
+var platformTestDependencies: [Target.Dependency] = [.product(name: "LoomTools", package: "Loom")]
+if offersAssetClient {
 platformTestDependencies += [
     .product(name: "LoomAssetClient", package: "Loom"),
     .product(name: "LoomAssetWire", package: "Loom"),
 ]
-#endif
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
+}
 if !portableOnly {
-platformTestDependencies += [
-    .product(name: "LoomUI", package: "Loom"),
-    .product(name: "LoomTools", package: "Loom"),
-]
+platformTestDependencies += [.product(name: "LoomUI", package: "Loom")]
 }
 
 let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
+
+let sharedUITestDependencies: [Target.Dependency] = [
+    "LoomTelegram",
+    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "LoomCompiler", package: "Loom"),
+    .product(name: "LoomUI", package: "Loom"),
+    .product(name: "LoomTools", package: "Loom"),
+]
+let uiTests: Target = portableOnly
+    ? .testTarget(
+        name: "LoomTelegramUITests",
+        dependencies: sharedUITestDependencies + [.product(name: "LoomNavigation", package: "Loom")],
+        path: "Tests/LoomTelegramUITests/Portable",
+        swiftSettings: [.define("LOOM_PORTABLE")],
+        linkerSettings: [windowsStack])
+    : .testTarget(
+        name: "LoomTelegramUITests",
+        dependencies: sharedUITestDependencies + [
+            .product(name: "LoomGalleryDemos", package: "Loom"),
+            .product(name: "LoomAudio", package: "Loom"),
+            .product(name: "LoomAudioPayload", package: "Loom"),
+            .product(name: "Loom2D", package: "Loom"),
+            .product(name: "Loom3D", package: "Loom"),
+        ],
+        exclude: ["Portable/PortableTestHost.swift"])
 
 let package = Package(
     name: "LoomTelegram",
@@ -67,24 +91,8 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
             ] + platformTestDependencies,
+            swiftSettings: portableOnly ? [.define("LOOM_PORTABLE")] : [],
             linkerSettings: [windowsStack]),
-        .testTarget(
-            name: "LoomTelegramUITests",
-            dependencies: [
-                "LoomTelegram",
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomGalleryDemos", package: "Loom"),
-                .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomTools", package: "Loom"),
-                .product(name: "LoomAudio", package: "Loom"),
-                .product(name: "LoomAudioPayload", package: "Loom"),
-                .product(name: "Loom2D", package: "Loom"),
-                .product(name: "Loom3D", package: "Loom"),
-            ]),
+        uiTests,
     ]
 )
-
-if portableOnly {
-package.targets.removeAll { $0.name == "LoomTelegramUITests" }
-}

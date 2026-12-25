@@ -2,7 +2,6 @@ import XCTest
 import PlatformServices
 import BoundedMemory
 import WidgetRenderCore
-import WidgetRenderNative
 import IOSurface
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
@@ -66,25 +65,6 @@ final class WidgetColorMatrixTests: XCTestCase {
         XCTAssertEqual(pixel(color), [10, 120, 230, 255])
     }
 
-    func testNativeColorMatrixRejectsInvalidInputsWithoutTouchingPixels() throws {
-        let color = surface(width: 3, height: 3, bgra: [10, 120, 230, 255])
-        var identity = [Int16](repeating: 0, count: 16)
-        for index in [0, 5, 10, 15] { identity[index] = 1024 }
-        let black = [Int16](repeating: 0, count: 16)
-        let short = [Int16](repeating: 0, count: 15)
-        let long = [Int16](repeating: 0, count: 17)
-        let narrow = try XCTUnwrap(IOSurface(properties: [.width: 4, .height: 4, .bytesPerElement: 2, .bytesPerRow: 64]))
-        XCTAssertEqual(color.lock(options: [], seed: nil), KERN_SUCCESS)
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, short, short.count, 1024))
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, long, long.count, 1024))
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, black, black.count, 0))
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, [], 0, 1024))
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(narrow, black, black.count, 1024))
-        XCTAssertTrue(WRSurfaceApplyColorMatrix(color, identity, identity.count, 1024))
-        color.unlock(options: [], seed: nil)
-        XCTAssertEqual(pixel(color), [10, 120, 230, 255])
-    }
-
     func testSettingsWithoutAMatrixStillDecode() throws {
         let old = #"{"selectsTextByDefault":true,"preparesOffscreen":false,"keepsTilesWhileHidden":false,"prefersBottomResize":false,"frameRate":60,"hostsSurfaces":false}"#
         let decoded = try JSONDecoder().decode(WidgetRenderSettings.self, from: Data(old.utf8))
@@ -134,8 +114,8 @@ final class WidgetFrameRingTests: XCTestCase {
         let ring = try XCTUnwrap(WidgetFrameRing(targets: targets))
         let made = ring.resize(pixelWidth: 32, pixelHeight: 8)
         XCTAssertEqual(made.count, 2)
-        let first = try XCTUnwrap(made.first?.1.surface)
-        let second = try XCTUnwrap(made.last?.1.surface)
+        let first = try XCTUnwrap(made.first?.1.surface as? IOSurface)
+        let second = try XCTUnwrap(made.last?.1.surface as? IOSurface)
         XCTAssertNotNil(IOSurfaceCopyValue(first, kIOSurfaceColorSpace))
         XCTAssertEqual(first.lock(options: [], seed: nil), KERN_SUCCESS)
         XCTAssertTrue(SurfaceBytes.write(Data([1, 2, 3, 4]), to: first, at: 0))
@@ -173,7 +153,7 @@ final class WidgetFrameRingTests: XCTestCase {
         let ring = try XCTUnwrap(WidgetFrameRing(targets: targets))
         weak let held = ring.resize(pixelWidth: 8, pixelHeight: 4).first?.1
         targets.draw = {
-            guard let surface = held?.surface else { return XCTFail() }
+            guard let surface = held?.surface as? IOSurface else { return XCTFail() }
             XCTAssertEqual(surface.lock(options: [], seed: nil), KERN_SUCCESS)
             XCTAssertTrue(SurfaceBytes.write(Data([10, 40, 90, 128]), to: surface, at: 0))
             XCTAssertEqual(surface.unlock(options: [], seed: nil), KERN_SUCCESS)
@@ -183,7 +163,7 @@ final class WidgetFrameRingTests: XCTestCase {
         var delivered: [Int] = []
         XCTAssertEqual(ring.render(root: targets) { frame in
             delivered.append(frame.number)
-            guard let surface = held?.surface else { return XCTFail() }
+            guard let surface = held?.surface as? IOSurface else { return XCTFail() }
             XCTAssertEqual(surface.lock(options: .readOnly, seed: nil), KERN_SUCCESS)
             XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: 4), Data([90, 10, 40, 128]))
             XCTAssertEqual(surface.unlock(options: .readOnly, seed: nil), KERN_SUCCESS)

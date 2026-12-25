@@ -5,7 +5,7 @@ test "history keeps the specialized gift and photo update before generic service
 }
 
 test "audio and stickers get the first attempt at a file and text falls back after service" {
-    expect(rowCandidates("file", true, false) == ["audio", "sticker", "media", "attachment", "service", "text", "card"])
+    expect(rowCandidates("file", true, false) == ["audio", "sticker", "media", "widget", "attachment", "service", "text", "card"])
     expect(rowCandidates("widget", true, false) == ["loomWidget", "activity", "widget", "text", "card"])
     expect(rowCandidates("story", true, false) == ["media", "storyMention", "service", "text", "card"])
     expect(rowCandidates("image", true, false) == ["media", "service", "text", "card"])

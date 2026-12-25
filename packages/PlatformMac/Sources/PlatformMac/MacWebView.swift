@@ -125,7 +125,9 @@ final class MacWebView: NSObject, PlatformWebView, WKNavigationDelegate, WKUIDel
     }
 
     func load(_ request: PlatformWebRequest) -> PlatformWebLoad? {
-        page?.load(URLRequest(url: request.url, cachePolicy: request.prefersCache ? .returnCacheDataElseLoad : .useProtocolCachePolicy, timeoutInterval: request.timeout))
+        var opened = URLRequest(url: request.url, cachePolicy: request.prefersCache ? .returnCacheDataElseLoad : .useProtocolCachePolicy, timeoutInterval: request.timeout)
+        request.referrer.map { opened.setValue($0, forHTTPHeaderField: "Referer") }
+        return page?.load(opened)
     }
 
     func loadFile(_ url: URL) { page?.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) }

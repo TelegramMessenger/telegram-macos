@@ -1,4 +1,3 @@
-import Cocoa
 import XCTest
 import Localization
 import LoomCore
@@ -22,13 +21,9 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     private let id = "test.embedded"
     private let bundledSource = "Screen { Text(\"Embedded\") }"
     private let textNode = Node(kind: .text, props: [Prop(.text, .constant(.string("Embedded")))])
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
+    override func setUp() { UITestBootstrap.install() }
     override func tearDown() {
         try? FileManager.default.removeItem(at: root)
-        super.tearDown()
     }
     private func makeEnvironment(overrides: URL? = nil) -> LoomUIEnvironment {
         LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) {
@@ -113,6 +108,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("\(id).default.loom").path))
     }
 
+    #if os(macOS)
     func testOverrideTrustReloadRejectionAndUnsubscribe() throws {
         let state = [StateSlot(name: "selection", initial: .int(0))]
         let bundled = Document(title: "Bundled", state: state, nodes: [textNode])
@@ -222,6 +218,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(screen.trust, .user)
         XCTAssertEqual(screen.view.trust, .user)
     }
+    #endif
     private final class Account: LoomUIContextProviding {
         let loomUI: LoomUIEnvironment
         let loomImages: LoomImageSource? = LoomPickedImages()
@@ -232,7 +229,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         }
     }
     private final class MediaControl: LoomNativeControl {
-        let view = NSView()
+        let view = LoomPlatformView(); var mountHost: LoomHost { view }
         func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
     }
 
@@ -291,7 +288,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertTrue(first.view.media?(first.view.runtime.root, { _ in }) === media)
         XCTAssertTrue(second.view.images === images)
         XCTAssertNil(second.view.media)
-        XCTAssertNil(LoomScreenController.account(of: NSView()))
+        XCTAssertNil(LoomScreenController.account(of: LoomPlatformView()))
         let plainSource = LoomScreenSource.binary(Document(nodes: [textNode]).encoded())
         let accountless = try embed(plainSource, environment: environment)
         XCTAssertNil(LoomScreenController.account(of: accountless.view))
@@ -476,6 +473,22 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(prefetched, [["icon.embedded"]])
     }
 
+    private final class AppearanceFeed {
+        let promise: ValuePromise<Appearance>
+        private(set) var subscriberCount = 0
+        init(_ initial: Appearance) { promise = ValuePromise(initial, ignoreRepeated: false) }
+        var signal: Signal<Appearance, NoError> {
+            Signal { [self] subscriber in
+                subscriberCount += 1
+                let subscription = promise.get().start(next: subscriber.putNext)
+                return ActionDisposable { [self] in
+                    subscription.dispose()
+                    subscriberCount -= 1
+                }
+            }
+        }
+    }
+    #if os(macOS)
     func testMetaStateSeedingAppearAndEventForwarding() throws {
         let document = Document(
             state: ["width", "height", "appeared"].map { StateSlot(name: $0, initial: .int(0)) },
@@ -543,21 +556,6 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual((view.runtime.root.renderObject as? CALayer)?.contentsScale, window.backingScaleFactor)
         XCTAssertNotEqual(before, window.backingScaleFactor)
     }
-    private final class AppearanceFeed {
-        let promise: ValuePromise<Appearance>
-        private(set) var subscriberCount = 0
-        init(_ initial: Appearance) { promise = ValuePromise(initial, ignoreRepeated: false) }
-        var signal: Signal<Appearance, NoError> {
-            Signal { [self] subscriber in
-                subscriberCount += 1
-                let subscription = promise.get().start(next: subscriber.putNext)
-                return ActionDisposable { [self] in
-                    subscription.dispose()
-                    subscriberCount -= 1
-                }
-            }
-        }
-    }
     func testAppearanceRefreshesThemeAndLanguageIndependently() throws {
         let initial = appAppearance
         let feed = AppearanceFeed(initial)
@@ -601,14 +599,14 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(screen.view.themeStats.switches, switches)
         XCTAssertEqual(screen.view.themeStats.contextRefreshes, 1)
     }
+    #endif
     func testLeakAfterStatePushesAndThemeChange() throws { try assertReleased(in: nil) }
     func testLeakAfterRemovingViewFromWindow() throws {
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(frame.width, frame.height)
         defer { window.close() }
         try assertReleased(in: window)
     }
-    private func assertReleased(in window: NSWindow?) throws {
+    private func assertReleased(in window: Window?) throws {
         let initial = appAppearance
         let feed = AppearanceFeed(initial)
         let document = Document(state: [StateSlot(name: "count", initial: .int(0))],
@@ -640,7 +638,9 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             }
             XCTAssertEqual(screen.view.runtime.value(of: "count"), .int(50))
             feed.promise.set(Appearance(language: initial.language, presentation: initial.presentation.withUpdatedFontSize(16)))
+            #if os(macOS)
             XCTAssertEqual(screen.view.themeStats.switches, 1)
+            #endif
             screen.view.removeFromSuperview()
         }
         drainMainQueue()

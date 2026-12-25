@@ -1,5 +1,9 @@
-import LoomCore; import Colors; import Foundation; import LoomUI
-import TelegramTheme
+import InstantPageCore; import LoomCore; import Colors; import Foundation; import LoomUI
+import Postbox
+
+protocol InstantPageStoredFormula: Media, InstantPageFormula {
+    func attachment(fontSize: CGFloat, textColor: PlatformColor) -> InstantPageMathAttachment?
+}
 
 public enum InstantPageMathMode {
     case inline

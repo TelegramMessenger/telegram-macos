@@ -218,4 +218,153 @@ final class ChatNeuralRasterTests: XCTestCase {
             TVZgYBcaHBwHCAgIAAABAQAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQIDAwMFBQYGBAUFBQQFBQUDBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAA=
             """)
     }
+
+    func testRadialOnlyRingMatchesFormulaAndHole() throws {
+        let radius: Float = 15, strength: Float = 1.2, ringWidth: Float = 0.7
+        var frame = ChatNeuralFrame()
+        frame.core = SIMD4(20.5, 20.5, 0, 0)
+        frame.rings = [SIMD4(20.5, 20.5, radius, strength)]
+        frame.ringInfo = [SIMD4(0.1, 1, ringWidth, 0)]
+        let seen = try alpha(frame, width: 41, height: 41)
+        let far = 1 / (ringWidth * ringWidth * 14)
+        for y in 0 ..< 41 {
+            for x in 0 ..< 41 {
+                let dx = Float(x) - 20, dy = Float(y) - 20
+                let d = (dx * dx + dy * dy).squareRoot() - radius
+                let wide = exp(-d * d * far)
+                let spread = ringWidth * sqrt(14) * sqrt(log(strength * 1.05 / NeuralMosaic.cutoff))
+                let insideAnnulus = abs(d) <= spread
+                let light = insideAnnulus ? strength * (pow(wide, 14) * 0.7 + 0.35 * wide) : 0
+                let ex = dx / 20.5, ey = dy / 20.5
+                let spreadEdge = ex * ex + ey * ey
+                let edge: Float = spreadEdge <= 0.6084 ? 1 : 1 - NeuralMosaic.smoothstep(0.78, 1, spreadEdge.squareRoot())
+                let expected = (1 - exp(-light * 1.05)) * edge * 255
+                XCTAssertEqual(Float(seen[y][x]), expected, accuracy: 0.6, "\(x) \(y)")
+            }
+        }
+        XCTAssertEqual(seen[20][20], 0)
+        XCTAssertGreaterThan(seen[20][35], 100)
+    }
+
+    func testSolidDiskMorphHandlesBoundNegativeStarExtremeAndZeroFlare() throws {
+        let size = CGSize(width: 39, height: 37)
+        let w = 78, h = 74
+        var maskBytes = [UInt8](repeating: 0, count: w * h)
+        for y in 18 ..< 56 {
+            for x in 20 ..< 58 where (x + y) % 3 != 0 {
+                maskBytes[y * w + x] = UInt8(((x * 7 + y * 13) % 200) + 55)
+            }
+        }
+        let mask = try XCTUnwrap(ChatNeuralMask(width: w, height: h, bytes: maskBytes))
+        let raster = NeuralRaster()
+        var boundFrame = ChatNeuralFrame()
+        boundFrame.core = SIMD4(19.5, 18.5, 4, 0.4)
+        boundFrame.disk = SIMD4(19.5, 18.5, 13, 1)
+        boundFrame.mark = SIMD4(0.55, 0, 1, 0)
+        boundFrame.flare = SIMD4(0.3, -0.25, 0.4, 1.5)
+        boundFrame.bound = 9.5
+        let boundOut = try XCTUnwrap(raster.render(boundFrame, components: color, srgb: white, size: size, scale: 2, mask: mask).pixels)
+        for y in 0 ..< boundOut.height {
+            let dy = (Float(y) + 0.5) / 2 - 18.5
+            for x in 0 ..< boundOut.width {
+                let dx = (Float(x) + 0.5) / 2 - 19.5
+                if dx * dx + dy * dy > 9.5 * 9.5 + 0.01 {
+                    let p = (y * boundOut.width + x) * 4
+                    XCTAssertEqual(boundOut.bytes[p + 3], 0, "\(x) \(y)")
+                }
+            }
+        }
+        var extremeFlare = ChatNeuralFrame()
+        extremeFlare.core = SIMD4(19.5, 18.5, 3, 0)
+        extremeFlare.disk = SIMD4(19.5, 18.5, 6, 1)
+        extremeFlare.mark = SIMD4(0.5, 0, 1, 0)
+        extremeFlare.flare = SIMD4(1e11, 0, 0, 1.4)
+        let extremeOut = try XCTUnwrap(raster.render(extremeFlare, components: white, srgb: white, size: size, scale: 1, mask: nil).pixels)
+        let farRimAlpha = extremeOut.bytes[(18 * extremeOut.width + 31) * 4 + 3]
+        XCTAssertGreaterThan(farRimAlpha, 10)
+
+        var zeroHalo = ChatNeuralFrame()
+        zeroHalo.core = SIMD4(19.5, 18.5, 3, 0)
+        zeroHalo.disk = SIMD4(19.5, 18.5, 6, 1)
+        zeroHalo.mark = SIMD4(0.5, 0, 1, 0)
+        zeroHalo.flare = SIMD4(0, 0, 0, 1.4)
+        let zeroOut = try XCTUnwrap(raster.render(zeroHalo, components: white, srgb: white, size: size, scale: 1, mask: nil).pixels)
+        XCTAssertEqual(zeroOut.bytes[(18 * zeroOut.width + 19) * 4 + 3], 255)
+        XCTAssertEqual(zeroOut.bytes[(18 * zeroOut.width + 32) * 4 + 3], 0)
+    }
+
+    func testRotatedSpritesCoverAllModesAndEdgeFade() throws {
+        var frame = ChatNeuralFrame()
+        frame.core = SIMD4(30, 30, 0, 0)
+        frame.sprites = [
+            SIMD4(10, 10, 3.2, 0.9), SIMD4(0.6, 0.8, 2.8, 2.0),
+            SIMD4(32, 30, 4.0, 0.85), SIMD4(-0.5, 0.8660254, 1.7, 1.0),
+            SIMD4(44, 34, 3.5, 0.95), SIMD4(0.8, -0.6, 2.1, 0.0),
+        ]
+        let size = CGSize(width: 60, height: 60)
+        let scale: Float = 2
+        let px = 1 / scale
+        let out = try XCTUnwrap(NeuralRaster().render(frame, components: color, srgb: white, size: size, scale: CGFloat(scale), mask: nil).pixels)
+        let w = out.width, h = out.height
+        var expected = [UInt8](repeating: 0, count: w * h * 4)
+        for index in 0 ..< frame.sprites.count / 2 {
+            let item = frame.sprites[index * 2], pose = frame.sprites[index * 2 + 1]
+            let extentX = item.z * pose.z, extentY = item.z
+            let limitX = extentX + px, limitY = extentY + px
+            let det = pose.x * pose.x + pose.y * pose.y
+            let ux = pose.x / det, uy = pose.y / det
+            let minExtent = min(extentX, extentY)
+            for y in 0 ..< h {
+                let py = (Float(y) + 0.5) * px
+                let qy = py - item.y
+                for x in 0 ..< w {
+                    let pxv = (Float(x) + 0.5) * px
+                    let qx = pxv - item.x
+                    let lx = ux * qx + uy * qy
+                    let ly = -uy * qx + ux * qy
+                    guard abs(lx) <= limitX, abs(ly) <= limitY else { continue }
+                    let cover: Float
+                    if pose.w > 1.5 {
+                        let ax = max(abs(lx) - (extentX - extentY), 0)
+                        cover = 1 - NeuralMosaic.smoothstep(-px * 0.6, px * 0.6, (ax * ax + ly * ly).squareRoot() - extentY)
+                    } else if pose.w > 0 {
+                        let nx = lx / extentX, ny = ly / extentY
+                        let r2 = nx * nx + ny * ny
+                        cover = exp(-r2 * 3.2) * (1 - NeuralMosaic.smoothstep(0.75, 1, r2.squareRoot()))
+                    } else {
+                        let nx = lx / extentX, ny = ly / extentY
+                        cover = 1 - NeuralMosaic.smoothstep(-px * 0.6, px * 0.6, ((nx * nx + ny * ny).squareRoot() - 1) * minExtent)
+                    }
+                    let gap = min(min(pxv, 60 - pxv), min(py, 60 - py))
+                    let alpha = min(1, max(0, cover * item.w * NeuralMosaic.smoothstep(0, 26, gap))) * color.w
+                    guard alpha > 0 else { continue }
+                    let p = (y * w + x) * 4
+                    let keep = 1 - alpha
+                    expected[p] = UInt8(min(255, max(0, (color.z * alpha + Float(expected[p]) / 255 * keep) * 255 + 0.5)))
+                    expected[p + 1] = UInt8(min(255, max(0, (color.y * alpha + Float(expected[p + 1]) / 255 * keep) * 255 + 0.5)))
+                    expected[p + 2] = UInt8(min(255, max(0, (color.x * alpha + Float(expected[p + 2]) / 255 * keep) * 255 + 0.5)))
+                    expected[p + 3] = UInt8(min(255, max(0, (alpha + Float(expected[p + 3]) / 255 * keep) * 255 + 0.5)))
+                }
+            }
+        }
+        XCTAssertEqual(out.bytes, expected)
+    }
+
+    func testOutOfUnitAndNegativeColorsClampSafely() throws {
+        var frame = ChatNeuralFrame()
+        frame.core = SIMD4(8.5, 8.5, 3, 2.0)
+        let weird = SIMD4<Float>(-0.3, 1.5, 0.6, 1.4)
+        let size = CGSize(width: 16, height: 16)
+        let out = try XCTUnwrap(NeuralRaster().render(frame, components: weird, srgb: weird, size: size, scale: 1, mask: nil).pixels)
+        let center = (8 * 16 + 8) * 4
+        XCTAssertEqual(out.bytes[center + 2], 0)
+        XCTAssertEqual(out.bytes[center + 1], 255)
+        XCTAssertEqual(out.bytes[center + 3], 255)
+        frame.disk = SIMD4(8.5, 8.5, 5, 1)
+        frame.mark = SIMD4(-0.4, 0, 1, 0)
+        let morphOut = try XCTUnwrap(NeuralRaster().render(frame, components: weird, srgb: weird, size: size, scale: 1, mask: nil).pixels)
+        XCTAssertEqual(morphOut.bytes[center + 2], 0)
+        XCTAssertEqual(morphOut.bytes[center + 1], 255)
+        XCTAssertEqual(morphOut.bytes[center + 3], 255)
+    }
 }

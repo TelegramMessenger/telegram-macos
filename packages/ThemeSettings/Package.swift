@@ -11,7 +11,7 @@ let portableOnly = true
 #endif
 let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? ""
 if portableOnly && engine.isEmpty {
-    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/portable-client/stage.py --engine <folder> and set it to the absolute path of that folder\n".utf8))
+    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
     exit(1)
 }
 

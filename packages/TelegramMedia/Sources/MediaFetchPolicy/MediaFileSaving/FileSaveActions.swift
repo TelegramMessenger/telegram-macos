@@ -184,7 +184,7 @@ public struct SaveMediaDestination {
             throw CocoaError(.fileWriteFileExists)
         }
         if self.attributes != nil {
-            _ = try manager.replaceItemAt(self.url, withItemAt: temporary)
+            try Platform.current.regularFiles.replaceItem(at: self.url, with: temporary)
         } else {
             try Platform.current.regularFiles.moveFile(temporary.path, toUnused: self.url.path)
         }

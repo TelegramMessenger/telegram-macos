@@ -253,13 +253,6 @@ func newsCascadeIn(_ tableView: NewsFeedList) {
     tableView.playCascade(stagger: newsAppearStagger, maxIndex: newsAppearMaxStaggerIndex)
 }
 
-enum NewsScroll {
-    case initial
-    case keep
-    case top
-    case bottom(AnyHashable)
-}
-
 func newsAddedScroll(_ state: NewsState) -> NewsScroll {
     guard let feed = state.added, feed.state.windowAnchor == .readMark, let post = newsAddedFirstUnreadPost(feed.posts, readMark: state.addedReadMark) else {
         return .top
@@ -272,22 +265,6 @@ func newsBaseIdentity(_ stableId: AnyHashable) -> AnyHashable {
         return AnyHashable(panelId.post)
     }
     return stableId
-}
-
-func newsFeedScroll(_ scroll: NewsScroll, leftIds: [AnyHashable], rightIds: [AnyHashable], preservesPrepends: Bool) -> NewsFeedScroll {
-    switch scroll {
-    case .initial:
-        return .keep
-    case .top:
-        return .top
-    case let .bottom(stableId):
-        return .bottom(stableId)
-    case .keep:
-        let common = Set(leftIds).intersection(rightIds)
-        let keepsOrder = leftIds.filter { common.contains($0) } == rightIds.filter { common.contains($0) }
-        let prepended = (rightIds.firstIndex(where: { common.contains($0) }) ?? 0) > 0
-        return (!keepsOrder || prepended) && preservesPrepends ? .saveVisible : .keep
-    }
 }
 
 private let newsFarRowScreens: CGFloat = 6

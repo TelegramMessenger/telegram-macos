@@ -47,8 +47,8 @@ public final class AltTabSwitcher: LoomBoundLibrary {
     }
 
     fileprivate func startInput() {
-        flagsMonitor = Platform.current.input.monitorLocal(matching: .flagsChanged) { [weak self] event in
-            if !event.modifierFlags.contains(.control) {
+        flagsMonitor = Platform.current.input.monitorLocal([.modifiersChanged]) { [weak self] event in
+            if !event.modifiers.contains(.control) {
                 self?.controller?.screen.handle("confirm")
             }
             return event

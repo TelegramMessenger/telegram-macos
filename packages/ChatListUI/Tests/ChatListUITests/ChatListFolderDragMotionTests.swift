@@ -22,11 +22,11 @@ final class DragMotionTests: XCTestCase {
         presentation.lift()
         XCTAssertTrue(presentation.isPresenting)
         XCTAssertEqual(layers.map(\.opacity), opacity)
-        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("chatFolderDragHidden.") }) == true })
+        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("loom.elementBacking.") }) == true })
         presentation.invalidate()
         XCTAssertFalse(presentation.isPresenting)
         XCTAssertEqual(layers.map(\.opacity), opacity)
-        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("chatFolderDragHidden.") }) != true })
+        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("loom.elementBacking.") }) != true })
     }
 
     func testAcceptedMotionEquationsAndCompletionOrdering() {

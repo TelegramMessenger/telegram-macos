@@ -1,6 +1,3 @@
-#if canImport(CoreMedia)
-import CoreMedia
-#endif
 import Foundation
 @_exported import MediaDecodeValidation
 import PlatformServices
@@ -15,23 +12,22 @@ extension MediaDecodeInfo {
     }
 }
 
-#if canImport(CoreVideo)
-extension MediaDecodeTimestamp {
-    public init?(_ time: CMTime) {
-        guard time.isNumeric else { return nil }
-        self.init(value: time.value, timescale: time.timescale, epoch: time.epoch)
-    }
+extension MediaTime {
+    var sampleTime: PlatformSampleTime { PlatformSampleTime(value: value, timescale: isNumeric ? timescale : 0) }
 
-    fileprivate var coreMediaTime: CMTime { CMTime(value: value, timescale: timescale, flags: .valid, epoch: epoch) }
-
-    public func adding(_ time: Self) -> Self? {
-        Self(CMTimeAdd(coreMediaTime, time.coreMediaTime))
-    }
+    init(_ time: PlatformSampleTime) { self.init(value: time.value, timescale: time.timescale) }
 }
 
-extension MediaDecodeStream {
-    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) {
-        seek(to: time?.coreMediaTime ?? .invalid, completion: completion)
+extension MediaDecodeTimestamp {
+    public init?(_ time: MediaTime) { self.init(time.sampleTime) }
+    init?(_ time: PlatformSampleTime) { self.init(value: time.value, timescale: time.timescale, epoch: time.epoch) }
+
+    var mediaTime: MediaTime { MediaTime(value: value, timescale: timescale) }
+
+    public func adding(_ time: Self) -> Self? {
+        let sum = mediaTime + time.mediaTime
+        guard sum.isNumeric, epoch == 0 || time.epoch == 0 || epoch == time.epoch else { return nil }
+        return Self(value: sum.value, timescale: sum.timescale, epoch: epoch == time.epoch ? 0 : epoch + time.epoch)
     }
 }
 
@@ -40,27 +36,17 @@ public struct MediaDecodeVideoSampleTiming {
     public let duration: MediaDecodeTimestamp?
     public let endSeconds: Double
 
-    public static func times(of sample: AnyObject) -> (position: MediaTime, duration: MediaTime)? {
-        (Platform.current as? PlatformVideoSamples)?.videoSampleTiming(of: sample, as: CMTime.self)
-    }
-
-    public init(_ sample: AnyObject) {
-        let timing = Self.times(of: sample)
-        position = timing.flatMap { MediaDecodeTimestamp($0.position) }
-        duration = timing.flatMap { MediaDecodeTimestamp($0.duration) }
-        endSeconds = timing.map { $0.position.seconds + $0.duration.seconds } ?? .nan
+    public init(_ sample: PlatformMediaSample) {
+        let times = sample.sampleTimes
+        position = MediaDecodeTimestamp(times.position)
+        duration = MediaDecodeTimestamp(times.duration)
+        endSeconds = (position?.seconds ?? .nan) + (duration?.seconds ?? .nan)
     }
 }
 
 extension MediaDecodeVideoFrame {
     public var presentationTimestamp: MediaDecodeTimestamp? { MediaDecodeTimestamp(pts) }
-
-    public func displaySample<Sample: AnyObject>(pixelBuffer: AnyObject, offset: MediaDecodeTimestamp) -> Sample? {
-        let samples = Platform.current as? PlatformVideoSamples
-        return samples?.makeVideoSample(pixelBuffer: pixelBuffer, position: pts, duration: duration, offset: offset.coreMediaTime, as: Sample.self)
-    }
 }
-#endif
 
 public enum MediaDecodeStreamState {
     case ready, recovering, failed(MediaDecodeError)
@@ -93,13 +79,18 @@ public struct MediaDecodeFirstFrame {
     }
 }
 
-#if canImport(CoreVideo)
-public typealias MediaDecodeSampleBuffer = CMSampleBuffer
+#if canImport(MacVideoPixels)
+public typealias MediaDecodeSampleBuffer = PlatformMediaSample
+
+public extension MediaDecodeVideoFrame {
+    func displaySample(pixelBuffer: AnyObject, offset: MediaDecodeTimestamp) -> MediaDecodeSampleBuffer? {
+        (Platform.current as? PlatformVideoSamples)?.makeVideoSample(pixelBuffer: pixelBuffer, position: (pts + offset.mediaTime).sampleTime, duration: duration.sampleTime)
+    }
+}
 
 public extension MediaDecodeAudioFrame {
-    func playbackSample<Sample: AnyObject>() -> Sample? {
-        let samples = Platform.current as? PlatformAudioSamples
-        return samples?.makeAudioSample(pcm: data, sampleCount: sampleCount, position: pts, as: Sample.self)
+    func playbackSample() -> MediaDecodeSampleBuffer? {
+        (Platform.current as? PlatformAudioSamples)?.makeAudioSample(pcm: data, sampleCount: sampleCount, position: pts.sampleTime)
     }
 }
 #endif

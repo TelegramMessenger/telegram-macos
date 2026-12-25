@@ -58,11 +58,6 @@ extension DocumentCanvasSession {
         }
     }
 
-    func recomputeDocumentHasSpoilers() {
-        spoilerSelection = nil
-        documentHasSpoilers = root.containsTextLayout(where: { $0.hasSpoilers })
-    }
-
     enum SpoilerSelection {
         case caret(ClosedRange<Int>)
         case range
@@ -141,7 +136,7 @@ extension DocumentCanvasSession {
             }
         }
         for (key, hosted) in spoilerDustViews where !present.contains(key) {
-            hosted.effect.dissolve(explodingAt: nil) {}; spoilerDustViews[key] = nil
+            hosted.effect.dissolve(); spoilerDustViews[key] = nil
         }
     }
 }

@@ -6,6 +6,7 @@ import ImageDecodeTransport
 import MacPixels
 import BoundedInflateNative
 import BoundedMemory
+import PlatformImageMac
 import PlatformRasterMac
 import ImageDecodeTransportNative
 import PlatformServices
@@ -54,25 +55,19 @@ struct DecodeOptions {
     let restrictImageFormats: Bool
 
     init?(_ request: ImageDecodeRequest) {
-        let options = request.options, maximum = options.maxPixelSize, format = options.format
-        guard maximum > 0, maximum <= ImageDecodeLimits.maximumSide, (0 ..< ImageDecodeLimits.maximumFrames).contains(options.frameIndex) else { return nil }
-        let size = options.size ?? CGSize(width: maximum, height: maximum), scale = options.scale
-        let width = Double(size.width), height = Double(size.height), side = Double(ImageDecodeLimits.maximumSide)
-        guard width.isFinite, height.isFinite, scale.isFinite, width > 0, height > 0, scale > 0, scale <= 4, width * scale <= side, height * scale <= side else { return nil }
-        if format != .automatic && format != .webP && format.pluginImageType == nil && !ImageDecodeLimits.validOutput(width: Int(ceil(width * scale)), height: Int(ceil(height * scale))) { return nil }
-        slotBytes = options.svgSlots.reduce(0) { $0 + $1.pixels.count }
-        guard options.svgSlots.count <= 16, slotBytes <= 16 * 1024 * 1024 else { return nil }
-        self.maximum = maximum
+        guard request.hasValidOptions else { return nil }
+        let options = request.options
+        slotBytes = options.slotBytes
+        maximum = options.maxPixelSize
         index = options.frameIndex
         thumbnail = options.thumbnail
         transform = options.transform
         incremental = options.incremental
         probe = options.probeOnly
-        self.format = format
-        self.size = size
-        self.scale = scale
+        format = options.format
+        size = options.outputSize
+        scale = options.scale
         stickerSide = options.stickerSide ?? 512
-        guard (1...65536).contains(stickerSide) else { return nil }
         opaque = options.opaque
         background = Self.color(options.backgroundRGBA)
         foreground = Self.color(options.foregroundRGBA)
@@ -82,14 +77,6 @@ struct DecodeOptions {
         preserveSourceColorSpace = options.preserveSourceColorSpace
         preserveSourceBitDepth = options.preserveSourceBitDepth
         restrictImageFormats = request.restrictsFormats
-        guard !preserveSourceColorSpace || request.profile == nil else { return nil }
-        if format.pluginImageType != nil {
-            guard maximum <= ImageDecodeLimits.maximumPluginImageSide, index == 0, !incremental,
-                  !gifSession, !webPSession, !preserveSourceColorSpace, !preserveSourceBitDepth,
-                  request.profile == nil, slots.isEmpty else { return nil }
-        }
-        if gifSession && (format != .automatic || incremental) { return nil }
-        if webPSession && ((format != .automatic && format != .webP) || incremental || gifSession) { return nil }
         guard let profile = request.profile else {
             displayColorSpace = nil
             return
@@ -319,21 +306,8 @@ public enum ImageDecodeEngine {
         }
         switch options.format {
         case .stickerThumbnail:
-            guard !data.isEmpty, data.count <= 16 * 1024 else { return nil }
-            let alphabet = Array("AACAAAAHAAALMAAAQASTAVAAAZaacaaaahaaalmaaaqastava.az0123456789-,".utf8)
-            let size = options.size
-            let factor = max(size.width, size.height) / options.stickerSide
-            var svg = #"<svg width="\#(size.width)" height="\#(size.height)"><path transform="scale(\#(factor))" d="M"#
-            for byte in data {
-                if byte >= 192 {
-                    svg.unicodeScalars.append(Unicode.Scalar(alphabet[Int(byte) - 192]))
-                } else {
-                    if byte >= 64 { svg += byte < 128 ? "-" : "," }
-                    svg += String(byte & 63)
-                }
-            }
-            svg += #"z"/></svg>"#
-            return try self.svg(Data(svg.utf8), options: options, workingSet: workingSet, retainOutput: retainOutput)
+            guard let outline = ImageDecodeStickerOutline.svg(data, size: options.size, side: options.stickerSide) else { return nil }
+            return try svg(outline, options: options, workingSet: workingSet, retainOutput: retainOutput)
         case .svg, .svgNano, .svgPrepared, .svgSlots:
             return try svg(data, options: options, workingSet: workingSet, retainOutput: retainOutput)
         case .automatic, .webP, .pluginPNG, .pluginJPEG:
@@ -509,35 +483,7 @@ public enum ImageDecodeEngine {
     }
 
     static func validPreparedSVG(_ data: Data) -> Bool {
-        let bytes = [UInt8](data)
-        guard bytes.count >= 8 else { return false }
-        func word(_ offset: Int) -> UInt32 {
-            return UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
-        }
-        guard ImageDecodeLimits.validSource(width: Int(word(0)), height: Int(word(4))) else { return false }
-        var offset = 8
-        while offset < bytes.count {
-            let command = bytes[offset]
-            offset += 1
-            let count: Int
-            let floats: [Int]
-            switch command {
-            case 1: count = 1; floats = []
-            case 2: count = 11; floats = [1, 5]
-            case 3, 7 ... 10: count = 0; floats = []
-            case 4, 5: count = 8; floats = [0, 4]
-            case 6: count = 24; floats = [0, 4, 8, 12, 16, 20]
-            default: return false
-            }
-            guard count <= bytes.count - offset else { return false }
-            for index in floats {
-                let value = Float(bitPattern: word(offset + index))
-                guard value.isFinite, abs(value) <= 1_000_000 else { return false }
-            }
-            if command == 2 && (bytes[offset + 9] > 2 || bytes[offset + 10] > 2) { return false }
-            offset += count
-        }
-        return true
+        validatePreparedSvg(data, dimensions: ImageDecodeLimits.validSource)
     }
 
     private static func outputBytes(width: Int, height: Int, maximum: Int, bytesPerPixel: Int) -> Int {

@@ -3,6 +3,7 @@ import LoomCompiler
 import LoomCore
 import LoomTelegram
 import LoomUI
+import StoryRules
 import XCTest
 @testable import StoriesUI
 
@@ -69,6 +70,29 @@ final class StoryCreationActionsTests: XCTestCase {
         let values = try XCTUnwrap(field("values", in: "colors"))
         XCTAssertTrue(runtime.handle("adjustment", [.string("invalid"), .double(0.5)]))
         XCTAssertEqual(field("values", in: "colors"), values)
+    }
+
+    func testACollageBeingFilledShowsItsFirstRowOnTop() throws {
+        StoriesTestTheme.install()
+        let size = CGSize(width: 270, height: 480), bounds = CGRect(origin: .zero, size: size)
+        for rows in ["1-1", "1-2", "2-1", "2-2", "1-1-1"] {
+            let bundle = StoryCreationSurface.make(context: nil)
+            var hosted: [String: LoomHostedLayer] = [:]
+            let source = "ZStack { Media(\"storyCreation:stage\").frame(width: 270, height: 480); Media(\"storyCreation:overlay\").frame(width: 270, height: 480) }"
+            let view = LoomView(document: try Document(data: LoomCompiler.compile(source).encoded()), frame: bounds, layers: { element in
+                hosted[element.style.image] = bundle.layers(element)
+                return hosted[element.style.image]
+            })
+            view.updateNow()
+            bundle.publish(.list([.string("selectCollage"), .string(rows)]), nil)
+
+            let screen = try XCTUnwrap(view.layer), parts = try XCTUnwrap(hosted["storyCreation:overlay"]?.layer.sublayers)
+            let cells = try XCTUnwrap(parts.first?.sublayers).map { $0.convert($0.bounds, to: screen) }
+            XCTAssertEqual(cells, StoryPhotoCollage(rowsKey: rows).frames(in: bounds), rows)
+            let note = try XCTUnwrap(parts.last)
+            XCTAssertEqual(note.convert(note.bounds, to: screen), StoryNotePlacement().frame(in: size), rows)
+            XCTAssertEqual(hosted["storyCreation:stage"]?.layer.convert(CGPoint.zero, to: screen), .zero, rows)
+        }
     }
 
     func testDraftKeepsCaptionFormattingAndLinks() throws {
