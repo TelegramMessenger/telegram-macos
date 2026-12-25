@@ -58,11 +58,11 @@ extension DatabaseKeyFiles {
         return handle == INVALID_HANDLE_VALUE ? nil : handle
     }
 
-    private static func retrying<R>(_ body: () -> R?) -> R? {
+    private static func retrying<R>(_ body: () -> R?, whenDenied: Bool = false) -> R? {
         for attempt in 1 ... attempts {
             if let result = body() { return result }
             let error = Int32(bitPattern: GetLastError())
-            guard [ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION, ERROR_ACCESS_DENIED].contains(error), attempt < attempts else { break }
+            guard error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION || whenDenied && error == ERROR_ACCESS_DENIED, attempt < attempts else { break }
             Thread.sleep(forTimeInterval: retryDelay)
         }
         return nil
@@ -72,7 +72,9 @@ extension DatabaseKeyFiles {
         let attributes = GetFileAttributesW(nativePath(url))
         guard attributes != INVALID_FILE_ATTRIBUTES else {
             let error = Int32(bitPattern: GetLastError())
-            return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? .missing : .other
+            let parent = url.deletingLastPathComponent()
+            if error == ERROR_PATH_NOT_FOUND { return parent.path != url.path && kind(parent) == .file ? .other : .missing }
+            return error == ERROR_FILE_NOT_FOUND ? .missing : .other
         }
         if attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 { return .other }
         return attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 ? .directory : .file
@@ -81,7 +83,7 @@ extension DatabaseKeyFiles {
     static func contents(_ url: URL) -> [UInt8]? {
         guard kind(url) == .file else { return nil }
         let path = nativePath(url)
-        guard let handle = retrying({ open(path, access: GENERIC_READ, sharing: shared, disposition: OPEN_EXISTING) }) else { return nil }
+        guard let handle = retrying({ open(path, access: GENERIC_READ, sharing: shared, disposition: OPEN_EXISTING) }, whenDenied: true) else { return nil }
         defer { CloseHandle(handle) }
         var bytes = [UInt8]()
         var buffer = [UInt8](repeating: 0, count: maximumLength + 1)
@@ -112,11 +114,12 @@ extension DatabaseKeyFiles {
     private static func move(_ source: URL, over destination: URL) -> Bool {
         let from = nativePath(source)
         let to = nativePath(destination)
-        return retrying({ MoveFileExW(from, to, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) ? true : nil }) ?? false
+        return retrying({ MoveFileExW(from, to, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) ? true : nil }, whenDenied: true) ?? false
     }
 
     @discardableResult static func remove(_ url: URL) -> Bool {
-        DeleteFileW(nativePath(url))
+        let path = nativePath(url)
+        return retrying({ DeleteFileW(path) ? true : nil }) ?? false
     }
 
     static func removeDirectory(_ url: URL) {
@@ -147,6 +150,7 @@ extension DatabaseKeyFiles {
             throw error == ERROR_ACCESS_DENIED || error == ERROR_WRITE_PROTECT ? LockFailure.readOnly : LockFailure.unavailable
         }
         defer { CloseHandle(handle) }
+        guard kind(url) == .file else { throw LockFailure.unavailable }
         var range = OVERLAPPED()
         guard LockFileEx(handle, DWORD(LOCKFILE_EXCLUSIVE_LOCK), 0, 1, 0, &range) else { throw LockFailure.unavailable }
         defer { UnlockFileEx(handle, 0, 1, 0, &range) }
