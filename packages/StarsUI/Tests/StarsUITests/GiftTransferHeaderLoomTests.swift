@@ -1,7 +1,8 @@
 import XCTest
-import LoomCompiler
+import InputDataUI
 import LoomCore
 import LoomTelegram
+@testable import StarsUI
 
 final class GiftTransferHeaderLoomTests: XCTestCase {
     private func header(_ overrides: [String: Value] = [:]) -> Value {
@@ -23,11 +24,7 @@ final class GiftTransferHeaderLoomTests: XCTestCase {
     }
 
     private func runtime(_ header: Value, libraries: LoomLibraries = LoomTelegramLibraries.registry()) throws -> LoomRuntime {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<3 { root.deleteLastPathComponent() }
-        let path = root.appendingPathComponent("Sources/StarsUI/Loom/stars.gift.transfer.header.loom")
-        let source = try String(contentsOf: path, encoding: .utf8)
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try LoomScreenSource.bundled(id: "stars.gift.transfer.header", bundle: .module).bundledDocument()
         let runtime = LoomRuntime(document: document, environment: Strings(), initialState: ["header": header], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
