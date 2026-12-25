@@ -131,7 +131,15 @@ extension ChatHistoryMediaModeTests {
             let hit = try XCTUnwrap(content.hitTest(loc)); XCTAssertTrue(hit === card || hit.isDescendant(of: card))
             let event = window.mouseEvent(.rightMouseDown, at: loc)
             let presented = expectation(description: "menu")
-            LoomAppMenuHooks.customPresenter = { _, options in guard let click = options.event else { return false }; XCTAssertEqual(click.locationInWindow, loc); presented.fulfill(); return true }
+            LoomAppMenuHooks.customPresenter = { _, options in
+                guard let click = options.event else { return false }
+                #if canImport(AppKit)
+                XCTAssertTrue(click === event.native())
+                #endif
+                XCTAssertEqual(click.locationInWindow, loc)
+                presented.fulfill()
+                return true
+            }
             if !list.handleNative(event) {
                 #if canImport(AppKit)
                 root.rightMouseDown(with: try XCTUnwrap(event.native()))

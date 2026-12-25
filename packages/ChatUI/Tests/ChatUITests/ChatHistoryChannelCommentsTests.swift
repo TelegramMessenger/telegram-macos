@@ -6,6 +6,7 @@ import ChatDrawnRows
 import ChatHistoryModel
 import HostedRows
 import InputDataUI
+import LoomCore
 import LoomUI
 import Postbox
 import TelegramCore

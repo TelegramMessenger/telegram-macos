@@ -11,6 +11,9 @@ import TelegramTheme
 import TelegramUtils
 import XCTest
 @testable import ChatUI
+#if canImport(AppKit)
+import AppKit
+#endif
 
 extension ChatHistoryMediaModeTests {
     private struct Headers {

@@ -4,6 +4,7 @@ import ChatCore
 import ChatHistoryModel
 import HostedRows
 import InputDataUI
+import LoomCore
 @_spi(LoomBench) import LoomUI
 import Postbox
 import TelegramTheme
