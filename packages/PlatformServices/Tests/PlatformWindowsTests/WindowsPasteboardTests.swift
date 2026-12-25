@@ -212,6 +212,35 @@ final class WindowsPasteboardTests: XCTestCase {
         }
     }
 
+    func testACopyMadeWhileOursWaitsForTheClipboardIsKept() throws {
+        let theirs = [WindowsClipboardEntry(format: .unicodeText, data: WindowsClipboardCodec.encodeUnicodeText("theirs"))]
+        let parts: [() -> Void] = [
+            { [self] in XCTAssertFalse(pasteboard.setString("<b>ours</b>", forType: .html)) },
+            { [self] in XCTAssertFalse(pasteboard.setString("s3cr3t!", forType: .concealed)) },
+            { [self] in XCTAssertFalse(pasteboard.setData(nil, forType: .string)) },
+            { [self] in pasteboard.addTypes([.concealed]) },
+        ]
+        for part in parts {
+            XCTAssertTrue(pasteboard.copy("ours"))
+            transport.beforeWrite = { $0.setExternal(theirs) }
+            part()
+            transport.beforeWrite = nil
+            XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+            XCTAssertEqual(pasteboard.string(forType: .string), "theirs")
+            XCTAssertFalse(pasteboard.setString("<b>ours</b>", forType: .html))
+            XCTAssertEqual(pasteboard.string(forType: .string), "theirs")
+        }
+        transport.beforeWrite = { $0.setExternal(theirs) }
+        pasteboard.clearContents()
+        XCTAssertEqual(transport.availableFormats(), [])
+        XCTAssertTrue(pasteboard.copy("ours"))
+        XCTAssertEqual(pasteboard.string(forType: .string), "ours")
+        XCTAssertTrue(pasteboard.setString("again", forType: .string))
+        XCTAssertEqual(pasteboard.string(forType: .string), "again")
+        XCTAssertTrue(pasteboard.writeFileURLs([try XCTUnwrap(URL(string: "file:///C:/ours.txt"))]))
+        XCTAssertEqual(transport.availableFormats(), [.dropFiles])
+    }
+
     func testMarkersThatAreAlreadyThereAreNotWrittenAgain() {
         pasteboard.declareTypes([.string, .concealed])
         XCTAssertTrue(pasteboard.setString("s3cr3t!", forType: .string))
@@ -635,6 +664,7 @@ private final class FakeClipboardTransport: WindowsClipboardTransport {
     var acceptWrites = true
     var duringDiscovery: ((FakeClipboardTransport) -> Void)?
     var duringRead: ((FakeClipboardTransport, WindowsClipboardFormat) -> Void)?
+    var beforeWrite: ((FakeClipboardTransport) -> Void)?
 
     func availableFormats() -> [WindowsClipboardFormat] {
         defer { duringDiscovery?(self) }
@@ -646,8 +676,9 @@ private final class FakeClipboardTransport: WindowsClipboardTransport {
         return entries.first { $0.format == format }?.data
     }
 
-    func write(_ entries: [WindowsClipboardEntry]) -> Bool {
-        guard acceptWrites else { return false }
+    func write(_ entries: [WindowsClipboardEntry], expecting sequence: UInt32?) -> Bool {
+        beforeWrite?(self)
+        guard acceptWrites, sequence == nil || sequence == sequenceNumber else { return false }
         self.entries = entries
         sequenceNumber &+= 1
         return true
