@@ -26,7 +26,6 @@ public struct ChatUIHooks {
         edit: (MessageId, String, [MessageAttribute], OutgoingScheduleInfoMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError>
     )
     public var draftMessages: (any AccountContextProtocol) -> DraftMessages = { _ in ({ _ in .complete() }, { _, _ in .complete() }, { _, _, _, _ in .complete() }) }
-    public var clearNotifies: (PeerId, MessageId) -> Void = { _, _ in }
     public var closeEntertainmentPopover: (any AccountContextProtocol) -> Void = { _ in }
     public var updateEntertainment: (any AccountContextProtocol, ChatInteraction) -> Void = { _, _ in }
     public func showForwardPicker(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?, journey: AnalyticsForwardPickerJourney?) {

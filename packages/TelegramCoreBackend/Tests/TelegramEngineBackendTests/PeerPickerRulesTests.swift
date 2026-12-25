@@ -51,7 +51,7 @@ final class PeerPickerRulesTests: XCTestCase {
         let member = RenderedChannelParticipant(participant: .creator(id: anna.id, adminInfo: nil, rank: nil), peer: .init(anna))
         XCTAssertEqual(describe(PeerPickerRules.memberRows([member], contacts: [(anna, nil), (boris, nil)], global: [(boris, nil), (me, nil), (groupBot, nil)], accountPeerId: me.id)), ["2", "memberContacts", "3", "memberGlobal", "5"])
         let bot = RenderedChannelParticipant(participant: .creator(id: groupBot.id, adminInfo: nil, rank: nil), peer: .init(groupBot))
-        XCTAssertEqual(describe(PeerPickerRules.ownerRows(admins: [bot], members: [member, bot], accountPeerId: me.id)), ["groupMembers", "2"])
+        XCTAssertEqual(describe(PeerPickerRules.ownerRows(admins: [bot], members: [member, bot], query: "", accountPeerId: me.id, title: { _ in "" })), ["groupMembers", "2"])
     }
 
     func testGroupSearchMatchesTheStartOfAnyWord() {
@@ -61,6 +61,18 @@ final class PeerPickerRulesTests: XCTestCase {
         XCTAssertEqual(find("B"), [anna.id, boris.id])
         XCTAssertEqual(find("ell"), [])
         XCTAssertNil(PeerPickerRules.groupMembers([list[1]], peers: [boris.id: boris], query: "", accountPeerId: anna.id, title: title))
+    }
+
+    func testOwnerSearchKeepsAdminsByAnyWordAndLeavesMembersToTheServer() {
+        let people = [anna, boris].map { RenderedChannelParticipant(participant: .creator(id: $0.id, adminInfo: nil, rank: nil), peer: .init($0)) }
+        func find(_ query: String, members: [RenderedChannelParticipant] = []) -> [String] {
+            describe(PeerPickerRules.ownerRows(admins: people, members: members, query: query, accountPeerId: me.id, title: { $0.id == self.anna.id ? "Anna Bell" : "Boris" }))
+        }
+        XCTAssertEqual(find(""), ["groupAdmins", "2", "3"])
+        XCTAssertEqual(find("B"), ["groupAdmins", "2", "3"])
+        XCTAssertEqual(find("bor"), ["groupAdmins", "3"])
+        XCTAssertEqual(find("ell"), [])
+        XCTAssertEqual(find("bor", members: people), ["groupAdmins", "3", "groupMembers", "2"])
     }
 
     func testBotRequestAsksForTheRightChats() {

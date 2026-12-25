@@ -181,7 +181,6 @@ extension ChatHistoryMediaModeTests {
     func makeChat() throws -> OpenChat {
         installPreviewHooks()
         TelegramUtilsHooks.install(.init(isLite: { _ in false }))
-        ChatInterfaceHooks.install(ChatInterfaceHooks(executeUrl: { _, _ in }, executeConfirmedUrl: { _, _ in }))
         ChatUIHooks.install(.placeholder)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

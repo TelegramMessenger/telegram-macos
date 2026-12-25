@@ -8,7 +8,7 @@ enum PeerChannelMemberContextKey: Equatable, Hashable {
     case recent
     case recentSearch(String)
     case mentions(threadId: MessageId?, query: String?)
-    case admins(String?)
+    case admins
     case contacts(String?)
     case bots(String?)
     case restrictedAndBanned(String?)
@@ -256,8 +256,8 @@ public final class PeerChannelMemberCategoriesContextsManager {
         observeSmallChannelCounts(peerId: peerId)
     }
 
-    public func admins(peerId: PeerId, searchQuery: String? = nil, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
-        return self.getContext(peerId: peerId, key: .admins(searchQuery), requestUpdate: true, updated: updated)
+    public func admins(peerId: PeerId, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
+        return self.getContext(peerId: peerId, key: .admins, requestUpdate: true, updated: updated)
     }
     
     public func restricted(peerId: PeerId, searchQuery: String? = nil, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
