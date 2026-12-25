@@ -12,11 +12,6 @@ import WalletRules
 @testable import WalletUI
 
 final class WalletLoomScreensTests: WalletUITestCase {
-    override func tearDown() {
-        AppActions.unregister(.walletAppPasslock)
-        super.tearDown()
-    }
-
     @available(macOS 10.15, *)
     func testCardTextureAssetsKeepNativeSizeAndIdentity() throws {
         for (name, side) in [("WalletCardBrush", 256), ("WalletCardGlyph", 176)] {
@@ -26,12 +21,6 @@ final class WalletLoomScreensTests: WalletUITestCase {
             XCTAssertTrue(WalletCardAssets.image(name) === image)
         }
         XCTAssertNil(WalletCardAssets.image("WalletCardMissing"))
-    }
-
-    func testWalletAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<Void, Signal<Bool, NoError>>.walletAppPasslock.name, "wallet.appPasslock")
-        AppActions.register(.walletAppPasslock) { _, _ in .single(false) }
-        XCTAssertTrue(AppActions.isRegistered(.walletAppPasslock))
     }
 
     @available(macOS 10.15, *)

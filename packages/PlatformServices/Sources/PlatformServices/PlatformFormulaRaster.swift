@@ -1,4 +1,5 @@
 import Foundation
+import PathRaster
 
 extension PlatformFormulaDrawing {
     public func raster(scale: CGFloat, color: PlatformColor) -> PlatformImage? {
@@ -12,45 +13,31 @@ extension PlatformFormulaDrawing {
         do {
             for mark in marks { try canvas.draw(mark, font: font) }
         } catch { return nil }
-        return PlatformImage(width: width, height: height, scale: scale, pixels: canvas.pixels(color))
+        guard let pixels = canvas.pixels(color) else { return nil }
+        return PlatformImage(width: width, height: height, scale: scale, pixels: pixels)
     }
 }
 
 private struct FormulaCanvas {
     private enum Failure: Error { case invalid, tooComplex }
-    private static let samplesPerAxis = 4
-    private static let flatness: CGFloat = 0.125
-    private static let maximumDepth = 14
-    private let width: Int
-    private let height: Int
+    private static let tolerance = 0.1
+    private let height: Int, width: Int
     private let scale: CGFloat
-    private var mask: [UInt16]
-    private var crossings: [(x: Int, winding: Int, next: Int)] = []
-    private var firsts: [Int]
-    private var rows = (first: Int.max, end: 0)
-    private var fontSteps = 0
-    private var remainingSteps = 1 << 20
-    private var remainingPixels = 1 << 26
+    private var shapes: [[PathPoint]] = []
+    private var fontSteps = 0, remainingWork = 1 << 23
 
-    init(width: Int, height: Int, scale: CGFloat) {
-        self.width = width
-        self.height = height
-        self.scale = scale
-        mask = .init(repeating: 0, count: width * height)
-        firsts = .init(repeating: -1, count: height * Self.samplesPerAxis)
-    }
+    init(width: Int, height: Int, scale: CGFloat) { (self.width, self.height, self.scale) = (width, height, scale) }
 
-    func pixels(_ color: PlatformColor) -> PlatformPixels {
-        let c = color.components
-        let samples = Self.samplesPerAxis * Self.samplesPerAxis
-        let rgba = (0...samples).flatMap { count -> [UInt8] in
-            let alpha = CGFloat(count) * c[3] * 255 / CGFloat(samples)
-            return [c[0], c[1], c[2], 1].map { UInt8(($0 * alpha).rounded()) }
-        }
-        var bytes = [UInt8](repeating: 0, count: mask.count * 4)
-        for index in mask.indices where mask[index] != 0 {
-            let pixel = mask[index].nonzeroBitCount * 4
-            for channel in 0..<4 { bytes[index * 4 + channel] = rgba[pixel + channel] }
+    func pixels(_ color: PlatformColor) -> PlatformPixels? {
+        let c = color.components.map(Float.init), ink = SIMD4(c[0], c[1], c[2], 1) * c[3] * 255
+        var coverage = PathCoverage(width: width, height: height, lines: 4)
+        guard coverage.take(shapes, isEvenOdd: false) <= remainingWork / 16 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        coverage.forEachRow { row, columns, values in
+            for column in columns where values[column] > 0 {
+                let pixel = ink * min(1, values[column]) + 0.5, place = (row * width + column) * 4
+                for channel in 0..<4 { bytes[place + channel] = UInt8(pixel[channel]) }
+            }
         }
         return PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: color.space)
     }
@@ -75,138 +62,46 @@ private struct FormulaCanvas {
                 advance += step
             }
         case let .line(from, to, thickness, round):
-            try stroke(device(from), device(to), radius: thickness * scale / 2, round: round)
+            var line = PathLine(try device(from)), pieces: [[PathPoint]] = []
+            line.add(try device(to))
+            let stroke = PathStroke(width: Double(thickness * scale), miterLimit: 10, cap: round ? 1 : 0, join: 0)
+            guard stroke.width.isFinite, stroke.width >= 0 else { throw Failure.invalid }
+            _ = stroke.outline(line, tolerance: Self.tolerance, room: remainingWork / 16, into: &pieces)
+            try add(pieces.map { $0.reversed() })
         }
     }
 
-    private func device(_ point: CGPoint) throws -> CGPoint {
-        let x = point.x * scale, y = CGFloat(height) - point.y * scale
-        guard x.isFinite, y.isFinite else { throw Failure.invalid }
-        return CGPoint(x: x, y: y)
+    private func device(_ point: CGPoint) throws -> PathPoint {
+        let point = PathPoint(Double(point.x * scale), Double(height) - Double(point.y * scale))
+        guard point.x.isFinite, point.y.isFinite else { throw Failure.invalid }
+        return point
     }
 
     private mutating func paint(_ glyph: UInt16, font: OpenTypeFormulaFont, origin: CGPoint, unit: CGFloat, stretch: CGFloat) throws {
         guard unit.isFinite, unit > 0, origin.x.isFinite, origin.y.isFinite,
               let path = font.outline(of: glyph, steps: &fontSteps) else { throw Failure.invalid }
-        func point(_ p: CGPoint) throws -> CGPoint {
+        func point(_ p: CGPoint) throws -> PathPoint {
             try device(CGPoint(x: origin.x + unit * stretch * p.x, y: origin.y + unit * p.y))
         }
-        var first = CGPoint(), current = CGPoint()
+        var lines: [PathLine] = []
         for element in path {
             switch element {
-            case let .move(p):
-                try edge(current, first)
-                first = try point(p)
-                current = first
+            case let .move(p): lines.append(PathLine(try point(p)))
             case let .line(p):
-                let end = try point(p)
-                try edge(current, end)
-                current = end
+                guard !lines.isEmpty else { throw Failure.invalid }
+                lines[lines.count - 1].add(try point(p))
             case let .curve(a, b, p):
-                let end = try point(p)
-                try curve(current, point(a), point(b), end, depth: 0)
-                current = end
+                guard let start = lines.last?.points.last else { throw Failure.invalid }
+                lines[lines.count - 1].add(PathBend(start, try point(a), try point(b), try point(p), tolerance: Self.tolerance))
             }
         }
-        try edge(current, first)
-        try fill()
+        let contours = lines.map(\.points)
+        try add(contours.reduce(0) { $0 + PathStroke.area($1) } > 0 ? contours.map { $0.reversed() } : contours)
     }
 
-    private mutating func curve(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint, depth: Int) throws {
-        func bend(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> CGFloat {
-            max(abs(a.x - 2 * b.x + c.x), abs(a.y - 2 * b.y + c.y))
-        }
-        func mid(_ a: CGPoint, _ b: CGPoint) -> CGPoint {
-            CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
-        }
-        if max(bend(a, b, c), bend(b, c, d)) <= Self.flatness { return try edge(a, d) }
-        guard depth < Self.maximumDepth else { throw Failure.tooComplex }
-        let ab = mid(a, b), bc = mid(b, c), cd = mid(c, d)
-        let left = mid(ab, bc), right = mid(bc, cd), center = mid(left, right)
-        try curve(a, ab, left, center, depth: depth + 1)
-        try curve(center, right, cd, d, depth: depth + 1)
-    }
-
-    private mutating func stroke(_ a: CGPoint, _ b: CGPoint, radius: CGFloat, round: Bool) throws {
-        let dx = b.x - a.x, dy = b.y - a.y, length = hypot(dx, dy)
-        guard radius.isFinite, radius >= 0, length.isFinite else { throw Failure.invalid }
-        guard radius > 0 else { return }
-        if length > 0 {
-            let x = -dy / length * radius, y = dx / length * radius
-            let p = CGPoint(x: a.x + x, y: a.y + y), q = CGPoint(x: b.x + x, y: b.y + y)
-            let r = CGPoint(x: b.x - x, y: b.y - y), s = CGPoint(x: a.x - x, y: a.y - y)
-            try edge(p, q)
-            try edge(q, r)
-            try edge(r, s)
-            try edge(s, p)
-            try fill()
-        }
-        if round {
-            try cap(a, radius: radius)
-            if !NSEqualPoints(a, b) { try cap(b, radius: radius) }
-        }
-    }
-
-    private mutating func cap(_ center: CGPoint, radius: CGFloat) throws {
-        let start = sample(center.y - radius, limit: height), end = sample(center.y + radius, limit: height)
-        remainingSteps -= end - start
-        guard remainingSteps >= 0 else { throw Failure.tooComplex }
-        for row in start..<end {
-            let y = ((CGFloat(row) + 0.5) / CGFloat(Self.samplesPerAxis) - center.y) / radius
-            let dx = radius * sqrt(max(0, 1 - y * y))
-            try span(row, sample(center.x - dx, limit: width), sample(center.x + dx, limit: width))
-        }
-    }
-
-    private func sample(_ coordinate: CGFloat, limit: Int) -> Int {
-        Int(ceil(min(CGFloat(limit), max(0, coordinate)) * CGFloat(Self.samplesPerAxis) - 0.5))
-    }
-
-    private mutating func edge(_ a: CGPoint, _ b: CGPoint) throws {
-        let (low, high) = a.y < b.y ? (a, b) : (b, a)
-        let start = sample(low.y, limit: height), end = sample(high.y, limit: height)
-        remainingSteps -= 1 + end - start
-        guard remainingSteps >= 0 else { throw Failure.tooComplex }
-        guard start < end else { return }
-        let dx = high.x - low.x, dy = high.y - low.y
-        guard dx.isFinite, dy.isFinite else { throw Failure.invalid }
-        rows = (min(rows.first, start), max(rows.end, end))
-        for row in start..<end {
-            let t = ((CGFloat(row) + 0.5) / CGFloat(Self.samplesPerAxis) - low.y) / dy
-            let x = sample(low.x + t * dx, limit: width)
-            var next = firsts[row], last = -1
-            while next >= 0, crossings[next].x <= x { (last, next) = (next, crossings[next].next) }
-            if last < 0 { firsts[row] = crossings.count } else { crossings[last].next = crossings.count }
-            crossings.append((x, a.y < b.y ? 1 : -1, next))
-        }
-    }
-
-    private mutating func fill() throws {
-        for row in min(rows.first, rows.end)..<rows.end {
-            var winding = 0, start = 0, next = firsts[row]
-            firsts[row] = -1
-            while next >= 0 {
-                let edge = crossings[next]
-                next = edge.next
-                if winding == 0 { start = edge.x }
-                winding += edge.winding
-                if winding == 0 { try span(row, start, edge.x) }
-            }
-        }
-        rows = (.max, 0)
-        crossings.removeAll(keepingCapacity: true)
-    }
-
-    private mutating func span(_ row: Int, _ start: Int, _ end: Int) throws {
-        guard start < end else { return }
-        let n = Self.samplesPerAxis
-        let first = start / n, last = (end - 1) / n, base = row / n * width
-        remainingPixels -= last - first + 1
-        guard remainingPixels >= 0 else { throw Failure.tooComplex }
-        for x in first...last {
-            let lo = max(start - n * x, 0), hi = min(end - n * x, n)
-            let bits = (1 << hi) - (1 << lo)
-            mask[base + x] |= UInt16(bits) << (row % n * n)
-        }
+    private mutating func add(_ contours: [[PathPoint]]) throws {
+        remainingWork -= 8 * contours.reduce(0) { $0 + $1.count }
+        guard remainingWork >= 0 else { throw Failure.tooComplex }
+        shapes += contours
     }
 }

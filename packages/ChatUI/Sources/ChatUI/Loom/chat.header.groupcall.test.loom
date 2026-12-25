@@ -93,8 +93,8 @@ test "an empty scheduled call shows its countdown" {
     scenario("scheduledEmpty")
     expect(element("open").text == "Scheduled Video Chat Starts tomorrow at 7:18 AM")
     expect(!element("join").exists)
-    expect(element("timer").frame.x == 313)
-    expect(element("timer").frame.width == 57)
+    expect(element("timer").frame.x == 321)
+    expect(element("timer").frame.width == 49)
     tap("timer")
     expectEvent("joinGroupCall", args: [""])
 }
@@ -103,8 +103,8 @@ test "an expired scheduled call shows a signed countdown" {
     scenario("scheduledPast")
     expect(element("open").text == "Scheduled Video Chat Starts Time.yesterday Time.at 5:02 AM")
     expect(!element("join").exists)
-    expect(element("timer").frame.x == 306)
-    expect(element("timer").frame.width == 64)
+    expect(element("timer").frame.x == 314)
+    expect(element("timer").frame.width == 56)
     tap("timer")
     expectEvent("joinGroupCall", args: [""])
 }

@@ -5,7 +5,7 @@ import LoomUI
 
 extension ChatInputTextView {
     public func caretlessSnapshot() -> LoomPixelImage? {
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         let input = inputView
         let caretColor = input.caretColor
         input.caretColor = .clear

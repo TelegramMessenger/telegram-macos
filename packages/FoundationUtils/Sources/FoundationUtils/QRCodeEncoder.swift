@@ -1,4 +1,5 @@
 import Foundation
+@_spi(QRCode) import PlatformServices
 
 public struct QRCodeEncoder: Equatable, Sendable {
     public enum Correction: String, CaseIterable, Sendable {
@@ -10,24 +11,6 @@ public struct QRCodeEncoder: Equatable, Sendable {
             case .medium: return 0
             case .quartile: return 3
             case .high: return 2
-            }
-        }
-
-        fileprivate var checkLengths: [Int] {
-            switch self {
-            case .low: return [7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]
-            case .medium: return [10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28]
-            case .quartile: return [13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]
-            case .high: return [17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]
-            }
-        }
-
-        fileprivate var blockCounts: [Int] {
-            switch self {
-            case .low: return [1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25]
-            case .medium: return [1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49]
-            case .quartile: return [1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68]
-            case .high: return [1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81]
             }
         }
     }
@@ -57,20 +40,23 @@ public struct QRCodeEncoder: Equatable, Sendable {
         x >= 0 && y >= 0 && x < size && y < size && modules[y * size + x]
     }
 
-    private static func fit(_ bytes: [UInt8], _ correction: Correction) -> (Int, [QRCodeSegment])? {
+    private static func fit(_ bytes: [UInt8], _ correction: Correction) -> (QRCodeVersion, [QRCodeSegment])? {
         for versions in [1 ... 9, 10 ... 26, 27 ... 40] {
             let segments = QRCodeSegment.cheapestSplit(bytes, version: versions.lowerBound)
             let length = segments.reduce(0) { $0 + $1.bitCount(versions.lowerBound) }
-            if let version = versions.first(where: { length <= dataLength($0, correction) * 8 }) { return (version, segments) }
+            for number in versions {
+                if let version = QRCodeVersion(number), length <= dataLength(version, correction) * 8 { return (version, segments) }
+            }
         }
         return nil
     }
 
-    private static func dataLength(_ version: Int, _ correction: Correction) -> Int {
-        QRCodeCanvas.codewordCount(version) - correction.checkLengths[version - 1] * correction.blockCounts[version - 1]
+    private static func dataLength(_ version: QRCodeVersion, _ correction: Correction) -> Int {
+        let blocks = version.blocks(correction.formatBits)
+        return QRCodeCanvas.codewordCount(version.number) - blocks.checkLength * blocks.count
     }
 
-    private static func pack(_ segments: [QRCodeSegment], version: Int, correction: Correction) -> [UInt8] {
+    private static func pack(_ segments: [QRCodeSegment], version: QRCodeVersion, correction: Correction) -> [UInt8] {
         let capacity = dataLength(version, correction)
         var packed: [UInt8] = [], pending = 0, pendingCount = 0
         packed.reserveCapacity(capacity)
@@ -85,7 +71,7 @@ public struct QRCodeEncoder: Equatable, Sendable {
         }
         for segment in segments {
             append(segment.mode.rawValue, 4)
-            append(segment.bytes.count, segment.mode.countBits(version))
+            append(segment.bytes.count, segment.mode.countBits(version.number))
             segment.forEachGroup(append)
         }
         append(0, min(4, capacity * 8 - packed.count * 8 - pendingCount))
@@ -98,17 +84,17 @@ public struct QRCodeEncoder: Equatable, Sendable {
         return packed
     }
 
-    private static func interleave(_ data: [UInt8], version: Int, correction: Correction) -> [UInt8] {
-        let blockCount = correction.blockCounts[version - 1], checkLength = correction.checkLengths[version - 1]
+    private static func interleave(_ data: [UInt8], version: QRCodeVersion, correction: Correction) -> [UInt8] {
+        let (blockCount, checkLength) = version.blocks(correction.formatBits)
         let shortLength = data.count / blockCount, shortCount = blockCount - data.count % blockCount
-        let divisor = QRCodeField.divisor(checkLength)
+        let divisor = QRCodeCorrection.divisor(checkLength)
         var start = 0
         let blocks: [[UInt8]] = (0 ..< blockCount).map { index in
             let end = start + shortLength + (index < shortCount ? 0 : 1)
             defer { start = end }
             return Array(data[start ..< end])
         }
-        let checks = blocks.map { QRCodeField.remainder($0, divisor) }
+        let checks = blocks.map { QRCodeCorrection.remainder($0, divisor) }
         var result: [UInt8] = []
         for index in 0 ... shortLength {
             for block in blocks where index < block.count { result.append(block[index]) }
@@ -214,42 +200,6 @@ private struct QRCodeSegment {
     }
 }
 
-private enum QRCodeField {
-    private static let powers: [UInt8] = (0 ..< 510).reduce(into: [1]) { powers, _ in
-        let next = Int(powers[powers.count - 1]) << 1
-        powers.append(UInt8(truncatingIfNeeded: next ^ (next >> 8) * 0x11D))
-    }
-    private static let logarithms: [Int] = (0 ..< 255).reduce(into: [Int](repeating: 0, count: 256)) { $0[Int(powers[$1])] = $1 }
-
-    static func multiply(_ a: UInt8, _ b: UInt8) -> UInt8 {
-        a == 0 || b == 0 ? 0 : powers[logarithms[Int(a)] + logarithms[Int(b)]]
-    }
-
-    static func divisor(_ degree: Int) -> [UInt8] {
-        var result = [UInt8](repeating: 0, count: degree)
-        result[degree - 1] = 1
-        var root: UInt8 = 1
-        for _ in 0 ..< degree {
-            for index in 0 ..< degree {
-                result[index] = multiply(result[index], root) ^ (index + 1 < degree ? result[index + 1] : 0)
-            }
-            root = multiply(root, 2)
-        }
-        return result
-    }
-
-    static func remainder(_ data: [UInt8], _ divisor: [UInt8]) -> [UInt8] {
-        let degree = divisor.count, powers = powers, logarithms = logarithms
-        let exponents = divisor.map { logarithms[Int($0)] }
-        var result = data + [UInt8](repeating: 0, count: degree)
-        for start in 0 ..< data.count where result[start] != 0 {
-            let exponent = logarithms[Int(result[start])]
-            for index in 0 ..< degree { result[start + 1 + index] ^= powers[exponent + exponents[index]] }
-        }
-        return Array(result[data.count...])
-    }
-}
-
 private struct QRCodeCanvas {
     let size: Int
     private let version: Int
@@ -266,9 +216,9 @@ private struct QRCodeCanvas {
         return count / 8
     }
 
-    init(version: Int) {
-        self.version = version
-        size = version * 4 + 17
+    init(version: QRCodeVersion) {
+        self.version = version.number
+        size = version.size
         dark = [Bool](repeating: false, count: size * size)
         reserved = dark
         for index in 0 ..< size {
@@ -276,7 +226,7 @@ private struct QRCodeCanvas {
             reserve(index, 6, index % 2 == 0)
         }
         for (x, y) in [(3, 3), (size - 4, 3), (3, size - 4)] { drawRings(x, y, radius: 4) }
-        let centers = alignmentCenters, last = centers.count - 1
+        let centers = version.centers, last = centers.count - 1
         for (row, y) in centers.enumerated() {
             for (column, x) in centers.enumerated() where ![[0, 0], [0, last], [last, 0]].contains([row, column]) {
                 drawRings(x, y, radius: 2)
@@ -284,13 +234,6 @@ private struct QRCodeCanvas {
         }
         for (x, y, value) in formatModules(0) { reserve(x, y, value) }
         drawVersion()
-    }
-
-    private var alignmentCenters: [Int] {
-        guard version > 1 else { return [] }
-        let count = version / 7 + 2
-        let step = version == 32 ? 26 : (version * 4 + count * 2 + 1) / (count * 2 - 2) * 2
-        return [6] + (0 ..< count - 1).reversed().map { size - 7 - $0 * step }
     }
 
     private mutating func reserve(_ x: Int, _ y: Int, _ value: Bool) {
@@ -308,9 +251,7 @@ private struct QRCodeCanvas {
     }
 
     func formatModules(_ data: Int) -> [(x: Int, y: Int, value: Bool)] {
-        var check = data
-        for _ in 0 ..< 10 { check = check << 1 ^ (check >> 9) * 0x537 }
-        let bits = (data << 10 | check) ^ 0x5412
+        let bits = QRCodeVersion.formats[data]
         return (0 ..< 15).flatMap { index -> [(x: Int, y: Int, value: Bool)] in
             let value = bits >> index & 1 == 1
             let near = index < 6 ? index : index < 8 ? index + 1 : 14 - index
@@ -354,7 +295,7 @@ private struct QRCodeLines {
     private static let maskPatterns: [UInt64] = (0 ..< 8).flatMap { mask in
         (0 ..< maskPeriod * 2).map { line in
             (0 ..< maskPeriod).reduce(0) { pattern, place in
-                let inverted = line < maskPeriod ? inverts(mask, place, line) : inverts(mask, line - maskPeriod, place)
+                let inverted = line < maskPeriod ? QRCodeVersion.isMasked(place, line, mask) : QRCodeVersion.isMasked(line - maskPeriod, place, mask)
                 return inverted ? pattern | 0x1001_0010_0100_1001 << UInt64(place) : pattern
             }
         }
@@ -415,19 +356,6 @@ private struct QRCodeLines {
 
     private mutating func set(_ word: Int, _ bit: Int, _ value: Bool) {
         words[word] = words[word] & ~(1 << UInt64(bit)) | (value ? 1 : 0) << UInt64(bit)
-    }
-
-    private static func inverts(_ mask: Int, _ x: Int, _ y: Int) -> Bool {
-        switch mask {
-        case 0: return (x + y) % 2 == 0
-        case 1: return y % 2 == 0
-        case 2: return x % 3 == 0
-        case 3: return (x + y) % 3 == 0
-        case 4: return (x / 3 + y / 2) % 2 == 0
-        case 5: return x * y % 2 + x * y % 3 == 0
-        case 6: return (x * y % 2 + x * y % 3) % 2 == 0
-        default: return ((x + y) % 2 + x * y % 3) % 2 == 0
-        }
     }
 
     var penalty: Int {

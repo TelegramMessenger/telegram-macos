@@ -72,6 +72,25 @@ test "bottom buttons show only with visible text and keep the mini app's colours
     expect(actionButton(["text": "Go", "isVisible": true, "isLoading": true, "isShining": false]).textColor == "accentText")
     expect(actionButton(["text": "Go", "isVisible": true, "isLoading": true, "isShining": false]).position == "bottom")
     expect(actionButton(["text": "Go", "isVisible": true, "isLoading": true, "isShining": false, "position": "left"]).position == "left")
+    expect(actionButton(["text": "Go", "isVisible": true, "isActive": false, "isLoading": false, "isShining": false]).isActive == false)
+    expect(actionButton(["text": "Go", "isVisible": true, "isLoading": false, "isShining": false]).isActive == true)
+}
+
+test "an inactive bottom button ignores taps" {
+    set(view: [
+        "standalone": false,
+        "inProgress": false,
+        "main": ["text": "Pay", "isVisible": true, "isActive": false, "isLoading": false, "isShining": false]
+    ])
+    tap("main-button")
+    expectCall("ui.publish", count: 0)
+    set(view: [
+        "standalone": false,
+        "inProgress": false,
+        "main": ["text": "Pay", "isVisible": true, "isActive": true, "isLoading": false, "isShining": false]
+    ])
+    tap("main-button")
+    expectCall("ui.publish", args: [["pressMain"]], count: 1)
 }
 
 test "the page fill, bottom bar, placeholder and progress follow the raw page state" {

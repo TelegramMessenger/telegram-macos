@@ -5,7 +5,7 @@ import LoomUI
 import SwiftSignalKit
 
 open class LottiePlayerView: LoomHostView {
-    private let player = LottieLayerPlayer(frame: .zero)
+    let player = LottieLayerPlayer(frame: .zero)
     public var currentState: LottiePlayerState { player.currentState }
     public var currentFrame: Int32? { player.currentFrame }
     public var state: Signal<LottiePlayerState, NoError> { player.state }
@@ -15,7 +15,7 @@ open class LottiePlayerView: LoomHostView {
             let (name, data, size, still) = input
             let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
             player.userInteractionEnabled = false
-            #if os(macOS)
+            #if os(macOS) && !LOOM_PORTABLE
             player.setAccessibilityElement(false)
             #endif
             player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: size), cachePurpose: .none, playPolicy: still ? .framesCount(1) : .onceEnd))
@@ -25,13 +25,13 @@ open class LottiePlayerView: LoomHostView {
 
     public override var isFlipped: Bool { true }
 
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         player.resize(newSize)
     }
 
-    public override func viewDidChangeBackingProperties() { player.updateBackingScale(Int(backingScaleFactor)) }
+    public override func viewDidChangeBackingProperties() { player.updateBackingScale(Int(backingScaleFactor.rounded(.up))) }
     #else
     public override func frameSizeDidChange(from previous: CGSize) {
         super.frameSizeDidChange(from: previous)
@@ -40,7 +40,7 @@ open class LottiePlayerView: LoomHostView {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        window.map { player.updateBackingScale(Int($0.backingScaleFactor)) }
+        window.map { player.updateBackingScale(Int($0.backingScaleFactor.rounded(.up))) }
     }
     #endif
 

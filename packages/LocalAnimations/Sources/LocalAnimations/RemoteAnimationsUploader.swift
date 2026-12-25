@@ -1,7 +1,9 @@
 #if DEBUG
+import ContentDigest
 import Foundation
 import SwiftSignalKit
 import TelegramCore
+import TelegramHelpers
 import Postbox
 import LocalAnimationsCore
 
@@ -215,10 +217,7 @@ private final class RemoteAnimationsUploadJob {
     }
 
     private func postEmojiOrdering(peerId: PeerId) -> UploadExit {
-        let emojiHooks = RemoteAnimationsEmojiHooks.shared
-        guard let ordering = emojiHooks.bundledOrdering() else {
-            return .incomplete
-        }
+        let ordering = EmojiOrdering.bundled
         do {
             try ordering.validate()
         } catch {
@@ -231,7 +230,7 @@ private final class RemoteAnimationsUploadJob {
             return .incomplete
         }
         let data = ordering.payload
-        guard let signature = emojiHooks.sign(data, privateKey), emojiHooks.verify(data, signature) else {
+        guard let signature = Ed25519.SigningKey(rawRepresentation: privateKey)?.signature(for: data), EmojiOrdering.verify(data: data, signature: signature, publicKey: EmojiOrdering.publicKey) else {
             self.write("the key in \(keyURL.path) does not match the public key built into the app")
             return .mismatch
         }
@@ -253,7 +252,7 @@ private final class RemoteAnimationsUploadJob {
                 }
                 let bytes = self.download(message: message, file: file)
                 let sameBytes = bytes == data
-                let signatureValid = bytes.flatMap { bytes in RemoteAnimations.emojiOrderingSignature(caption: message.text).map { emojiHooks.verify(bytes, $0) } } ?? false
+                let signatureValid = bytes.flatMap { bytes in RemoteAnimations.emojiOrderingSignature(caption: message.text).map { EmojiOrdering.verify(data: bytes, signature: $0, publicKey: EmojiOrdering.publicKey) } } ?? false
                 self.write("\(fileName): message \(message.id.id) file \(file.fileName ?? "-") mime \(file.mimeType) size \(file.size ?? -1) caption \(message.text.prefix(24))… same bytes \(sameBytes) signature \(signatureValid)")
                 if sameBytes && signatureValid {
                     return message.id.id
@@ -414,10 +413,9 @@ private final class RemoteAnimationsUploadJob {
     }
 
     private func validEmojiOrderingPosts(_ messages: [Message]) -> Set<Int32> {
-        let emojiHooks = RemoteAnimationsEmojiHooks.shared
         var newest: [Int: Int32] = [:]
         for message in messages {
-            guard let file = self.document(message), let version = RemoteAnimations.emojiOrderingVersion(fileName: file.fileName), let signature = RemoteAnimations.emojiOrderingSignature(caption: message.text), let bytes = self.download(message: message, file: file), emojiHooks.verify(bytes, signature) else {
+            guard let file = self.document(message), let version = RemoteAnimations.emojiOrderingVersion(fileName: file.fileName), let signature = RemoteAnimations.emojiOrderingSignature(caption: message.text), let bytes = self.download(message: message, file: file), EmojiOrdering.verify(data: bytes, signature: signature, publicKey: EmojiOrdering.publicKey) else {
                 continue
             }
             newest[version] = max(newest[version] ?? 0, message.id.id)

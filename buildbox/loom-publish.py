@@ -44,7 +44,7 @@ ABI_ROOTS = (
 )
 ABI_IGNORED = re.compile(r"""(?:
       \.md$
-    | ^packages/Loom/Sources/(?:LoomTools|LoomFuzz|LoomCommandLine|loomc|LoomBenchSupport|[a-z0-9]*bench)/
+    | ^packages/Loom/Sources/(?:LoomTools|LoomFuzz|LoomCommandLine|LoomLanguageServer|loomc|LoomBenchSupport|[a-z0-9]*bench)/
     | ^packages/LoomTelegram/Sources/LoomTelegram/(?:Strings\+[^/]*\.swift|CompletionHints[^/]*\.swift|Resources/prelude\.loom|Resources/families/[^/]+\.loom)$
 )""", re.X)
 LOOM_DIR = re.compile(r"^packages/[^/]+/Sources/(?:[^/]+/)?Loom/[^/]+$")

@@ -203,14 +203,14 @@ enum ChatLoomDrawnTextPainter {
             func drawBlocks() {
                 guard pass == .full else { return }
                 context.saveGState()
-                #if canImport(CoreGraphics)
+                #if canImport(CoreGraphics) && !LOOM_PORTABLE
                 context.setAllowsFontSmoothing(abs(context.ctm.a) <= 1)
                 #endif
                 blocks?.ink.draw(in: context, dirtyRect: context.boundingBoxOfClipPath, flipped: true)
                 context.restoreGState()
             }
             context.saveGState()
-            #if canImport(CoreGraphics)
+            #if canImport(CoreGraphics) && !LOOM_PORTABLE
             if let clip {
                 context.addPath(CGPath(roundedRect: clip.bounds, cornerWidth: clip.radius, cornerHeight: clip.radius, transform: nil))
                 context.clip()
@@ -219,7 +219,7 @@ enum ChatLoomDrawnTextPainter {
             if let clip { context.clip(to: clip.bounds) }
             #endif
             if !quotesOverGlyphs { drawBlocks() }
-            #if canImport(CoreGraphics)
+            #if canImport(CoreGraphics) && !LOOM_PORTABLE
             if let fade {
                 context.saveGState()
                 context.clip(to: fade.rect)
@@ -320,7 +320,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
     private static let bundleArtworkLimit = 64
 
     private static func picture(of image: LoomPixelImage, in frame: CGRect, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
-        #if canImport(CoreGraphics)
+        #if canImport(CoreGraphics) && !LOOM_PORTABLE
         return LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace) { $0.draw(image, in: frame) }
         #else
         var drawing = LoomPictureDrawing(size: size, scale: scale, space: deviceColorSpace)
@@ -456,7 +456,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
 
 private extension LoomImage {
     var layerContents: Any {
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         return nsImage
         #else
         return precomposed(nil)

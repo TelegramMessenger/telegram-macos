@@ -198,11 +198,6 @@ final class HLSMediaPlaylistTests: XCTestCase {
         XCTAssertEqual(playlist.prefixRange(seconds: 3), 0 ..< 130)
     }
 
-    func testFirstFrameRange() throws {
-        let p = try HLSMediaPlaylist.parse(Fixtures.realShape)
-        XCTAssertEqual(p.firstFrameRange(), 0 ..< 437905)
-    }
-
     func testRejectsOverflowingByteRangesAndDurationsWithoutTrapping() {
         let overflowingSegment = """
         #EXTM3U

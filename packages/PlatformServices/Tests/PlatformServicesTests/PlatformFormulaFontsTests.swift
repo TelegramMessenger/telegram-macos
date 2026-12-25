@@ -129,7 +129,8 @@ final class PlatformFormulaFontsTests: XCTestCase {
     func testFormulaGlyphsUseStretchedOffsetsAndCloseEachContour() throws {
         let square = try XCTUnwrap(font([139, 139, 21, 141, 141, 137, 6, 14]))
         let pair = PlatformFormulaMark.glyphs([0, 0], offsets: [.zero, CGPoint(x: 3, y: 1)], size: 1000, stretch: 2, at: CGPoint(x: 1, y: 0))
-        let drawing = PlatformFormulaDrawing(font: square, size: CGSize(width: 12, height: 3), marks: [pair])
+        let rule = PlatformFormulaMark.line(from: CGPoint(x: 1, y: 1), to: CGPoint(x: 5, y: 1), thickness: 1, round: false)
+        let drawing = PlatformFormulaDrawing(font: square, size: CGSize(width: 12, height: 3), marks: [pair, rule])
         let image = try XCTUnwrap(drawing.raster(scale: 1, color: PlatformColor(red: 1, green: 1, blue: 1)))
         let pixels = try XCTUnwrap(image.pixels?.premultipliedRGBA)
         for y in 0..<3 {

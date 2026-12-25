@@ -61,6 +61,34 @@ final class DateAndMessageTests: XCTestCase {
         }
     }
 
+    func testTheLocalDayChangesAtMidnightOfTheZone() throws {
+        #if os(Windows)
+        let zones = [TimeZone.current.identifier]
+        #else
+        let zones = ["Africa/Cairo", "America/New_York", "Asia/Kathmandu", "Europe/London", "Pacific/Apia"], former = ProcessInfo.processInfo.environment["TZ"]
+        defer {
+            if let former { setenv("TZ", former, 1) } else { unsetenv("TZ") }
+            tzset()
+        }
+        #endif
+        for zone in zones {
+            #if !os(Windows)
+            setenv("TZ", zone, 1)
+            tzset()
+            #endif
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
+            for noon in stride(from: 1_767_268_800, to: 1_798_761_600, by: 86_400) {
+                let midnight = Int32(calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(noon))).timeIntervalSince1970)
+                for timestamp in [midnight - 1, midnight] {
+                    let day = DateUtils.localTime(timestamp), parts = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+                    XCTAssertEqual([Int(day.tm_year) + 1900, Int(day.tm_mon) + 1, Int(day.tm_mday)], [parts.year, parts.month, parts.day], "\(zone) \(timestamp)")
+                }
+            }
+            XCTAssertEqual([Int32.min, -86_400, 86_400, .max].map { DateUtils.localTime($0).tm_year + 1900 }, [1901, 1969, 1970, 2038], zone)
+        }
+    }
+
     #if os(Windows)
     func testOldDatesFollowTheClockOfTheirYear() throws {
         var zone = DYNAMIC_TIME_ZONE_INFORMATION(), index: DWORD = 0, calendar = Calendar(identifier: .gregorian)

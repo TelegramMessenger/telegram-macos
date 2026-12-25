@@ -23,13 +23,13 @@ final class TypingAfterCustomEmojiTests: XCTestCase {
         refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false, availableEmojis: [])
     }
 
-    private func check(_ view: PlatformTextEditor, text: String, emoji: Range<Int>, line: UInt = #line) {
+    private func check(_ view: PlatformTextEditor, text: String, emoji: Range<Int>?, line: UInt = #line) {
         refresh(view)
         XCTAssertEqual(view.string, text, line: line)
-        XCTAssertEqual(chatTextAttributes(from: view.attributedString()).map(\.range), [emoji], line: line)
+        XCTAssertEqual(chatTextAttributes(from: view.attributedString()).map(\.range), emoji.map { [$0] } ?? [], line: line)
         for index in 0 ..< view.textStorage.length {
             let color = PlatformColor.attribute(view.textStorage.attribute(.foregroundColor, at: index, effectiveRange: nil))
-            XCTAssertEqual(color?.alpha == 0, emoji.contains(index), "the letter at \(index)", line: line)
+            XCTAssertEqual(color?.alpha == 0, emoji?.contains(index) == true, "the letter at \(index)", line: line)
         }
     }
 
@@ -47,6 +47,27 @@ final class TypingAfterCustomEmojiTests: XCTestCase {
         view.setMarkedText("にほ", selectedRange: NSRange(location: 2, length: 0), replacementRange: none)
         view.insertText("日本", replacementRange: none)
         check(view, text: "😀日本", emoji: 0 ..< 2)
+    }
+
+    func testNothingIsLeftOfADeletedMentionLinkOrDateInTheNextLetters() {
+        for attribute in [ChatTextInputAttribute.uid(0 ..< 5, 7), .url(0 ..< 5, "https://telegram.org"), .date(0 ..< 5, 1_800_000_000)] {
+            let view = editor("Alice", attribute, caret: 5)
+            view.setSelectedRange(NSRange(location: 0, length: 5))
+            view.insertText("", replacementRange: none)
+            view.insertText("#", replacementRange: none)
+            refresh(view)
+            view.insertText("linux", replacementRange: none)
+            check(view, text: "#linux", emoji: nil)
+        }
+    }
+
+    func testALinkStillGrowsWithWhatIsTypedInsideAndAfterIt() {
+        for (caret, expected) in [(2, 0 ..< 6), (5, 0 ..< 6)] {
+            let view = editor("Alice", .url(0 ..< 5, "https://telegram.org"), caret: caret)
+            view.insertText("x", replacementRange: none)
+            refresh(view)
+            XCTAssertEqual(chatTextAttributes(from: view.attributedString()).map(\.range), [expected])
+        }
     }
 
     func testBoldTextStillGrowsWithWhatIsTypedAfterIt() {

@@ -155,6 +155,16 @@ public struct PlatformRegularFiles {
         #endif
     }
 
+    public func withContents<R>(of file: URL, _ body: (Data?) throws -> R) throws -> R {
+        #if os(Windows)
+        let held = Self.openWhenReleased(nativePath(file.path))
+        defer { if let held { CloseHandle(held) } }
+        #endif
+        let data: Data?
+        do { data = try Data(contentsOf: file) } catch CocoaError.fileReadNoSuchFile { data = nil }
+        return try body(data)
+    }
+
     public func append(_ bytes: [UInt8], to path: String) -> Int? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
@@ -411,6 +421,16 @@ public struct PlatformRegularFiles {
             return nil
         }
         return file
+    }
+
+    private static func openWhenReleased(_ path: [WCHAR]) -> HANDLE? {
+        let attempts = 40, retryDelay = 0.05
+        for attempt in 1 ... attempts {
+            if let file = open(path, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, followLinks: true) { return file.handle }
+            guard GetLastError() == DWORD(ERROR_SHARING_VIOLATION), attempt < attempts else { break }
+            Thread.sleep(forTimeInterval: retryDelay)
+        }
+        return nil
     }
 
     private static func open(_ path: [WCHAR], _ sharing: Int32, followLinks: Bool = false) -> (handle: HANDLE, info: BY_HANDLE_FILE_INFORMATION?)? {

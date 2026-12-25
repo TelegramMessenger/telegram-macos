@@ -1,3 +1,6 @@
+#if !os(macOS)
+import LoomSignalBridge
+#endif
 import LoomUI
 import WidgetSandbox
 import XCTest
@@ -5,6 +8,24 @@ import XCTest
 
 final class UnavailableWidgetTests: WidgetTestCase {
     private let appearance = HTMLBubbleAppearance(key: "unavailable", css: "", dark: false, incoming: true)
+
+    #if !os(macOS)
+    func testVisibleBubbleReclaimsSharedStateWhenTheOtherWindowLetsGo() throws {
+        let size = CGSize(width: 300, height: 200)
+        let chat = PortableWindow(size: size), other = PortableWindow(size: size)
+        defer { withExtendedLifetime((chat, other)) {} }
+        let first = try XCTUnwrap(HTMLInteractiveBubble()), second = try XCTUnwrap(HTMLInteractiveBubble())
+        let state = HTMLBubbleState(html: "<p>widget</p>", outgoing: false, engine: .twidget, selfContained: true)
+        chat.root.addSubview(first.view)
+        first.update(state: state, appearance: appearance, maxWidth: size.width)
+        XCTAssertTrue(state.twidgetHostChangedOwner === first)
+        other.root.addSubview(second.view)
+        second.update(state: state, appearance: appearance, maxWidth: size.width)
+        XCTAssertTrue(state.twidgetHostChangedOwner === second)
+        second.view.removeFromSuperview()
+        XCTAssertTrue(state.twidgetHostChangedOwner === first)
+    }
+    #endif
 
     func testBubbleShowsThePlaceholderWhileThereIsNoWidgetService() throws {
         try XCTSkipUnless(HTMLWidgetSystem.runsWidgets, "no widget engine")

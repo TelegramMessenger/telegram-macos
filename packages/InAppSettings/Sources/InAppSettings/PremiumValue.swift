@@ -35,4 +35,12 @@ public enum PremiumValue : String {
     case business_intro
     case business_links
     case folder_tags
+
+    public var isBusiness: Bool {
+        switch self {
+        case .business_location, .business_hours, .quick_replies, .greeting_message,
+             .away_message, .business_bots, .business_intro, .business_links: return true
+        default: return false
+        }
+    }
 }

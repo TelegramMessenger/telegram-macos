@@ -9,15 +9,8 @@ import LocalAuthentication
 
 func passcodeCredentialKind(for code: String) -> PasscodeKind {
     let normalized = PasscodeKind.digits4.normalize(code)
-    if normalized.allSatisfy({ $0.isASCII && $0.isNumber }) {
-        if normalized.count == 4 {
-            return .digits4
-        }
-        if normalized.count == 6 {
-            return .digits6
-        }
-    }
-    return .alphanumeric
+    guard normalized.allSatisfy({ $0.isASCII && $0.isNumber }) else { return .alphanumeric }
+    return [4: .digits4, 6: .digits6][normalized.count] ?? .alphanumeric
 }
 
 private func passcodeRootPath() -> String? {
@@ -27,35 +20,19 @@ private func passcodeRootPath() -> String? {
 @available(macOS 10.15, *)
 func syncPasscodeCredential(code: String, rootPath: String) {
     let encryption = AppEncryptionParameters(path: rootPath)
-    guard encryption.hasPasscode() else {
-        return
-    }
     encryption.applyPasscode(code)
-    guard encryption.decrypt() != nil else {
-        return
-    }
-    try? adoptPasscodeCredential(code: code)
+    syncPasscodeCredential(code: code, verified: encryption)
 }
 
 @available(macOS 10.15, *)
-func authenticateWalletBiometricsPrompt(
-    namespace: String,
-    lifetime: PasscodeSession.Lifetime,
-    reason: String,
-    completion: @escaping (PasscodeSession?) -> Void
-) {
+func authenticateWalletBiometricsPrompt(namespace: String, lifetime: PasscodeSession.Lifetime, reason: String, completion: @escaping (PasscodeSession?) -> Void) {
     let laContext = LAContext()
     laContext.localizedReason = reason
     laContext.localizedFallbackTitle = ""
     laContext.touchIDAuthenticationAllowableReuseDuration = 0
     laContext.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, _ in
         Queue.concurrentDefaultQueue().async {
-            let value: PasscodeSession?
-            if success {
-                value = try? authenticateWalletBiometrics(namespace: namespace, lifetime: lifetime, context: laContext)
-            } else {
-                value = nil
-            }
+            let value = success ? try? authenticateWalletBiometrics(namespace: namespace, lifetime: lifetime, context: laContext) : nil
             laContext.invalidate()
             completion(value)
         }
@@ -137,131 +114,71 @@ private func resetDesynchronizedWalletProtection(current: String?) throws {
     try resetWalletLocalSecrets()
 }
 
-private func passcodeCredentialOperation(_ completion: @escaping PasscodeCredentialSyncCompletion, _ operation: @escaping () throws -> Void) {
-    Queue.concurrentDefaultQueue().async {
-        let result: Result<Void, PasscodeCredentialSyncError>
+private func walletCredentialOperation(_ completion: @escaping PasscodeCredentialSyncCompletion, _ operation: @escaping () throws -> Void) {
+    passcodeCredentialOperation(completion) {
         do {
             try operation()
-            result = .success(())
         } catch PasscodeError.invalidCode {
-            result = .failure(.invalidCode)
+            throw PasscodeCredentialSyncError.invalidCode
         } catch let PasscodeError.cooldown(seconds) {
-            result = .failure(.cooldown(seconds))
-        } catch let error as PasscodeCredentialSyncError {
-            result = .failure(error)
-        } catch {
-            result = .failure(.failed)
+            throw PasscodeCredentialSyncError.cooldown(seconds)
         }
-        Queue.mainQueue().async {
-            completion(result)
-        }
-    }
-}
-
-private func updateDatabasePasscode(current: String?, code: String, requestingRotation: Bool, credentialUpdate: ((String) throws -> Void)? = nil) throws {
-    guard let rootPath = passcodeRootPath() else { throw PasscodeCredentialSyncError.failed }
-    let encryption = AppEncryptionParameters(path: rootPath)
-    encryption.applyPasscode(current ?? AppEncryptionParameters.defaultKey())
-    guard encryption.decrypt() != nil else { throw PasscodeCredentialSyncError.invalidCode }
-    if let credentialUpdate {
-        var failure: Error?
-        let committed = encryption.change(code, requestingRotation: requestingRotation, credentialUpdate: { identifier in
-            do {
-                try credentialUpdate(identifier)
-                return true
-            } catch {
-                failure = error
-                return false
-            }
-        })
-        guard committed else {
-            if encryption.hasPendingChange() { throw PasscodeCredentialSyncError.recoveryRequired }
-            throw failure ?? PasscodeCredentialSyncError.failed
-        }
-    } else {
-        guard encryption.change(code) else { throw PasscodeCredentialSyncError.failed }
     }
 }
 
 func installPasscodeUIHooks() {
-    var hooks = PasscodeCredentialHooks()
+    var hooks = PasscodeCredentialHooks.database(rootPath: passcodeRootPath, encryption: { appDelegate?.appEncryption })
+    guard #available(macOS 10.15, *) else { return PasscodeCredentialHooks.install(hooks) }
     hooks.passcodeInstalled = { code, completion in
-        passcodeCredentialOperation(completion) {
+        walletCredentialOperation(completion) {
             guard code != AppEncryptionParameters.defaultKey() else { throw PasscodeCredentialSyncError.invalidCode }
-            if #available(macOS 10.15, *) {
-                try updateDatabasePasscode(current: nil, code: code, requestingRotation: true) { identifier in
-                    do {
-                        _ = try PasscodeCredentialStore.shared.setPasscode(code, kind: passcodeCredentialKind(for: code), session: nil, databaseTransactionId: identifier)
-                    } catch PasscodeError.authenticationRequired {
-                        throw PasscodeCredentialSyncError.walletPasscodeWithoutDatabasePasscode
-                    }
+            try updateDatabasePasscode(rootPath: passcodeRootPath(), current: nil, code: code, requestingRotation: true) { identifier in
+                do {
+                    _ = try PasscodeCredentialStore.shared.setPasscode(code, kind: passcodeCredentialKind(for: code), session: nil, databaseTransactionId: identifier)
+                } catch PasscodeError.authenticationRequired {
+                    throw PasscodeCredentialSyncError.walletPasscodeWithoutDatabasePasscode
                 }
-                UserDefaults.standard.set(true, forKey: walletPasscodeCredentialManagedKey)
-            } else {
-                try updateDatabasePasscode(current: nil, code: code, requestingRotation: true)
             }
+            UserDefaults.standard.set(true, forKey: walletPasscodeCredentialManagedKey)
         }
     }
     hooks.passcodeChanged = { current, code, completion in
-        passcodeCredentialOperation(completion) {
+        walletCredentialOperation(completion) {
             guard code != AppEncryptionParameters.defaultKey() else { throw PasscodeCredentialSyncError.invalidCode }
-            if #available(macOS 10.15, *) {
-                let session = try passcodeSettingsSession(code: current)
-                defer { session.invalidate() }
-                try updateDatabasePasscode(current: current, code: code, requestingRotation: true) { identifier in
-                    _ = try PasscodeCredentialStore.shared.setPasscode(code, kind: passcodeCredentialKind(for: code), session: session, databaseTransactionId: identifier)
-                }
-            } else {
-                try updateDatabasePasscode(current: current, code: code, requestingRotation: true)
+            let session = try passcodeSettingsSession(code: current)
+            defer { session.invalidate() }
+            try updateDatabasePasscode(rootPath: passcodeRootPath(), current: current, code: code, requestingRotation: true) { identifier in
+                _ = try PasscodeCredentialStore.shared.setPasscode(code, kind: passcodeCredentialKind(for: code), session: session, databaseTransactionId: identifier)
             }
         }
     }
     hooks.passcodeDisabled = { current, completion in
-        passcodeCredentialOperation(completion) {
-            if #available(macOS 10.15, *) {
-                let session = try passcodeSettingsSession(code: current)
-                defer { session.invalidate() }
-                try updateDatabasePasscode(current: current, code: AppEncryptionParameters.defaultKey(), requestingRotation: false) { identifier in
-                    try PasscodeCredentialStore.shared.disablePasscode(session: session, databaseTransactionId: identifier)
-                }
-            } else {
-                try updateDatabasePasscode(current: current, code: AppEncryptionParameters.defaultKey(), requestingRotation: false)
+        walletCredentialOperation(completion) {
+            let session = try passcodeSettingsSession(code: current)
+            defer { session.invalidate() }
+            try updateDatabasePasscode(rootPath: passcodeRootPath(), current: current, code: AppEncryptionParameters.defaultKey()) { identifier in
+                try PasscodeCredentialStore.shared.disablePasscode(session: session, databaseTransactionId: identifier)
             }
         }
     }
     hooks.resetWalletProtection = { current, completion in
-        guard #available(macOS 10.15, *) else {
-            completion(.failure(.failed))
-            return
-        }
-        passcodeCredentialOperation(completion) {
+        walletCredentialOperation(completion) {
             try resetDesynchronizedWalletProtection(current: current)
         }
     }
     hooks.passcodeMigrated = { code, migrated in
-        guard #available(macOS 10.15, *) else {
-            return
-        }
         Queue.concurrentDefaultQueue().async {
             syncPasscodeCredential(code: code, verified: migrated)
         }
     }
+    let unlocked = hooks.passcodeUnlocked
     hooks.passcodeUnlocked = { code, verified in
-        let encryption = appDelegate?.appEncryption
-        let adopted = encryption?.adoptCredentials(from: verified) ?? false
+        unlocked(code, verified)
         Queue.concurrentDefaultQueue().async {
-            if let encryption, !adopted, encryption.hasPasscode() {
-                encryption.applyPasscode(code)
-            }
-            if #available(macOS 10.15, *) {
-                syncPasscodeCredential(code: code, verified: verified)
-            }
+            syncPasscodeCredential(code: code, verified: verified)
         }
     }
     hooks.walletProtection = {
-        guard #available(macOS 10.15, *) else {
-            return .single(nil)
-        }
         return (Signal<Void, NoError>.single(Void()) |> then(PasscodeCredentialStore.shared.changes)) |> mapToSignal { _ -> Signal<PasscodeWalletProtection?, NoError> in
             return Signal { subscriber in
                 let settings = try? walletProtectionSettings()
@@ -272,24 +189,14 @@ func installPasscodeUIHooks() {
         }
     }
     hooks.setWalletProtection = { enabled, code, completion in
-        guard #available(macOS 10.15, *) else {
-            completion(.failure(.failed))
-            return
-        }
-        passcodeCredentialOperation(completion) {
+        walletCredentialOperation(completion) {
             let session = try passcodeSettingsSession(code: code)
-            defer {
-                session.invalidate()
-            }
+            defer { session.invalidate() }
             try setWalletProtectionEnabled(enabled, session: session)
         }
     }
     hooks.setWalletBiometrics = { enabled, code, completion in
-        guard #available(macOS 10.15, *) else {
-            completion(.failure(.failed))
-            return
-        }
-        passcodeCredentialOperation(completion) {
+        walletCredentialOperation(completion) {
             let session = try passcodeSettingsSession(code: code)
             let laContext = LAContext()
             laContext.localizedReason = L.wallet.biometricsEnableReason

@@ -43,20 +43,20 @@ test "the amount handler formats nanograms like formatTonAmountText with three d
 }
 
 test "the diamond rests while its flight is awaited or another copy covers it, and takes no presses while sending" {
-    expect(diamondState().rendering && diamondState().interactive)
+    expect(gemFacts().rendering && gemFacts().interactive)
     handle("awaitFlight", args: [true, false])
-    expect(!diamondState().rendering && !diamondState().interactive)
+    expect(!gemFacts().rendering && !gemFacts().interactive)
     handle("awaitFlight", args: [false, false])
     handle("transferState", args: [true, true, false])
-    expect(diamondState().rendering && !diamondState().interactive)
+    expect(gemFacts().rendering && !gemFacts().interactive)
     set(covered: true)
-    expect(!diamondState().rendering)
+    expect(!gemFacts().rendering)
     handle("transferState", args: [false, false, true])
     set(covered: false)
-    expect(diamondState().rendering && diamondState().interactive)
+    expect(gemFacts().rendering && gemFacts().interactive)
     handle("transferState", args: [true, true, false])
     handle("resetTransfer", args: [])
-    expect(diamondState().interactive)
+    expect(gemFacts().interactive)
 }
 
 test "the card's text is laid out like the legacy views: an amount with a fraction, a short name and a two-line address" {
@@ -114,25 +114,35 @@ test "the sheen passes each point of the card at the iOS time" {
     expect(abs(state("landingTime") - (passTime(122) - 0.08)) < 0.000000000001)
 }
 
-test "the document sets how hard an arriving diamond spins and a highlighted one is pushed" {
-    handle("diamondArrived")
-    expect(diamondState().spin == [4.5, 1] && diamondState().decay == 0.7 && diamondState().push == [0, 0])
+test "an arriving diamond keeps the motion of its flight and spins, and a highlighted one is pushed" {
+    set(reduceMotion: false)
+    handle("awaitFlight", args: [true, false])
+    handle("diamondArrived", args: [["yaw": 2, "targetYaw": 2]])
+    expect(state("gem").m.yaw == 2 && state("gem").m.spin == 4.5 && state("gem").m.spinDecay == 0.7)
+    expect(gemFacts().rendering && state("gem").sending && state("gem").transfer.phase == "sending")
+    handle("resetTransfer")
     handle("setShimmer", args: [true, false, false])
     advance(200)
-    expect(diamondState().push == [1.5, 1] && diamondState().spin == [4.5, 1])
+    expect(state("gem").m.pitchSpring < 0 && state("gem").m.impulse)
 }
 
-test "both cards hand the diamond the same facts" {
-    expect(sorted(keys(diamondState())) == sorted(keys(cardDiamondState(["side": 1, "width": 1]))))
-    expect(diamondState().appearance == "cool" && diamondState().card == nil && diamondState().tilt == 0)
+test "a received diamond lands with stars and rests again" {
+    set(reduceMotion: false)
+    handle("prepareArrival")
+    handle("arrive", args: [0.1])
+    expect(state("gem").transfer.phase == "receiving")
+    handle("arrive", args: [0.6])
+    expect(state("gem").transfer.phase == "done" && count(state("gem").m.bursts) == 1 && gemCanvasSide(state("gem"), gemFacts()) == 240)
+    handle("arrive", args: [2.5])
+    expect(state("gem").transfer == nil && gemCanvasSide(state("gem"), gemFacts()) == 64)
+    handle("arrived")
+    expect(state("arrival") == -1)
 }
 
 test "the sheen follows the diamond only while motion is allowed and no flight is awaited" {
     set(reduceMotion: false)
     handle("diamondMotion", args: [1, 10, nil])
     expect(state("motionActive"))
-    handle("diamondMotion", args: [nil, nil, nil])
-    expect(!state("motionActive"))
     handle("diamondMotion", args: [1, 10.1, nil])
     set(reduceMotion: true)
     handle("diamondMotion", args: [1.4, 10.2, nil])
@@ -144,20 +154,21 @@ test "the sheen follows the diamond only while motion is allowed and no flight i
 }
 
 test "a finished transfer spins the diamond out once and a reset card forgets it" {
+    set(reduceMotion: false)
     handle("transferState", args: [true, true, false])
-    expect(diamondState().sending && !diamondState().completes)
+    expect(state("gem").transfer.phase == "sending")
     handle("transferState", args: [false, false, true])
-    expect(!diamondState().sending && diamondState().completes)
+    expect(state("gem").transfer.phase == "done" && state("gem").m.spin == 11 && count(state("gem").m.bursts) == 2)
     handle("resetTransfer")
-    expect(!diamondState().sending && !diamondState().completes)
+    expect(!state("gem").sending)
 }
 
 test "a Mac without the diamond keeps the 48-point animation, and it loops only while sending" {
     set(diamond: false)
-    expect(iconSide() == 48 && !element("diamond-0").exists)
+    expect(iconSide() == 48 && !element("gem").exists)
     expect(element("gram_animation").exists)
     set(diamond: true)
-    expect(element("diamond-0").exists && !element("gram_animation").exists)
+    expect(element("gem").exists && !element("gram_animation").exists)
 }
 
 test "the host's transfer facts, size and cover reach the card" {

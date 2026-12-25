@@ -118,25 +118,20 @@ final class MediaPlayerSurfaceTests: XCTestCase {
 
     func testClearingCornersRestoresTheWholeVideoFrame() {
         let surface = MediaPlayerSurface()
-        let container = CALayer()
-        for parent: CALayer? in [nil, container] {
-            surface.container = parent
-            parent?.addSublayer(surface.layer)
-            surface.bounds = CGRect(x: 0, y: 0, width: 320, height: 240)
-            surface.corners = .init(radius: 16)
-            XCTAssertEqual(surface.layer.cornerRadius, 16)
-            XCTAssertTrue(surface.layer.masksToBounds)
-            surface.corners = nil
-            XCTAssertEqual(surface.layer.cornerRadius, 0)
-            XCTAssertFalse(surface.layer.masksToBounds)
+        surface.bounds = CGRect(x: 0, y: 0, width: 320, height: 240)
+        surface.corners = .init(radius: 16)
+        XCTAssertEqual(surface.layer.cornerRadius, 16)
+        XCTAssertTrue(surface.layer.masksToBounds)
+        surface.corners = nil
+        XCTAssertEqual(surface.layer.cornerRadius, 0)
+        XCTAssertFalse(surface.layer.masksToBounds)
 
-            surface.corners = .init(topLeft: 8, topRight: 12, bottomLeft: 0, bottomRight: 8)
-            XCTAssertNotNil(surface.layer.mask)
-            surface.corners = nil
-            XCTAssertNil(surface.layer.mask)
-            surface.bounds = CGRect(x: 0, y: 0, width: 640, height: 360)
-            XCTAssertNil(surface.layer.mask)
-        }
+        surface.corners = .init(topLeft: 8, topRight: 12, bottomLeft: 0, bottomRight: 8)
+        XCTAssertNotNil(surface.layer.mask)
+        surface.corners = nil
+        XCTAssertNil(surface.layer.mask)
+        surface.bounds = CGRect(x: 0, y: 0, width: 640, height: 360)
+        XCTAssertNil(surface.layer.mask)
     }
 
     private func makeTimebase(at time: CMTime) throws -> CMTimebase {

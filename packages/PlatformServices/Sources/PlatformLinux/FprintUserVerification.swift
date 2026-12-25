@@ -33,11 +33,7 @@ public final class FprintUserVerification: PlatformUserVerification {
         refresh()
     }
 
-    public static func scheduleOnBackgroundQueue(_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
-        let work = DispatchWorkItem(block: action)
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: work)
-        return PlatformBlockObservation { work.cancel() }
-    }
+    public static let scheduleOnBackgroundQueue: Schedule = PlatformBlockObservation.scheduleOnBackgroundQueue
 
     public var biometry: PlatformBiometry {
         refresh()

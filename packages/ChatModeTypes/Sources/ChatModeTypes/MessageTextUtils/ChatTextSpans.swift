@@ -404,7 +404,7 @@ public struct ChatTextSpans {
             if let value = link?(target.target) { links.append(Link(range: NSRange(location: lower, length: upper - lower), value: value)) }
             styled.append((lower ..< upper, { $0.ink = "link" }))
         }
-        let plain = markers.reversed().reduce(into: NSMutableString(string: string)) { $0.deleteCharacters(in: $1) } as String
+        let plain = markers.reversed().reduce(into: NSMutableString(string: string)) { $0.replaceExactly(in: $1, with: "") } as String
         let runs = Self.runs(styled)
         let faces = LoomCoreTextBackend.NativeFaces(bold: bold, italic: .italic(font.pointSize), boldItalic: bold, mono: .code(font.pointSize),
                                                     inks: linkColor.map { ["link": $0.cgColor] } ?? [:])

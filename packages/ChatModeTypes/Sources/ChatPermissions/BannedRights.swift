@@ -14,13 +14,20 @@ private let banSendMediaSubFlags: TelegramChatBannedRightsFlags = [
     .banSendReactions,
 ]
 
-public func canBypassChatRestrictions(_ cachedData: CachedPeerData?) -> Bool {
-    guard let cachedData = cachedData as? CachedChannelData,
-          let required = cachedData.boostsToUnrestrict, required > 0,
-          let applied = cachedData.appliedBoosts else {
-        return false
+public struct ChatBoosts {
+    public let required: Int32, applied: Int32
+
+    public init?(_ cachedData: CachedPeerData?) {
+        guard let data = cachedData as? CachedChannelData, let required = data.boostsToUnrestrict, required > 0 else { return nil }
+        (self.required, applied) = (required, data.appliedBoosts ?? 0)
     }
-    return applied >= required
+
+    public var isEnough: Bool { applied >= required }
+    public var missing: Int32 { isEnough ? 0 : required - applied }
+}
+
+public func canBypassChatRestrictions(_ cachedData: CachedPeerData?) -> Bool {
+    return ChatBoosts(cachedData)?.isEnough == true
 }
 
 public func bannedPermission(from peer: Peer?, for flags: TelegramChatBannedRightsFlags, cachedData: CachedPeerData? = nil) -> (until: Int32, personal: Bool)? {

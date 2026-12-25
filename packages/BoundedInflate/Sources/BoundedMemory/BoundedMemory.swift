@@ -124,12 +124,6 @@ public struct BoardWord: Equatable {
         }
         return try body()
     }
-
-    public static func withoutCrashMarker<T>(_ body: () throws -> T) rethrows -> T {
-        let previous = BMCrashEnter(nil, 0)
-        defer { BMCrashLeave(previous) }
-        return try body()
-    }
 }
 
 public enum BoardCrashMarker {

@@ -178,9 +178,7 @@ final class LoomScreenRegistryTests: XCTestCase {
         XCTAssertNil(released)
     }
 
-    func testAPageOpensAModalFromItsRowAndHearsItsResult() throws {
-        let window = UITestBootstrap.window(420, 300, titled: true, key: true)
-        defer { window.close() }
+    private func interface(in window: Window) -> (LoomLibraries, LoomUIEnvironment) {
         let libraries = LoomTelegramLibraries.registry()
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in window }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }, opens: { id, _ in id == "test.registry.taken" }))
         let environment = LoomUIEnvironment {
@@ -188,6 +186,29 @@ final class LoomScreenRegistryTests: XCTestCase {
             context.libraries = libraries
             return context
         }
+        return (libraries, environment)
+    }
+
+    func testAPageOpensACardWithoutAnAccountAndHearsItsResult() throws {
+        let window = UITestBootstrap.window(420, 300, titled: true, key: true)
+        defer { window.close() }
+        let (libraries, environment) = interface(in: window)
+        try register("test.registry.card", "meta presentation = \"modal\"\nimport ui\nstate name = \"\"\non save() { ui.done(name + \"!\") }\nScrollView { Text(name) }", libraries: libraries)
+        try register("test.registry.switch", "import ui\nstate answer = \"\"\non open() { ui.open(\"test.registry.card\", [\"name\": \"Laptop\"], \"modal\", \"closed\") }\non closed(result) { answer = result }\nScrollView { Text(answer) }", libraries: libraries)
+        let page = try XCTUnwrap(LoomScreens.controller("test.registry.switch", environment: environment) as? LoomScreenController)
+        window.contentView?.addSubview(page.view)
+        page.handle("open")
+        let card = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
+        _ = card.screen.view
+        card.screen.handle("save")
+        let answered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in page.loomView?.runtime.value(of: "answer") == "Laptop!" }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [answered], timeout: 5), .completed)
+    }
+
+    func testAPageOpensAModalFromItsRowAndHearsItsResult() throws {
+        let window = UITestBootstrap.window(420, 300, titled: true, key: true)
+        defer { window.close() }
+        let (libraries, environment) = interface(in: window)
         try register("test.registry.details", """
         meta presentation = "modal"
         import app

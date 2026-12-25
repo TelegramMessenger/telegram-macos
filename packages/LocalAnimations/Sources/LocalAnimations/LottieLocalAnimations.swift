@@ -379,7 +379,7 @@ public enum LocalAnimatedSticker : String, CaseIterable {
         TelegramVectorIcons.skinImage(named: self.rawValue)
     }
 
-    public func menuIcon(_ color: PlatformColor, scale: Int = Int(System.backingScale)) -> LoomPixelImage? {
+    public func menuIcon(_ color: PlatformColor, scale: Int = Int(System.backingScale.rounded(.up))) -> LoomPixelImage? {
         if let skinMenuIcon { return skinMenuIcon.precomposed(color.cgColor) }
         return MenuIconFrames.cached(self, color: color, scale: scale)
     }

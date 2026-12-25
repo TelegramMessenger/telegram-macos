@@ -1,3 +1,4 @@
+import AppWiring
 import PlatformServices
 #if !APP_STORE
 import Foundation

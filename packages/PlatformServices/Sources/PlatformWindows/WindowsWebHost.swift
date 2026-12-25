@@ -53,14 +53,9 @@ public protocol WindowsWebPageClient: AnyObject {
     func receive(_ event: WindowsWebEvent)
 }
 
-public protocol WindowsWebPage: AnyObject {
-    var host: PlatformHost? { get }
+public protocol WindowsWebPage: DesktopWebPage {
     func navigate(to url: String)
-    func reload()
-    func stop()
     func call(_ method: String, _ parameters: String, completion: @escaping (String?) -> Void)
-    func setBackground(_ color: PlatformColor)
-    func close()
 }
 
 public protocol WindowsWebHost: AnyObject {

@@ -171,6 +171,24 @@ final class WindowsMediaControlsTests: XCTestCase {
         XCTAssertTrue(timers.isEmpty)
     }
 
+    func testTheTimelineStaysAtTheEndUntilReplay() {
+        for duration in [0.0, 60.0] {
+            publish(duration: duration, elapsed: duration)
+            _ = host.takeCalls()
+            wait(1)
+            publish(duration: duration, elapsed: duration)
+            XCTAssertEqual(host.takeCalls(), [])
+            wait(1)
+            controls.setAvailable([.nextTrack])
+            XCTAssertEqual(host.takeCalls(), ["buttons"])
+            XCTAssertTrue(timers.isEmpty)
+            controls.setAvailable([])
+        }
+        publish(elapsed: 0)
+        XCTAssertEqual(host.takeCalls(), ["buttons", "timeline"])
+        XCTAssertEqual(timers.count, 1)
+    }
+
     func testReplayingAShortTrackRestartsTimelineUpdates() {
         publish(duration: 0.4, elapsed: 0.4)
         XCTAssertTrue(timers.isEmpty)

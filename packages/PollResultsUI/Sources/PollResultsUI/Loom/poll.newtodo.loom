@@ -255,7 +255,7 @@ component TaskInput(task) {
                 slot input(fill, hint) {
                     RichFieldInput(placeholder: hint, value: task.text, options: ["entities": task.entities, "transforms": false, "counter": task.enabled, "emoji": task.enabled && premium], limit: data.taskTextLimit, id: task.id, fill: fill).fillWidth()
                         .disabled(!task.enabled).opacity(task.enabled ? 1 : 0.5)
-                        .onChange { emit("input", task.id, newValue.text, newValue.entities ?? task.entities) }
+                        .onChange { emit("input", task.id, newValue.text ?? newValue, newValue.entities ?? task.entities) }
                         .onTap { emit("submit", task.id) }
                 }
             }

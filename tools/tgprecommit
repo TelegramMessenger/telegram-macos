@@ -406,9 +406,6 @@ def check_skins(change, report):
     if not shared and not screens:
         report.add("skin gates", "skip", ["no skin, contract or Loom screen changes"])
         return
-    if WINDOWS:
-        report.add("skin gates", "skip", ["tools/skins/verify requires the macOS LoomTelegramCLI, unavailable on Windows"])
-        return
     base = change.fork_point() if change.mode == "base" else "HEAD"
     skins = ["builtin"] if not MACOS and not os.environ.get("LOOM_BIN") else []
     verify = [sys.executable, "-B", os.path.join(ROOT, "tools", "skins", "verify"), *skins, "--base", base]
@@ -454,7 +451,7 @@ def coordination_tool(name):
 
 def main_checkout():
     try:
-        with open(os.path.join(ROOT, ".git")) as handle:
+        with open(os.path.join(ROOT, ".git"), encoding="utf-8") as handle:
             text = handle.read().strip()
     except (OSError, UnicodeDecodeError):
         return ROOT
@@ -518,7 +515,7 @@ def is_markup(path):
 
 def manifest_tests(directory):
     try:
-        dump = subprocess.run(["swift", "package", "dump-package", "--package-path", os.path.join(ROOT, directory)], capture_output=True, text=True, timeout=120)
+        dump = subprocess.run(["swift", "package", "dump-package", "--package-path", os.path.join(ROOT, directory)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         return {target["name"] for target in json.loads(dump.stdout)["targets"] if target["type"] == "test"}
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
         return None
@@ -585,10 +582,12 @@ def tgtest_command(command):
         arguments += ["--package", "packages/Loom"]
     if classes:
         arguments += classes.group(1).split("|")
-    return " ".join('"%s"' % argument for argument in arguments)
+    return arguments
 
 
 def tests_launch(command):
+    if isinstance(command, list):
+        return command, False
     if WINDOWS:
         return command, True
     return ["/bin/bash", "-c", command], False
@@ -605,7 +604,8 @@ def run_tests(runnable, report):
         elif command.startswith("swift test"):
             command = tgtest_command(command)
         arguments, shell = tests_launch(command)
-        run_tool("tests: " + command[:90], arguments, report, timeout=3600, missing="FAIL", shell=shell)
+        label = subprocess.list2cmdline(command) if isinstance(command, list) else command
+        run_tool("tests: " + label[:90], arguments, report, timeout=3600, missing="FAIL", shell=shell)
 
 
 def library_sources(paths):

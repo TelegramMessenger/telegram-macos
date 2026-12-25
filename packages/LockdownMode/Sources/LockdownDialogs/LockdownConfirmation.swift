@@ -323,7 +323,7 @@ final class ConfirmationSlider {
 
     private func renderProgress(_ value: CGFloat, reports: Bool = false) {
         displayedProgress = min(max(value, 0), 1)
-        let scale = Int(backingScale)
+        let scale = Int(backingScale.rounded(.up))
         let lockImage = lockAnimation.image(progress: displayedProgress, scale: scale, reduced: Platform.current.accessibility.reduceMotion)
         let cgScale = CGFloat(scale)
         lockSurface.setImage(lockImage, scale: cgScale)

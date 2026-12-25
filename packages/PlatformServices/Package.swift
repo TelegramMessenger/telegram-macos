@@ -15,6 +15,7 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PlatformServices", type: linkage, targets: ["PlatformServices"]),
+        .library(name: "PathRaster", targets: ["PathRaster"]),
         .library(name: "PlatformLinux", targets: ["PlatformLinux"]),
         .library(name: "PlatformWindows", targets: ["PlatformWindows"]),
         .library(name: "IsolatedServiceFixtures", targets: ["IsolatedServiceFixtures"]),
@@ -24,7 +25,8 @@ let package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
     ],
     targets: [
-        .target(name: "PlatformServices", linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.linux, .windows]))]),
+        .target(name: "PathRaster"),
+        .target(name: "PlatformServices", dependencies: ["PathRaster"], linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.linux, .windows]))]),
         .target(name: "PlatformLinux", dependencies: ["PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")]),
         .target(name: "CWinHTTP", linkerSettings: [.linkedLibrary("winhttp", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsAudioNative", linkerSettings: ["winmm", "ole32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),

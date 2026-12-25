@@ -233,11 +233,9 @@ test "uploading stickers and photos keep their attachment targets" {
 
 test "delete removes the empty option that has the keyboard and keeps the others" {
     set(options: [["id": "opt_1", "text": "A", "entities": [], "selected": false], ["id": "opt_2", "text": "", "entities": [], "selected": false], ["id": "opt_3", "text": "", "entities": [], "selected": false]])
-    focus("opt_1")
-    handle("key", args: ["delete"])
+    handle("fieldKey", args: ["delete", "opt_1"])
     expect(count(state("options")) == 3)
-    focus("opt_3")
-    handle("key", args: ["delete"])
+    handle("fieldKey", args: ["delete", "opt_3"])
     expect(count(state("options")) == 2 && state("options")[0].id == "opt_1" && state("options")[1].id == "opt_2")
     expectCall("messages.removePollMedia", args: ["", "opt_3"], count: 1)
 }
@@ -329,4 +327,12 @@ test "an attachment of a hidden quiz explanation closes without asking" {
     handle("close")
     expectCall("ui.confirm", count: 0)
     expectCall("ui.done", count: 1)
+}
+
+test "a field that reports plain text keeps the question and every answer" {
+    type("question", "First")
+    type("opt_1", "Second")
+    type("opt_2", "Third")
+    expect(state("question") == "First")
+    expect(state("options")[0].text == "Second" && state("options")[1].text == "Third")
 }

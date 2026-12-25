@@ -125,16 +125,24 @@ final class ImageDecodePDFBudgetTests: XCTestCase {
         assertLimit { try bytes(Body([("Subtype", .name("Image")), ("Height", .integer(5))])) }
         for (width, height) in [(0, 1), (1, 0), (65537, 1), (1, 65537), (8192, 8192)] { assertLimit("\(width) \(height)") { try bytes(image(width, height)) } }
         for depth in [0, 33] { assertLimit("\(depth)") { try bytes(image(1, 1, [("BitsPerComponent", .integer(depth))])) } }
+        for bad in [Tree.Value.null, .string("1"), .real(1), .unreadable] {
+            assertLimit("Width") { try bytes(Body([("Subtype", .name("Image")), ("Width", bad), ("W", .integer(3)), ("Height", .integer(5))])) }
+            assertLimit("Height") { try bytes(Body([("Subtype", .name("Image")), ("Width", .integer(3)), ("Height", bad), ("H", .integer(5))])) }
+            assertLimit("BitsPerComponent") { try bytes(image(1, 1, [("BitsPerComponent", bad), ("BPC", .integer(8))])) }
+        }
     }
 
     func testFiltersMultiplyTheEncodedSize() {
         let cases: [(Entries, Int)] = [
             ([], 1), ([("Filter", .name("ASCIIHexDecode"))], 1), ([("Filter", .name("RL"))], 128), ([("F", .name("LZW"))], 4096),
-            ([("Filter", .name("A85")), ("F", .name("LZW"))], 1), ([("Filter", names("AHx", "RunLengthDecode"))], 128), ([("F", names("LZWDecode"))], 4096), ([("Filter", names())], 1),
+            ([("Filter", .name("A85")), ("F", .name("LZW"))], 1), ([("Filter", names("LZW")), ("F", .name("A85"))], 4096), ([("Filter", names("AHx", "RunLengthDecode"))], 128), ([("F", names("LZWDecode"))], 4096), ([("Filter", names())], 1),
         ]
         for (index, (entries, factor)) in cases.enumerated() { XCTAssertEqual(try bytes(Body(entries)), input * factor * 2, "\(index)") }
         let rejected: [Tree.Value] = [.name("Crypt"), .name("DCTDecode"), .name("CCF"), .null, .string("Fl"), names("LZW", "LZW"), .array(List(values: [.integer(1)])), .array(List(values: Array(repeating: .name("AHx"), count: 9)))]
-        for (index, filter) in rejected.enumerated() { assertLimit("\(index)") { try bytes(Body([("Filter", filter)])) } }
+        for (index, filter) in rejected.enumerated() {
+            assertLimit("\(index)") { try bytes(Body([("Filter", filter)])) }
+            assertLimit("shadowed \(index)") { try bytes(Body([("Filter", filter), ("F", .name("AHx"))])) }
+        }
     }
 
     func testKnownFlateStreamsAreChargedTheirMeasuredSize() {

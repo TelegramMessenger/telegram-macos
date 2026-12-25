@@ -1,16 +1,14 @@
 import Foundation
 import PlatformServices
 
-private final class WindowsWebLoad: PlatformWebLoad {}
-
 private final class WindowsWebHistoryItem: PlatformWebHistoryItem {
     let id: Int
     init(_ id: Int) { self.id = id }
 }
 
-final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
+final class WindowsWebView: DesktopWebView, WindowsWebPageClient {
     private struct Visit {
-        let load: WindowsWebLoad
+        let load: DesktopWebLoad
         let isRequested: Bool
         var referrer: String?
         var id: UInt64
@@ -21,7 +19,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     }
 
     private struct Request {
-        let load: WindowsWebLoad
+        let load: DesktopWebLoad
         let url: URL
         let referrer: String?
     }
@@ -32,56 +30,32 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     }
 
     var page: WindowsWebPage?
-    private let loaders: DesktopWebLoaders
     private let later: (TimeInterval, @escaping () -> Void) -> Void
-    private var handler: ((PlatformWebEvent) -> Void)?
-    private(set) var url: URL?
-    private var shown: URL?
     private var visit: Visit?
     private var request: Request?
     private var approval: Approval?
-    private var question = 0
     private var isStopping = false
-    private var canGoBack = false
-    private var title = ""
     private var entries: (list: [WindowsWebHistoryItem], current: Int) = ([], 0)
 
     init(_ setup: PlatformWebViewSetup, later: @escaping (TimeInterval, @escaping () -> Void) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) },
          _ handler: @escaping (PlatformWebEvent) -> Void) {
-        (loaders, self.later, self.handler) = (DesktopWebLoaders(setup), later, handler)
+        self.later = later
+        super.init(setup, handler)
     }
 
-    deinit { page?.close() }
-
-    private var isOpen: Bool { handler != nil }
-    private func send(_ event: PlatformWebEvent) { handler?(event) }
-
-    var host: PlatformHost? { page?.host }
-    var canFind: Bool { isOpen && page != nil }
-    var history: (back: [PlatformWebHistoryItem], forward: [PlatformWebHistoryItem]) {
+    override var desktopPage: DesktopWebPage? { page }
+    override var history: (back: [PlatformWebHistoryItem], forward: [PlatformWebHistoryItem]) {
         guard isOpen, entries.list.indices.contains(entries.current) else { return ([], []) }
         return (Array(entries.list[..<entries.current]), Array(entries.list[(entries.current + 1)...]))
     }
 
-    func load(_ request: PlatformWebRequest) -> PlatformWebLoad? { open(request.url, referrer: request.referrer) }
-    func loadFile(_ url: URL) { _ = open(url) }
-
-    private func open(_ url: URL, referrer: String? = nil) -> PlatformWebLoad? {
-        guard isOpen else { return nil }
-        let load = WindowsWebLoad()
-        guard let page else {
-            later(0) { [weak self] in self?.send(.failed(.other, isCommitted: false)) }
-            return load
+    override func load(_ request: PlatformWebRequest) -> PlatformWebLoad? {
+        open(request.url, schedule: { self.later(0, $0) }) { load in
+            self.request = Request(load: load, url: request.url, referrer: request.referrer)
+            move(to: request.url)
+            clearPending()
+            if isOpen { navigate(to: request.url.absoluteString, referrer: request.referrer) }
         }
-        guard url.scheme?.lowercased() != "javascript" else {
-            later(0) { [weak self] in self?.send(.failed(.other, isCommitted: false)) }
-            return load
-        }
-        request = Request(load: load, url: url, referrer: referrer)
-        move(to: url)
-        dropQuestion()
-        if isOpen { navigate(to: url.absoluteString, referrer: referrer) }
-        return load
     }
 
     private func navigate(to address: String, referrer: String?) {
@@ -93,42 +67,38 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         }
     }
 
-    func reload() {
-        guard isOpen else { return }
-        dropQuestion()
-        page?.reload()
-    }
-
-    func stopLoading() {
+    override func stopLoading() {
         guard isOpen else { return }
         if request != nil {
             request = nil
             if visit?.isStarted != true || visit?.isCommitted == true { move(to: shown) }
         }
-        dropQuestion()
+        clearPending()
         if let visit, visit.isStarted, !visit.isRefused { isStopping = true }
         page?.stop()
     }
 
-    func goBack() { history.back.last.map(go) }
-    func goForward() { history.forward.first.map(go) }
-
-    func go(to item: PlatformWebHistoryItem) {
+    override func go(to item: PlatformWebHistoryItem) {
         guard isOpen, let item = item as? WindowsWebHistoryItem, entries.list.contains(where: { $0 === item }) else { return }
-        dropQuestion()
+        clearPending()
         call("Page.navigateToHistoryEntry", ["entryId": item.id]) { _ in }
     }
 
-    func setBackground(_ color: PlatformColor) { if isOpen { page?.setBackground(color) } }
-
-    func close() {
-        guard isOpen else { return }
-        handler = nil
-        (url, shown, visit, request, approval) = (nil, nil, nil, nil, nil)
-        loaders.cancel()
-        page?.close()
-        page = nil
+    override func clearPending() {
+        _ = nextQuestion()
+        approval = nil
+        guard let held = visit, held.isHeld else { return }
+        visit = nil
+        if request == nil { move(to: shown) }
+        if held.isStarted { send(.failed(.cancelled, isCommitted: false)) }
     }
+
+    override func clearState() {
+        (visit, request, approval) = (nil, nil, nil)
+        _ = nextQuestion()
+    }
+
+    override func clearPage() { page = nil }
 
     private func call(_ method: String, _ parameters: [String: Any], completion: @escaping (String?) -> Void) {
         guard isOpen, let page, let parameters = WindowsWebScripts.json(parameters) else { return completion(nil) }
@@ -141,14 +111,14 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         call("Runtime.evaluate", parameters) { completion(WindowsWebScripts.result($0)) }
     }
 
-    func run(_ script: String, completion: ((Any?) -> Void)?) {
+    override func run(_ script: String, completion: ((Any?) -> Void)?) {
         guard isOpen else { return }
         evaluate(script, world: nil) { result in completion?((try? result.get()) ?? nil) }
     }
 
-    func call(_ function: String, arguments: [String: Any], isolated: Bool, completion: @escaping (Result<Any?, PlatformWebScriptError>) -> Void) {
-        guard isOpen else { return completion(.failure(PlatformWebScriptError("The page is closed."))) }
-        guard let expression = WindowsWebScripts.function(function, arguments) else { return completion(.failure(PlatformWebScriptError("The arguments can't be sent to the page."))) }
+    override func call(_ function: String, arguments: [String: Any], isolated: Bool, completion: @escaping (Result<Any?, PlatformWebScriptError>) -> Void) {
+        guard isOpen else { return completion(.failure(Self.closedError)) }
+        guard let expression = WindowsWebScripts.function(function, arguments) else { return completion(.failure(Self.invalidArgumentsError)) }
         guard isolated else { return evaluate(expression, world: nil, completion: completion) }
         let missing = PlatformWebScriptError("The page has no separate world.")
         call("Page.getFrameTree", [:]) { [weak self] answer in
@@ -161,26 +131,11 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         }
     }
 
-    func find(_ text: String, backwards: Bool, completion: @escaping (Bool) -> Void) {
+    override func find(_ text: String, backwards: Bool, completion: @escaping (Bool) -> Void) {
         guard isOpen, !text.isEmpty else { return completion(false) }
         call("return window.find(text, false, backwards, true)", arguments: ["text": text, "backwards": backwards], isolated: true) { result in
             completion(((try? result.get()) ?? nil) as? Bool ?? false)
         }
-    }
-
-    private func move(to address: URL?) {
-        guard isOpen, url != address else { return }
-        url = address
-        if let address { send(.address(address)) }
-    }
-
-    private func dropQuestion() {
-        question += 1
-        approval = nil
-        guard let held = visit, held.isHeld else { return }
-        visit = nil
-        if request == nil { move(to: shown) }
-        if held.isStarted { send(.failed(.cancelled, isCommitted: false)) }
     }
 
     private func matches(_ url: URL, _ address: String) -> Bool {
@@ -204,11 +159,11 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
             next.id = navigation.id
             return proceed(next, navigation.url)
         }
-        dropQuestion()
+        clearPending()
         endPrevious(.cancelled)
         let requested = request.flatMap { matches($0.url, navigation.url) ? $0 : nil }
         request = nil
-        return ask(navigation, Visit(load: requested?.load ?? WindowsWebLoad(), isRequested: requested != nil, referrer: requested?.referrer, id: navigation.id))
+        return ask(navigation, Visit(load: requested?.load ?? DesktopWebLoad(), isRequested: requested != nil, referrer: requested?.referrer, id: navigation.id))
     }
 
     private func endPrevious(_ error: PlatformWebLoadError) {
@@ -220,15 +175,13 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
 
     private func ask(_ navigation: WindowsWebNavigation, _ next: Visit) -> Bool {
         let address = URL(string: navigation.url)
-        if next.isStarted { move(to: address) } else if navigation.kind == .history { move(to: address) }
+        if next.isStarted || navigation.kind == .history { move(to: address) }
         let isLink = navigation.isUserInitiated && navigation.kind == .newDocument && !next.isRequested
-        let request = PlatformWebNavigationRequest(url: address, isLink: isLink, isFromMainFrame: true, target: .mainFrame)
-        question += 1
-        let asked = question
+        let asked = nextQuestion()
         var isWaiting = true, answer: Bool?
-        send(.decide(request, PlatformReply(fallback: false) { [weak self] isAllowed in
+        decide(address, isLink: isLink) { [weak self] isAllowed in
             if isWaiting { answer = isAllowed } else { self?.answered(isAllowed, asked, navigation, next) }
-        }))
+        }
         isWaiting = false
         guard isOpen, asked == question else { return false }
         switch answer {
@@ -271,15 +224,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     func allowsFrame(_ navigation: WindowsWebNavigation) -> Bool {
         guard isOpen else { return false }
         if navigation.url == "about:blank" || navigation.url == "about:srcdoc" { return true }
-        return answerNow(PlatformWebNavigationRequest(url: URL(string: navigation.url), isLink: navigation.isUserInitiated, isFromMainFrame: true, target: .subframe))
-    }
-
-    private func answerNow(_ request: PlatformWebNavigationRequest) -> Bool {
-        var answer: Bool?
-        var isWaiting = true
-        send(.decide(request, PlatformReply(fallback: false) { if isWaiting { answer = $0 } }))
-        isWaiting = false
-        return answer == true && isOpen
+        return decideNow(URL(string: navigation.url), isLink: navigation.isUserInitiated, target: .subframe)
     }
 
     func receive(_ event: WindowsWebEvent) {
@@ -292,27 +237,18 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         case let .title(text): change(title: text)
         case let .history(canGoBack): change(canGoBack: canGoBack)
         case let .message(json, source, isMainFrame):
-            let body = WindowsWebScripts.object(json), origin = origin(source)
-            let isKnown = isMainFrame && origin != nil && origin == (body?["origin"] as? String).flatMap(self.origin)
+            let body = WindowsWebScripts.object(json), origin = Self.origin(source)
+            let isKnown = isMainFrame && origin != nil && origin == (body?["origin"] as? String).flatMap(Self.origin)
             send(.message(PlatformWebMessage(body: body?["fields"], isMainFrame: isMainFrame, origin: isKnown ? origin : nil)))
         case let .newWindow(address, isUserInitiated): openWindow(address, isUserInitiated)
         case let .dialog(kind, text, answer): ask(kind, text, answer)
         case let .permission(kind, answer): ask(kind, answer)
-        case let .resource(address, answer): loaders.serve(address, answer)
+        case let .resource(address, answer): serve(address, answer)
         case let .window(window): send(.window(window))
         case .resized: send(.resized)
         case .closed: send(.closed)
-        case .crashed:
-            let isCommitted = request == nil && visit?.isCommitted ?? true
-            (visit, request, approval) = (nil, nil, nil)
-            question += 1
-            if !isCommitted { move(to: shown) }
-            send(.failed(.other, isCommitted: isCommitted))
+        case .crashed: crash(isCommitted: request == nil && visit?.isCommitted ?? true)
         }
-    }
-
-    private func origin(_ address: String) -> PlatformWebOrigin? {
-        URLComponents(string: address).flatMap { PlatformWebOrigin(scheme: $0.scheme ?? "", host: $0.host ?? "", port: $0.port) }
     }
 
     private func refuse(_ event: WindowsWebEvent) {
@@ -329,11 +265,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         current.isCommitted = true
         visit = current
         isStopping = false
-        shown = url
-        change(title: "")
-        send(.progress(0.5))
-        send(.committed(current.load))
-        send(.resized)
+        commit(current.load, at: url, progress: 0.5)
     }
 
     private func complete(_ id: UInt64, _ status: Int32?) {
@@ -376,17 +308,8 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         move(to: address)
     }
 
-    private func change(title text: String) {
-        guard isOpen, text != title else { return }
-        title = text
-        send(.title(text))
-    }
-
-    private func change(canGoBack isPossible: Bool) {
-        if isPossible != canGoBack {
-            canGoBack = isPossible
-            send(.canGoBack(isPossible))
-        }
+    override func change(canGoBack isPossible: Bool) {
+        super.change(canGoBack: isPossible)
         call("Page.getNavigationHistory", [:]) { [weak self] answer in
             guard let self, self.isOpen, let answer = WindowsWebScripts.object(answer), let current = answer["currentIndex"] as? Int,
                   let list = answer["entries"] as? [[String: Any]] else { return }
@@ -398,7 +321,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
 
     private func openWindow(_ address: String, _ isUserInitiated: Bool) {
         let url = URL(string: address)
-        guard answerNow(PlatformWebNavigationRequest(url: url, isLink: isUserInitiated, isFromMainFrame: true, target: .newWindow)), let url else { return }
+        guard decideNow(url, isLink: isUserInitiated, target: .newWindow), let url else { return }
         send(.newWindow(url))
     }
 

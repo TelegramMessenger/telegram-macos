@@ -48,8 +48,8 @@ public extension WindowsThumbnailShell {
 public final class WindowsFileThumbnails {
     public typealias Schedule = (_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation
 
-    public static let timeout: TimeInterval = 10
-    public static let maximumPixels: CGFloat = 1024
+    public static let timeout = DesktopFileThumbnail.timeout
+    public static let maximumPixels = DesktopFileThumbnail.maximumPixels
 
     private let shell: WindowsThumbnailShell
     private let work: (@escaping () -> Void) -> Void
@@ -64,10 +64,8 @@ public final class WindowsFileThumbnails {
     }
 
     func thumbnail(forPath path: String?, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
-        let side = max(size.width, size.height)
-        guard let path = path, size.width > 0, size.height > 0, side.isFinite, scale > 0, scale.isFinite else { return completion(nil) }
-        let pixels = min(side * scale, Self.maximumPixels).rounded(.up)
-        let answer = WindowsThumbnailAnswer { image in completion(image.flatMap { Self.fitted($0, side: side, scale: scale) }) }
+        guard let path, let target = DesktopFileThumbnail(size: size, scale: scale) else { return completion(nil) }
+        let answer = DesktopThumbnailReply<PlatformImage?> { completion(target.fitted($0)) }
         answer.keep(schedule(Self.timeout) { answer.finish(nil) })
         work { [shell, work] in
             guard !answer.isFinished, let state = shell.fileState(at: path), !state.isDirectory else { return answer.finish(nil) }
@@ -88,7 +86,7 @@ public final class WindowsFileThumbnails {
             }
             let request = { (flags: Int32, reply: @escaping (PlatformImage?) -> Void) in
                 guard !answer.isFinished else { return }
-                answer.keep(shell.thumbnail(WindowsThumbnailRequest(path: path, pixels: Int32(pixels), flags: flags), reply: reply))
+                answer.keep(shell.thumbnail(WindowsThumbnailRequest(path: path, pixels: Int32(target.pixels), flags: flags), reply: reply))
             }
             request(WindowsThumbnailRequest.thumbnailOnly | WindowsThumbnailRequest.inCacheOnly) { cached in
                 guard cached == nil, !state.isStoredElsewhere else { return finish(cached) }
@@ -99,38 +97,5 @@ public final class WindowsFileThumbnails {
                 }
             }
         }
-    }
-
-    private static func fitted(_ image: PlatformImage, side: CGFloat, scale: CGFloat) -> PlatformImage? {
-        let longest = CGFloat(max(image.width, image.height))
-        guard longest > 0 else { return nil }
-        return PlatformImage(width: image.width, height: image.height, scale: max(scale, longest / side), storage: image.storage)
-    }
-}
-
-private final class WindowsThumbnailAnswer {
-    private let lock = NSLock()
-    private var completion: ((PlatformImage?) -> Void)?
-    private var observations: [PlatformObservation] = []
-
-    init(_ completion: @escaping (PlatformImage?) -> Void) { self.completion = completion }
-
-    var isFinished: Bool { lock.withLock { completion == nil } }
-
-    func keep(_ observation: PlatformObservation) {
-        let isOpen: Bool = lock.withLock {
-            if completion != nil { observations.append(observation) }
-            return completion != nil
-        }
-        if !isOpen { observation.cancel() }
-    }
-
-    func finish(_ image: PlatformImage?) {
-        let last: (completion: ((PlatformImage?) -> Void)?, observations: [PlatformObservation]) = lock.withLock {
-            defer { (completion, observations) = (nil, []) }
-            return (completion, observations)
-        }
-        last.observations.forEach { $0.cancel() }
-        last.completion?(image)
     }
 }

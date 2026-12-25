@@ -6,7 +6,7 @@ import premiumPages
 import account
 import app
 import premium
-import perks from "./premium-perk-copy.loom"
+import perks from "telegram:perks"
 import ui
 
 state accountLimits = nil from account.limits()

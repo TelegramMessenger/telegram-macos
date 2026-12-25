@@ -30,7 +30,7 @@ state gemShown = gramDiamondShown(receiveGemMotion(), receiveGemMotion(), 0)
 state gemOrigin = -1.0
 state gemNext = 0.0
 state gemDrag = [0, 0]
-state gemGrip = ["from": 0, "at": -1, "holding": false, "value": 0]
+state gemGrip = gramDiamondLoose
 state gemIntro = ["on": true, "lift": 0, "scale": 1]
 
 func addressGroups(addr) = map(range(0, ceil(count(addr) / 4)), i => substring(addr, i * 4, (i + 1) * 4))
@@ -224,21 +224,11 @@ func springScale(t) {
 
 func diamondQr() = platform.arch == "arm64"
 func receiveGemMotion() = [...gramDiamondMotion(), "interrupted": true, "sway": 1, "speed": 0.241660973353061, "bursts": []]
-func gemGripValue(g, now) {
-    let elapsed = max(0, now - g.at)
-    let t = min(1, elapsed / 0.46)
-    let s = t * t * (3 - 2 * t)
-    let settle = 1 - gramDiamondExp(-5.6 * s) * (cos(6.2 * s) + 5.6 / 6.2 * sin(6.2 * s))
-    return g.at < 0 ? 0 : (g.holding ? (t >= 1 ? 1 : g.from + (1 - g.from) * settle) : (elapsed >= 1.96 ? 0 : g.from * gramDiamondExp(-4.2 * elapsed) * cos(7 * elapsed)))
-}
-func gemGripMoving(g, now) = g.at >= 0 && now - g.at < (g.holding ? 0.46 : 1.96)
 func gemMoving() = gramDiamondBusy(gem) || gemIntro.on || gemGrip.at >= 0
-func gemHold(holding, now) = ["from": reduceMotion ? (holding ? 1 : 0) : gemGrip.value, "at": reduceMotion ? -1 : now, "holding": holding, "value": reduceMotion ? (holding ? 1 : 0) : gemGrip.value]
+func gemHold(holding, now) = gramDiamondGripped(gemGrip, holding, now, reduceMotion)
 func gemNow() = g3d.time() - gemOrigin
 func gemZoom(g) = min(2.4, max(0.05, g.cutSide * 0.72 * 1.52 / 236 * (1 + 2.75 * gemGrip.value) * gemIntro.scale))
-func gemLensRadius(width, zoom) = 0.96 * 1.12 * width / 2 * 0.948985 * zoom / 1.52
-func gemLens(g, zoom) = ["strength": gemGrip.value, "radius": gemLensRadius(236, zoom), "light": !appearance.dark,
-    "center": [0, -0.12 * zoom / 1.52 * 118], "rect": [-(g.cutX + g.cutSide / 2), -(g.cutY + g.cutSide / 2 + gemIntro.lift), 236, 236]]
+func gemLens(g, zoom) = gramDiamondLens(gemGrip.value, 236, zoom, !appearance.dark, [-(g.cutX + g.cutSide / 2), -(g.cutY + g.cutSide / 2 + gemIntro.lift), 236, 236], false)
 
 on tick(dt) {
     if gemOrigin < 0 { gemOrigin = g3d.time() - dt }
@@ -248,7 +238,7 @@ on tick(dt) {
         gemIntro = now >= diamondIntroDuration || !qrRevealing() ? ["on": false, "lift": 0, "scale": 1] : ["on": true, "lift": diamondLift(p), "scale": diamondOpening(p)]
     }
     if gemGrip.at >= 0 {
-        gemGrip = [...gemGrip, "value": gemGripValue(gemGrip, now), "at": gemGrip.holding || gemGripMoving(gemGrip, now) ? gemGrip.at : -1]
+        gemGrip = [...gemGrip, "value": gramDiamondGrip(gemGrip, now), "at": gemGrip.holding || gramDiamondGripping(gemGrip, now) ? gemGrip.at : -1]
     }
     if gemMoving() {
         gem = gramDiamondAdvance(gem, now - gem.time)

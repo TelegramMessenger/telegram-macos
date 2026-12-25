@@ -106,12 +106,13 @@ public struct ImageDecodeFileHeader: Equatable {
                     largestFrameBytes = max(largestFrameBytes, length)
                 }
                 if type == 0x5650_3820 { guard let size = Self.frameSize(chunk), size == (self.width, self.height) else { return nil } }
+                if type == 0x5650_384c { guard let header = Self.losslessHeader(chunk), (header.width, header.height) == (self.width, self.height) else { return nil } }
                 if type == 0x4558_4946, length > 0 { exifBlocks.append(chunk.position) }
                 _ = bytes.skip(length & 1)
             }
         case 0x5650_384c:
-            guard bytes.integer(1) == 0x2f, let fields = bytes.integer(4, isLittleEndian: true) else { return nil }
-            (width, height, hasAlpha) = (fields & 0x3fff + 1, fields >> 14 & 0x3fff + 1, fields >> 28 & 1 != 0)
+            guard let header = Self.losslessHeader(bytes) else { return nil }
+            (width, height, hasAlpha) = header
         case 0x5650_3820:
             guard let size = Self.frameSize(bytes) else { return nil }
             (width, height) = size
@@ -124,6 +125,12 @@ public struct ImageDecodeFileHeader: Equatable {
         var bytes = data
         guard bytes.skip(3), bytes.integer(3) == 0x9d012a, let width = bytes.integer(2, isLittleEndian: true), let height = bytes.integer(2, isLittleEndian: true) else { return nil }
         return (width & 0x3fff, height & 0x3fff)
+    }
+
+    private static func losslessHeader(_ data: ImageHeaderBytes) -> (width: Int, height: Int, hasAlpha: Bool)? {
+        var bytes = data
+        guard bytes.integer(1) == 0x2f, let fields = bytes.integer(4, isLittleEndian: true) else { return nil }
+        return (fields & 0x3fff + 1, fields >> 14 & 0x3fff + 1, fields >> 28 & 1 != 0)
     }
 
     private static func orientation(_ data: ImageHeaderBytes) -> Int {

@@ -68,6 +68,7 @@ public final class LoomPluginInterface {
     private var selectedJournal = ""
     private lazy var journalDate: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = SystemLanguage.formats
         formatter.dateStyle = .short
         formatter.timeStyle = .medium
         return formatter
@@ -1323,14 +1324,14 @@ public final class LoomPluginInterface {
     private func launchModal(_ request: LoomPluginModalRequest, size: CGSize, event: @escaping (String, [Value]) -> Void,
                              closed: @escaping () -> Void) -> LoomPluginModalPresentation? {
         if let presentModal { return presentModal(request, event, closed) }
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         return fallbackModal(request, size: size, event: event, closed: closed)
         #else
         return nil
         #endif
     }
 
-    #if canImport(AppKit)
+    #if canImport(AppKit) && !LOOM_PORTABLE
     private func fallbackModal(_ request: LoomPluginModalRequest, size: CGSize, event: @escaping (String, [Value]) -> Void,
                                closed: @escaping () -> Void) -> LoomPluginModalPresentation? {
         let host = managerWindow?.isVisible == true ? managerWindow?.contentHost : parent?.contentHost

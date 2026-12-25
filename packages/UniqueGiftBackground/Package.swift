@@ -3,7 +3,7 @@
 import PackageDescription
 
 #if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1" && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 #else
 let portableOnly = true
 #endif

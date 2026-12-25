@@ -654,7 +654,7 @@ final class WalletStickerOverlay {
         view.onEmit = { [weak self] name, arguments in
             self?.event?(name, arguments)
         }
-        view.runtime.set("wave", .bool(WalletCardDiamond.isSupported && LoomShaders.isAvailable))
+        view.runtime.set("wave", .bool(walletDrawsDiamond && LoomShaders.isAvailable))
     }
 
     private func updateBackingScale() {

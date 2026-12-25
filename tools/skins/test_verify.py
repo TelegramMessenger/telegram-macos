@@ -343,8 +343,8 @@ Text(title).onTap { emit("Separator()") }''')
             run.return_value = (0, '{"changes":[{"incomplete":true}]}')
             self.assertIn("incomplete", verify.explain_pixels(before, after))
 
-    @patch("runpy.run_path", return_value={"test_contracts": lambda: []})
-    def test_empty_shot_keeps_goldens(self, pack):
+    @patch.dict(verify.packer, test_contracts=lambda: [])
+    def test_empty_shot_keeps_goldens(self):
         self.screen("plain", "Page()").with_suffix(".mock.loom").touch()
         verify.GOLDENS.mkdir()
         path = verify.golden_path("builtin")
@@ -354,7 +354,6 @@ Text(title).onTap { emit("Separator()") }''')
                 problems = verify.verify("builtin", True, None, self.screens())
         self.assertNotIn("--profile", run.call_args.args[0])
         self.assertEqual(problems, ["plain: loom shot produced no images"])
-        pack.assert_called_once_with(str(self.root / "skins/pack.py"))
         self.assertEqual(path.read_text(), "original")
 
     def fake_desktop_runner(self):
@@ -446,6 +445,7 @@ Text(title).onTap { emit("Separator()") }''')
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_missing_night):
             missing_problems, _ = verify.check_shots(screen, "builtin", None, {})
         self.assertTrue(any("missing or empty image plain-default-dark.png" in p for p in missing_problems), missing_problems)
+        self.assertTrue(any("missing or empty tree plain-default.png.json" in p for p in missing_problems), missing_problems)
 
         def run_unreadable_validate(command, env):
             if "--validate" in command:
@@ -457,16 +457,50 @@ Text(title).onTap { emit("Separator()") }''')
             unreadable_problems, _ = verify.check_shots(screen, "builtin", None, {})
         self.assertTrue(any("unreadable output" in p for p in unreadable_problems), unreadable_problems)
 
-    def test_desktop_runner_named_skin_without_loom_bin_reports_clearly(self):
-        screen = self.screen("plain", "Page()")
-        screen.with_suffix(".test.loom").touch()
+    def test_desktop_runner_draws_a_named_skin_with_the_profile_of_the_command_line(self):
+        ordinary = self.screen("plain", "Page()")
+        protected = self.screen("auth.login", "Page()")
+        for screen in (ordinary, protected):
+            screen.with_suffix(".test.loom").touch()
+        ordinary.with_suffix(".mock.loom").touch()
+        strings = self.root / "Telegram-Mac/en.lproj/Localizable.strings"
+        strings.parent.mkdir(parents=True)
+        strings.write_text('"ok" = "Да";\n', encoding="utf-16")
+        (self.prelude.parent / "TelegramLibraries.json").write_text("{}")
+        (self.prelude.parent / "modules").mkdir()
+        (self.prelude.parent / "modules/shared.loom").touch()
         runner = self.fake_desktop_runner()
-        env = dict(os.environ, LOOM_DESKTOP_BIN=str(runner))
-        env.pop("LOOM_BIN", None)
-        with patch.dict(os.environ, env, clear=True):
-            results = verify.verify_all(["tdesktop"], False, None, {screen: ("Label",)})
-        self.assertEqual(len(results["tdesktop"]), 1)
-        self.assertIn("named skins require LOOM_BIN", results["tdesktop"][0])
+        drawn = set()
+
+        def run(command, env):
+            if command[:2] == ["loomc-telegram", "export-profile"]:
+                command[2].mkdir()
+                (command[2] / "prelude.loom").write_text(f"{Path(env['LOOM_SKIN_SOURCE']).name} {env.get('LOOM_SKIN_PROTECTED')}")
+                return 0, ""
+            option = next(name for name in ("--test", "--validate", "--shot") if name in command)
+            file = command[2] if option == "--test" else command[1]
+            prelude = command[command.index("--prelude") + 1]
+            self.assertTrue((prelude.parent / "TelegramLibraries.json").is_file() and (prelude.parent / "modules/shared.loom").is_file())
+            drawn.add((option, file, prelude.read_text()))
+            self.assertEqual(command.count("--strings"), 1 if option == "--shot" else 0)
+            if option == "--shot":
+                self.assertEqual(command[command.index("--strings") + 1].read_text(encoding="utf-8"), '"ok" = "Да";\n')
+                command[command.index("--shot") + 1].write_bytes(b"png")
+                command[command.index("--tree") + 1].write_text("[]")
+            return 0, "[]"
+
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner), LOOM_BIN="loomc-telegram"), \
+                patch.object(verify, "compose", return_value=([], {})), patch.object(verify, "run", side_effect=run):
+            problems = verify.verify("tdesktop", False, None, self.screens())
+        self.assertFalse([problem for problem in problems if "LoomDesktop" in problem], problems)
+        self.assertEqual(drawn, {("--test", protected, "tdesktop 1"), *((option, ordinary, "tdesktop None") for option in ("--test", "--validate", "--shot"))})
+
+    def test_desktop_runner_is_found_by_the_name_the_system_gives_it(self):
+        executable = str(self.root / "LoomDesktop.exe")
+        environment = {key: value for key, value in os.environ.items() if key != "LOOM_DESKTOP_BIN"}
+        with patch.dict(os.environ, environment, clear=True), \
+                patch("shutil.which", side_effect=lambda name: executable if name == "LoomDesktop" else None):
+            self.assertEqual(verify.desktop_runner_path(), Path(executable))
 
     def test_mock_scenarios_parses_mock_loom_and_keeps_default_for_both_formats(self):
         loom_screen = self.screen("peerinfo.contact", "Page()")

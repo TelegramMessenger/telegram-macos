@@ -4,7 +4,7 @@ import SwiftSignalKit
 import LottiePlayer
 
 public func makeSampleVideoLayer(_ layer: LoomVideoLayer) -> PlatformSampleVideoLayer? {
-    #if canImport(AppKit)
+    #if canImport(AppKit) && !LOOM_PORTABLE
     Platform.current.sampleVideoLayer(layer)
     #else
     PortableSampleVideoLayer(layer)
@@ -12,7 +12,7 @@ public func makeSampleVideoLayer(_ layer: LoomVideoLayer) -> PlatformSampleVideo
 }
 
 public func makeSampleSynchronizer(_ layer: LoomVideoLayer?) -> (any PlatformSampleSynchronizer)? {
-    #if canImport(AppKit)
+    #if canImport(AppKit) && !LOOM_PORTABLE
     Platform.current.makeSampleSynchronizer(videoDisplay: layer)
     #else
     PortableSampleSynchronizer(videoDisplay: layer ?? LoomEffects.videoLayer(), sound: PortableSoundClock(audio: Platform.current.audio))
@@ -20,7 +20,7 @@ public func makeSampleSynchronizer(_ layer: LoomVideoLayer?) -> (any PlatformSam
 }
 
 public var sampleBuffers: (any PlatformSampleBuffers)? {
-    #if canImport(AppKit)
+    #if canImport(AppKit) && !LOOM_PORTABLE
     Platform.current.sampleBuffers
     #else
     PortableSampleBuffers.shared
@@ -34,10 +34,7 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
     }
 
     public let layer = SimpleLayer()
-    #if canImport(AppKit)
-    weak var container: LoomHostLayer?
     private lazy var cornersMask = LoomEffects.shapeLayer(scale: System.backingScale)
-    #endif
     private var hasPlaybackClock = false
     weak var playerContext: VideoPlayerProxyContext<MediaPlayerSurface>? {
         didSet {
@@ -133,16 +130,6 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         }
     }
 
-    public var cornerRadius: CGFloat = .cornerRadius
-
-    public var positionFlags: PlatformCorners? {
-        didSet {
-            if oldValue != positionFlags {
-                self.updateCorners()
-            }
-        }
-    }
-
     public var corners: LoomImageOptions? {
         didSet {
             if oldValue != corners {
@@ -168,45 +155,13 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         self.display?.video.flushAndRemoveImage()
     }
 
-    #if canImport(AppKit)
     private func updateCorners() {
-        let container = self.container?.appKitLayer
-        if let corners = self.corners {
-            container?.mask = nil
-            container?.cornerRadius = 0.0
-            container?.masksToBounds = false
-            let radius = corners.topLeft
-            if corners == LoomImageOptions(radius: radius) {
-                self.layer.mask = nil
-                self.layer.cornerRadius = radius
-                self.layer.maskedCorners = CACornerMask(rawValue: PlatformCorners.all.rawValue)
-                self.layer.masksToBounds = radius > 0
-            } else {
-                self.layer.cornerRadius = 0.0
-                self.layer.masksToBounds = false
-                self.updateCornerMask(corners)
-                self.layer.mask = self.cornersMask
-            }
-            return
-        }
-        self.layer.mask = nil
-        guard let container, let positionFlags = self.positionFlags else {
-            container?.masksToBounds = false
-            container?.cornerRadius = 0.0
-            self.layer.masksToBounds = false
-            self.layer.cornerRadius = 0.0
-            return
-        }
-        let smallCorners = PlatformCorners.all.subtracting(positionFlags)
-
-        container.mask = nil
-        container.cornerRadius = .cornerRadius * 3 + 2
-        container.maskedCorners = CACornerMask(rawValue: positionFlags.rawValue)
-        container.masksToBounds = !positionFlags.isEmpty
-
-        self.layer.cornerRadius = self.cornerRadius
-        self.layer.maskedCorners = CACornerMask(rawValue: smallCorners.rawValue)
-        self.layer.masksToBounds = !smallCorners.isEmpty
+        let corners = self.corners ?? LoomImageOptions()
+        let radius = corners.topLeft, isUniform = corners == LoomImageOptions(radius: radius)
+        self.layer.cornerRadius = isUniform ? radius : 0.0
+        self.layer.masksToBounds = isUniform && radius > 0
+        if !isUniform { self.updateCornerMask(corners) }
+        self.layer.mask = isUniform ? nil : self.cornersMask
     }
 
     private func updateCornerMask(_ corners: LoomImageOptions) {
@@ -214,14 +169,6 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         self.cornersMask.frame = bounds
         self.cornersMask.path = corners.cornerPath(in: bounds.size.bounds)
     }
-    #else
-    private func updateCorners() {
-        let radii = self.corners.map { [$0.topLeft, $0.topRight, $0.bottomLeft, $0.bottomRight] }
-        let radius = radii.map { $0.allSatisfy { $0 == radii?.first } ? $0[0] : 0 } ?? (self.positionFlags.map { $0.contains(.all) ? .cornerRadius * 3 + 2 : 0 } ?? 0)
-        self.layer.cornerRadius = radius
-        self.layer.masksToBounds = radius > 0
-    }
-    #endif
 
     private func updateState() {
         if let (timebase, requestFrames, rotationAngle, aspect) = self.state {
@@ -364,11 +311,9 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         let previous = self.layer.frame
         if previous != bounds {
             self.layer.frame = bounds
-            #if canImport(AppKit)
             if let corners, previous.size != bounds.size, self.layer.mask != nil {
                 self.updateCornerMask(corners)
             }
-            #endif
         }
         if let display {
             self.updateVideoLayout(display.layer)
@@ -432,7 +377,7 @@ public final class MediaPlayerView: LoomHostView {
         set { self.surface.hasSentFramesToDisplay = newValue }
     }
 
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     public var preventsCapture: Bool { get { surface.preventsCapture } set { surface.preventsCapture = newValue } }
     #endif
 
@@ -444,10 +389,9 @@ public final class MediaPlayerView: LoomHostView {
         self.setVideoLayerGravity(gravity)
     }
 
-    #if canImport(AppKit)
+    #if canImport(AppKit) && !LOOM_PORTABLE
     public init(backgroundThread _: Bool = false) {
         super.init()
-        self.surface.container = self.layer
         self.layer?.addSublayer(self.surface.layer)
         self.surface.bounds = self.bounds
     }

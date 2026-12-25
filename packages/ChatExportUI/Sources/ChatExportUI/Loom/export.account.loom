@@ -38,17 +38,7 @@ func otherSections() = [
     ["id": "sessions", "title": "ExportData.Sessions", "mask": 4],
     ["id": "other", "title": "ExportData.Other", "mask": 1024]
 ]
-func media() = [
-    ["id": "_id_export_photos", "title": "ChatExport.Photos"],
-    ["id": "_id_export_video_files", "title": "ChatExport.VideoFiles"],
-    ["id": "_id_export_voice", "title": "ChatExport.VoiceMessages"],
-    ["id": "_id_export_video_messages", "title": "ChatExport.VideoMessages"],
-    ["id": "_id_export_stickers", "title": "ChatExport.Stickers"],
-    ["id": "_id_export_gifs", "title": "ChatExport.Gifs"],
-    ["id": "_id_export_files", "title": "ChatExport.Files"]
-]
 func formats() = ["ExportData.FormatHtml", "ExportData.FormatJson", "ExportData.FormatBoth"]
-func selectedMedia() = filter(media(), item => !contains(excluded, item.id))
 func selectedSections() = sections ?? map(
     filter(accountSections() + chatSections() + otherSections(), item => floor(defaultSections / item.mask) % 2 == 1),
     "id"
@@ -60,21 +50,19 @@ func chatsOn() {
 
 on select(id) {
     if id == "size" {
-        ui.menu("sizePicked", map(sizes, mb => ["id": mb, "title": exportSizeText(mb).title, "checked": mb == size]))
+        ui.menu("sizePicked", exportSizeMenu(sizes, size))
     } else if id == "format" {
         ui.menu("formatPicked", map(range(3), i => ["id": i, "title": l10n(formats()[i]), "checked": i == format]))
     }
 }
 
 on menu(id) { emit("select", id) }
+on pickFolder() { ui.pickFolder("folderPicked") }
 on sizePicked(mb) { size = mb }
 on formatPicked(i) { format = i }
 on folderPicked(value) { folder = value }
-
-on toggleSection(id) {
-    let selected = selectedSections()
-    sections = contains(selected, id) ? filter(selected, s => s != id) : selected + [id]
-}
+on toggleSection(id) { sections = exportToggleId(selectedSections(), id) }
+on toggleMedia(id) { excluded = exportToggleId(excluded, id) }
 
 on primary() {
     if !submitting {
@@ -82,7 +70,7 @@ on primary() {
             ui.shake("folder")
         } else {
             submitting = true
-            ui.done(["sections": selectedSections(), "media": map(selectedMedia(), "id"), "size": size, "path": folder.path, "format": format, "encrypted": encrypted])
+            ui.done(["sections": selectedSections(), "media": map(exportSelectedMedia(excluded), "id"), "size": size, "path": folder.path, "format": format, "encrypted": encrypted])
         }
     }
 }
@@ -92,19 +80,6 @@ component SectionSwitch(item, selected) {
 }
 
 on toggle(id) { emit("toggleSection", id) }
-
-component CollapsibleRow(id, title, on, total, expanded) {
-    Row(id: id) {
-        RowTitle(text: title)
-        Spacer().frame(width: 8)
-        HStack(spacing: 6) {
-            Label(text: "\(on)/\(total)", role: .secondary)
-            Icon(name: expanded ? "Icon_Small_Chevron_Up" : "Icon_Small_Chevron_Down", role: .secondary, size: 16)
-        }.padding(bottom: 2).pixelCenter()
-        Spacer()
-        HStack(spacing: 0) { RowSwitch(on: on > 0) }.id(id + "_all").onTap { emit("toggleAll", id) }
-    }.onTap { emit("toggleExpanded", id) }
-}
 
 on toggleExpanded(id) {
     if id == "chats" { chatsExpanded = !chatsExpanded } else { mediaExpanded = !mediaExpanded }
@@ -116,7 +91,7 @@ on toggleAll(id) {
         let selected = selectedSections()
         if count(chatsOn()) == 0 { sections = selected + ids } else { sections = filter(selected, s => !contains(ids, s)) }
     } else {
-        excluded = count(selectedMedia()) == 0 ? [] : map(media(), "id")
+        excluded = count(exportSelectedMedia(excluded)) == 0 ? [] : map(exportMediaItems(), "id")
     }
 }
 
@@ -137,17 +112,11 @@ FormPage(sections: [
     ["footer": l10n(encrypted ? "EncryptedExport.EncryptedDescription" : "EncryptedExport.RegularDescription"), "rows": [
         ["kind": "switch", "id": "encrypted", "title": l10n("EncryptedExport.EncryptExport"), "value": $encrypted]]]
 ]) {
-    slot row(r) {
-        Row(id: r.id) {
-            RowTitle(text: l10n("ChatExport.Folder"))
-            Spacer()
-            Label(text: exportFolderTitle(folder.path) ?? l10n("ChatExport.ChoosePath"), role: .rowValue).lineLimit(1).padding(top: 1)
-        }.onTap { ui.pickFolder("folderPicked") }
-    }
+    slot row(r) { ExportFolderRow(id: r.id, path: folder.path) }
     slot section(s) {
         let selected = selectedSections()
         Card {
-            CollapsibleRow(id: "chats", title: l10n("ExportData.ChatsSection"), on: count(chatsOn()), total: count(chatSections()), expanded: chatsExpanded)
+            ExportCollapsibleRow(id: "chats", title: l10n("ExportData.ChatsSection"), on: count(chatsOn()), total: count(chatSections()), expanded: chatsExpanded)
             if chatsExpanded {
                 for item in chatSections() key item.id {
                     RowSeparator()
@@ -155,17 +124,7 @@ FormPage(sections: [
                 }
             }
             RowSeparator()
-            CollapsibleRow(id: "media", title: l10n("ChatExport.MediaSection"), on: count(selectedMedia()), total: count(media()), expanded: mediaExpanded)
-            if mediaExpanded {
-                for item in media() key item.id {
-                    RowSeparator()
-                    SwitchRow(title: l10n(item.title), on: !contains(excluded, item.id), id: item.id)
-                        .onTap {
-                            if contains(excluded, item.id) { excluded = filter(excluded, id => id != item.id) }
-                            else { excluded.append(item.id) }
-                        }
-                }
-            }
+            ExportMediaGroup(excluded: excluded, expanded: mediaExpanded)
         }
     }
 }

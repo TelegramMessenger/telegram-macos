@@ -6,7 +6,7 @@ import Strings
 import TelegramTheme
 import ChatInputText
 
-public enum InstantPageButtonUIIcon {
+public enum InstantPageButtonUIIcon: String {
     case url
     case share
     case profile

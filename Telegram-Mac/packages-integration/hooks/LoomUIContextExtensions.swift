@@ -3,38 +3,30 @@ import Strings
 import MapKit
 import PlatformServices; import PlatformMac
 import AppAnalytics
-import AppWiring
 import AuthUI
 import CallsUI
-import ColorPalette
 import EntertainmentUI
 import DataUsageUI
 import QrStudioUI
-import PreviewSenderUI
-import FeatureNavigation
 import FeatureScreensUI
 import HiddenChats
 import LocalAgent
 import AIAssistantUI
 import ModelPreviewUI
-import NewsUI
 import InlineStickerLayer
 import ChatListUI
 import ChatModeTypes
 import ChatUI
 import InputDataUI
 import InputView
-import LocalAnimations
 import ImageDecodeXPC
 import LockdownDialogs
-import LockdownMode
 import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import TelegramCallsCore
 import TelegramCoreBackend
 import UniqueGiftBackground
-import ImageCanvasUI
 import LoomUI
 import Foundation
 import OnDeviceSpeech
@@ -46,7 +38,6 @@ import StatisticsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramHelpers
 import TelegramMedia
 import TelegramMediaImages
 import TelegramTheme
@@ -94,34 +85,7 @@ extension PaymentSheet: @retroactive LoomPaymentHost {}
 
 extension AccountContext: LoomUIContextProviding, LoomWalletAccount {
     var loomUI: LoomUIEnvironment { telegramLoomUI }
-    var loomMedia: LoomNativeControlFactory? {
-        return { [weak self] element, _ in
-            guard let self else { return nil }
-            return LoomMediaControl.make(element, context: self) ?? self.premiumScene(element)
-        }
-    }
-
-    var loomImages: LoomImageSource? {
-        let pipeline = LoomMessageImages.pipeline(account: account, emoji: { [weak self] fileId in
-            self?.inlinePacksContext.load(fileId: fileId) ?? .single(nil)
-        })
-        pipeline.inlineMediaFactory = { [weak self] id, size, tint in
-            guard let self else { return nil }
-            return LoomInlineImage.make(id, tint: tint) ?? LoomInlineLottie.make(id, size: size, tint: tint, context: self) ?? LoomInlineLottie.screenSticker(id, size: size, context: self)
-        }
-        pipeline.register("map:", loader: loomMapSnapshot)
-        pipeline.register("qr:", loader: loomQrCode)
-        return UniqueGiftLoomImages(context: self, fallback: LoomPeerAvatars.make(account: account, fallback: pipeline))
-    }
-}
-
-private func loomQrCode(_ name: String, size: CGSize, scale: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
-    let rest = name.dropFirst("qr:".count)
-    guard let colon = rest.firstIndex(of: ":"), size.width > 0, size.height > 0 else { return nil }
-    let text = String(rest[rest.index(after: colon)...])
-    let cap = rest[..<colon] == "logo" ? theme.icons[.login_qr_cap] : theme.icons[.login_qr_empty_cap]
-    deliver(QRCode.image(text, ink: dayClassicPalette.text, paper: dayClassicPalette.background, emblem: cap, side: size.width, scale: scale), true)
-    return {}
+    var loomImages: LoomImageSource? { pageImages { $0.register("map:", loader: loomMapSnapshot) } }
 }
 
 private func loomMapSnapshot(_ name: String, size: CGSize, scale _: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
@@ -145,88 +109,12 @@ private func loomMapSnapshot(_ name: String, size: CGSize, scale _: CGFloat, del
     return { snapshotter.cancel() }
 }
 
-private final class LoomInlineImage: LoomInlineMedia {
-    let layer = CALayer()
-
-    static func make(_ id: String, tint: CGColor) -> LoomInlineImage? {
-        guard id.hasPrefix("image:"), let image = TelegramVectorIcons.named(String(id.dropFirst("image:".count))), image.size.width > 0 else { return nil }
-        let content = image.precomposed(tint)
-        let media = LoomInlineImage()
-        media.layer.contents = content
-        media.layer.contentsGravity = .center
-        media.layer.contentsScale = CGFloat(content.width) / image.size.width
-        return media
-    }
-
-    func setPlayable(_ playable: Bool) {}
-}
-
-private final class LoomInlineLottie: LoomInlineMedia, LoomNativeContentProvider {
-    let layer: CALayer
-    var nativeContent: LoomHostLayer { layer }
-    private var sticker: InlineStickerItemLayer?
-    private var screenSticker: (fileId: Int64, size: CGSize)?
-    private weak var context: AccountContext?
-    private var playable = false
-
-    private init(_ sticker: InlineStickerItemLayer, context: AccountContext) {
-        self.layer = sticker
-        self.sticker = sticker
-        self.context = context
-    }
-
-    private init(fileId: Int64, size: CGSize, context: AccountContext) {
-        self.layer = CALayer()
-        self.screenSticker = (fileId, size)
-        self.context = context
-    }
-
-    static func make(_ id: String, size: CGSize, tint: CGColor, context: AccountContext) -> LoomInlineLottie? {
-        guard id.hasPrefix("lottie:"), size.width > 10 else { return nil }
-        let parts = id.dropFirst("lottie:".count).split(separator: ":")
-        guard let name = parts.first, let animation = LocalAnimatedSticker(rawValue: String(name)) else { return nil }
-        let color = PlatformColor(tint)
-        let file = animation.file
-        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: parts.dropFirst().contains("plain") ? nil : color), size: size, playPolicy: parts.dropFirst().contains("still") ? .framesCount(1) : parts.dropFirst().contains("once") ? .onceEnd : .loop, textColor: color)
-        sticker.isPlayable = false
-        return LoomInlineLottie(sticker, context: context)
-    }
-
-    static func screenSticker(_ id: String, size: CGSize, context: AccountContext) -> LoomInlineLottie? {
-        guard let fileId = LoomStickerFiles.fileId(id), size.width > 0, size.height > 0 else { return nil }
-        return LoomInlineLottie(fileId: fileId, size: size, context: context)
-    }
-
-    func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        sticker?.isPlayable = playable && context?.isLite(.emoji) == false
-    }
-
-    func attached(to host: LoomHost?) {
-        let view = host as? PlatformHost
-        if sticker == nil, let pending = screenSticker, let view, let context, let file = LoomStickerFiles.owner(of: view)?.file(id: pending.fileId) {
-            let created = InlineStickerItemLayer(account: context.account, file: file, size: pending.size)
-            created.frame = CGRect(origin: .zero, size: pending.size)
-            layer.addSublayer(created)
-            sticker = created
-            setPlayable(playable)
-        }
-        sticker?.superview = view
-    }
-}
-
 enum LoomAppDataInstall {
     private static var appBackend: LoomAppDataAppBackend?
 
     static func install(_ libraries: LoomLibraries) {
         LoomAppData.installTokenizer(libraries, settingsSearchWordTokens)
-        LoomAppData.install(libraries, transferAddress: normalizedWalletAddress, qrMatrix: { QRCode.matrix($0, level: "Q", scale: System.backingScale) }, formatPhone: formatAccountPhone, linkRuns: { text in
-            let executor = LinkHooks.executor
-            return textLinkRuns(in: text).map { run in
-                let link = run.linked ? executor?.resolveLink(LinkHooks.shared.externalLink(run.text, false)) : nil
-                return ["text": .string(run.text), "link": link.map(Value.string) ?? .null]
-            }
-        }, fullDate: { stringForFullDate(timestamp: $0) }, listDate: { DateUtils.string(forMessageListDate: $0) }, formatDay: DateSelectorUtil.formatDay, shortTime: DateSelectorUtil.shortFormatTime, formatDistance: { stringForDistance(distance: $0) }, linkAddress: { EditImageCanvasLink(address: $0, title: "")?.url ?? "" }, detectExternalURL: { candidate in detectedTextLinks(in: candidate).first { $0.range == NSRange(location: 0, length: candidate.utf16.count) }?.text }, translationCatalog: { (Translate.normalizeLanguageCode(appAppearance.language.baseLanguageCode), Translate.codes.compactMap { entry in entry.code.first.map { c in (c, entry.language) } }, Set(Translate.supportedTranslationLanguages)) }, appendShortcut: LoomAppDataAIAssistant.appendShortcut, sidebarSymbol: AIAssistantLoomScreens.sidebarSymbol, newsPure: NewsLoomScreens.pure, backend: { call, scope in
+        AppData.install(libraries, transferAddress: normalizedWalletAddress, appendShortcut: LoomAppDataAIAssistant.appendShortcut, sidebarSymbol: AIAssistantLoomScreens.sidebarSymbol) { call, scope in
             switch scope {
             case .app:
                 return app()
@@ -239,12 +127,7 @@ enum LoomAppDataInstall {
             case .auth:
                 return SignIn.data(for: call)
             }
-        })
-    }
-
-    private static func formatAccountPhone(_ number: String) -> String {
-        guard let context = appDelegate?.currentContext else { return formatPhoneNumber(number) }
-        return formatPhoneNumber(context: context, number: number)
+        }
     }
 
     static func account(_ call: LoomCall) -> AccountContext? { AppCall.account(call) as? AccountContext }
@@ -261,23 +144,10 @@ enum LoomAppDataInstall {
         #endif
     }
 
-    private static func lockdownState() -> Signal<LoomAppLockdown, NoError> {
-        let current: () -> LoomAppLockdown = {
-            (enabled: LockdownMode.isEnabled, categories: LockdownMode.Category.allCases.map { category in
-                (id: category.rawValue, supported: category.supportedRules.map(\.rawValue), rule: LockdownMode.rule(for: category).rawValue, defaultRule: category.defaultRule.rawValue)
-            })
-        }
-        return Signal { subscriber in
-            subscriber.putNext(current())
-            let observer = LockdownMode.observe { _ in subscriber.putNext(current()) }
-            return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
-        } |> runOn(.mainQueue())
-    }
-
     private static func app() -> LoomAppDataAppBackend? {
         if let appBackend { return appBackend }
-        guard let accountManager = appDelegate?.sharedApplicationContextValue?.sharedContext.accountManager else { return nil }
-        let backend = LoomAppDataAppBackend(accountManager: accountManager, hooks: LoomAppDataAppHooks(
+        guard let shared = appDelegate?.sharedApplicationContextValue?.sharedContext else { return nil }
+        let backend = LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
             theme: AppData.theme, locale: AppData.locale,
             info: { LoomAppInfo(name: appName, channel: appChannel, liquidGlass: System.liquidGlassAvailable) },
             copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged,
@@ -292,21 +162,8 @@ enum LoomAppDataInstall {
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
             proxy: .init(ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit, ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:)),
             skins: (TelegramSkins.shared.observeCatalog, TelegramSkins.shared.choose, { TelegramSkins.shared.manage($1, id: $2, name: $3, context: account($0), window: AppCall.window($0)) }),
-            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: appDelegate?.passlock ?? .single(false), lockdown: lockdownState(),
-            lockdownCommand: { command, call in
-                switch command {
-                case .enable:
-                    LockdownMode.isEnabled = true
-                    if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }
-                case let .disable(title, text, ok):
-                    guard let window = AppCall.window(call) else { return }
-                    disableLockdownMode(for: window, title: title, information: text, action: ok)
-                case let .setRule(id, ruleName):
-                    guard let category = LockdownMode.Category(rawValue: id), let rule = LockdownMode.Rule(rawValue: ruleName) else { return }
-                    LockdownMode.setRule(rule, for: category)
-                    if category == .rareImageFormats && LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }
-                }
-            }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform
+            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { AppCall.window($0) },
+            confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform
         ))
         appBackend = backend; return backend
     }
@@ -315,67 +172,16 @@ enum LoomAppDataInstall {
 extension AccountContext {
     func makeLoomAppData() -> LoomAppDataAccountBackend {
         let account = self.account
-        let discovery: LoomAppDataAccountHooks.Discovery = (
-            recent: { [weak self] in self?.visibleRecentlyPeerUsed ?? [] },
-            avatars: { [weak self] accounts, call in
-                guard let self, let avatars = LoomPeerRecords.avatars(call, self) else { return }
-                for (other, peer, _) in accounts { avatars.updateAccount(other, peer: peer) }
-            },
-            icon: { ForumUI.makeIconFile(title: $0, iconColor: $1, isGeneral: $2) }
-        )
-        var hooks = LoomAppDataAccountHooks(
-            context: self,
-            present: { [weak self] peers, call in self.flatMap { LoomPeerRecords.avatars(call, $0) }?.update(peers) },
-            visibility: LoomAppDataAccountHooks.visibility(account),
-            openPeer: { [weak self] peerId, call in
-                guard let self else { return }
-                PeerInfoSession.push(navigation: call.ownerScreen?.navigationController ?? self.bindings.rootNavigation(), context: self, peerId: peerId, analyticsContext: call.ownerScreen?.analyticsContext)
-            },
-            openMessage: { [weak self] messageId, _ in
-                guard let self else { return }
-                self.openChat(.peer(messageId.peerId), focus: .init(messageId: messageId))
-            },
-            openURL: { [weak self] url, call in
-                guard let self else { return }
-                execute(inapp: inApp(for: url.nsstring, context: self, openInfo: { [weak self] peerId, toChat, messageId, initialAction in
-                    guard let self else { return }
-                    if toChat || messageId != nil || initialAction != nil {
-                        self.openChat(.peer(peerId), focus: .init(messageId: messageId), action: initialAction)
-                    } else { PeerInfoSession.push(navigation: self.bindings.rootNavigation(), context: self, peerId: peerId) }
-                }), window: AppCall.originWindow(call))
-            },
-            share: { [weak self] url, call in
-                guard let self, let modal = LoomScreens.modal("share.modal", context: self, state: ["link": .string(url)]) else { return }
-                LoomScreens.present(modal, for: AppCall.originWindow(call) ?? self.window)
-            },
-            block: { [weak self] peerId, block, _ in self?.loomAppDataBlock(peerId, block: block) }
-        )
+        var hooks = LoomAppDataAccountHooks(wallet: self, visibility: LoomAppDataAccountHooks.visibility(account))
         hooks.connect(self)
-        hooks.callEntry = CallsUI.CallHistory.entry
-        hooks.redial = { [weak self] peer, message, conference in
-            guard let self else { return .fail("failed") }
-            return CallsUI.CallHistory.redial(context: self, peerId: peer, messageId: message, conference: conference)
-        }
-        hooks.newConference = { [weak self] create in
-            if let self { showNewCallModal(context: self, create: create) }
-        }
         hooks.recommendation = PeerRecommendation.record
-        hooks.callIdentities = GroupCallIdentity.records
         hooks.joinConference = { [weak self] info, reference in
             if let self { CallsUI.joinConference(context: self, info: info, reference: reference) }
         }
-        hooks.callLogsDirectory = callLogsPath(account: account)
-        hooks.openMiniApp = { [weak self] peer in guard let self else { return false }; BrowserStateContext.get(self).open(tab: .mainapp(bot: peer, source: .generic)); return true }
         hooks.pickAutoremoveChats = { [weak self] timeout, apply in if let self { LoomScreens.present("share.modal", context: self, native: ["share": SettingsAutoremoveCallbackObject(self, currentValue: timeout, callback: apply)], window: self.window) } }
-        hooks.createSupergroup = { [weak self] title, call, created in
-            guard let self, let screen = call.ownerScreen else { return }
-            let nav = self.bindings.rootNavigation(), holder = screen.hostObject("peers.createSupergroup") { MetaDisposable() }
-            holder.set((createSupergroup(with: self, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
-        }
-        hooks.walletProtection = PasscodeCredentialHooks.shared.walletProtection() |> map { $0.map { (enabled: $0.enabled, biometricsEnabled: $0.biometricsEnabled) } }; hooks.passcodeForm = PasscodeLoomScreens.form
+        hooks.walletProtection = PasscodeCredentialHooks.shared.walletProtection() |> map { $0.map { (enabled: $0.enabled, biometricsEnabled: $0.biometricsEnabled) } }
         hooks.toneTooLarge = { [weak self] size, _ in if let self { SettingsNotices.show("info", ["toneSize", .int(size)], context: self) } }
         hooks.notificationAuthorization = (AppActions.perform(.notificationAuthorizationStatus, self) ?? .single(.authorized)) |> map { String(describing: $0) }
-        hooks.channelAdminHost = { [weak self] in self.map(ChannelAdminLoomScreens.host) }; hooks.foldersHost = { [weak self] in self.map(SidebarLoomScreens.host) }; hooks.wallpapersHost = { [weak self] in self.map(FeatureLoomScreens.wallpapersHost) }; hooks.giveawayHost = { [weak self] in self.map(BoostLoomScreens.giveawayHost) }; hooks.audioPlaylistHost = { [weak self] in self.map(FeatureLoomScreens.audioPlaylistHost) }
         hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, AIAssistantLoomScreens.shortcutsBinding, AIAssistantLoomScreens.profileBinding, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor, AIAssistantLoomScreens.sidebarBinding)
         hooks.passkeys = (PasskeysLoomScreens.initial, PasskeysLoomScreens.authorize)
         hooks.privacyRule = (PrivacyRuleDraft.observe, PrivacyRuleDraft.select, PrivacyRuleDraft.exceptions, PrivacyRuleDraft.save)
@@ -396,37 +202,17 @@ extension AccountContext {
             SettingsAgentSearch.openResult(context: self, id: id, index: index, call: call)
         }
         hooks.clearRecentSettings = { [weak self] in self?.engine.clearRecentSettingsSearchItems() }
-        hooks.hiddenPhrase = { [account] call, phrase, repeated, change, reply in
-            guard call.ownerScreen?.screenId == "hiddenchats.phrase" else { return reply("unavailable") }
-            updateHiddenSpacePhrase(account: account, phrase: phrase, repeated: repeated, change: change, reply: reply)
-        }
         hooks.themeDraft = { [manager = sharedContext.accountManager] call, title in
             if let title { return AppearanceThemeDraft.upload(call, title: title) }
             let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
             let preview = SettingsHooks.shared.themePreviewPNG(palette, theme.wallpaper.wallpaper, theme.backgroundMode)
             return (nil, palette.toString, preview, { cloud in updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedCloudTheme(cloud) } })
         }
-        hooks.savedDialogs = {
-            let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
-            return combineLatest(dialogs, HiddenChatsContext.context(for: account).visibility) |> deliverOnPrepareQueue
-            |> map { update, visibility in (visibility.apply(to: update.list), visibility.isPrivate, ChatListRowItem.dialogClock) }
-        }
-        hooks.dialogFields = { [weak self] item in
-            guard let self else { return [:] }
-            return ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() },
-                                                renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: self)
-        }
         func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.host() ?? $0.ownerScreen?.hostObject(name) as T?).map(read) } }
         func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
             { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
               return screen.hostObject(key + ".catalog") { create(source) } }
         }
-        hooks.attachments = AttachmentComposer.draft
-        hooks.downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
-        hooks.communityDialogs = binding("communityDialogs") { (d: CommunityDialogs) in (d.id, d.feed, d.previous, d.cache, d.message, d.peer, { d.admin }, d.remember, { ChatListRowItem.dialogClock }) }
-        hooks.chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
-        hooks.moderation = binding("messages.moderation", \GroupMessageSelection.binding)
-        hooks.composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
         hooks.deposit = binding("giftDeposit", \WalletGiftDeposit.binding)
         hooks.createWallet = binding("walletKeyCreation", \WalletKeyCreation.authorize)
         hooks.walletIcons = binding("walletIcons", \WalletAppIcons.binding)
@@ -436,71 +222,8 @@ extension AccountContext {
             guard #available(macOS 10.15, *), let wallet = self?.walletContext else { return .single(nil) }
             return refreshedWalletBalance(wallet)
         }
-        hooks.discovery = discovery
-        hooks.sharedFolder = binding("sharedFolder") { (scope: SharedFolderBinding) in
-            var slug: String?, updates: ChatFolderUpdates?, filter: ChatListFilter?
-            switch scope.content {
-            case let .join(value, _): slug = value
-            case let .joinChats(value, _, current): updates = value; filter = current
-            case let .remove(current, _, _), let .sharedLinks(current, _): filter = current
-            }
-            return (scope.peers, slug, updates, filter, scope.managesLinks, scope.changes.get(), scope.link, scope.change, scope.limits, { ChatListUI.peerCanBeSharedInFolder($0) })
-        }
-        hooks.folderLink = binding("folderLink") { (link: FolderLinkBinding) in
-            (link.id, link.link, link.included, link.exposed, { ChatListUI.peerCanBeSharedInFolder($0) }, { (link.saved, link.deleted) = ($0, $0 == nil) })
-        }
-        hooks.pickPeerPhoto = { [weak self] peerId, call, progress, done, failed in
-            guard let self else { return EmptyDisposable }; let d = MetaDisposable(), picked = call.ownerScreen.map { s -> LoomPickedImages in if let p = s.images as? LoomPickedImages { return p }; let p = LoomPickedImages(fallback: s.images); s.images = p; return p }
-            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: self.window) { [weak self] paths in
-                guard let self, let path = paths?.first else { return }; let prep = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { $0.map { (putToTemp(image: $0, compress: true) |> map(Optional.some) |> then(.single(nil))) |> take(1) } ?? .single(nil) }
-                d.set((prep |> deliverOnMainQueue).start(next: { [weak self] temp in
-                    guard let self, let temp else { if let temp { removeFile(at: temp) }; return failed() }
-                    let url = URL(fileURLWithPath: temp)
-                    isolatedEditorImage(contentsOf: url) { [weak self] image in
-                        guard let self, let image else { removeFile(at: temp); return failed() }
-                        LoomScreens.open("avatar.editimage", context: self, state: ["avatar": true], native: ["url": url, "image": image], style: .alert, onClose: { removeFile(at: temp) }) { [weak self] result in
-                            guard let self, let url = result.fileURL else { return }
-                            var key: String?; let clean = { if let k = key { picked?.remove(k); key = nil } }
-                            let up = (isolatedImageSignal(url) |> deliverOnMainQueue |> map { img -> TelegramMediaResource in key = img.map { picked?.add($0) } ?? nil; progress(0, key); return LocalFileReferenceMediaResource(localFilePath: url.path, randomId: arc4random64()) } |> castError(UploadPeerPhotoError.self) |> mapToSignal { self.engine.peers.updatePeerPhoto(peerId: peerId, photo: self.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource($0)), mapResourceToAvatarSizes: { mapResourceToAvatarSizes(engine: self.engine, resource: $0, representations: $1) }) })
-                            d.set((up |> deliverOnMainQueue).start(next: { if case let .progress(p) = $0 { progress(Double(p), key) } else { clean(); done() } }, error: { _ in clean(); failed() }, completed: { clean(); done() }))
-                        }
-                    }
-                }))
-            }; return d
-        }
         hooks.choosePalette = AppearanceThemeDraft.choosePalette; hooks.messagePrivacy = MessageFeeExceptions.commit
-        hooks.loginWidget = binding("loginWidget") { [weak self] (target: LoginWidgetBinding) in
-            let data = target.data
-            return (data.subject, data.bot._asPeer(), data.userIdHint, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, { accounts, event, selected, call in
-                guard let view = call.origin as? LoomView else { return }
-                let items = accounts.map { account, peer, _ -> ContextMenuItem in
-                    let id = String(account.id.int64), item = makeAccountMenuItem(AccountWithInfo(account: account, peer: peer))
-                    (item.handler, item.state) = ({ call.send(event, [.string(id)]) }, id == selected ? .on : .off)
-                    return item
-                }
-                view.showMenu(items, event: Platform.current.input.nativeEvent.flatMap { $0.window === view.window && $0.type == .leftMouseUp ? $0 : nil })
-            })
-        }
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
-    }
-
-    private func loomAppDataBlock(_ peerId: PeerId, block: Bool) {
-        let context = self
-        _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { peer in
-            guard let peer else { return }
-            var target = peer.id
-            if case let .secretChat(chat) = peer { target = chat.regularPeerId }
-            guard block else {
-                _ = context.blockedPeersContext.remove(peerId: target).start()
-                return
-            }
-            LoomAppUI.ask(L.peerInfo.blockText(peer._asPeer().displayTitle), title: L.peerInfo.blockHeader, ok: L.peerInfo.blockOK, for: context.window) { answer in
-                guard answer.ok else { return }
-                _ = pendingToast(context.blockedPeersContext.add(peerId: target) |> deliverOnMainQueue, for: context.window).start(error: { _ in
-                    LoomAppUI.info(L.unscoped.unknownError, for: context.window)
-                })
-            }
-        })
     }
 }
 

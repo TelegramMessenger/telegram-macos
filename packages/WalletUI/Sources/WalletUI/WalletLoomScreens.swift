@@ -11,10 +11,6 @@ import TelegramContext
 import LoomUI; import PlatformServices; import TelegramTheme
 import WalletContext
 
-public extension AppAction where Input == Void, Output == Signal<Bool, NoError> {
-    static var walletAppPasslock: Self { .init("wallet.appPasslock") }
-}
-
 public extension AppAction where Input == (StarGift.UniqueGift, PlatformWindow), Output == Void {
     static var walletOpenGiftCraft: Self { .init("wallet.openGiftCraft") }
 }

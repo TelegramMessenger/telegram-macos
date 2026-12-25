@@ -14,7 +14,6 @@ import PlatformMac
 import TelegramCoreBackend
 import SwiftSignalKit
 import TelegramCore
-import TelegramLinks
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
@@ -329,15 +328,6 @@ func installBrowserUIHooks() {
     }
     hooks.makeToolbarLottieHost = {
         AppBrowserToolbarLottieHost()
-    }
-    hooks.folderBotThumbFile = {
-        MenuAnimation.menu_folder_bot.file
-    }
-    hooks.urlWithoutScheme = { url in
-        urlWithoutScheme(from: url)
-    }
-    hooks.explicitUrl = { address in
-        explicitUrl(address)
     }
     installBrowserHooks(hooks)
 }

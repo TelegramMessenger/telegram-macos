@@ -203,7 +203,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             destination.set(.record(["ownProfile": .bool(true)]))
         } else if let screenId = (controller as? LoomScreenController)?.screenId {
             destination.set(.record(["screen": .string(screenId)]))
-        } else if let controller = (controller as? LoomScreenController)?.pageSession as? SettingsChatController {
+        } else if let controller = (controller as? LoomScreenController)?.pageSession as? any ChatPane {
             switch controller.mode {
             case .customChatContents, .customLink:
                 destination.set(.record(["businessChat": .bool(true)]))

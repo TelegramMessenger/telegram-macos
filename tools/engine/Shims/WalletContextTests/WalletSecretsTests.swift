@@ -82,7 +82,7 @@ final class WalletSecretsTests: XCTestCase {
         try self.environment.configure(PasscodeConfiguration(appGroupIdentifier: "org.telegram.tests", processRole: .mainApp, biometricKeychainService: "tests"), privateAccessGroup: { "tests" })
         let secrets = TestSecrets()
         self.secrets = secrets
-        self.wallets = WalletSecrets(secrets: secrets, services: secrets.services, credentials: PasscodeCredentialStore(storage: PasscodeKeychain(environment: self.environment, secrets: { secrets })))
+        self.wallets = WalletSecrets(secrets: secrets, credentials: PasscodeCredentialStore(storage: PasscodeKeychain(environment: self.environment, secrets: { secrets })))
     }
 
     private func reset() throws {

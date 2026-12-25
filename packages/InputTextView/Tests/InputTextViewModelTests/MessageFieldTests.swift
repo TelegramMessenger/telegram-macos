@@ -79,6 +79,18 @@ final class MessageFieldTests: XCTestCase {
         window.send(FieldEvent(kind, in: window, at: session.windowPoint(fromEditor: CGPoint(x: last ? rect.maxX : rect.minX, y: rect.midY)), clicks: clicks))
     }
 
+    func testAnObserverHearsTheEditsOfItsOwnFieldOnly() {
+        var changes = 0
+        let observation = session.observeTextChanges { changes += 1 }
+        InputEditingSession(size: CGSize(width: 300, height: 200)).typeText("other")
+        XCTAssertEqual(changes, 0)
+        session.typeText("x")
+        XCTAssertEqual(changes, 1)
+        observation.cancel()
+        session.typeText("y")
+        XCTAssertEqual(changes, 1)
+    }
+
     func testTypingSelectingAndDeletingKeepTheDraftInStep() {
         session.typeText("Hello world")
         XCTAssertEqual(session.interactions.presentation.string, "Hello world")
@@ -217,5 +229,51 @@ final class MessageFieldTests: XCTestCase {
         session.isEditable = false
         press("backspace")
         XCTAssertEqual(session.string(), "one")
+    }
+
+    func testTextOnlyFieldPastesTheTextOfAMixedCopy() throws {
+        let services = Platform.current, board = MemoryPasteboard(), presenter = LoomAppMenuHooks.customPresenter
+        Platform.install(Platform.headless(pasteboard: board))
+        defer { Platform.install(services); LoomAppMenuHooks.customPresenter = presenter }
+        var menu: [ContextMenuItem] = []
+        LoomAppMenuHooks.customPresenter = { shown, _ in menu = shown.items; return true }
+        session.typeText("a")
+        let input = try XCTUnwrap(window.focusedTextInput?.documentTextInput)
+        board.writeFileURLs([FileManager.default.temporaryDirectory.appendingPathComponent("copy.png")])
+        board.setData(Data([1]), forType: .png)
+        point(.secondaryDown, before: 1)
+        XCTAssertTrue(menu.contains { $0.title == L.richTextEditor.menuSelectAll })
+        XCTAssertFalse(menu.contains { $0.title == L.richTextEditor.menuPaste })
+        XCTAssertTrue(input.performCommand("paste:"))
+        XCTAssertEqual(session.string(), "a")
+        board.setString(" caption", forType: .string)
+        point(.secondaryDown, before: 1)
+        XCTAssertTrue(menu.contains { $0.title == L.richTextEditor.menuPaste })
+        XCTAssertTrue(input.performCommand("paste:"))
+        XCTAssertEqual(session.interactions.presentation.string, "a caption")
+    }
+
+    func testReactionFieldImportsTelegramTextWithoutAcceptingPictures() throws {
+        let services = Platform.current, board = MemoryPasteboard()
+        Platform.install(Platform.headless(pasteboard: board))
+        defer { Platform.install(services) }
+        func field(_ reactions: Bool) throws -> Element {
+            let options = Prop(.rich, .constant(.record(["reactions": .bool(reactions)])))
+            return try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [options])])).root)
+        }
+        let element = try field(true)
+        let control = LoomRichInputControl(element, changed: { _ in })
+        control.update(element, theme: .light, animated: false)
+        let editor = try XCTUnwrap(ChatInputTextView.owner(of: XCTUnwrap(control.focusTarget)))
+        copyToClipboard(ChatTextInputState(inputText: "👍", selectionRange: 2 ..< 2, attributes: []))
+        board.setString("fallback", forType: .string)
+        board.setData(Data([1]), forType: .png)
+        XCTAssertFalse(editor.acceptsPastedImages)
+        editor.pasteSelection { XCTFail("Expected the Telegram text") }
+        XCTAssertEqual(control.secretText, "👍")
+        control.update(try field(false), theme: .light, animated: false)
+        var native = false
+        editor.pasteSelection { native = true }
+        XCTAssertTrue(native)
     }
 }

@@ -1,11 +1,11 @@
 test "A deletable chat offers deleting for the other person by name" {
     handle("format", args: [["count": 1, "peerTitle": "Alice", "peerIsUser": true, "scheduled": false, "canDeleteForEveryone": true, "mustDeleteForEveryone": false, "giveawayUntil": nil, "suggestedPostCurrency": nil]])
-    expect(output.title == "Delete selected messages?" && output.text == "")
+    expect(output.title == "Delete selected message?" && output.text == "")
     expect(output.option == "Delete for Me and Alice" && output.checked && output.cancel == nil)
     expect(output.ok == "Delete")
     expect(output.lockdown.forEveryone == "Alice\n\nThis removes the selected messages for everyone.")
     expect(output.lockdown.forMe == "Alice\n\nThis removes your copy of the selected messages.")
-    expect(output.lockdown.title == "Delete selected messages?")
+    expect(output.lockdown.title == "Delete selected message?")
 }
 
 test "Groups offer deleting for everyone, scheduled chats and undeletable messages offer no option" {

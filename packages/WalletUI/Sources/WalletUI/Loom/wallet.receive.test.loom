@@ -1232,11 +1232,11 @@ test "the QR diamond follows the cutout and its lens the palette" {
 }
 
 test "a held QR diamond grows on a spring and lets go of the frame clock once released" {
-    expect(gemGripValue(["from": 0, "at": 2, "holding": true, "value": 0], 2) == 0)
-    expect(gemGripValue(["from": 0, "at": 2, "holding": true, "value": 0], 2.5) == 1)
-    expect(gemGripValue(["from": 1, "at": 2, "holding": false, "value": 1], 2) == 1)
-    expect(gemGripValue(["from": 1, "at": 2, "holding": false, "value": 1], 4) == 0)
-    expect(gemGripMoving(["from": 1, "at": 2, "holding": false, "value": 1], 3.9) && !gemGripMoving(["from": 1, "at": 2, "holding": false, "value": 1], 4))
+    expect(gramDiamondGrip(["from": 0, "at": 2, "holding": true, "value": 0], 2) == 0)
+    expect(gramDiamondGrip(["from": 0, "at": 2, "holding": true, "value": 0], 2.5) == 1)
+    expect(gramDiamondGrip(["from": 1, "at": 2, "holding": false, "value": 1], 2) == 1)
+    expect(gramDiamondGrip(["from": 1, "at": 2, "holding": false, "value": 1], 4) == 0)
+    expect(gramDiamondGripping(["from": 1, "at": 2, "holding": false, "value": 1], 3.9) && !gramDiamondGripping(["from": 1, "at": 2, "holding": false, "value": 1], 4))
 }
 
 test "finder detection ignores adjoining dense data across odd and even sizes and scales" {

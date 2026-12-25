@@ -1,5 +1,8 @@
 import Foundation
 import PlatformServices
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct WindowsConnectivity: OptionSet, Equatable {
     public let rawValue: UInt32
@@ -53,10 +56,16 @@ public final class WindowsNetwork: PlatformNetwork {
     public func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
         let watch = PlatformWatch(queue: queue, handler: handler)
         let read: () -> Void = { [weak watch, source, address] in
-            watch?.refresh { reply in queue.async { reply(source.currentNetworkState()?.path(from: address()) ?? .unknown) } }
+            watch?.refreshOnQueue { source.currentNetworkState()?.path(from: address()) ?? .unknown }
         }
         watch.follow(source.observeNetworkChanges(read))
         read()
         return watch
     }
+
+    #if canImport(FoundationNetworking)
+    public func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? {
+        PortableNetworkSession.make(configuration, handlers: handlers)
+    }
+    #endif
 }

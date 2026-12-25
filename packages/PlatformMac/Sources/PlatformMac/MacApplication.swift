@@ -443,17 +443,27 @@ final class MacApplication: PlatformApplication, PlatformInput {
 
 final class AppearanceObservation: NSObject, PlatformObservation {
     private var observation: NSKeyValueObservation?
+    private var launch: NSObjectProtocol?
 
     init(_ handler: @escaping () -> Void) {
         super.init()
-        if #available(macOS 10.14, *) {
-            observation = NSApp?.observe(\.effectiveAppearance, options: [.new], changeHandler: { [weak self] _, _ in
-                DispatchQueue.main.async { if self?.observation != nil { handler() } }
-            })
+        guard NSApp == nil else { follow(handler); return }
+        launch = NotificationCenter.default.addObserver(forName: NSApplication.willFinishLaunchingNotification, object: nil, queue: nil) { [weak self] _ in
+            self?.follow(handler)
+            handler()
         }
     }
 
+    private func follow(_ handler: @escaping () -> Void) {
+        guard #available(macOS 10.14, *) else { return }
+        observation = NSApp.observe(\.effectiveAppearance, options: [.new], changeHandler: { [weak self] _, _ in
+            DispatchQueue.main.async { if self?.observation != nil { handler() } }
+        })
+    }
+
     func cancel() {
+        launch.map(NotificationCenter.default.removeObserver)
+        launch = nil
         observation?.invalidate()
         observation = nil
     }

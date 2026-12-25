@@ -3,10 +3,11 @@ public enum NumberPluralizationForm: String {
 }
 
 enum PluralRule: String, CaseIterable {
-    case one = "af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gl gsw ha haw hu ia ie io jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi"
-    case oneAndMillions = "ca es it"
-    case zeroOrOne = "ak am as bh bho bn csw doi fa ff fil gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti tl wa zu"
-    case oneTwo = "iu kw naq se sma smi smj smn sms"
+    case one = "af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gsw ha haw hu ia ie io jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi"
+    case oneAndMillions = "ca es it gl scn"
+    case zeroOrOne = "ak am as bh bho bn csw doi fa ff gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti wa zu"
+    case filipino = "fil tl"
+    case oneTwo = "iu naq se sma smi smj smn sms"
     case zeroOne = "ksh lag"
     case eastSlavic = "be ru uk"
     case southSlavic = "bs hr sh sr"
@@ -14,8 +15,8 @@ enum PluralRule: String, CaseIterable {
     case icelandic = "is mk"
     case romanian = "mo ro"
     case portuguese = "pt", europeanPortuguese = "pt-pt"
-    case arabic = "ar", breton = "br", french = "fr", irish = "ga", gaelic = "gd", hebrew = "he", latvian = "lv", lithuanian = "lt", maltese = "mt"
-    case manx = "gv", polish = "pl", slovenian = "sl", tachelhit = "shi", tamazight = "tzm", welsh = "cy"
+    case arabic = "ar", breton = "br", french = "fr", irish = "ga", gaelic = "gd", hebrew = "he", latvian = "lv prg", lithuanian = "lt", maltese = "mt"
+    case manx = "gv", cornish = "kw", polish = "pl", slovenian = "sl", tachelhit = "shi", tamazight = "tzm", welsh = "cy"
 
     static let ofLanguage: [UInt32: PluralRule] = Dictionary(uniqueKeysWithValues: allCases.flatMap { rule in
         rule.rawValue.split(separator: " ").map { (languageHash($0), rule) }
@@ -34,7 +35,8 @@ enum PluralRule: String, CaseIterable {
         case .zeroOne: return n == 0 ? .zero : n == 1 ? .one : .other
         case .czech: return n == 1 ? .one : 2...4 ~= n ? .few : .other
         case .icelandic: return ten == 1 && hundred != 11 ? .one : .other
-        case .manx: return 1...2 ~= ten || n % 20 == 0 ? .one : .other
+        case .filipino: return [4, 6, 9].contains(ten) ? .other : .one
+        case .manx: return ten == 1 ? .one : ten == 2 ? .two : hundred % 20 == 0 ? .few : .other
         case .tamazight: return 0...1 ~= n || 11...99 ~= n ? .one : .other
         case .tachelhit: return 0...1 ~= n ? .one : 2...10 ~= n ? .few : .other
         case .slovenian: return hundred == 1 ? .one : hundred == 2 ? .two : 3...4 ~= hundred ? .few : .other
@@ -75,6 +77,11 @@ enum PluralRule: String, CaseIterable {
             if n == 1 { return .one }
             if n == 2 { return .two }
             return n == 0 || 3...10 ~= hundred ? .few : 11...19 ~= hundred ? .many : .other
+        case .cornish:
+            if 0...1 ~= n { return n == 0 ? .zero : .one }
+            let thousands = n % 100_000
+            if hundred % 20 == 2 || n % 1_000_000 == 100_000 || n % 1_000 == 0 && (1_000...20_000 ~= thousands || [40_000, 60_000, 80_000].contains(thousands)) { return .two }
+            return hundred % 20 == 1 ? .many : hundred % 20 == 3 ? .few : .other
         case .arabic:
             if 0...2 ~= n { return n == 0 ? .zero : n == 1 ? .one : .two }
             return 3...10 ~= hundred ? .few : 11...99 ~= hundred ? .many : .other

@@ -18,17 +18,23 @@ let rulesTargets: [Target] = portableOnly && engine.isEmpty ? [] : [
     .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"], exclude: portableOnly ? [] : ["Portable"]),
 ]
 let rulesPackages: [Package.Dependency] = engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine), .package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../LoomTelegramAPI")]
+let catalogSources = engine.isEmpty ? [] : ["KeyboardShortcutsCatalog.swift"]
+let catalogPackages: [Package.Dependency] = engine.isEmpty ? [] : ["InAppSettings", "InputDataUI", "PlatformServices"].map { .package(path: "../" + $0) }
+let catalogDependencies: [Target.Dependency] = engine.isEmpty ? [] : [
+    .product(name: "InAppSettings", package: "InAppSettings"), .product(name: "InputDataUI", package: "InputDataUI"),
+    .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTools", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+]
 let package: Package
 if portableOnly {
 package = Package(
     name: "SettingsUI",
     products: ["SettingsState", "SettingsUI"].map { .library(name: $0, targets: [$0]) } + (engine.isEmpty ? [] : [.library(name: "SettingsRules", targets: ["SettingsRules"])]),
-    dependencies: rulesPackages + [.package(path: "../Strings")],
+    dependencies: rulesPackages + catalogPackages + [.package(path: "../Strings")],
     targets: rulesTargets + [
         .target(name: "SettingsState"),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
-        .target(name: "SettingsUI", dependencies: ["SettingsState", .product(name: "Strings", package: "Strings")],
-                path: "Sources/SettingsUI", exclude: ["Loom"], sources: ["SearchRouting"],
+        .target(name: "SettingsUI", dependencies: ["SettingsState", .product(name: "Strings", package: "Strings")] + catalogDependencies,
+                path: "Sources/SettingsUI", exclude: ["Loom"], sources: ["SearchRouting"] + catalogSources,
                 plugins: engine.isEmpty ? [] : [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "SettingsUIAccountResetTests", dependencies: ["SettingsUI"],
                     path: "Tests/SettingsUIAccountResetTests/SearchRouting"),
@@ -89,7 +95,6 @@ package = Package(
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
-                .product(name: "HiddenSpace", package: "HiddenChats"),
                 .product(name: "LoomDeveloperBridge", package: "LoomStore"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/SettingsUI",

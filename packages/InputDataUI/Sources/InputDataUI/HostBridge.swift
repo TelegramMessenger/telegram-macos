@@ -2,7 +2,7 @@ import Foundation
 import LoomCore
 @_exported import LoomSignalBridge
 import LoomUI
-#if os(macOS)
+#if os(macOS) && !LOOM_PORTABLE
 import PlatformMac
 #endif
 import PlatformServices

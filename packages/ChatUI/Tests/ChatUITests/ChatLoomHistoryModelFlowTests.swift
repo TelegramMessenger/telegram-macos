@@ -169,7 +169,9 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         surface.completesScrollAnimations = false
         merge(model, inserted: [(0, FlowRow(901, height: 30))], animated: true, state: .none(liveUpdate: true))
         XCTAssertTrue(surface.distancesBeforeAnimations.last == 30 && model.positionBridge.isPinned)
-        surface.completesScrollAnimations = true
+        surface.hasActiveScrollGlide = true; surface.userScroll(toDistance: 12)
+        XCTAssertTrue(model.positionBridge.isPinned && model.clipBounds.minY == 12)
+        surface.hasActiveScrollGlide = false; surface.completesScrollAnimations = true
         let animCount = surface.animations.count
         merge(model, inserted: [(0, FlowRow(902))], animated: false)
         XCTAssertTrue(surface.animations.count == animCount + 1 && surface.motions.last?.follows == true && surface.motions.last?.fadeIn == [AnyHashable(902)])

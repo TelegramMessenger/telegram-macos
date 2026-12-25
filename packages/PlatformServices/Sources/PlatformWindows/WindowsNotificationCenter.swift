@@ -20,12 +20,7 @@ public protocol WindowsToastBus: AnyObject {
     func removeAll()
 }
 
-public final class WindowsNotificationCenter: PlatformNotifications {
-    private struct Key: Hashable {
-        let account: Int64?
-        let identifier: String
-    }
-
+public final class WindowsNotificationCenter: DesktopNotifications {
     private struct Record {
         let number: UInt64
         let notification: PlatformDeliveredNotification
@@ -36,53 +31,28 @@ public final class WindowsNotificationCenter: PlatformNotifications {
         var tag: String { "\(number)" }
     }
 
-    public weak var delegate: PlatformNotificationsDelegate?
-
     private let bus: WindowsToastBus
     private let packagedSounds: [String: String]
     private let pictures: WindowsToastPictures
-    private let isolate: (@escaping () -> Void) -> Void
-    private let deliver: (@escaping () -> Void) -> Void
     private let session = UUID().uuidString
-    private let lock = NSLock()
-    private var supported = true
-    private var observation: PlatformObservation?
-    private var replies: [String: PlatformNotificationReplyAction] = [:]
     private var records: [Key: Record] = [:]
     private var lastNumber: UInt64 = 0
 
     public init(bus: WindowsToastBus, packagedSounds: [String: String] = [:], pictures: URL? = nil, isolate: ((@escaping () -> Void) -> Void)? = nil,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
-        let queue = DispatchQueue(label: "org.telegram.windows-notifications")
         self.bus = bus
         self.packagedSounds = packagedSounds
         self.pictures = WindowsToastPictures(folder: pictures)
-        self.isolate = isolate ?? { queue.async(execute: $0) }
-        self.deliver = deliver
-        observation = bus.observe { [weak self] arguments, input in self?.run { $0.respond(arguments, input) } }
-        run {
+        super.init(label: "org.telegram.windows-notifications", isolate: isolate, deliver: deliver)
+        keep(bus.observe { [weak self] arguments, input in self?.onQueue { $0.respond(arguments, input) } })
+        onQueue {
             $0.bus.removeAll()
             $0.pictures.removeAll()
         }
         withSetting { _ in }
     }
 
-    deinit { observation?.cancel() }
-
-    public var isSupported: Bool { lock.withLock { supported } }
-
-    public func setCategories(_ categories: [PlatformNotificationCategory]) {
-        run { center in
-            center.replies = [:]
-            for category in categories { center.replies[category.identifier] = category.reply }
-        }
-    }
-
-    public func requestAuthorization(_ completion: @escaping (Bool) -> Void) {
-        withSetting { completion($0 == .enabled) }
-    }
-
-    public func authorizationStatus(_ completion: @escaping (PlatformNotificationAuthorization) -> Void) {
+    public override func authorizationStatus(_ completion: @escaping (PlatformNotificationAuthorization) -> Void) {
         withSetting { setting in
             switch setting {
             case .enabled: completion(.authorized)
@@ -92,14 +62,10 @@ public final class WindowsNotificationCenter: PlatformNotifications {
         }
     }
 
-    public func soundsEnabled(_ completion: @escaping (Bool) -> Void) {
-        withSetting { completion($0 == .enabled) }
-    }
-
-    public func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) {
-        run(onRelease: { completion?(WindowsNotificationError.cancelled) }) { center in
+    public override func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) {
+        onQueue(ifReleased: { completion?(WindowsNotificationError.cancelled) }) { center in
             let result = Result { try center.show(request) }
-            center.deliver { [weak center] in
+            center.dispatch { [weak center] in
                 switch result {
                 case let .success(notification):
                     center?.delegate?.platformNotificationDelivered(notification)
@@ -111,52 +77,37 @@ public final class WindowsNotificationCenter: PlatformNotifications {
         }
     }
 
-    public func delivered(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) {
-        run(onRelease: { completion([]) }) { center in
-            if let shown = try? center.bus.shownTags(in: center.session) {
-                for (key, record) in center.records where !shown.contains(record.tag) { center.forget(key, record) }
-            }
-            let delivered = center.records.values.sorted { $0.number < $1.number }.map(\.notification)
-            center.deliver { completion(delivered) }
+    public override func deliveredItems() -> [PlatformDeliveredNotification] {
+        if let shown = try? bus.shownTags(in: session) {
+            for (key, record) in records where !shown.contains(record.tag) { forget(key, record) }
         }
+        return records.values.sorted { $0.number < $1.number }.map(\.notification)
     }
 
-    public func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) {
-        run(onRelease: { completion([]) }) { $0.deliver { completion([]) } }
-    }
-
-    public func removeDelivered(identifiers: [String]) {
+    public override func removeDelivered(identifiers: [String]) {
         let identifiers = Set(identifiers)
-        run { center in
+        onQueue { center in
             for (key, record) in center.records where identifiers.contains(key.identifier) { center.remove(key, record) }
         }
     }
 
-    public func removePending(identifiers: [String]) {}
-
-    private func run(onRelease: (() -> Void)? = nil, _ body: @escaping (WindowsNotificationCenter) -> Void) {
-        isolate { [weak self, deliver] in
-            if let self {
-                body(self)
-            } else if let onRelease {
-                deliver(onRelease)
-            }
-        }
+    private func onQueue(ifReleased fallback: (() -> Void)? = nil, _ body: @escaping (WindowsNotificationCenter) -> Void) {
+        run(ifReleased: fallback) { ($0 as? WindowsNotificationCenter).map(body) }
     }
 
     private func withSetting(_ body: @escaping (WindowsToastSetting) -> Void) {
-        run(onRelease: { body(.unavailable) }) { center in
+        onQueue(ifReleased: { body(.unavailable) }) { center in
             let setting = center.bus.setting
-            center.lock.withLock { center.supported = setting != .unavailable }
-            center.deliver { body(setting) }
+            center.setSupported(setting != .unavailable)
+            center.dispatch { body(setting) }
         }
     }
 
     private func show(_ request: PlatformNotificationRequest) throws -> PlatformDeliveredNotification {
-        let key = Key(account: request.userInfo["accountId"] as? Int64, identifier: request.identifier)
+        let key = Key(request)
         let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
         lastNumber += 1
-        let reply = request.categoryIdentifier.flatMap { replies[$0] }
+        let reply = replyAction(for: request.categoryIdentifier)
         let record = Record(number: records[key]?.number ?? lastNumber, notification: notification,
                             canReply: reply != nil, canDismiss: request.dismissButtonTitle != nil,
                             picture: request.image.flatMap { pictures.save($0, name: "\(session)-\(lastNumber)") })
@@ -178,7 +129,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
               arguments.action != .dismiss || record.canDismiss else { return }
         remove(key, record)
         guard let response = arguments.action.response(input) else { return }
-        deliver { [weak self] in self?.delegate?.platformNotification(record.notification, didReceive: response) }
+        deliverResponse(record.notification, response)
     }
 
     private func remove(_ key: Key, _ record: Record) {

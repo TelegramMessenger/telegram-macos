@@ -46,7 +46,7 @@ test "missing authors suppress timers and the current account takes priority ove
 
 test "a one-year auto-delete timer is named in years" {
     handle("timer", args: [["hasAuthor": true, "seconds": 31536000, "channel": true]])
-    expect(state("output").text == "Messages in this channel will be automatically deleted after 1 years")
+    expect(state("output").text == "Messages in this channel will be automatically deleted after 1 year")
     handle("timer", args: [["hasAuthor": true, "seconds": 15724800, "channel": true]])
     expect(state("output").text == "Messages in this channel will be automatically deleted after 6 months")
 }
