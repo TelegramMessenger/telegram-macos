@@ -1851,11 +1851,11 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             EngineItem.Messages.PeerReadCounters(id: id), EngineItem.Peer.IsContact(id: id))
         let cached = engine.data.subscribe( EngineItem.Peer.IsBlocked(id: id), EngineItem.Peer.ParticipantCount(id: id), EngineItem.Peer.AboutText(id: id),
             EngineItem.Peer.PeerSettings(id: id))
-        let rules = engine.data.subscribe( EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id), EngineItem.Configuration.Limits())
+        let rules = engine.data.subscribe( EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id), EngineItem.Configuration.Limits(), EngineItem.NotificationSettings.Global())
+        let clock = { [weak context = hooks.context] in context?.timeDifference ?? 0 }
         return combineLatest(facts, cached, rules) |> map { [accountPeerId = engine.account.peerId] facts, cached, rules in
             let (notifications, group, index, counters, contact) = facts, (blocked, members, about, settings) = cached
-            var mutedUntil = 0
-            if case let .muted(until) = notifications.muteState { mutedUntil = Int(until) }
+            let mutedUntil = PeerMuteRules.mutedUntil(notifications.muteState, byDefault: PeerMuteRules.Defaults(rules.3).isMuted(rules.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: clock()))
             var pinned = false
             if case let .chatList(chatIndex)? = index { pinned = chatIndex.pinningIndex != nil }
             var isBlocked = false
@@ -3305,8 +3305,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .openMessage(_, let inputId): hooks.openMessage(cloudMessage(id, inputId), call)
         case .mute(_, let inputSeconds):
             guard let seconds = inputSeconds else { return }
-            let interval: Int32 = seconds < 0 ? Int32.max : Int32(clamping: seconds)
-            _ = engine.peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: interval).startStandalone()
+            _ = engine.peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: PeerMuteRules.Change(seconds: seconds).muteInterval).startStandalone()
         case .archive(_, let inputOn):
             _ = engine.peers.updatePeersGroupIdInteractively(peerIds: [id], groupId: inputOn ? .archive : .root).startStandalone()
         case .pin(_, let inputOn):

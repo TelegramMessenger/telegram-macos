@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import Postbox
@@ -251,8 +252,8 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             }.startStandalone(next: { _ in finish(["folderId": .int(Int(folderId)), "peerId": .string(peer.string)]) })
         case .mute, .unmute:
             guard let peer = arguments.peerId(0) else { return fail(.invalidArguments) }
-            let interval: Int32? = operation == .unmute ? 0 : (arguments.int32(1) ?? Int32.max)
-            _ = engine.peers.updatePeerMuteSetting(peerId: peerID(peer), threadId: nil, muteInterval: interval).startStandalone(completed: { finish(["peerId": .string(peer.string), "isMuted": .bool(interval != 0)]) })
+            let change: PeerMuteRules.Change = operation == .unmute ? .unmute : (arguments.int32(1).map { .seconds($0) } ?? .forever)
+            _ = engine.peers.updatePeerMuteSetting(peerId: peerID(peer), threadId: nil, muteInterval: change.muteInterval).startStandalone(completed: { finish(["peerId": .string(peer.string), "isMuted": .bool(change.muteInterval != 0)]) })
         case .createPoll:
             guard let peer = arguments.peerId(0), let question = arguments.string(1), let options = arguments.strings(2) else { return fail(.invalidArguments) }
             let anonymous = arguments.bool(3) ?? true, multiple = arguments.bool(4) ?? false, quizIdx = arguments.integer(5)

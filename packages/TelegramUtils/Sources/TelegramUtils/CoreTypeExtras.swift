@@ -32,21 +32,6 @@ public extension ChatContextResult {
     }
 }
 
-public extension PeerView {
-    var isMuted: Bool {
-        (notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
-    }
-}
-
-public extension TelegramPeerNotificationSettings {
-    var isMuted: Bool {
-        if case let .muted(until) = muteState {
-            return until > Int32(Date().timeIntervalSince1970)
-        }
-        return false
-    }
-}
-
 public extension AvailableReactions {
     var enabled: [AvailableReactions.Reaction] { reactions.filter(\.isEnabled) }
 }
