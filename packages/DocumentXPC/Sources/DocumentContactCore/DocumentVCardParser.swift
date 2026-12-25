@@ -107,7 +107,7 @@ public enum DocumentVCardParser {
     }
 
     private static func startsWithHexPair(_ bytes: VCardText) -> Bool {
-        bytes.prefix(2).filter { (48...57).contains($0) || (65...70).contains($0) }.count == 2
+        bytes.prefix(2).filter { (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }.count == 2
     }
 
     private static func isQuotedPrintable(_ line: VCardText) -> Bool {
