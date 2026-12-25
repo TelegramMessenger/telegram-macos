@@ -45,6 +45,16 @@ final class ComposerMotionScene {
         }
     }
 
+    /// What the Mac test reads from the layer tree: the part is in the document and no ancestor hides it.
+    func isDrawn(_ id: String) -> Bool {
+        guard var element = document.view.element(id: id) else { return false }
+        while !element.style.hidden {
+            guard let parent = element.parent else { return true }
+            element = parent
+        }
+        return false
+    }
+
     func assertVoiceInteractive() {
         XCTAssertNil(document.view.element(id: sendPrefix + "send.tap"))
         guard let voice = document.view.element(id: sendPrefix + "voice.tap") else { return XCTFail() }
@@ -62,10 +72,10 @@ final class ComposerMotionScene {
 final class ChatInputComposerMotionTests: XCTestCase {
     func testErasingTheTextBringsTheVoiceButtonBackAndRetypingSendsOnce() throws {
         let scene = try ComposerMotionScene()
-        XCTAssertNil(scene.document.view.element(id: scene.sendPrefix + "field"))
+        XCTAssertFalse(scene.isDrawn(scene.sendPrefix + "field"))
         scene.assertVoiceInteractive()
         scene.update(inField: true, animated: true)
-        XCTAssertNotNil(scene.document.view.element(id: scene.sendPrefix + "field"))
+        XCTAssertTrue(scene.isDrawn(scene.sendPrefix + "field"))
         scene.update(inField: false, animated: true); scene.assertVoiceInteractive()
         XCTAssertEqual(scene.document.view.element(id: scene.sendPrefix + "send")?.style.hidden, false)
         scene.update(inField: true, animated: true)
