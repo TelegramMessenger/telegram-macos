@@ -35,8 +35,10 @@ struct VideoExportTrack {
         endTime - startTime
     }
 
+    /// Reordered pictures are decoded ahead of their time. FFmpeg ends a track with the sum of these durations, so they last at least as long as the track is shown.
     func duration(at index: Int) -> Int64 {
-        index + 1 < samples.count ? samples[index + 1].decodeTime - samples[index].decodeTime : lastDuration
+        guard index + 1 == samples.count else { return samples[index + 1].decodeTime - samples[index].decodeTime }
+        return max(lastDuration, endTime - max(startTime, 0) - samples[index].decodeTime + samples[0].decodeTime)
     }
 
     var bitRate: Int64 {
