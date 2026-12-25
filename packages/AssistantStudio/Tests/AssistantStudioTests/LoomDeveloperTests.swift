@@ -43,7 +43,7 @@ final class LoomDeveloperTests: StudioTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        projects = LoomDeveloperProjects(root: root.appendingPathComponent("developer"))
+        projects = studioTestProjects(root: root.appendingPathComponent("developer"), trashIn: root.appendingPathComponent("trash"))
         runner = LoomDeveloperRunner(projects: projects, compile: LoomPluginPackage.compileInProcess)
         runner.pollInterval = 60
         host = Host(registry: registry)
@@ -201,6 +201,7 @@ final class LoomDeveloperTests: StudioTestCase {
         let elements = try XCTUnwrap(tree["elements"] as? [[String: Any]])
         XCTAssertTrue(elements.contains { $0["id"] as? String == "title" && $0["text"] as? String == "Preview" })
         XCTAssertTrue(elements.allSatisfy { ($0["frame"] as? [Int])?.count == 4 })
+        try XCTSkipUnless(StudioCaptureSupport.hasSoftwareSnapshot, "LoomView.snapshotPNG returns nil without a software rasterizer")
         let image = try LoomDeveloperInspection.preview(package, screenshot: true)
         let png = try XCTUnwrap((image["base64"] as? String).flatMap { Data(base64Encoded: $0) })
         XCTAssertTrue(png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]))

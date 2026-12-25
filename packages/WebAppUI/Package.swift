@@ -9,25 +9,13 @@ let portableOnly = true
 #endif
 
 let package: Package
-if portableOnly {
-let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let engineModules: [Target.Dependency] = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
-let enginePackages: [Package.Dependency] = [
-    .package(name: "TelegramEngine", path: engine), .package(path: "../FoundationUtils"), .package(path: "../InAppSettings"), .package(path: "../Loom"),
-]
-let engineTargets: [Target] = [
-    .target(name: "WebAppState", dependencies: [
-        "MiniAppSecurity", "PlatformServices", "FoundationUtils", "InAppSettings",
-        .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCore", package: "Loom"),
-    ] + engineModules),
-    .testTarget(name: "WebAppStateTests", dependencies: ["WebAppState", "MiniAppSecurity", "PlatformServices", "InAppSettings", .product(name: "LoomCore", package: "Loom")] + engineModules),
-]
+if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false {
 package = Package(
     name: "WebAppUI",
     products: [
         .library(name: "BrowserFind", targets: ["BrowserFind"]),
     ],
-    dependencies: [.package(path: "../PlatformServices"), .package(path: "../Strings")] + (engine.isEmpty ? [] : enginePackages),
+    dependencies: [.package(path: "../PlatformServices"), .package(path: "../Strings")],
     targets: [
         .target(name: "WebAppUI", dependencies: ["PlatformServices", "Strings"], path: "Sources/WebAppUI/Portable"),
         .testTarget(name: "BrowserShortcutTests", dependencies: ["WebAppUI", "PlatformServices"], path: "Tests/WebAppUITests/Portable"),
@@ -35,17 +23,15 @@ package = Package(
         .target(name: "MiniAppSecurity", dependencies: ["PlatformServices"]),
         .testTarget(name: "MiniAppSecurityTests", dependencies: ["MiniAppSecurity", "PlatformServices"]),
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
-    ] + (engine.isEmpty ? [] : engineTargets)
+    ]
 )
 } else {
-let deps: [String: String] = [:]
-
 package = Package(
     name: "WebAppUI",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "WebAppUI", targets: ["WebAppUI"]),
-    ],
+    ] + (portableOnly ? [.library(name: "BrowserFind", targets: ["BrowserFind"])] : []),
     dependencies: [
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"), .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
@@ -57,8 +43,8 @@ package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
-    ],
+        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+    ] + (portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]),
     targets: [
         .target(name: "BrowserFind", path: "BrowserFind"),
         .target(name: "MiniAppSecurity", dependencies: ["PlatformServices"]),
@@ -84,7 +70,7 @@ package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil), .product(name: "PlatformServices", package: "PlatformServices"),
-            ],
+            ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []),
             path: "Sources/WebAppUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
@@ -99,10 +85,15 @@ package = Package(
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-            ],
-            path: "Tests/WebAppUITests"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ] + (portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]),
+            path: "Tests/WebAppUITests",
+            exclude: portableOnly ? [
+                "WebPageTestSupport.swift", "MiniAppAgentBridgeTests.swift", "MiniAppPageTests.swift",
+                "WebGameSessionTests.swift", "WebappBrowserTests.swift", "WebsitePageTests.swift",
+            ] : []),
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
     ]
 )

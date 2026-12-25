@@ -662,7 +662,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 _ = context.engine.notices.dismissServerProvidedSuggestion(suggestion: ServerProvidedSuggestion.autoarchivePopular.id).startStandalone()
 
                 LoomAppUI.ask(L.alert.hideNewChatsText, title: L.alert.hideNewChatsHeader, ok: L.alert.hideNewChatsOK, cancel: L.alert.hideNewChatsCancel, for: context.window) { answer in
-                    if answer.ok { AppActions.perform(.chatListOpenPrivacySettings, context, ()) }
+                    if answer.ok { context.openLink("tg://settings/privacy") }
                 }
 
             }))
@@ -886,7 +886,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let instant = row == -1 && loomRows != nil
         guard let item = item as? ChatListRowItem else { return }
         if !isNew, !(item.isForum && !item.isTopic), AppActions.perform(.chatHandleReselect, context, instant) == true { return }
-        AppActions.perform(.chatListUpdateGlobalPeer, context, ())
+        context.updateGlobalPeer()
         let action: ChatInitialAction? = if case let .ad(info) = item.pinnedType { .ad(info.promoInfo.content) } else { nil }
         open(with: item.entryId, initialAction: action, openAsTopics: item.displayAsTopics, instantSelection: instant)
     }

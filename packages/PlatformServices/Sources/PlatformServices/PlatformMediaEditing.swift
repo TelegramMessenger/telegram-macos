@@ -98,7 +98,6 @@ public protocol PlatformVideoComposition: AnyObject {
     var duration: Double { get }
     var renderSize: CGSize { get }
     var hasAudio: Bool { get }
-    var audioTrackIDs: [Int32] { get }
     func withAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) -> PlatformVideoComposition
 }
 
@@ -111,7 +110,6 @@ public protocol PlatformVideoCompositionBuilder: AnyObject {
     func insertAllAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double) -> [Int32]
     func applyPictureFilter(renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture)
     func applyCustomCompositor(renderSize: CGSize, frameDuration: (value: Int64, timescale: Int32), instructions: [(range: PlatformMediaRange, trackIDs: [Int32], render: (Double, (Int32) -> PlatformPicture?) -> PlatformPicture?)])
-    func setAudioVolumes(muted: Bool, trackVolumes: [Int32: Float])
     func build() -> PlatformVideoComposition
 }
 

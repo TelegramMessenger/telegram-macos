@@ -4,7 +4,21 @@ import LoomCore
 import LoomUI
 @testable import GalleryUI
 
+private final class HostWithoutView: LoomHost {
+    var frame = CGRect(x: 0, y: 0, width: 40, height: 30)
+    var bounds: CGRect { CGRect(origin: .zero, size: frame.size) }
+    var isHidden = false
+    let childHosts: [LoomHost] = []
+    func removeFromSuperview() {}
+}
+
 final class GalleryLoomScreensTests: XCTestCase {
+    func testAPageKeepsItsViewAndAnswersForAHostWithoutOne() {
+        let content = LoomHostView(frame: .zero)
+        XCTAssertTrue(GMagnifyView.makeMagnifyView(content, contentSize: CGSize(width: 40, height: 30)).contentView === content)
+        XCTAssertEqual(GMagnifyView.makeMagnifyView(HostWithoutView(), contentSize: CGSize(width: 40, height: 30)).contentSize, CGSize(width: 40, height: 30))
+    }
+
     func testChromeImagesLoadOnlyTheRequestedArtwork() throws {
         let pixel = try XCTUnwrap(LoomBitmap.image([0, 0, 0, 255], width: 1, height: 1, bytesPerRow: 4, space: LoomRasterSpace.sRGB))
         var loads = 0

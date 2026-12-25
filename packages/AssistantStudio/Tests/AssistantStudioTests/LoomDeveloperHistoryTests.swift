@@ -11,7 +11,7 @@ final class LoomDeveloperHistoryTests: StudioTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        projects = LoomDeveloperProjects(root: root.appendingPathComponent("developer"))
+        projects = studioTestProjects(root: root.appendingPathComponent("developer"), trashIn: root.appendingPathComponent("trash"))
         runner = LoomDeveloperRunner(projects: projects, compile: LoomPluginPackage.compileInProcess)
         history = LoomDeveloperHistory(projects: projects, runner: runner)
         history.onApplied = { [weak self] step in self?.applied.append((step.isUndo ? "undo " : "redo ") + step.title) }

@@ -87,17 +87,24 @@ public final class LinuxPower: PlatformPower {
     static func battery(in directory: URL) -> PlatformBattery? {
         guard let supplies = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
         var packs: [[String: Substring]] = []
+        var sawUnreadable = false
         for supply in supplies {
-            guard let data = try? Data(contentsOf: supply.appendingPathComponent("uevent")) else { return nil }
+            guard let data = try? Data(contentsOf: supply.appendingPathComponent("uevent")) else {
+                sawUnreadable = true
+                continue
+            }
             var fields: [String: Substring] = [:]
             for line in String(decoding: data, as: UTF8.self).split(separator: "\n") where line.hasPrefix("POWER_SUPPLY_") {
                 let pair = line.dropFirst("POWER_SUPPLY_".count).split(separator: "=", maxSplits: 1)
                 if pair.count == 2 { fields[String(pair[0])] = pair[1] }
             }
-            guard let type = fields["TYPE"] else { return nil }
+            guard let type = fields["TYPE"] else {
+                sawUnreadable = true
+                continue
+            }
             if type == "Battery", fields["SCOPE"] != "Device", fields["PRESENT"] != "0" { packs.append(fields) }
         }
-        if packs.isEmpty { return .absent }
+        if packs.isEmpty { return sawUnreadable ? nil : .absent }
         if packs.count == 1, let capacity = packs[0]["CAPACITY"].flatMap({ Double($0) }) {
             return PlatformBattery(percent: capacity)
         }

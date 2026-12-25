@@ -2,11 +2,13 @@ import BoundedInflate
 
 enum TIFFCompression: Int {
     case none = 1
+    case ccittRLE = 2
     case group3 = 3
     case group4 = 4
     case lzw = 5
     case jpeg = 7
     case deflate = 8
+    case ccittRLEW = 32771
     case oldDeflate = 32946
     case packBits = 32773
 
@@ -14,11 +16,11 @@ enum TIFFCompression: Int {
 
     var allowsPredictor: Bool { [.lzw, .deflate, .oldDeflate].contains(self) }
     var isDeflate: Bool { self == .deflate || self == .oldDeflate }
-    var isFax: Bool { self == .group3 || self == .group4 }
+    var isFax: Bool { [.ccittRLE, .group3, .group4, .ccittRLEW].contains(self) }
 
     func expanded(_ source: [UInt8], in range: Range<Int>, size: Int, isCancelled: () -> Bool) -> [UInt8] {
         switch self {
-        case .none, .group3, .group4, .jpeg: return []
+        case .none, .ccittRLE, .group3, .group4, .ccittRLEW, .jpeg: return []
         case .lzw: return Self.lzw(source, in: range, size: size, isCancelled: isCancelled)
         case .deflate, .oldDeflate:
             guard range.count > 2 else { return [] }

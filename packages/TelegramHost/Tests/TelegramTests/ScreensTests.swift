@@ -1,9 +1,19 @@
 import Foundation
 import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+@testable import TelegramStart
 import TelegramUtils
 import XCTest
 
 final class ScreensTests: XCTestCase {
+    #if os(Windows)
+    private static let program = "Telegram.exe"
+    #else
+    private static let program = "Telegram"
+    #endif
+
     private var folder = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {
@@ -15,7 +25,7 @@ final class ScreensTests: XCTestCase {
 
     private func run(_ arguments: [String]) throws -> (status: Int32, elements: [[String: Any]], log: String) {
         let tree = folder.appendingPathComponent("tree.json"), output = Pipe(), process = Process()
-        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram")
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
         process.arguments = ["--root", folder.appendingPathComponent("root").path] + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
         process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
         process.standardError = output
@@ -97,6 +107,29 @@ final class ScreensTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: earlier.path))
     }
 
+    func testASecondCopyHandsTheLinkOfTheDesktopOverAndEndsWithZero() throws {
+        let root = folder.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var opened: [[String]] = [], arrives: XCTestExpectation?
+        let first = try StartLinks.hold(root, links: [], openLinks: { opened.append($0); arrives?.fulfill() }, warn: { XCTFail($0) })
+        for (number, form) in [["tg://resolve?domain=a"], ["--", "tg://resolve?domain=a"]].enumerated() {
+            let ends = expectation(description: "the second copy ends"), link = expectation(description: "the link arrives")
+            arrives = link
+            DispatchQueue.global().async { [self] in
+                do {
+                    let second = try run(form)
+                    XCTAssertEqual(second.status, 0, "\(form): \(second.log)")
+                } catch {
+                    XCTFail("\(form): \(error)")
+                }
+                ends.fulfill()
+            }
+            wait(for: [ends, link], timeout: 60)
+            XCTAssertEqual(opened, Array(repeating: ["tg://resolve?domain=a"], count: number + 1))
+        }
+        withExtendedLifetime(first) {}
+    }
+
     func testPowerSavingOpensFromItsRowAndEscapeAndASwipeGoBack() throws {
         for (way, title) in [([], "Autoplay Videos"), (["--key", "escape"], "Check Spelling While Typing"), (["--scroll", "300,400,30,0", "--scroll", "300,400,30,0", "--scroll", "300,400,300,0", "--swipe", "300,400,1"], "Check Spelling While Typing")] {
             let page = try run(["--day", "--wait", "3", "--open", "settings.general", "--tap", "liteMode", "--wait", "2"] + way + ["--wait", "2"]).elements
@@ -105,23 +138,30 @@ final class ScreensTests: XCTestCase {
     }
 
     func testAPageThatIsUnknownOrNeedsACallerEndsTheProgramOfAnOpenedAccountToo() throws {
-        for screen in ["no.such.screen", "peermedia.list"] {
-            let result = try run(["--sample", folder.path, "--open", screen, "--wait", "30"])
+        for (screen, account) in [("no.such.screen", []), ("no.such.screen", ["--sample", folder.path]), ("peermedia.list", ["--sample", folder.path])] {
+            let result = try run(account + ["--open", screen, "--wait", "30"])
             XCTAssertEqual(result.status, 1, result.log)
             XCTAssertTrue(result.log.contains("\(screen) can't be opened"), result.log)
         }
     }
 
     func testARowOpensItsPageOrSaysThatThePageIsNotInTheProgram() throws {
-        let missing: Set = ["An error occurred. Please try again later.", "Power Saving Mode"]
+        let missing: Set = ["An error occurred. Please try again later.", "Saved Messages"]
         for (row, expected) in [("clearCache", ["Storage Usage", "MAXIMUM CACHE SIZE"] as Set), ("changePhoneNumber", missing), ("setPasscode", missing)] {
             XCTAssertEqual(try texts(shown("--sample", folder.path, "--wait", "6", "--open", "settings.logout", "--tap", row, "--wait", "2")).intersection(expected), expected, row)
         }
     }
 
-    func testACardOpensOverTheSettingsPage() throws {
+    func testAPopoverOpensAtItsRowAndEscapeClosesIt() throws {
+        for (key, expected) in [([], ["Start Page", "Search"] as Set), (["--key", "escape", "--wait", "2"], ["Start Page"])] {
+            let page = try texts(run(["--day", "--sample", folder.path, "--wait", "9", "--open", "business.intro", "--tap", "sticker", "--wait", "4"] + key).elements)
+            XCTAssertEqual(page.intersection(["Start Page", "Search"]), expected, "\(page)")
+        }
+    }
+
+    func testACardOpensOverTheChats() throws {
         let page = try texts(shown("--sample", folder.path, "--open", "settings.logout", "--key", "escape", "--wait", "2"))
-        XCTAssertTrue(page.contains("Power Saving Mode"), "\(page)")
+        XCTAssertTrue(page.contains("Saved Messages"), "\(page)")
     }
 
     func testTheAvatarConstructorOpensWithTheScreensOfThePackage() throws {
@@ -148,16 +188,36 @@ final class ScreensTests: XCTestCase {
         XCTAssertFalse(try page("--tap", "cancel", "--wait", "3", shows: "Log in by QR Code").contains("Log in by phone number"))
     }
 
+    func testTheStoredLanguageIsShownAtTheStart() throws {
+        let title = "Вход по QR-коду", stored = expectation(description: "The language is stored"), root = folder.appendingPathComponent("root")
+        let texts = Localization(version: 1, entries: [.string(key: "Login.QR.Title", value: title)])
+        let language = LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "ru", localizedName: "Русский", localization: texts, customPluralizationCode: nil), secondaryComponent: nil)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        initializeAccountManagement()
+        do {
+            let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
+                                                                       accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}),
+                                                                       encryptionParameters: try DatabaseKey.open(in: root, secrets: Platform.current.secrets) { _ in }.encryption)
+            _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in PreferencesEntry(language) } }.start(completed: { stored.fulfill() })
+            wait(for: [stored], timeout: 10)
+        }
+        XCTAssertTrue(try page(shows: title).contains("Log in by phone number"))
+    }
+
     func testAnOpenedAccountShowsItsSettings() throws {
         for _ in 0 ..< 2 {
             XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.notifications", shows: "Private Chats").contains("Show Message Text"))
         }
-        XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.autonight", shows: "Scheduled").contains("System"))
+        for (id, first, second) in [("settings.autonight", "Scheduled", "System"), ("settings.data_storage", "Use Proxy", "Reset Auto-Download Settings")] { XCTAssertTrue(try page("--sample", folder.path, "--open", id, shows: first).contains(second)) }
     }
 
-    func testAnUnknownScreenEndsTheProgram() throws {
-        let result = try run(["--open", "no.such.screen"])
-        XCTAssertEqual(result.status, 1)
-        XCTAssertTrue(result.log.contains("no.such.screen"), result.log)
+    func testAnOpenedAccountShowsItsChatsAndAClickOpensTheSearch() throws {
+        XCTAssertTrue(try page("--sample", folder.path, shows: "Saved Messages").isSuperset(of: ["Lab Channel", "Lab Group", "Alice Cooper"]))
+        XCTAssertTrue(try page("--sample", folder.path, "--click", "150,65", "--wait", "3", shows: "Start typing to search").contains("Channels"))
+    }
+
+    func testAChatOpensBesideTheListWithItsMessagesAndItsField() throws {
+        let page = try page("--sample", folder.path, "--open", "chat.screen", "--peer", "7770002", shows: "Quarterly Report.pdf")
+        XCTAssertTrue(page.isSuperset(of: ["The report", "Write a message...", "Saved Messages"]), "\(page)")
     }
 }

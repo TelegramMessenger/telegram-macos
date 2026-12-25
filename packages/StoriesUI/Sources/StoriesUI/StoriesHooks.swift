@@ -28,17 +28,6 @@ public typealias StoryPlayback = (
     stealth: () -> Void, archive: (PeerId, Bool) -> Void, opened: (MessageId) -> Void
 )
 
-public protocol StoryCanvasEdits {
-    var hasAnimation: Bool { get }
-    var mediaAreas: [MediaArea] { get }
-    func forPosting() -> any StoryCanvasEdits
-    func archive() throws -> Data
-    func renderPhoto(_ image: LoomPixelImage) -> LoomPixelImage
-    func videoOverlay(size: CGSize) -> ((Double) -> LoomPixelImage?)?
-    func animatedPhotoFrames(_ image: LoomPixelImage) -> ((Double) -> LoomPixelImage?)?
-    func renderAnimatedPhoto(_ image: LoomPixelImage) -> Signal<URL?, NoError>
-}
-
 public struct StoryCameraInsetTransform {
     public let id: Int64
     public var center: CGPoint
@@ -274,7 +263,6 @@ public struct StoriesHooks {
     public var makeStoryEmojiPopover: (any AccountContextProtocol, TelegramPresentationTheme) -> (any StoryEmojiPopoverHost)? = { _, _ in nil }
     public var showStoryReactionsWindow: (any AccountContextProtocol, PeerId, [StorySelectedReaction], LoomHost, TelegramPresentationTheme, String, @escaping (TelegramMediaFile, CGRect?) -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _ in }
     public var animatedEmojies: (any AccountContextProtocol, [String]) -> Signal<[String: StickerPackItem], NoError> = { _, _ in .single([:]) }
-    public var emojiesReactions: (any AccountContextProtocol, Int) -> Signal<ItemCollectionsView, NoError> = { _, _ in .complete() }
     public var startStoryRecording: (any AccountContextProtocol, AnalyticsContext, AnalyticsRecordingJourney, Bool, Bool, @escaping ([MediaSenderContainer]) -> Void, (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)?, @escaping () -> Void) -> (any StoryRecordingSession)? = { _, _, _, _, _, _, _, _ in nil }
     public var closeStoryVideoRecorder: () -> Void = {}
     public var makeStoryChatSession: (any AccountContextProtocol, AnalyticsContext) -> any StoryChatSession = { context, _ in PlaceholderStoryChatSession(context: context) }

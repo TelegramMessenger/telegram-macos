@@ -120,7 +120,7 @@ final class CopyToDownloadsTests: XCTestCase {
         let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
         let opened = openPostbox(basePath: root.appendingPathComponent("postbox").path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
         let postbox = try read(opened |> mapToSignal { result -> Signal<Postbox, NoError> in if case let .postbox(postbox) = result { return .single(postbox) }; return .complete() })
-        try body(postbox, root)
+        try withLockdownRule(nil) { try body(postbox, root) }
     }
 
     private func checkDownloads(in parents: [URL], postbox: Postbox) throws {

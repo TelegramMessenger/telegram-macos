@@ -126,6 +126,7 @@ public final class AIAssistantChats {
             guard let self, !LocalAgentPasscodeGate.shared.isLocked, self.store.reloadIfUnavailable() else { return }
             self.probeLaunch(restoreSelection: false)
             self.changesPipe.putNext(())
+            self.recoverCalls()
         }
         probeLaunch()
         publishAgents()
@@ -139,8 +140,12 @@ public final class AIAssistantChats {
         hooksVersionDisposable.set((AIAssistantService.shared.hooksVersion |> filter { $0 >= 0 } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.loadHooks()
         }))
+        recoverCalls()
+    }
+
+    private func recoverCalls() {
         DispatchQueue.main.async { [weak self] in
-            if let self { AIAssistantCallListener.recoverInterrupted(context: self.context) }
+            if let self, AIAssistantChats.existing(self.context.account.id) === self { AIAssistantCallListener.recoverInterrupted(context: self.context) }
         }
     }
 
@@ -855,9 +860,9 @@ public final class AIAssistantChats {
             storeFull()
             return nil
         }
-        let conversation = store.create(title: name, agent: id)
+        let conversation = store.createUnselected(title: name, agent: id)
         changed()
-        return contents(conversation.id)
+        return contents(conversation?.id ?? AIAssistantConversation.mainId)
     }
 
     public func agentChanged(_ agent: LocalAgentCustomAgent) {

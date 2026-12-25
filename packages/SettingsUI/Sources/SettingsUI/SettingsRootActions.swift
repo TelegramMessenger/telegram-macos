@@ -159,7 +159,7 @@ extension SettingsRootLoom {
             }
         case let .accountWindow(info):
             if info.account.id != context.account.id {
-                AppActions.perform(.settingsOpenAccount, context, info.account.id)
+                context.sharedContext.openAccount(id: info.account.id)
             }
         case let .accountLogout(info):
             if info.account.id != context.account.id {

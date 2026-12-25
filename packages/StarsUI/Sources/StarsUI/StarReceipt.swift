@@ -178,7 +178,7 @@ public final class StarReceipt: LoomBoundLibrary {
         _ = (privacySignal |> deliverOnMainQueue).startStandalone(next: { info in
             if let info {
                 let updated: (SelectivePrivacySettings, GlobalPrivacySettings) -> Void = { noPaidMessages, globalSettings in
-                    context.updateMessagesPrivacy(noPaidMessages: noPaidMessages, globalSettings: globalSettings)
+                    context.privacyStore?.updatePrivacySettings { ($0.noPaidMessages, $0.globalSettings) = (noPaidMessages, globalSettings) }
                 }
                 LoomScreens.open("settings.privacy.messages", context: context, native: [
                     "noPaidMessages": info.noPaidMessages,

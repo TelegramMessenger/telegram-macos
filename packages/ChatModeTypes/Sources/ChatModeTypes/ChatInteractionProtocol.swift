@@ -1,4 +1,4 @@
-import ChatInputText
+import AppAnalytics; import ChatInputText; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -30,5 +30,13 @@ public protocol ChatInteractionProtocol: AnyObject {
     func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?)
     @discardableResult func appendText(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>?) -> Range<Int>
     func setIsEmojiSection(_ value: Bool)
+    var photoStickerSender: ((String) -> Void)? { get }
     var stickerPresentationUpdates: Signal<ChatStickerPresentation, NoError> { get }
+}
+
+public protocol ChatPane: AnyObject { var openChat: any ChatInteractionProtocol { get } }
+
+public protocol LocationChatInteraction: ChatInteractionProtocol {
+    func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?)
+    func confirmLocationSend(analyticsContext: AnalyticsContext, _ invoke: @escaping () -> Void)
 }

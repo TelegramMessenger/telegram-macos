@@ -11,10 +11,10 @@ final class MacSpeechTests: XCTestCase {
 
     func testFilesAreTranscribedOnlyWhereTheSystemHasATranscriber() {
         guard #available(macOS 26.0, *) else {
-            XCTAssertFalse(MacSpeech.shared.transcribesFiles)
+            XCTAssertFalse(MacFileTranscriber.isSupported)
             return XCTAssertNil(MacSpeech.shared.transcribe(url: URL(fileURLWithPath: "/missing.wav"), language: "en", timeout: 1))
         }
-        XCTAssertEqual(MacSpeech.shared.transcribesFiles, SpeechTranscriber.isAvailable)
+        XCTAssertEqual(MacFileTranscriber.isSupported, SpeechTranscriber.isAvailable)
     }
 
     func testRecognitionErrorsTellSilenceAndCancellationFromFailure() {

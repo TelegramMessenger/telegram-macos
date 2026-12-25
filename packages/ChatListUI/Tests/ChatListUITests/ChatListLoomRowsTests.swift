@@ -1,16 +1,14 @@
 import XCTest
-import AppKit
 import Foundation
 import Postbox
 import TelegramCore
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomCore
 @testable import LoomUI
 import TelegramTheme
 import ColorPalette
 import TelegramUtils
 import InlineStickerLayer
-import InputView
 import InputDataUI
 import ChatModeTypes
 @testable import ChatListUI
@@ -296,9 +294,8 @@ final class ChatListLoomRowsTests: XCTestCase {
         XCTAssertFalse(day2x === night2x)
         XCTAssertTrue(night2x === ChatListLoomRows.communityDropdownImage(palette: nightAccentPalette, scale: 2))
 
-        let source = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
-        source.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); source.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
-        let placed = try XCTUnwrap(ChatListLoomRows.RowImages.place(try XCTUnwrap(source.makeImage()), side: 4, canvas: CGSize(width: 11, height: 11), scale: 2))
+        let source = LoomBitmap.image([UInt8](repeating: 255, count: 256), width: 8, height: 8, bytesPerRow: 32, space: LoomRasterSpace.sRGB)
+        let placed = try XCTUnwrap(ChatListLoomRows.RowImages.place(try XCTUnwrap(source), side: 4, canvas: CGSize(width: 11, height: 11), scale: 2))
         XCTAssertEqual([placed.width, placed.height], [22, 22])
 
         var calendar = Calendar(identifier: .gregorian)
@@ -327,7 +324,8 @@ final class ChatListLoomRowsTests: XCTestCase {
 
         let now = Date(), cached = dates(now)
         let midnight = Int32(Calendar.current.startOfDay(for: now).timeIntervalSince1970)
-        let samples: [Int32] = [1, 60, 24 * 3600, 72 * 3600, 6 * 24 * 3600, 30 * 24 * 3600, 365 * 24 * 3600].map { midnight - $0 }
+        let ages: [Int32] = [1, 60, 24 * 3600, 72 * 3600, 6 * 24 * 3600, 30 * 24 * 3600, 365 * 24 * 3600]
+        let samples = ages.map { midnight - $0 }
             + [midnight, midnight + 59, midnight + 60, Int32(now.timeIntervalSince1970), 59, 1, 0, -1, -59, .min, .max]
         for timestamp in samples {
             let expected = DateUtils.string(forMessageListDate: timestamp)

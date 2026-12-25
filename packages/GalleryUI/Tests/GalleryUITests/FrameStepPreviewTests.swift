@@ -1,4 +1,5 @@
-import AppKit
+import LoomCore
+import LoomUI
 import MediaPlayerCore
 import SwiftSignalKit
 import XCTest
@@ -6,27 +7,17 @@ import XCTest
 
 final class FrameStepPreviewTests: XCTestCase {
     func testFrameStepPreviewSkipsWaitingForDataAndDeliversImage() throws {
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let context = try XCTUnwrap(CGContext(
-            data: nil,
-            width: 4,
-            height: 4,
-            bitsPerComponent: 8,
-            bytesPerRow: 16,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ))
-        let expected = try XCTUnwrap(context.makeImage())
+        let expected = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 0, count: 64), width: 4, height: 4, bytesPerRow: 16, space: LoomRasterSpace.sRGB))
         let stream = Signal<MediaPlayerFramePreviewResult, NoError> { subscriber in
             subscriber.putNext(.waitingForData)
             subscriber.putNext(.image(expected))
             subscriber.putCompletion()
             return EmptyDisposable
         }
-        var received: CGImage?
+        var received: LoomPixelImage?
         _ = firstFrameStepImage(from: stream).start(next: { image in
             received = image
         })
-        XCTAssertNotNil(received)
+        XCTAssertTrue(received === expected)
     }
 }

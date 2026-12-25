@@ -102,6 +102,19 @@ class ScriptTests(unittest.TestCase):
         self.assertRegex(output, r"\| First .*\n\| Second .*")
         self.assertNotIn("Not built without", output)
 
+    def test_a_part_that_is_left_out_is_named(self):
+        listed = {"packages": ["First", "Second"], "engine": [], "blocked": {}, "partial": {"Second": {"needs": "libraries/*/film.h", "skips": "its helper needs the film library"}}}
+        (self.root / tool.LIST).write_text(json.dumps(listed))
+        code, output = self.run_tool()
+        self.assertEqual(code, 0)
+        self.assertIn("SKIPPED in Second: its helper needs the film library\n", output)
+        self.assertRegex(output, r"\| Second \| \d+ \| built in part, the rest SKIPPED \|(.|\n)*1 of 2 packages build whole.")
+        (self.root / "libraries/x64").mkdir(parents=True)
+        (self.root / "libraries/x64/film.h").touch()
+        output = self.run_tool()[1]
+        self.assertNotIn("SKIPPED", output)
+        self.assertIn("2 of 2 packages build whole.", output)
+
     def test_a_failure_doesnt_hide_the_packages_after_it(self):
         self.record("Broken", "First")
         code, output = self.run_tool()

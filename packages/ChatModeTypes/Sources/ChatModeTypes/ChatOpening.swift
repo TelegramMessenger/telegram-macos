@@ -38,6 +38,18 @@ public extension AppAction where Input == (ChatOpening, (() -> Void)?), Output =
     static var chatPush: Self { .init("chat.push") }
 }
 
+public extension AppAction where Input == (MessageId, (() -> Bool)?), Output == Void {
+    static var chatOpenComments: Self { .init("chat.openComments") }
+}
+
+public extension AppAction where Input == (PeerId, Int64, ChatInitialAction?), Output == Void {
+    static var chatOpenTopic: Self { .init("chat.openTopic") }
+}
+
+public extension AppAction where Input == PeerId, Output == any ChatCustomContentsProtocol {
+    static var chatWelcomeContents: Self { .init("chat.welcomeContents") }
+}
+
 public extension AccountContextProtocol {
     func openChat(_ location: ChatLocation, in navigation: LoomNavigationHost? = nil, mode: ChatMode = .history, focus: ChatFocusTarget? = nil, action: ChatInitialAction? = nil, holder: Atomic<ChatLocationContextHolder?>? = nil, additional: Bool = false,
                   animated: Bool = true, style: ViewControllerStyle? = nil, instant: Bool = false, reuse: ChatOpening.Reuse? = nil, news: (recommendation: EngineFeedRecommendation?, translation: (from: String, to: String)?) = (nil, nil),

@@ -85,6 +85,7 @@ public struct SettingsHooks {
     public static func install(_ hooks: SettingsHooks) {
         assert(Thread.isMainThread, "SettingsHooks.install must be called on the main thread")
         _shared = hooks
+        AppActions.register(.featurePeerColors) { settingsPeerColorsLabelValue(peer: $1, context: $0) }
     }
 
     public static let placeholder = SettingsHooks(themePreviewPNG: { _, _, _ in

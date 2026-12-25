@@ -62,8 +62,6 @@ final class MacVideoComposition: PlatformVideoComposition {
 
     var hasAudio: Bool { !asset.tracks(withMediaType: .audio).isEmpty }
 
-    var audioTrackIDs: [Int32] { asset.tracks(withMediaType: .audio).map(\.trackID) }
-
     func withAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) -> PlatformVideoComposition {
         MacVideoComposition(asset: asset, videoComposition: videoComposition, audioMix: macAudioMix(for: asset, muted: muted, trackVolumes: trackVolumes))
     }
@@ -84,8 +82,6 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
     private var videoTracks: [Int32: AVMutableCompositionTrack] = [:]
     private var audioTracks: [Int32: AVMutableCompositionTrack] = [:]
     private var videoComposition: AVVideoComposition?
-    private var muted = false
-    private var trackVolumes: [Int32: Float] = [:]
     private var cuts: [CMTime] = [.zero]
 
     private func time(_ seconds: Double) -> CMTime {
@@ -148,13 +144,8 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
         videoComposition = composition
     }
 
-    func setAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) {
-        self.muted = muted
-        self.trackVolumes = trackVolumes
-    }
-
     func build() -> PlatformVideoComposition {
-        MacVideoComposition(asset: asset, videoComposition: videoComposition, audioMix: macAudioMix(for: asset, muted: muted, trackVolumes: trackVolumes))
+        MacVideoComposition(asset: asset, videoComposition: videoComposition)
     }
 
     private func insertVideo(from source: AVAsset, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {

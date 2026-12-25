@@ -43,7 +43,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(frame?.pixels.native?.bytes, reference.luma + reference.chroma, line: line)
     }
 
-    private static func movie(_ matrix: [Double], corner: Int32 = 1 << 30, pixels: [Int32]) -> Data {
+    static func movie(_ matrix: [Double], corner: Int32 = 1 << 30, pixels: [Int32]) -> Data {
         var data = movie
         func write(_ values: [Int32], _ offset: Int, after name: String) {
             let start = data.range(of: Data(name.utf8))!.upperBound + offset
@@ -166,8 +166,8 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         XCTAssertThrowsError(try picture(open(WideChromaFilm.rgb, in: client))) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
     }
 
-    private func stream(_ data: Data, _ budget: MediaDecodeSurfaceBudget) -> (PortableMediaStream, (MediaDecodeAnswer) -> MediaDecodeAnswer) {
-        let stream = PortableMediaStream(size: Int64(data.count), kind: .playback(audio: false), budget: budget)
+    private func stream(_ data: Data, _ budget: MediaDecodeSurfaceBudget) -> (MediaDecodeHelperStream, (MediaDecodeAnswer) -> MediaDecodeAnswer) {
+        let stream = MediaDecodeHelperStream(size: Int64(data.count), kind: .playback(audio: false), budget: budget)
         return (stream, { first in
             var answer = first
             while let need = answer.reply.need { answer = stream.supply(offset: need.offset, bytes: Data(data.dropFirst(Int(need.offset)).prefix(need.count))) }

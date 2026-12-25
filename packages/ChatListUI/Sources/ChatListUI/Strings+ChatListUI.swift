@@ -12,6 +12,7 @@ enum L {
         static var hideNewChatsHeader: String { Localization.translate(key: "Alert.HideNewChats.Header", hash: 0x84a4723af06dbcff) }
         static var hideNewChatsOK: String { Localization.translate(key: "Alert.HideNewChats.OK", hash: 0x042455b94bf6f902) }
         static var hideNewChatsText: String { Localization.translate(key: "Alert.HideNewChats.Text", hash: 0x003c6ce20ec7d8c2) }
+        static var learnMore: String { Localization.translate(key: "Alert.LearnMore", hash: 0x65c4288f70c31604) }
         static var ok: String { Localization.translate(key: "Alert.OK", hash: 0xf1b518821c25c9c1) }
     }
 
@@ -24,6 +25,7 @@ enum L {
     enum chat {
         static var disableAdTooltip: String { Localization.translate(key: "Chat.DisableAd.Tooltip", hash: 0x8a1d62821e909cf4) }
         static var inputMute: String { Localization.translate(key: "Chat.Input.Mute", hash: 0x4b581a5123fc03e0) }
+        static func secretChatPremiumRequired(_ p1: String) -> String { Localization.translate(key: "Chat.SecretChat.PremiumRequired", hash: 0xf4b17afc61b597fd, [p1]) }
     }
 
     enum chatList {
@@ -68,13 +70,19 @@ enum L {
     }
 
     enum compose {
+        static func confirmStartSecretChat(_ p1: String) -> String { Localization.translate(key: "Compose.Confirm.StartSecretChat", hash: 0x17e02e65378b7792, [p1]) }
         static var next: String { Localization.translate(key: "Compose.Next", hash: 0xf59e4197b21ff16e) }
+        static var selectSecretChat: String { Localization.translate(key: "Compose.Select.SecretChat", hash: 0x8543dc72c32abf59) }
         static var selectUsers: String { Localization.translate(key: "Compose.SelectUsers", hash: 0x448d52f332bec159) }
     }
 
     enum globalSearch {
         static func emptyTitleFreeUnlocksIn(_ p1: String) -> String { Localization.translate(key: "GlobalSearch.Empty.Title.FreeUnlocksIn", hash: 0x4aaa6f4695da754e, [p1]) }
         static func payAlertStarsSpent(_ p1: String) -> String { Localization.translate(key: "GlobalSearch.Pay.Alert.StarsSpent", hash: 0x61a4ce38f244ad8a, [p1]) }
+    }
+
+    enum login {
+        static var floodWait: String { Localization.translate(key: "Login.FloodWait", hash: 0xc8e5542949e8898c) }
     }
 
     enum peer {

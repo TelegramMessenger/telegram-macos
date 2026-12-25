@@ -8,7 +8,6 @@ public protocol LinuxPreviewerBus: AnyObject {
 }
 
 public extension LinuxPreviewerBus {
-    /// Whether dismissal was queued. Older hosts cannot dismiss the native window.
     func hidePreview() -> Bool { false }
 }
 

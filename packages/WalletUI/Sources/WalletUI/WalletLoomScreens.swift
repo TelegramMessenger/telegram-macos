@@ -15,10 +15,6 @@ public extension AppAction where Input == Void, Output == Signal<Bool, NoError> 
     static var walletAppPasslock: Self { .init("wallet.appPasslock") }
 }
 
-public extension AppAction where Input == Void, Output == Void {
-    static var walletOpenTonEarnings: Self { .init("wallet.openTonEarnings") }
-}
-
 public extension AppAction where Input == (StarGift.UniqueGift, PlatformWindow), Output == Void {
     static var walletOpenGiftCraft: Self { .init("wallet.openGiftCraft") }
 }

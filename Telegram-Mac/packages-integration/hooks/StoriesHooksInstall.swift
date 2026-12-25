@@ -364,7 +364,6 @@ func installStoriesUIHooks() {
         window.show(source)
     }
     hooks.animatedEmojies = { context, emojis in context.diceCache.animatedEmojies(for: Set(emojis)) }
-    hooks.emojiesReactions = { context, count in context.diceCache.emojies_reactions(count) }
     hooks.startStoryRecording = { context, analyticsContext, journey, isAudio, autohold, sendMedia, sendRecordingMedia, resetState in
         let state: ChatRecordingState = isAudio ? ChatRecordingAudioState(context: context, liveUpload: false, autohold: autohold) : ChatRecordingVideoState(context: context, liveUpload: false, autohold: autohold)
         state.inheritAnalyticsContext(analyticsContext)

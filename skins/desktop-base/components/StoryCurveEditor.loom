@@ -7,5 +7,5 @@ component StoryCurveEditor(grid, line, channel, points, width, height) {
             Circle().background(ink).frame(width: 6.0, height: 6.0)
                 .margin(leading: point[0] - 3.0, top: point[1] - 3.0)
         }
-    }.frame(width: width, height: height)
+    }.frame(width: width, height: height).layoutDirection(.leftToRight)
 }

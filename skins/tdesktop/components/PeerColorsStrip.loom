@@ -2,7 +2,7 @@ component PeerColorsStrip(colors) {
     ZStack(alignment: .topLeading) {
         for c, i in slice(colors, 0, 2) key i {
             if i < count(colors) - 1 {
-                ZStack {
+                SideCutout(path: "M0 0H20V20H0Z M12 10C12 2.82 17.82 -3 25 -3C32.18 -3 38 2.82 38 10C38 17.18 32.18 23 25 23C17.82 23 12 17.18 12 10Z", width: 20, height: 20) {
                     ZStack(alignment: .topLeading) {
                         Rect().fill(c.secondary ?? c.main).frame(width: 20, height: 20)
                         if c.secondary != nil && c.tertiary != nil {
@@ -12,8 +12,7 @@ component PeerColorsStrip(colors) {
                             Path("M0 0L1 0L0 1Z").fill(c.main).frame(width: 20, height: 20)
                         }
                     }.frame(width: 20, height: 20).mask("circle")
-                }.frame(width: 20, height: 20)
-                    .mask(path: "M0 0H20V20H0Z M12 10C12 2.82 17.82 -3 25 -3C32.18 -3 38 2.82 38 10C38 17.18 32.18 23 25 23C17.82 23 12 17.18 12 10Z", fillRule: "evenOdd")
+                }
                     .margin(leading: i * 15)
             } else {
                 ZStack(alignment: .topLeading) {

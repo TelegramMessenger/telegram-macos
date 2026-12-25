@@ -1,7 +1,6 @@
 import XCTest
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramTheme

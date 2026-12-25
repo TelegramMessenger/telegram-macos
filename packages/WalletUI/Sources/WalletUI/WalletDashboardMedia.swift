@@ -374,7 +374,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     public func openEarnings() {
-        AppActions.perform(.walletOpenTonEarnings, context)
+        context.showStars(currency: .ton)
     }
 
     public func openSettings() {

@@ -1047,7 +1047,7 @@ public final class ChatInteraction {
     public func call(isVideo: Bool = false) {
         
         guard !context.isFrozen else {
-            AppActions.perform(.chatInterfaceFreezeAlert, context)
+            context.freezeAlert()
             return
         }
         
@@ -1429,9 +1429,9 @@ public final class ChatInteraction {
                     if same {
                         strongSelf.updateInput(with: text)
                     } else {
-
-                        AppActions.perform(.chatInterfaceShareSwitchInlineQuery, context, (peerTypes, text))
-
+                        LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.chat(peerTypes) { [context] in
+                            context.pushChat($0, action: .inputText(text: .init(inputText: text), behavior: .automatic))
+                        }], window: context.window)
                     }
                 case .payment:
                     if let invoice = keyboardMessage.anyMedia as? TelegramMediaInvoice {
@@ -1449,15 +1449,7 @@ public final class ChatInteraction {
                         case .default:
                             ChatInterfaceHooks.shared.executeConfirmedUrl(strongSelf, url)
                         case let .request(domain, bot, clientData, flags, matchCodes, userIdHint):
-                            AppActions.perform(.chatInterfaceShowLoginWidgetConfirmation, context, (
-                                domain,
-                                EnginePeer(bot),
-                                clientData,
-                                flags,
-                                .message(id: callbackTargetMessageId, buttonId: buttonId),
-                                matchCodes,
-                                userIdHint
-                            ))
+                            context.confirmLogin(.init(domain: domain, bot: EnginePeer(bot), clientData: clientData, flags: flags, subject: .message(id: callbackTargetMessageId, buttonId: buttonId), matchCodes: matchCodes, userIdHint: userIdHint))
                         }
                     })
                 case let .setupPoll(isQuiz):
@@ -1630,7 +1622,7 @@ public final class ChatInteraction {
         let semaphore = DispatchSemaphore(value: 0)
         
         let disposable = s.start(completed: {
-            AppActions.perform(.chatInterfaceSetTempState, context, (ChatInterfaceTempState(editState: interfaceState.editState), peerId, threadId))
+            ChatUnfinishedEdits.keep(interfaceState.editState, context, peerId: peerId, threadId: threadId)
             semaphore.signal()
         })
         modifyDisposable.set(detached ? nil : disposable)

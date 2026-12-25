@@ -824,11 +824,11 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public static func collapseOrExpandArchive(context: any AccountContextProtocol) {
-        AppActions.perform(.chatListCollapseOrExpandArchive, context, ())
+        mainChatList(context)?.collapseOrExpandArchive()
     }
     
     public func toggleHideArchive() {
-        AppActions.perform(.chatListToggleHideArchive, context, ())
+        mainChatList(context)?.toggleHideArchive()
     }
 
     public static func markAsUnread(context: any AccountContextProtocol, peerId: PeerId) {
@@ -938,7 +938,7 @@ public class ChatListRowItem: ChatListRow {
         if let peerId = peerId {
             switch associatedGroupId {
             case .root:
-                AppActions.perform(.chatListSetAnimateGroupNextTransition, context, EngineChatList.Group.archive)
+                mainChatList(context)?.setAnimateGroupNextTransition(.archive)
                 _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .archive).start()
             default:
                 _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .root).start()
@@ -1179,7 +1179,7 @@ public class ChatListRowItem: ChatListRow {
                     select(.markRead)
                     if let peerId { ChatListRowItem.markAsRead(context: context, peerId: peerId) }
                 case "hidePromo":
-                    if let peerId { AppActions.perform(.chatListHidePromoItem, context, peerId) }
+                    if let peerId { mainChatList(context)?.hidePromoItem(peerId) }
                 case "archiveExpand":
                     ChatListRowItem.collapseOrExpandArchive(context: context)
                 case "preview":

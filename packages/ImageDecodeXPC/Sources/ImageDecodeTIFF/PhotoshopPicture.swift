@@ -1,7 +1,7 @@
 import Foundation
 import ImageDecodeValidation
 
-public struct PhotoshopPicture {
+public struct PhotoshopPicture: RowPicture {
     private enum Mode: Int {
         case bitmap = 0
         case gray = 1

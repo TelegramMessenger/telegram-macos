@@ -78,7 +78,7 @@ final class LinuxServicesTests: XCTestCase {
 
     private func install(_ body: String?, programs: URL = LinuxServicesTests.programs) {
         Platform.install(Platform.headless())
-        LinuxServices.install(directory: programs, options: LinuxServices.Options(geocoder: endpoint, transport: answering(body)))
+        LinuxServices.install(directory: programs, options: LinuxServices.Options(geocoder: endpoint, transport: answering(body), followsTimeZone: false))
     }
 
     private func lookup<T: Equatable>(_ expected: T?, file: StaticString = #filePath, line: UInt = #line,
@@ -146,9 +146,22 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertFalse(platform.captureProtection.setProtected(true, for: .window(1)))
     }
 
+    func testTheScreensAndWindowsAreListedInALocalX11SessionOnly() {
+        let names = ["DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"], before = names.map { ProcessInfo.processInfo.environment[$0] }
+        defer {
+            for (name, value) in zip(names, before) {
+                if let value { setenv(name, value, 1) } else { unsetenv(name) }
+            }
+        }
+        names.forEach { unsetenv($0) }
+        XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing)
+        setenv("DISPLAY", ":0", 1)
+        XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing is LinuxX11ScreenSharing)
+    }
+
     func testTheServicesFitTheInstallOfTheBackendAndInstallItOnce() {
         var backends = 0
-        let services = LinuxServices.services(LinuxServices.Options(geocoder: endpoint, transport: answering(searchJSON)))
+        let services = LinuxServices.services(LinuxServices.Options(geocoder: endpoint, transport: answering(searchJSON), followsTimeZone: false))
         ProcessIsolatedBackend.install(directory: Self.programs) { backend in
             backends += 1
             return services(backend)
@@ -161,15 +174,29 @@ final class LinuxServicesTests: XCTestCase {
     func testInstallLeavesAPlatformThatWasSetBeforeAlone() {
         let before = Elsewhere()
         Platform.install(before)
-        XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: endpoint)))
+        XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: endpoint, followsTimeZone: false)))
         XCTAssertTrue(Platform.current === before)
         Platform.install(Platform.headless())
-        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: endpoint)))
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: endpoint, followsTimeZone: false)))
         XCTAssertTrue(Platform.current.geocoder is LinuxGeocoder)
         let first = Platform.current
         XCTAssertFalse(LinuxServices.install(directory: Self.programs))
         XCTAssertTrue(Platform.current === first)
         XCTAssertTrue(Platform.current.geocoder is LinuxGeocoder)
+    }
+
+    func testInstallFollowsTheZoneOfTheSystemAndTheNextInstallStopsTheFirst() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["TZ"] != nil, "TZ names the zone")
+        var watching = 0
+        let bus = LinuxTimeZoneBus { _ in
+            watching += 1
+            return PlatformBlockObservation { watching -= 1 }
+        }
+        LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(timeZone: bus))
+        XCTAssertEqual(watching, 1)
+        Platform.install(Platform.headless())
+        LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false))
+        XCTAssertEqual(watching, 0)
     }
 
     func testInstallPutsTheBaseBehindPlatformCurrent() {
@@ -239,7 +266,7 @@ final class LinuxServicesTests: XCTestCase {
         guard let text = ProcessInfo.processInfo.environment["LINUX_SERVICES_LOCAL_ENDPOINT"], let local = URL(string: text) else {
             throw XCTSkip("LINUX_SERVICES_LOCAL_ENDPOINT names no local server")
         }
-        LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: local))
+        LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: local, followsTimeZone: false))
         let geocoder = Platform.current.geocoder
         lookup(coordinate) { geocoder.coordinate(of: "Test Road, Example", completion: $0) }
         let place = PlatformPlace(street: "Test Road", city: "Example", country: "Sample", countryCode: "GB", state: "District")

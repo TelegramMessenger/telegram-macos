@@ -28,7 +28,7 @@ component ChatListTopicChip(lines, width, height) {
                         Path(fillet).fill("#FFFFFFFF").frame(width: 5, height: 5).margin(leading: narrow, top: topNarrow ? jy - 5 : jy)
                     }
                 }
-            }.frame(width: width, height: height)
+            }.frame(width: width, height: height).layoutDirection(.leftToRight)
         }
         .accessibility(role: "none")
 }

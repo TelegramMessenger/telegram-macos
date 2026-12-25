@@ -236,6 +236,3 @@ public struct PreviewSenderChatHooks {
 public extension AppAction where Input == TelegramPresentationTheme, Output == PreviewSenderEmojies? {
     static var previewSenderMakeEmojies: Self { .init("previewSender.makeEmojies") }
 }
-public extension AppAction where Input == Void, Output == Signal<[AvailableMessageEffects.MessageEffect], NoError> {
-    static var previewSenderAvailableMessageEffects: Self { .init("previewSender.availableMessageEffects") }
-}

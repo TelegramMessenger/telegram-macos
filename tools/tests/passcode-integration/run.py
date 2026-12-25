@@ -53,7 +53,7 @@ let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)],
     metadata_start = app.index('        let rawLaunchData = accountManager.transaction {')
     metadata = app[metadata_start:app.index('            self.finishLaunchApp(', metadata_start)]
     completion = app.index('        if migratedPasscode {', metadata_start)
-    metadata += app[completion:app.index('        self.applyLaunchLocalization(', completion)]
+    metadata += app[completion:app.index('        self.language.apply(', completion)]
     launch_fixture = Path(__file__).with_name('LaunchCompletionTests.swift').read_text().replace('__APP_LAUNCH_METADATA__', metadata)
     (package / 'Tests/LaunchCompletionTests.swift').write_text(launch_fixture)
     controller = (root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeLock.swift').read_text()

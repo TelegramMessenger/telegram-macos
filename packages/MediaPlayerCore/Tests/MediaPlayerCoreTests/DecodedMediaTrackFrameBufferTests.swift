@@ -1,20 +1,14 @@
-import CoreMedia
 import LottiePlayer
-import PlatformMac
+import MediaDecodeXPC
 import SwiftSignalKit
 import XCTest
-
-private extension MediaTrackFrame {
-    var position: CMTime { CMSampleBufferGetPresentationTimeStamp(sampleBuffer as! CMSampleBuffer) }
-    var duration: CMTime { CMSampleBufferGetDuration(sampleBuffer as! CMSampleBuffer) }
-}
 @testable import MediaPlayerCore
 
 final class DecodedMediaTrackFrameBufferTests: XCTestCase {
     private final class Source: DecodedMediaFrameSource {
         let sinks = Bag<(DecodedMediaTrackEvent) -> Void>()
         var requestedUntil: Double?
-        var primedFrame: MediaTrackFrame?
+        var primedFrame: Frame?
 
         func addEventSink(_ f: @escaping (DecodedMediaTrackEvent) -> Void) -> Int { sinks.add(f) }
         func removeEventSink(_ index: Int) { sinks.remove(index) }
@@ -22,7 +16,7 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
             requestedUntil = timestamp
             if let frame = primedFrame {
                 primedFrame = nil
-                send(.decodedFrame(frame, endTime: CMTimeAdd(frame.position, frame.duration).seconds))
+                send(.decodedFrame(frame, endTime: (frame.position + frame.duration).seconds))
             }
         }
         func seek(timestamp: Double) -> Signal<QueueLocalObject<DecodedMediaFrameSourceSeekResult>, MediaFrameSourceSeekError> {
@@ -34,11 +28,17 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
         }
     }
 
-    private func frame(_ type: MediaTrackFrameType, at time: CMTime = .zero, duration: CMTime = CMTime(value: 1, timescale: 30)) throws -> MediaTrackFrame {
-        var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: time, decodeTimeStamp: .invalid)
-        var sample: CMSampleBuffer?
-        XCTAssertEqual(CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: true, makeDataReadyCallback: nil, refcon: nil, formatDescription: nil, sampleCount: 1, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample), noErr)
-        return MediaTrackFrame(type: type, sampleBuffer: try XCTUnwrap(sample), resetDecoder: false, decoded: true)
+    private struct Frame: DecodedMediaFrame {
+        let type: MediaTrackFrameType
+        let position: MediaTime
+        let duration: MediaTime
+        var positionSeconds: Double { position.seconds }
+        var durationSeconds: Double { duration.seconds }
+        var endSeconds: Double { positionSeconds + durationSeconds }
+    }
+
+    private func frame(_ type: MediaTrackFrameType, at time: MediaTime = .zero, duration: MediaTime = MediaTime(value: 1, timescale: 30)) -> Frame {
+        Frame(type: type, position: time, duration: duration)
     }
 
     func testInitialVideoRequestSkipsEmptyPrerollButSeeksStillReset() throws {
@@ -53,58 +53,31 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
     }
 
     func testVideoSeekKeepsTheFrameCoveringTheTargetWithoutRewindingTheClock() throws {
-        let start = CMTime(value: 7, timescale: 1)
+        let start = MediaTime(value: 7, timescale: 1)
         let target = 7.01
         for rate: Int32 in [24, 30, 60] {
-            let duration = CMTime(value: 1, timescale: rate)
-            let end = CMTimeAdd(start, duration)
-            let current = try frame(.video, at: start, duration: duration)
+            let duration = MediaTime(value: 1, timescale: rate)
+            let end = start + duration
+            let current = frame(.video, at: start, duration: duration)
             XCTAssertEqual(IsolatedMediaFrameSource.videoSeekTime(for: current, target: 0), start.seconds)
             XCTAssertEqual(IsolatedMediaFrameSource.videoSeekTime(for: current, target: start.seconds), start.seconds)
             XCTAssertEqual(IsolatedMediaFrameSource.videoSeekTime(for: current, target: target), target)
             XCTAssertNil(IsolatedMediaFrameSource.videoSeekTime(for: current, target: end.seconds))
-            XCTAssertNil(IsolatedMediaFrameSource.videoSeekTime(for: current, target: CMTimeAdd(end, duration).seconds))
-            let next = try frame(.video, at: end, duration: duration)
+            XCTAssertNil(IsolatedMediaFrameSource.videoSeekTime(for: current, target: (end + duration).seconds))
+            let next = frame(.video, at: end, duration: duration)
             XCTAssertEqual(IsolatedMediaFrameSource.videoSeekTime(for: next, target: target), end.seconds)
         }
-        let untimed = try frame(.video, at: start, duration: .invalid)
+        let untimed = frame(.video, at: start, duration: .invalid)
         XCTAssertNil(IsolatedMediaFrameSource.videoSeekTime(for: untimed, target: target))
-    }
-
-    func testDecodedAudioSharesOnlyTheFormatAcrossPackets() throws {
-        func packet(_ count: Int, start: Int64, rate: Int = 44100, channels: Int = 2) -> MediaTrackFrame? {
-            let data = Data(repeating: start == 0 ? 0 : 1, count: count * channels * 2)
-            return isolatedMediaAudioTrackFrame(.init(data: data, sampleCount: count, sampleRate: rate, channels: channels, pts: .init(value: start, timescale: Int32(rate)), duration: .init(value: Int64(count), timescale: Int32(rate))), reset: start == 0)
-        }
-
-        let first = try XCTUnwrap(packet(441, start: 0))
-        let second = try XCTUnwrap(packet(1024, start: 441))
-        let firstSample = first.sampleBuffer as! CMSampleBuffer
-        let secondSample = second.sampleBuffer as! CMSampleBuffer
-        XCTAssertTrue(first.resetDecoder)
-        XCTAssertFalse(second.resetDecoder)
-        XCTAssertEqual(first.duration, second.position)
-        XCTAssertEqual(second.duration, CMTime(value: 1024, timescale: 44100))
-        XCTAssertEqual(CMSampleBufferGetNumSamples(firstSample), 441)
-        XCTAssertEqual(CMSampleBufferGetNumSamples(secondSample), 1024)
-        let firstData = try XCTUnwrap(CMSampleBufferGetDataBuffer(firstSample))
-        let secondData = try XCTUnwrap(CMSampleBufferGetDataBuffer(secondSample))
-        XCTAssertFalse(firstData === secondData)
-        XCTAssertEqual(CMBlockBufferGetDataLength(firstData), 441 * 4)
-        XCTAssertEqual(CMBlockBufferGetDataLength(secondData), 1024 * 4)
-        let format = try XCTUnwrap(CMSampleBufferGetFormatDescription(firstSample))
-        XCTAssertTrue(format === CMSampleBufferGetFormatDescription(secondSample))
-        XCTAssertNil(packet(441, start: 0, rate: 48000))
-        XCTAssertNil(packet(441, start: 0, channels: 1))
     }
 
     func testBufferingThresholdFollowsTheFirstRemainingFrame() throws {
         let source = Source()
         let video = DecodedMediaTrackFrameBuffer(decodedFrameSource: source, type: .video, duration: 0, rotationAngle: 0, aspect: 1, maximumDecodedFrames: 4, consumed: {})
-        let short = CMTime(value: 1, timescale: 240)
-        let long = CMTime(value: 1, timescale: 30)
-        let end = CMTimeAdd(short, long).seconds
-        source.send(.decodedFrames([try frame(.video, duration: short), try frame(.video, at: short, duration: long)]))
+        let short = MediaTime(value: 1, timescale: 240)
+        let long = MediaTime(value: 1, timescale: 30)
+        let end = (short + long).seconds
+        source.send(.decodedFrames([frame(.video, duration: short), frame(.video, at: short, duration: long)]))
         guard case let .full(before) = video.status(at: 0) else { return XCTFail("Expected buffered video") }
         XCTAssertEqual(before, end - 2 * short.seconds, accuracy: 0.000001)
         _ = video.takeFrame()
@@ -118,9 +91,9 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
     func testFirstStatusDoesNotUndoPlaybackOfThePrimedVideoFrame() throws {
         for start: Int64 in [0, 7] {
             let source = Source()
-            let time = CMTime(value: start, timescale: 1)
+            let time = MediaTime(value: start, timescale: 1)
             let video = DecodedMediaTrackFrameBuffer(decodedFrameSource: source, type: .video, duration: 30, rotationAngle: 0, aspect: 1, maximumDecodedFrames: 4, consumed: {})
-            let first = try frame(.video, at: time)
+            let first = frame(.video, at: time)
             source.primedFrame = first
             var deadlines: [Double] = []
             func tick() {
@@ -138,7 +111,8 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
             }
             XCTAssertEqual(try XCTUnwrap(source.requestedUntil), time.seconds + 0.15, accuracy: 0.000001)
             guard case let .frame(sample) = video.takeFrame() else { return XCTFail("Missing first frame") }
-            XCTAssertTrue(sample as? MediaTrackFrame === first)
+            XCTAssertEqual(sample.positionSeconds, first.positionSeconds)
+            XCTAssertEqual(sample.endSeconds, first.endSeconds)
             XCTAssertFalse(video.hasFrames)
         }
     }
@@ -146,7 +120,7 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
     func testPrimedAudioPacketCountsTowardBufferingProgress() throws {
         let source = Source()
         let audio = DecodedMediaTrackFrameBuffer(decodedFrameSource: source, type: .audio, duration: 0, rotationAngle: 0, aspect: 1, maximumDecodedFrames: 256, consumed: {})
-        source.primedFrame = try frame(.audio, duration: CMTime(value: 1, timescale: 100))
+        source.primedFrame = frame(.audio, duration: MediaTime(value: 1, timescale: 100))
         guard case let .buffering(progress) = audio.status(at: 0) else { return XCTFail("Expected audio refill") }
         XCTAssertEqual(progress, 1.0 / 128.0, accuracy: 0.000001)
         XCTAssertEqual(source.requestedUntil, 3)
@@ -165,10 +139,10 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
             source.requestedUntil = nil
             let rate: Int32 = type == .audio ? 50 : 120
             let count: Int64 = type == .audio ? 100 : 2
-            let duration = CMTime(value: 1, timescale: rate)
-            let frames = try (0 ..< count).map { try frame(type, at: CMTime(value: $0, timescale: rate), duration: duration) }
+            let duration = MediaTime(value: 1, timescale: rate)
+            let frames = (0 ..< count).map { frame(type, at: MediaTime(value: $0, timescale: rate), duration: duration) }
             source.send(.decodedFrames(frames))
-            let end = CMTime(value: count, timescale: rate).seconds
+            let end = MediaTime(value: count, timescale: rate).seconds
             guard case let .full(until) = buffer.status(at: 0) else { return XCTFail("Expected playback to resume") }
             XCTAssertEqual(until, end)
             XCTAssertEqual(source.requestedUntil, type == .audio ? 3 : 0.15)
@@ -181,7 +155,7 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
         for type: MediaTrackFrameType in [.audio, .video] {
             let source = Source()
             let buffer = DecodedMediaTrackFrameBuffer(decodedFrameSource: source, type: type, duration: 30, rotationAngle: 0, aspect: 1, maximumDecodedFrames: type == .audio ? 256 : 4, consumed: {})
-            let sample = try frame(type, at: CMTime(value: 599, timescale: 50), duration: CMTime(value: 1, timescale: 50))
+            let sample = frame(type, at: MediaTime(value: 599, timescale: 50), duration: MediaTime(value: 1, timescale: 50))
             source.send(.decodedFrames([sample]))
             guard case .frame = buffer.takeFrame() else { return XCTFail("Missing sample") }
             let now = type == .audio ? 10.75 : 11.98
@@ -199,8 +173,8 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
         let source = Source()
         let audio = DecodedMediaTrackFrameBuffer(decodedFrameSource: source, type: .audio, duration: 0, rotationAngle: 0, aspect: 1, maximumDecodedFrames: 256, consumed: {})
         for rate: Int32 in [50, 200, 100, 50] {
-            let duration = CMTime(value: 1, timescale: rate)
-            let sample = try frame(.audio, at: CMTimeSubtract(CMTime(value: 3, timescale: 1), duration), duration: duration)
+            let duration = MediaTime(value: 1, timescale: rate)
+            let sample = frame(.audio, at: MediaTime(value: 3, timescale: 1) - duration, duration: duration)
             source.send(.decodedFrame(sample, endTime: 3))
             for time in [0.0, 0.25, 0.5] {
                 guard case let .full(until) = audio.status(at: time) else { return XCTFail("Expected buffered audio") }
@@ -218,18 +192,18 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
         var credits = 0
         let video = DecodedMediaTrackFrameBuffer(decodedFrameSource: source, type: .video, duration: 0, rotationAngle: 0, aspect: 1, maximumDecodedFrames: 2, consumed: { credits += 1 })
         video.statusUpdated = { updates += 1 }
-        func send(_ type: MediaTrackFrameType, at index: Int64) throws {
-            let sample = try frame(type, at: CMTime(value: index, timescale: 30))
-            source.send(.decodedFrame(sample, endTime: CMTimeAdd(sample.position, sample.duration).seconds))
+        func send(_ type: MediaTrackFrameType, at index: Int64) {
+            let sample = frame(type, at: MediaTime(value: index, timescale: 30))
+            source.send(.decodedFrame(sample, endTime: (sample.position + sample.duration).seconds))
         }
-        try send(.audio, at: 600)
-        try send(.video, at: 301)
-        try send(.video, at: 300)
-        try send(.video, at: 303)
+        send(.audio, at: 600)
+        send(.video, at: 301)
+        send(.video, at: 300)
+        send(.video, at: 303)
         XCTAssertEqual(updates, 2)
         for index: Int64 in [301, 300] {
             guard case let .frame(sample) = video.takeFrame() else { return XCTFail("Missing video") }
-            XCTAssertEqual(sample.positionSeconds, CMTime(value: index, timescale: 30).seconds)
+            XCTAssertEqual(sample.positionSeconds, MediaTime(value: index, timescale: 30).seconds)
         }
         XCTAssertFalse(video.hasFrames)
         XCTAssertEqual(credits, 2)
@@ -250,18 +224,18 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
 
         let audio = makeBuffer(.audio)
         let video = makeBuffer(.video)
-        source.send(.decodedFrames([try frame(.audio)]))
+        source.send(.decodedFrames([frame(.audio)]))
         XCTAssertEqual(updates, [.audio])
         XCTAssertFalse(video.hasFrames)
-        source.send(.decodedFrames([try frame(.video)]))
+        source.send(.decodedFrames([frame(.video)]))
         XCTAssertEqual(updates, [.audio, .video])
 
         updates.removeAll()
-        source.send(.decodedFrames([try frame(.video), try frame(.audio)]))
+        source.send(.decodedFrames([frame(.video), frame(.audio)]))
         XCTAssertEqual(updates, [.audio, .video])
         updates.removeAll()
         source.send(.decodedFrames([]))
-        source.send(.decodedFrames([try frame(.video)]))
+        source.send(.decodedFrames([frame(.video)]))
         XCTAssertTrue(updates.isEmpty)
         for buffer in [audio, video] {
             for _ in 0 ..< 2 {

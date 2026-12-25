@@ -5,6 +5,8 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let macOnlyTests = ["PeerInfoAvatarUploadWindowTests.swift", "PeerInfoHostedLayerTests.swift", "PeerMediaLoomRulesWindowTests.swift"]
+let full = !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("HostedRows", "../HostedRows"),
@@ -32,13 +34,14 @@ let deps: [(String, String)] = [
 let package = Package(
     name: "PeerInfoUI",
     platforms: [.macOS(.v10_13)],
-    products: portableOnly ? [] : [.library(name: "PeerInfoUI", targets: ["PeerInfoUI"])],
+    products: full ? [.library(name: "PeerInfoUI", targets: ["PeerInfoUI"])] : [],
     dependencies: [
         .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"),
-    ] + (portableOnly ? [] : [
-        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
-        .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) }),
+    ] + (full ? [
+        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+    ] + deps.map { .package(name: $0.0, path: $0.1) } : []) + (portableOnly ? [] : [
+        .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
+    ]),
     targets: [
         .target(name: "PeerInfoLayout"), .testTarget(name: "PeerInfoLayoutTests", dependencies: ["PeerInfoLayout"]),
         .target(name: "PeerInfoRules", dependencies: [.product(name: "LoomCore", package: "Loom")]),
@@ -46,7 +49,7 @@ let package = Package(
                     linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
         .target(name: "PeerInfoHeaderActions", dependencies: [.product(name: "LoomCore", package: "Loom")]),
         .testTarget(name: "PeerInfoHeaderActionsTests", dependencies: ["PeerInfoHeaderActions", .product(name: "LoomCore", package: "Loom")]),
-    ] + (portableOnly ? [] : [
+    ] + (full ? [
         .target(
             name: "PeerInfoUI",
             dependencies: [
@@ -57,9 +60,11 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
-            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+            ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []) + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/PeerInfoUI",
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom"],
+            swiftSettings: [.unsafeFlags(["-module-alias", "CoreGraphics=LoomGeometry"], .when(platforms: [.linux, .windows]))],
+            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PeerInfoUITests",
             dependencies: [
@@ -70,7 +75,6 @@ let package = Package(
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "HostedRows", package: "HostedRows"),
-                .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
@@ -79,8 +83,9 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-            ],
-            path: "Tests/PeerInfoUITests"),
-    ])
+                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
+            ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [.product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC")]),
+            path: "Tests/PeerInfoUITests",
+            exclude: portableOnly ? macOnlyTests : []),
+    ] : [])
 )

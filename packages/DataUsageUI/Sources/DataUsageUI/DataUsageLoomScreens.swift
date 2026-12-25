@@ -1,6 +1,7 @@
 import ChatModeTypes
 import MessageTypes
 import Foundation
+import InAppSettings
 import InputDataUI
 import LoomCore
 import Postbox
@@ -53,19 +54,19 @@ public enum DataUsageLoomScreens {
             },
             previewMedia: { call, message, tag in
                 let gallery = call.ownerScreen?.interactionContent { ($0.base as? ChatHistoryEntryId).flatMap { if case let .message(m) = $0 { return "art.\(LoomMediaImages.key(m.id))" }; return nil } }
-                if tag == "media" { AppActions.perform(.dataUsageShowChatGallery, context, (message, gallery)) }
-                else if tag == "files", let file = message.anyMedia as? TelegramMediaFile {
-                    if file.isGraphicFile { AppActions.perform(.dataUsageShowChatGallery, context, (message, gallery)) }
-                    else { AppActions.perform(.dataUsageShowQuickLookPreview, context, (file, message, gallery)) }
-                }
+                let file = message.anyMedia as? TelegramMediaFile
+                if tag == "media" || (tag == "files" && file?.isGraphicFile == true) { context.openGallery(.message(message), from: gallery) }
+                else if tag == "files", let file { context.openGallery(.file(file, message), from: gallery) }
             },
             startAudio: { message, file, _ in
                 let track = file.isVoice ? (L.storageUsage.mediaVoice, message.author?.displayTitle ?? "") : file.isInstantVideo ? (L.storageUsage.mediaVideoMessage, message.author?.displayTitle ?? "") : file.musicText
-                DataUsageHooks.shared.playOrToggleAudio(context, message, file, track.0, track.1)
+                APController.playOrToggle(message, in: context) {
+                    APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: file.resource, name: track.0, performer: track.1, duration: file.duration, id: APEntryId.message(message)), streamable: true, volume: FastSettings.volumeRate)
+                }?.start()
             },
             showInChat: { message in
                 guard let peer = message.peers[message.id.peerId] else { return }
-                if peerIsChannelForum(peer), let threadId = message.threadId { AppActions.perform(.dataUsageOpenForum, context, (message.id.peerId, true, threadId)) }
+                if peerIsChannelForum(peer), let threadId = message.threadId { AppActions.perform(.chatOpenTopic, context, (message.id.peerId, threadId, nil)) }
                 else { context.pushChat(message.id.peerId, focus: .init(messageId: message.id)) }
             }
         )

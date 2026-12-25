@@ -191,7 +191,7 @@ class MGalleryPhotoItem: MGalleryItem {
 
     override func singleView() -> LoomHost {
         let view = super.singleView()
-        if livePhotoVideo != nil { view.appKitView?.addSubview(Self.makeLivePhotoPlayerView(frame: view.bounds)) }
+        if livePhotoVideo != nil { (view as? LoomPlatformView)?.addSubview(Self.makeLivePhotoPlayerView(frame: view.bounds)) }
         return view
     }
 

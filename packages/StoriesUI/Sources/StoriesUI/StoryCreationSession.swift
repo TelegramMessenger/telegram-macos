@@ -1,3 +1,4 @@
+import LoomSignalBridge
 import ColorPalette
 import FeatureNavigation
 import ImageDecodeXPC
@@ -158,7 +159,7 @@ enum StoryCreationSurface {
 }
 
 private func pixelImage(_ image: PlatformImage) -> LoomPixelImage? {
-    Platform.current.nativeImage(image, as: LoomPixelImage.self)
+    image.cgImage
 }
 
 private final class StoryCaptionControl: LoomHostedControl {
@@ -916,7 +917,7 @@ private final class StoryCreationSession {
     }
 
     private func configureNativeControls() {
-        captionView.scrollView.appearance = darkPalette.appearance.nsAppearance
+        Hosts.current.setAppearance(darkPalette.appearance, of: captionView.scrollView)
         captionView.interactions.min_height = 27
         captionView.interactions.max_height = 105
         captionView.placeholder = L.previewSender.captionPlaceholder
@@ -1174,7 +1175,7 @@ private final class StoryCreationSession {
 
     func handlePlaybackKey(_ event: PlatformInputEvent) -> KeyHandlerResult {
         guard event.modifiers.intersection([.command, .control, .option, .shift]).isEmpty else { return .rejected }
-        if hostView?.window?.hasEditableTextResponder == true { return .invokeNext }
+        if (hostView?.window as? HandlerWindow)?.hasEditableTextResponder == true { return .invokeNext }
         guard let route = decide("playbackKey", editorFacts.record).asString else { return .rejected }
         if !event.isARepeat {
             if route == "tile" { toggleCollageClipPlayback() } else { togglePlayback() }
@@ -2547,7 +2548,7 @@ private final class StoryCreationSession {
         embeddedCanvas = nil
         controller.view.removeFromSuperview()
         controller.viewDidDisappear(false)
-        if hostView?.window?.hasTextResponder == true { focusHostView() }
+        if (hostView?.window as? HandlerWindow)?.hasTextResponder == true { focusHostView() }
         publishState()
     }
 

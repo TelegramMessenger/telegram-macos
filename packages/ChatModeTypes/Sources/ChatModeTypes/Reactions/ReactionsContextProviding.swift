@@ -1,7 +1,9 @@
 import TelegramContext
+import TelegramCore
 
 public protocol ReactionsContextProviding: AnyObject {
     var reactions: Reactions { get }
+    var reactionSettings: ReactionSettings { get }
 }
 
 public extension AccountContextProtocol {

@@ -146,11 +146,10 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
 }
 
 func installPeerMediaUIHooks() {
-    var hooks = peerMediaHooks(showInlineAudioPlayer: showInlineAudioPlayer)
+    var hooks = peerMediaHooks()
     hooks.makeChatRowsHost = { context, chatLocation, mode, isPeerSavedMessages, origin in
         PeerMediaChatRowsHostAdapter(context: context, chatLocation: chatLocation, mode: mode, isPeerSavedMessages: isPeerSavedMessages, origin: origin)
     }
-    hooks.makeDownloadSearch = { context in ChatHistoryUIHooks.shared.makeDownloadSearch(context) }
     hooks.inAppLink = { url, context, peerId, openInfo, applyProxy in
         let link = ChatHistoryLink.inApp(for: url as NSString, context: context, peerId: peerId, openInfo: openInfo, applyProxy: applyProxy, confirm: false)
         let externalUrl: String?

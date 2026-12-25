@@ -194,10 +194,13 @@ on request(args) {
     try { await ui.request(args) } catch _ {}
 }
 
+func businessPage(id) = ["business_location": "location", "business_hours": "hours", "quick_replies": "quickreplies", "greeting_message": "message",
+    "away_message": "message", "business_bots": "chatbot", "business_intro": "intro", "business_links": "links"][id]
+
 func openPerk(id, period, animated) {
     if standalone() {
         premium.dismissPerk(id)
-        emit("request", ["openBusinessFeature", id])
+        if businessPage(id) != nil { ui.open("business." + businessPage(id), id == "away_message" ? ["kind": "away"] : [:], "push") }
     } else if !pageOpen() {
         premium.dismissPerk(id)
         if newPerk(id) { viewedPerks = viewedPerks + [id] }

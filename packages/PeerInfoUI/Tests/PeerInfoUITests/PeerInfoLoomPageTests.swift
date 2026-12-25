@@ -1,8 +1,7 @@
-import AppKit
 import HostedRows
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomTelegram
 import LoomUI
 import XCTest
@@ -13,7 +12,7 @@ final class PeerInfoLoomPageTests: XCTestCase {
         var value: CGFloat
         var refreshes = 0
         var adopted: [PeerInfoBotProfileWidgetRow] = []
-        let control = LoomDocumentModalView.HostedControl(view: NSView())
+        let control = LoomDocumentModalView.HostedControl(view: LoomHostedView())
         init(_ id: Int, height: CGFloat) {
             value = height
             super.init(NSMakeSize(400, 0), stableId: AnyHashable(id))
@@ -103,15 +102,14 @@ final class PeerInfoLoomPageTests: XCTestCase {
         page.peerInfoMerge(peerInfoInsert([row]))
         page.attach(environment: testLightEnvironment(), account: NSObject())
         let screen = try XCTUnwrap(page.screen)
-        let screenView = try XCTUnwrap(screen.view as? View)
+        let screenView = screen.view
         let view = try XCTUnwrap(screen.loomView)
         XCTAssertEqual(screenView.frame, NSMakeRect(12, 28, 400, 600))
         XCTAssertEqual(screenView.autoresizingMask, [])
-        XCTAssertEqual(screenView.layer?.masksToBounds, true)
+        XCTAssertTrue(screenView.clipsContent)
         XCTAssertNotNil(view.hostHitTest); XCTAssertNotNil(view.onHostPrimaryPointer)
         XCTAssertNotNil(view.onHostSecondaryPointer); XCTAssertNotNil(view.onWindowChange)
-        let notch = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
-        XCTAssertEqual(view.onUnconsumedScrollWheel?(notch), true)
+        XCTAssertEqual(view.onUnconsumedScrollWheel?(wheelNotch), true)
 
         var viewportChanges = 0
         let stop = page.peerInfoObserveViewport { viewportChanges += 1 }
@@ -131,7 +129,7 @@ final class PeerInfoLoomPageTests: XCTestCase {
         view.updateNow()
         XCTAssertEqual(try XCTUnwrap(view.element(id: "peerHeader:identity:name")).frame.minY, 58)
         view.scroll(try XCTUnwrap(view.firstScroll()), toOffset: 22.5, animated: false)
-        view.updateNow()
+        repeat { view.updateNow() } while view.hasPendingUpdate
         XCTAssertEqual(view.runtime.value(of: "pageScroll")?.asDouble, 22.5)
         XCTAssertEqual(try XCTUnwrap(view.element(id: "peerHeader:identity:name")).frame.minY, 35.5)
     }

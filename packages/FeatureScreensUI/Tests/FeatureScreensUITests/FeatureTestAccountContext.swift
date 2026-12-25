@@ -8,9 +8,12 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramMedia
 import TelegramTheme
 
-final class FeatureTestSharedContext: SharedAccountContextProtocol {
+final class FeatureTestSharedContext: SharedAccountContextProtocol, SharedAudioPlayer {
+    var audio: APController?, endedAudio = 0
+    func getAudioPlayer() -> APController? { audio }; func show(_ controller: APController, attachVisible: ((APController) -> Void)?) { audio = controller }; func endInlinePlayer(animated: Bool) { endedAudio += 1 }
     var accountManager: AccountManager<TelegramAccountManagerTypes> { fatalError() }; var callStatusBarMenuItems: (() -> [ContextMenuItem])?
     var appEncryptionValue: AppEncryptionParameters { fatalError() }; var hasActiveCall: Bool { false }
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .single((nil, [], nil)) }
@@ -23,10 +26,10 @@ final class FeatureTestSharedContext: SharedAccountContextProtocol {
 final class FeatureTestAccountContext: AccountContextProtocol {
     var premium = false; let sharedContext = FeatureTestSharedContext(); let cancelGlobalSearch = ValuePromise<Bool>(false, ignoreRepeated: true); let globalPeerHandler = Promise<ChatLocation?>(nil); let globalForumId = ValuePromise<PeerId?>(nil, ignoreRepeated: true)
     var account: Account { fatalError() }; lazy var hostWindow: PlatformWindow = Window(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: .titled, backing: .buffered, defer: true); var engine: TelegramEngine { fatalError() }; var bindings: AccountContextBindings { fatalError() }
-    var peerId: PeerId { testPeerId(Namespaces.Peer.CloudUser, 1) }; var myPeer: Peer? { nil }; var isPremium: Bool { premium }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isCurrent: Bool { true }; var isFrozen: Bool { false }; var debug: Bool { false }
+    var peerId: PeerId { testPeerId(Namespaces.Peer.CloudUser, 1) }; var myPeer: Peer? { nil }; var isPremium: Bool { premium }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isCurrent: Bool { true }; var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }; var debug: Bool { false }
     var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var tonBalance: Int64 { 0 }; var isInGlobalSearch = false; var appConfiguration: AppConfiguration { .defaultValue }; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }; var meUrlDisplayPrefix: String { "t.me/" }; var meUrlHost: String { "t.me" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }
-    var contentSettings: ContentSettings { .default }; var contentConfig: ContentSettingsConfiguration = .default; var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }; var privacy: Signal<AccountPrivacySettings?, NoError> { .single(nil) }
+    var contentSettings: ContentSettings { .default }; var contentConfig: ContentSettingsConfiguration = .default; var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }
     var isKeyWindow: Signal<Bool, NoError> { .single(true) }; var starsGiveawayOptions: Signal<[StarsTopUpOption], NoError> { .single([]) }; var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: .defaultValue) }; var premiumOrder: PremiumPromoOrder { fatalError() }; var globalLocationId: ChatLocation?; var autoplayMedia: AutoplayMediaPreferences { .defaultSettings }
     var stickerSettings: StickerSettings { .defaultSettings }; var emojiGameInfo: EmojiGameInfo { fatalError() }; var audioTranscriptionTrial: AudioTranscription.TrialState { .defaultValue }; var giftAuctionsManager: GiftAuctionsManager { fatalError() }
@@ -38,6 +41,6 @@ final class FeatureTestAccountContext: AccountContextProtocol {
     func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { .single(nil) }
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { .single(0) }
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {}
-    func addRecentlyUsedPeer(peerId: PeerId) {}; func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {}
+    func addRecentlyUsedPeer(peerId: PeerId) {}
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }; func setTemporaryPwd(_ password: String) {}; func resetTemporaryPwd() {}; func isLite(_ key: LiteModeKey) -> Bool { false }; func showPremiumLimit(type: Any) {}; func copyToClipboard(_ text: String) {}
 }

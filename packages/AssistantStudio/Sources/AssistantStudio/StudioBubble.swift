@@ -48,7 +48,7 @@ enum StudioBubbleRenderer {
         let probe = LoomWidgetSession(document: document, state: [:], theme: theme, locale: "en", canRequest: false, ask: { _ in }, request: { _, done in done(.failure(.notAllowed)) })
         let height = probe.height(for: width, fixed: 0)
         let view = LoomView.withSoftwareSnapshot {
-            LoomWidgetSession.makeView(document: document, state: [:], theme: theme, locale: "en", frame: NSRect(x: 0, y: 0, width: width, height: height))
+            LoomWidgetSession.makeView(document: document, state: [:], theme: theme, locale: "en", frame: CGRect(x: 0, y: 0, width: width, height: height))
         }
         view.setPlaybackActive(true)
         view.updateNow()

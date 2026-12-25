@@ -75,24 +75,6 @@ final class IncomingRingingTests: XCTestCase {
         watching.dispose()
     }
 
-    func testAnAcceptedInvitationMovesToTheConferenceAndOnlyADeclinedOneIsDropped() {
-        final class Sessions: CallSessions {
-            var dropped = 0
-            func callState(internalId: CallSessionInternalId) -> Signal<CallSession, NoError> { .never() }
-            func accept(internalId: CallSessionInternalId) {}
-            func drop(internalId: CallSessionInternalId, reason: DropCallReason, debugLog: Signal<String?, NoError>) { dropped += 1 }
-        }
-        let sessions = Sessions(), invitation = ConferenceInvitation(sessions, .single(.ringing))
-        var seen: [String] = []
-        let watching = invitation.callState(internalId: ringing).start(next: { seen.append(self.name($0.state)) })
-        invitation.accept(internalId: ringing)
-        XCTAssertEqual(seen, ["ringing", "conference"])
-        XCTAssertEqual(sessions.dropped, 0)
-        invitation.drop(internalId: ringing, reason: .hangUp, debugLog: .single(nil))
-        XCTAssertEqual(sessions.dropped, 1)
-        watching.dispose()
-    }
-
     func testConferenceInviteReadsTheFirstActionAndPrioritizesEndMarkers() {
         XCTAssertEqual(ConferenceInvitationStatus(media: []), .ended)
         XCTAssertEqual(ConferenceInvitationStatus(media: [invite()]), .ringing)

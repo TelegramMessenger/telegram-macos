@@ -8,6 +8,7 @@ final class LinuxMicrophoneTests: XCTestCase {
         var asked: [UInt32?] = []
         var closed = 0
         var refusal: PlatformMicrophoneError?
+        var beforeReturn: (() -> Void)?
         var early: [PlatformMicrophoneEvent] = []
         private(set) var send: (PlatformMicrophoneEvent) -> Void = { _ in }
 
@@ -16,6 +17,7 @@ final class LinuxMicrophoneTests: XCTestCase {
             send = handler
             if let refusal { throw refusal }
             early.forEach(handler)
+            beforeReturn?()
             return self
         }
 
@@ -35,6 +37,18 @@ final class LinuxMicrophoneTests: XCTestCase {
     }
 
     private func delivered() -> [PlatformMicrophoneEvent] { queue.sync { heard } }
+
+    func testStoppingCanReleaseAnOwnerThatStopsTheSameMicrophone() throws {
+        let stopped = expectation(description: "Microphone stopped")
+        weak var owner: PlatformMicrophone?
+        let microphone = try LinuxCaptureDevices(microphone: bus).startMicrophone(uniqueID: nil, on: queue) { [token = PlatformBlockObservation { owner?.stop() }] _ in
+            token.cancel()
+        }
+        owner = microphone
+        queue.async { microphone.stop(); stopped.fulfill() }
+        wait(for: [stopped], timeout: 3)
+        XCTAssertEqual(bus.closed, 1)
+    }
 
     func testTheDefaultMicrophoneIsLeftToTheServer() throws {
         let microphone = try start()
@@ -111,10 +125,12 @@ final class LinuxMicrophoneTests: XCTestCase {
     }
 
     func testAMicrophoneLostWhileItStartsIsClosed() throws {
+        bus.beforeReturn = { [queue] in queue.sync {} }
         bus.early = [.sound([1, 0]), .lost]
         var microphone: PlatformMicrophone? = try start()
         XCTAssertNotNil(microphone)
         XCTAssertEqual(delivered(), bus.early)
+        withExtendedLifetime(microphone) { XCTAssertEqual(bus.closed, 1) }
         microphone = nil
         XCTAssertEqual(bus.closed, 1)
     }

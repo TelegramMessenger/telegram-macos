@@ -2978,3 +2978,13 @@ test "fee visibility follows the quota and both minimums" {
     expect(feeKind([...data, "quota": [...data.quota, "left": 0]]) == "unavailable")
     expect(feeKind([...data, "isSelfTransfer": true]) == "unavailable")
 }
+
+test "the amount to send stands in one piece" {
+    scenario("peer")
+    expect(element("amount_diamond").frame.x < 60 && element("line.bt").frame.x == 20)
+}
+
+test "the amount to send stands in one piece from right to left too" {
+    scenario("rtl")
+    expect(element("amount_diamond").frame.x < 60 && element("line.bt").frame.x == 20)
+}

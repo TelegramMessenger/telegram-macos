@@ -43,8 +43,6 @@ final class MacSpeech: PlatformSpeech {
         }
     }
 
-    var transcribesFiles: Bool { MacFileTranscriber.isSupported }
-
     func transcribe(url: URL, language: String, timeout: TimeInterval) -> String? {
         MacFileTranscriber.transcribe(url: url, language: language, timeout: timeout)
     }

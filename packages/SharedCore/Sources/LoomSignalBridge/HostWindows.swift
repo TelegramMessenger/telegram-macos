@@ -54,9 +54,7 @@ public protocol PopupWindow: HandlerWindow {
 }
 
 public protocol DocumentWindow: HandlerWindow {
-#if os(macOS)
     var undoHistory: UndoManager? { get set }
-#endif
     func markDocumentEdited(_ edited: Bool)
     func presentDocument(_ content: LoomScreenHost, installHandlers: () -> Void)
     func detachDocument(_ content: LoomScreenHost)

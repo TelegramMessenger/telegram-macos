@@ -12,8 +12,9 @@ import TelegramMedia
 import TelegramUtils
 import FoundationUtils
 
-public enum NewsReactionEffects {
-    public static func play(context: any AccountContextProtocol, landing: NewsReactionLanding) {
+enum NewsReactionEffects {
+    static func play(context: any AccountContextProtocol, landing: NewsReactionLanding) {
+        guard !context.isLite(.emoji_effects) else { return landing.landed() }
         guard let window = landing.window as? HandlerWindow,
               let flight = NewsReactionGeometry.flight(from: landing.from, to: landing.icon, reduced: NewsMorphMotion.reducesMotion,
                                                         sameWindow: window === context.hostWindow, convert: { window.convertFromScreen(context.hostWindow.convertToScreen($0)) }),

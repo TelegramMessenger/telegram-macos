@@ -1,0 +1,61 @@
+// libX11.so.6
+int XCloseDisplay(Display *display);
+int XCopyArea(Display *display, Drawable source, Drawable target, GC context, int source_x, int source_y, unsigned int width, unsigned int height, int target_x, int target_y);
+GC XCreateGC(Display *display, Drawable drawable, unsigned long mask, XGCValues *values);
+int XFlush(Display *display);
+int XFree(void *data);
+int XFreeGC(Display *display, GC context);
+int XFreePixmap(Display *display, Pixmap pixmap);
+void XFreeStringList(char **list);
+char *XGetAtomName(Display *display, Atom atom);
+Status XGetClassHint(Display *display, Window window, XClassHint *hint);
+XImage *XGetImage(Display *display, Drawable drawable, int x, int y, unsigned int width, unsigned int height, unsigned long planes, int format);
+Status XGetWMName(Display *display, Window window, XTextProperty *name);
+Status XGetWindowAttributes(Display *display, Window window, XWindowAttributes *attributes);
+int XGetWindowProperty(Display *display, Window window, Atom property, long offset, long length, Bool removes, Atom wanted, Atom *type, int *format, unsigned long *count, unsigned long *after, unsigned char **data);
+Atom XInternAtom(Display *display, const char *name, Bool only_if_exists);
+int XNextEvent(Display *display, XEvent *event);
+int XPending(Display *display);
+Bool XQueryPointer(Display *display, Window window, Window *root, Window *child, int *root_x, int *root_y, int *x, int *y, unsigned int *mask);
+Status XQueryTree(Display *display, Window window, Window *root, Window *parent, Window **children, unsigned int *count);
+int XRaiseWindow(Display *display, Window window);
+Window XRootWindow(Display *display, int screen);
+int XScreenCount(Display *display);
+int XSelectInput(Display *display, Window window, long mask);
+Status XSendEvent(Display *display, Window window, Bool propagate, long mask, XEvent *event);
+XErrorHandler XSetErrorHandler(XErrorHandler handler);
+int XSync(Display *display, Bool discard);
+Bool XTranslateCoordinates(Display *display, Window source, Window target, int source_x, int source_y, int *x, int *y, Window *child);
+int Xutf8TextPropertyToTextList(Display *display, const XTextProperty *property, char ***list, int *count);
+// libXext.so.6
+Status XShmAttach(Display *display, XShmSegmentInfo *info);
+XImage *XShmCreateImage(Display *display, Visual *visual, unsigned int depth, int format, char *data, XShmSegmentInfo *info, unsigned int width, unsigned int height);
+Pixmap XShmCreatePixmap(Display *display, Drawable drawable, char *data, XShmSegmentInfo *info, unsigned int width, unsigned int height, unsigned int depth);
+Status XShmDetach(Display *display, XShmSegmentInfo *info);
+Bool XShmGetImage(Display *display, Drawable drawable, XImage *image, int x, int y, unsigned long planes);
+int XShmPixmapFormat(Display *display);
+Bool XShmQueryVersion(Display *display, int *major, int *minor, Bool *pixmaps);
+// libXcomposite.so.1
+Bool XCompositeQueryExtension(Display *display, int *events, int *errors);
+Status XCompositeQueryVersion(Display *display, int *major, int *minor);
+void XCompositeRedirectWindow(Display *display, Window window, int update);
+// libXdamage.so.1
+Damage XDamageCreate(Display *display, Drawable drawable, int level);
+void XDamageDestroy(Display *display, Damage damage);
+Bool XDamageQueryExtension(Display *display, int *events, int *errors);
+void XDamageSubtract(Display *display, Damage damage, XserverRegion repair, XserverRegion parts);
+// libXfixes.so.3
+XserverRegion XFixesCreateRegion(Display *display, XRectangle *rectangles, int count);
+void XFixesDestroyRegion(Display *display, XserverRegion region);
+XRectangle *XFixesFetchRegionAndBounds(Display *display, XserverRegion region, int *count, XRectangle *bounds);
+XFixesCursorImage *XFixesGetCursorImage(Display *display);
+Bool XFixesQueryExtension(Display *display, int *events, int *errors);
+void XFixesSelectCursorInput(Display *display, Window window, unsigned long mask);
+// libXrandr.so.2
+Bool XRRQueryExtension(Display *display, int *events, int *errors);
+Status XRRQueryVersion(Display *display, int *major, int *minor);
+void XRRSelectInput(Display *display, Window window, int mask);
+int XRRUpdateConfiguration(XEvent *event);
+// libXtst.so.6
+int XTestGrabControl(Display *display, Bool impervious);
+Bool XTestQueryExtension(Display *display, int *events, int *errors, int *major, int *minor);

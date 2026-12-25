@@ -4,7 +4,6 @@ import PlatformServices
 package enum WidgetEngineWire {
     package static let maximumPayloadBytes = 32 << 20
     package static let input: UInt16 = 1, ping: UInt16 = 2
-    private static let onlyPeer = 1
 
     fileprivate static func body(capacity: Int = 0, _ write: (inout IsolatedWriter) -> Void) -> Data {
         var writer = IsolatedWriter(capacity: capacity)
@@ -13,8 +12,8 @@ package enum WidgetEngineWire {
     }
 
     package static func encode(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) -> Data { encode(.message(message)) }
-    package static func encode(_ call: WidgetEngineCall) -> Data { encode(.call(id: onlyPeer, call)) }
-    package static func encodeOpen(features: String, backend: String) -> Data { encode(.open(.engine(features: features, backend: backend), client: onlyPeer)) }
+    package static func encode(_ call: WidgetEngineCall) -> Data { encode(.call(call)) }
+    package static func encodeOpen(features: String, backend: String) -> Data { encode(.open(features: features, backend: backend)) }
     package static func input(_ data: Data) -> WidgetEngineInput? { IsolatedReader.read(data) { try WidgetEngineInput(&$0) } }
     private static func encode(_ input: WidgetEngineInput) -> Data { IsolatedWriter.payload([input]) }
 

@@ -1,10 +1,8 @@
-import Cocoa
 import InputDataUI
 import InputTextView
 import LoomCore
 import LoomTelegram
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 @testable import SettingsUI
 

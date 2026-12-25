@@ -403,8 +403,16 @@ final class LinuxPasskeysTests: XCTestCase {
         let key = self.key()
         key.isTouched = false
         keys = ["hidraw0": key]
-        XCTAssertEqual(register { request in self.onNotice = { if $0 == .touchKey { request.cancel() } } }, .failure(.cancelled))
-        XCTAssertEqual(register { _ in self.onNotice = { [window = self.window] in if $0 == .touchKey { window.onClose?() } } }, .failure(.cancelled))
+        let asked = DispatchSemaphore(value: 0)
+        onNotice = { if $0 == .touchKey { asked.signal() } }
+        XCTAssertEqual(register { request in
+            _ = asked.wait(timeout: .now() + 10)
+            request.cancel()
+        }, .failure(.cancelled))
+        XCTAssertEqual(register { [window] _ in
+            _ = asked.wait(timeout: .now() + 10)
+            window.onClose?()
+        }, .failure(.cancelled))
         checkCancels(key, 2)
         XCTAssertNil(window.onClose)
     }

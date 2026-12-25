@@ -1,19 +1,22 @@
 import Foundation
+import FoundationUtils
 import InputDataUI
 import LoomCore
 import LoomUI
 import ModelPreviewCore
 import PlatformServices
-import SharedCore
 
 final class ModelPreviewLivePool {
     static let shared = ModelPreviewLivePool()
 
     private var view: ModelPreviewSceneView?
     private let owner = ModelPreviewLiveOwner<ModelPreviewBubbleView>()
+    private weak var lastHolder: ModelPreviewBubbleView?
 
     func acquire(for owner: ModelPreviewBubbleView) -> ModelPreviewSceneView? {
         self.owner.transfer(to: owner) { $0.detachLiveView(keepSnapshot: true) }
+        lastHolder?.view.updateNow()
+        lastHolder = owner
         let view = self.view ?? Platform.current.modelPreview?.makeInteractiveView()
         self.view = view
         return view
@@ -36,6 +39,7 @@ public final class ModelPreviewBubbleView {
 
     public var openHandler: (() -> Void)?, fetchHandler: (() -> Void)?, fallbackHandler: (() -> Void)?
 
+    private let store: ModelPreviewStore
     private var screen: LoomEmbeddedScreen!
     public var view: LoomView { screen.view }
     private var snapshot: LoomPixelImage?
@@ -49,15 +53,17 @@ public final class ModelPreviewBubbleView {
     private var task: ModelPreviewTask?
     private var renderedSize: CGSize = .zero
     private var liveView: ModelPreviewSceneView?
+    private var isDelivering = false
 
-    public init() {
+    public init(store: ModelPreviewStore = .shared) {
+        self.store = store
         let images = LoomChainedImageSource(.prefix(Self.snapshotPrefix), fallback: nil) { [weak self] name, _, _, _, update in
             update(self.flatMap { name == Self.snapshotPrefix + "\($0.snapshotRevision)" ? $0.snapshot : nil }, false)
             return nil
         }
         let media: LoomNativeControlFactory = { [weak self] element, _ in
-            guard element.style.image == "modelpreview:live", let live = self?.liveView?.host as? LoomHost else { return nil }
-            return ModelPreviewLiveControl(live)
+            guard element.style.image == "modelpreview:live", let live = self?.liveView?.host as? LoomPlatformView else { return nil }
+            return LoomViewSlot(LoomLayerSlot(content: live, interactive: true).view)
         }
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         screen = LoomEmbeddedScreen(Self.source, environment: environment, account: nil, frame: .zero, images: images, media: media,
@@ -134,7 +140,7 @@ public final class ModelPreviewBubbleView {
         let size = frame.size
         task?.cancel()
         renderedSize = size
-        task = ModelPreviewStore.shared.renderPreview(source, size: size, scale: window.backingScaleFactor, isDark: isDark, completion: { [weak self] model, image, isFinal in
+        task = store.renderPreview(source, size: size, scale: window.backingScaleFactor, isDark: isDark, completion: { [weak self] model, image, isFinal in
             guard let self = self, self.source == source else {
                 return
             }
@@ -226,6 +232,7 @@ public final class ModelPreviewBubbleView {
     }
 
     private func handle(_ event: PlatformInputEvent) -> Bool {
+        guard !isDelivering else { return false }
         let input: ModelPreviewBubbleInput
         switch event.kind {
         case .mouseDown:
@@ -244,16 +251,13 @@ public final class ModelPreviewBubbleView {
         switch action {
         case .passThrough: return false
         case .consume: break
-        case .deliver: liveView?.host.deliver(event)
+        case .deliver:
+            isDelivering = true
+            liveView?.host.deliver(event)
+            isDelivering = false
         case .fetch: fetchHandler?()
         case .fallback: fallbackHandler?()
         }
         return true
     }
-}
-
-private final class ModelPreviewLiveControl: LoomHostProvider {
-    let nativeHost: LoomHost
-    init(_ host: LoomHost) { nativeHost = host }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }

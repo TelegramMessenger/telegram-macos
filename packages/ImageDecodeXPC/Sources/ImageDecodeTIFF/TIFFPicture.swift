@@ -1,7 +1,20 @@
 import Foundation
 import ImageDecodeValidation
 
-public struct TIFFPicture {
+public protocol RowPicture {
+    var width: Int { get }
+    var height: Int { get }
+    var orientation: Int { get }
+    var hasAlpha: Bool { get }
+    var bufferBytes: Int { get }
+    var correctedSize: (width: Double, height: Double)? { get }
+}
+
+public extension RowPicture {
+    var correctedSize: (width: Double, height: Double)? { nil }
+}
+
+public struct TIFFPicture: RowPicture {
     private enum Model: Int {
         case white = 0
         case black = 1
@@ -9,8 +22,11 @@ public struct TIFFPicture {
         case palette = 3
         case cmyk = 5
         case ycc = 6
+        case cieLab = 8
+        case iccLab = 9
 
-        var channels: Int { self == .rgb || self == .ycc ? 3 : self == .cmyk ? 4 : 1 }
+        var isLab: Bool { self == .cieLab || self == .iccLab }
+        var channels: Int { self == .rgb || self == .ycc || isLab ? 3 : self == .cmyk ? 4 : 1 }
     }
 
     private enum Alpha {
@@ -47,6 +63,7 @@ public struct TIFFPicture {
               model != .palette || bits <= 8,
               let formats = directory.values(.sampleFormat, atMost: 8, in: file), formats.allSatisfy({ [1, 2, 4].contains($0) }),
               let compression = value(.compression, 1).flatMap(TIFFCompression.init), let predictor = value(.predictor, 1),
+              !model.isLab || bits >= 8 && samples == 3 && compression != .jpeg,
               model != .ycc || compression == .jpeg, !compression.isFax || bits == 1 && samples == 1 && model.rawValue < 2,
               !compression.allowsPredictor || predictor == 1 || predictor == 2 && bits >= 8,
               let planar = value(.planarConfiguration, 1), (1 ... 2).contains(planar),
@@ -99,7 +116,7 @@ public struct TIFFPicture {
         switch compression {
         case .none: copies = isReversed ? 1 : 0
         case .lzw, .packBits: copies = 1
-        case .group3, .group4, .deflate, .oldDeflate: copies = 3
+        case .ccittRLE, .group3, .group4, .ccittRLEW, .deflate, .oldDeflate: copies = 3
         case .jpeg: copies = 5
         }
         let spare = compression.isDeflate ? 2 * TIFFCompression.spareBytes * planes * columns : 0, source = compression != .none && (isReversed || compression == .jpeg) ? file.bytes.count : 0
@@ -189,7 +206,7 @@ public struct TIFFPicture {
         if compression == .none { return source }
         guard compression.isFax else { return compression.expanded(source, in: range, size: rowBytes * cell.height, isCancelled: isCancelled) }
         var fax = TIFFFax(source, in: range, width: cell.width)
-        return fax.rows(cell.height, isGroup4: compression == .group4, isCompared: (directory.value(.faxOptions, in: file) ?? 0) & 1 != 0, isCancelled: isCancelled)
+        return fax.rows(cell.height, compression: compression, isCompared: (directory.value(.faxOptions, in: file) ?? 0) & 1 != 0, isCancelled: isCancelled)
     }
 
     private func joined(_ range: Range<Int>, _ jpeg: ([UInt8], Int, Int) -> [UInt8]?) -> [UInt8]? {
@@ -262,6 +279,7 @@ public struct TIFFPicture {
             })
         case .rgb, .ycc: colors = profile(levels).flatMap { $0.channels == 3 ? .profile($0) : nil } ?? .rgb
         case .cmyk: colors = .cmyk
+        case .cieLab, .iccLab: colors = .lab(TIFFLab(levels: levels, encoding: model == .cieLab ? .cie : .icc))
         }
         return TIFFPainter(colors: colors, blend: blend, samples: samples, channels: model.channels, scale: scale)
     }

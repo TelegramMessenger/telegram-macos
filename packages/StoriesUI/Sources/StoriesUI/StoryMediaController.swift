@@ -248,7 +248,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
         case "storyMenu":
             guard let item = grid.tiles.items[key], let view = controller?.loomView else { return }
             let menu = storyMenuRecord(item, key: key)
-            var options = LoomMenuOptions(event: Platform.current.input.nativeEvent)
+            var options = LoomMenuOptions(event: Platform.current.input.currentEvent)
             options.images = grid.menuImages
             DispatchQueue.main.async { [weak view] in
                 view?.withMenu(options) { _ = view?.handle("storyMenu", [menu]) }

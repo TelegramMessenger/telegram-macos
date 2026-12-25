@@ -180,6 +180,7 @@ private final class LowDiskWarningOwner {}
 private weak var openLowDiskWarning: LowDiskWarningOwner?
 
 public func showOutOfMemoryWarning<Context: AccountContextProtocol>(freeSpace: UInt64, context: Context) {
+    guard openLowDiskWarning == nil else { return }
     showLowDiskWarning(L.system.memoryWarningText(freeSpace == 0 ? L.system.memoryWarningLessThen1GB : L.system.memoryWarningFreeSpace(Int(freeSpace))), context: context)
 }
 
@@ -187,8 +188,12 @@ public func showVoiceNotStoredWarning<Context: AccountContextProtocol>(sentDurat
     showLowDiskWarning(sentDuration.map { L.system.memoryWarningVoiceCut(.durationTransformed(elapsed: Int($0))) } ?? L.system.memoryWarningVoiceLost, context: context)
 }
 
+public func showVideoNotStoredWarning<Context: AccountContextProtocol>(duration: Double?, isSent: Bool, context: Context) {
+    let length = duration.map { String.durationTransformed(elapsed: Int($0.rounded(.up))) }
+    showLowDiskWarning(length.map { isSent ? L.system.memoryWarningVideoCut($0) : L.system.memoryWarningVideoKept($0) } ?? L.system.memoryWarningVideoLost, context: context)
+}
+
 private func showLowDiskWarning<Context: AccountContextProtocol>(_ info: String, context: Context) {
-    guard openLowDiskWarning == nil else { return }
     let owner = LowDiskWarningOwner()
     openLowDiskWarning = owner
     Analytics.shared.screens.showStandalone(.appLowDiskSpace, owner: owner)

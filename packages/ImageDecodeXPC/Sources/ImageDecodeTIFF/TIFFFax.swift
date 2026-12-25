@@ -134,19 +134,27 @@ struct TIFFFax {
         return (edges, true)
     }
 
-    mutating func rows(_ count: Int, isGroup4: Bool, isCompared: Bool, isCancelled: () -> Bool) -> [UInt8] {
-        let rowBytes = (width + 7) / 8
+    mutating func rows(_ count: Int, compression: TIFFCompression, isCompared: Bool, isCancelled: () -> Bool) -> [UInt8] {
+        let rowBytes = (width + 7) / 8, start = position
+        let alignment = compression == .ccittRLEW ? 16 : compression == .ccittRLE ? 8 : 1
         var output = [UInt8](repeating: 0, count: rowBytes * count), above: [Int] = []
         for row in 0 ..< count {
             if row & 63 == 0, isCancelled() { return [] }
             end = last
-            if !isGroup4 {
+            var isPlain = compression != .group4
+            if compression == .group3 {
                 guard skipLineEnds(isCancelled: isCancelled) else { return Array(output.prefix(row * rowBytes)) }
-                if isCompared { position += 1 }
+                if isCompared {
+                    isPlain = peek(1) == 1
+                    position += 1
+                }
             }
             end = min(last, position + width * 32 + 4096)
-            let isPlain = !isGroup4 && (!isCompared || source[(position - 1) / 8] >> UInt8(7 - (position - 1) % 8) & 1 == 1)
             let (edges, isWhole) = isPlain ? plainRow() : comparedRow(above)
+            if alignment > 1 {
+                guard position <= end else { return Array(output.prefix(row * rowBytes)) }
+                position += (start - position) & (alignment - 1)
+            }
             for index in stride(from: 0, to: edges.count, by: 2) {
                 for x in edges[index] ..< max(edges[index], index + 1 < edges.count ? edges[index + 1] : isWhole ? width : edges[index]) { output[row * rowBytes + x / 8] |= 128 >> UInt8(x & 7) }
             }

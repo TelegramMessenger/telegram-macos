@@ -299,7 +299,7 @@ extension ChatHistoryMediaModeTests {
             chat.settle()
         }
         chat.chat.scrollup()
-        XCTAssertTrue(chat.reach { !chat.history.isAnimateScrolling && chat.shown.last == 120 })
+        XCTAssertTrue(chat.reach { !chat.history.isAnimateScrolling && chat.shown.last == 120 }, "\(chat.shown) \(chat.history.isAnimateScrolling)")
         chat.jump(to: 21, in: anna)
         chat.settle()
         XCTAssertTrue(chat.shown.contains(21), "\(chat.shown)")

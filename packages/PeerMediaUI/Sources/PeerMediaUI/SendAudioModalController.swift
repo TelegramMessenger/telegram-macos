@@ -70,7 +70,7 @@ final class SendAudioPicker: LoomBoundLibrary {
             let (title, performer) = file.musicText
             let wrapper = APSingleWrapper(resource: file.resource, name: title, performer: performer, duration: file.duration, id: file.fileId, file: file)
             let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true)
-            PeerMediaUIHooks.shared.showInlineAudioPlayer(player, context)
+            player.show()
             player.start()
         }
     }
