@@ -76,9 +76,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 38 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 39 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 40 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 41 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 42 | [@prorok210](https://github.com/prorok210) | 1006 | Legend | 18 | 14 | – |
+| 40 | [@prorok210](https://github.com/prorok210) | 1031 | Legend | 19 | 14 | – |
+| 41 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
+| 42 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 43 | [@vezmenov](https://github.com/vezmenov) | 972 | Legend | 29 | 6 | – |
 | 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 880 | Legend | 21 | 10 | 9 |
 | 45 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
