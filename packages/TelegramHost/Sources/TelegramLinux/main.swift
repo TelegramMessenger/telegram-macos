@@ -28,7 +28,7 @@ let links = TelegramStart.takeLinks(from: &arguments)
 func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
 
 do {
-    LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start()))
+    LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make()))
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {

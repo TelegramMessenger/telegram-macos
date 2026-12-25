@@ -29,6 +29,7 @@ let package = Package(
             .product(name: "ApiCredentials", package: "ApiCredentials"),
             .product(name: "AuthUI", package: "AuthUI"),
             .product(name: "AvatarEditorUI", package: "AvatarEditorUI"),
+            .product(name: "ClientNative", package: "TelegramEngine"),
             .product(name: "EncryptionProvider", package: "TelegramEngine"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "LoomCore", package: "Loom"),

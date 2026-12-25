@@ -33,6 +33,13 @@ final class PlatformHeadlessInjectionTests: XCTestCase {
         func endRecording() {}
     }
 
+    private final class CodeSigning: PlatformCodeSigning {
+        var runningIdentity: PlatformCodeIdentity? { nil }
+        func identity(ofBundleAt url: URL) -> PlatformCodeIdentity? { nil }
+        func service(_ helper: IsolatedHelper, inBundleAt url: URL, signedAs identity: PlatformCodeIdentity) -> IsolatedService? { nil }
+        func verify(_ signature: Data, of message: Data, algorithm: PlatformSignatureAlgorithm, certificate: Data) -> Bool { true }
+    }
+
     func testTheHeadlessPlatformAnswersNothingByDefault() {
         let platform = Platform.headless()
         var coordinate: PlatformCoordinate?, place: PlatformPlace?, shared: Bool?
@@ -46,11 +53,13 @@ final class PlatformHeadlessInjectionTests: XCTestCase {
     }
 
     func testGeocoderSharingAndGlassGivenToTheHeadlessPlatformAreTheOnesItAnswersWith() {
-        let geocoder = Geocoder(), sharing = Sharing(), glass = Glass()
-        let platform = Platform.headless(geocoder: geocoder, sharing: sharing, glass: glass)
+        let geocoder = Geocoder(), sharing = Sharing(), glass = Glass(), codeSigning = CodeSigning()
+        let platform = Platform.headless(geocoder: geocoder, sharing: sharing, glass: glass, codeSigning: codeSigning)
         XCTAssertTrue(platform.geocoder === geocoder)
         XCTAssertTrue(platform.sharing === sharing)
         XCTAssertTrue(platform.glass === glass)
+        XCTAssertTrue(platform.codeSigning === codeSigning)
+        XCTAssertTrue(platform.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])))
         var coordinate: PlatformCoordinate?, shared: Bool?
         _ = platform.geocoder.coordinate(of: "Road") { coordinate = $0 }
         platform.sharing.showPicker(items: [.text("a")], relativeTo: .zero, in: NSObject(), preferredEdge: .maxY) { shared = $0 }
