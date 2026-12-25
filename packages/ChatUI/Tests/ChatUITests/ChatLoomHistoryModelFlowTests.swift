@@ -8,6 +8,9 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import FoundationUtils; import Colors
+#if canImport(AppKit)
+import LoomAppKit
+#endif
 @testable import ChatUI
 @testable import ChatCore
 
@@ -289,7 +292,12 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
 
         let wasEnabled = Platform.accessibilityTreeEnabled; Platform.accessibilityTreeEnabled = true; defer { Platform.accessibilityTreeEnabled = wasEnabled }
         let axRows = model.accessibilityRowElements()
-        XCTAssertTrue(model.container.accessibilityRole() == .list && axRows.count == 40 && (axRows.first as? NSAccessibilityElement)?.accessibilityLabel() == "row 39")
+        XCTAssertEqual(axRows.count, 40)
+        #if canImport(AppKit)
+        XCTAssertTrue(model.container.accessibilityRole() == .list && (axRows.first as? NSAccessibilityElement)?.accessibilityLabel() == "row 39")
+        #else
+        XCTAssertEqual((axRows.first as? PlatformAccessibilityNode)?.label, "row 39")
+        #endif
 
         let (im, isurf) = makeModel(rows: 20); isurf.motions.removeAll(); isurf.removing.removeAll(); isurf.insertSignals.removeAll()
         im.instantRowGeometry = true
