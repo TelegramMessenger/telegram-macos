@@ -4,12 +4,11 @@
 # frameworks via scripts/configure_frameworks.sh.
 #
 # It installs every dependency, sets up Rosetta, initialises the required git
-# submodules, applies the source patch needed for recent Xcode/clang, and (with
-# --build) runs the framework build with the correct environment.
+# submodules, and runs the framework build when passed --build.
 #
 # Usage:
-#   sh scripts/setup_build_env.sh            # install/prepare everything
-#   sh scripts/setup_build_env.sh --build    # ...then also build the frameworks
+#   bash scripts/setup_build_env.sh            # install/prepare everything
+#   bash scripts/setup_build_env.sh --build    # ...then also build the frameworks
 #
 # Safe to re-run: every step is idempotent.
 #
@@ -18,8 +17,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." >/dev/null && pwd)"
 
-# Full Xcode (NOT just Command Line Tools) is required by configure_frameworks.sh.
-XCODE_DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 # CMake 4.x removed compatibility with cmake_minimum_required(VERSION < 3.5),
 # which some bundled sources (mozjpeg, td) still declare. This lets them configure.
 export CMAKE_POLICY_VERSION_MINIMUM=3.5
@@ -34,6 +31,11 @@ die()  { printf '\033[1;31m[error]\033[0m %s\n' "$*" >&2; exit 1; }
 [ "$(uname -s)" = "Darwin" ] || die "This script must be run on macOS."
 ARCH="$(uname -m)"
 log "Detected macOS on $ARCH"
+DEVELOPER_DIR="${DEVELOPER_DIR:-$(xcode-select -p)}" || die "Select full Xcode with xcode-select or set DEVELOPER_DIR."
+export DEVELOPER_DIR
+xcodebuild -version >/dev/null || die "Full Xcode is required. Check DEVELOPER_DIR and the Xcode license."
+SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)" && [ -d "$SDK_PATH" ] || die "The selected Xcode has no usable macOS SDK."
+log "Using Xcode at $DEVELOPER_DIR with SDK $SDK_PATH"
 
 # ---------------------------------------------------------------------------
 # 1. Homebrew
@@ -59,7 +61,6 @@ BREW_PACKAGES=(
   meson        # dav1d
   nasm         # OpenH264 (x86_64 assembly)
   yasm         # ffmpeg / libvpx assembly
-  openssl@1.1  # used by several configure steps
   zlib
   autoconf
   libtool
@@ -85,27 +86,7 @@ if [ "$ARCH" = "arm64" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 4. Xcode (full IDE, with command line tools selected)
-# ---------------------------------------------------------------------------
-if [ -d "$XCODE_DEVELOPER_DIR" ]; then
-  ACTIVE="$(xcode-select -p 2>/dev/null || true)"
-  if [ "$ACTIVE" != "$XCODE_DEVELOPER_DIR" ]; then
-    warn "Active developer dir is '$ACTIVE'."
-    warn "configure_frameworks.sh needs full Xcode. Select it with:"
-    warn "    sudo xcode-select -s \"$XCODE_DEVELOPER_DIR\""
-    warn "(or run this build via DEVELOPER_DIR, which --build below does automatically)."
-  fi
-  # Accept the license if needed (no-op if already accepted).
-  DEVELOPER_DIR="$XCODE_DEVELOPER_DIR" xcodebuild -version >/dev/null 2>&1 \
-    || warn "Xcode may require accepting its license: sudo xcodebuild -license accept"
-  log "Full Xcode found at $XCODE_DEVELOPER_DIR"
-else
-  warn "Full Xcode not found at $XCODE_DEVELOPER_DIR."
-  warn "Install it from the App Store (Command Line Tools alone are NOT enough)."
-fi
-
-# ---------------------------------------------------------------------------
-# 5. Git submodules
+# 4. Git submodules
 #    The framework projects build from submodule sources (tg_owt, telegram-ios
 #    third-party: td/dav1d/mozjpeg/ffmpeg, etc.). Requires SSH access to
 #    github.com/gitlab.com, or HTTPS rewrites configured for those hosts.
@@ -115,7 +96,7 @@ if ! git -C "$REPO_DIR" submodule update --init --recursive; then
   warn "Submodule init failed. If you have no SSH keys for github/gitlab, enable HTTPS rewrites:"
   warn '    git config --global url."https://github.com/".insteadOf "git@github.com:"'
   warn '    git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"'
-  warn "then re-run this script."
+  die "Submodule initialization failed. Resolve the Git error above and rerun this script."
 fi
 
 # ---------------------------------------------------------------------------
@@ -126,20 +107,17 @@ cat <<EOF
 
 To build the frameworks, run with full Xcode selected and the CMake policy set:
 
-    DEVELOPER_DIR="$XCODE_DEVELOPER_DIR" \\
+    DEVELOPER_DIR="$DEVELOPER_DIR" \\
     CMAKE_POLICY_VERSION_MINIMUM=3.5 \\
-    sh "$SCRIPT_DIR/configure_frameworks.sh"
+    bash "$SCRIPT_DIR/configure_frameworks.sh"
 
-Tip: configure_frameworks.sh only (re)builds a library when its build/ dir is
-absent. If a previous run failed midway it leaves a partial build/ dir and the
-next run will SKIP it. To force a clean rebuild, set scripts/rebuild to "yes"
-(or delete the relevant core-xprojects/*/build dirs).
+Tip: configure_frameworks.sh validates cached inputs and required outputs.
+Rerun it after an interrupted build to repair incomplete outputs. To force a
+clean rebuild, set scripts/rebuild to "yes", run the script, then restore "no".
 EOF
 
 if [ "${1:-}" = "--build" ]; then
   log "Building frameworks (configure_frameworks.sh)"
-  DEVELOPER_DIR="$XCODE_DEVELOPER_DIR" \
-  CMAKE_POLICY_VERSION_MINIMUM=3.5 \
-  sh "$SCRIPT_DIR/configure_frameworks.sh"
+  bash "$SCRIPT_DIR/configure_frameworks.sh"
   log "Framework build finished."
 fi
