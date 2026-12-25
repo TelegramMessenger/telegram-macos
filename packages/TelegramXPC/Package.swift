@@ -274,6 +274,7 @@ let package = Package(
                 .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxNova", package: "WidgetSandbox"),
+                .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
             ],
             path: "Tests/WidgetEngineXPCTests"),
 

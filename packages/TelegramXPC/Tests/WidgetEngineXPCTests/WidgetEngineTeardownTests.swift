@@ -139,18 +139,6 @@ final class WidgetEngineTeardownTests: XCTestCase {
         channel.close()
     }
 
-    private func connect(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void) {
-        let rig = WidgetEngineRig { _, channel in
-            IsolatedChannel.Handlers(onMessage: { [weak channel] message in channel.map { answer($0, message) } }, onEnd: {})
-        }
-        let channels = rig.channels, recovery = WidgetEngineRecovery()
-        SandboxEngine.remoteChannelFactory = {
-            let channel = WidgetEngineXPCChannel(channels: channels, features: $0, backend: $1, recovery: recovery)
-            channel.openTimeout = 0.5
-            return channel
-        }
-    }
-
     func testHostileEngineMessagesEndTheWidget() throws {
         let hostile: [(String, (IsolatedChannel) -> Void)] = [
             ("unknown kind", { $0.send(999) }),
@@ -163,11 +151,11 @@ final class WidgetEngineTeardownTests: XCTestCase {
             ("oversized stats", { $0.send(WidgetEngineEvent.stats(Data(count: 520)).encoded.kind, WidgetEngineEvent.stats(Data(count: 520)).encoded.body) }),
         ]
         for (name, attack) in hostile {
-            connect { channel, message in
+            connectWidgetEngine(answering: { channel, message in
                 guard let reply = message.reply else { return }
                 reply(WidgetEngineWire.encode(text: nil))
                 attack(channel)
-            }
+            }, recovery: recovery)
             let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
             defer { host.destroy() }
             pumpMain { host.diagnostics.dead != nil }
@@ -176,7 +164,7 @@ final class WidgetEngineTeardownTests: XCTestCase {
         }
 
         for answer in [Data(), Data([2]), WidgetEngineWire.encode(flag: true) + Data([0]), WidgetEngineWire.encode(text: String(repeating: "x", count: 5000))] {
-            connect { $1.reply?(answer) }
+            connectWidgetEngine(answering: { $1.reply?(answer) }, recovery: recovery)
             let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
             defer { host.destroy() }
             pumpMain { host.diagnostics.dead != nil }

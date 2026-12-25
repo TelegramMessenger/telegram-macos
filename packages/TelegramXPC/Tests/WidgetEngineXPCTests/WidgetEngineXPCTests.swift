@@ -21,25 +21,10 @@ final class WidgetEngineXPCTests: XCTestCase {
         service.requiresSandbox = false
         rig = WidgetEngineRig(service)
         recovery = WidgetEngineRecovery()
-        connect(rig)
+        connectWidgetEngine(rig, recovery: recovery)
     }
 
     override func tearDown() { SandboxEngine.remoteChannelFactory = nil }
-
-    private func connect(_ rig: WidgetEngineRig, openTimeout: TimeInterval = WidgetEngineXPCChannel.openTimeout) {
-        let channels = rig.channels, recovery = self.recovery!
-        SandboxEngine.remoteChannelFactory = {
-            let channel = WidgetEngineXPCChannel(channels: channels, features: $0, backend: $1, recovery: recovery)
-            channel.openTimeout = openTimeout
-            return channel
-        }
-    }
-
-    private func connect(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void) {
-        connect(WidgetEngineRig { _, channel in
-            IsolatedChannel.Handlers(onMessage: { [weak channel] message in channel.map { answer($0, message) } }, onEnd: {})
-        }, openTimeout: 0.5)
-    }
 
     private func bootedHost(_ html: String, pools: Bool = false, options mutate: ((inout WidgetHost.Options) -> Void)? = nil) throws -> (WidgetHost, TestRendererProbe) {
         let probe = TestRendererProbe()
@@ -132,7 +117,7 @@ final class WidgetEngineXPCTests: XCTestCase {
         pumpMain { killed.diagnostics.dead != nil }
         XCTAssertEqual(killed.diagnostics.dead, "the widget engine process ended")
 
-        connect(answering: { _, _ in })
+        connectWidgetEngine(answering: { _, _ in }, recovery: recovery)
         let hung = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
         defer { hung.destroy() }
         pumpMain { hung.diagnostics.dead != nil }

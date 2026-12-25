@@ -44,6 +44,21 @@ final class WidgetEngineRig {
     func crash() { helpers.crash(WidgetServiceHelper.name) }
 }
 
+func connectWidgetEngine(_ rig: WidgetEngineRig, recovery: WidgetEngineRecovery, openTimeout: TimeInterval = WidgetEngineXPCChannel.openTimeout) {
+    let channels = rig.channels
+    SandboxEngine.remoteChannelFactory = {
+        let channel = WidgetEngineXPCChannel(channels: channels, features: $0, backend: $1, recovery: recovery)
+        channel.openTimeout = openTimeout
+        return channel
+    }
+}
+
+func connectWidgetEngine(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void, recovery: WidgetEngineRecovery) {
+    connectWidgetEngine(WidgetEngineRig { _, channel in
+        IsolatedChannel.Handlers(onMessage: { [weak channel] message in channel.map { answer($0, message) } }, onEnd: {})
+    }, recovery: recovery, openTimeout: 0.5)
+}
+
 final class StubWidgetEngine {
     private(set) lazy var rig = WidgetEngineRig { [weak self] _, channel in self?.accept(channel) }
     private let lock = NSLock()
