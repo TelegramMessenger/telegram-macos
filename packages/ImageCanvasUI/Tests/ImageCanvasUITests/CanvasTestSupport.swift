@@ -75,7 +75,9 @@ func canvasSRGBComponents(_ color: [CGFloat], in space: LoomColorSpace) throws -
 func canvasBitmap(_ width: Int, _ height: Int, space: LoomColorSpace = canvasSRGB, opaque: Bool = false, _ fills: [([CGFloat], CGRect)] = []) throws -> LoomPixelImage {
     var drawing = LoomPictureDrawing(size: CGSize(width: width, height: height), space: space, isOpaque: opaque)
     if opaque { drawing.fill(drawing.bounds, .black) }
-    for (color, rect) in fills { drawing.fill(rect, LoomColor(red: color[0], green: color[1], blue: color[2], alpha: 1)) }
+    for (color, rect) in fills {
+        drawing.fill(CGRect(x: rect.minX, y: CGFloat(height) - rect.maxY, width: rect.width, height: rect.height), LoomColor(red: color[0], green: color[1], blue: color[2], alpha: 1))
+    }
     return try XCTUnwrap(drawing.image())
 }
 #endif
