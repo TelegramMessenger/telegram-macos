@@ -198,7 +198,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     deinit { observers.forEach { $0.cancel() } }
 
     private func copies() -> Bool {
-        guard let copy = router.copy ?? copyhandler else { return false }
+        guard let copy = router.copy ?? copyhandler ?? (focusTarget as? PortableHosts.FocusAnchor)?.copied else { return false }
         copy()
         return true
     }
@@ -400,9 +400,9 @@ final class PortableHosts: HostProvider {
         LoomPopoverSurface(content, in: parent, frame: frame, corner: corner, background: background)
     }
 
-    private final class FocusAnchor: LoomFocusObserver {
-        let resigned: () -> Void
-        init(_ resigned: @escaping () -> Void) { self.resigned = resigned }
+    fileprivate final class FocusAnchor: LoomFocusObserver {
+        let copied: () -> Void, resigned: () -> Void
+        init(copied: @escaping () -> Void, resigned: @escaping () -> Void) { (self.copied, self.resigned) = (copied, resigned) }
         func focusChanged(_ focused: Bool) { if !focused { resigned() } }
     }
 
@@ -446,7 +446,7 @@ final class PortableHosts: HostProvider {
         }
     }
 
-    func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(resigned) }
+    func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, resigned: resigned) }
     var controlsInset: CGFloat { 0 }
     func controlClickHandled() {}
     func clip(_ host: LoomHost) { host.hostView?.masksToBounds = true }

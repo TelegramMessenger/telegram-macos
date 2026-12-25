@@ -18,7 +18,7 @@ final class PortableDeliveryTests: XCTestCase {
         let keyCode: UInt16
         var eventPhase: LoomEventPhase { [] }
         var eventMomentum: LoomEventPhase { [] }
-        var eventModifiers: LoomModifierFlags { [] }
+        let eventModifiers: LoomModifierFlags
         var rawScrollDelta: (x: Double, y: Double, count: Int) { (0, 0, 0) }
         var timestamp: TimeInterval { 0 }
         var eventNumber: Int { 0 }
@@ -32,14 +32,17 @@ final class PortableDeliveryTests: XCTestCase {
         var magnification: CGFloat { 0 }
         var rotation: Float { 0 }
         var isARepeat: Bool { false }
-        var characters: String? { nil }
-        var charactersIgnoringModifiers: String? { nil }
+        let characters: String?
+        var charactersIgnoringModifiers: String? { characters }
 
-        init(_ kind: LoomEventKind, key: UInt16 = 0, in window: LoomViewWindow) { (eventKind, eventWindow, locationInWindow, keyCode) = (kind, window, CGPoint(x: 50, y: 50), key) }
+        init(_ kind: LoomEventKind, key: UInt16 = 0, characters: String? = nil, modifiers: LoomModifierFlags = [], in window: LoomViewWindow) {
+            (eventKind, eventWindow, locationInWindow, keyCode) = (kind, window, CGPoint(x: 50, y: 50), key)
+            (self.characters, eventModifiers) = (characters, modifiers)
+        }
     }
 
     private final class TextInput: LoomDocumentTextInput {
-        var keys: [UInt16] = []
+        var keys: [UInt16] = [], commands: [String] = []
         var string = ""
         var selection = NSRange(location: 0, length: 0)
         var markedRange = NSRange(location: NSNotFound, length: 0)
@@ -50,8 +53,12 @@ final class PortableDeliveryTests: XCTestCase {
         func select(_ range: NSRange) {}
         func rect(for proposedRange: NSRange) -> (rect: CGRect, range: NSRange)? { nil }
         func index(at point: CGPoint) -> Int { 0 }
-        func handleKey(_ event: LoomInputEvent) -> Bool { keys.append(event.keyCode); return true }
-        func performCommand(_ name: String) -> Bool { false }
+        func handleKey(_ event: LoomInputEvent) -> Bool {
+            guard event.eventModifiers.isEmpty else { return false }
+            keys.append(event.keyCode)
+            return true
+        }
+        func performCommand(_ name: String) -> Bool { commands.append(name); return true }
     }
 
     private func makeView(in parent: LoomHostView) throws -> LoomView {
@@ -126,6 +133,34 @@ final class PortableDeliveryTests: XCTestCase {
         view.deliver(try XCTUnwrap(Event(.keyDown, key: escapeKey, in: window).platformEvent))
         XCTAssertEqual([input.string, "\(input.markedRange.location)"], ["", "\(NSNotFound)"])
         XCTAssertEqual(input.keys, [returnKey])
+    }
+
+    func testCopyTakesTheSelectionThatHasTheFocus() throws {
+        let window = makeWindow(), view = try makeView(in: window.root), input = TextInput(), board = Platform.current.pasteboard
+        view.documentTextInput = input
+        var selected: String? = "from a message"
+        let selection = Hosts.current.focusAnchor(copied: { selected.map { _ = board.copy($0) } }, resigned: { selected = nil })
+        func copy() { _ = window.send(Event(.keyDown, key: 8, characters: "c", modifiers: .command, in: window)) }
+        board.copy("before")
+        copy()
+        XCTAssertEqual(board.string(forType: .string), "before")
+
+        window.makeFirstResponder(selection)
+        copy()
+        XCTAssertEqual(board.string(forType: .string), "from a message")
+        XCTAssertEqual(input.commands, [])
+
+        board.copy("before")
+        window.makeFirstResponder(view)
+        XCTAssertNil(selected)
+        copy()
+        XCTAssertEqual(board.string(forType: .string), "before")
+        XCTAssertEqual(input.commands, ["copy:"])
+
+        selected = nil
+        window.makeFirstResponder(selection)
+        copy()
+        XCTAssertEqual(board.string(forType: .string), "before")
     }
 }
 #endif
