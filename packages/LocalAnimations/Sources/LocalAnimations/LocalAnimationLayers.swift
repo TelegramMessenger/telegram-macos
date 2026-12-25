@@ -15,27 +15,31 @@ public enum LocalAnimationLayers {
         return LocalAnimationLayer(source, data: data)
     }
 
-    struct Source {
-        let sticker: LocalAnimatedSticker
+    public struct Source {
+        public let sticker: LocalAnimatedSticker
         let flags: [String]
         let recolor: (color: PlatformColor, keyPaths: [String])?
 
-        var policy: LottiePlayPolicy {
-            if flags.contains("still") { return .framesCount(1) }
-            if flags.contains("once") { return .onceEnd }
+        public var isOnce: Bool { flags.contains("once") }
+        public var isStill: Bool { !isOnce && flags.contains("still") }
+        public var isTinted: Bool { flags.contains("tint") }
+
+        public var policy: LottiePlayPolicy {
+            if isOnce { return .onceEnd }
+            if isStill { return .framesCount(1) }
             return flags.contains("loop") ? .loop : sticker.playPolicy
         }
 
-        func colors(tint: PlatformColor?) -> [LottieColor] {
+        public func colors(tint: PlatformColor?) -> [LottieColor] {
             let tinted = tint.map { [LottieColor(keyPath: "", color: $0)] } ?? []
-            if flags.contains("still") { return flags.contains("tint") ? tinted : [] }
-            if flags.contains("once") { return tinted }
-            if flags.contains("tint"), !tinted.isEmpty { return tinted }
+            if isOnce { return tinted }
+            if isStill { return isTinted ? tinted : [] }
+            if isTinted, !tinted.isEmpty { return tinted }
             return recolor.map { recolor in recolor.keyPaths.map { LottieColor(keyPath: $0, color: recolor.color) } } ?? []
         }
     }
 
-    static func source(_ image: String) -> Source? {
+    public static func source(_ image: String) -> Source? {
         guard image.hasPrefix(prefix) else { return nil }
         let parts = image.dropFirst(prefix.count).split(separator: ":").map(String.init)
         guard let name = parts.first, let sticker = LocalAnimatedSticker(rawValue: name) else { return nil }

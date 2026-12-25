@@ -22,6 +22,11 @@ final class LocalAnimationLayersTests: XCTestCase {
         XCTAssertEqual(try source("lottie:monkey_unsee:loop").policy, .loop)
         XCTAssertEqual(try source("lottie:global_autoremove:once").policy, .onceEnd)
         XCTAssertEqual(try source("lottie:global_autoremove:still").policy, .framesCount(1))
+        XCTAssertEqual(try source("lottie:global_autoremove:still:once").policy, .onceEnd)
+        for (flags, once, still, tinted) in [("", false, false, false), (":once", true, false, false), (":still", false, true, false), (":still:tint", false, true, true), (":once:still", true, false, false), (":loop:tint", false, false, true)] {
+            let source = try source("lottie:global_autoremove" + flags)
+            XCTAssertEqual([source.isOnce, source.isStill, source.isTinted], [once, still, tinted], flags)
+        }
     }
 
     func testTheTintAndTheRecolorGoWhereTheMacPutsThem() throws {
