@@ -65,8 +65,7 @@ final class PortablePDFTypeface {
         let visible = composed.unicodeScalars.reduce(0) { $0 + ($1.properties.isDefaultIgnorableCodePoint ? 0 : 1) }
         guard visible > 0 else { return [] }
         if visible > 1, composed.count == 1, let joined = composed.first {
-            let glyphs = font.glyphs(in: joined)
-            if glyphs.count == 1, glyphs[0] != 0 { return [(glyphs[0], text)] }
+            if let glyphs = font.shape(joined)?.glyphs, glyphs.count == 1 { return [(glyphs[0], text)] }
         }
         var shape = Shape(), pending = String.UnicodeScalarView()
         for scalar in composed.unicodeScalars {

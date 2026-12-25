@@ -125,7 +125,7 @@ private struct PortablePDFComposer {
 
     private mutating func load(_ file: PlatformFontFile) -> Int? {
         if let known = loaded[file] { return known }
-        let faces = PlatformInstalledFonts.faces(file.path, files: files)
+        let faces = InstalledFonts.faces(file.path, files: files)
         var index: Int?
         if faces.indices.contains(file.face), let typeface = PortablePDFTypeface(faces[file.face]) {
             index = typefaces.count

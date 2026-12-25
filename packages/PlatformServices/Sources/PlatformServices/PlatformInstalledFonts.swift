@@ -9,7 +9,7 @@ public final class PlatformInstalledFonts {
     }
 
     private static let plainStyles: Set<String> = ["Regular", "Book", "Roman", "Normal", "Bold", "Italic", "Oblique", "Bold Italic", "Bold Oblique"]
-    private let directories: [String]
+    private let installed: InstalledFonts
     private let families: [String]
     private let monospacedFamilies: [String]
     private let lock = NSLock()
@@ -17,8 +17,8 @@ public final class PlatformInstalledFonts {
     private var coverage: [PlatformFontFile: Set<UInt32>] = [:]
     private var everyScalar: Set<UInt32>?
 
-    public init(directories: [String], families: [String], monospacedFamilies: [String]) {
-        (self.directories, self.families, self.monospacedFamilies) = (directories, families, monospacedFamilies)
+    public init(_ installed: InstalledFonts, families: [String], monospacedFamilies: [String]) {
+        (self.installed, self.families, self.monospacedFamilies) = (installed, families, monospacedFamilies)
     }
 
     public func file(for font: PlatformPDFFont) -> PlatformFontFile? {
@@ -49,43 +49,23 @@ public final class PlatformInstalledFonts {
 
     private func covered(by file: PlatformFontFile) -> Set<UInt32> {
         if let covered = coverage[file] { return covered }
-        let faces = Self.faces(file.path, files: Platform.current.regularFiles)
+        let faces = InstalledFonts.faces(file.path)
         let covered = faces.indices.contains(file.face) ? Set(OpenTypeFont.coverage(of: faces[file.face]).keys) : []
         coverage[file] = covered
         return covered
     }
 
     private func installedFaces() -> (names: [String: [Face]], all: [Face]) {
-        let installed = found ?? scan()
-        found = installed
-        return installed
-    }
-
-    private func scan() -> (names: [String: [Face]], all: [Face]) {
-        var found: [String: [Face]] = [:], all: [Face] = []
-        for directory in directories {
-            let names = (try? FileManager.default.subpathsOfDirectory(atPath: directory)) ?? []
-            for name in names.sorted() where ["ttf", "ttc"].contains((name as NSString).pathExtension.lowercased()) {
-                let path = directory + "/" + name
-                for (index, face) in Self.faces(path, files: Platform.current.regularFiles).enumerated() where face.has("glyf") {
-                    let names = face.names, style = names.style.first ?? "Regular"
-                    let entry = Face(file: PlatformFontFile(path: path, face: index), isBold: style.contains("Bold"),
-                                     isItalic: style.contains("Italic") || style.contains("Oblique"), isPlain: Self.plainStyles.contains(style))
-                    for key in Set(names.family + names.postScript) { found[key, default: []].append(entry) }
-                    all.append(entry)
-                }
-            }
+        if let found { return found }
+        var names: [String: [Face]] = [:], all: [Face] = []
+        for face in installed.installedFaces() where face.hasOutlines && ["ttf", "ttc"].contains((face.file.path as NSString).pathExtension.lowercased()) {
+            let style = face.names.style.first ?? "Regular"
+            let entry = Face(file: face.file, isBold: style.contains("Bold"), isItalic: style.contains("Italic") || style.contains("Oblique"),
+                             isPlain: Self.plainStyles.contains(style))
+            for key in Set(face.names.family + face.names.postScript) { names[key, default: []].append(entry) }
+            all.append(entry)
         }
-        return (found, all)
-    }
-
-    static func faces(_ path: String, files: PlatformRegularFiles) -> [OpenTypeFace] {
-        let path = URL(fileURLWithPath: path).followingLinks.path
-        return OpenTypeFace.faces { offset, count in
-            guard offset >= 0, count > 0, count <= 1 << 24 else { return nil }
-            let start = UInt64(offset)
-            let read = files.readFile(path, range: { length in min(start, length) ..< min(start + UInt64(count), length) })
-            return read?.bytes.count == count ? read?.bytes : nil
-        }
+        found = (names, all)
+        return (names, all)
     }
 }
