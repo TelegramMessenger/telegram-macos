@@ -41,10 +41,13 @@ final class TestHost {
     func setMarkedText(_ text: String, selectedRange: NSRange, replacementRange: NSRange) { canvas.mark(text, selecting: selectedRange, replacing: replacementRange) }
     func setMarkedText(_ text: NSAttributedString, selectedRange: NSRange, replacementRange: NSRange) { canvas.mark(text.string, selecting: selectedRange, replacing: replacementRange) }
     func unmarkText() { canvas.unmark() }
-    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? {
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: inout NSRange) -> NSAttributedString? {
         guard let result = canvas.substring(in: range) else { return nil }
-        actualRange?.pointee = result.range
+        actualRange = result.range
         return result.text
+    }
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: Never?) -> NSAttributedString? {
+        canvas.substring(in: range)?.text
     }
     func accessibilityPlaceholderValue() -> String? { canvas.accessibility.placeholder }
     func accessibilityValue() -> Any? { canvas.accessibility.value }
