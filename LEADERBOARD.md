@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 15603 | Legend | 209 | 123 | 3395 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 15703 | Legend | 209 | 123 | 3495 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13076 | Legend | 756 | 118 | 1574 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
@@ -47,9 +47,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@markovvii](https://github.com/markovvii) | 3555 | Legend | 63 | 35 | 221 |
 | 10 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
-| 11 | [@Jevga22](https://github.com/Jevga22) | 2741 | Legend | 64 | 25 | 57 |
-| 12 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2687 | Legend | 162 | 41 | 452 |
-| 13 | [@amrual](https://github.com/amrual) | 2682 | Legend | 45 | 12 | 1089 |
+| 11 | [@amrual](https://github.com/amrual) | 2797 | Legend | 45 | 12 | 1204 |
+| 12 | [@Jevga22](https://github.com/Jevga22) | 2766 | Legend | 65 | 25 | 57 |
+| 13 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2687 | Legend | 162 | 41 | 452 |
 | 14 | [@adirov](https://github.com/adirov) | 2645 | Legend | 40 | 23 | 328 |
 | 15 | [@scarexx](https://github.com/scarexx) | 2446 | Legend | 82 | 25 | 154 |
 | 16 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
@@ -69,7 +69,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 31 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 32 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 33 | [@vezmenov](https://github.com/vezmenov) | 1383 | Legend | 42 | 7 | 25 |
+| 33 | [@vezmenov](https://github.com/vezmenov) | 1421 | Legend | 42 | 7 | 63 |
 | 34 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
 | 35 | [@ZHURIk29](https://github.com/ZHURIk29) | 1353 | Legend | 31 | 12 | 31 |
 | 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1294 | Legend | 20 | 10 | 319 |
