@@ -76,6 +76,7 @@ final class PortableTextLayout: PlatformTextLayout {
 final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     private let editor: LoomTypesetEditor
     private let textLayout: PortableTextLayout
+    private var clicks = 0
 
     init(size: CGSize, attributes: [NSAttributedString.Key: Any], rules: PlatformTextLineRules) {
         editor = LoomTypesetEditor(attributes: [NSAttributedString.Key.foregroundColor: PlatformColor.black.ink].merging(attributes) { $1 })
@@ -115,7 +116,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         let index = editor.index(at: point), hasMarkedText = editor.markedRange.location != NSNotFound
         if !hasMarkedText, !NSLocationInRange(index, editor.selection) { editor.select(NSRange(location: index, length: 0)) }
         let isEditable = editor.isEditable, selects = editor.selection.length > 0
-        let commands = PlatformTextCommand.Kind.allCases.compactMap { kind -> PlatformTextCommand? in
+        let commands = [PlatformTextCommand.Kind.cut, .copy, .paste, .selectAll].compactMap { kind -> PlatformTextCommand? in
             let name: String
             switch kind {
             case .cut where isEditable && selects: name = "cut:"
@@ -129,7 +130,24 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
             }
             return PlatformTextCommand(kind) { [weak self] in _ = self?.editor.performCommand(name) }
         }
-        return host.showEditorMenu(commands, event: PortableEvent(event))
+        var isShown = true
+        clicks += 1
+        editor.misspelling(at: point) { [weak self, clicks] word in
+            guard let self, clicks == self.clicks else { return }
+            isShown = self.host?.showEditorMenu(corrections(of: word) + commands + spellingSwitch, event: PortableEvent(event)) ?? false
+        }
+        return isShown
+    }
+
+    private func corrections(of word: LoomMisspelling?) -> [PlatformTextCommand] {
+        guard let word, editor.isEditable, let speller = LoomTypesetEditor.speller else { return [] }
+        return word.guesses.map { guess in PlatformTextCommand(.correction(guess)) { [weak self] in self?.editor.correct(word, with: guess) } }
+            + [PlatformTextCommand(.ignoreSpelling) { speller.ignore(word.word) }, PlatformTextCommand(.learnSpelling) { speller.learn(word.word) }]
+    }
+
+    private var spellingSwitch: [PlatformTextCommand] {
+        guard editor.isEditable, LoomTypesetEditor.speller != nil else { return [] }
+        return [PlatformTextCommand(.checkSpelling(isOn: editor.isContinuousSpellCheckingEnabled)) { [weak self] in _ = self?.editor.performCommand("toggleContinuousSpellChecking:") }]
     }
 
     private func paste(_ native: () -> Void) {

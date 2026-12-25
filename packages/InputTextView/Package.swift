@@ -85,7 +85,7 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ] + (portableOnly ? [
-                .product(name: "ColorPalette", package: "ColorPalette"), .product(name: "InAppSettings", package: "InAppSettings"), .product(name: "LoomNavigation", package: "Loom"),
+                .product(name: "ColorPalette", package: "ColorPalette"), .product(name: "InAppSettings", package: "InAppSettings"), .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomSpelling", package: "Loom"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"),
             ] : []), exclude: portableOnly ? [] : ["MessageFieldTests.swift"]),
     ] + (portableOnly ? [] : [
