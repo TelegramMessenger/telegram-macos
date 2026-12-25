@@ -38,7 +38,7 @@ public final class TelegramStart {
     private let shared: StartShared
     private let navigation: LoomNavigationHost
     private let libraries: StartLibraries
-    private let settings = StartSettings()
+    private let settings = UserDefaults.settings
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
     private var signIn: SignIn?
@@ -149,7 +149,7 @@ public final class TelegramStart {
     }
 
     public func finish() {
-        settings.save()
+        settings.synchronize()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
     }
 
