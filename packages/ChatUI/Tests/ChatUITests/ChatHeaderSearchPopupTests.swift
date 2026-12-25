@@ -1,13 +1,19 @@
+#if canImport(AppKit)
 import AppKit
+#endif
 import ChatHistoryModel
+import Foundation
 import InputDataUI
+import LoomCore
+import LoomSignalBridge
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import XCTest
 @testable import ChatHeaderPanels
 @testable import ChatUI
@@ -22,10 +28,10 @@ extension ChatHistoryMediaModeTests {
         UITestBootstrap.install()
         let context = try makeLoomContext()
         let frame = NSRect(x: 16, y: 20, width: 600, height: 420)
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480), styleMask: .borderless, backing: .buffered, defer: true)
+        let window = UITestBootstrap.window(size: CGSize(width: 640, height: 480)); defer { window.close() }
         context.playbackWindow = window
-        let parent = View(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
-        window.contentView = parent
+        let parent = LoomHostView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
+        window.show(parent)
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history)
         var hits: [String] = []
         interaction.mentionPressed = { hits.append("mention tap") }; interaction.clearMentions = { hits.append("mention hold") }
@@ -50,7 +56,10 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.history.view.frame, size.bounds)
         XCTAssertTrue(chat.view.subviews.allSatisfy { $0.autoresizingMask.isEmpty || $0.frame == size.bounds })
         chat.view.setFrameSize(NSSize(width: 610, height: 400)); chat.updateLayout("panels")
-        XCTAssertTrue(chat.history.view.frame == NSRect(x: 0, y: 0, width: 610, height: 400) && chat.history.view.layer?.animationKeys()?.isEmpty == false)
+        XCTAssertEqual(chat.history.view.frame, NSRect(x: 0, y: 0, width: 610, height: 400))
+        #if canImport(AppKit)
+        XCTAssertEqual(chat.history.view.layer?.animationKeys()?.isEmpty, false)
+        #endif
         chat.view.setFrameSize(size); chat.updateLayout()
         XCTAssertEqual(chat.history.view.frame, size.bounds)
 
@@ -71,12 +80,14 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(ChatScreenLoomHost.containsNavigationHit(in: nav, at: CGPoint(x: r.midX, y: r.midY)) && button.style.accessibilityRole == "button")
         }
         XCTAssertFalse(ChatScreenLoomHost.containsNavigationHit(in: nav, at: CGPoint(x: 10, y: 150)))
-        func heard(_ point: CGPoint, by view: NSView) -> AnyObject? {
+        func heard(_ point: CGPoint, by view: LoomPlatformView) -> AnyObject? {
             view.accessibilityHitTest(window.convertPoint(toScreen: nav.convert(point, to: nil))) as AnyObject?
         }
+        #if canImport(AppKit)
         for r in buttons.map({ nav.rect(of: $0) }) {
             XCTAssertEqual((heard(CGPoint(x: r.midX, y: r.midY), by: nav) as? NSAccessibilityProtocol)?.accessibilityRole(), .button)
         }
+        #endif
         let row = CGPoint(x: 10, y: 150), typing = chat.inputView.textFieldContainer
         let field = typing.rect(typing.bounds, toHost: nav), middle = CGPoint(x: field.midX, y: field.midY)
         XCTAssertNotNil(heard(row, by: chat.history.view))
@@ -104,11 +115,11 @@ extension ChatHistoryMediaModeTests {
     func testForumSidebarAndMenuButtonsReachTheChat() throws {
         UITestBootstrap.install()
         let context = try makeLoomContext(), frame = NSRect(x: 0, y: 0, width: 600, height: 420)
-        let window = Window(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let window = UITestBootstrap.window(size: frame.size); defer { window.close() }
         context.playbackWindow = window
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history)
         let chat = ChatControllerView(frame: frame, chatInteraction: interaction)
-        window.contentView = chat.view
+        window.show(chat.view)
         var opened: [Bool] = [], menus = 0
         chat.onForumSidebarToggle = { opened.append($0) }
         chat.bubblesView.menuContextMenu = { menus += 1; return nil }
@@ -149,9 +160,9 @@ extension ChatHistoryMediaModeTests {
         search.cancelSearch(); XCTAssertTrue(search.tokenState == .none && search.placeholderTextInset == search.startTextInset && requests == ["", "", ""])
 
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
-        let window = Window(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = UITestBootstrap.window(size: bounds.size, deferred: false)
         context.playbackWindow = window
-        defer { context.playbackWindow = nil }
+        defer { context.playbackWindow = nil; window.close() }
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history)
         let chat = ChatControllerView(frame: bounds, chatInteraction: interaction), header = chat.header
         func update(_ state: ChatHeaderState, animated: Bool) {
@@ -182,9 +193,9 @@ extension ChatHistoryMediaModeTests {
     func testPaidMessagesPanelFollowsTheOpenDirectMessagesTopic() throws {
         UITestBootstrap.install()
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
-        let window = Window(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        let window = UITestBootstrap.window(size: bounds.size)
         context.playbackWindow = window
-        defer { context.playbackWindow = nil }
+        defer { context.playbackWindow = nil; window.close() }
         let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(30))
         let channel = makeChatTestChannel(id: channelId, title: "Direct", info: .group(.init(flags: [])), flags: [.isMonoforum])
         let interaction = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
@@ -219,8 +230,8 @@ extension ChatHistoryMediaModeTests {
         UITestBootstrap.install()
         installChatHeaderPanelsHooksIfNeeded()
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
-        let container = View(frame: bounds), window = Window(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
-        context.playbackWindow = window; window.contentView = container
+        let container = LoomHostView(frame: bounds), window = UITestBootstrap.window(size: bounds.size); defer { window.close() }
+        context.playbackWindow = window; window.show(container)
         let viewport = bounds, screen = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: bounds, chatTheme: theme, page: nil))
         let root = screen.view, slots = screen.slots
         container.addSubview(root)
@@ -261,10 +272,16 @@ extension ChatHistoryMediaModeTests {
             setSearch(header, .init(main: .search(interactions, nil, nil, nil, nil, location)), animated: false)
             let c = try XCTUnwrap(header.searchController)
             let el = try XCTUnwrap(document.view.element(id: c.documentRowKey + "|field"))
-            XCTAssertTrue(document.view.nativeView(for: el) === c.searchView.presentationView && c.searchView.field.textInput.isDescendant(of: c.searchView.presentationView) && c.searchView.field.textInput.delegate === c.searchView.field)
+            XCTAssertTrue(document.view.nativeView(for: el) === c.searchView.presentationView)
+            #if canImport(AppKit)
+            XCTAssertTrue(c.searchView.field.textInput.isDescendant(of: c.searchView.presentationView) && c.searchView.field.textInput.delegate === c.searchView.field)
+            #else
+            let input = try XCTUnwrap(c.searchView.field.textInput)
+            XCTAssertEqual((input as? LoomHostView ?? (input as? LoomViewInput)?.view)?.isDescendant(of: c.searchView.presentationView), true)
+            #endif
             return c.searchView
         }
-        func waitForPopup(in field: ChatSearchView, file: StaticString = #filePath, line: UInt = #line) throws -> NSView {
+        func waitForPopup(in field: ChatSearchView, file: StaticString = #filePath, line: UInt = #line) throws -> LoomPlatformView {
             let prev = Set(root.subviews.map(ObjectIdentifier.init))
             let popup = { root.subviews.first { !prev.contains(ObjectIdentifier($0)) && ($0 as? LoomView)?.element(id: "suggestions-scroll") != nil } }
             field.setString(query)
@@ -285,8 +302,8 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(header.searchController == nil && document.view.element(id: "glass.panels") == nil && searchResult.messages.isEmpty && results.superview == nil)
 
         let reopened = try openSearch(), reopenedResults = try waitForPopup(in: reopened)
-        let clear = try XCTUnwrap(reopened.presentationView.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityRole() == .button })
-        XCTAssertTrue(clear.accessibilityPerformPress() && reopened.query == "" && searchResult.messages.isEmpty)
+        try reopened.presentationView.pressForScreenReader()
+        XCTAssertTrue(reopened.query == "" && searchResult.messages.isEmpty)
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in reopenedResults.superview == nil }, object: nil)], timeout: 3)
         XCTAssertNotNil(header.searchController)
         guard reopenedResults.superview == nil else { return }
