@@ -449,42 +449,9 @@ private struct RasterPaint {
 
     @available(macOS 26.0, *)
     private func blendMaskedRange(into words: inout MutableSpan<UInt32>, rowStart: Int, active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool, square: Float, shape: RoundedRow, maskSpan: Span<Float>, rampSpan: Span<SIMD4<Float>>) {
-        for x in active.lowerBound ..< inner.lowerBound {
-            let m = maskSpan[x]
-            if m > 0 { words[rowStart + x] = blendPixel(words[rowStart + x], x: x, coverage: m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square) }
-        }
-        if isSolid || square >= 1 {
-            let sample = isSolid ? rampSpan[0] : rampSpan[Self.steps]
-            if sample != .zero {
-                for x in inner {
-                    let m = maskSpan[x]
-                    if m > 0 { words[rowStart + x] = Self.blendSample(words[rowStart + x], sample: sample, coverage: m) }
-                }
-            }
-        } else {
-            let cx = SIMD4<Float>(repeating: center.x), sx = SIMD4<Float>(repeating: slope.x), sq = SIMD4<Float>(repeating: square)
-            var x = inner.lowerBound, xf = SIMD4<Float>(repeating: Float(x)) + Self.offsets4
-            while x + 4 <= inner.upperBound {
-                let m0 = maskSpan[x], m1 = maskSpan[x + 1], m2 = maskSpan[x + 2], m3 = maskSpan[x + 3]
-                if m0 > 0 || m1 > 0 || m2 > 0 || m3 > 0 {
-                    let t = Self.stepsFor4(xf, centerX: cx, slopeX: sx, sq: sq)
-                    let d = rowStart + x
-                    if m0 > 0 { words[d] = Self.blendSample(words[d], sample: rampSpan[Int(t[0])], coverage: m0) }
-                    if m1 > 0 { words[d + 1] = Self.blendSample(words[d + 1], sample: rampSpan[Int(t[1])], coverage: m1) }
-                    if m2 > 0 { words[d + 2] = Self.blendSample(words[d + 2], sample: rampSpan[Int(t[2])], coverage: m2) }
-                    if m3 > 0 { words[d + 3] = Self.blendSample(words[d + 3], sample: rampSpan[Int(t[3])], coverage: m3) }
-                }
-                x += 4; xf += Self.step4
-            }
-            while x < inner.upperBound {
-                let m = maskSpan[x]
-                if m > 0 { words[rowStart + x] = Self.blendSample(words[rowStart + x], sample: rampSpan[stepIndex(x, square: square)], coverage: m) }
-                x += 1
-            }
-        }
-        for x in inner.upperBound ..< active.upperBound {
-            let m = maskSpan[x]
-            if m > 0 { words[rowStart + x] = blendPixel(words[rowStart + x], x: x, coverage: m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square) }
+        forEachMaskedSample(active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square,
+                            shape: shape, mask: { maskSpan[$0] }, ramp: { rampSpan[$0] }) { x, sample, coverage in
+            words[rowStart + x] = Self.blendSample(words[rowStart + x], sample: sample, coverage: coverage)
         }
     }
 
@@ -613,41 +580,51 @@ private struct RasterPaint {
     }
 
     private func blendMaskedRangeLine(into line: inout [UInt32], active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool, square: Float, shape: RoundedRow, mask: [Float]) {
+        forEachMaskedSample(active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square,
+                            shape: shape, mask: { mask[$0] }, ramp: { ramp[$0] }) { x, sample, coverage in
+            line[x] = Self.blendSample(line[x], sample: sample, coverage: coverage)
+        }
+    }
+
+    @inline(__always)
+    private func forEachMaskedSample(active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool,
+                                     square: Float, shape: RoundedRow, mask: (Int) -> Float,
+                                     ramp: (Int) -> SIMD4<Float>, _ blend: (Int, SIMD4<Float>, Float) -> Void) {
         for x in active.lowerBound ..< inner.lowerBound {
-            let m = mask[x]
-            if m > 0 { line[x] = blendPixel(line[x], x: x, coverage: m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square) }
+            let m = mask(x)
+            if m > 0 { blend(x, isSolid ? ramp(0) : ramp(stepIndex(x, square: square)), m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right)) }
         }
         if isSolid || square >= 1 {
-            let sample = isSolid ? ramp[0] : ramp[Self.steps]
+            let sample = isSolid ? ramp(0) : ramp(Self.steps)
             if sample != .zero {
                 for x in inner {
-                    let m = mask[x]
-                    if m > 0 { line[x] = Self.blendSample(line[x], sample: sample, coverage: m) }
+                    let m = mask(x)
+                    if m > 0 { blend(x, sample, m) }
                 }
             }
         } else {
             let cx = SIMD4<Float>(repeating: center.x), sx = SIMD4<Float>(repeating: slope.x), sq = SIMD4<Float>(repeating: square)
             var x = inner.lowerBound, xf = SIMD4<Float>(repeating: Float(x)) + Self.offsets4
             while x + 4 <= inner.upperBound {
-                let m0 = mask[x], m1 = mask[x + 1], m2 = mask[x + 2], m3 = mask[x + 3]
+                let m0 = mask(x), m1 = mask(x + 1), m2 = mask(x + 2), m3 = mask(x + 3)
                 if m0 > 0 || m1 > 0 || m2 > 0 || m3 > 0 {
                     let t = Self.stepsFor4(xf, centerX: cx, slopeX: sx, sq: sq)
-                    if m0 > 0 { line[x] = Self.blendSample(line[x], sample: ramp[Int(t[0])], coverage: m0) }
-                    if m1 > 0 { line[x + 1] = Self.blendSample(line[x + 1], sample: ramp[Int(t[1])], coverage: m1) }
-                    if m2 > 0 { line[x + 2] = Self.blendSample(line[x + 2], sample: ramp[Int(t[2])], coverage: m2) }
-                    if m3 > 0 { line[x + 3] = Self.blendSample(line[x + 3], sample: ramp[Int(t[3])], coverage: m3) }
+                    if m0 > 0 { blend(x, ramp(Int(t[0])), m0) }
+                    if m1 > 0 { blend(x + 1, ramp(Int(t[1])), m1) }
+                    if m2 > 0 { blend(x + 2, ramp(Int(t[2])), m2) }
+                    if m3 > 0 { blend(x + 3, ramp(Int(t[3])), m3) }
                 }
                 x += 4; xf += Self.step4
             }
             while x < inner.upperBound {
-                let m = mask[x]
-                if m > 0 { line[x] = Self.blendSample(line[x], sample: ramp[stepIndex(x, square: square)], coverage: m) }
+                let m = mask(x)
+                if m > 0 { blend(x, ramp(stepIndex(x, square: square)), m) }
                 x += 1
             }
         }
         for x in inner.upperBound ..< active.upperBound {
-            let m = mask[x]
-            if m > 0 { line[x] = blendPixel(line[x], x: x, coverage: m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square) }
+            let m = mask(x)
+            if m > 0 { blend(x, isSolid ? ramp(0) : ramp(stepIndex(x, square: square)), m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right)) }
         }
     }
 
