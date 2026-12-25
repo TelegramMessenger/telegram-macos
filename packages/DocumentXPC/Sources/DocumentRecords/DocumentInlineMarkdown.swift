@@ -29,23 +29,35 @@ public struct DocumentInlineMarkdown: Codable {
     }
 
     public var isValid: Bool {
-        guard text.utf8.count <= DocumentTextPolicy.maximumInputBytes, entities.count <= DocumentTextPolicy.maximumRuns else { return false }
-        let units = Array(text.utf16)
-        guard units.count <= DocumentTextPolicy.maximumTextUnits, !units.contains(0xfffc) else { return false }
-        var end = 0
-        func boundary(_ index: Int) -> Bool {
-            index == 0 || index == units.count || !(0xdc00...0xdfff).contains(units[index]) || !(0xd800...0xdbff).contains(units[index - 1])
+        let bytes = Array(text.utf8)
+        guard bytes.count <= DocumentTextPolicy.maximumInputBytes, entities.count <= DocumentTextPolicy.maximumRuns else { return false }
+        var place = 0
+        var units = 0
+        var hasAttachment = false
+        func reaches(_ index: Int) -> Bool {
+            var cursor = place
+            var count = units
+            while count < index, cursor < bytes.count {
+                let byte = bytes[cursor]
+                if byte & 0xc0 != 0x80 {
+                    count += byte < 0xf0 ? 1 : 2
+                } else if byte == 0xbc, bytes[cursor - 1] == 0xbf, bytes[cursor - 2] == 0xef {
+                    hasAttachment = true
+                }
+                cursor += 1
+            }
+            (place, units) = (cursor, count)
+            return count == index
         }
         for entity in entities {
-            guard entity.range.lowerBound >= end, entity.range.upperBound <= units.count, !entity.range.isEmpty,
-                  boundary(entity.range.lowerBound), boundary(entity.range.upperBound) else { return false }
+            guard !entity.range.isEmpty, reaches(entity.range.lowerBound), reaches(entity.range.upperBound) else { return false }
             switch entity.type {
             case let .TextUrl(url): guard DocumentTextPolicy.safeLink(url) != nil else { return false }
             case let .Pre(language): guard (language?.utf8.count ?? 0) <= 256 else { return false }
             default: break
             }
-            end = entity.range.upperBound
         }
-        return true
+        _ = reaches(.max)
+        return units <= DocumentTextPolicy.maximumTextUnits && !hasAttachment
     }
 }
