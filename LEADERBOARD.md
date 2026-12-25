@@ -152,10 +152,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 113 | [@0443n](https://github.com/0443n) | 151 | Regular | 8 | 1 | – |
 | 114 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
 | 115 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 116 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 117 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
-| 118 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
-| 119 | [@egorprh](https://github.com/egorprh) | 135 | Contributor | 11 | 0 | – |
+| 116 | [@egorprh](https://github.com/egorprh) | 145 | Contributor | 12 | 0 | – |
+| 117 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
+| 118 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
+| 119 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
 | 120 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 121 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
 | 122 | [@maximlafe](https://github.com/maximlafe) | 119 | Contributor | 5 | 0 | 3 |
