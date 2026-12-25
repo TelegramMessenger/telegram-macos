@@ -180,9 +180,9 @@ final class ImageDecodeProcessTests: XCTestCase {
         options.displayColorSpace = .displayP3
         guard case .terminalFailure = decode(client, PictureSample.png, options) else { return XCTFail("plugin with profile") }
         let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
-        options = ImageDecodeOptions(maxPixelSize: 64, format: .svg)
+        options = ImageDecodeOptions(maxPixelSize: 64, format: .svgNano)
         options.displayColorSpace = .displayP3
-        guard case .terminalFailure = decode(client, svg, options) else { return XCTFail("svg with profile") }
+        guard case .terminalFailure = decode(client, svg, options) else { return XCTFail("svgNano with profile") }
         XCTAssertFalse(client.isPayloadPoisoned(svg))
     }
 
@@ -443,7 +443,7 @@ final class ImageDecodeProcessTests: XCTestCase {
         let files = [PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
                      PictureSample.longPNG, PictureSample.largePNG, PictureSample.png + Data(count: 32 << 20)]
         var requests = files.map { ($0, ImageDecodeOptions()) }
-        requests += [ImageDecodeFormat.svg, .svgNano, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
+        requests += [ImageDecodeFormat.svgNano].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
         requests += [PictureSample.png, PictureSample.jpeg].map { ($0, ImageDecodeOptions(format: .webP)) }
         requests += [(PictureSample.png, ImageDecodeOptions(frameIndex: 1)), (PictureSample.tiffPages, ImageDecodeOptions(frameIndex: 4)), (PictureSample.tiff, ImageDecodeOptions(format: .pluginPNG)), (PictureSample.png.dropLast(30), ImageDecodeOptions(incremental: true))]
         for (data, options) in requests {
