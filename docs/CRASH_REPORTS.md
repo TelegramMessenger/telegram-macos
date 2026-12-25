@@ -38,6 +38,16 @@ Windows writes no `.ips` file, so the app writes one itself. `armCrashMarker` al
 
 A local Debug build needs no step: ReportCrash symbolicates with the local dSYM.
 
+## Reports of the Linux and Windows app
+
+The package is stripped. [`package.py`](../tools/package-app/README.md) keeps what it took off the programs in `<package>-symbols`, beside the package. Keep that folder for every package that you give away. It holds the paths of the sources on the build machine.
+
+```
+python3 -B tools/package-app/symbolicate.py <report>.ips <package>-symbols <unpacked package>
+```
+
+It needs `llvm-symbolizer` on `PATH`, and names Swift functions when `swift-demangle` is there too. An image is matched by the ID in the report, never by its name: `buildID` on Linux, the PDB's `uuid` and `age` on Windows. The unpacked package is for the libraries that `package.py` doesn't strip. A frame of an image that has no file with its ID says `no symbols`. The report comes from a stranger: the script limits its size and takes only numbers and well-formed IDs from it.
+
 ## From the stack to the fix
 
 - `tgdocs where <Type>` or `tgdocs where <path>:<line>` finds the code and the owning module; `tgdocs module <Name>` gives its tests and the command to run one class.

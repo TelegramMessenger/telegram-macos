@@ -11,6 +11,8 @@ python3 -B tools/package-app/package.py --tree <package> <new folder>
 
 The package holds an `Info.plist` next to the program, where `Bundle.main` finds it on Linux, so that the app knows its version. `app_information` reads the values where the Mac app keeps them: `CFBundleVersion` in `Telegram-Mac/Info.plist`, `CFBundleShortVersionString` as `MARKETING_VERSION` of the Telegram target in `Telegram.xcodeproj` and `SOURCE` in `Telegram-Mac/Release.xcconfig`, or `Debug.xcconfig` for a debug build. The files are looked for in the nearest folder at or above `--tree`. A value that is missing, or that differs between two configurations, stops the packaging. `packages/TelegramHost/build.py` uses the same function.
 
+Beside the package, `package.py` leaves `<new folder>-symbols` with what it stripped from the programs that it builds: on Linux a `.debug` file for each, on Windows a copy of each program and its `.pdb`. Keep it as long as the package is in use: a [crash report](../../docs/CRASH_REPORTS.md#reports-of-the-linux-and-windows-app) of that package can't be read without it. It holds the paths of the sources on the build machine.
+
 `--smoke` unpacks the finished package into a temporary folder, starts it with an empty data folder and `--shot` (on Windows with only the system folders on `PATH`, on Linux without a network where `unshare` allows that) and fails when the screenshot is missing or blank. It never signs in. The package holds the folder's name as its top folder, so name it like `Telegram-linux-arm64`. It is built for the machine's own processor and isn't signed.
 
 On Windows the helpers run in a sandbox that must be able to read the package. The app gives it that right itself in a folder its user owns, and Program Files has it already. When an administrator unpacked the folder for another user, pictures and films stay unavailable until `icacls <folder> /grant *S-1-15-2-1:(OI)(CI)(RX)` ran there once as administrator.
@@ -38,4 +40,4 @@ A `package.json` in `--tree` names what goes in:
 
 The app has to understand `--compile <folder>`, `--root <folder>` and `--shot <file>`.
 
-Tests: `python3 -B tools/package-app/test_package.py`.
+Tests: `python3 -B tools/package-app/test_package.py` and `python3 -B tools/package-app/test_symbolicate.py`.

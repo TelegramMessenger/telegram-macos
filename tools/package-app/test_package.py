@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -9,7 +10,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import package
@@ -349,9 +350,12 @@ class LinuxPackageTests(unittest.TestCase):
         self.link("app/.build/debug/en.lproj", "app/data/en.lproj")
         self.link("app/.build/debug/duck.tgs", "app/data/duck.tgs")
         self.link("app/.build/debug/Some.h", "app/.build/modules/Some.h")
-        with patch.object(package, "SYSTEM", "Linux"), patch.object(package, "run"):
+        with patch.object(package, "SYSTEM", "Linux"), patch.object(package, "run") as run:
             app = package.App(self.root / "app")
             app.collect(self.output, self.root / "app/.build/debug", None)
+        built, symbols = self.root / "app/.build/debug", self.root / "output-symbols"
+        self.assertEqual([call.args for call in run.call_args_list if "--only-keep-debug" in call.args],
+                         [("objcopy", "--only-keep-debug", "--compress-debug-sections=zlib", built / name, symbols / f"{name}.debug") for name in ("Telegram", "Helper")])
         self.assertEqual({path.relative_to(self.output).as_posix() for path in self.output.rglob("*") if path.is_file()},
                          {"Telegram.bin", "Helper", "LICENSE.txt", "duck.tgs", "en.lproj/Localizable.strings", "de.lproj/Localizable.strings",
                           "zoneinfo/zones.res", "Some_Some.bundle/screen.loomb", "Fonts_Fonts.resources/math.otf", "telegram.desktop", "telegram.png", "add-to-menu"})
@@ -371,6 +375,23 @@ class LinuxPackageTests(unittest.TestCase):
             app.copy_helper_files(self.output)
         self.assertEqual(app.programs, [package.PROGRAM("Telegram"), package.PROGRAM("Colours")])
         self.assertEqual({path.name: path.read_bytes() for path in self.output.iterdir() if path.name != package.PROGRAM("Colours")}, {"grammars.dat": b"grammars"})
+
+    def test_the_symbols_stay_beside_the_package_and_older_ones_are_not_overwritten(self):
+        output, symbols = self.root / "new", self.root / "new-symbols"
+        steps = ("app_information", "check_paths", "collect_libraries", "relocate", "check_package", "check_assembler")
+        with patch.object(package, "SYSTEM", "Linux"), patch.object(package, "App") as app, patch.multiple(package, **{name: MagicMock() for name in steps}), \
+                patch.object(sys, "argv", ["package.py", str(output)]), patch("shutil.which"), patch("shutil.make_archive", return_value="new.tar.gz"), \
+                contextlib.redirect_stdout(io.StringIO()) as printed:
+            package.app_information.return_value = {}
+            app.return_value.script, app.return_value.resources, app.return_value.programs = None, None, []
+            app.return_value.build.return_value = (self.root, None)
+            app.return_value.collect.side_effect = lambda *_: symbols.mkdir()
+            package.main()
+            self.assertIn(f"keep {symbols}: crash reports of this package can only be read with it", printed.getvalue())
+            shutil.rmtree(output)
+            with self.assertRaisesRegex(SystemExit, "new-symbols is already beside the new folder"):
+                package.main()
+        self.assertFalse(output.exists())
 
     def test_a_data_pattern_that_finds_nothing_is_named(self):
         with self.assertRaisesRegex(SystemExit, "data/nothing in package.json names no file"):

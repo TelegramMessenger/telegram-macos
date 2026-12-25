@@ -25,6 +25,8 @@ TOOLS = {
     "cargo": "install Rust from rustup.rs and open a new terminal",
     STRIP[0]: "it comes with Swift: add the toolchain's usr/bin folder to PATH" if SYSTEM == "Windows" else "install the C toolchain",
 }
+if SYSTEM == "Linux":
+    TOOLS["objcopy"] = "install the C toolchain"
 NASM = {"Windows": "install it from nasm.us and add its folder to PATH", "Darwin": "run brew install nasm"}.get(SYSTEM, "install the nasm package")
 MACHINES = {0x8664: "x64", 0xAA64: "arm64", 0x14C: "x86"}
 ARCHITECTURES = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
@@ -64,6 +66,18 @@ def run(*command, cwd=None, **options):
 
 def packed(program):
     return f"{program}.bin" if SYSTEM == "Linux" and program == "Telegram" else program
+
+
+def keep_symbols(program, packed_program, symbols):
+    if SYSTEM not in ("Linux", "Windows"):
+        return
+    symbols.mkdir(exist_ok=True)
+    if SYSTEM == "Linux":
+        run("objcopy", "--only-keep-debug", "--compress-debug-sections=zlib", program, symbols / f"{program.name}.debug")
+    elif SYSTEM == "Windows":
+        shutil.copy2(packed_program, symbols / packed_program.name)
+        if program.with_suffix(".pdb").is_file():
+            shutil.copy2(program.with_suffix(".pdb"), symbols / program.with_suffix(".pdb").name)
 
 
 def dynamic_section(data):
@@ -558,10 +572,12 @@ class App:
                     shutil.copy2(path, output / path.name)
 
     def collect(self, output, products, window):
+        symbols = output.with_name(f"{output.name}-symbols")
         for library in (window, *self.prebuilt) if window else ():
             shutil.copy2(library, output)
         for program in self.programs:
             shutil.copy2(products / program, output / packed(program))
+            keep_symbols(products / program, output / packed(program), symbols)
             run(*STRIP, output / packed(program))
         if self.resources:
             shutil.copytree(self.tree / self.resources, output / self.resources)
@@ -607,6 +623,8 @@ def main():
             check_rust(architecture, app.tree / folder, app.rust)
     os.environ.pop("CARGO_BUILD_TARGET", None)
     output = options.output.resolve()
+    if output.with_name(f"{output.name}-symbols").exists():
+        sys.exit(f"{output.name}-symbols is already beside the new folder: move it away, it belongs to an older package")
     output.mkdir(parents=True)
     app.collect(output, *app.build(options.configuration))
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
@@ -625,6 +643,8 @@ def main():
     kind = {"Windows": "zip", "Linux": "gztar"}.get(SYSTEM)
     package = Path(shutil.make_archive(str(output), kind, output.parent, output.name)) if kind else output
     print(package)
+    if (symbols := output.with_name(f"{output.name}-symbols")).is_dir():
+        print(f"keep {symbols}: crash reports of this package can only be read with it")
     if options.smoke:
         smoke(package, launched(app.programs), app.smoke)
 
