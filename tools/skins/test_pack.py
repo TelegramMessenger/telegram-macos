@@ -7,7 +7,8 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 
-packer = runpy.run_path(str(Path(__file__).resolve().parents[2] / "skins/pack.py"))
+REPO_ROOT = Path(__file__).resolve().parents[2]
+packer = runpy.run_path(str(REPO_ROOT / "skins/pack.py"))
 
 
 class WatchTests(unittest.TestCase):
@@ -365,13 +366,96 @@ class DesktopContractTests(unittest.TestCase):
             self.assertIn("builtin: Button: untested branch", gap_problems)
             self.assertIn("builtin: incomplete sample catalog", gap_problems)
 
-    def test_missing_loomdesktop_and_named_skins_fail_cleanly_on_linux(self):
+    def test_missing_loomdesktop_fails_cleanly_on_linux(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
             env["LOOM_DESKTOP_BIN"] = str(folder / "missing-LoomDesktop")
             with patch("platform.mac_ver", return_value=("", ("", "", ""), "")):
                 missing_problems = packer["test_contracts"](environment=env)
-                named_problems = packer["test_contracts"](folder / "tdesktop", environment=env)
+                named_problems = packer["test_contracts"](REPO_ROOT / "skins/tdesktop", environment=env)
             self.assertTrue(any("LoomDesktop runner is unavailable" in p for p in missing_problems), missing_problems)
-            self.assertTrue(any("named skin contract checks require LOOM_BIN" in p for p in named_problems), named_problems)
+            self.assertTrue(any("LoomDesktop runner is unavailable" in p for p in named_problems), named_problems)
+
+    def test_named_skin_contract_test_composes_prelude_and_passes_reference_on_linux(self):
+        total = len(packer["contract_versions"]())
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            captured = folder / "captured.prelude.loom"
+            runner = folder / "LoomDesktop"
+            args_log = folder / "args.txt"
+            runner.write_text(
+                "#!/bin/sh\n"
+                f'printf "%s\\n" "$@" > "{args_log}"\n'
+                'prev=""\n'
+                'for arg in "$@"; do\n'
+                '  if [ "$prev" = "--prelude" ]; then cp "$arg" "' + str(captured) + '"; fi\n'
+                '  prev="$arg"\n'
+                'done\n'
+                f"printf '%s\\n' '{json.dumps({'passed': True, 'checked': total, 'events': 5, 'failures': {}, 'conditional': {}})}'\n"
+            )
+            runner.chmod(0o755)
+            env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
+            env["LOOM_DESKTOP_BIN"] = str(runner)
+            with patch("platform.mac_ver", return_value=("", ("", "", ""), "")):
+                problems = packer["test_contracts"](REPO_ROOT / "skins/tdesktop", environment=env)
+            self.assertEqual(problems, [])
+            args = args_log.read_text().splitlines()
+            self.assertEqual(args[0], "--contract-test")
+            self.assertEqual(args[1], str(packer["contracts_file"]))
+            self.assertEqual(args[2], "--prelude")
+            self.assertEqual(args[4:], ["--reference", str(packer["prelude_file"])])
+            composed = captured.read_text(encoding="utf-8")
+            self.assertIn("//@family ", composed)
+            self.assertNotIn("{{barFadeColors}}", composed)
+
+    def test_validate_runs_named_skins_via_loomdesktop_on_linux(self):
+        total = len(packer["contract_versions"]())
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            runner, args_log = self.make_runner(
+                folder,
+                {"passed": True, "checked": total, "events": 2, "failures": {}, "conditional": {}},
+            )
+            env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
+            env["LOOM_DESKTOP_BIN"] = str(runner)
+            with patch("platform.mac_ver", return_value=("", ("", "", ""), "")):
+                problems = packer["validate"]([REPO_ROOT / "skins/tdesktop"], environment=env)
+            self.assertEqual(problems, [])
+            args = args_log.read_text().splitlines()
+            self.assertIn("--reference", args)
+
+    def test_skin_chain_and_compose_prelude_handle_inheritance_tokens_and_cycles(self):
+        composed, chain = packer["compose_prelude"](REPO_ROOT / "skins/tdesktop")
+        self.assertEqual(chain, ["desktop-base", "tdesktop"])
+        self.assertIn("component AboutVersionInfo(", composed)
+        with tempfile.TemporaryDirectory() as temp:
+            root_dir = Path(temp)
+            parent = root_dir / "parent"
+            child = root_dir / "child"
+            (parent / "components").mkdir(parents=True)
+            (child / "components").mkdir(parents=True)
+            (parent / "manifest.json").write_text(json.dumps({"id": "parent"}))
+            (parent / "style.json").write_text(json.dumps({"tokens": {"density": 110, "modalHeaderHeight": 64}}))
+            (parent / "components/AboutVersionInfo.loom").write_text("component AboutVersionInfo(a) { Text(\"parent\") }\n")
+            (child / "manifest.json").write_text(json.dumps({"id": "child", "extends": "parent"}))
+            (child / "components/AboutVersionInfo.loom").write_text("component AboutVersionInfo(a) { Text(\"child\") }\n")
+            text, ids = packer["compose_prelude"](child)
+            self.assertEqual(ids, ["parent", "child"])
+            self.assertIn("let modalHeaderHeight = 64\n", text)
+            self.assertIn('Text("child")', text)
+            self.assertNotIn('Text("parent")', text)
+
+            # Cycle detection.
+            (parent / "manifest.json").write_text(json.dumps({"id": "parent", "extends": "child"}))
+            with self.assertRaisesRegex(ValueError, "cycle"):
+                packer["skin_chain"](child)
+
+    def test_desktop_runner_discovers_windows_executable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            exe = Path(temp) / "LoomDesktop.exe"
+            exe.write_text("stub")
+            exe.chmod(0o755)
+            with patch("sys.platform", "win32"), patch("shutil.which", side_effect=lambda name: str(exe) if name == "LoomDesktop.exe" else None):
+                found = packer["desktop_runner"]({})
+            self.assertEqual(found, exe)
