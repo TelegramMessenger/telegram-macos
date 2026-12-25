@@ -124,6 +124,7 @@ enum UITestBootstrap {
         #else
         LoomPictureBackends.current = BlankInkBackend()
         Hosts.prepare()
+        installTextQueries()
         #endif
         System.updateScaleFactor(2)
         System.liquidGlass = false
@@ -152,6 +153,17 @@ enum UITestBootstrap {
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()
+
+    #if !canImport(AppKit)
+    private static func installTextQueries() {
+        let texts = LoomUIContext(theme: .light, localize: { $0 }).makeEnvironment() as? LoomSpanTextLayout
+        for name in ["text.measure", "text.size"] {
+            LoomStandardLibrary.environmentQueries[name] = { arguments, environment in
+                (environment as? LoomSpanTextLayout ?? texts).flatMap { LoomTextMeasure.hostMeasurement(name, arguments, layout: $0) } ?? .null
+            }
+        }
+    }
+    #endif
 
     static func page() -> LoomScreenController {
         install()
