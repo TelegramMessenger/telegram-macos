@@ -43,10 +43,11 @@ public extension ChatHistoryModelHooks {
 }
 
 public extension MediaRecorderHooks {
-    static func installChat(recordingNotStored: @escaping (any AccountContextProtocol, Double?) -> Void = { _, _ in }) {
+    static func installChat(recordingNotStored: @escaping (any AccountContextProtocol, Double?) -> Void = { _, _ in },
+                            videoNotStored: @escaping (any AccountContextProtocol, Double?, Bool) -> Void = { _, _, _ in }) {
         install(MediaRecorderHooks(setPendingRecording: { interaction, data, analytics, request in
             guard let interaction = interaction as? ChatInteraction else { request?.end(); return }
             interaction.recordingSubmissionPromise.set(data |> map { ($0, analytics, request) })
-        }, clearRecordingState: { ($0 as? ChatInteraction)?.update { $0.withoutRecordingState() } }, recordingNotStored: recordingNotStored))
+        }, clearRecordingState: { ($0 as? ChatInteraction)?.update { $0.withoutRecordingState() } }, recordingNotStored: recordingNotStored, videoNotStored: videoNotStored))
     }
 }
