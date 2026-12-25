@@ -28,10 +28,12 @@ public final class IsolatedBackendChecks {
     private let backend: IsolatedBackend
     private let limits: IsolatedLimits
     private let blamesCrashes: Bool
+    private let blamesUnmarkedThreads: Bool
 
-    public init(_ backend: IsolatedBackend, startupTime: TimeInterval = 10, blamesCrashes: Bool = false) {
+    public init(_ backend: IsolatedBackend, startupTime: TimeInterval = 10, blamesCrashes: Bool = false, blamesUnmarkedThreads: Bool? = nil) {
         self.backend = backend
         self.blamesCrashes = blamesCrashes
+        self.blamesUnmarkedThreads = blamesUnmarkedThreads ?? blamesCrashes
         var limits = IsolatedLimits()
         limits.startupTime = startupTime
         self.limits = limits
@@ -225,7 +227,7 @@ public final class IsolatedBackendChecks {
         let service = makeConcurrentService(), record = Record<(Int, Outcome)>()
         expect(outcome(service) == .success(Data([1])), "thread crash: warm up")
         let alone = outcome(service, IsolatedFixture.threadCrash)
-        expect(alone == .failure(blamesCrashes ? .crashed : .connectionLost), "thread crash: alone \(String(describing: alone))")
+        expect(alone == .failure(blamesUnmarkedThreads ? .crashed : .connectionLost), "thread crash: alone \(String(describing: alone))")
         _ = pause(service, 3000, .user) { record.add((0, $0)) }
         service.submit(IsolatedFixture.threadCrash, payload: Data([1]), timeout: 20, priority: .user) { record.add((1, $0)) }
         let results = record.wait(seconds: 25) { $0.count == 2 }

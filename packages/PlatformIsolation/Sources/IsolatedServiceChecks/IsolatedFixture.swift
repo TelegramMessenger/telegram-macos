@@ -22,6 +22,8 @@ public enum IsolatedFixture {
     public static let threadCrash = IsolatedOperationID(rawValue: 16)
     public static let progress = IsolatedOperationID(rawValue: 17)
     public static let bundle = IsolatedOperationID(rawValue: 18)
+    public static let carriedCrash = IsolatedOperationID(rawValue: 19)
+    public static let lateCrash = IsolatedOperationID(rawValue: 20)
     public static let largeReplyBytes = 4 << 20
 
     public static let helper = IsolatedHelper(name: name, operations: operations)
@@ -29,7 +31,7 @@ public enum IsolatedFixture {
     public static let concurrentHelper = IsolatedHelper(name: name, operations: operations, maximumConcurrentRequests: 4, blamesCrashes: true, messages: channelLimits)
     public static let channelLimits = IsolatedMessageLimits.channels(maximumMessageBytes: largeReplyBytes)
     public static let channelEcho: UInt16 = 1, channelQuestion: UInt16 = 2, channelCrash: UInt16 = 3, channelEnd: UInt16 = 4
-    private static let operations = [.echo, operation(crash), operation(threadCrash), operation(stall, timeLimit: 0.6), operation(spin, timeLimit: 20), operation(pause, timeLimit: 10)]
+    private static let operations = [.echo, operation(crash), operation(threadCrash), operation(carriedCrash), operation(lateCrash), operation(stall, timeLimit: 0.6), operation(spin, timeLimit: 20), operation(pause, timeLimit: 10)]
         + [memory, file, network, process, descriptors, identity, processID, signal, windows, bundle].map { operation($0, timeLimit: 10) }
         + [IsolatedOperation(id: large, maximumRequestBytes: largeReplyBytes, maximumReplyBytes: largeReplyBytes, timeLimit: 10,
                              validateRequest: { _ in true }, validateReply: { $0 == $1 }),
@@ -67,6 +69,19 @@ public enum IsolatedFixture {
         case threadCrash:
             Thread.detachNewThread { isolated_probe_crash() }
             while true { Thread.sleep(forTimeInterval: 1) }
+        case carriedCrash:
+            let owner = IsolatedCrashOwner.current()
+            Thread.detachNewThread {
+                IsolatedCrashOwner.adopt(owner)
+                isolated_probe_crash()
+            }
+            while true { Thread.sleep(forTimeInterval: 1) }
+        case lateCrash:
+            Thread.detachNewThread {
+                Thread.sleep(forTimeInterval: 0.3)
+                isolated_probe_crash()
+            }
+            return .success(word(0))
         case progress:
             for step in 0...4 { request.control.report(Double(step) / 4) }
             Thread.sleep(forTimeInterval: 0.1)

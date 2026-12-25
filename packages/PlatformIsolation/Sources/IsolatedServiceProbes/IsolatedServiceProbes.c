@@ -193,7 +193,7 @@ int32_t isolated_probe_descriptors(void) {
     int32_t count = 0;
     struct stat info;
     for (int descriptor = 4; descriptor < 4096; descriptor++) {
-        if (fstat(descriptor, &info) == 0 && (info.st_mode & S_IFMT) != 0) count++;
+        if (fstat(descriptor, &info) == 0 && (info.st_mode & S_IFMT) != 0 && !(descriptor == 4 && S_ISFIFO(info.st_mode))) count++;
     }
     return count;
 }

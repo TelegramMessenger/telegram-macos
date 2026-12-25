@@ -32,7 +32,7 @@ final class IsolatedProcessTests: XCTestCase {
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: scratch) }
 
     private func checks(cpuSeconds: Int32? = nil) -> IsolatedBackendChecks {
-        IsolatedBackendChecks(ProcessIsolatedBackend(directory: Self.directory, cpuSeconds: cpuSeconds))
+        IsolatedBackendChecks(ProcessIsolatedBackend(directory: Self.directory, cpuSeconds: cpuSeconds), blamesCrashes: true, blamesUnmarkedThreads: false)
     }
 
     private func refusal() -> IsolatedBackendChecks.Outcome? {
@@ -84,6 +84,46 @@ final class IsolatedProcessTests: XCTestCase {
         XCTAssertNil(try ending(of: "exec sleep 30", connects: false))
         XCTAssertNil(IsolatedProgram(path: scratch.appendingPathComponent("missing").path, connect: { _, _ in true }, onEnd: { _ in XCTFail("never started") }))
         assertReleased(from: before)
+    }
+
+    func testACrashOnAThreadThatCarriesARequestBlamesOnlyThatRequest() {
+        let service = IsolatedTransport(helper: IsolatedFixture.concurrentHelper, backend: ProcessIsolatedBackend(directory: Self.directory))
+        XCTAssertEqual(checks().outcome(service), .success(Data([1])))
+        let ended = expectation(description: "ended")
+        ended.expectedFulfillmentCount = 2
+        var errors: [IsolatedOperationID: IsolatedServiceError] = [:]
+        let lock = NSLock()
+        for operation in [IsolatedFixture.pause, IsolatedFixture.carriedCrash] {
+            service.submit(operation, payload: Data("3000".utf8), timeout: 20) { result in
+                if case let .failure(error) = result { lock.withLock { errors[operation] = error } }
+                ended.fulfill()
+            }
+        }
+        wait(for: [ended], timeout: 10)
+        XCTAssertEqual(lock.withLock { errors }, [IsolatedFixture.pause: .connectionLost, IsolatedFixture.carriedCrash: .crashed])
+    }
+
+    func testAThreadLeftBehindByAnAnsweredRequestBlamesNoOtherRequest() {
+        let service = IsolatedTransport(helper: IsolatedFixture.concurrentHelper, backend: ProcessIsolatedBackend(directory: Self.directory))
+        let checks = self.checks()
+        guard case .success? = checks.outcome(service, IsolatedFixture.lateCrash) else { return XCTFail("the first request is answered") }
+        XCTAssertEqual(checks.outcome(service, IsolatedFixture.pause, Data("3000".utf8)), .failure(.connectionLost))
+    }
+
+    func testAHelperKilledFromOutsideBlamesNoRequest() throws {
+        for number in [SIGKILL, SIGSEGV, SIGABRT, SIGBUS] {
+            let checks = self.checks(), service = IsolatedTransport(helper: IsolatedFixture.concurrentHelper, backend: ProcessIsolatedBackend(directory: Self.directory))
+            let helper = try XCTUnwrap(checks.value(service, IsolatedFixture.processID)), ended = expectation(description: "signal \(number)")
+            var error: IsolatedServiceError?
+            service.submit(IsolatedFixture.spin, payload: Data([1]), timeout: 20) { result in
+                if case let .failure(failure) = result { error = failure }
+                ended.fulfill()
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+            XCTAssertEqual(kill(pid_t(helper), number), 0)
+            wait(for: [ended], timeout: 10)
+            XCTAssertEqual(error, .connectionLost, "signal \(number)")
+        }
     }
     #endif
 

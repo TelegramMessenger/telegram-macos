@@ -1,6 +1,7 @@
 import BoundedMemory
 import Foundation
 import MediaDecodeXPC
+import PlatformServices
 
 final class MediaDecodeParkingLane<Answer> {
     enum Step {
@@ -22,6 +23,8 @@ final class MediaDecodeParkingLane<Answer> {
     private var cancelled = false
     #if os(macOS) && !LOOM_PORTABLE
     private var owner = BoardCrashMarker.current
+    #else
+    private var owner = IsolatedCrashOwner.current()
     #endif
 
     var isCancelled: Bool { condition.withLock { cancelled } }
@@ -40,7 +43,12 @@ final class MediaDecodeParkingLane<Answer> {
             #if os(macOS) && !LOOM_PORTABLE
             queue.async(execute: BoardCrashMarker.carrying(work))
             #else
-            queue.async { work() }
+            let carried = IsolatedCrashOwner.current()
+            queue.async {
+                IsolatedCrashOwner.adopt(carried)
+                defer { IsolatedCrashOwner.adopt(0) }
+                work()
+            }
             #endif
             return step()
         }
@@ -64,6 +72,8 @@ final class MediaDecodeParkingLane<Answer> {
                     phase = .running
                     #if os(macOS) && !LOOM_PORTABLE
                     BoardCrashMarker.adopt(owner)
+                    #else
+                    IsolatedCrashOwner.adopt(owner)
                     #endif
                     return bytes
                 }
@@ -89,6 +99,8 @@ final class MediaDecodeParkingLane<Answer> {
     private func resume(with bytes: Data?) {
         #if os(macOS) && !LOOM_PORTABLE
         owner = BoardCrashMarker.current
+        #else
+        owner = IsolatedCrashOwner.current()
         #endif
         phase = .supplied(bytes)
         condition.broadcast()
