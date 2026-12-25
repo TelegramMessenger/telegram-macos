@@ -60,7 +60,8 @@ final class IdleCacheTests: XCTestCase {
         let cache = payloads(), limit = 4 * 1024 * 1024
         store(limit, "old", in: cache)
         now += 60
-        for key in ["a", "b"] { store(limit / 2, key, in: cache) }
+        XCTAssertEqual(cache.value(forKey: "a") { cache.value(forKey: "a") { Data(count: limit / 2) } }?.count, limit / 2)
+        store(limit / 2, "b", in: cache)
         XCTAssertEqual(["old", "a", "b"].filter { cache.cachedValue(forKey: $0) != nil }, ["a", "b"])
     }
 
@@ -78,8 +79,7 @@ final class IdleCacheTests: XCTestCase {
 
     func testItemsOverTheCapacityPushOutTheLeastRecentlyUsedOne() {
         let cache = items(2)
-        cache.set(["a": 1])
-        cache.set(["b": 2])
+        for (key, value) in [("a", 1), ("b", 2)] { cache.set([key: value]) }
         XCTAssertEqual(cache.value(forKey: "a"), 1)
         cache.set(["c": 3])
         XCTAssertEqual(cache.values(forKeys: ["a", "b", "c"]), ["a": 1, "c": 3])
