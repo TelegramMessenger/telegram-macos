@@ -44,6 +44,7 @@ STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 ALLOWED_GITLINKS = ("packages/Loom", "tools/agent-harness")
 COMMENT_MARKERS = ("//TODOLANG", "//TODOLOOM(", "// swift-tools-version", "//swift-tools-version")
 WINDOWS = os.name == "nt"
+MACOS = sys.platform == "darwin"
 
 
 def git(*arguments, check=False):
@@ -409,7 +410,8 @@ def check_skins(change, report):
         report.add("skin gates", "skip", ["tools/skins/verify requires the macOS LoomTelegramCLI, unavailable on Windows"])
         return
     base = change.fork_point() if change.mode == "base" else "HEAD"
-    verify = [sys.executable, "-B", os.path.join(ROOT, "tools", "skins", "verify"), "--base", base]
+    skins = ["builtin"] if not MACOS and not os.environ.get("LOOM_BIN") else []
+    verify = [sys.executable, "-B", os.path.join(ROOT, "tools", "skins", "verify"), *skins, "--base", base]
     if shared:
         run_tool("skin gates (tools/skins/verify)", verify, report, timeout=1800)
     else:
