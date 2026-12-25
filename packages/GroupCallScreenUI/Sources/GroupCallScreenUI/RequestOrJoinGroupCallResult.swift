@@ -1,4 +1,6 @@
+#if canImport(TgVoipWebrtc)
 import TgVoipWebrtc
+#endif
 import SwiftSignalKit
 
 public enum RequestOrJoinGroupCallResult {

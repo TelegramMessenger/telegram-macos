@@ -8,7 +8,9 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramTheme
+#if canImport(TgVoipWebrtc)
 import TgVoipWebrtc
+#endif
 
 private func activeCall(from info: GroupCallInfo) -> CachedChannelData.ActiveCall {
     .init(id: info.id, accessHash: info.accessHash, title: info.title, scheduleTimestamp: info.scheduleTimestamp, subscribedToScheduled: info.subscribedToScheduled, isStream: info.isStream)

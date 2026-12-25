@@ -22,7 +22,9 @@ import TelegramMediaImages
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
+#if canImport(TgVoipWebrtc)
 import TgVoipWebrtc
+#endif
 
 private final class GroupCallImageSource: LoomImageSource {
     private let avatars: any LoomPeerAvatarSource
@@ -546,8 +548,8 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func shareSource(_ mode: VideoSourceMacMode, takeFirst: Bool) {
         guard let facts, let window = resolvedWindow() else { return }
         let sharedContext = data.call.sharedContext
-        let select: (VideoSourceMac) -> Void = { [weak self] source in
-            let isScreencast = (source is DesktopCaptureSourceMac) || ((source as? CameraCaptureDevice)?.device.capturesMuxedMedia == true)
+        let select: (CallVideoSource) -> Void = { [weak self] source in
+            let isScreencast = (source as? CameraCaptureDevice).map { $0.device.capturesMuxedMedia == true } ?? true
             if isScreencast {
                 self?.data.call.requestScreencast(deviceId: source.deviceIdKey())
             } else {
@@ -566,8 +568,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
                     if let device { select(CameraCaptureDevice(device)) }
                 }))
             case .screencast:
-                let screens = DesktopCaptureSourceManagerMac(_s: ()).list()
-                let windows = DesktopCaptureSourceManagerMac(_w: ()).list()
+                let (screens, windows) = callScreenSources()
                 let target = FastSettings.defaultScreenShare()
                 if let first = screens.first(where: { $0.uniqueKey() == target }) ?? windows.first(where: { $0.uniqueKey() == target }) ?? screens.first {
                     select(first)
