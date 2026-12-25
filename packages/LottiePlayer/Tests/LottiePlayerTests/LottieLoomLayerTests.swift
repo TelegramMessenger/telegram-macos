@@ -185,13 +185,13 @@ final class LottieLoomLayerTests: XCTestCase {
         SimpleLayer.screenScale = 1
         let one = sticker()
         try host([one], scale: 1)
-        _ = frames(of: one, for: 0.2)
+        run(5) { self.image(of: one) != nil }
         XCTAssertEqual(image(of: one).map { [$0.width, $0.height] }, [100, 100])
         view?.removeFromSuperview()
         SimpleLayer.screenScale = 2
         let two = sticker()
         try host([two], scale: 2)
-        _ = frames(of: two, for: 0.2)
+        run(5) { self.image(of: two) != nil }
         XCTAssertEqual(image(of: two).map { [$0.width, $0.height] }, [200, 200])
     }
 
@@ -199,12 +199,12 @@ final class LottieLoomLayerTests: XCTestCase {
         var color = PlatformColor(red: 1, green: 0, blue: 0)
         let sticker = sticker(colors: { [LottieColor(keyPath: "", color: color)] })
         try host([sticker])
-        run(0.2) { self.log.opened >= 1 }
+        run(5) { self.log.painted.first != nil }
         XCTAssertEqual(log.initialTints.first, PlatformColor(red: 1, green: 0, blue: 0))
         XCTAssertEqual(log.painted.first, PlatformColor(red: 1, green: 0, blue: 0))
         color = PlatformColor(red: 0, green: 0, blue: 1)
         view?.update(context: LoomUIContext(theme: .dark, localize: { $0 }))
-        run(0.3) { self.log.opened >= 2 }
+        run(5) { self.log.opened >= 2 }
         XCTAssertEqual(log.initialTints.last, PlatformColor(red: 0, green: 0, blue: 1))
     }
 
