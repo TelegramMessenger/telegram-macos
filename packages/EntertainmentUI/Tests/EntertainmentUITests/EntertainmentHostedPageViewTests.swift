@@ -1,11 +1,17 @@
-import Cocoa
+#if canImport(AppKit)
+import AppKit
+#else
+import Foundation
+#endif
 import LoomCore
 import LoomUI
+import PlatformServices
+import SharedCore
 import XCTest
 @testable import EntertainmentUI
 
 final class EntertainmentHostedPageViewTests: XCTestCase {
-    private func pageHost(_ page: EntertainmentHostedPageControl, size: NSSize = NSSize(width: 350, height: 510)) -> LoomView {
+    func pageHost(_ page: EntertainmentHostedPageControl, size: NSSize = NSSize(width: 350, height: 510)) -> LoomView {
         let media = Node(kind: .media, props: [
             Prop(.image, .constant(.string("entertainment.page:emoji"))),
             Prop(.maxWidth, .constant(.string("infinity"))),
@@ -17,12 +23,12 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
     }
 
     func testHostsTheExistingViewDirectlyAtTheFullPageSize() {
-        let hosted = NSView(frame: NSRect(x: 20, y: 12, width: 310, height: 490))
+        let hosted = LoomPlatformView(frame: NSRect(x: 20, y: 12, width: 310, height: 490))
         hosted.autoresizingMask = [.width, .height, .minXMargin]
         let page = EntertainmentHostedPageControl(hosting: hosted)
         let root = pageHost(page)
 
-        XCTAssertIdentical(page.view, hosted)
+        XCTAssertIdentical(page.nativeHost.appKitView, hosted)
         XCTAssertIdentical(hosted.superview, root)
         XCTAssertEqual(hosted.frame, root.bounds)
 
@@ -37,13 +43,13 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
     }
 
     func testAxisLockKeepsHorizontalEventsOutOfTheHost() throws {
-        let hosted = NSView(frame: .zero)
+        let hosted = LoomPlatformView(frame: .zero)
         let child = LoomView(document: Document(nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Page")))])]), frame: .zero)
         hosted.addSubview(child)
         let page = EntertainmentHostedPageControl(hosting: hosted, scroll: child)
         let root = pageHost(page)
-        var received: [NSEvent.Phase] = []
-        root.shouldScroll = { event in received.append(event.phase); return false }
+        var received: [LoomEventPhase] = []
+        root.shouldScroll = { event in received.append(event.eventPhase); return false }
 
         child.scrollWheel(with: try wheel(x: 20, y: 2, phase: 1))
         child.scrollWheel(with: try wheel(x: 1, y: 20, phase: 2))
@@ -83,28 +89,7 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
         XCTAssertEqual(currentEvents, 1)
     }
 
-    func testHostedAccessibilityChildrenRemainExposed() throws {
-        let hosted = NSView(frame: .zero)
-        let label = Node(kind: .text, props: [
-            Prop(.text, .constant(.string("Emoji on the page"))),
-            Prop(.accessibilityRole, .constant(.string("button"))),
-        ])
-        let child = LoomView(document: Document(nodes: [label]), frame: NSRect(x: 0, y: 0, width: 350, height: 510))
-        hosted.addSubview(child)
-        let root = pageHost(EntertainmentHostedPageControl(hosting: hosted))
-        let window = NSWindow(contentRect: root.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = root
-        defer { window.close() }
-
-        let children = try XCTUnwrap(root.accessibilityChildren())
-        XCTAssertIdentical(children.first as? NSView, hosted)
-        let exposed = NSAccessibility.unignoredChildren(from: children)
-        XCTAssertTrue(exposed.contains { view in
-            (view as? NSAccessibilityElement)?.accessibilityLabel() == "Emoji on the page"
-        })
-    }
-
+    #if canImport(AppKit)
     private func wheel(x: Int32, y: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws -> NSEvent {
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0))
         event.setIntegerValueField(.scrollWheelEventIsContinuous, value: phase == 0 && momentum == 0 ? 0 : 1)
@@ -112,4 +97,13 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
         return try XCTUnwrap(NSEvent(cgEvent: event))
     }
+    #else
+    private func wheel(x: Int32, y: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws -> LoomInputEvent {
+        let phases: [Int64: PlatformScrollPhase] = [0: .none, 1: .began, 2: .active, 4: .ended, 8: .cancelled]
+        let momentums: [Int64: PlatformScrollPhase] = [0: .none, 1: .began, 2: .active, 3: .ended]
+        let event = DesktopInputEvent(typeMask: 0, kind: .scroll, scrollingDeltaX: CGFloat(x), scrollingDeltaY: CGFloat(y), hasPreciseScrollingDeltas: phase != 0 || momentum != 0,
+                                      location: .zero, scrollPhase: try XCTUnwrap(phases[phase]), momentumScrollPhase: try XCTUnwrap(momentums[momentum]))
+        return try XCTUnwrap(event.loomEvent)
+    }
+    #endif
 }

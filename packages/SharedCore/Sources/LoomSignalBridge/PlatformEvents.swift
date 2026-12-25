@@ -118,11 +118,11 @@ public extension PlatformImage {
     init(_ image: LoomImage) { self = Hosts.current.picture(image) }
 }
 
-#if os(macOS)
 public extension LoomView {
     @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { pagerWheel($0) } == true }
 }
 
+#if os(macOS)
 public extension LoomPluginTransform { static let identity = CATransform3DIdentity }
 
 public extension CAMediaTimingFunctionName {

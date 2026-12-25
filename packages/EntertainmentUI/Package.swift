@@ -15,9 +15,10 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 
 let package: Package
-if !portableOnly {
+if !portableOnly || hasEngine {
 package = Package(
     name: "EntertainmentUI",
     platforms: [.macOS(.v10_13)],
@@ -29,8 +30,8 @@ package = Package(
         .package(path: "../TelegramContext"), .package(path: "../TelegramUtils"), .package(path: "../LottiePlayer"),
         .package(path: "../TelegramMedia"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
         .package(path: "../FeatureNavigation"), .package(path: "../ChatModeTypes"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
-    ],
+        .package(name: "InputView", path: "../InputView"),
+    ] + (portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]),
     targets: pickerTargets + [
         .target(name: "EmojiCatalog", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
         .testTarget(name: "EmojiCatalogTests", dependencies: ["EmojiCatalog", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
@@ -41,19 +42,11 @@ package = Package(
             .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "EntertainmentUITests", dependencies: [
-            "EntertainmentUI", "SharedCore", "TelegramContext", "TelegramUtils", "AppAnalytics", "ChatModeTypes", .product(name: "LoomAppKit", package: "LoomAppKit"),
-        ]),
+            "EntertainmentUI", "SharedCore", "TelegramContext", "TelegramUtils", "AppAnalytics", "ChatModeTypes",
+        ] + (portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]),
+                    exclude: portableOnly ? ["EntertainmentHostedPageViewMacTests.swift", "ReactionsWindowContentViewTests.swift"] : []),
     ]
 )
 } else {
-let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let engineModules: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")] + ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
-package = Package(
-    name: "EntertainmentUI",
-    dependencies: [.package(path: "../Loom")] + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]),
-    targets: pickerTargets + (engine.isEmpty ? [] : [
-        .target(name: "EmojiCatalog", dependencies: engineModules),
-        .testTarget(name: "EmojiCatalogTests", dependencies: ["EmojiCatalog"] + engineModules),
-    ])
-)
+package = Package(name: "EntertainmentUI", dependencies: [.package(path: "../Loom")], targets: pickerTargets)
 }
