@@ -5,11 +5,13 @@ import XCTest
 final class WindowsPowerTests: XCTestCase {
     private final class FakeSource: WindowsPowerSource {
         let queue = DispatchQueue(label: "windows")
+        var reads = 0
         var status: WindowsPowerStatus?
         var changed: (() -> Void)?
 
         func currentPowerStatus() -> WindowsPowerStatus? {
             dispatchPrecondition(condition: .onQueue(queue))
+            reads += 1
             return status
         }
 
@@ -43,6 +45,23 @@ final class WindowsPowerTests: XCTestCase {
         let observation = observe()
         defer { observation.cancel() }
         return reported()
+    }
+
+    func testOnlyTheLastQueuedPowerChangeNeedsARead() {
+        let observation = source.queue.sync {
+            let observation = observe()
+            for _ in 0..<32 { source.changed?() }
+            source.status = WindowsPowerStatus(batteryFlag: 1, batteryLifePercent: 80)
+            return observation
+        }
+        XCTAssertEqual(reported(), [80])
+        XCTAssertEqual(source.reads, 1)
+        source.queue.sync {
+            source.changed?()
+            observation.cancel()
+        }
+        XCTAssertEqual(reported(), [80])
+        XCTAssertEqual(source.reads, 1)
     }
 
     func testABatteryHasALevelWhateverItsChargeFlagsSay() {
