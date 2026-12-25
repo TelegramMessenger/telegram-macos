@@ -357,7 +357,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     }
 
     public func withUpdatedSynchronizeableInputState(_ state: SynchronizeableChatInputState?) -> ChatInterfaceState {
-        guard let state else { return withUpdatedInputState(.init()) }
+        guard let state else { return withUpdatedInputState(.init()).withUpdatedReplyMessageId(nil) }
         let selectRange = state.textSelection ?? state.text.length ..< state.text.length
         let updatedInput: ChatTextInputState
         if inputState.inputText == state.text && inputState.messageTextEntities() == state.entities {

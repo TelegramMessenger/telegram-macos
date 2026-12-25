@@ -52,7 +52,7 @@ package = Package(
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "ChatInputText", package: "InputView"), .product(name: "InlineText", package: "InlineStickerLayer"),
-        ] + (portableOnly ? [] : [.product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))])),
+        ] + (portableOnly ? [] : [.product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]), exclude: portableOnly ? [] : ["Portable"]),
         .testTarget(name: "ChatModeTypesTests", dependencies: ["ChatModeTypes", "SharedCore", "TelegramTheme", "TelegramUtils"],
                     exclude: ["MessageDateFormatting/FormattingGolden.txt"]),
     ]

@@ -3,15 +3,15 @@ import LoomCore; import LoomUI; import PlatformServices
 
 final class SettingsSearchKeyboard {
     private weak var window: HandlerWindow?
-    private weak var input: LoomHost?
+    private weak var input: LoomFocusTarget?
     private var generation = 0
 
-    func activate(in window: HandlerWindow, input: LoomHost, dismiss: @escaping () -> Void) {
+    func activate(in window: HandlerWindow, input: LoomFocusTarget?, dismiss: @escaping () -> Void) {
         guard self.window !== window || self.input !== input else { return }
         deactivate()
         self.window = window
         self.input = input
-        let activeInput = { [weak self, generation] () -> LoomHost? in
+        let activeInput = { [weak self, generation] () -> LoomFocusTarget? in
             guard let self, self.generation == generation, let input = self.input else { return nil }
             return self.window?.focusTarget === input ? input : nil
         }
@@ -24,7 +24,7 @@ final class SettingsSearchKeyboard {
                 }
             }
         }
-        window.set(responder: { activeInput() as? LoomFocusTarget }, with: self, priority: .modal, ignoreKeys: [])
+        window.set(responder: activeInput, with: self, priority: .modal, ignoreKeys: [])
     }
 
     func deactivate() {

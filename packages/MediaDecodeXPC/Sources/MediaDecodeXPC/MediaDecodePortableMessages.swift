@@ -11,23 +11,23 @@ public extension MediaDecodeNeed {
 
 public enum MediaDecodePortableCommand {
     case session(MediaDecodeCommand)
-    case probe(stream: Int64, size: Int64, timing: Bool, fragment: Bool = false)
+    case probe(stream: Int64, size: Int64, MediaDecodeCommand)
 
     public var kind: MediaDecodeCommand.Kind {
         switch self {
         case let .session(command): return command.kind
-        case let .probe(_, _, timing, _): return timing ? .timing : .metadata
+        case let .probe(_, _, command): return command.kind
         }
     }
 
     public var data: Data {
         switch self {
         case let .session(command): return command.data
-        case let .probe(stream, size, timing, fragment):
+        case let .probe(stream, size, command):
             var writer = IsolatedWriter()
             writer.put(stream)
             writer.put(size)
-            if timing && fragment { writer.put(true) }
+            if command == .timing(fragment: true) { writer.put(true) }
             return writer.data
         }
     }
@@ -39,14 +39,14 @@ public enum MediaDecodePortableCommand {
                 let size = try reader.integer(in: 1 ... MediaDecodeLimits.maximumInputBytes)
                 let fragment = kind == .timing && data.count == 2 * MemoryLayout<Int64>.size + 1
                 if fragment { try reader.check(reader.bool()) }
-                return Self.probe(stream: stream, size: size, timing: kind == .timing, fragment: fragment)
+                return Self.probe(stream: stream, size: size, kind == .timing ? .timing(fragment: fragment) : kind == .metadata ? .metadata(fileExtension: "") : .artwork)
             }) else { return nil }
             self = result
             return
         }
         guard let command = MediaDecodeCommand(kind, data) else { return nil }
         switch command {
-        case .timing, .metadata: return nil
+        case .timing, .metadata, .artwork: return nil
         case let .supply(_, offset, bytes?) where !bytes.isEmpty:
             guard MediaDecodeNeed(offset: offset, count: bytes.count).fits(MediaDecodeLimits.maximumInputBytes) else { return nil }
         case let .seek(_, value, timescale, _):

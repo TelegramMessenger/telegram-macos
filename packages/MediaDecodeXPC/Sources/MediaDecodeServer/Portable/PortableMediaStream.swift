@@ -20,7 +20,7 @@ final class PortableMediaStream {
     enum Kind {
         case playback(audio: Bool)
         case picture(Int, Int)
-        case probe(timing: Bool, fragment: Bool)
+        case probe(MediaDecodeCommand)
     }
 
     let kind: Kind
@@ -121,8 +121,12 @@ final class PortableMediaStream {
             guard let bytes = PortableMediaStream.contexts.value(MDSessionToken(context))?.input(offset, count) else { return -1 }
             return MDInputSinkWriteBytes(sink, Array(bytes), Int64(bytes.count), 0, Int32(bytes.count))
         }
-        if case let .probe(timing, fragment) = kind {
-            if fragment && timing && size <= 64 << 20 {
+        if case let .probe(command) = kind {
+            if command == .artwork {
+                guard reserve(min(size, Int64(MediaDecodeLimits.maximumArtworkBytes)) + (32 << 20)) else { return .init(.busy) }
+                return Self.artwork(token, size, read)
+            }
+            if command == .timing(fragment: true) && size <= 64 << 20 {
                 guard reserve(size + (32 << 20)) else { return .init(.busy) }
                 var data = Data(capacity: Int(size))
                 while data.count < size {
@@ -133,7 +137,7 @@ final class PortableMediaStream {
                 if let result = Self.fragmentTiming(data) { return result }
             }
             guard reserve(32 << 20) else { return .init(.busy) }
-            return Self.probe(token, size, read, timing)
+            return Self.probe(token, size, read, command.kind == .timing)
         }
         if picture != nil {
             var signature = Data()
@@ -212,7 +216,7 @@ final class PortableMediaStream {
             var part = [UInt8](repeating: 0, count: row * rows)
             guard MDSessionCopyPlane(session, Int32(plane), &part, row, part.count) else { return nil }
             if layout.tenBit {
-                bytes += stride(from: 0, to: part.count, by: 2).map { UInt8(min(255, Int(part[$0 + 1]) + Int(part[$0] >> 7))) }
+                bytes += Self.eightBits(part)
             } else {
                 pixels.replaceSubrange(start ..< end, with: part)
             }
@@ -221,6 +225,14 @@ final class PortableMediaStream {
         let surface = MediaPlaneBuffer(format: format, width: width, height: height, bytes: layout.tenBit ? bytes : pixels)
         surface?.color = MediaPlaneBuffer.Color(matrix: Int64(frame.colorMatrix), primaries: Int64(frame.colorPrimaries), transfer: Int64(frame.transferFunction))
         return surface
+    }
+
+    static func eightBits(_ samples: [UInt8]) -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: samples.count / 2)
+        for index in bytes.indices {
+            bytes[index] = UInt8(truncatingIfNeeded: min(UInt16(samples[index &* 2 &+ 1]) &+ UInt16(samples[index &* 2] >> 7), 255))
+        }
+        return bytes
     }
 
     private func sound(_ session: OpaquePointer, _ frame: MDSessionFrame) -> MediaDecodeAnswer {

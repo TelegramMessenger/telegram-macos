@@ -5,8 +5,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SOURCES = REPO / "packages/TelegramCoreBackend/Sources"
 BACKEND = SOURCES / "TelegramEngineBackend/LoomAppDataAccountBackend.swift"
+SCREENS = SOURCES / "TelegramScreenBackend/LoomAccountScreens.swift"
 HOST = SOURCES / "TelegramCoreBackend/LoomAppDataAccountHost.swift"
 APP = REPO / "Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift"
+PORTABLE_HOST = REPO / "packages/TelegramHost/Sources/TelegramStart/StartContext.swift"
 ENGINE_DEFAULTS = {"storeFolder", "folderSharing"}
 
 
@@ -36,8 +38,12 @@ def declared(text):
     return names
 
 
-def installed(host, app):
-    assigned = section(host, "public init(context:", "func screenHostObject") + section(app, "func makeLoomAppData()", "return LoomAppDataAccountBackend(")
+def installed(screens, host, app):
+    assigned = (
+        section(screens, "public init(context:", "package func screenHostObject")
+        + section(host, "public init(context:", "\n    }\n}")
+        + section(app, "func makeLoomAppData()", "return LoomAppDataAccountBackend(")
+    )
     names = set(re.findall(r"(?:^\s*|; |\()(?:hooks\.|self\.)?(\w+)(?: =|\) =|, )", assigned, re.M))
     for group in re.findall(r"^\s*\(((?:[\w.]+, )+[\w.]+)\) = ", assigned, re.M):
         names.update(name.split(".")[-1] for name in group.split(", "))
@@ -48,18 +54,20 @@ class AppDataHookTests(unittest.TestCase):
     def test_the_mac_app_installs_every_hook_before_the_backend_exists(self):
         hooks = declared(BACKEND.read_text())
         self.assertGreater(len(hooks), 100)
-        self.assertEqual(sorted(hooks - installed(HOST.read_text(), APP.read_text()) - ENGINE_DEFAULTS), [])
+        self.assertEqual(sorted(hooks - installed(SCREENS.read_text(), HOST.read_text(), APP.read_text()) - ENGINE_DEFAULTS), [])
 
     def test_the_mac_app_makes_the_backend_in_one_place(self):
-        makers = [path for folder in ("packages", "Telegram-Mac", "TelegramShare") for path in (REPO / folder).rglob("*.swift")
-                  if "/Tests/" not in path.as_posix() and "/.build/" not in path.as_posix() and "LoomAppDataAccountBackend(" in path.read_text(errors="ignore")]
-        self.assertEqual(makers, [APP])
+        makers = sorted(
+            path for folder in ("packages", "Telegram-Mac", "TelegramShare") for path in (REPO / folder).rglob("*.swift")
+            if "/Tests/" not in path.as_posix() and "/.build/" not in path.as_posix() and path.is_file() and "LoomAppDataAccountBackend(" in path.read_text(errors="ignore")
+        )
+        self.assertEqual(makers, sorted([APP, PORTABLE_HOST]))
 
     def test_a_hook_that_is_not_installed_is_found(self):
         app = APP.read_text()
         self.assertIn("hooks.deleteHiddenSpace = ", app)
         broken = app.replace("hooks.deleteHiddenSpace = ", "let unused = ")
-        self.assertIn("deleteHiddenSpace", declared(BACKEND.read_text()) - installed(HOST.read_text(), broken))
+        self.assertIn("deleteHiddenSpace", declared(BACKEND.read_text()) - installed(SCREENS.read_text(), HOST.read_text(), broken))
 
 
 if __name__ == "__main__":

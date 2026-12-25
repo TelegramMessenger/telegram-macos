@@ -5,7 +5,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia; import OnDeviceSpeech
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 @testable import ChatDrawnRows
 @testable import ChatUI
 

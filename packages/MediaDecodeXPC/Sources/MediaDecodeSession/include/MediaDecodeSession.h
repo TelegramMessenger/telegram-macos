@@ -100,7 +100,7 @@ typedef struct {
     MDWorkingReserve reserveWorking;
     const MDSessionPlatform *platform;
     void *platformContext;
-#if defined(__linux__)
+#if !defined(__APPLE__)
     bool webMThumbnail;
 #endif
 } MDSessionOptions;
@@ -115,6 +115,7 @@ typedef struct {
 
 bool MDProbeInputTiming(void *context, int64_t size, MDInputRead read, MDMediaTiming *result);
 bool MDProbeInput(void *context, int64_t size, MDInputRead read, MDMediaFacts *result, char *title, char *performer, size_t capacity);
+int64_t MDProbeArtwork(void *context, int64_t size, MDInputRead read, uint8_t *destination, size_t capacity);
 
 static inline void *MDSessionContext(uintptr_t token) { return (void *)token; }
 static inline uintptr_t MDSessionToken(const void *context) { return (uintptr_t)context; }
@@ -126,7 +127,9 @@ bool MDValidDimensions(int width, int height);
 bool MDFrameGetLayout(const struct AVFrame *frame, MDFrameLayout *layout);
 bool MDFrameWritePlane(const struct AVFrame *frame, int plane, uint8_t *destination, size_t stride, size_t rows);
 
+#if !defined(_WIN32)
 MDSession *MDSessionOpenFile(int fd, const MDSessionOptions *options);
+#endif
 MDSession *MDSessionOpenInput(void *input, int64_t size, MDInputRead read, const MDSessionOptions *options);
 MDSession *MDSessionOpenThumbnailInput(void *input, int64_t size, MDInputRead read, MDThumbnailReserve reserve, const MDSessionOptions *options);
 MDMediaInfo MDSessionGetInfo(const MDSession *session);

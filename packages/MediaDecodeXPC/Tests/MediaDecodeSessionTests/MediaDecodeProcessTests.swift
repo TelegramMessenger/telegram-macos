@@ -1,86 +1,39 @@
-#if os(Linux)
 import Foundation
 import IsolatedProcess
+import IsolatedServiceChecks
 import MediaDecodeValidation
 import PlatformServices
 import XCTest
 @testable import MediaDecodeServer
 @testable import MediaDecodeXPC
 
-private final class ClipInput: MediaDecodeInputSource {
-    private let data: Data
-    private let read: (Data) -> Data?
-
-    init(_ data: Data, read: @escaping (Data) -> Data? = { $0 }) { (self.data, self.read) = (data, read) }
-
-    func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void) {
-        let start = min(Int(offset), data.count)
-        if let bytes = read(data.subdata(in: start ..< min(start + Int(count), data.count))) { reply(bytes) }
-    }
-}
-
 private final class WatchedBackend: IsolatedBackend {
-    private let backend = ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent())
+    private let backend = ProcessIsolatedBackend(directory: MediaDecodeHelperTestCase.programs)
     private let lock = NSLock()
-    private var started: [Int32] = []
-    var helpers: [Int32] { lock.withLock { started } }
+    private var started: [HelperProcesses.ID] = []
+    var helpers: [HelperProcesses.ID] { lock.withLock { started } }
 
     func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
-        let before = Self.children()
+        let before = Set(HelperProcesses.running(helper.name))
         var isStarted = false
         return try backend.launch(helper) { [self] event in
             if !isStarted {
                 isStarted = true
-                let new = Self.children().subtracting(before)
+                let new = Set(HelperProcesses.running(helper.name)).subtracting(before)
                 XCTAssertEqual(new.count, 1)
                 if new.count == 1 { lock.withLock { started += new } }
             }
             events(event)
         }
     }
-
-    private static func children() -> Set<Int32> {
-        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
-        return Set(tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { Int32($0) } })
-    }
 }
 
-final class MediaDecodeProcessTests: XCTestCase {
+final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
     static let film = Data(base64Encoded: MediaDecodeSessionTests.losslessVP9)!
     static let movie = Data(base64Encoded: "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")!
     static let transparent = Data(base64Encoded: "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJVEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEXTbuMU6uEHFO7a1OsggI/7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBZAAAAAAAAFlSua8yuAQAAAAAAAEPXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDglLCBELqBEJqBAlPAgQFVsIRVuYEBElTDZ9Rzc9FjwItjxYgAAAAAAAAAAWfInEWjh0VOQ09ERVJEh49MYXZjIGxpYnZweC12cDlnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjEwMDAwMDAwMAAfQ7Z1QMnngQCgQMOh54EAAACCSYNCAADwAPYAOCQcGAAAACAAAB8j////13zbAKm7/84///mul1N6//OP//5rpdTev/zj//+a6XU3r/849dr6wGGpS+1ldAcZy////7IjTqtH3AN7S3////GCycsD+1WSwAB1odem1e6BAaXQgkmDQgAA8AD2ADgkHBgAAAAgAAAe/////ZLP+tB1f//9mB//90LvRwsf/+zA//+6F3o4WP//Zgf//dC70cLH//swNHgBbG2hfDr9W9+8AAAcU7trkbuPs4EAt4r3gQHxggFw8IED")!
     static let tenBit = Data(base64Encoded: "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIKEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggETTbuMU6uEHFO7a1OsggH07AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBZAAAAAAAAFlSua8iuAQAAAAAAAD/XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDgkLCBELqBEJqBAlWwhFW5gQESVMNn1HNz0WPAi2PFiAAAAAAAAAABZ8icRaOHRU5DT0RFUkSHj0xhdmMgbGlidnB4LXZwOWfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuMTAwMDAwMDAwAB9DtnVAgueBAKP9gQAAgJJJg0IAAHgAewAcEg4MAAAAEAAAHyP////tv6tUfOTdX+vv//+zj//9/k3+juB3///Zx//+/yb/R3A7///s4///f5N/o7gd///2cf7CUp79gFL/RUhTfiS/5Rby98SX////3aIYeDj5YG7sn////1zmVtXYfjoCEAAcU7trkbuPs4EAt4r3gQHxggFs8IED")!
     static let twoSizes = Data(base64Encoded: "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJVEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEQTbuMU6uEHFO7a1OsggIc7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECCwAAAAAAAFlSua8WuAQAAAAAAADzXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDgjbCBELqBEFWwhFW5gQESVMNntXNzsmPAi2PFiAAAAAAAAAABZ8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMC42MDAwMDAwMDAAH0O2dUDM54EAo66BAACAgkmDQgAA8AD2ADgkHBgAAAAgAAAQv///4ZdwBj////wfMcP///6eQAAAo5KBAGQAhgBAkpwAQAAAAgAAQkCjr4EAyICCSYNCAAHwAXYAOCQcGAAAACAAABDf//+z8gAABAf//zaA1f///96LYAAAo5KBASwAhgBAkpwAQAAAAgAAQ0CjqoEBkICCSYNCAADwAPYAOCQcGAAAACAAAB79mASn////YYwcP///+iKAAKOSgQH0AIYAQJKcAEAAAAIAAEJAHFO7a7S7j7OBALeK94EB8YIBSvCBA7uPs4HIt4r3gQHxggFK8IFHu5CzggGQt4r3gQHxggFK8IGM")!
-
-    private static func service(_ helper: IsolatedHelper = .mediaDecode) -> IsolatedService {
-        let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-        return Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory)).isolatedService(helper)
-    }
-
-    private func client() -> MediaDecodeClient {
-        let service = Self.service(), standby = Self.service(.mediaDecodeStandby)
-        return MediaDecodeClient(standby: { standby }) { service }
-    }
-
-    private func value<Value>(_ start: (@escaping (Value) -> Void) -> Void) throws -> Value {
-        let answered = DispatchSemaphore(value: 0)
-        var result: Value?
-        start { value in
-            result = value
-            answered.signal()
-        }
-        guard answered.wait(timeout: .now() + 20) == .success else { throw MediaDecodeError.unavailable }
-        return try XCTUnwrap(result)
-    }
-
-    private func open(_ data: Data, audio: Bool = false, in client: MediaDecodeClient, read: @escaping (Data) -> Data? = { $0 }) throws -> MediaDecodeStream {
-        try value { client.open(input: ClipInput(data, read: read), size: Int64(data.count), identity: UUID().uuidString, audio: audio, completion: $0) }.get()
-    }
-
-    private func picture(_ stream: MediaDecodeStream) throws -> MediaDecodeVideoFrame? {
-        guard case let .video(frame)? = try value({ stream.read(completion: $0) }).get() else { return nil }
-        return frame
-    }
 
     private func check(_ frame: MediaDecodeVideoFrame?, _ index: Int, line: UInt = #line) {
         let reference = MediaDecodeSessionTests.pictures[index]
@@ -90,11 +43,6 @@ final class MediaDecodeProcessTests: XCTestCase {
         XCTAssertEqual(frame?.pixels.native?.bytes, reference.luma + reference.chroma, line: line)
     }
 
-    private func firstFrame(_ data: Data, _ width: Int, _ height: Int, in client: MediaDecodeClient, read: @escaping (Data) -> Data? = { $0 }) throws -> MediaDecodeFirstFrame {
-        let size = CGSize(width: width, height: height)
-        return try value { client.firstFrame(input: ClipInput(data, read: read), size: Int64(data.count), identity: UUID().uuidString, maximumSize: size, completion: $0) }.get()
-    }
-
     private static func movie(_ matrix: [Double], corner: Int32 = 1 << 30, pixels: [Int32]) -> Data {
         var data = movie
         func write(_ values: [Int32], _ offset: Int, after name: String) {
@@ -102,13 +50,14 @@ final class MediaDecodeProcessTests: XCTestCase {
             data.replaceSubrange(start ..< start + values.count * 4, with: values.flatMap { value in [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } })
         }
         let values = matrix.map { Int32($0 * 65536) }
-        write([values[0], values[1], 0, values[2], values[3], 0, 0, 0, corner, pixels[0] * 16 * 65536 / pixels[1], 8 * 65536], 40, after: "tkhd")
+        let width: Int32 = pixels[0] * 16 * 65536 / pixels[1], height: Int32 = 8 * 65536
+        write([values[0], values[1], 0, values[2], values[3], 0, 0, 0, corner, width, height], 40, after: "tkhd")
         write(pixels, 0, after: "pasp")
         return data
     }
 
     private func facts(_ movie: Data, timing: Bool, in service: IsolatedService) throws -> MediaDecodeReply {
-        let probe = MediaDecodePortableCommand.probe(stream: 1, size: Int64(movie.count), timing: timing)
+        let probe = MediaDecodePortableCommand.probe(stream: 1, size: Int64(movie.count), timing ? .timing(fragment: false) : .metadata(fileExtension: ""))
         var reply = try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(probe.kind.id, payload: probe.data, timeout: 10)))).reply
         while reply.status == .waiting, let need = reply.need {
             let supply = MediaDecodeCommand.supply(stream: 1, offset: need.offset, bytes: movie.dropFirst(Int(need.offset)).prefix(need.count))
@@ -140,7 +89,7 @@ final class MediaDecodeProcessTests: XCTestCase {
             if index == 3 || index == 6 {
                 let helpers = backend.helpers
                 XCTAssertEqual(helpers.count, index / 3)
-                XCTAssertEqual(kill(try XCTUnwrap(helpers.last), SIGKILL), 0)
+                XCTAssertTrue(HelperProcesses.end(try XCTUnwrap(helpers.last)))
             }
             check(try picture(stream), index)
         }
@@ -404,7 +353,7 @@ final class MediaDecodeProcessTests: XCTestCase {
         for helper in [IsolatedHelper.mediaDecode, .mediaDecodeStandby] {
             let client = appClient(helper)
             let metadata = try probe { client.metadata(path: path, completion: $0) }
-            XCTAssertEqual(metadata, MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео"))
+            XCTAssertEqual(metadata, MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео", hasAudio: true, size: (8, 32)))
             let timing = try probe { client.timing(path: path, completion: $0) }
             XCTAssertEqual(timing.audio?.duration, 1)
             XCTAssertEqual(timing.video?.start, 5)
@@ -471,7 +420,7 @@ final class MediaDecodeProcessTests: XCTestCase {
             }
             switch command {
             case .session(.warmUp): break
-            case let .probe(id, size, _, _):
+            case let .probe(id, size, _):
                 stream = id
                 let need = MediaDecodeNeed(offset: size - 1, count: 2)
                 return .success(MediaDecodeFrames.message(MediaDecodeReply(.waiting, need: need)).data)
@@ -515,7 +464,7 @@ final class MediaDecodeProcessTests: XCTestCase {
         let service = Self.service()
         let metadata = try facts(Self.movie, timing: false, in: service), timing = try XCTUnwrap(MediaDecodeTiming(values: facts(Self.movie, timing: true, in: service).values))
         XCTAssertEqual(MediaDecodeMetadata(values: metadata.values, title: metadata.title, performer: metadata.performer),
-                       MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео"))
+                       MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео", hasAudio: true, size: (8, 32)))
         XCTAssertEqual(metadata.values[3 ... 4].map(MediaDecodeWire.double), [8, 32])
         XCTAssertEqual(timing.audio?.duration, 1)
         XCTAssertEqual(timing.video?.start, 5)
@@ -545,4 +494,3 @@ final class MediaDecodeProcessTests: XCTestCase {
         }
     }
 }
-#endif

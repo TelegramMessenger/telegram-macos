@@ -1,0 +1,24 @@
+# FFmpeg on Linux and Windows
+
+`packages/MediaDecodeXPC` reads films and sounds with FFmpeg in a confined process on every system. The Mac builds it with `ffmpeg/build.sh` in Xcode. On Linux and Windows a script builds it with dav1d, libvpx and Opus. The version, the sources and the lists of decoders, demuxers and parsers are read from `ffmpeg/build.sh`, so a format that is added for the Mac is there too. What Apple's libraries decode on the Mac, FFmpeg decodes itself.
+
+The package looks for the result in `core-xprojects/ffmpeg/build/<arch>`. Without it only the side of the app is built. SwiftPM keeps what it found, so pass `--manifest-cache none` once after you build or remove it.
+
+**Linux:** see [Only FFmpeg](../calls/README.md#only-ffmpeg).
+
+**Windows** on x64 needs:
+
+- Swift, for its clang,
+- the Visual Studio Build Tools with the C++ tools,
+- Git for Windows,
+- `make`, `nasm`, `ninja` and `meson` on `PATH`,
+- `submodules/telegram-ios` with its folders `submodules/ffmpeg` and `third-party/opus`.
+
+```sh
+python core-xprojects/ffmpeg/ffmpeg_windows.py core-xprojects/ffmpeg/build/x64
+swift test --manifest-cache none --package-path packages/MediaDecodeXPC -Xcxx -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+```
+
+The folder must not exist. The logs and the sources are in its `build`, which you can delete.
+
+libvpx reads VP9 with 10 and 12 bits here, as the library of the Linux distributions does. The one of the Mac doesn't.

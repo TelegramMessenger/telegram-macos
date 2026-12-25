@@ -275,7 +275,8 @@ FillScreen(bottom: 10) {
                         let h = shown[base].payment ? (shown[base].starsLine != nil || shown[base + 1].starsLine != nil || shown[base + 2].starsLine != nil ? 201 : 178) : 154
                         let pending = checking == g.key
                         ZStack(alignment: .topLeading) {
-                            GiftCard(g: displayGift(g, true, false), width: tile, height: h, catalog: true).busy(pending)
+                            let card = displayGift(g, true, false)
+                            GiftCard(g: card, width: tile, height: h, catalog: true).busy(pending)
                             if pending {
                                 RowSpinner().margin(leading: tile - 24, top: 8).aboveNatives().id("checking." + g.key)
                             }

@@ -225,9 +225,9 @@ extension ChatControllerView {
         header.applySearchResponder()
     }
 
-    func mountHeader(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
+    func mountHeader(_ screen: LoomRecord, animated: Bool) {
         guard let bar = screen.rect("bar") else { return }
         bubblesView.updateLayout(frame: bar, plan: screen.record("head"))
-        header.updateLayout(screen["widths"]?.asList ?? [], transition: transition)
+        header.updateLayout(screen["widths"]?.asList ?? [], animated: animated)
     }
 }

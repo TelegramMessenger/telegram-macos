@@ -55,11 +55,11 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
     private let emojiDisposable = MetaDisposable()
     public static let emojiOrderingTag = "#emojiordering"
 
-    init(manifest: RemoteAnimationManifest?) {
+    init(manifest: RemoteAnimationManifest?, cachesDirectory: String? = nil) {
         self.channelPeerId = manifest?.channelPeerId
         self.username = manifest?.username ?? ""
         self.entries = manifest?.downloads ?? [:]
-        let caches = NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()
+        let caches = cachesDirectory ?? NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()
         self.cache = RemoteAnimationsCache(directory: (caches as NSString).appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "telegram")/remote-animations"))
     }
 

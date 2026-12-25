@@ -12,7 +12,7 @@ export func memoryReport(snapshot) {
     let used = megabytes(snapshot.mallocUsed, 1)
     let allocated = megabytes(snapshot.mallocAllocated, 1)
     let layers = megabytes(snapshot.layerBytes, 1)
-    let totals = ["malloc in use \(used) MB, allocated \(allocated) MB", "layer contents \(layers) MB in \(snapshot.layerCount) layers"]
+    let totals = snapshot.mallocUsed == nil ? [] : ["malloc in use \(used) MB, allocated \(allocated) MB", "layer contents \(layers) MB in \(snapshot.layerCount) layers"]
     let groups = slice(sortBy(snapshot.groups, group => -group.bytes), 0, 40)
     let entries = map(groups, group => padStart(megabytes(group.bytes, 2), 7, " ") + " MB x" + padEnd(str(group.count), 4, " ") + " \(group.owner) <\(group.contents)>")
     let conversions = snapshot.conversionBytes != nil ? ["estimated display color conversion copies " + megabytes(snapshot.conversionBytes, 1) + " MB"] : []

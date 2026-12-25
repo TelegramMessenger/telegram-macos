@@ -16,7 +16,9 @@ typedef struct {
 #ifdef __cplusplus
 extern "C" {
 #endif
+#if !defined(_WIN32)
 bool MDProbeTiming(int fd, MDMediaTiming *result);
+#endif
 #ifdef __cplusplus
 }
 #endif

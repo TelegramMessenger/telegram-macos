@@ -14,7 +14,7 @@
   "objc": {},
   "apple_total": 32,
   "apple": {
-    "packages/CallVideoLayer/Sources/MetalVideoRenderView.swift": 8,
+    "packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift": 8,
     "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift": 21,
     "packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeNativeImages.swift": 3
   }

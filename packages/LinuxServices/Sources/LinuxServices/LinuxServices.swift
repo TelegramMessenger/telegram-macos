@@ -14,23 +14,18 @@ public enum LinuxServices {
         public var network: PlatformNetwork?
         public var passkeys: PlatformPasskeys?
         public var captureDevices: PlatformCaptureDevices?
+        public var input: PlatformInput?
         public var timeZone: LinuxTimeZoneBus?
         public var followsTimeZone: Bool
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
-                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil,
+                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil,
                     timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true) {
-            self.geocoder = geocoder
-            self.transport = transport
-            self.glass = glass
-            self.sharing = sharing
-            self.hyprland = hyprland
-            self.network = network
-            self.passkeys = passkeys
-            self.captureDevices = captureDevices
-            self.timeZone = timeZone
-            self.followsTimeZone = followsTimeZone
+            (self.geocoder, self.transport, self.glass) = (geocoder, transport, glass)
+            (self.sharing, self.hyprland) = (sharing, hyprland)
+            (self.network, self.passkeys, self.captureDevices, self.input) = (network, passkeys, captureDevices, input)
+            (self.timeZone, self.followsTimeZone) = (timeZone, followsTimeZone)
         }
     }
 
@@ -39,6 +34,7 @@ public enum LinuxServices {
     public static func base(isolatedHelpers: IsolatedBackend, options: Options = Options()) -> PlatformServicing {
         Platform.headless(
             isolatedHelpers: isolatedHelpers,
+            input: options.input,
             network: options.network,
             passkeys: options.passkeys,
             captureDevices: options.captureDevices ?? HeadlessCaptureDevices(),

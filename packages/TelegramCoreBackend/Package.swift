@@ -99,6 +99,11 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         .product(name: "TextDetection", package: "LoomTelegramAPI"),
     ]
+#if os(Linux)
+let securityKeys: [Target.Dependency] = ["PlatformLinux", "SecurityKeyFixtures"].map { .product(name: $0, package: "PlatformServices") }
+#else
+let securityKeys: [Target.Dependency] = []
+#endif
 let screenPackages = screenModules.filter { !portableModules.contains($0) && $0 != "LoomTelegramAPI" }
 let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
     + (portableModules + screenPackages + ["Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
@@ -108,6 +113,10 @@ if portableOnly {
     package.targets = [
         .target(name: "TelegramEngineBackend", dependencies: portableDependencies),
         .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend"] + screenDependencies),
-        .testTarget(name: "TelegramEngineBackendTests", dependencies: ["TelegramEngineBackend", .product(name: "LoomUI", package: "Loom")] + portableDependencies),
+        .testTarget(name: "TelegramEngineBackendTests", dependencies: [
+            "TelegramEngineBackend",
+            .product(name: "EncryptionProvider", package: "TelegramEngine"),
+            .product(name: "LoomUI", package: "Loom"),
+        ] + securityKeys + portableDependencies),
     ]
 }

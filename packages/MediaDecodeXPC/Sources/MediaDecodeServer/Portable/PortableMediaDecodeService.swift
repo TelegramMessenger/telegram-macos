@@ -35,7 +35,7 @@ public final class PortableMediaDecodeService {
             return start(id, PortableMediaStream(size: size, kind: .playback(audio: sound), budget: sound ? audio : video), ignoreEditList: ignoreEditList)
         case let .session(.firstFrame(id, size, width, height)):
             return start(id, PortableMediaStream(size: size, kind: .picture(Int(width), Int(height)), budget: video))
-        case let .probe(id, size, timing, fragment): return start(id, PortableMediaStream(size: size, kind: .probe(timing: timing, fragment: fragment), budget: video))
+        case let .probe(id, size, command): return start(id, PortableMediaStream(size: size, kind: .probe(command), budget: video))
         case let .session(.read(id, released)):
             return with(id) {
                 $0.release(released)
@@ -53,7 +53,7 @@ public final class PortableMediaDecodeService {
         case let .session(.close(id)):
             close(id)
             return MediaDecodeAnswer(.done)
-        case .session(.timing), .session(.metadata): return MediaDecodeAnswer(.rejected)
+        case .session(.timing), .session(.metadata), .session(.artwork): return MediaDecodeAnswer(.rejected)
         }
     }
 

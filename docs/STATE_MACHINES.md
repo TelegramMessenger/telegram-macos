@@ -771,7 +771,7 @@ A listener of a large call gets one-second parts: Ogg Opus with a map of speaker
 
 Live streams (`GroupCallStreamPlayer`) still hand their MP4 slices to the FFmpeg player of telegram-ios in the app; only the part header is read in Swift.
 
-Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`. On Linux `CallPartsProcessTests` sends parts to the real helper process; it needs the headers and libraries of FFmpeg: `MEDIA_DECODE_FFMPEG=1 swift test --package-path packages/CallsMediaIsolation`.
+Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`. On Linux `CallPartsProcessTests` sends parts to the real helper process; build [our FFmpeg](../core-xprojects/calls/README.md#only-ffmpeg) first, then run `swift test --package-path packages/CallsMediaIsolation`.
 
 ## Media playback and recording
 
@@ -843,7 +843,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 - Documented deviation from hls.js: a seek does not cut a pending retry short. hls.js leaves `FRAG_LOADING_WAITING_RETRY` when seeking. telegram-ios `docs/native-hls-player.md:98` records this as intended, so it is not reported as a bug.
 
 #### MEDIA-M2. HLS native glue: waiters, part store, player source
-**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift`.
+**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryPlayer/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift`.
 
 **States**
 - **Waiter** (`LevelState.waiters[id]`) goes from created (161) to exactly one of:
@@ -861,7 +861,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 
 #### Decoder range reads shared by Gallery and Stories
 
-[Gallery video](../packages/GalleryUI/Sources/GalleryUI/NativeMediaPlayer.swift) and [prerecorded Stories](../packages/StoriesUI/Sources/StoriesUI/StoryLayoutView.swift) use `MediaPlayer`. When the resource size is known, `IsolatedMediaFrameSource` opens a range-reader stream in the decoder service. Stories use this path for the selected rendition. The [RTMP group-call player](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift) also reaches the callback through its chunk reader. RTC renders frames from the call engine.
+[Gallery video](../packages/GalleryUI/Sources/GalleryPlayer/NativeMediaPlayer.swift) and [prerecorded Stories](../packages/StoriesUI/Sources/StoriesUI/StoryLayoutView.swift) use `MediaPlayer`. When the resource size is known, `IsolatedMediaFrameSource` opens a range-reader stream in the decoder service. Stories use this path for the selected rendition. The [RTMP group-call player](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift) also reaches the callback through its chunk reader. RTC renders frames from the call engine.
 
 | From state | Event | Guard | To state | Effect |
 | --- | --- | --- | --- | --- |
@@ -884,7 +884,7 @@ The media-p3 signed runner requires paired production scenarios and full-module 
 
 **Files:**
 - `packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift`.
-- Gallery wrappers: `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift` and `packages/GalleryUI/Sources/GalleryUI/ChunkedNativeMediaPlayer.swift`.
+- Gallery wrappers: `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift` and `packages/GalleryUI/Sources/GalleryPlayer/ChunkedNativeMediaPlayer.swift`.
 - UI mirror: `packages/GalleryUI/Sources/GalleryUI/SVideoController.swift`.
 
 **States**
@@ -1446,7 +1446,7 @@ Invariants that the code relies on:
   `!forwardMessages.isEmpty && !forwardMessageIds.isEmpty` (`ChatInputAccessoryLoom.swift:503`), but `slowModeMultipleLocked`
   (`CPIS:974-996`) and the paid-stars count (`ChatInputView.swift:2265`) read the stale array until the loader re-emits.
 - I5 All composer fields are scoped to `chatLocation` (peer + thread): they are persisted per `(peerId, threadId)`
-  (`CI:1632-1666`) and loaded once per controller (`CC:8974-8993`, `take(1)`). **Violated by CHAT-B2.**
+  (`CI:1632-1666`), loaded when the chat opens (`CC:8974-8993`, `take(1)`) and read again as in the draft table below. **Violated by CHAT-B2.**
 - I6 `state == .editing` ⇒ the send path edits instead of sending, except when I2's suggest mode is set (`CC:5136-5151`).
 
 Transition table:
@@ -1468,6 +1468,18 @@ Transition table:
 | Start recording | Normal | Recording (after async permission + 0.1 s) | `CC:4547-4747` |
 | Enter selection | Normal | Selecting | `CC:13254-13256` |
 | Location change (topic switch) | any | **same composer state under new location** | `CC:8577-8636`, `CPIS:1767` |
+
+The stored draft can also change on another device. `DraftSaves` answers one question for writing and reading: does the field (text,
+formatting, reply, new suggested post) differ from the draft that was last loaded, stored or taken. It also remembers that the field
+holds a draft taken from another device while the chat is open (`isTaken`), unless this Mac stored
+the same text last; loading a draft or any change of the field resets that.
+
+| Event | Field equals the last draft | Field differs, or a message left this chat after the last save |
+|---|---|---|
+| Window becomes active, page returns on screen | Read the stored draft and show it, write nothing | Active window: store the field. Page: keep the field |
+| Window loses focus, chat closes, topic switch, quit | Store the local part (scroll, pins, forward), keep the stored draft | Store the field |
+| Stored draft was cleared on another device | `isTaken`, or a reply without text: empty the field. Any other text, also in an open send window: keep it and store it again on that activation | As in the rows above |
+| Stored draft arrives during an edit, forward, send, open send window or in another topic | Not taken, read again on the next activation | Not taken |
 
 #### CHAT-M2. Send gate and post-send cleanup (implicit lock)
 
@@ -3531,22 +3543,6 @@ The existing fake queue test drives both assignment states, then delivers the ne
 The focused regressions reproduced the original failures. The final checks passed all 12 pager cases, seven outgoing launch cases, 64 call core cases and 14 purchase-manager cases. The arm64 Debug workspace build and strict signature verification passed. The purchase-manager bundle ran directly with XCTest after Xcode's test launcher stalled. Live calls, trackpad delivery and App Store transactions were outside the test environment.
 
 Call-state observation can still start after TelegramCore has removed a short-lived call context. The late-observer path in `CallSessionManagerContext.callState` waits for a future context by ID. The terminal-before-subscribe interleaving has not been replayed in the running app. Group-call creation and live receipt assignment were also outside this pass.
-
-## Portable media playback
-
-[PlaybackSession](../packages/MediaDecodeXPC/Sources/MediaPlayback/PlaybackSession.swift) owns one decoder ID. A lease keeps its helper alive. The transport can carry a queued `open` into a new process after revoking its lease, so `releaseDecoder` closes the ID even when the lease is gone.
-
-| State | Event | Transition and effects |
-|---|---|---|
-| Idle or ready | Open | Close any previous ID. Take a fresh ID and lease and start opening. |
-| Opening | Another open, frames or sound request | Join the same open. On success, deliver metadata and resume waiting requests. On failure, release the decoder and return nil. |
-| Opening or decoding | Missing range | Wait for the source. Consume each read once. Only the matching ID and live lease may receive bytes. |
-| Opening | Successful reply or range callback after lease loss | Retire the old ID and retry the open once with a fresh lease. A rejected open or a second loss ends the request. |
-| Decoding | Failure, replacement or lease loss | Join an open in progress, use the replacement or start one. Retry the original frames or sound request once, discarding any obsolete bytes. |
-| Any | Close or deinit | Enter closed before callbacks. Release the ID and finish all open waiters and pending source reads with nil. |
-| Closed | Late reply, source callback or new request | Send no more work. Ignore consumed callbacks and fail outstanding transport requests as their replies arrive. |
-
-Each request completes at most once. A recovery open shares the request's single retry. [PlaybackSessionTests](../packages/MediaDecodeXPC/Tests/MediaPlaybackTests/PlaybackSessionTests.swift) exercise these transitions on the isolated transport.
 
 ## Isolated media
 
