@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 11759 | Legend | 167 | 114 | 1094 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 11822 | Legend | 168 | 114 | 1119 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10238 | Legend | 723 | 104 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7405 | Legend | 342 | 60 | 3431 |
@@ -46,7 +46,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 7 | [@lincoln-study](https://github.com/lincoln-study) | 4713 | Legend | 84 | 57 | 50 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
-| 10 | [@markovvii](https://github.com/markovvii) | 3067 | Legend | 56 | 30 | 121 |
+| 10 | [@markovvii](https://github.com/markovvii) | 3167 | Legend | 56 | 30 | 221 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2471 | Legend | 146 | 41 | 452 |
 | 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 13 | [@Jevga22](https://github.com/Jevga22) | 2244 | Legend | 52 | 20 | 57 |
