@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -41,7 +42,7 @@ public final class PendingChatRemovals {
         commitPending()
         pending = Pending(peerId: peerId, commit: commit)
         hidden.insert(peerId)
-        toastValue.set(PendingChatRemovalToast(peerId: peerId, text: text, deadline: ProcessInfo.processInfo.systemUptime + Self.timeout, duration: Self.timeout))
+        toastValue.set(PendingChatRemovalToast(peerId: peerId, text: text, deadline: PlatformClock.now + Self.timeout, duration: Self.timeout))
         let timer = SwiftSignalKit.Timer(timeout: Self.timeout, repeat: false, completion: { [weak self] in self?.commitPending() }, queue: .mainQueue())
         self.timer = timer
         timer.start()

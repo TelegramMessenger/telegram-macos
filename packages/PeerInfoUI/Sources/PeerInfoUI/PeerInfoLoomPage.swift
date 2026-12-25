@@ -228,8 +228,10 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
     }
 
+    private var pinsMedia: Bool { mediaPane?.isPinned == true }
+
     private func frameSizeChanged(_ newSize: NSSize) {
-        let wasPinned = mediaPane?.isPinned == true
+        let wasPinned = pinsMedia
         let widthChanged = newSize.width != publishedWidth
         if widthChanged {
             remeasure(width: newSize.width)
@@ -309,12 +311,12 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     func showProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
         guard coverPattern.show(pattern) || fadingProfilePattern else { return }
         fadingProfilePattern = false
-        _ = screen?.loomView?.runtime.handle("profilePattern", [.bool(true), animated ? .double(ProcessInfo.processInfo.systemUptime) : .null])
+        _ = screen?.loomView?.runtime.handle("profilePattern", [.bool(true), animated ? .double(PlatformClock.now) : .null])
     }
 
     func hideProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
         guard coverPattern.pattern === pattern else { return }
-        fadingProfilePattern = animated && screen?.loomView?.runtime.handle("profilePattern", [.bool(false), .double(ProcessInfo.processInfo.systemUptime)]) == true
+        fadingProfilePattern = animated && screen?.loomView?.runtime.handle("profilePattern", [.bool(false), .double(PlatformClock.now)]) == true
         if !fadingProfilePattern { coverPattern.show(nil) }
     }
 
@@ -412,7 +414,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             "nav": nav.map { .record(["y": num($0.minY), "w": num($0.width), "h": num($0.height)]) } ?? .null,
             "availableWidth": num(availableWidth), "colored": .bool(colored),
             "media": media.map { .record(["text": .string($0.text), "size": num($0.size), "tab": $0.tabId.map { .int(Int($0)) } ?? .null, "index": $0.tabIndex.map { .int($0) } ?? .null]) } ?? .null,
-            "animate": .bool(animateSubtitle), "fades": .bool(fadeSubtitle), "now": .double(ProcessInfo.processInfo.systemUptime),
+            "animate": .bool(animateSubtitle), "fades": .bool(fadeSubtitle), "now": .double(PlatformClock.now),
         ]
         _ = runtime.handle("placeHeaderIdentity", [.record(input)])
         func placed() -> LoomRecord? { if case let .record(result)? = runtime.value(of: "headerIdentityPlaced") { return result }; return nil }
@@ -499,7 +501,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         return nextKey
     }
 
-    private func publish(invalidating changed: Set<String> = []) {
+    private func publish(invalidating changed: Set<String> = [], pinning: Bool = false) {
+        defer { if pinning { mediaPane?.pin() } }
         var top: CGFloat = 0
         tops = items.map { item in
             defer { top += item.height }
@@ -542,6 +545,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     func peerInfoMerge(_ transition: PeerInfoTransition) {
         var changed = Set<String>()
+        let wasPinned = pinsMedia
         for index in transition.deleted.sorted(by: >) where items.indices.contains(index) {
             let removed = items.remove(at: index)
             if removed.owner === self {
@@ -584,7 +588,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         for key in Set(cardTexts.keys).union(cardRecords.keys).union(editRecords.keys).subtracting(liveKeys) {
             removeCardState(key)
         }
-        publish(invalidating: changed)
+        publish(invalidating: changed, pinning: wasPinned)
         syncHeaderBinding(animated: transition.animated)
         fireScrollListeners()
     }
@@ -908,7 +912,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         let media = Self.media(key)
         (item as? PeerInfoBotProfileWidgetRow)?.refreshWidget()
         updateHeaderBinding(item, animated: animated)
-        publish(invalidating: [media])
+        publish(invalidating: [media], pinning: pinsMedia)
         fireScrollListeners()
     }
 
@@ -919,7 +923,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         let media = Self.media(key)
         (item as? PeerInfoBotProfileWidgetRow)?.refreshWidget()
         updateHeaderBinding(item, animated: animated)
-        publish(invalidating: [media])
+        publish(invalidating: [media], pinning: pinsMedia)
         fireScrollListeners()
         if let view = screen?.loomView, view.window != nil, view.hasPendingUpdate {
             view.updateNow()

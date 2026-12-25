@@ -99,7 +99,7 @@ private final class MediaDecodeFileInput: MediaDecodeInputSource {
             let length = Int(min(Int64(count), file.size - offset))
             guard length > 0 else { return reply(Data()) }
             var bytes = [UInt8](repeating: 0, count: length)
-            let read = Platform.current.regularFiles.readChunk(file.handle.fileDescriptor, at: offset, count: length, into: &bytes)
+            let read = Platform.current.regularFiles.readChunk(file.handle, at: offset, count: length, into: &bytes)
             reply(read.flatMap { (0 ... length).contains($0) ? Data(bytes.prefix($0)) : nil })
         }
     }

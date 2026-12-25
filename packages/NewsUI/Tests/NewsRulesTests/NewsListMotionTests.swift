@@ -19,11 +19,15 @@ final class NewsListMotionTests: XCTestCase {
         XCTAssertEqual(speed.sampledAt, 1.25)
         XCTAssertEqual(speed.velocity(at: 1.36), -200)
         XCTAssertEqual(speed.velocity(at: 1.375), 0)
+        speed.sample(500, at: 1.5)
+        XCTAssertEqual(speed.velocity(at: 1.5), 0)
         var slow = NewsScrollSpeed()
         slow.sample(0, at: 0)
         slow.sample(12, at: 0.12)
         XCTAssertEqual(slow.velocity(at: 0.12), 50, accuracy: 1e-9)
         XCTAssertEqual(slow.velocity(at: 0.24), 0)
+        slow.sample(100, at: 0.0625)
+        XCTAssertEqual(slow.velocity(at: 0.0625), 50, accuracy: 1e-9)
     }
 
     func testAShiftMadeByTheListIsNotSpeed() {

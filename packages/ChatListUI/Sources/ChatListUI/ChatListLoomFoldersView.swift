@@ -41,7 +41,7 @@ final class ChatListLoomFolders {
                 let tab = item.tabs[index]
                 if event == "openFolder" { item.action?(tab) }
                 if event == "showFolderMenu" {
-                    let pointer = self.screen?.loomView?.menuEvent ?? Platform.current.input.currentEvent
+                    let pointer = self.screen?.loomView?.menuInput ?? Platform.current.input.currentEvent
                     let unread = tab == .allChats ? nil : item.counters.count(for: tab)?.count
                     self.menuDisposable.set(item.menuItems(for: tab, unreadCount: unread).start(next: { [weak self] in
                         self?.showMenu($0, tab: tab, event: pointer)

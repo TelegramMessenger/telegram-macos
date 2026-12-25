@@ -39,7 +39,7 @@ final class PortableMediaStream {
         return UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, byte(7), byte(6), byte(5), byte(4), byte(3), byte(2), byte(1), byte(0)))
     }
     private var session: OpaquePointer?
-    private var refused = false
+    private var (refused, mayFitLater) = (false, false)
     private var minimumWorking: Int64 = 0
     private var webMBytes: Int?
     private let framesLock = NSLock()
@@ -100,7 +100,7 @@ final class PortableMediaStream {
 
     private func reserve(_ bytes: Int64) -> Bool {
         guard bytes > 0, bytes <= 432 << 20, budget.resizeWorking(owner: owner, bytes: Int(max(minimumWorking, bytes)), outputHeadroom: Int(MDDecoderReservingOutputBytes())) else {
-            refused = true
+            (refused, mayFitLater) = (true, bytes + MDDecoderReservingOutputBytes() <= 432 << 20)
             return false
         }
         budget.materializeWorking(owner: owner)
@@ -176,7 +176,7 @@ final class PortableMediaStream {
         var frame = MDSessionFrame()
         let status = MDSessionRead(session, &frame)
         defer { MDSessionReleaseOutput(session) }
-        guard Int(status) == MDDecodeFrame else { return .init(Int(status) == MDDecodeEnd && picture == nil ? .ended : .rejected) }
+        guard Int(status) == MDDecodeFrame else { return .init(Int(status) == MDDecodeBackpressure && mayFitLater ? .busy : Int(status) == MDDecodeEnd && picture == nil ? .ended : .rejected) }
         guard MediaDecodeLimits.acceptsTime(value: frame.pts, timescale: Int64(frame.timescale)),
               frame.duration >= 0, MediaDecodeLimits.acceptsTime(value: frame.duration, timescale: Int64(frame.timescale)) else { return .init(.rejected) }
         if audio { return sound(session, frame) }

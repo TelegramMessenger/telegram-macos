@@ -22,13 +22,13 @@ package struct NewsListViewport {
 
     package func kept(dormant: Bool) -> Range<CGFloat>? {
         guard height > 0 else { return nil }
-        return dormant ? band(screens: Self.dormantScreens, velocity: 0) : band(screens: Self.evictScreens, velocity: velocity)
+        let screens = dormant ? Self.dormantScreens : Self.evictScreens
+        return band(from: top - height * screens, to: top + height * (1 + screens), velocity: dormant ? 0 : velocity)
     }
 
-    private func band(screens: CGFloat, velocity: CGFloat) -> Range<CGFloat> {
+    private func band(from start: CGFloat, to end: CGFloat, velocity: CGFloat) -> Range<CGFloat> {
         let lead = abs(velocity) * Self.prefetchLead
-        let down = velocity >= 0
-        return (top - height * screens - (down ? 0 : lead)) ..< (bottom + height * screens + (down ? lead : 0))
+        return velocity >= 0 ? start ..< end + lead : start - lead ..< end
     }
 
     private func distance(top rowTop: CGFloat, bottom rowBottom: CGFloat) -> CGFloat {
@@ -43,7 +43,7 @@ package struct NewsListViewport {
     }
 
     package func prefetchOrder(_ rows: NewsListRows, wants: (NewsRow) -> Bool) -> [NewsRow] {
-        let band = band(screens: Self.keepScreens, velocity: velocity)
+        let band = band(from: top - height * Self.keepScreens, to: bottom + height * Self.keepScreens, velocity: velocity)
         var candidates: [(row: NewsRow, distance: CGFloat)] = []
         for index in rows.range(from: band.lowerBound, to: band.upperBound) where wants(rows.items[index]) {
             let row = rows.items[index]

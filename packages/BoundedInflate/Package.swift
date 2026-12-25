@@ -46,3 +46,9 @@ if portableOnly {
     package.targets.removeAll { $0.name == "BoundedMemoryNative" }
     package.targets.first { $0.name == "BoundedMemory" }?.dependencies = []
 }
+
+#if os(Windows)
+package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
+package.targets.removeAll { $0.name == "ZipDeflate" }
+package.targets.first { $0.name == "ZipArchive" }?.dependencies = [.product(name: "PlatformServices", package: "PlatformServices")]
+#endif

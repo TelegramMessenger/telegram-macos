@@ -23,8 +23,7 @@ final class InstantViewPage: BrowserPage {
         self.browser = browser
         self.screen = screen
         screen.loadViewIfNeeded()
-        screen.view.wantsLayer = true
-        screen.view.layer?.masksToBounds = true
+        Hosts.current.clip(screen.view)
         session.attach(screen)
         MiniAppAgentBridge.register(self)
     }

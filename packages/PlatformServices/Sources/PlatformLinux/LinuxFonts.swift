@@ -65,7 +65,7 @@ public final class LinuxFonts: PlatformFonts {
         guard let file = files.openReadOnly(path, maximumBytes: 1 << 28, followLinks: true) else { return [] }
         return OpenTypeFace.faces { offset, count in
             var bytes = [UInt8](repeating: 0, count: count)
-            return files.readChunk(file.fileDescriptor, at: Int64(offset), count: count, into: &bytes) == count ? bytes : nil
+            return files.readChunk(file, at: Int64(offset), count: count, into: &bytes) == count ? bytes : nil
         }
     }
 

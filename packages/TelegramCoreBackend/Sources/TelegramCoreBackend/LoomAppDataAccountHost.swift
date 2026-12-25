@@ -12,7 +12,6 @@ import TelegramCore; import TelegramTheme; import TelegramUtils
 @_exported import TelegramEngineBackend
 import WalletContext
 
-extension LoomAppDataAuthBackend: LoomScreenLibrary {}
 extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
 extension PeerChannelMemberCategoriesContextsManager: LoomMemberRequests {}
 extension LoomBackendContext {

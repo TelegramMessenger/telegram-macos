@@ -13,7 +13,6 @@ public final class LoomAppSession {
     public static let reloadInterval: TimeInterval = 0.5
     public static let stopGrace: TimeInterval = 2
     public static let maximumLog = 64
-    private static let environmentKeys = ["HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "PATH"]
 
     public let id: String
     public private(set) var manifest: LoomAppManifest
@@ -31,9 +30,7 @@ public final class LoomAppSession {
     private let extraArguments: [String]
     private let policy: LoomAppPolicy
     private let compileQueue = DispatchQueue(label: "loomapps.compile", qos: .userInitiated)
-    private var process: Process?
-    private var input: Pipe?
-    private var output: Pipe?
+    private var process: LoomAppProcess?
     private var channel: LoomAppChannel?
     private var subscriptions: [Int: () -> Void] = [:]
     private var calls: [Int: LoomCallToken] = [:]
@@ -60,41 +57,18 @@ public final class LoomAppSession {
         guard FileManager.default.isExecutableFile(atPath: helper.path) else {
             throw LoomAppStoreError("helper_missing", "Telegram Apps is missing from this build.")
         }
-        let input = Pipe()
-        let output = Pipe()
-        let process = Process()
-        process.executableURL = helper
-        process.arguments = ["--app", id] + extraArguments
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        let environment = ProcessInfo.processInfo.environment
-        process.environment = environment.filter { Self.environmentKeys.contains($0.key) }
-        process.terminationHandler = { [weak self] finished in
-            let status = finished.terminationStatus
-            let crashed = finished.terminationReason == .uncaughtSignal
-            DispatchQueue.main.async {
-                self?.ended(crashed ? "crashed (signal \(status))" : "exited (\(status))")
-            }
+        let process = try LoomAppProcess(helper: helper, arguments: ["--app", id] + extraArguments, label: "loomapps.session." + id) { [weak self] reason in
+            DispatchQueue.main.async { self?.ended(reason) }
         }
-        guard let channel = LoomAppChannel(duplicatingRead: output.fileHandleForReading,
-                                           write: input.fileHandleForWriting,
-                                           label: "loomapps.session." + id) else {
-            throw LoomAppStoreError("helper_failed", "Could not open a channel to the app.")
-        }
+        let channel = process.channel
         channel.onFrame = { [weak self] frame in self?.handle(frame) }
         channel.onEnd = { [weak self] reason in
             guard let self, reason != .closed else { return }
             self.record("channel ended: \(reason)")
             self.terminate()
         }
-        self.input = input
-        self.output = output
         self.process = process
         self.channel = channel
-        try process.run()
-        output.fileHandleForReading.closeFile()
-        input.fileHandleForWriting.closeFile()
         channel.start()
         record("started pid \(process.processIdentifier)")
     }
@@ -102,7 +76,7 @@ public final class LoomAppSession {
     public func stop() {
         guard case .ended = phase else {
             channel?.send(LoomAppFrame(.quit))
-            closeInput()
+            channel?.close()
             let process = self.process
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopGrace) {
                 if process?.isRunning == true { process?.terminate() }
@@ -312,14 +286,8 @@ public final class LoomAppSession {
         onLog?(self, text)
     }
 
-    private func closeInput() {
-        guard input != nil else { return }
-        input = nil
-        channel?.close()
-    }
-
     private func terminate() {
-        closeInput()
+        channel?.close()
         if process?.isRunning == true { process?.terminate() }
     }
 
@@ -338,8 +306,7 @@ public final class LoomAppSession {
         let waiting = probes
         probes.removeAll()
         for probe in waiting { probe([:]) }
-        closeInput()
-        output = nil
+        channel?.close()
         onEnd?(self)
     }
 }

@@ -345,13 +345,38 @@ final class PortableAACEncoderTests: XCTestCase {
         }
     }
 
+    func testSectionsAreTheCheapest() {
+        var noise = Noise(5)
+        for spread in [1, 9, 30] as [Float] {
+            let costs = (0 ..< 6).map { _ -> SIMD16<Int32> in
+                var cost = SIMD16<Int32>(repeating: 1 << 20)
+                for book in [0, 7, 11] { cost[book] = 40 + Int32(spread * noise.next()) }
+                return cost
+            }
+            var cheapest = Int.max
+            for plan in 0 ..< 729 {
+                var (bits, rest, last) = (0, plan, -1)
+                for cost in costs {
+                    let book = [0, 7, 11][rest % 3]
+                    bits += Int(cost[book]) + (book == last ? 0 : 9)
+                    (rest, last) = (rest / 3, book)
+                }
+                cheapest = min(cheapest, bits)
+            }
+            XCTAssertEqual(AACBooks.shared.sections(costs, isShort: false).bits, cheapest, "\(spread)")
+        }
+        XCTAssertEqual(AACBooks.shared.sections([], isShort: false).bits, 0)
+    }
+
     func testCountedBitsAreWrittenBits() {
         let books = AACBooks.shared
         var noise = Noise(9)
         for largest in [0, 1, 2, 4, 7, 12, 15, 16, 200, 8_191] {
             let levels = (0 ..< 8).map { _ in SIMD4<Int32>(Int32(abs(noise.next()) * Float(largest)), 0, Int32(abs(noise.next()) * Float(largest)), Int32(largest)) }
             let signs = levels.map { _ in SIMD4<Float>(noise.next(), noise.next(), noise.next(), noise.next()) }
-            let costs = books.costs(largest: largest, levels: levels[...], signs: signs[...])
+            var lengths = AACBooks.Lengths()
+            for (level, sign) in zip(levels, signs) { books.add(level, sign: sign, largest: largest, to: &lengths) }
+            let costs = books.costs(largest: largest, lengths: lengths)
             for book in 1 ... 11 where costs[book] < 1 << 20 {
                 var bits = AACBits()
                 for (level, sign) in zip(levels, signs) { books.write(level, signs: sign, book: book, to: &bits) }

@@ -172,7 +172,11 @@ public struct PrivacyRuleEdit {
         ]
     }
 
-    public func changes(_ selection: LoomRecord, now: GlobalPrivacySettings? = nil) -> PrivacyRuleChanges {
+    public func changes(_ selection: LoomRecord, in data: TelegramEngine.EngineData) -> Signal<PrivacyRuleChanges, NoError> {
+        data.get(TelegramEngine.EngineData.Item.Configuration.GlobalPrivacy()) |> map { changes(selection, now: $0) } |> filter { !$0.isEmpty } |> deliverOnMainQueue
+    }
+
+    public func changes(_ selection: LoomRecord, now: GlobalPrivacySettings?) -> PrivacyRuleChanges {
         func mode(_ key: String) -> PrivacyRule.Mode? { selection[key].flatMap { PrivacyRule.Mode(rawValue: $0.text) } }
         func flag(_ key: String) -> Bool? { selection[key].flatMap { $0 == .null ? nil : $0.isTruthy } }
         var changes = PrivacyRuleChanges()

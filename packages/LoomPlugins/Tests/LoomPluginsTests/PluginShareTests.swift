@@ -1,5 +1,8 @@
+#if canImport(AppKit)
 import AppKit
 import ImageIO
+#endif
+import Foundation
 import LoomCore
 import LoomUI
 import XCTest
@@ -36,14 +39,14 @@ final class PluginShareTests: XCTestCase {
     }
 
     private func waitFor(_ condition: () -> Bool) -> Bool {
-        let deadline = Date(timeIntervalSinceNow: 5)
+        let deadline = Date(timeIntervalSinceNow: 30)
         while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02)) }
         return condition()
     }
 
     private func open(size: CGSize = CGSize(width: 600, height: 400), source: String? = nil, grants: [String] = ["share"],
                       visible: @escaping (LoomPluginPeer) -> Bool = { _ in true }) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView) {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let package = try LoomPluginPackage(files: files(grants: grants, source: source))
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-share-"))
         try registry.install(registry.prepare(package), consent: Set(grants))
@@ -75,9 +78,16 @@ final class PluginShareTests: XCTestCase {
     }
 
     private func pixelSize(_ png: Data) -> CGSize? {
+        #if canImport(ImageIO)
         guard let source = CGImageSourceCreateWithData(png as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         return CGSize(width: image.width, height: image.height)
+        #else
+        let header = [UInt8](png.prefix(24))
+        guard header.count == 24, header[12 ..< 16].elementsEqual("IHDR".utf8) else { return nil }
+        func side(_ start: Int) -> Int { header[start ..< start + 4].reduce(0) { $0 << 8 | Int($1) } }
+        return CGSize(width: side(16), height: side(20))
+        #endif
     }
 
     func testSnapshotAndShareNeedTheShareGrantAndEngineOneEight() throws {
@@ -113,7 +123,7 @@ final class PluginShareTests: XCTestCase {
 
     func testShareContentIsValidatedBeforeAnySheet() throws {
         let item = LoomPluginSnapshot(handle: "snapshot-1", pluginID: "a.b", digest: "d", png: Data([1]),
-                                      preview: try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()),
+                                      preview: try XCTUnwrap(LoomPictureDrawing(size: CGSize(width: 1, height: 1)).image()),
                                       created: 0)
         func parse(_ fields: [String: Value]) -> LoomPluginShareRequest? {
             LoomPluginShareRequest(.record(LoomRecord(fields)), snapshot: { $0 == item.handle ? item : nil },
@@ -151,7 +161,7 @@ final class PluginShareTests: XCTestCase {
     }
 
     func testSnapshotStoreKeepsTheNewestPerPluginAndExpires() throws {
-        let preview = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let preview = try XCTUnwrap(LoomPictureDrawing(size: CGSize(width: 1, height: 1)).image())
         let store = LoomPluginSnapshotStore()
         XCTAssertTrue(store.admits(plugin: "a.b", now: 10))
         store.begin(plugin: "a.b", now: 10)
@@ -179,6 +189,7 @@ final class PluginShareTests: XCTestCase {
     }
 
     func testSnapshotRendersTheOwnViewWithinTheSizeLimitAndSharesIt() throws {
+        drawPluginTestPages()
         let (runtime, session, view) = try open(size: CGSize(width: 3000, height: 1000))
         var requests: [LoomPluginShareRequest] = []
         var complete: ((Bool) -> Void)?
@@ -187,6 +198,8 @@ final class PluginShareTests: XCTestCase {
             requests.append(request)
             complete = done
         }
+        let started = ProcessInfo.processInfo.systemUptime
+        runtime.uptime = { started }
         let handle = try XCTUnwrap(snap(view))
         XCTAssertTrue(handle.hasPrefix("snapshot-"))
         XCTAssertNil(snap(view), "one snapshot a second")

@@ -20,14 +20,14 @@ public enum ChatServicePayloads {
 
     public struct TextBlock {
         public let label: TelegramTextLayout
-        public let image: PlatformImage?
+        public let image: LoomPixelImage?
         public let size: NSSize
         public let textOrigin: NSPoint
 
         public init(_ label: TelegramTextLayout, color: PlatformColor) {
             let pill = ChatLabelPill(label, color: color)
             self.label = label
-            image = (pill?.image).map { PlatformImage($0) }
+            image = pill?.image
             size = pill?.size ?? label.layoutSize
             textOrigin = pill?.textOrigin ?? .zero
         }

@@ -1,4 +1,4 @@
-struct PlatformDeflate {
+public struct PlatformDeflate {
     private static let window = 32_768, segment = 65_535
     private static let literalLimit = 15, codeLimit = 7
     private static let codeOrder = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
@@ -11,19 +11,21 @@ struct PlatformDeflate {
     private var tokenCount = 0
     private var bits: UInt64 = 0
     private var bitCount = 0
-    private var output: [UInt8] = [0x78, 0x01]
+    private var output: [UInt8]
     private var adlerLow: UInt32 = 1, adlerHigh: UInt32 = 0
 
-    private let stores: Bool
+    private let stores: Bool, isRaw: Bool
 
-    init(stores: Bool = false) {
+    public init(stores: Bool = false, isRaw: Bool = false) {
         self.stores = stores
+        self.isRaw = isRaw
+        output = isRaw ? [] : [0x78, 0x01]
         heads = stores ? [] : [Int32](repeating: -1, count: 1 << 15)
         tokens = stores ? [] : [UInt64](repeating: 0, count: Self.segment / 4 + 2)
         input.reserveCapacity(Self.window + Self.segment * 2)
     }
 
-    mutating func write(_ bytes: [UInt8]) {
+    public mutating func write(_ bytes: [UInt8]) {
         var offset = 0
         while offset < bytes.count {
             if input.count - start == Self.segment { compress(isLast: false) }
@@ -33,21 +35,21 @@ struct PlatformDeflate {
         }
     }
 
-    mutating func finish() {
+    public mutating func finish() {
         compress(isLast: true)
     }
 
     var hasFullSegment: Bool { output.count >= Self.segment }
 
-    mutating func takeOutput() -> [UInt8] {
+    public mutating func takeOutput() -> [UInt8] {
         var taken = [UInt8]()
         swap(&taken, &output)
         return taken
     }
 
     private mutating func compress(isLast: Bool) {
-        updateChecksum()
-        if stores { return store(isLast: isLast) }
+        if !isRaw { updateChecksum() }
+        if stores || start == input.count { return store(isLast: isLast) }
         var literals = [Int](repeating: 0, count: 286), distances = [Int](repeating: 0, count: 30)
         findMatches(&literals, &distances)
         literals[256] = 1
@@ -83,7 +85,7 @@ struct PlatformDeflate {
     private mutating func finishBlock(isLast: Bool) {
         if isLast {
             align()
-            for value in [adlerHigh, adlerLow] { output += [UInt8(value >> 8), UInt8(value & 255)] }
+            for value in isRaw ? [] : [adlerHigh, adlerLow] { output += [UInt8(value >> 8), UInt8(value & 255)] }
         }
         start = min(input.count, stores ? 0 : Self.window)
         dropped += input.count - start

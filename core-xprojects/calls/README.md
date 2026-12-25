@@ -11,10 +11,11 @@ apt-get update
 apt-get install -y --no-install-recommends ca-certificates git python3 clang-18 lld-18 llvm-18 cmake ninja-build meson nasm gperf make perl pkg-config \
     libasound2-dev libpulse-dev libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev
 git submodule update --init -- submodules/tg_owt submodules/tgcalls submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/td/td
 python3 -B core-xprojects/calls/calls.py <folder>
 ```
 
-A public checkout gets the submodules with these commands instead. They need no SSH key, and the last two aren't needed where `submodules/telegram-ios` is there already for `tools/engine/stage.py`:
+A public checkout gets the submodules with these commands instead. They need no SSH key, and `git clone` and `sparse-checkout` aren't needed where `submodules/telegram-ios` is there already for `tools/engine/stage.py`:
 
 ```sh
 git config submodule.submodules/tg_owt.url https://github.com/macosswift/tg_owt.git
@@ -22,6 +23,7 @@ git config submodule.submodules/tgcalls.url https://github.com/TelegramMessenger
 git submodule update --init -- submodules/tg_owt submodules/tgcalls
 git clone --filter=blob:none --sparse --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
 git -C submodules/telegram-ios sparse-checkout set submodules/ffmpeg third-party/mozjpeg third-party/opus third-party/rnnoise third-party/td
+git -C submodules/telegram-ios submodule update --init -- third-party/td/td
 ```
 
 `--arch arm64` builds for arm64 on an x64 machine and runs the test program in QEMU. It needs `qemu-user-static` and the arm64 packages beside the x64 ones:

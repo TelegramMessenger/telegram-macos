@@ -127,8 +127,6 @@ public final class HeadlessAudio: PlatformAudio {
     public var opens = true
     public var starts = true
     private let now: () -> Double
-    private var observers: [Int: () -> Void] = [:]
-    private var nextObserver = 0
 
     public init(now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.now = now
@@ -145,14 +143,5 @@ public final class HeadlessAudio: PlatformAudio {
     public func makeOutputClock() -> PlatformMediaClock { HeadlessMediaClock(now: now) }
     public func makeHostClock() -> PlatformMediaClock { HeadlessMediaClock(now: now) }
 
-    public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {
-        nextObserver += 1
-        let id = nextObserver
-        observers[id] = changed
-        return PlatformBlockObservation { [weak self] in self?.observers[id] = nil }
-    }
-
-    public func changeDefaultOutput() {
-        for observer in observers.values { observer() }
-    }
+    public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? { nil }
 }

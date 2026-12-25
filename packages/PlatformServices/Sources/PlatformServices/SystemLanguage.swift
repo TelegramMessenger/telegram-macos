@@ -6,7 +6,7 @@ import WinSDK
 public struct SystemLanguage: Equatable {
     public static let current: SystemLanguage = {
         #if os(Windows)
-        SystemLanguage(preferred: preferredNames(), formats: formatsName())
+        SystemLanguage(preferred: preferredNames(), formats: formatsName(), hours: hoursName())
         #elseif os(Linux)
         SystemLanguage(environment: ProcessInfo.processInfo.environment)
         #else
@@ -14,16 +14,25 @@ public struct SystemLanguage: Equatable {
         #endif
     }()
 
+    public static var formats: Locale {
+        #if os(Windows) || os(Linux)
+        current.locale
+        #else
+        Locale.current
+        #endif
+    }
+
     public let identifier: String
     public let formatsIdentifier: String
+    public let locale: Locale
 
     public var code: String { String(identifier.prefix { $0 != "-" }) }
-    public var locale: Locale { Locale(identifier: formatsIdentifier) }
 
-    public init(preferred names: [String], formats: String = "") {
+    public init(preferred names: [String], formats: String = "", hours: String = "") {
         let language = names.lazy.compactMap(Self.tag).first
         identifier = language ?? "en"
         formatsIdentifier = Self.tag(formats).flatMap(Self.region).map { Self.language(language ?? "en", in: $0) } ?? identifier
+        locale = Locale(identifier: hours.isEmpty ? formatsIdentifier : formatsIdentifier + "@hours=" + hours)
     }
 
     public init(environment: [String: String]) {
@@ -72,6 +81,12 @@ public struct SystemLanguage: Equatable {
         var text = [WCHAR](repeating: 0, count: Int(LOCALE_NAME_MAX_LENGTH))
         guard GetUserDefaultLocaleName(&text, LOCALE_NAME_MAX_LENGTH) > 0 else { return "" }
         return String(decoding: text.prefix { $0 != 0 }, as: UTF16.self)
+    }
+
+    private static func hoursName() -> String {
+        var text = [WCHAR](repeating: 0, count: 80)
+        guard GetLocaleInfoEx(nil, LCTYPE(LOCALE_SSHORTTIME), &text, 80) > 1 else { return "" }
+        return text.contains(WCHAR(UInt8(ascii: "H"))) ? "h23" : "h12"
     }
     #endif
 }

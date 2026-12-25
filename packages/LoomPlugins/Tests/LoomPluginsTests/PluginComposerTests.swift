@@ -1,9 +1,13 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI
+import PlatformServices
 import XCTest
 @testable import LoomPlugins
 
@@ -52,7 +56,7 @@ struct ComposerTestHarness {
     let runtime: LoomPluginRuntime
     let interface: LoomPluginInterface
     let page: LoomPluginPage
-    let window: NSWindow
+    let window: PluginTestWindow
     var surface: LoomPluginSurfaceView { page.surface }
     var plugin: LoomView { page.surface.pluginView }
     var composer: LoomPluginComposer { page.surface.composer! }
@@ -64,7 +68,7 @@ extension XCTestCase {
                              backend: FakeComposerBackend, theme: LoomTheme = .dark,
                              now: @escaping () -> TimeInterval,
                              isPeerVisible: @escaping (LoomPluginPeer) -> Bool = { TelegramReadPeerID($0.id)?.namespace != 3 }) throws -> ComposerTestHarness {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let files = try pluginFixtureFiles(id: id, name: "Composer", source: source, permissions: pluginFixturePermissions(grants), entries: entries)
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-composer-"))
         try registry.install(registry.prepare(LoomPluginPackage(files: files)), consent: consent)
@@ -171,17 +175,30 @@ final class PluginComposerTests: XCTestCase {
 
     func testKeyboardMovesToTheComposerOnlyOnAClickOrControlJ() throws {
         let h = try harness()
-        var event: NSEvent?
+        var event: PlatformInputEvent?
         h.runtime.currentEvent = { event }
-        func key(_ characters: String, _ flags: NSEvent.ModifierFlags, code: UInt16, window: Int? = nil) -> NSEvent? {
-            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window ?? h.window.windowNumber,
+        #if canImport(AppKit)
+        func key(_ characters: String, _ flags: NSEvent.ModifierFlags, code: UInt16, elsewhere: Bool = false) -> PlatformInputEvent? {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: h.window.windowNumber + (elsewhere ? 1 : 0),
                              context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
         }
+        let click = NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: 10, y: 400), modifierFlags: [], timestamp: 0,
+                                       windowNumber: h.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        #else
+        func key(_ characters: String, _ flags: PlatformModifierFlags, code: UInt16, elsewhere: Bool = false) -> PlatformInputEvent? {
+            PluginTestEvent(.keyDown, window: elsewhere ? nil : h.window, characters: characters, keyPress: code, modifiers: flags)
+        }
+        let click = PluginTestEvent(.mouseUp, window: h.window)
+        #endif
         func composerHasKeyboard() -> Bool {
+            #if canImport(AppKit)
             guard let field = h.composer.view.firstTextInputResponder(), let responder = h.window.firstResponder else { return false }
             if responder === field { return true }
             if let editor = responder as? NSTextView, let delegate = editor.delegate as AnyObject?, delegate === field { return true }
             return false
+            #else
+            return (h.window.firstResponder as? LoomViewInput)?.view === h.composer.view
+            #endif
         }
         event = key("\r", [], code: 36)
         try tap(h.plugin, "alice")
@@ -189,7 +206,7 @@ final class PluginComposerTests: XCTestCase {
         XCTAssertFalse(composerHasKeyboard(), "Return never moves the keyboard into the composer")
         XCTAssertTrue(h.registry.journal(pluginID).contains { $0.operation == "composer.focus" && !$0.allowed })
         for refused in [key("j", [.control, .shift], code: 38), key("j", .command, code: 38), key("k", .control, code: 40),
-                        key("j", .control, code: 38, window: h.window.windowNumber + 1), nil] {
+                        key("j", .control, code: 38, elsewhere: true), nil] {
             event = refused
             try tap(h.plugin, "alice")
             XCTAssertFalse(composerHasKeyboard())
@@ -198,8 +215,7 @@ final class PluginComposerTests: XCTestCase {
         try tap(h.plugin, "alice")
         XCTAssertTrue(composerHasKeyboard(), "the user's Control+J moves the keyboard")
         h.window.makeFirstResponder(nil)
-        event = NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: 10, y: 400), modifierFlags: [], timestamp: 0,
-                                   windowNumber: h.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        event = click
         try tap(h.plugin, "alice")
         XCTAssertTrue(composerHasKeyboard(), "a click moves the keyboard")
         XCTAssertThrowsError(try LoomCompiler.compile("import plugin\non go() { plugin.composeTo(\"peer:0:7\", true, true) }\nText(\"x\")",
@@ -318,11 +334,13 @@ final class PluginComposerTests: XCTestCase {
 
         let frames = h.runtime.composerFrames(in: h.window)
         XCTAssertEqual(frames.count, 1)
+        #if canImport(AppKit)
         let overlay = LoomPluginOverlayView(theme: .light)
         overlay.mount(in: h.surface.root)
         overlay.exclude(frames.map { overlay.host.convert($0, from: nil) })
         XCTAssertNotNil(overlay.host.layer?.mask)
         XCTAssertNil(overlay.host.hitTest(NSPoint(x: 100, y: 20)))
+        #endif
 
         XCTAssertTrue(h.composer.submit("very secret text"))
         XCTAssertFalse(h.composer.submit("two"))
@@ -347,10 +365,13 @@ final class PluginComposerTests: XCTestCase {
 
         try tap(h.plugin, "off")
         XCTAssertTrue(h.runtime.composerFrames(in: h.window).isEmpty)
+        #if canImport(AppKit)
         overlay.exclude([])
         XCTAssertNil(overlay.host.layer?.mask)
+        #endif
     }
 
+    #if canImport(AppKit)
     func testDefaultColorsAreTheSystemGraysInSRGB() throws {
         let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         for (sample, grays) in [(CGFloat(1), [CGFloat(0.07), 0.38, 0]), (0, [0.96, 0.68, 1])] {
@@ -362,6 +383,7 @@ final class PluginComposerTests: XCTestCase {
             }
         }
     }
+    #endif
 
     func testComposeGrantAndPanelsRestrictions() throws {
         let denied = try harness(consent: ["chats.read", "ui.page"])

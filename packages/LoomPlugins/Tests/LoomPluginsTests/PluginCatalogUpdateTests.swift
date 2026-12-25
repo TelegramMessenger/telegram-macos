@@ -1,4 +1,7 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
@@ -174,10 +177,10 @@ final class PluginCatalogUpdateTests: PluginUpdateTestCase {
     }
 
     private func makeInterface() throws -> (Setup, FakeNetwork, LoomPluginRepository, LoomPluginInterface) {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let setup = try installed()
         let network = FakeNetwork()
-        let window = pluginTestWindow(NSRect(x: 0, y: 0, width: 420, height: 560))
+        let window = pluginTestWindow(CGRect(x: 0, y: 0, width: 420, height: 560))
         addTeardownBlock { window.close() }
         let repository = try repository(setup.trust, network: network)
         let interface = LoomPluginInterface(runtime: setup.runtime, parent: window, placementFile: try pluginTestDirectory().appendingPathComponent("panels.json"),

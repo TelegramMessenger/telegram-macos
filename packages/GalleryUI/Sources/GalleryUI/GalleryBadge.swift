@@ -23,6 +23,15 @@ class GalleryBadge {
         }
     }
 
+    func leave() {
+        screen.onEvent = { [self] name, _ in
+            guard name == "left" else { return }
+            view.removeFromSuperview()
+            screen.onEvent = nil
+        }
+        screen.handle("leave")
+    }
+
     func fitContent() {
         let size = LoomMenuLayout.naturalSize(screen.view)
         if view.frame.size != size { view.setFrameSize(size) }

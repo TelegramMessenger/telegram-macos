@@ -83,6 +83,10 @@ package struct NewsListRows {
         return start ..< end
     }
 
+    package func overlapping(_ span: Range<CGFloat>) -> [NewsRow] {
+        zip(items, offsets).compactMap { row, top in top < span.upperBound && top + row.height > span.lowerBound ? row : nil }
+    }
+
     package func visible(from top: CGFloat, to bottom: CGFloat) -> NSRange {
         guard isPlaced else { return NSMakeRange(NSNotFound, 0) }
         let shown = range(from: top, to: bottom)
@@ -114,8 +118,14 @@ package struct NewsListRows {
 
     private func resizes(_ change: (Int, NewsRow)) -> Bool { abs(items[change.0].height - change.1.height) > 0.5 }
 
+    private func scrollLimit(in frame: NewsListFrame) -> CGFloat { max(0, frame.topInset + totalHeight + frame.bottomInset - frame.height) }
+
     package func scrollOffset(showing top: CGFloat, at screenTop: CGFloat, in frame: NewsListFrame) -> CGFloat {
-        min(max(0, top - screenTop + frame.topInset), max(0, frame.topInset + totalHeight + frame.bottomInset - frame.height))
+        min(max(0, top - screenTop + frame.topInset), scrollLimit(in: frame))
+    }
+
+    package func documentOffset(showing top: CGFloat, at screenTop: CGFloat, in frame: NewsListFrame) -> CGFloat {
+        min(max(top - screenTop, -frame.topInset), scrollLimit(in: frame) - frame.topInset)
     }
 
     package func landingTop(_ scroll: NewsFeedScroll, held: (stableId: AnyHashable, offset: CGFloat)?, viewportTop: CGFloat, in frame: NewsListFrame) -> CGFloat {

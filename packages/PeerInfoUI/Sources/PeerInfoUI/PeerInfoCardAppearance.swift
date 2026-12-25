@@ -6,18 +6,6 @@ import InputDataUI
 import PlatformServices
 import TelegramTheme
 
-enum PeerInfoNavigationFade {
-    static let name = "peerHeader:navigationBackdrop"
-    private static let document = try? LoomScreenSource.bundled(id: "peerinfo.navigation.fade", bundle: .module).bundledDocument()
-
-    static func install(in view: LoomView?, context: LoomUIContext) {
-        guard let view, view.childDocuments[name] == nil, let document else { return }
-        let child = LoomChildDocument(document: document, trust: .app, context: context, configure: { $0.backgroundToken = "clear" })
-        child.hitPolicy = .none
-        view.childDocuments[name] = child
-    }
-}
-
 struct PeerInfoCardAppearance: Equatable {
     let fill: PlatformColor
     let label: PlatformColor

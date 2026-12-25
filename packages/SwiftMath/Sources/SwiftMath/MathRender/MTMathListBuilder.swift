@@ -183,6 +183,10 @@ struct MTMathListBuilder {
     /// Returns the cleaned content and the detected math mode.
     /// Supports: $...$ \(...\) $$...$$ \[...\] and environments
     func detectAndStripDelimiters(from str: String) -> (String, MathMode) {
+        let start = str.unicodeScalars.drop { CharacterSet.whitespacesAndNewlines.contains($0) }.prefix(2)
+        guard start.first == "$" || start.elementsEqual("\\[".unicodeScalars) || start.elementsEqual("\\(".unicodeScalars) else {
+            return (str, .display)
+        }
         let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Check display delimiters first (more specific patterns)
@@ -211,12 +215,6 @@ struct MTMathListBuilder {
         if trimmed.hasPrefix("$") && trimmed.hasSuffix("$") && trimmed.count > 2 && !trimmed.hasPrefix("$$") {
             let content = String(trimmed.dropFirst(1).dropLast(1))
             return (content, .inline)
-        }
-
-        // Check if it's an environment (\begin{...}\end{...})
-        // These are handled by existing logic and are display mode by default
-        if trimmed.hasPrefix("\\begin{") {
-            return (str, .display)
         }
 
         // No delimiters found - default to display mode (current behavior for backward compatibility)
@@ -843,15 +841,13 @@ struct MTMathListBuilder {
         return string[range].trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
     }
 
-    static var fractionCommands: [String:[Character]] {
-        [
-            "over": [],
-            "atop" : [],
-            "choose" : [ "(", ")"],
-            "brack" : [ "[", "]"],
-            "brace" : [ "{", "}"]
-        ]
-    }
+    static let fractionCommands: [String: [Character]] = [
+        "over": [],
+        "atop": [],
+        "choose": ["(", ")"],
+        "brack": ["[", "]"],
+        "brace": ["{", "}"],
+    ]
     
     mutating func stopCommand(_ command: String, list:MTMathList, stopChar:Character?) -> MTMathList? {
         if command == "right" {
@@ -1161,16 +1157,10 @@ struct MTMathListBuilder {
     }
     
     mutating func readCommand() -> String {
-        let singleChars = "{}$#%&_| ,>:;!\\"
-        if self.hasCharacters {
-            let char = self.getNextCharacter()
-            if let _ = singleChars.firstIndex(of: char)  {
-                return String(char)
-            } else {
-                self.unlookCharacter()
-            }
-        }
         let name = self.readString()
+        if name.isEmpty, self.hasCharacters, "{}$#%&_| ,>:;!\\".contains(string[currentCharIndex]) {
+            return String(self.getNextCharacter())
+        }
         return name == "operatorname" && self.readStar() ? "operatorname*" : name
     }
 
@@ -1181,7 +1171,9 @@ struct MTMathListBuilder {
     }
 
     mutating func readString() -> String {
-        let name = string[currentCharIndex...].prefix { $0.isASCII && $0.isLetter }
+        let name = string[currentCharIndex...].prefix { character in
+            character.asciiValue.map { ($0 | 0x20) &- 0x61 < 26 } ?? false
+        }
         currentCharIndex = name.endIndex
         return String(name)
     }

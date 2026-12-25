@@ -39,6 +39,37 @@ final class P256KeyAgreementTests: XCTestCase {
         }
     }
 
+    func testAgreesForEveryDigitOfTheScalar() throws {
+        let rising = String(repeating: "0123456789abcdef", count: 4), falling = String(repeating: "fedcba9876543210", count: 4)
+        let first = ("d8cd12ea5c67f2f8a00c1124893edcfa6754c4d6cede6be13bdf2295c810a97f", "a5a89d2d2a360c0ca9a4d6c7c9ed4b28d3e199d6627f2e696d689c310a5b0f48")
+        let second = ("557b119063cf7ca9f131b4c4e36917e9b2c53f9799a2007e7bfec044be1ed541", "04197a1dc8a7f1430b8778c2904d448c7654b9dbb19d7190e49fe271537ca49e")
+        try check(rising, first.0, first.1, second.0, second.1, "ea02474f30463aec881615af76abb4d32f982066fc37576a15e7bfc395921ff2")
+        try check(falling, second.0, second.1, first.0, first.1, "ea02474f30463aec881615af76abb4d32f982066fc37576a15e7bfc395921ff2")
+        let sparse = try XCTUnwrap(P256KeyAgreement(scalar: bytes("f" + String(repeating: "0", count: 63))))
+        XCTAssertEqual(sparse.x, bytes("03312db942a865b89af41a5ce58fa00339902e0c0a9f9b846414d65d3c119eff"))
+        XCTAssertEqual(sparse.y, bytes("6e3eda646b3724df104eea317809e86f0aec59db5f515585fe95a3a9f8b1b950"))
+    }
+
+    func testFieldKeepsItsLawsNearThePrime() throws {
+        let words = ["0000000000000000", "0000000000000001", "00000000ffffffff", "0000000100000000", "ffffffff00000000", "ffffffffffffffff"]
+        var values: [P256Field] = []
+        for high in words { for middle in words { for low in words {
+            if let value = P256Field(bytes: bytes(high + middle + middle + low)) { values.append(value) }
+        } } }
+        let last = try XCTUnwrap(P256Field(bytes: bytes(String(prime.dropLast()) + "e")))
+        XCTAssertNil(P256Field(bytes: bytes(prime)))
+        XCTAssertEqual(last + .one, .zero)
+        XCTAssertEqual(P256Field.zero - .one, last)
+        for (value, other) in zip(values, values.reversed()) {
+            XCTAssertEqual(value.squared, value * value)
+            XCTAssertEqual((value + other).squared, value.squared + other.squared + value * other + other * value)
+            XCTAssertEqual((value + other) * (value - other), value.squared - other.squared)
+            XCTAssertEqual(value * last, .zero - value)
+            XCTAssertEqual(value * value.inverse, value == .zero ? .zero : .one)
+            XCTAssertEqual(P256Field(bytes: value.bytes), value)
+        }
+    }
+
     func testRefusesPointsOutsideTheCurve() throws {
         let key = P256KeyAgreement.ephemeral(), peer = P256KeyAgreement.ephemeral(), zero = [UInt8](repeating: 0, count: 32)
         XCTAssertEqual(key.sharedSecret(x: peer.x, y: peer.y)?.bytes, peer.sharedSecret(x: key.x, y: key.y)?.bytes)
@@ -59,5 +90,63 @@ final class P256KeyAgreementTests: XCTestCase {
 
     func testMakesANewKeyEachTime() {
         XCTAssertEqual(Set((0 ..< 20).map { _ in P256KeyAgreement.ephemeral().x }).count, 20)
+    }
+
+    func testBaseTableAndWindowEdgesMatchGeneralMultiplication() throws {
+        var orderBytes = bytes(order)
+        var scalars: [[UInt8]] = [
+            [UInt8](repeating: 0, count: 31) + [1],
+            [UInt8](repeating: 0, count: 31) + [2],
+            [UInt8](repeating: 0, count: 31) + [15],
+            [UInt8](repeating: 0, count: 31) + [16],
+            [UInt8](repeating: 0, count: 31) + [17],
+            [UInt8](repeating: 0, count: 31) + [31],
+            [UInt8](repeating: 0, count: 31) + [32],
+            [0x80] + [UInt8](repeating: 0, count: 31),
+            [0xc0] + [UInt8](repeating: 0, count: 31),
+            [0x7f] + [UInt8](repeating: 0xff, count: 31),
+        ]
+        for delta in 1 ... 34 {
+            var s = orderBytes
+            var borrow = delta
+            for index in stride(from: 31, through: 0, by: -1) {
+                let value = Int(s[index]) - borrow
+                if value < 0 {
+                    s[index] = UInt8(value + 256)
+                    borrow = 1
+                } else {
+                    s[index] = UInt8(value)
+                    borrow = 0
+                    break
+                }
+            }
+            scalars.append(s)
+        }
+        var state: UInt64 = 0x9e37_79b9_7f4a_7c15
+        for _ in 0 ..< 40 {
+            var s = [UInt8](repeating: 0, count: 32)
+            for i in 0 ..< 32 {
+                state = state &* 6364136223846793005 &+ 1442695040888963407
+                s[i] = UInt8(truncatingIfNeeded: state >> 56)
+            }
+            s[0] &= 0x7f
+            scalars.append(s)
+        }
+        for scalar in scalars {
+            let fromBase = try XCTUnwrap(P256Point.multipliedBase(bySecret: scalar).coordinates)
+            let fromGeneral = try XCTUnwrap(P256Point.base.multiplied(bySecret: scalar).coordinates)
+            XCTAssertEqual(fromBase.x, fromGeneral.x)
+            XCTAssertEqual(fromBase.y, fromGeneral.y)
+        }
+        let zeroScalar = [UInt8](repeating: 0, count: 32)
+        XCTAssertNil(P256Point.multipliedBase(bySecret: zeroScalar).coordinates)
+        XCTAssertNil(P256Point.base.multiplied(bySecret: zeroScalar).coordinates)
+        XCTAssertNil(P256Point.multipliedBase(bySecret: orderBytes).coordinates)
+        XCTAssertNil(P256Point.base.multiplied(bySecret: orderBytes).coordinates)
+        let sample = try XCTUnwrap(P256Field(bytes: bytes("7d7dc5f71eb29ddaf80d6214632eeae03d9058af1fb6d22ed80badb62bc1a534")))
+        XCTAssertEqual(sample.doubled, sample + sample)
+        XCTAssertEqual(sample.negated, .zero - sample)
+        XCTAssertEqual(P256Field.zero.negated, .zero)
+        orderBytes.overwrite(with: 0)
     }
 }

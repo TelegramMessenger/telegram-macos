@@ -1,6 +1,6 @@
 import Foundation
-import Glibc
 import IsolatedProcess
+import IsolatedServiceChecks
 import LoomAssetClient
 import LoomAssetHelper
 import LoomCompiler
@@ -67,7 +67,15 @@ private final class PatientService: IsolatedService {
 }
 
 final class LoomCompilerProcessTests: XCTestCase {
-    fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    private static let build = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    #if os(Windows)
+    private static let helpers: [IsolatedHelper] = [.loomCompile, .loomAssets]
+    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: helpers.map { ($0.name, $0.name) }), files: helpers.flatMap(\.files).map(build.appendingPathComponent))
+
+    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    #else
+    fileprivate static let programs = build
+    #endif
     private static let main = "documents/main.loom"
     private static let archive = "UEsDBBQAAAAAAAAAIVx77Sl4DwAAAA8AAAALAAAAcGx1Z2luLmpzb257ImlkIjoic2FtcGxlIn1QSwMEFAAAAAgAAAAhXOzAA+kQAAAA3AAAABMAAABkb2N1bWVudHMvbWFpbi5sb29tC0mtKNFQ8shU0uQKGW5MAFBLAQIUAxQAAAAAAAAAIVx77Sl4DwAAAA8AAAALAAAAAAAAAAAAAACkgQAAAABwbHVnaW4uanNvblBLAQIUAxQAAAAIAAAAIVzswAPpEAAAANwAAAATAAAAAAAAAAAAAACkgTgAAABkb2N1bWVudHMvbWFpbi5sb29tUEsFBgAAAAACAAIAegAAAHkAAAAAAA=="
     private static let parts: LoomModuleResolver = { path, _ in
@@ -77,14 +85,12 @@ final class LoomCompilerProcessTests: XCTestCase {
     private let backend = RecordingBackend()
     private lazy var service = PatientService(.loomCompile, backend: backend)
     private lazy var client = LoomCompilerClient { [service] in service }
-    private var earlier: Set<pid_t> = []
+    private var earlier: Set<HelperProcesses.ID> = []
 
     override func setUp() { earlier = Set(running(.loomCompile) + running(.loomAssets)) }
 
-    private func running(_ helper: IsolatedHelper = .loomCompile) -> [pid_t] {
-        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
-        let children = tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { pid_t($0) } }
-        return children.filter { !earlier.contains($0) && (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == String(helper.name.prefix(15)) + "\n" }
+    private func running(_ helper: IsolatedHelper = .loomCompile) -> [HelperProcesses.ID] {
+        HelperProcesses.running(helper.name).filter { !earlier.contains($0) }
     }
 
     private func awaitTrue(_ description: String, _ condition: () -> Bool) {
@@ -95,10 +101,9 @@ final class LoomCompilerProcessTests: XCTestCase {
         }
     }
 
-    private func stop(_ helper: IsolatedHelper = .loomCompile) throws -> pid_t {
+    private func stop(_ helper: IsolatedHelper = .loomCompile) throws -> HelperProcesses.ID {
         let process = try XCTUnwrap(running(helper).first)
-        XCTAssertEqual(kill(process, SIGSTOP), 0)
-        awaitTrue("stopped") { (try? String(contentsOfFile: "/proc/\(process)/status", encoding: .utf8))?.contains("State:\tT") == true }
+        XCTAssertTrue(HelperProcesses.stop(process))
         return process
     }
 
@@ -171,7 +176,7 @@ final class LoomCompilerProcessTests: XCTestCase {
             Platform.install(previous.0)
             LoomCompilation.compile = previous.1
         }
-        ProcessIsolatedBackend.install()
+        ProcessIsolatedBackend.install(directory: Self.programs)
         LoomCompilerClient.install()
         let compile = try XCTUnwrap(LoomCompilation.compile)
         var document: Document?
@@ -227,7 +232,7 @@ final class LoomCompilerProcessTests: XCTestCase {
         let process = try stop(), client = client
         let requests = ["one", "two"].map { name in (name, start { try client.compileWidget("Text(\"\(name)\")").document.encoded() }) }
         awaitTrue("sent") { backend.sent("one") == 1 && backend.sent("two") == 1 }
-        XCTAssertEqual(kill(process, SIGCONT), 0)
+        XCTAssertTrue(HelperProcesses.resume(process))
         wait(for: requests.map(\.1.0), timeout: PatientService.patience)
         for (name, (_, result)) in requests {
             XCTAssertEqual(try result()?.get(), try LoomCompiler.compile("Text(\"\(name)\")", trust: .untrusted).encoded())
@@ -240,13 +245,13 @@ final class LoomCompilerProcessTests: XCTestCase {
         let first = try stop(), client = client
         let (done, lost) = start { try client.compileWidget("Text(\"lost\")") }
         awaitTrue("sent") { backend.sent("lost") == 1 }
-        XCTAssertEqual(kill(first, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(first))
         wait(for: [done], timeout: PatientService.patience)
         assertFails("unavailable") { try XCTUnwrap(lost()).get() }
         XCTAssertNoThrow(try client.compileWidget("Text(\"lost\")"))
         let second = try XCTUnwrap(running().first)
         XCTAssertNotEqual(first, second)
-        XCTAssertEqual(kill(second, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(second))
         awaitTrue("ended") { !running().contains(second) }
         XCTAssertNoThrow(try client.compilePlugin("import parts from \"./parts.loom\"\nparts.Tile()", sourceID: Self.main, modules: Self.parts))
         XCTAssertEqual(backend.launches, 3)
@@ -272,7 +277,7 @@ final class LoomCompilerProcessTests: XCTestCase {
             XCTAssertThrowsError(try value { try assets.value(Data(damaged.utf8), operation: .json) }) { XCTAssertEqual($0 as? LoomAssetClient.Failure, .malformed) }
         }
         XCTAssertEqual(running(.loomAssets), process)
-        XCTAssertEqual(kill(try stop(.loomAssets), SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(try stop(.loomAssets)))
         awaitTrue("ended") { running(.loomAssets).isEmpty }
         XCTAssertEqual(try value { try assets.value(Data("[1]".utf8), operation: .json) }, .list([.int(1)]))
     }
@@ -280,7 +285,7 @@ final class LoomCompilerProcessTests: XCTestCase {
     func testAProgramOutsideTheSandboxRefusesToRunAndAMissingOneIsUnavailable() throws {
         for helper in [IsolatedHelper.loomCompile, .loomAssets] {
             let program = Process()
-            program.executableURL = Self.programs.appendingPathComponent(helper.name)
+            program.executableURL = URL(fileURLWithPath: try XCTUnwrap(helper.program(in: Self.programs)))
             program.standardInput = FileHandle.nullDevice
             try program.run()
             program.waitUntilExit()

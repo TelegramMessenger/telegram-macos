@@ -136,7 +136,7 @@ extension DocumentCanvasSession {
             }
         }
         for (key, hosted) in spoilerDustViews where !present.contains(key) {
-            hosted.effect.dissolve(explodingAt: nil) {}; spoilerDustViews[key] = nil
+            hosted.effect.dissolve(); spoilerDustViews[key] = nil
         }
     }
 }

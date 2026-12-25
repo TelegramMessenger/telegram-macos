@@ -755,55 +755,19 @@ public class ChatListRowItem: ChatListRow {
         return max(size.width + 8, size.height + 7)
     }
 
-    public var chatNameWidth:CGFloat {
-        var w:CGFloat = 0
-        if let badgeWidth {
-            w += badgeWidth + 5
-        }
-        if showsMentionSlot {
-            w += 24
-        }
-        if let _ = reactionsCount {
-            w += 24
-        }
-        if let _ = pollVotesCount {
-            w += 24
-        }
-        if hasAssistantReply {
-            w += 24
-        }
-        w += (leftInset - 20)
-        
-        return max(200, width) - margin * 3 - w - (isOutMessage ? isRead ? 20 : 12 : 0)
+    private var trailingSlotsWidth: CGFloat {
+        (badgeWidth.map { $0 + 5 } ?? 0) + CGFloat([showsMentionSlot, reactionsCount != nil, hasAssistantReply].filter { $0 }.count) * 24 + leftInset - 20
     }
-    
-    public var messageWidth:CGFloat {
-        var w: CGFloat = 0
-        if let badgeWidth {
-            w += badgeWidth + 5
-        }
-        if showsMentionSlot {
-            w += 24
-        }
-        if let _ = reactionsCount {
-            w += 24
-        }
-        if hasAssistantReply {
-            w += 24
-        }
-        if isPinned && badgeWidth == nil {
-            w += 20
-        }
-        
-        if let miniAppCaption {
-            w += miniAppCaption.size.width + 28
-        }
-        
-        w += (leftInset - 20)
-        
-        return (max(200, width) - margin * 3) - w - (searchCaptions?.author != nil ? textLeftCutout : 0)
+
+    public var chatNameWidth: CGFloat {
+        max(200, width) - margin * 3 - trailingSlotsWidth - (pollVotesCount == nil ? 0 : 24) - (isOutMessage ? isRead ? 20 : 12 : 0)
     }
-    
+
+    public var messageWidth: CGFloat {
+        let captions = (isPinned && badgeWidth == nil ? 20 : 0) + (miniAppCaption.map { $0.size.width + 28 } ?? 0) + (searchCaptions?.author != nil ? textLeftCutout : 0)
+        return max(200, width) - margin * 3 - trailingSlotsWidth - captions
+    }
+
     public var leftInset:CGFloat {
         switch mode {
         case .chat, .savedMessages:
