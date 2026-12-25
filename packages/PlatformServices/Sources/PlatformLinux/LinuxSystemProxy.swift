@@ -51,6 +51,10 @@ public final class LinuxSystemProxy: PlatformSystemProxy, Sendable {
         start(request, for: url)
     }
 
+    public func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? {
+        bus == nil ? nil : LinuxFileWatch(Self.settingsFiles(environment()), changed: changed)
+    }
+
     private func start(_ request: LinuxProxyRequest, for url: URL) {
         guard let target = SystemProxyTarget(url) else { return request.finish(.direct) }
         guard let bus else { return request.finish(Self.resolveEnvironment(target, environment())) }
@@ -65,6 +69,12 @@ public final class LinuxSystemProxy: PlatformSystemProxy, Sendable {
 }
 
 private extension LinuxSystemProxy {
+    static func settingsFiles(_ values: [String: String]) -> [String] {
+        func folder(_ name: String) -> String? { values[name].flatMap { $0.hasPrefix("/") ? $0 : nil } }
+        let settings = folder("XDG_CONFIG_HOME") ?? (folder("HOME") ?? NSHomeDirectory()) + "/.config"
+        return ["/dconf/user", "/kioslaverc"].map { settings + $0 }
+    }
+
     static func resolvePortal(_ entries: [String]) -> SystemProxyResolution {
         var http: SystemProxyEndpoint?, sawUnusable = false
         for entry in entries.prefix(64) {
