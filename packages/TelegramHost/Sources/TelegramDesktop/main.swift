@@ -36,6 +36,7 @@ let screen = take("--open")
 let sample = take("--sample")
 let pages = take("--pages")
 let peer = take("--peer").flatMap(Int.init)
+let mapTiles = take("--map-tiles")
 let production = takeFlag("--production") || TelegramStart.hasOwnFolder && sample == nil
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
 let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
@@ -59,7 +60,7 @@ do {
     #if os(Windows)
     WindowsTimeZone.repairCurrent()
     #endif
-    let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
+    let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, mapTiles: mapTiles, links: links, warn: report)
     registerLinks()
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)

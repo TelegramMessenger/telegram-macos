@@ -2,6 +2,7 @@ import ApiCredentials
 import AppWiring
 import Foundation
 import FoundationUtils
+import ImageDecodeXPC
 import Localization
 import LoomCore
 import LoomSignalBridge
@@ -39,11 +40,14 @@ public final class TelegramStart {
         return [arguments.removeFirst()]
     }
 
-    public init(folder: URL, size: CGSize, isDark: Bool? = nil, usesTestServers: Bool = true, links: [String] = [], warn: @escaping (String) -> Void) throws {
+    public init(folder: URL, size: CGSize, isDark: Bool? = nil, usesTestServers: Bool = true, mapTiles: String? = nil, links: [String] = [], warn: @escaping (String) -> Void) throws {
         ApiEnvironment.ownFolder = folder
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
         let folder = try StartFolder(folder, links: links, warn: warn), language = AppLanguage(in: folder.url)
         System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)
+        if let mapTiles {
+            if let server = Self.tileServer(mapTiles) { Platform.mapTiles = server.tiles } else { warn("The map stays empty, because \(mapTiles) isn't the address of a tile server") }
+        }
         window = PortableWindow(size: size)
         window.backingScaleFactor = System.backingScale
         window.root.addSubview(screenScale)
@@ -58,6 +62,13 @@ public final class TelegramStart {
             lock = nil
         }
         if let encryption = folder.encryption { open(encryption) } else { lock = StartLock(folder, window: window, isDark: isDark, warn: warn, opened: open) }
+    }
+
+    private static func tileServer(_ address: String) -> DesktopMapTileServer? {
+        let pictures = ImageDecodeClient.shared.uncached()
+        return DesktopMapTileServer(address) { data, show in
+            PlatformBlockObservation(pictures.decodeWithRetry(data, options: ImageDecodeOptions(maxPixelSize: 256)) { show($0?.raster) }.cancel)
+        }
     }
 
     public func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil) {

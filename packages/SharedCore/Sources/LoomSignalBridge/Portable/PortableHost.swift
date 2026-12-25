@@ -619,6 +619,7 @@ final class PortableHosts: HostProvider {
         ControllerSignals.install()
         Platform.textEditors = PortableTextEditors()
         Platform.hostTextStyles = PortableTextStyles()
+        Platform.mapSurface = MapSurface.init
     }()
 
     static func installBridge() { _ = bridge }

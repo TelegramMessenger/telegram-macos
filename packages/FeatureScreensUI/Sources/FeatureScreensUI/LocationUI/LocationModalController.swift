@@ -131,6 +131,7 @@ final class LocationMapControl: LoomHostedControl {
         let parts = element.style.image.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
         guard parts.count == 6, let pinY = Double(parts[4]), let style = PlatformMapStyle(rawValue: parts[2]) else { return }
         (map.style, mode, self.pinY) = (style, parts[0], pinY)
+        map.setAppearance(isDark: theme.isDark)
         installHandlers(map.host.hostWindow as? HandlerWindow)
         (map.host.parentHost as? LoomView)?.onWindowChange = { [weak self] change in
             if case let .attachment(window) = change { self?.installHandlers(window as? HandlerWindow) }
