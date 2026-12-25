@@ -119,11 +119,6 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(page.contains("Power Saving Mode"), "\(page)")
     }
 
-    func testThePremiumLimitOpensWithTheScreensOfThePackage() throws {
-        let page = try page("--sample", folder.path, "--open", "premium.limit", shows: "Limit Reached")
-        XCTAssertTrue(page.contains("Increase Limit"), "\(page)")
-    }
-
     func testTheAvatarConstructorOpensWithTheScreensOfThePackage() throws {
         let page = try page("--sample", folder.path, "--open", "avatar.constructor", shows: "Monogram")
         XCTAssertTrue(page.isSuperset(of: ["Emoji", "Sticker", "Background"]), "\(page)")

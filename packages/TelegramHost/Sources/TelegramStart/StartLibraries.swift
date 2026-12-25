@@ -8,7 +8,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import PremiumUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -34,7 +33,6 @@ final class StartLibraries {
             unavailable()
             return true
         }))
-        PremiumLoomScreens.install(libraries, window: { [unowned self] _ in window }, account: { Self.account(of: $0) })
         for name in libraries.unimplemented where name.hasPrefix("navigate.") && libraries.function(name, kind: .action) != nil {
             libraries.implementAction(name) { [unowned self] _, _ in unavailable() }
         }
@@ -43,7 +41,6 @@ final class StartLibraries {
 
     init(_ accounts: AccountManager<TelegramAccountManagerTypes>, window: PortableWindow) {
         self.window = window
-        PremiumLoomScreens.register()
         StartPeerMedia.install()
         data = LoomAppDataAppBackend(accountManager: accounts, hooks: LoomAppDataAppHooks(
             theme: appearanceSignal |> map { StartTheme.facts($0.presentation) } |> distinctUntilChanged,
