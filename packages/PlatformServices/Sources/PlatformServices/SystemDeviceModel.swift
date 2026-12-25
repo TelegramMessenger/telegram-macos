@@ -7,6 +7,8 @@ struct SystemDeviceModel: Equatable {
     static let current: SystemDeviceModel? = {
         #if os(Windows)
         SystemDeviceModel(registryValue: firmwareValue)
+        #elseif os(Linux)
+        SystemDeviceModel(linuxRoot: URL(fileURLWithPath: "/"), userNames: [NSUserName(), NSFullUserName()] + ["USER", "LOGNAME"].compactMap { ProcessInfo.processInfo.environment[$0] })
         #else
         nil
         #endif
@@ -69,5 +71,37 @@ extension SystemDeviceModel {
         func text(_ name: String) -> String { registryValue(name) ?? "" }
         self.init(vendor: text("SystemManufacturer"), product: text("SystemProductName"), version: text("SystemVersion"),
                   boardVendor: text("BaseBoardManufacturer"), board: text("BaseBoardProduct"))
+    }
+}
+
+extension SystemDeviceModel {
+    init(linuxRoot root: URL, userNames: [String]) {
+        func contents(_ path: String, limit: Int) -> String {
+            guard let handle = FileHandle(forReadingAtPath: root.appendingPathComponent(path).path) else { return "" }
+            defer { handle.closeFile() }
+            if #available(macOS 10.15.4, *) {
+                return String(decoding: (try? handle.read(upToCount: limit)) ?? Data(), as: UTF8.self)
+            }
+            return String(decoding: handle.readData(ofLength: limit), as: UTF8.self)
+        }
+        func line(_ path: String) -> String {
+            contents(path, limit: 128).split(whereSeparator: { $0 == "\0" || $0.isNewline }).first.map(String.init) ?? ""
+        }
+        func firmware(_ name: String) -> String { line("sys/class/dmi/id/" + name) }
+        var product = firmware("product_name")
+        if product.isEmpty { product = line("proc/device-tree/model") }
+        if product.isEmpty { product = Self.prettyHostName(contents("etc/machine-info", limit: 4096), userNames: userNames) }
+        self.init(vendor: firmware("sys_vendor"), product: product, version: firmware("product_version"),
+                  boardVendor: firmware("board_vendor"), board: firmware("board_name"))
+    }
+
+    private static func prettyHostName(_ info: String, userNames: [String]) -> String {
+        let key = "PRETTY_HOSTNAME="
+        guard let line = info.split(whereSeparator: \.isNewline).last(where: { $0.hasPrefix(key) }) else { return "" }
+        let name = String(line.dropFirst(key.count).prefix(64)).trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+        let lower = name.lowercased()
+        let words = userNames.flatMap { $0.lowercased().split { !$0.isLetter && !$0.isNumber } }.filter { $0.count >= 3 && $0 != "root" }
+        let personal = lower.contains("'s ") || lower.contains("\u{2019}s ") || words.contains { lower.contains($0) }
+        return personal ? "" : name
     }
 }

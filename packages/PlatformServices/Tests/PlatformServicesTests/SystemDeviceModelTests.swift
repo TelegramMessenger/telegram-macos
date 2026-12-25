@@ -40,10 +40,38 @@ final class SystemDeviceModelTests: XCTestCase {
         XCTAssertEqual(SystemDeviceModel(registryValue: { _ in nil }).name, "PC")
     }
 
-    func testWindowsNamesThisComputer() {
+    func testLinuxNamesTheComputerFromItsFiles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("computer-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func name(_ files: [String: String]) throws -> String {
+            try? FileManager.default.removeItem(at: root)
+            for (path, text) in files {
+                let file = root.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(text.utf8).write(to: file)
+            }
+            return SystemDeviceModel(linuxRoot: root, userNames: ["maria", "Maria Petrova"]).name
+        }
+        let dmi = "sys/class/dmi/id/", info = "etc/machine-info"
+        XCTAssertEqual(try name([dmi + "sys_vendor": "Dell Inc.\n", dmi + "product_name": "XPS 13 9310\n", dmi + "product_serial": "SN12345\n"]), "Dell XPS 13 9310")
+        XCTAssertEqual(try name([dmi + "sys_vendor": "LENOVO\n", dmi + "product_name": "20XW004AUS\n", dmi + "product_version": "ThinkPad X1 Carbon Gen 9\n"]), "LENOVO ThinkPad X1 Carbon Gen 9")
+        XCTAssertEqual(try name([dmi + "product_name": "System Product Name\n", dmi + "board_vendor": "ASRock\n", dmi + "board_name": "B450M Pro4\n"]), "ASRock B450M Pro4")
+        XCTAssertEqual(try name([dmi + "sys_vendor": "QEMU\n", dmi + "product_name": "Standard PC (Q35 + ICH9, 2009)\n"]), "QEMU Standard PC (Q35 + ICH9, 2009)")
+        XCTAssertEqual(try name(["proc/device-tree/model": "Raspberry Pi 5 Model B Rev 1.0\0"]), "Raspberry Pi 5 Model B Rev 1.0")
+        XCTAssertEqual(try name([info: "CHASSIS=laptop\nPRETTY_HOSTNAME=\"Living Room PC\"\n"]), "Living Room PC")
+        for personal in ["Maria's ThinkPad", "Petrova laptop", "maria-desktop", "Ann\u{2019}s machine"] {
+            XCTAssertEqual(try name([info: "PRETTY_HOSTNAME=\"\(personal)\"\n"]), "PC", personal)
+        }
+        XCTAssertEqual(try name([:]), "PC")
+        XCTAssertLessThanOrEqual(try name([dmi + "product_name": String(repeating: "Very Long Model ", count: 40)]).count, 128)
+    }
+
+    func testThisComputerIsNamed() {
         #if os(Windows)
         XCTAssertFalse(Platform.headless().application.deviceModelName.isEmpty)
         XCTAssertNotEqual(SystemDeviceModel.current, SystemDeviceModel())
+        #elseif os(Linux)
+        XCTAssertFalse(Platform.headless().application.deviceModelName.isEmpty)
         #else
         XCTAssertNil(SystemDeviceModel.current)
         #endif
