@@ -73,6 +73,7 @@ func installGroupCallScreenUIHooks() {
     hooks.makeCustomReactionEffect = { context, fileId, size in
         CustomReactionEffect(frame: NSRect(origin: .zero, size: size), context: context, fileId: fileId).map(CustomReactionOverlay.init)
     }
+    hooks.currentCall = { $0.concrete.getCrossAccountGroupCall()?.call.internalId ?? $0.concrete.getCrossAccountCallSession()?.internalId }
     hooks.makeNewVoiceChatConfirmation = { context, newPeerId in
         makeNewCallConfirmation(accountContext: context, newPeerId: newPeerId, newCallType: .voiceChat)
     }

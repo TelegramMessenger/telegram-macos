@@ -149,6 +149,32 @@ test "call picker drops a participant who joined while preserving other selectio
     expect(!state("button").enabled)
 }
 
+test "a call shows the links that it was given, and none during a search" {
+    scenario("callAdd")
+    expect(count(callLinkRows(mergeRecord(state("list").facts, ["links": []]))) == 0)
+    expect(count(callLinkRows(mergeRecord(state("list").facts, ["links": ["chat"]]))) == 1)
+    expect(callLinkRows(mergeRecord(state("list").facts, ["links": ["chat"]]))[0].title == "Copy Invite Link")
+    expect(callLinkRows(mergeRecord(state("list").facts, ["links": ["listener"]]))[0].title == "Copy Invite Link")
+    expect(count(callLinkRows(state("list").facts)) == 2)
+    expect(callLinkRows(state("list").facts)[0].id == "link:0" && callLinkRows(state("list").facts)[0].title == "Copy Listener Link")
+    expect(callLinkRows(state("list").facts)[1].id == "link:1" && callLinkRows(state("list").facts)[1].title == "Copy Speaker Link")
+    expect(count(callLinkRows(mergeRecord(state("list").facts, ["request": "Ann"]))) == 0)
+}
+
+test "a group can get the link to a call but can't be called itself" {
+    set(list: ["facts": ["isConference": true, "global": [], "people": [
+        ["row": ["id": "1", "peerId": "1"], "user": true, "canSend": true, "bot": false, "inCall": false, "invited": false],
+        ["row": ["id": "2", "peerId": "2"], "user": true, "canSend": true, "bot": false, "inCall": false, "invited": true],
+        ["row": ["id": "3", "peerId": "3"], "user": false, "canSend": true, "bot": false, "inCall": false, "invited": false]
+    ]]])
+    expect(count(inviteRows(state("list").facts)) == 3)
+    expect(inviteRows(state("list").facts)[1].id == "1" && count(inviteRows(state("list").facts)[1].actions) == 2)
+    expect(inviteRows(state("list").facts)[2].id == "2" && count(inviteRows(state("list").facts)[2].actions) == 0)
+    expect(count(inviteRows(mergeRecord(state("list").facts, ["isConference": false]))) == 4)
+    expect(inviteRows(mergeRecord(state("list").facts, ["isConference": false]))[3].id == "3")
+    expect(count(inviteRows(mergeRecord(state("list").facts, ["isConference": false]))[1].actions) == 0)
+}
+
 test "call picker drops an already invited peer but keeps selections outside a search" {
     scenario("callInvite")
     handle("change", args: ["initData"])
