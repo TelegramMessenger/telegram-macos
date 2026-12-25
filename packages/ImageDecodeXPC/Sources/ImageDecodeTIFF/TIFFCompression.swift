@@ -51,42 +51,44 @@ enum TIFFCompression: Int {
 
     private static func lzw(_ source: [UInt8], in range: Range<Int>, size: Int, isCancelled: () -> Bool) -> [UInt8] {
         var output = [UInt8](repeating: 0, count: size), written = 0
-        var starts = [Int](repeating: 0, count: 4096), lengths = [Int](repeating: 0, count: 4096)
-        var next = 258, width = 9, last = (start: 0, length: 0)
-        let isOld = range.count > 1 && source[range.lowerBound] == 0 && source[range.lowerBound + 1] & 1 == 1
-        var bits: UInt32 = 0, available = 0, position = range.lowerBound, steps = 0
+        var strings = [UInt64](repeating: 0, count: 4096)
+        var next = 258, width = 9, limit = 1 << 9, last: UInt64 = 0
+        let isOld = range.count > 1 && source[range.lowerBound] == 0 && source[range.lowerBound + 1] & 1 == 1, early = isOld ? 0 : 1
+        var bits: UInt64 = 0, available = 0, position = range.lowerBound, steps = 0
         while written < size {
             steps += 1
             if steps & 0xffff == 0, isCancelled() { break }
-            while available < width, position < range.upperBound {
-                bits = isOld ? bits | UInt32(source[position]) << UInt32(available) : bits << 8 | UInt32(source[position])
-                available += 8
-                position += 1
+            if available < width {
+                while available <= 48, position < range.upperBound {
+                    bits = isOld ? bits | UInt64(source[position]) << UInt64(available) : bits << 8 | UInt64(source[position])
+                    available += 8
+                    position += 1
+                }
+                guard available >= width else { break }
             }
-            guard available >= width else { break }
             available -= width
-            let code = Int(isOld ? bits : bits >> UInt32(available)) & (1 << width - 1)
-            if isOld { bits >>= UInt32(width) }
+            let code = Int(truncatingIfNeeded: isOld ? bits : bits >> UInt64(available)) & (limit - 1)
+            if isOld { bits >>= UInt64(width) }
             if code == 256 {
-                (next, width, last.length) = (258, 9, 0)
+                (next, width, limit, last) = (258, 9, 1 << 9, 0)
                 continue
             }
-            guard code != 257, code < next || code == next && last.length > 0 else { break }
-            if last.length > 0, next < 4096 {
-                (starts[next], lengths[next]) = (last.start, last.length + 1)
+            guard code != 257, code < next || code == next && last != 0 else { break }
+            if last != 0, next < 4096 {
+                strings[next] = last + 1
                 next += 1
-                if next == 1 << width - (isOld ? 0 : 1), width < 12 { width += 1 }
+                if next == limit - early, width < 12 { (width, limit) = (width + 1, limit << 1) }
             }
             let start = written
             if code < 256 {
-                output[written] = UInt8(code)
+                output[written] = UInt8(truncatingIfNeeded: code)
                 written += 1
-                last = (start, 1)
+                last = UInt64(start) << 32 | 1
             } else {
-                let from = starts[code], length = lengths[code]
-                for index in 0 ..< min(length, size - written) { output[start + index] = output[from + index] }
+                let from = Int(strings[code] >> 32), length = Int(strings[code] & 0xffff_ffff)
                 written = min(size, start + length)
-                last = (start, length)
+                for index in start ..< written { output[index] = output[index - start + from] }
+                last = UInt64(start) << 32 | UInt64(length)
             }
         }
         output.removeLast(size - written)

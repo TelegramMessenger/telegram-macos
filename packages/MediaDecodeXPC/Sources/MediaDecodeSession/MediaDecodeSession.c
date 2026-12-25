@@ -94,6 +94,7 @@ struct MDSession {
     int64_t nextOutputSample;
     int64_t target;
     AVRational targetUnit;
+    bool checksSeek;
     int stream;
     bool video;
     bool draining;
@@ -744,6 +745,33 @@ static bool ends_before_target(const MDSession *session, int64_t timestamp, int6
         av_compare_ts(end, session->format->streams[session->stream]->time_base, session->target, session->targetUnit) <= 0;
 }
 
+static bool seek_session(MDSession *session, int64_t value, int32_t timescale, int64_t secondsBefore) {
+    if (!session || value < 0 || timescale <= 0 || session->failed) return false;
+    AVStream *stream = session->format->streams[session->stream];
+    int64_t timestamp = av_rescale_q(value, (AVRational){1, timescale}, stream->time_base);
+    if (timestamp < 0 || timestamp == INT64_MAX) return false;
+    int64_t start = FFMAX(timestamp - av_rescale_q(secondsBefore, (AVRational){1, 1}, stream->time_base), 0);
+    if (av_seek_frame(session->format, session->stream, start, AVSEEK_FLAG_BACKWARD) < 0) return false;
+    avcodec_flush_buffers(session->codec);
+    av_packet_unref(session->packet);
+    av_frame_unref(session->frame);
+    MDSessionReleaseOutput(session);
+    swr_free(&session->resampler);
+    av_channel_layout_uninit(&session->resamplerLayout);
+    session->resamplerFormat = AV_SAMPLE_FMT_NONE;
+    session->nextAudioTimestamp = AV_NOPTS_VALUE;
+    session->target = session->video && value > 0 ? value : AV_NOPTS_VALUE;
+    session->targetUnit = (AVRational){1, timescale};
+    session->checksSeek = secondsBefore == 0 && session->target != AV_NOPTS_VALUE;
+    session->draining = false;
+    session->pendingFrame = false;
+    return true;
+}
+
+static bool starts_after_target(const MDSession *session, int64_t timestamp) {
+    return session->target != AV_NOPTS_VALUE && timestamp != AV_NOPTS_VALUE && av_compare_ts(timestamp, session->format->streams[session->stream]->time_base, session->target, session->targetUnit) > 0;
+}
+
 int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
     if (!session || !output || session->failed) return MDDecodeError;
     memset(output, 0, sizeof(*output));
@@ -779,6 +807,9 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
             }
             bool timing = timestamp != AV_NOPTS_VALUE && duration >= 0 && !__builtin_mul_overflow(timestamp, stream->time_base.num, &output->pts) && !__builtin_mul_overflow(duration, stream->time_base.num, &output->duration);
             output->timescale = stream->time_base.den;
+            bool landedLate = session->checksSeek && starts_after_target(session, timestamp);
+            session->checksSeek = false;
+            if (landedLate && seek_session(session, session->target, session->targetUnit.den, 1)) continue;
             bool isEarly = session->video && timing && ends_before_target(session, timestamp, duration);
             if (isEarly && skippedPixels < MDSkippedPixelsPerRead) {
                 skippedPixels += FFMAX((int64_t)session->frame->width * session->frame->height, MDSkippedFramePixels);
@@ -846,21 +877,5 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
 }
 
 bool MDSessionSeek(MDSession *session, int64_t value, int32_t timescale) {
-    if (!session || value < 0 || timescale <= 0 || session->failed) return false;
-    AVStream *stream = session->format->streams[session->stream];
-    int64_t timestamp = av_rescale_q(value, (AVRational){1, timescale}, stream->time_base);
-    if (timestamp < 0 || timestamp == INT64_MAX || av_seek_frame(session->format, session->stream, timestamp, AVSEEK_FLAG_BACKWARD) < 0) return false;
-    avcodec_flush_buffers(session->codec);
-    av_packet_unref(session->packet);
-    av_frame_unref(session->frame);
-    MDSessionReleaseOutput(session);
-    swr_free(&session->resampler);
-    av_channel_layout_uninit(&session->resamplerLayout);
-    session->resamplerFormat = AV_SAMPLE_FMT_NONE;
-    session->nextAudioTimestamp = AV_NOPTS_VALUE;
-    session->target = session->video && value > 0 ? value : AV_NOPTS_VALUE;
-    session->targetUnit = (AVRational){1, timescale};
-    session->draining = false;
-    session->pendingFrame = false;
-    return true;
+    return seek_session(session, value, timescale, 0);
 }

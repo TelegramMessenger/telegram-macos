@@ -1,4 +1,4 @@
-import CoreGraphics
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -8,9 +8,7 @@ import XCTest
 @testable import TelegramMedia
 
 final class FetchCachedRepresentationsTests: XCTestCase {
-    private func makeTestImage() -> CGImage {
-        makeSolidCGImage(width: 4, height: 4, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-    }
+    private func makeTestImage() -> LoomPixelImage { makeSolidImage(width: 4, height: 4) }
 
     func testDecodeStickerScaledDataAndLottieSizeGuard() throws {
         let frame = makeTestImage(); var webp = 0, isolated = 0, fallback = 0
@@ -59,7 +57,7 @@ final class FetchCachedRepresentationsTests: XCTestCase {
         let bytes = Data((0 ..< totalSize).map { UInt8(($0 &* 31) & 0xff) })
         try bytes.write(to: url); defer { try? FileManager.default.removeItem(at: url) }
         var state = VideoRenderUploadState(minimumSize: 64 * 1024), assembled = Data(count: totalSize), header: Data?, completedSize: Int64?
-        try state.update(.progress(path: url.path, size: Int64(totalSize - 10_000), headerSize: 32 * 1024), finalPath: url.path) {
+        try state.update(.progress(path: url.path, size: Int64(totalSize - 10_000), headerSize: 32_768), finalPath: url.path) {
             if case let .data(offset, data) = $0 { assembled.replaceSubrange(Int(offset) ..< (Int(offset) + data.count), with: data) }
         }
         try state.update(.completed(true), finalPath: url.path) {

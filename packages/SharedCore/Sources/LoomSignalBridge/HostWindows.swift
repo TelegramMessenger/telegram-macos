@@ -48,9 +48,7 @@ public protocol OverlayWindow: HandlerWindow {
 
 public protocol PopupWindow: HandlerWindow {
     var isVisible: Bool { get }
-#if os(macOS)
     func fill(with panel: LoomMenuPanel, named name: String)
-#endif
     func show(below window: LoomHostWindow)
     func takeMain()
     func leave(restoring preferred: HandlerWindow?)

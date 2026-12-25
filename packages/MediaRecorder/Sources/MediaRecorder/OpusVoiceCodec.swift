@@ -1,6 +1,8 @@
 import Foundation
 #if canImport(OpusBinding)
 import OpusBinding
+#elseif MEDIA_RECORDER_OPUS_PACKETS
+import OpusPackets
 #endif
 import VoiceRecording
 
@@ -94,7 +96,11 @@ private final class OpusVoiceDecoder: VoiceDecoder {
 }
 #else
 public enum VoicePackets {
+    #if MEDIA_RECORDER_OPUS_PACKETS
+    public static var codec: OpusPacketCodec? = LibOpus()
+    #else
     public static var codec: OpusPacketCodec?
+    #endif
 }
 
 struct OpusVoiceCodec: VoiceCodec {

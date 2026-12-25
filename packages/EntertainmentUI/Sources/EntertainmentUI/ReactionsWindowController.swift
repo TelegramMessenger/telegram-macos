@@ -250,10 +250,12 @@ public final class ReactionsWindowController {
         var panel = self.panel
         let parentWindow = self.parentWindow
         if animated {
+            #if os(macOS)
             if let popup = self.popup, !popup.usesGlass {
                 popup.panel.layer?.rasterizationScale = System.backingScale
                 popup.panel.layer?.shouldRasterize = true
             }
+            #endif
             if panel != nil, let content = popup?.panel.view, let motion, motion.handle("close"),
                motion.view.mirrorKeyframes(of: "dismiss", onto: content, holdsLastFrame: true, completion: {
                    panel?.leave(restoring: parentWindow)
@@ -382,7 +384,7 @@ private final class ReactionsPopup {
                 let radius = ReactionsPopup.cornerRadius
                 let shadow = LoomMenuShadowLayer(radius: 2, opacity: 0.2)
                 let body = panel.bodyRect ?? panel.bounds
-                shadow.update(shape: CGPath(roundedRect: body, cornerWidth: radius, cornerHeight: radius, transform: nil), in: body)
+                shadow.update(roundedRect: body, cornerRadius: radius)
                 layer.insertSublayer(shadow, at: 0)
             }
         }

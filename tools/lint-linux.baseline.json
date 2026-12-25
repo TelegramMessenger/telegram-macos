@@ -1,5 +1,5 @@
 {
-  "total": 332,
+  "total": 335,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -18,6 +18,7 @@
     "CurrencyFormat",
     "DataUsageUI",
     "DocumentXPC",
+    "EntertainmentUI",
     "FeatureNavigation",
     "FoundationUtils",
     "HLSPlayback",
@@ -62,6 +63,7 @@
     "PlatformServices",
     "PollResultsUI",
     "PremiumUI",
+    "PrivateCallScreen",
     "RingBuffer",
     "SceneEffects",
     "SharedCore",
@@ -84,7 +86,8 @@
     "UniqueGiftBackground",
     "UniqueGiftRenderer",
     "WalletEngine",
-    "WebAppUI"
+    "WebAppUI",
+    "WidgetRenderXPC"
   ],
   "modules": {
     "AIAssistantUI": ["AssistantMotion", "AssistantRules", "WidgetHTMLCompiler"],
@@ -115,7 +118,7 @@
     "CurrencyFormat": ["CurrencyFormat"],
     "DataUsageUI": ["DataUsageRules", "DataUsageUI"],
     "DocumentXPC": ["DocumentClientCore", "DocumentContactCore", "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC"],
-    "EntertainmentUI": ["EmojiCatalog", "GifPickerState", "PickerHitTest", "PickerLifecycle"],
+    "EntertainmentUI": ["EmojiCatalog", "EntertainmentUI", "GifPickerState", "PickerHitTest", "PickerLifecycle"],
     "FeatureNavigation": ["FeatureNavigation"],
     "FeatureScreensUI": ["AdminLogFacts", "AppRecovery", "CrashSignalMarker", "NotificationRules"],
     "FoundationUtils": ["FastBlur", "FoundationUtils"],
@@ -169,6 +172,7 @@
     "PollResultsUI": ["PollDraftRules", "PollResultsUI"],
     "PremiumUI": ["PremiumUI"],
     "PreviewSenderUI": ["PreviewSenderRules"],
+    "PrivateCallScreen": ["PrivateCallScreen"],
     "QrStudioUI": ["QrStudioModel"],
     "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry"],
     "RingBuffer": ["RingBuffer"],
@@ -199,6 +203,6 @@
     "WalletEngine": ["WalletEngineFFI"],
     "WalletUI": ["WalletRules"],
     "WebAppUI": ["BrowserFind", "MiniAppSecurity", "WebAppState", "WebAppUI"],
-    "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore"]
+    "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore", "WidgetRenderXPC"]
   }
 }

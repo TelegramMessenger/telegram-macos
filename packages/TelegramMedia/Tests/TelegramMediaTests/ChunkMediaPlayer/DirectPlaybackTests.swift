@@ -1,4 +1,6 @@
+#if canImport(AVFoundation)
 import AVFoundation
+#endif
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -112,6 +114,7 @@ final class DirectPlaybackTests: XCTestCase {
         }
     }
 
+    #if canImport(AVFoundation)
     func testDirectFetchLeavesDisplayLayerCreationToTheSurface() throws {
         try withResource(size: 1024) { res in
             let s = MediaPlayerSurface()
@@ -125,4 +128,5 @@ final class DirectPlaybackTests: XCTestCase {
             }
         }
     }
+    #endif
 }

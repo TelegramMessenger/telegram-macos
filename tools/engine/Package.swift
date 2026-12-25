@@ -3,6 +3,7 @@
 import PackageDescription
 
 let servicesPackage = ""
+let hasWalletEngine = false
 
 let nativeLibrary = Context.environment["CLIENT_NATIVE_LIBRARY"] ?? Context.packageDirectory + "/native/target/release"
 
@@ -164,11 +165,27 @@ let suites: [Target] = [
     suite("EngineTests", ["NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/EngineTests"),
 ]
 
+let wallet: [Target] = !hasWalletEngine ? [] : [
+    module("WalletContext", [
+        "PasscodeCore", "PortableCrypto", "SwiftSignalKit", "TelegramCore", .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "WalletBackupEnvelopes", package: "BoundedInflate"), .product(name: "WalletEngineFFI", package: "WalletEngine"),
+    ]),
+]
+
+let walletSuites: [Target] = !hasWalletEngine ? [] : [
+    suite("WalletContextTests", [
+        "PasscodeCore", "SwiftSignalKit", "TelegramCore", "WalletContext", .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "WalletEngineFFI", package: "WalletEngine"),
+    ]),
+]
+
+let walletPackages: [Package.Dependency] = !hasWalletEngine ? [] : ["BoundedInflate", "WalletEngine"].map { .package(path: servicesPackage + "/../" + $0) }
+
 let package = Package(
     name: "TelegramEngine",
     platforms: [.macOS(.v14)],
-    products: targets.map { .library(name: $0.name, targets: [$0.name]) },
-    dependencies: [.package(path: servicesPackage)],
-    targets: targets + suites,
+    products: (targets + wallet).map { .library(name: $0.name, targets: [$0.name]) },
+    dependencies: [.package(path: servicesPackage)] + walletPackages,
+    targets: targets + wallet + suites + walletSuites,
     cxxLanguageStandard: .cxx20
 )
