@@ -20,6 +20,17 @@ final class ChatMessageAccessibilityTests: XCTestCase {
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
     }
 
+    /// The spoken length of 65 seconds in the machine's region, as the document writes it.
+    private var minuteAndFiveSeconds: String {
+        var calendar = Calendar.current
+        calendar.locale = SystemLanguage.formats
+        let formatter = DateComponentsFormatter()
+        formatter.calendar = calendar
+        formatter.allowedUnits = [.minute, .second]
+        formatter.unitsStyle = .full
+        return formatter.string(from: 65) ?? ""
+    }
+
     private func make(_ kind: ChatMessageAccessibility.Kind, incoming: Bool = true, author: String? = "Bob", group: Bool = false, caption: String? = nil, status: ChatMessageAccessibility.Status = .none, reply: ChatMessageAccessibility.Reply? = nil, forward: ChatMessageAccessibility.Forward? = nil, selected: Bool? = nil) -> ChatMessageAccessibility.Spoken {
         ChatMessageAccessibility(kind: kind, isIncoming: incoming, authorName: author, announceAuthor: group, caption: caption, timestamp: timestamp, status: status, reply: reply, forward: forward, isSelected: selected, pluralRecipients: group).spoken
     }
@@ -41,7 +52,7 @@ final class ChatMessageAccessibilityTests: XCTestCase {
     func testVoiceMessageReadsDurationPlayStateAndHint() {
         let message = make(.voice(duration: 65), incoming: false, status: .sent(read: true, played: false))
         XCTAssertEqual(message.label, "Your voice message")
-        XCTAssertEqual(message.value, "Duration: 1 minute, 5 seconds\n\(date)\nSeen by recipient, Not played by recipient")
+        XCTAssertEqual(message.value, "Duration: \(minuteAndFiveSeconds)\n\(date)\nSeen by recipient, Not played by recipient")
         XCTAssertEqual(message.help, "Press to play")
     }
 
