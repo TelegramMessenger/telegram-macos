@@ -69,7 +69,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
 
     func testAKeyItsDocumentPassesOnIsNotTaken() throws {
         let libraries = LoomTelegramLibraries.registry()
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
         let document = try LoomCompiler.compile("import ui\non key(name) { if name == \"enter\" { ui.pass() } }\nScreen { Text(\"Embedded\") }", prelude: LoomPrelude.telegram, libraries: libraries)
         let screen = try embed(.bundled(id: id, bundle: makeBundle(document)), libraries: libraries, allowed: ["ui"])
         XCTAssertFalse(screen.view.handleTaking("key", [.string("enter")]))

@@ -93,6 +93,26 @@ final class AccountQuestionsTests: XCTestCase {
         XCTAssertEqual(requests.with { $0 }, ["ru"])
     }
 
+    func testAPageGetsTheCountryAndTheNumberThatAPersonPicks() throws {
+        let context = try XCTUnwrap(Self.context, Self.problem)
+        defer { LoomModals.closeAll(in: Self.window) }
+        for (id, tap, argument, slot, list, answer) in [
+            ("payments.shippinginfo", "select", "country", "country", "input.values", ("pick", [.int(1)], Value.string("DE"))),
+            ("invite.edit", "open", "count", "uses", "input.number", ("primary", [], .int(7)))
+        ] as [(String, String, Value, String, String, (String, [Value], Value))] {
+            let page = try XCTUnwrap(LoomScreens.present(id, context: context, state: ["peerId": "0"], window: Self.window)?.screen.loomView, id)
+            page.runtime.set("address1", "")
+            page.runtime.set("countries", [["id": "AT", "title": "Austria"], ["id": "DE", "title": "Germany"]])
+            XCTAssertTrue(page.handle(tap, [argument]), id)
+
+            let picker = try XCTUnwrap(pages.last, id)
+            XCTAssertEqual(picker.screenId, list)
+            picker.loomView?.runtime.set("base", 7)
+            XCTAssertEqual(picker.loomView?.handle(answer.0, answer.1), true, id)
+            XCTAssertTrue(Self.wait { page.runtime.value(of: slot) == answer.2 }, id)
+        }
+    }
+
     func testTheNoticeAboutALimitedAccountComesAtMostEveryFiveMinutesAndOnlyInTheActiveWindow() {
         let window = PortableWindow(size: TelegramStart.size), events = ValuePipe<Void>(), present = LoomToast.presentProvider
         var toasts = 0, isAllowed = true, now: TimeInterval = 1_000

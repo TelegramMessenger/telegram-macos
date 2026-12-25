@@ -13,7 +13,7 @@ public struct LoomInterfaceHost {
     let window: (LoomCall) -> HandlerWindow?, account: (LoomCall) -> (any AccountContextProtocol)?
     let menu: (LoomCall) -> (context: LoomUIContext, media: LoomNativeControlFactory?), opens: (String, [String: Value]) -> Bool
 
-    public init(window: @escaping (LoomCall) -> HandlerWindow?, account: @escaping (LoomCall) -> (any AccountContextProtocol)? = { _ in nil },
+    public init(window: @escaping (LoomCall) -> HandlerWindow?, account: @escaping (LoomCall) -> (any AccountContextProtocol)?,
                 menu: @escaping (LoomCall) -> (context: LoomUIContext, media: LoomNativeControlFactory?), opens: @escaping (String, [String: Value]) -> Bool = { _, _ in false }) {
         (self.window, self.account, self.menu, self.opens) = (window, account, menu, opens)
     }
