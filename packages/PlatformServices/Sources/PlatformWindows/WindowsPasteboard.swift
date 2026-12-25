@@ -102,8 +102,8 @@ public final class WindowsPasteboard: PlatformPasteboard {
         let isMarked = addsConcealed && transport.availableFormats().contains(.excludeFromMonitor)
         var pendingCommit: [WindowsClipboardEntry]?
         lock.lock()
-        forgetReplacedCopyLocked(sequenceBefore)
         if addsConcealed {
+            forgetReplacedCopyLocked(sequenceBefore)
             isConcealed = true
             if ownedSequence != nil && !isMarked { pendingCommit = buildEntriesLocked() }
         }
@@ -294,9 +294,14 @@ public final class WindowsPasteboard: PlatformPasteboard {
     private func commit(format: WindowsClipboardFormat, data: Data?, marksConcealed: Bool) -> Bool {
         let sequenceBefore = transport.sequenceNumber
         lock.lock()
-        forgetReplacedCopyLocked(sequenceBefore)
+        let isLate = ownedSequence != sequenceBefore && !stagedOrder.isEmpty && (data == nil || stagedOrder != [format])
+        if marksConcealed || !isLate { forgetReplacedCopyLocked(sequenceBefore) }
         let nextConcealed = isConcealed || marksConcealed
         isConcealed = nextConcealed
+        guard !isLate else {
+            lock.unlock()
+            return false
+        }
         var nextOrder = stagedOrder
         var nextData = stagedData
         if let data {

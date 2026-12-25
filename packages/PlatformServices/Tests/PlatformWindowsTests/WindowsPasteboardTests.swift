@@ -188,6 +188,30 @@ final class WindowsPasteboardTests: XCTestCase {
         }
     }
 
+    func testTheRestOfACopyNeverReplacesTheCopyOfAnotherProgram() {
+        let rich = PlatformPasteboardType("TelegramRichTextMessagePboardType")
+        let theirs = [WindowsClipboardEntry(format: .unicodeText, data: WindowsClipboardCodec.encodeUnicodeText("theirs"))]
+        for types: [PlatformPasteboardType] in [[.string], [.string, .concealed]] {
+            pasteboard.declareTypes(types)
+            XCTAssertTrue(pasteboard.setString("ours", forType: .string))
+            transport.setExternal(theirs)
+            pasteboard.addTypes([rich])
+            XCTAssertFalse(pasteboard.setData(Data([1]), forType: rich))
+            XCTAssertFalse(pasteboard.setData(nil, forType: .string))
+            XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+            XCTAssertTrue(pasteboard.setString("ours", forType: .string))
+            XCTAssertTrue(pasteboard.setData(Data([1]), forType: rich))
+            transport.setExternal(theirs)
+            XCTAssertFalse(pasteboard.setString("ours", forType: .string))
+            XCTAssertFalse(pasteboard.setString("s3cr3t!", forType: .concealed))
+            XCTAssertEqual(pasteboard.string(forType: .string), "theirs")
+            XCTAssertTrue(pasteboard.setString("s3cr3t!", forType: .string))
+            XCTAssertEqual(transport.availableFormats().prefix(2), [.unicodeText, .excludeFromMonitor])
+            XCTAssertTrue(pasteboard.copy("open"))
+            XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+        }
+    }
+
     func testMarkersThatAreAlreadyThereAreNotWrittenAgain() {
         pasteboard.declareTypes([.string, .concealed])
         XCTAssertTrue(pasteboard.setString("s3cr3t!", forType: .string))
