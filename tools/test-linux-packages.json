@@ -43,6 +43,7 @@
     "PollResultsUI",
     "PremiumUI",
     "SharedCore",
+    "StatisticsUI",
     "TelegramCallsCore",
     "TelegramContext",
     "TelegramHelpers",
