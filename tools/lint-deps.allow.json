@@ -426,5 +426,6 @@
   "QrStudioUI -> TelegramMedia": "Prepares a theme's wallpaper with the shared wallpaper cache.",
   "QrStudioUI -> UniqueGiftBackground": "Draws the backdrop and the pattern of a gift with the shared gift pictures.",
   "QrStudioUI -> TelegramEngineBackend": "Reads whom a code belongs to and the files of its stickers.",
-  "TelegramWalletBackend -> WalletContext": "Read wallet positions and submit authorized staking operations through the account backend"
+  "TelegramWalletBackend -> WalletContext": "Read wallet positions and submit authorized staking operations through the account backend",
+  "TelegramCallsCore -> CallVideoCore": "Reads the shared call video tuning flag directly instead of through a hook from the Mac app"
 }
