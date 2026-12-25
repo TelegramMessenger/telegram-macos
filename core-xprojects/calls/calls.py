@@ -109,7 +109,7 @@ HEADERS = {
     **{name: f"jpeg/{name}" for name in ("jerror.h", "jmorecfg.h", "jpeglib.h")},
     **{name: f"ffmpeg/{name}" for name in ("libavcodec", "libavformat", "libavutil", "libswresample")},
 }
-STUB = re.compile(r"^(\w[\w ]*?[ *]+)(pw_\w+)\((.*)\);$", re.M)
+STUB = re.compile(r"(\w[\w ]*?[ *]+)(pw_\w+|X\w+)\((.*)\);")
 
 
 def run(*command, cwd=None, **options):
@@ -137,15 +137,20 @@ def unpack(archive, checksum, target):
     (target.parent / archive.name.removesuffix(".tar.gz")).rename(target)
 
 
-def pipewire_stubs(signatures):
-    pointers, functions, loads = [], [], []
-    for result, name, parameters in STUB.findall(signatures):
-        arguments = ", ".join(re.search(r"(\w+)(?:\[\])?$", parameter)[1] for parameter in parameters.split(",") if parameter)
-        pointers.append(f"{result}(*{name}_pointer)({parameters});\n")
-        functions.append(f"{result}{name}({parameters}) {{\n    return {name}_pointer({arguments});\n}}\n")
-        loads.append(f'load(library, "{name}", {name}_pointer)')
-    text = (HERE / "pipewire_stubs.cc").read_text()
-    for name, value in {"POINTERS": "".join(pointers), "FUNCTIONS": "".join(functions), "LOADS": " &&\n                ".join(loads)}.items():
+def stubs(template, signatures):
+    pointers, functions, loads, libraries, library = [], [], [], [], "library"
+    for line in signatures.splitlines():
+        if found := re.fullmatch(r"// ((lib\w+)\.so\.\d+)", line):
+            library = found[2]
+            libraries.append(f'    void *{library} = dlopen("{found[1]}", RTLD_LAZY | RTLD_GLOBAL);\n')
+        elif found := STUB.fullmatch(line):
+            result, name, parameters = found.groups()
+            arguments = ", ".join(re.search(r"(\w+)(?:\[\])?$", parameter)[1] for parameter in parameters.split(",") if parameter)
+            pointers.append(f"{result}(*{name}_pointer)({parameters});\n")
+            functions.append(f"{result}{name}({parameters}) {{\n    return {name}_pointer({arguments});\n}}\n")
+            loads.append(f'load({library}, "{name}", {name}_pointer)')
+    text = (HERE / template).read_text()
+    for name, value in {"POINTERS": "".join(pointers), "FUNCTIONS": "".join(functions), "LOADS": " &&\n        ".join(loads), "LIBRARIES": "".join(libraries)}.items():
         text = text.replace(f"@{name}@", value)
     return text
 
@@ -206,7 +211,8 @@ def prepare(sources, environment):
     portal, experiments = (sources / "generated" / name for name in ("modules/portal", "experiments"))
     portal.mkdir(parents=True)
     shutil.copy(HERE / "pipewire_stubs.h", portal)
-    (portal / "pipewire_stubs.cc").write_text(pipewire_stubs((sources / "tg_owt/src/modules/portal/pipewire.sigs").read_text()))
+    (portal / "pipewire_stubs.cc").write_text(stubs("pipewire_stubs.cc", (sources / "tg_owt/src/modules/portal/pipewire.sigs").read_text()))
+    (sources / "generated/x11_stubs.cc").write_text(stubs("x11_stubs.cc", (HERE / "x11.sigs").read_text()))
     experiments.mkdir()
     run(sys.executable, "-I", sources / "tg_owt/src/experiments/field_trials.py", "header", "--output", experiments / "registered_field_trials.h")
 
