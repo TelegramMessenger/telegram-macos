@@ -74,9 +74,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 35 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1199 | Legend | 18 | 10 | 259 |
 | 37 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
-| 38 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 39 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 40 | [@prorok210](https://github.com/prorok210) | 1031 | Legend | 19 | 14 | – |
+| 38 | [@prorok210](https://github.com/prorok210) | 1046 | Legend | 20 | 14 | – |
+| 39 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 40 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 41 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 42 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 43 | [@vezmenov](https://github.com/vezmenov) | 972 | Legend | 29 | 6 | – |
