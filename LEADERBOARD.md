@@ -58,9 +58,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@Breakdownx](https://github.com/Breakdownx) | 1600 | Legend | 40 | 19 | 18 |
 | 20 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
 | 21 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
-| 22 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
-| 23 | [@adirov](https://github.com/adirov) | 1455 | Legend | 20 | 14 | 103 |
-| 24 | [@scarexx](https://github.com/scarexx) | 1455 | Legend | 54 | 17 | 154 |
+| 22 | [@scarexx](https://github.com/scarexx) | 1480 | Legend | 55 | 17 | 154 |
+| 23 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
+| 24 | [@adirov](https://github.com/adirov) | 1455 | Legend | 20 | 14 | 103 |
 | 25 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 26 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 27 | [@roxyash](https://github.com/roxyash) | 1352 | Legend | 24 | 12 | 6 |
