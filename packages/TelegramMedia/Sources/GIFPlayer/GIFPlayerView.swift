@@ -273,7 +273,7 @@ protocol GIFPlaybackSource: AnyObject {
 
 extension IsolatedVideoSource: GIFPlaybackSource {
     var duration: MediaTime { info.duration }
-    var displayTransform: CGAffineTransform { info.displayTransform }
+    var displayTransform: CGAffineTransform { CGAffineTransform(a: info.turn.m11, b: info.turn.m12, c: info.turn.m21, d: info.turn.m22, tx: info.turn.tX, ty: info.turn.tY) }
 
     func seek(to time: MediaTime) {
         seek(toTimestamp: MediaDecodeTimestamp(time))

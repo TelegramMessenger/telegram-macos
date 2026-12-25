@@ -1,3 +1,4 @@
+import FeatureNavigation
 import AppAnalytics
 import AppKit
 import InputDataUI

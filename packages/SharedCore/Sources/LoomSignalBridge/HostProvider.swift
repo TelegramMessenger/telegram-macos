@@ -10,6 +10,8 @@ public protocol HostProvider: AnyObject {
     func documentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> DocumentWindow
     func dialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow
     func pickerWindow(_ content: LoomScreenHost, name: String, size: CGSize) -> HandlerWindow
+    func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow
+    func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow
     func modalOverlay(for window: HandlerWindow) -> ModalOverlay?
     func notice(_ content: LoomScreenHost, size: CGSize, key: String?, closable: Bool, fades: Bool, in window: PlatformWindow, disappeared: (() -> Void)?) -> (() -> Void)?
     func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget
@@ -34,7 +36,9 @@ public protocol HostProvider: AnyObject {
     func dropStaleMoves(_ view: LoomView)
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?)
+    func setAppearance(_ appearance: PlatformAppearance, of host: LoomPlatformView)
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette)
+    func removeSystemGlass(from context: inout LoomUIContext)
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage?
     func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool)
     func setAccessibility(_ view: LoomView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?)
@@ -61,8 +65,6 @@ public protocol HostProvider: AnyObject {
     #if os(macOS)
     func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow
     func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow
-    func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow
-    func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow
     #endif
 }
 

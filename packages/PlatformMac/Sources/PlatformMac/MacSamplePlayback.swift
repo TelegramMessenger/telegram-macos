@@ -135,7 +135,7 @@ final class MacSampleSynchronizer: PlatformSampleSynchronizer {
         let layer = (videoDisplay as? AVSampleBufferDisplayLayer) ?? AVSampleBufferDisplayLayer()
         self.videoLayer = layer
         self.videoQueueImpl = MacVideoSampleQueue(layer: layer)
-        self.seekFrameDisplay = makeMacVideoFrameDisplay(for: layer, sample: AnyObject.self)
+        self.seekFrameDisplay = makeMacVideoFrameDisplay(for: layer)
         synchronizer.setRate(0.0, time: CMTime(seconds: 0.0, preferredTimescale: 44000))
         if #available(macOS 14.0, *) {
             synchronizer.addRenderer(layer.sampleBufferRenderer)

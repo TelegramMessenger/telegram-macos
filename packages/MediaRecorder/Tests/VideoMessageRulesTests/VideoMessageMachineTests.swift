@@ -131,12 +131,13 @@ final class VideoMessageMachineTests: XCTestCase {
         for events in [[], [.stop], [.pause]] as [[Machine.Event]] {
             var machine = recording()
             run(&machine, events)
-            XCTAssertEqual(machine.handle(.failure), [.publish(.failed), .abandonJoin, .closeCapture])
+            XCTAssertEqual(machine.handle(.failure), [.publish(.failed), .abandonJoin, .closeCapture, .notStored(seconds: nil, isSent: false)])
             XCTAssertEqual(machine.handle(.ended(seconds: 3)), [])
         }
         var machine = recording()
         run(&machine, [.pause, .ended(seconds: 3), .resume(path: "b"), .prepared, .elapsed(1), .stop, .ended(seconds: 1)])
-        XCTAssertEqual(machine.handle(.joined(1, nil)).first, .publish(.failed))
+        XCTAssertEqual(machine.handle(.joined(1, nil)), [.publish(.finished), .closeCapture, .notStored(seconds: 3, isSent: true)])
+        XCTAssertEqual(machine.result, .init(path: "a", seconds: 3))
     }
 
     func testATrimReplacesTheRecording() {

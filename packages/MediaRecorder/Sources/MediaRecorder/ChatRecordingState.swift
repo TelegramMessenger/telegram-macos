@@ -290,11 +290,16 @@ public final class ChatRecordingVideoState : ChatRecordingState {
     public let pipeline: VideoRecorderPipeline
     public let previewCommands: Promise<VideoRecorderPreviewCommand> = Promise()
     public private(set) var didRequestStop = false
-    public init(context: (any AccountContextProtocol), liveUpload:Bool, autohold: Bool) {
+    public convenience init(context: (any AccountContextProtocol), liveUpload:Bool, autohold: Bool) {
         let id:Int64 = arc4random64()
         let path = temporaryMediaPath("video_message", "mp4")
+        self.init(pipeline: VideoRecorderPipeline(path: path, config: VideoMessageConfig.with(appConfiguration: context.appConfiguration), liveUploading: liveUpload ? PreUploadManager(path, engine: context.engine, id: id) : nil), autohold: autohold)
         if context.isPremium { shape = .init(rawValue: Int32(clamping: UserDefaults.standard.integer(forKey: "DVMLastShape"))) ?? .circle }
-        self.pipeline = VideoRecorderPipeline(path: path, config: VideoMessageConfig.with(appConfiguration: context.appConfiguration), liveUploading: liveUpload ? PreUploadManager(path, engine: context.engine, id: id) : nil)
+        pipeline.notStored = { MediaRecorderHooks.shared.videoNotStored(context, $0, $1) }
+    }
+
+    init(pipeline: VideoRecorderPipeline, autohold: Bool) {
+        self.pipeline = pipeline
         super.init(autohold: autohold)
     }
 
@@ -354,7 +359,7 @@ public final class ChatRecordingVideoState : ChatRecordingState {
     }
     public override func stop() {
         didRequestStop = true
-        pipeline.stop()
+        if isCancelled { dispose() } else { pipeline.stop() }
     }
     public override func pause() {
         pipeline.pause()

@@ -1,25 +1,38 @@
 import ui
 import motion
+import scroll
 import text
+import time
 
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
 state stories = []
-state stripWidth = 0
-state stripHeight = 0
+state stripWidth = 300
+state stripHeight = 66
 state progress = 0
-state smoothText = false
 state animated = false
-state composeDistance = 0
+state hasMore = false
+state offset = 0
+state kept = 0
+state shown = [0, 0]
+state loadingId = nil
+state upload = nil
+state liveBadge = [0, 0]
+state composes = false
 state composeShader = true
 state themeVersion = 0
-state uploadingTitleWidth = nil
 state backingScale = 1
 state systemScale = 1
 state uploadDoneAt = nil
 state composeReturn = nil
+state pull = nil
+state pullAxis = nil
+state pullAt = 0
+state pullOpened = false
+state released = 0
+state releaseClock = 0 from time.frame(0, released, released > 0, true)
 state reduced = false from motion.reduced()
 
 state storyMenuChoices = []
@@ -53,6 +66,113 @@ on storyMenuPick(id) {
     if id >= 0 && id < count(storyMenuChoices) { emit("storyMenuSelection", storyMenuChoices[id]) }
 }
 
+func snapped(v) = floor(v * systemScale) / systemScale
+func storyGap(n, w) = max(10, (w - 50 * n) / (n + 1))
+func contentWidth(n, w) = max(w, snapped((n - 1) * 50 + storyGap(n, w) * n) + 60)
+func focusRange(all) {
+    let n = count(all)
+    return n > 1 && all[0].opensComposer ? [1, 1 + min(3, n - 1)] : n > 3 && all[0].mine ? [1, 4] : [0, min(3, n)]
+}
+func storyX(i, n, focus, w, p) {
+    let gap = storyGap(n, w)
+    let side = 24 + 26 * p
+    let open = i * side + gap * (i + 1)
+    let closed = 13 + (i - focus[0]) * side / 2
+    return i < focus[0] ? open : closed * (1 - p) + open * p - gap * max(0, i - focus[1]) * (1 - p)
+}
+func placedStory(story, i, n, focus, w, h, p, shift) {
+    let focused = i >= focus[0] && i < focus[1]
+    let factor = focused ? 1 : (1 + p) / 2
+    let width = snapped((24 + 26 * p) * factor)
+    let side = width - 6 + (1 - p) * (systemScale == 1 ? 2 : 1)
+    let percent = story.mine && upload != nil ? formatPercent(clamp(upload, 0, 1), 0) : nil
+    return [...story, "focused": focused, "x": snapped(storyX(i, n, focus, w, p)) + shift, "y": snapped((h - (24 + 42 * p) * factor) / 2),
+            "width": width, "height": snapped((24 + 42 * p) * factor),
+            "avatarX": snapped((width - side) / 2), "avatarY": snapped(3 - (1 - p) * 0.5), "avatarSize": side,
+            "composeBadge": story.opensComposer && percent == nil && p > 0, "loading": story.id == loadingId,
+            "upload": percent != nil ? upload : nil, "uploadPercent": percent]
+}
+func nearStories(n, w, x) {
+    let gap = storyGap(n, w)
+    let first = max(0, floor((x - gap - 50) / (gap + 50)) + 1)
+    let last = min(n, ceil((x + w - gap) / (gap + 50)))
+    return last > first ? [max(0, first - 1), min(n, last + 1)] : [0, n]
+}
+func sidewaysShift() = progress < 1 ? snapped(kept * progress) : 0
+
+func place() {
+    let near = nearStories(count(stories), stripWidth, progress < 1 ? sidewaysShift() : offset)
+    if near != shown { shown = near }
+}
+on show(list, more) {
+    stories = list
+    hasMore = more
+    place()
+    if more && count(list) * 70 < stripWidth * 10 { emit("loadMore") }
+}
+on resize(w, h, p, animate) {
+    let opens = p == 1 && progress < 1
+    if p < 1 && progress == 1 {
+        kept = offset
+        pull = nil
+        released = 0
+    }
+    if p == 0 { kept = 0 }
+    stripWidth = w
+    stripHeight = h
+    progress = p
+    animated = animate
+    if opens { scroll.toOffset("story-strip", kept, false) }
+    place()
+}
+on bringIntoView(id) {
+    let i = findIndex(stories, story => story.id == id)
+    if progress == 1 && i >= 0 {
+        let x = snapped(storyX(i, count(stories), focusRange(stories), stripWidth, 1))
+        if x < offset || x + 50 > offset + stripWidth { scroll.toOffset("story-strip", x + 25 - stripWidth / 2, false) }
+    }
+}
+
+func pullReady() = composes && progress == 1 && offset <= 0.5 && count(stories) > 0 && stories[0].mine
+func composeDistance() = pull ?? (released > 0 ? released * (1 - motion.ease("easeInOut", clamp(releaseClock / 200, 0, 1))) : 0)
+func letGo() {
+    released = pull ?? 0
+    pull = nil
+    after(0.2) { released = 0 }
+}
+func composeFromPull() {
+    composeReturn = ["at": time.media(), "shift": (pull ?? 0) * 44 / 52, "id": stories[0].id]
+    pull = nil
+    pullOpened = true
+    emit("compose", stories[0].id)
+}
+on windowInput(kind, dx, dy, phase, precise, over, momentum) {
+    if kind != "scroll" || momentum || !precise { return }
+    if phase == "began" {
+        pullAxis = over && composes && progress == 1 ? "undecided" : nil
+        pull = nil
+        released = 0
+        pullOpened = false
+    }
+    if pullAxis == nil { return }
+    let now = time.media()
+    if pullAxis == "undecided" && (dx != 0 || dy != 0) { pullAxis = abs(dx) > abs(dy) ? "sideways" : nil }
+    else if pull != nil && now - pullAt > 0.3 {
+        pullAxis = nil
+        letGo()
+    }
+    pullAt = now
+    if pullAxis == "sideways" && !pullOpened && phase != "ended" && phase != "cancelled" && (pull != nil || dx > 0 && pullReady()) {
+        let distance = max(0, (pull ?? 0) + dx)
+        if distance >= 85 { composeFromPull() } else { pull = distance }
+    }
+    if phase == "ended" || phase == "cancelled" {
+        if phase == "ended" && (pull ?? 0) >= 70 { composeFromPull() } else { letGo() }
+        pullAxis = nil
+        pullOpened = false
+    }
+}
+
 func storyOpacity(story) = story.focused ? 1 : progress
 
 func opensStoryComposer(story) = story.opensComposer && story.uploadPercent == nil
@@ -65,8 +185,7 @@ func storyLabel(story) = story.title + (story.uploadPercent != nil ? ""
 func storyValue(story) = story.uploadPercent ?? (story.unseen ? l10n("VoiceOver.Common.Unread") : "")
 
 func storyTitleX(story) {
-    let measured = story.uploadPercent == nil ? story.titleWidth : uploadingTitleWidth
-    let width = measured ?? text.measure(story.uploadPercent == nil ? story.title : l10n("StoryChatListView.Uploading"), 10, 55, 1)[0]
+    let width = text.measure(story.uploadPercent == nil ? story.title : l10n("StoryChatListView.Uploading"), 10, 55, 1)[0]
     return round((story.width - width) / 2) + floor(backingScale * width * (1 - progress) / 2) / backingScale
 }
 
@@ -106,17 +225,17 @@ component StoryStripRingFrame(story, index) {
 }
 
 func ellipse(x, y, radius) = "M\(x + radius * 2) \(y + radius) A\(radius) \(radius) 0 1 1 \(x) \(y + radius) A\(radius) \(radius) 0 1 1 \(x + radius * 2) \(y + radius) Z"
-func composerAvatarMask(side) {
+func composerAvatarMask(side, rtl) {
     let scale = side / 52
     let pixel = 1 / backingScale
     let cutout = (18 + pixel * 2) * scale
-    return ["path": ellipse(0, 0, side / 2) + ellipse(side - cutout + pixel * scale, side - cutout + (pixel - 1) * scale, cutout / 2), "fillRule": "evenOdd"]
+    return ["path": ellipse(0, 0, side / 2) + ellipse(rtl ? -pixel * scale : side - cutout + pixel * scale, side - cutout + (pixel - 1) * scale, cutout / 2), "fillRule": "evenOdd"]
 }
 
 component StoryAvatar(story) {
     ZStack(alignment: .topLeading) {
         let image = "story-strip-avatar:" + (progress == 0 ? "24" : "44") + ":" + story.id
-        RoundStoryPicture(name: image, size: story.avatarSize, clipped: progress > 0, mask: story.composeBadge ? composerAvatarMask(story.avatarSize) : nil)
+        RoundStoryPicture(name: image, size: story.avatarSize, clipped: progress > 0, mask: story.composeBadge ? composerAvatarMask(story.avatarSize, env.rtl) : nil)
         if story.composeBadge {
             let scale = story.avatarSize / 52
             let badgeX = story.avatarX + story.avatarSize - 17 * scale
@@ -124,7 +243,7 @@ component StoryAvatar(story) {
             StoryComposeBadge(scale: scale, pixel: 1 / backingScale)
                 .offset(x: badgeX - story.avatarX, y: badgeY - story.avatarY).opacity(progress)
         }
-    }.frame(width: story.avatarSize, height: story.avatarSize).id("story-avatar-" + story.id)
+    }.frame(width: story.avatarSize, height: story.avatarSize).layoutDirection(.leftToRight).id("story-avatar-" + story.id)
         .keyframes(scale: uploadPulse(story) ? [1, 1.08, 1] : [], times: [0, 0.2 / 0.35, 1], duration: 0.35, curve: "easeInOut", since: uploadDoneAt)
 }
 
@@ -194,14 +313,14 @@ component StoryCard(story, index, visibleCount) {
         StoryAvatar(story: story).offset(x: story.avatarX, y: story.avatarY)
         if progress > 0 {
             let title = story.uploadPercent == nil ? story.title : l10n("StoryChatListView.Uploading")
-            ChatListText(text: title, role: "storyTitle", smooth: smoothText, ink: story.mine || story.unseen ? "text" : "secondary").lineLimit(1)
+            ChatListText(text: title, role: "storyTitle", smooth: backingScale == 1, ink: story.mine || story.unseen ? "text" : "secondary").lineLimit(1)
                 .frame(width: 55).scale(progress).anchor(x: 0, y: 0)
                 .offset(x: storyTitleX(story), y: storyTitleY(story)).opacity(progress).id("story-title-" + story.id)
                 .keyframes(opacity: uploadPulse(story) && progress == 1 ? [0, 1] : [], duration: 0.25, curve: "easeOut", since: uploadDoneAt)
-            if story.liveWidth > 0 && story.liveHeight > 0 {
-                let top = story.avatarY + story.avatarSize - floor(systemScale * story.liveHeight * 0.7) / systemScale
-                Picture(name: "story-strip-live:" + str(themeVersion)).frame(width: story.liveWidth, height: story.liveHeight)
-                    .offset(x: (story.width - story.liveWidth) / 2, y: top).opacity(progress)
+            if story.live {
+                let top = story.avatarY + story.avatarSize - snapped(liveBadge[1] * 0.7)
+                Picture(name: "story-strip-live:" + str(themeVersion)).frame(width: liveBadge[0], height: liveBadge[1])
+                    .offset(x: (story.width - liveBadge[0]) / 2, y: top).opacity(progress)
             }
         }
     }.frame(width: story.width, height: story.height).margin(leading: story.x, top: story.y)
@@ -216,32 +335,50 @@ component StoryCard(story, index, visibleCount) {
         .accessibility(storyLabel(story), role: progress == 1 ? "button" : "none", value: storyValue(story))
 }
 
+component StoryStripCards(cards, width) {
+    ZStack(alignment: .topLeading) {
+        for story, index in slice(cards, 0, 256) key story.id {
+            if storyRing(story) && progress < 1 { StoryStripRingFrame(story: story, index: index) }
+        }
+        for story, index in slice(cards, 0, 256) key story.id {
+            StoryCard(story: story, index: index, visibleCount: count(cards))
+        }
+    }.frame(width: width, height: stripHeight)
+}
+
 ZStack(alignment: .topLeading) {
-    for story, index in slice(stories, 0, 256) key story.id {
-        if storyRing(story) && progress < 1 { StoryStripRingFrame(story: story, index: index) }
-    }
-    for story, index in slice(stories, 0, 256) key story.id {
-        StoryCard(story: story, index: index, visibleCount: min(count(stories), 256))
+    let distance = composeDistance()
+    let total = count(stories)
+    let focus = focusRange(stories)
+    let bleed = progress < 1 ? stripWidth : 0
+    let cards = map(range(shown[0], min(shown[1], total)), i => placedStory(stories[i], i, total, focus, stripWidth, stripHeight, progress, bleed + distance * 44 / 52 - sidewaysShift()))
+    ScrollView(.horizontal, offset: $offset, wheel: "pass") {
+        StoryStripCards(cards: cards, width: progress < 1 ? stripWidth * 3 : contentWidth(total, stripWidth))
+    }.frame(width: stripWidth + bleed * 2, height: stripHeight).offset(x: -bleed).elastic(composes ? "trailing" : "both").id("story-strip").onChange {
+        if progress == 1 {
+            place()
+            if hasMore && newValue + stripWidth >= contentWidth(count(stories), stripWidth) - 70 { emit("loadMore") }
+        }
     }
     if progress < 1 {
         HitArea(width: stripWidth, height: stripHeight)
             .zIndex(900).id("stories-expand").onTap { emit("reveal") }.accessibility(l10n("VoiceOver.Common.Stories"), role: "button")
     }
-    if composeDistance > 0 && count(stories) > 0 && stories[0].mine {
-        let first = stories[0]
+    if distance > 0 && total > 0 && stories[0].mine {
+        let first = placedStory(stories[0], 0, total, focus, stripWidth, stripHeight, progress, distance * 44 / 52)
         let scale = first.avatarSize / 52
         ZStack(alignment: .topLeading) {
-            StoryComposePull(distance: composeDistance, empty: first.opensComposer, scale: scale,
+            StoryComposePull(distance: distance, empty: first.opensComposer, scale: scale,
                              width: round(160 * scale * backingScale) / backingScale, blobHeight: round(60 * scale * backingScale) / backingScale,
                              height: round(84 * scale * backingScale) / backingScale, captionY: first.avatarSize / 2 + 13,
                              title: l10n("StoryChatListView.AddStory"), captionOffset: composeCaptionOffset(l10n("StoryChatListView.AddStory"), scale, backingScale), gpu: composeShader) {
                 let ink = first.opensComposer ? "accent" : color(light: "#D8D8E1", dark: "secondary")
-                MetalView("storyComposeBlob", composeDistance, first.opensComposer ? 1 : 0, "accent", ink, ink)
-                    .frame(width: round(160 * scale * backingScale) / backingScale, height: round(60 * scale * backingScale) / backingScale)
+                MetalView("storyComposeBlob", distance, first.opensComposer ? 1 : 0, "accent", ink, ink)
+                    .frame(width: round(160 * scale * backingScale) / backingScale, height: round(60 * scale * backingScale) / backingScale).flipsForRightToLeft()
             }
                 .offset(x: first.x + first.avatarX + first.avatarSize / 2 - 165 * scale, y: first.y + first.avatarY + first.avatarSize / 2 - 30 * scale)
         }
         .frame(width: stripWidth, height: stripHeight)
         .zIndex(901).id("stories-compose-pull").disabled(true).accessibility(role: "none")
     }
-}.frame(width: stripWidth, height: stripHeight)
+}.frame(width: stripWidth, height: stripHeight).swallowsScroll(pull != nil || pullOpened)

@@ -66,6 +66,7 @@ public final class VideoRecorderPipeline {
     public private(set) var thumbnail: LoomPixelImage?
     private var liveUploading: PreUploadManager?
     private var trimmed: ((Bool) -> Void)?
+    var notStored: (_ seconds: Double?, _ isSent: Bool) -> Void = { _, _ in }
     private let joining = MetaDisposable()
 
     public convenience init(path: String, config: VideoMessageConfig, liveUploading: PreUploadManager?) {
@@ -156,6 +157,7 @@ public final class VideoRecorderPipeline {
                 finishTrim(false)
             case let .remove(paths): paths.forEach(removeFile(at:))
             case let .publish(phase): publish(phase)
+            case let .notStored(seconds, isSent): notStored(seconds, isSent)
             }
         }
         if !machine.isOriginalTake { liveUploading = nil }

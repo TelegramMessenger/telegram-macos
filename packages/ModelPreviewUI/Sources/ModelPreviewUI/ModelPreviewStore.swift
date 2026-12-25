@@ -53,7 +53,7 @@ public struct ModelPreviewSource: Equatable {
 public final class ModelPreviewStore {
     public static let shared = ModelPreviewStore()
 
-    private let remote: ModelPreviewRemote
+    private let remote: ModelPreviewLoader
     private let limits: ModelPreviewLimits
     private let decodeQueue = DispatchQueue(label: "org.telegram.modelpreview.decode", qos: .userInitiated)
     private let renderQueue = DispatchQueue(label: "org.telegram.modelpreview.render", qos: .userInitiated)
@@ -76,7 +76,7 @@ public final class ModelPreviewStore {
     private var failed = Set<String>()
     private let renderSnapshot: (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot?
 
-    init(remote: ModelPreviewRemote = .shared, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewRemote.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20, renderSnapshot: @escaping (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot? = ModelPreviewSnapshotRenderer().render) {
+    init(remote: ModelPreviewLoader = ModelPreviewLoaders.system, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewRemote.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20, renderSnapshot: @escaping (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot? = ModelPreviewSnapshotRenderer().render) {
         self.remote = remote
         self.limits = limits
         self.renderSnapshot = renderSnapshot

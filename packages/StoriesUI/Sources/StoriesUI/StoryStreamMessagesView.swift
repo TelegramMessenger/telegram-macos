@@ -1,3 +1,4 @@
+import LoomSignalBridge
 import PlatformServices
 import Foundation
 import Colors; import FoundationUtils
@@ -173,7 +174,7 @@ final class StoryStreamMessages {
     }
 
     private func showMenu(id: String) {
-        guard let target = session.target(id: id), let event = Platform.current.input.nativeEvent ?? screen.view.menuEvent else { return }
+        guard let target = session.target(id: id), let event = Platform.current.input.currentEvent ?? (screen.view.menuEvent as LoomInputEvent?)?.platformEvent else { return }
         let message = target.message
         let text = target.text
         let arguments = self.arguments

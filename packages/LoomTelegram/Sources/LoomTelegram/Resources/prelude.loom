@@ -1192,7 +1192,7 @@ component SegmentBarItem(title, selected, separator, width, height) {
 }
 component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, reserve = nil, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2, ink = "text@0.85", iconInk = "text@0.85", detail = "", detailInk = "secondary", sliderPreset = nil, folderMark = nil) {
     let simple = drawable == nil && custom == nil && detail == "" && (spans == nil || !contains(title, "\n")) && wrap == 0 && (!checked || checkImage == "icon.menuSelected") && badge == "" && !badgeSpace && nameMark == nil && lock == "" && accessory == nil && extra == 0 && loading == "" && afterName == nil && reserve == nil && hoverText == "" && hoverLottie == ""
-    let plain = simple ? ["folderMark": folderMark, "sliderPreset": sliderPreset, "animation": lottie, "image": icon, "column": iconSpace, "submenu": submenu, "arrowSpace": arrowSpace, "shortcut": key, "destructive": destructive, "ink": ink, "iconInk": iconInk, "checked": checked, "spans": spans] : nil
+    let plain = simple ? ["folderMark": folderMark, "sliderPreset": sliderPreset, "animation": lottie, "image": icon, "column": iconSpace, "submenu": submenu, "arrowSpace": arrowSpace, "shortcut": keyLabel(key), "destructive": destructive, "ink": ink, "iconInk": iconInk, "checked": checked, "spans": spans] : nil
     MenuRowFrame(title: title, pick: pick, plain: plain, enabled: enabled, selected: selected, height: height, wrap: detail != "" ? max(wrap, 1) : wrap, value: hoverLottie == "" && hoverText != "" ? hoverText : checked || lottie == "menu_check_selected" ? l10n("VoiceOver.Common.Checked") : (nameMark.label ?? "")) {
         if drawable != nil {
             if drawable.avatar != nil {
@@ -1276,7 +1276,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
             }
             if (accessory.gap ?? 0) > 0 { Spacer().frame(width: accessory.gap) }
         }
-        if key != "" { Text(key).font(.body).color("text@0.25").lineLimit(1).opacity(enabled ? 1 : 0.8).smoothFonts().padding(top: 1) }
+        if key != "" { Text(keyLabel(key)).font(.body).color("text@0.25").lineLimit(1).opacity(enabled ? 1 : 0.8).smoothFonts().padding(top: 1) }
         if submenu || arrowSpace { Image("icon.menuMore").opacity(!submenu ? 0 : enabled ? 0.85 : 0.4).padding(leading: 2) }
         if lock != "" && checked { Image(lock).padding(trailing: 4) } else if lock != "" { Image(lock).offset(x: (lockWidth - 9) / 2) }
         if checked { Image(checkImage).frame(width: 9, height: 18).contentMode("center").opacity(enabled ? 1 : 0.4) }
@@ -1431,11 +1431,10 @@ component MenuAvatars(images, color = "grayIcon@0.14") {
     let total = count(images)
     ZStack(alignment: .topLeading) {
         for name, i in images key i {
-            ZStack {
+            SideCutout(path: "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z", width: 18, height: 18, cuts: i < total - 1) {
                 Circle().background(color).frame(width: 18, height: 18)
                 if name != "" { Image(name).contentMode("stretch").frame(width: 18, height: 18) }
-            }.frame(width: 18, height: 18)
-                .mask(path: i < total - 1 ? "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z" : nil, fillRule: "evenOdd")
+            }
                 .offset(x: (total - 1 - i) * 16, y: 0)
         }
     }.frame(width: total > 0 ? total * 17 + 1 : 0, height: 18).accessibility(role: "none")
@@ -2640,12 +2639,19 @@ component AvatarStack(images, size = 35, step = 15, cut = 0) {
         for a, i in images key a { StackedAvatar(image: a, size: size, cut: cut, clipped: i > 0 && cut > 0).offset(x: i * step) }
     }.frame(width: size + (count(images) - 1) * step, height: size)
 }
+component SideCutout(path, width, height, cuts = true) {
+    ZStack {
+        ZStack { content }.frame(width: width, height: height).flipsForRightToLeft(cuts)
+    }.frame(width: width, height: height).mask(path: cuts ? path : nil, fillRule: "evenOdd").flipsForRightToLeft(cuts)
+}
 component StackedAvatar(image, size, cut, clipped = true) {
     let r = (size + cut) / 2
     let x = cut - size / 2 - r
     let y = size / 2
     let path = "M0 0H\(size)V\(size)H0Z M\(x) \(y)A\(r) \(r) 0 1 0 \(x + 2 * r) \(y)A\(r) \(r) 0 1 0 \(x) \(y)Z"
-    Image(image).frame(width: size, height: size).mask(path: clipped ? path : nil, fillRule: "evenOdd").accessibility(role: "none")
+    SideCutout(path: path, width: size, height: size, cuts: clipped) {
+        Image(image).frame(width: size, height: size)
+    }.accessibility(role: "none")
 }
 component PageDot(selected) {
     Svg("<svg viewBox='0 0 6 6' width='6' height='6'><circle cx='3' cy='3' r='3' fill='currentColor'/></svg>")

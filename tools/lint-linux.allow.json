@@ -15,7 +15,6 @@
     "MediaDecodeXPC/MediaDecodeFFmpeg": "FFmpeg output in CoreVideo buffers, part of the media XPC service",
     "MediaDecodeXPC/MediaDecodeServer": "The media XPC service, built on IOSurface, CoreMedia and AVFoundation",
     "MediaDecodeXPC/MediaDecodeTransport": "IOSurface and CoreVideo memory of the media XPC service",
-    "ModelPreviewUI/ModelPreviewImport": "The 3D model import XPC service, built on IsolatedXPC and PlatformRasterMac; the Linux helper is ModelPreviewService over ModelPreviewGLTF",
     "SceneEffects/InteractiveDiamond": "The old Metal diamond of the wallet cards; the other screens draw it from scene.premium.diamond.loom, and it goes when the cards do too (#2843)",
     "TelegramXPC/HelperBootstrap": "Cuts the highlight and Lottie XPC services off from launchd, built on Mach ports",
     "TelegramXPC/LottieRenderServer": "The Lottie XPC service; the Linux helper is LottieRenderService over LottieRenderPortable",

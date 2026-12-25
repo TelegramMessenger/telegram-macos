@@ -19,5 +19,5 @@ component AddressGrid(groups) {
                 }
             }.frame(width: 192, height: 26)
         }
-    }.frame(width: 192)
+    }.frame(width: 192).layoutDirection(.leftToRight)
 }

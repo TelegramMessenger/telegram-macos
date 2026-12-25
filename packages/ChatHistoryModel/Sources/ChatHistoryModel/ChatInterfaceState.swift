@@ -1,6 +1,7 @@
 import Foundation
 import Strings
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import ChatInputText
 import TelegramContext
@@ -207,9 +208,18 @@ public final class ChatEditState: ValueEquatable {
     }
 }
 
-public struct ChatInterfaceTempState: Equatable {
-    public let editState: ChatEditState?
-    public init(editState: ChatEditState?) { self.editState = editState }
+public enum ChatUnfinishedEdits {
+    private struct Key: Hashable { let account: AccountRecordId, peerId: PeerId, threadId: Int64? }
+    private static let states = Atomic<[Key: ChatEditState]>(value: [:])
+
+    public static func keep(_ state: ChatEditState?, _ context: any AccountContextProtocol, peerId: PeerId, threadId: Int64?) {
+        _ = states.modify { var states = $0; states[Key(account: context.account.id, peerId: peerId, threadId: threadId)] = state; return states }
+    }
+
+    static func state(_ context: (any AccountContextProtocol)?, peerId: PeerId?, threadId: Int64?) -> ChatEditState? {
+        guard let context, let peerId else { return nil }
+        return states.with { $0[Key(account: context.account.id, peerId: peerId, threadId: threadId)] }
+    }
 }
 
 public struct ChatInterfaceState: Codable, ValueEquatable {
@@ -275,7 +285,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         let decoded = state.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) } ?? ChatInterfaceState()
         return decoded
             .withUpdatedSynchronizeableInputState(state.synchronizeableInputState)
-            .updatedEditState { _ in ChatHistoryModelHooks.shared.getChatInterfaceTempState(context, peerId, threadId)?.editState }
+            .updatedEditState { _ in ChatUnfinishedEdits.state(context, peerId: peerId, threadId: threadId) }
     }
 
     public init() { self.init(timestamp: 0) }

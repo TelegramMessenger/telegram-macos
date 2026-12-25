@@ -6,9 +6,7 @@ public protocol LottieFramePlayback: AnyObject {
     var state: Signal<LottiePlayerState, NoError> { get }
 }
 
-#if canImport(QuartzCore)
 extension LottiePlayerView: LottieFramePlayback {}
-#endif
 
 public final class LottieLayerPlayer: LottieFramePlayback {
     private final class Rendering {
@@ -118,15 +116,19 @@ public final class LottieLoomLayer: LoomLayerProvider {
     private let player = LottieLayerPlayer(frame: .zero)
     private let name: String
     private let data: Data
-    private let loops: Bool
+    private let policy: LottiePlayPolicy
     private let colors: () -> [LottieColor]
     private var shown: (size: CGSize, scale: CGFloat, colors: [LottieColor]) = (.zero, 0, [])
     private var playable = false
 
     public var nativeContent: LoomHostLayer { player.layer }
 
-    public init(name: String, data: Data, loops: Bool, colors: @escaping () -> [LottieColor]) {
-        (self.name, self.data, self.loops, self.colors) = (name, data, loops, colors)
+    public convenience init(name: String, data: Data, loops: Bool, colors: @escaping () -> [LottieColor]) {
+        self.init(name: name, data: data, playPolicy: loops ? .loop : .onceEnd, colors: colors)
+    }
+
+    public init(name: String, data: Data, playPolicy: LottiePlayPolicy, colors: @escaping () -> [LottieColor]) {
+        (self.name, self.data, self.policy, self.colors) = (name, data, playPolicy, colors)
     }
 
     public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
@@ -145,6 +147,6 @@ public final class LottieLoomLayer: LoomLayerProvider {
     private func play() {
         guard playable, shown.size.width > 0, shown.size.height > 0, shown.scale > 0 else { return player.set(nil) }
         player.layer.bounds.size = shown.size
-        player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: shown.size, backingScale: Int(shown.scale), fitzModifier: nil), playPolicy: loops ? .loop : .onceEnd, colors: shown.colors), reset: true, saveContext: true)
+        player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: shown.size, backingScale: Int(shown.scale), fitzModifier: nil), playPolicy: policy, colors: shown.colors), reset: true, saveContext: true)
     }
 }

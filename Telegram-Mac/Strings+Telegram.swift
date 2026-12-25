@@ -14,7 +14,6 @@ enum L {
     enum alert {
         static var buttonOKUpdateApp: String { Localization.translate(key: "Alert.ButtonOK.UpdateApp", hash: 0x2731c5a995bf6428) }
         static var cancel: String { Localization.translate(key: "Alert.Cancel", hash: 0x3ba0fae77bb80253) }
-        static var learnMore: String { Localization.translate(key: "Alert.LearnMore", hash: 0x65c4288f70c31604) }
         static var privateChannelAccessError: String { Localization.translate(key: "Alert.PrivateChannel.AccessError", hash: 0xbb4b9c5890ba0d33) }
         static var userDoesntExists: String { Localization.translate(key: "Alert.UserDoesntExists", hash: 0x75a594bfff672fec) }
         static var view: String { Localization.translate(key: "Alert.View", hash: 0xe773290e296b5270) }
@@ -81,7 +80,6 @@ enum L {
     enum chat {
         static var contextClearHistory: String { Localization.translate(key: "Chat.Context.ClearHistory", hash: 0xf1f0f1ac3ce3a0fa) }
         static var inputDelete: String { Localization.translate(key: "Chat.Input.Delete", hash: 0xb92f052b8888f7a0) }
-        static func secretChatPremiumRequired(_ p1: String) -> String { Localization.translate(key: "Chat.SecretChat.PremiumRequired", hash: 0xf4b17afc61b597fd, [p1]) }
     }
 
     enum chatLink {
@@ -116,11 +114,6 @@ enum L {
 
     enum common {
         static var restart: String { Localization.translate(key: "Common.Restart", hash: 0x096cc69c84d4c8f1) }
-    }
-
-    enum compose {
-        static func confirmStartSecretChat(_ p1: String) -> String { Localization.translate(key: "Compose.Confirm.StartSecretChat", hash: 0x17e02e65378b7792, [p1]) }
-        static var selectSecretChat: String { Localization.translate(key: "Compose.Select.SecretChat", hash: 0x8543dc72c32abf59) }
     }
 
     enum confirm {
@@ -313,7 +306,6 @@ enum L {
         static var blockOK: String { Localization.translate(key: "PeerInfo.Block.OK", hash: 0xa7d7e7ce8a2f84c0) }
         static func blockText(_ p1: String) -> String { Localization.translate(key: "PeerInfo.Block.Text", hash: 0x6f87fff58bf21adf, [p1]) }
         static var blockUser: String { Localization.translate(key: "PeerInfo.BlockUser", hash: 0x14bed85752394735) }
-        static func confirmAddMembers1(_ p1: Int) -> String { Localization.translate(key: "PeerInfo.Confirm.AddMembers1_other", pluralHashes: .init(zeroHolder: 0x999aea324aa3a044, zero: 0x4a9a101c27b8c5ba, one: 0x0ef2dc8644343cbd, two: 0xacf036c3dec63bd9, few: 0xce6e687164bce8dc, many: 0x6975e32caf26181e, other: 0xb2d64c1d94bdf7d6), [p1]) }
         static var report: String { Localization.translate(key: "PeerInfo.Report", hash: 0x20d26e8d29a66f67) }
     }
 

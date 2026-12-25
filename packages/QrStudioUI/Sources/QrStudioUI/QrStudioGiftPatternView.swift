@@ -4,6 +4,7 @@ import LoomCore
 import LoomUI; import Colors
 import SwiftSignalKit
 import TelegramContext
+import UniqueGiftBackground
 
 func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> LoomPixelImage? {
     qrStudioInkImage("qr.gift", state: ["inner": .string(inner.hex), "outer": .string(outer.hex)])
@@ -112,15 +113,15 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         else { animation.onFirstFrame = { [weak self] in self?.shownAt = QrStudioClock.now } }
         self.modelAnimation = animation
 
-        if let cached = AppActions.perform(.qrStudioCachedPatternGlyph, context, gift.pattern) ?? nil {
-            self.applySymbolTemplate(cached, animated: false)
+        if let cached = UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: UniqueGiftBackgroundContent.Pattern.file(gift.pattern).fileId) {
+            self.applySymbolTemplate(cached.template, animated: false)
         } else {
             symbolPlaceholder = qrStudioStickerPlaceholder(file: gift.pattern, size: CGSize(width: 48, height: 48), scale: 2, color: .white) { [weak self] image in
                 guard let self, self.symbolImage == nil else { return }
                 self.applySymbolTemplate(image, animated: false)
             }
-            self.symbolDisposable.set(((AppActions.perform(.qrStudioLoadPatternGlyph, context, gift.pattern) ?? .complete()) |> deliverOnMainQueue).start(next: { [weak self] in
-                self?.applySymbolTemplate($0, animated: true)
+            self.symbolDisposable.set((UniqueGiftPatternGlyphs.shared.glyph(context: context, pattern: .file(gift.pattern)) |> deliverOnMainQueue).start(next: { [weak self] in
+                self?.applySymbolTemplate($0.template, animated: true)
             }))
         }
     }

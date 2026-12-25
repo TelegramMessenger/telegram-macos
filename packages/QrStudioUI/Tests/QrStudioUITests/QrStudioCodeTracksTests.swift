@@ -6,7 +6,7 @@ final class QrStudioCodeTracksTests: XCTestCase {
     func testCodeChangeBindsShapeAndParticleTracks() {
         let view = QrStudioCodeView()
         for link in ["https://t.me/telegram", "https://t.me/durov"] {
-            view.apply(link: link, ink: QrStudioColor(rgb: 0x2481cc), fillColors: nil, cardSize: QrStudioCodeView.size, transition: .immediate)
+            view.apply(link: link, ink: QrStudioColor(rgb: 0x2481cc), fillColors: nil, cardSize: QrStudioCodeView.size, animates: false)
         }
         func tracks(_ layer: CALayer) -> [String] {
             (layer.animationKeys() ?? []) + (layer.sublayers ?? []).flatMap(tracks)

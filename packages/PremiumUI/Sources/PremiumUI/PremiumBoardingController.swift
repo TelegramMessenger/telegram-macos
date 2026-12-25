@@ -13,6 +13,7 @@ import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
@@ -144,7 +145,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
             self.preloadedVideos = true
             var delayValue: Double = 0
             for (_, video) in promo.videos {
-                self.disposables.add(((AppActions.perform(.premiumPreloadVideo, self.context, video) ?? .complete()) |> delay(delayValue, queue: .concurrentBackgroundQueue())).start())
+                self.disposables.add((preloadVideoPrefix(postbox: self.context.account.postbox, userLocation: .other, userContentType: .init(file: video), resourceReference: .standalone(resource: video.resource), duration: 3) |> delay(delayValue, queue: .concurrentBackgroundQueue())).start())
                 if self.openFeatures { delayValue += 1 }
             }
         }))
@@ -172,11 +173,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         case "openFeature":
             if args.count >= 3, let id = args[0].asString, let value = PremiumValue(rawValue: id) {
                 feature = (value, args[1].asInt, args[2].isTruthy, { call.send("featureBack", []) })
-            }
-            call.reply(.null)
-        case "openBusinessFeature":
-            if let id = args.first?.asString, let value = PremiumValue(rawValue: id) {
-                PremiumAppActions.openBusinessFeatureObserved(context, value, analyticsContext: analyticsContext)
             }
             call.reply(.null)
         case "closeFeature":

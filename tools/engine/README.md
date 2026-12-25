@@ -51,7 +51,7 @@ swift test --package-path <folder> --skip-build
 
 ## Wallet
 
-`WalletContext` is staged too. It needs the wallet engine, so the package has the module only when `packages/WalletEngine` was built before staging (see its README).
+`WalletContext` is staged too. It needs the wallet engine, so the package has the module only when `packages/WalletEngine` was built before staging (see its README). `packages/TelegramCoreBackend` offers `TelegramWalletBackend` and its tests under the same condition.
 
 - The wallet's secrets have no store yet, like the passcode's: every operation throws and nothing is opened or created. All calls to the store are in `WalletSecrets.swift`, which also takes the way to list services by prefix that a reset needs.
 - A write that can't read the old secret first writes nothing. Every write is read back. A reset that can't list or can't remove everything is an error.
@@ -76,7 +76,7 @@ Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Window
 | `Package.swift` | The manifest of the staged package |
 | `Patches/engine.patch` | Edits to telegram-ios sources that Linux and Windows need |
 | `Shims/` | Portable replacements for Apple and Objective-C modules |
-| `Tests/` | `EngineTests`: file calls, network state, proxy logs and the release of a database. `swift test` in the staged folder runs them once `native/` is built |
+| `Tests/` | `EngineTests`: file calls, network state, proxy logs, the system proxy and the release of a database. `swift test` in the staged folder runs them once `native/` is built |
 | `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, AES-GCM and HKDF, gzip, big numbers, sound output and, on Linux and Windows, the microphone. `cargo test --manifest-path native/Cargo.toml` in the staged folder runs every kind of proxy against servers on the same machine |
 
 ## Change a patched file

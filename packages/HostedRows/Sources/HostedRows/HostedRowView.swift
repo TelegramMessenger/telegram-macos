@@ -3,13 +3,9 @@ import PlatformServices; import FoundationUtils; import TelegramTheme
 import LoomUI
 import SwiftSignalKit
 
-private let hostedRowMotion = LoomKeyframePlayer(bundled: "hosted.row.motion", bundle: .module)
-
 public final class HostedRowView {
     private let screen: LoomEmbeddedScreen
     public var view: LoomView { screen.view }
-
-    private var focusLayer: SimpleLayer?
 
     public private(set) var item: HostedRowItem?
     private var menuDisposable: MetaDisposable?
@@ -116,23 +112,6 @@ public final class HostedRowView {
             disposable.set(request)
         } else {
             request.dispose()
-        }
-    }
-
-    public func focusAnimation(_: AnyHashable?, text _: String?, range _: NSRange? = nil) {
-        guard let layer = view.layer else { return }
-        let highlight = focusLayer ?? SimpleLayer(frame: view.bounds)
-        let from = Double(highlight.presentation()?.opacity ?? 0)
-        if focusLayer == nil {
-            highlight.backgroundColor = presentation.colors.focusAnimationColor.cgColor
-            highlight.zPosition = 2
-            layer.addSublayer(highlight)
-            focusLayer = highlight
-        }
-        hostedRowMotion.play("focusPulse", [.double(from), .double(ContainerLayout.metric("focusPulse"))], [.hold("focus", on: highlight)]) { [weak self, weak highlight] in
-            guard let self, let highlight, self.focusLayer === highlight else { return }
-            highlight.removeFromSuperlayer()
-            self.focusLayer = nil
         }
     }
 

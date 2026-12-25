@@ -28,7 +28,7 @@ let chatListRulesTests: Target = .testTarget(
     ])
 
 let package: Package
-if !portableOnly {
+if !portableOnly || !engine.isEmpty {
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -61,19 +61,16 @@ package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+        .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ],
     targets: [
         chatListRules,
         chatListRulesTests,
-        .target(name: "StoryStripInput"),
-        .testTarget(name: "StoryStripInputTests", dependencies: ["StoryStripInput"]),
         .target(
             name: "ChatListUI",
             dependencies: [
                 .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 "ChatListRules",
-                "StoryStripInput",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -93,31 +90,33 @@ package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramCoreBackend", package: "TelegramCoreBackend"),
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
                 .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
-                .product(name: "LoomCompiler", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LockdownMode", package: "LockdownMode"),
             ],
             path: "Tests/ChatListUITests"),
     ]
 )
+if portableOnly {
+    let native = ["PlatformMac", "LoomAppKit"]
+    package.dependencies.removeAll { native.contains($0.name ?? "") }
+    for target in package.targets where target.name.hasPrefix("ChatListUI") {
+        target.dependencies = target.dependencies.filter { if case let .productItem(name, _, _, _) = $0 { !native.contains(name) } else { true } } + [.product(name: "LoomSignalBridge", package: "SharedCore")]
+    }
+    package.targets.first { $0.name == "ChatListUITests" }?.exclude = ["ChatListFolderDropFeedbackTests.swift", "ChatListFolderLoomSurfaceTests.swift", "ChatListFolderPagingTests.swift", "ChatListLoomSelectionTests.swift", "ChatListPluginComposeMenuTests.swift", "MainConnectingStatusChromeTests.swift"]
+}
 } else {
 package = Package(name: "ChatListUI", targets: [
     chatListRules,
     chatListRulesTests,
-    .target(name: "StoryStripInput"),
-    .testTarget(name: "StoryStripInputTests", dependencies: ["StoryStripInput"]),
 ])
-if engine.isEmpty {
-    chatListRules.dependencies = []
-    chatListRules.sources = ["ChatListKeyboardSelection.swift", "ForumTopicActions.swift", "StoryRevealModel.swift"]
-    chatListRulesTests.dependencies = ["ChatListRules"]
-    chatListRulesTests.sources = ["ChatListKeyboardSelectionTests.swift", "ForumTopicActionsTests.swift", "StoryRevealModelTests.swift"]
-} else {
-    package.products = [.library(name: "ChatListRules", targets: ["ChatListRules"])]
-    package.dependencies = ["Loom", "PlatformServices", "SharedCore"].map { .package(name: $0, path: "../" + $0) }
-}
+chatListRules.dependencies = []
+chatListRules.sources = ["ChatListKeyboardSelection.swift", "ForumTopicActions.swift", "StoryRevealModel.swift"]
+chatListRulesTests.dependencies = ["ChatListRules"]
+chatListRulesTests.sources = ["ChatListKeyboardSelectionTests.swift", "ForumTopicActionsTests.swift", "StoryRevealModelTests.swift"]
 }

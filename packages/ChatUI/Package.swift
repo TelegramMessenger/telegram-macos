@@ -26,6 +26,15 @@ let coreLibraries: [(path: String, name: String)] = [
 let coreXprojects = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects").standardized
 let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.appendingPathComponent($0.path).path, "-l\($0.name)"] }
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let richTextEditor: Package.Dependency = portableOnly ? .package(name: "TelegramEngine", path: engine) : .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor")
+let richTextCore: Target.Dependency = .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor")
+
 let deps: [(String, String)] = [
     ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("SharedCore", "../SharedCore"),
@@ -82,7 +91,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
-        .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
+        richTextEditor,
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -103,15 +112,15 @@ let package = Package(
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
-                .product(name: "RichTextEditorCore", package: "RichTextEditor", condition: nil),
+                richTextCore,
                 .product(name: "InputView", package: "InputView"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ChatUI",
             exclude: ["Loom"],
             linkerSettings: [
-                .linkedFramework("Speech"),
+                .linkedFramework("Speech", .when(platforms: [.macOS])),
             ], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(name: "ChatUITests", dependencies: [.product(name: "PlatformMac", package: "PlatformMac"), "ChatPollRules", "ChatUI", .product(name: "ChatMessageContent", package: "ChatMessageContent"), .product(name: "ChatHeaderPanels", package: "ChatHeaderPanels"), .product(name: "ChatInputPanel", package: "ChatInputPanel"), .product(name: "ChatDictation", package: "ChatInputPanel"), .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"), .product(name: "InlineStickerLayer", package: "InlineStickerLayer"), .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "InlineText", package: "InlineStickerLayer"), .product(name: "RichTextEditorViews", package: "RichTextEditorViews"), .product(name: "LoomWidgets", package: "LoomWidgets"), .product(name: "HostedRows", package: "HostedRows"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "AppAnalytics", package: "AppAnalytics"), .product(name: "RichTextEditorCore", package: "RichTextEditor"), .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "ChatHistoryModel", package: "ChatHistoryModel"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil), .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil), .product(name: "InstantPageRendering", package: "InstantPageRendering", condition: nil), .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "SharedCore", package: "SharedCore"), .product(name: "SceneEffects", package: "SceneEffects", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil), .product(name: "UniqueGiftBackground", package: "UniqueGiftBackground"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),
+        .testTarget(name: "ChatUITests", dependencies: [.product(name: "PlatformMac", package: "PlatformMac"), "ChatPollRules", "ChatUI", .product(name: "ChatMessageContent", package: "ChatMessageContent"), .product(name: "ChatHeaderPanels", package: "ChatHeaderPanels"), .product(name: "ChatInputPanel", package: "ChatInputPanel"), .product(name: "ChatDictation", package: "ChatInputPanel"), .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"), .product(name: "InlineStickerLayer", package: "InlineStickerLayer"), .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "InlineText", package: "InlineStickerLayer"), .product(name: "RichTextEditorViews", package: "RichTextEditorViews"), .product(name: "LoomWidgets", package: "LoomWidgets"), .product(name: "HostedRows", package: "HostedRows"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "AppAnalytics", package: "AppAnalytics"), richTextCore, .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "ChatHistoryModel", package: "ChatHistoryModel"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil), .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil), .product(name: "InstantPageRendering", package: "InstantPageRendering", condition: nil), .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "SharedCore", package: "SharedCore"), .product(name: "SceneEffects", package: "SceneEffects", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil), .product(name: "UniqueGiftBackground", package: "UniqueGiftBackground"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
             .product(name: "AIAssistantUI", package: "AIAssistantUI"),
             .product(name: "ChatCompactRows", package: "ChatCompactRows"),
@@ -142,24 +151,35 @@ let package = Package(
     ]
 )
 
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
 if portableOnly {
-guard let engine = Context.environment["TELEGRAM_ENGINE"], !engine.isEmpty else {
+if engine.isEmpty {
     FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
     exit(1)
 }
-let engineModules: [Target.Dependency] = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
-package.platforms = nil
-package.products = []
-package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(path: "../FoundationUtils")]
-package.targets = ["ChatPeerRules", "ChatPollRules"].flatMap { name -> [Target] in
-    let dependencies = name == "ChatPollRules" ? ["FoundationUtils"] + engineModules : engineModules
-    return [.target(name: name, dependencies: dependencies),
-            .testTarget(name: name + "Tests", dependencies: [.target(name: name)] + engineModules)]
+let testPackages = ["AIAssistantUI", "HLSPlayback", "LocalAgent", "LoomAppKit", "LoomWidgets", "OpusBinding", "PlatformMac", "UniqueGiftBackground"]
+package.dependencies.removeAll { testPackages.contains($0.name ?? "") }
+let macTests = [
+    "AssistantSendConfirmationTests", "AudioRendererIdleStopTests", "ChatAudioFileTranscriptionTests", "ChatAvatarMenuBindingTests", "ChatCompactGiftCardTests",
+    "ChatCompactMarkupAndLogTests", "ChatDrawnRowRightToLeftHitTests", "ChatDrawnRowRightToLeftStatusTests", "ChatHLSFragmentTimingTests",
+    "ChatHeaderDocumentLayoutTests", "ChatHeaderSearchPopupTests", "ChatHistoryChannelCommentsTests", "ChatHistoryHeadersTests", "ChatHistoryMediaModeHostTests",
+    "ChatInputChipsGrowthTests", "ChatInputComposerMotionTests", "ChatInputDocumentLoomTests", "ChatInputMessageEffectTests",
+    "ChatLayerPointerVisibilityTests", "ChatListModeReactionsTests", "ChatLoomAttachmentPreviewTests", "ChatLoomDrawnHostTextTests",
+    "ChatLoomDrawnPollTests", "ChatLoomDrawnRowInteractionTests", "ChatLoomHistoryListSparseTests", "ChatLoomHistoryModelFlowTests", "ChatLoomHistoryRowMotionTests",
+    "ChatLoomLiveRowsTests", "ChatLoomTextBubbleTests", "ChatPasteboardFileTests",
+    "ChatPreviewParagraphTests", "ChatPreviewRowTests", "ChatQuickPreviewAnchorTests", "ChatReactionMenuAvatarTests",
+    "ChatRecordingPanelFlowTests", "ChatRichNestedActionsTests", "ChatRichTextMarkerTests", "ChatScreenLoomTests",
+    "ChatSelectionCoordinatesTests", "ChatWidgetKeyboardTests",
+    "LottieFrameCacheMemoryTests", "ReactionStripTests", "ReplyModelThumbnailAndMeasureTests",
+    "StarsEmitterPauseTests", "StickerShimmerMaskTests", "SystemThemeColorsTests",
+].map { $0 + ".swift" }
+for target in package.targets {
+    target.dependencies.removeAll {
+        guard case let .productItem(name, from, _, _) = $0 else { return false }
+        return ["InteractiveDiamond", "ImageDecodeServer", "MediaDecodeServer", "TelegramCoreBackend"].contains(name) || testPackages.contains(from ?? "")
+    }
+    if target.name == "ChatUITests" {
+        target.dependencies.append(.product(name: "ThemeTestSupport", package: "TelegramTheme"))
+        (target.exclude, target.linkerSettings) = (macTests, nil)
+    }
 }
 }

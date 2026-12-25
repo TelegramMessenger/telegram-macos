@@ -56,14 +56,6 @@ final class SharedApplicationContext {
     }
 }
 
-extension LocalizationEntryFingerprint {
-    init(_ entry: PreferencesEntry) {
-        var hasher = Hasher()
-        hasher.combine(entry.data)
-        self.init(count: entry.data.count, hash: hasher.finalize())
-    }
-}
-
 class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     @IBOutlet weak var window: Window! {
@@ -188,7 +180,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         ApiEnvironment.migrate()
         self.containerUrl = containerUrl.path
         setupLogger(containerPath: containerUrl.path)
-        applyColdStartStrings(rootPath: containerUrl.path)
+        language = AppLanguage(in: containerUrl) { UNUserNotifications.current?.registerCategories() }
         if case let .newerFormat(recorded) = profileDataAccess(rootPath: containerUrl.path) {
             Logger.shared.log("ProfileFormat", "data format \(recorded) is newer than \(ProfileDataFormat.current); not opening it")
             refuseNewerProfile()
@@ -206,7 +198,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             services.observe(.default, name, object: window, queue: .main) { [weak self] in self?.updateDisplayColorSpace() }
         }
         makeLottieRenderer = { data, color, fitzModifier in
-            return makeAppLottieRenderer(data, color: color, fitzModifier: fitzModifier)
+            return LottieRemoteHooks.makeRenderer(data, color: color, fitzModifier: fitzModifier)
         }
         menuIconFrames.prepare(color: theme.colors.text, scale: Int(System.backingScale))
         DispatchQueue.global(qos: .utility).async {
@@ -453,7 +445,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }
             _ = data.startStandalone(next: { themeSettings, localization in
                 if openedAccountManager != nil {
-                    self.applyLaunchLocalization(localization.map(PreparedUILocalization.init), rootPath: rootPath)
+                    self.language.apply(localization.map(PreparedUILocalization.init))
                 }
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
                 self.window.makeKeyAndOrderFront(self)
@@ -577,7 +569,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             return transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
         } |> timeout(1.0, queue: .mainQueue(), alternate: .single(nil)) |> take(1) |> deliverOnMainQueue
         _ = localization.startStandalone(next: { localization in
-            self.applyLaunchLocalization(localization.map(PreparedUILocalization.init), rootPath: rootPath)
+            self.language.apply(localization.map(PreparedUILocalization.init))
             self.coldStartLock?.close()
             let progressView = DatabaseUpgradeOverlay(size: self.window.bounds.size)
             progressView?.setProgress(0)
@@ -628,28 +620,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         finisher.start(retryingOn: AIAssistantEncryptedStorage.previousKeyMigrationDidFinish)
     }
 
-    private var coldStartStringsApplied = false
+    private(set) var language: AppLanguage!
     private weak var coldStartLock: ModalPresentable?
-    private let coldStartStringsQueue = Queue(name: "AppDelegate.coldStartStrings", qos: .utility)
-
-    private func applyColdStartStrings(rootPath: String) {
-        coldStartStringsApplied = ColdStartStrings.applyStored(in: URL(fileURLWithPath: rootPath))
-    }
-
-    func applyLaunchLocalization(_ prepared: PreparedUILocalization?, rootPath: String) {
-        if let prepared {
-            prepared.apply()
-            UNUserNotifications.current?.registerCategories()
-        } else if coldStartStringsApplied {
-            applyUILocalization(ColdStartStrings.englishLocalizationSettings)
-        }
-        coldStartStringsApplied = false
-        let directory = URL(fileURLWithPath: rootPath)
-        let settings = prepared?.settings
-        coldStartStringsQueue.async {
-            ColdStartStrings.store(settings.flatMap(ColdStartStrings.init(settings:)), in: directory)
-        }
-    }
 
     private func launchApp(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
         currentApplicationContext = nil
@@ -734,13 +706,13 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 }
             }.start()
         }
-        self.applyLaunchLocalization(preparedLocalization, rootPath: rootPath)
+        self.language.apply(preparedLocalization)
         let themeSettings = TelegramSkins.shared.resolve(launchTheme.settings)
         telegramUpdateTheme(updateTheme(with: themeSettings.settings, resolvedSystemPalette: themeSettings.skinned ? themeSettings.settings.palette : nil), window: window, animated: false)
         #if DEBUG
         LaunchTimeline.mark("launchApp.themeApplied")
         #endif
-        services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, rootPath: rootPath, window: window)
+        services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, window: window)
         let sharedContext = makeSharedContext(accountManager, encryptionParameters, appEncryption, rootPath)
         let notificationsBindings = notificationBindings(sharedContext, window: window)
         let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, accountManager: accountManager, bindings: notificationsBindings)
@@ -1528,18 +1500,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     func applyExternalLoginCode(_ code: String) {
         authContextValue?.signIn.applyExternalLoginCode(code)
     }
-}
-
-extension ColdStartStrings {
-    static func applyStored(in directory: URL) -> Bool {
-        guard let snapshot = ColdStartStrings.load(from: directory) else {
-            return false
-        }
-        applyUILocalization(snapshot.localizationSettings)
-        return true
-    }
-
-    static let englishLocalizationSettings = LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: Localization(version: 0, entries: []), customPluralizationCode: nil), secondaryComponent: nil)
 }
 
 private func authDissolveCover(_ window: Window) -> ThemeDissolveCover? {

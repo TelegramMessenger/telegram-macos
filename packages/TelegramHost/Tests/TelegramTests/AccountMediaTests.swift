@@ -122,7 +122,7 @@ final class AccountMediaTests: XCTestCase {
         _ = Self.outcome(Self.send(name, resource, type))
         var last: Message?
         _ = Self.wait {
-            last = message(name)
+            last = self.message(name)
             return last?.flags.contains(.Failed) == true || !untilItFails && (last?.media.first as? TelegramMediaFile)?.size != nil
         }
         let message = try XCTUnwrap(last)

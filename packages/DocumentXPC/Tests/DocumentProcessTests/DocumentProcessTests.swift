@@ -4,6 +4,9 @@ import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
 import PlatformServices
+#if os(Windows)
+import PlatformWindows
+#endif
 import XCTest
 #if os(Linux)
 @testable import DocumentRecognitionService
@@ -43,8 +46,8 @@ private final class RecordingBackend: IsolatedBackend {
 
 final class DocumentProcessTests: XCTestCase {
     #if os(Windows)
-    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }), files: resources)
-    private static let resources = Set(IsolatedHelper.documentHelpers.flatMap(\.files)).map { URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent($0) }
+    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }), files: Array(resources))
+    private static let resources = Set(IsolatedHelper.documentHelpers.flatMap { $0.files(in: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()) })
 
     override class func tearDown() { IsolatedHelperFolder.remove(programs) }
     #else
@@ -186,6 +189,48 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(code.boundingBox.size.height, 84.0 / 144, accuracy: 0.02)
         XCTAssertNil(poison)
     }
+
+    #if os(Windows)
+    func testTextRecognitionThroughTheHelper() throws {
+        guard !WindowsSystemTextHost().languages.isEmpty else { throw XCTSkip("Windows has no language for text recognition") }
+        let ink = try XCTUnwrap(Data(base64Encoded: [
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "B/+AADAAAAAAAAAAAAAAPgB8A+AD8AAAB/+AADAAAAAAAAAAAAAA/4H+D/gP8AAAADAAADAAAAAAAAAAAAAAwYGHDBgcEAAAADAAADAAAAAAAAAAAAABAMMDEAwYAAAAADAAADAAAAAAAAAAAAAAAMMDgAwwAAAA",
+            "ADAB8DAfAPmGcPgZ4eAAAMYBgAwwAAAAADAH+DB/gf2G8/wb8/AAAMYBgAxgAAAAADAODDDgw4eHgw4cNjgAAYYBgBhnwAAAADAMBjDAYwOHAgYcHBgAA4YBgDh/8AAAADAYBjGAZgGGAAYYGBgABwYBgHB4cAAA",
+            "ADAf/jH/5gGGAH4YGBgADAYBgMBwOAAAADAf/jH/5gGGA/4YGBgAOAYBg4BgGAAAADAYADGABgGGB4YYGBgAYAYBhgBgGAAAADAYADGABgGGBgYYGBgAwAcDDABgGAAAADAcADHABwOGBgYYGBgAgAMDCAAwOAAA",
+            "ADAOBDDgQ4eGBx4YGBgBgAOGGAA4cAAAADAH/DB/wf2GA/YYGBgB/+H+H/4f4AAAADAD+DA/gPmGAeYYGBgB/+D4H/4HwAAAAAAAAAAAAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAAAAAAAA",
+            "AAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        ].joined()))
+        let width = 480, height = 300, left = 40, top = 60, columns = 192
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        func image() throws -> PlatformImage {
+            try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels))))
+        }
+        let client = client(service(.documentRecognition)), blank = try image()
+        for mode in [DocumentRecognitionMode.text, .textAndQR] {
+            XCTAssertEqual(answer { client.recognize(image: blank, mode: mode, completion: $0) }?.count, 0)
+        }
+        for index in 0 ..< ink.count * 8 where ink[index / 8] & (0x80 >> (index % 8)) != 0 {
+            let start = ((top + index / columns) * width + left + index % columns) * 4
+            for channel in start ..< start + 3 { pixels[channel] = 0 }
+        }
+        let picture = try image()
+        for mode in [DocumentRecognitionMode.text, .textAndQR] {
+            let lines = try XCTUnwrap(answer { client.recognize(image: picture, mode: mode, completion: $0) })
+            XCTAssertEqual(lines.map(\.text), ["Telegram 2026"])
+            let line = try XCTUnwrap(lines.first)
+            XCTAssertEqual(line.kind, .text)
+            XCTAssertEqual(line.topLeft.x, 44.0 / 480, accuracy: 0.02)
+            XCTAssertEqual(line.topLeft.y, 232.0 / 300, accuracy: 0.03)
+            XCTAssertEqual(line.bottomRight.x, 213.0 / 480, accuracy: 0.02)
+            XCTAssertEqual(line.bottomRight.y, 207.0 / 300, accuracy: 0.03)
+        }
+        XCTAssertNil(poison)
+        XCTAssertEqual(running(.documentRecognition).count, 1)
+    }
+    #endif
 
     #if os(Linux)
     func testTextAndQRThroughTheRecognitionHelper() throws {
@@ -909,7 +954,7 @@ final class DocumentProcessTests: XCTestCase {
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
             var unsupported = requests
-            #if os(Linux)
+            #if os(Linux) || os(Windows)
             let hasReader = helper.name == IsolatedHelper.documentRecognition.name
             #else
             let hasReader = false

@@ -1,8 +1,7 @@
 import XCTest
-import AppKit
 import TelegramTheme
-import LoomAppKit; import Colors
 import LoomCore
+import LoomUI
 @testable import SettingsUI
 
 final class SettingsRootImagesTests: XCTestCase {
@@ -11,10 +10,10 @@ final class SettingsRootImagesTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    private func served(_ key: String, bots: [String: CGImage] = [:]) -> CGImage? {
+    private func served(_ key: String, bots: [String: LoomPixelImage] = [:]) -> LoomPixelImage? {
         let images = SettingsRootImages(fallback: nil)
         images.setBotIcons(bots)
-        var result: CGImage?
+        var result: LoomPixelImage?
         _ = images.loadImage("settingsRoot:0:\(key)", size: CGSize(width: 24, height: 24), scale: 2, update: { image, _ in result = image })
         return result
     }

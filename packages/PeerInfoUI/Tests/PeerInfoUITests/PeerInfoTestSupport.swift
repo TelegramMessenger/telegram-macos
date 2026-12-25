@@ -1,11 +1,11 @@
-import AppKit
 import BuildConfig
 import ColorPalette
 import HostedRows
 import InAppSettings
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
+import PlatformServices
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -97,10 +97,10 @@ enum PeerInfoEditPageRuntime {
 class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
     var sharedContext: EntryTestContext { self }
     var account: Account { fatalError() }
-    private let testWindow: Window?
+    private let testWindow: PlatformWindow?
     private let fixturePeerId: PeerId?
     var hostWindow: PlatformWindow { testWindow! }
-    init(window: Window? = nil, fixturePeerId: PeerId? = nil) { self.testWindow = window; self.fixturePeerId = fixturePeerId }
+    init(window: PlatformWindow? = nil, fixturePeerId: PeerId? = nil) { self.testWindow = window; self.fixturePeerId = fixturePeerId }
     var engine: TelegramEngine { fatalError() }
     var peerId: PeerId { fixturePeerId! }
     var myPeer: Peer? { fatalError() }
@@ -121,7 +121,7 @@ class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
     var recentlyUserPeerIds: Signal<[PeerId], NoError> { fatalError() }
     var cancelGlobalSearch: ValuePromise<Bool> { fatalError() }
     var bindings: AccountContextBindings { fatalError() }
-    var isFrozen: Bool { fatalError() }
+    var isFrozen: Bool { fatalError() }; var cloudThemeList: Signal<[TelegramTheme], NoError> { fatalError() }
     var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }
     var premiumLimits: PremiumLimitConfig { fatalError() }
     var premiumOrder: PremiumPromoOrder { fatalError() }
@@ -141,9 +141,7 @@ class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
     func addRecentlyUsedPeer(peerId: PeerId) { fatalError() }
     var giftAuctionsManager: GiftAuctionsManager { fatalError() }
     var debug: Bool { fatalError() }
-    var privacy: Signal<AccountPrivacySettings?, NoError> { fatalError() }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }
-    func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) { fatalError() }
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }
     var temporaryPassword: String? { fatalError() }
     func setTemporaryPwd(_ password: String) -> Void { fatalError() }
@@ -172,5 +170,5 @@ class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
     func dropCrossCall() { fatalError() }
     func endCurrentCall() -> Signal<Bool, NoError> { fatalError() }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { fatalError() }
-    func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) { fatalError() }
+    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) { fatalError() }
 }

@@ -5,5 +5,5 @@ component AddressGroups(groups, scale = 1, mutedIndex = -1) {
                 Text(g).font(size: 16 * scale, weight: .semibold).monospaced().color(i == mutedIndex ? "secondary" : "text").lineLimit(1)
             }.frame(width: 48 * scale, height: 22 * scale).background(color(.secondary, opacity: 0.08)).cornerRadius(6 * scale)
         }
-    }
+    }.layoutDirection(.leftToRight)
 }

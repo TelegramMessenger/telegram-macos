@@ -21,6 +21,7 @@ public struct VideoMessageMachine {
         case begin(String), end
         case join(Int, [String], range: Range<Double>?, path: String), abandonJoin
         case publish(Phase)
+        case notStored(seconds: Double?, isSent: Bool)
         case remove([String])
     }
 
@@ -37,7 +38,7 @@ public struct VideoMessageMachine {
     private var current: Double = 0
     private var currentPath: String
     private var writer = Writer.none, join = Join.none, joins = 0
-    private var hasDevice = true, reached = false
+    private var hasDevice = true, reached = false, isCut = false
 
     public init(path: String) { (original, currentPath, files) = (path, path, [path]) }
 
@@ -68,11 +69,11 @@ public struct VideoMessageMachine {
             hasDevice = false
             let effects = pause()
             return effects.isEmpty ? fail() : effects
-        case (.deviceLost, .idle), (.deviceLost, .starting):
+        case (.deviceLost, .idle), (.deviceLost, .starting), (.failure, .idle), (.failure, .starting):
             return fail()
         case (.deviceLost, .pausing):
             hasDevice = false
-        case (.deviceLost, .paused) where hasDevice:
+        case (.deviceLost, .paused) where hasDevice, (.failure, .paused) where hasDevice:
             hasDevice = false
             return [.closeCapture]
         case let (.resume(path), .paused) where hasDevice && !reached:
@@ -92,8 +93,8 @@ public struct VideoMessageMachine {
             result = nil
         case (.cancel, _) where phase != .stopped && phase != .failed:
             return discard()
-        case (.failure, _) where phase != .stopped && phase != .finished && phase != .failed:
-            return fail()
+        case (.failure, .recording), (.failure, .pausing), (.failure, .stopping):
+            return loseSegment()
         default:
             break
         }
@@ -155,7 +156,7 @@ public struct VideoMessageMachine {
         switch join {
         case .segments(id):
             join = .none
-            return valid.map { settle($0) } ?? fail()
+            return valid.map { settle($0) } ?? keepSegment()
         case .trim(id):
             join = .none
             guard let valid else { return [] }
@@ -168,9 +169,27 @@ public struct VideoMessageMachine {
     }
 
     private mutating func settle(_ take: Take) -> [Effect] {
-        result = take
-        return phase == .stopping ? enter(.finished) + [.closeCapture] : enter(.paused) + (hasDevice ? [] : [.closeCapture])
+        let isSent = phase == .stopping, notice = isCut ? [Effect.notStored(seconds: take.seconds, isSent: isSent)] : []
+        (result, isCut) = (take, false)
+        return enter(isSent ? .finished : .paused) + (isSent || !hasDevice ? [.closeCapture] : []) + notice
     }
+
+    private mutating func loseSegment() -> [Effect] {
+        hasDevice = false
+        if case .segments = join { return [] }
+        (writer, current, isCut) = (.none, 0, true)
+        guard completed >= Self.shortest else { return loseAll() }
+        if phase == .recording { phase = .pausing }
+        return compose()
+    }
+
+    private mutating func keepSegment() -> [Effect] {
+        guard let kept = segments.max(by: { $0.seconds < $1.seconds }), kept.seconds >= Self.shortest else { return loseAll() }
+        (segments, reached, isCut) = ([kept], kept.seconds >= Self.limit, true)
+        return settle(kept)
+    }
+
+    private mutating func loseAll() -> [Effect] { fail() + [.notStored(seconds: nil, isSent: false)] }
 
     private mutating func stop() -> [Effect] {
         let old = phase, stopping = enter(.stopping)

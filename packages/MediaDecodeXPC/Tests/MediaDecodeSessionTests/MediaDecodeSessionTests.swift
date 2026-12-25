@@ -205,35 +205,35 @@ final class MediaDecodeSessionTests: XCTestCase {
 
     func testResampledPCMDrainsOnceOnTheOutputClock() throws {
         let (wave, samples) = Self.pcm(rate: 22050)
-        try withSession(wave, video: false) { session in
-            let session = try XCTUnwrap(session)
-            var frame = MDSessionFrame(), total: Int64 = 0
-            while MDSessionRead(session, &frame) == Int32(MDDecodeFrame) {
-                XCTAssertEqual(frame.timescale, 44100)
-                XCTAssertEqual(frame.pts, total)
-                XCTAssertEqual(frame.duration, Int64(frame.sampleCount))
-                total += Int64(frame.sampleCount)
-            }
-            XCTAssertEqual(total, Int64(samples.count / 4) * 2)
-            XCTAssertEqual(MDSessionRead(session, &frame), Int32(MDDecodeEnd))
-        }
+        try checkPCM(wave, count: samples.count / 4 * 2)
+        try checkPCM(fixture("T2dnUwACAAAAAAAAAAAAAAAAAAAAABzVxfcBE09wdXNIZWFkAQI4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAAAAAAABAAAASZW+VAEuT3B1c1RhZ3MGAAAAZmZtcGVnAQAAABQAAABlbmNvZGVyPUxhdmMgbGlib3B1c09nZ1MABPgTAAAAAAAAAAAAAAIAAAAu0AWUBgMDAwMDA/z//vz//vz//vz//vz//vz//g=="), count: 4410)
+        try checkPCM(fixture("GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAG6EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEwTbuMU6uEHFO7a1OsggGk7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBMgAAAAAAAFlSua+WuAQAAAAAAAFzXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhkFfT1BVU1aqg2MuoFa7hATEtACDgQLhkZ+BArWIQOdwAAAAAABiZIEQY6KTT3B1c0hlYWQBAjgBgLsAAAAAABJUw2fRc3POY8CLY8WIAAAAAAAAAAFnyJlFo4dFTkNPREVSRIeMTGF2YyBsaWJvcHVzZ8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMC4wNTcwMDAwMDAAH0O2dZnngQCglKGMgQAAAP8D//7//v/+daKDNWfgHFO7a5G7j7OBALeK94EB8YIBhvCBAw=="), count: 2205)
     }
 
     func testPCMAudioKeepsEverySample() throws {
         let (wave, samples) = Self.pcm()
-        try withSession(wave, video: false) { session in
+        try checkPCM(wave, count: samples.count / 4, expected: samples)
+    }
+
+    private func checkPCM(_ data: Data, count: Int, expected: Data? = nil) throws {
+        try withSession(data, video: false) { session in
             let session = try XCTUnwrap(session)
-            var decoded = Data(), frame = MDSessionFrame()
-            while MDSessionRead(session, &frame) == Int32(MDDecodeFrame) {
-                XCTAssertEqual([frame.sampleRate, frame.channels, frame.timescale], [44100, 2, 44100])
-                XCTAssertEqual(frame.pts, Int64(decoded.count / 4))
-                XCTAssertEqual(frame.audioByteCount, frame.sampleCount * 4)
-                var bytes = [UInt8](repeating: 0, count: Int(frame.audioByteCount))
-                XCTAssertFalse(MDSessionCopyAudio(session, &bytes, bytes.count - 1))
-                XCTAssertTrue(MDSessionCopyAudio(session, &bytes, bytes.count))
-                decoded.append(contentsOf: bytes)
+            for replay in [false, true] {
+                if replay { XCTAssertTrue(MDSessionSeek(session, 0, 1)) }
+                var decoded = Data(), frame = MDSessionFrame()
+                while MDSessionRead(session, &frame) == Int32(MDDecodeFrame) {
+                    XCTAssertEqual([frame.sampleRate, frame.channels, frame.timescale], [44100, 2, 44100])
+                    XCTAssertEqual([frame.pts, frame.duration], [Int64(decoded.count / 4), Int64(frame.sampleCount)])
+                    XCTAssertEqual(frame.audioByteCount, frame.sampleCount * 4)
+                    var bytes = [UInt8](repeating: 0, count: Int(frame.audioByteCount))
+                    XCTAssertFalse(MDSessionCopyAudio(session, &bytes, bytes.count - 1))
+                    XCTAssertTrue(MDSessionCopyAudio(session, &bytes, bytes.count))
+                    decoded.append(contentsOf: bytes)
+                }
+                XCTAssertEqual(MDSessionRead(session, &frame), Int32(MDDecodeEnd))
+                XCTAssertEqual(decoded.count, count * 4)
+                if let expected { XCTAssertEqual(decoded, expected) }
             }
-            XCTAssertEqual(decoded, samples)
         }
     }
 

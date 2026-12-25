@@ -152,7 +152,7 @@ final class WindowsFileDialogTests: XCTestCase {
 
         let images = try patterns(["public.image"])
         let movies = try patterns(["public.movie"])
-        for pattern: Substring in ["*.heif", "*.heic", "*.ico", "*.svg"] {
+        for pattern: Substring in ["*.heif", "*.heic", "*.ico", "*.psd", "*.svg"] {
             XCTAssertTrue(images.contains(pattern), String(pattern))
             XCTAssertFalse(movies.contains(pattern))
         }

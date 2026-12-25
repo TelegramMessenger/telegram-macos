@@ -1,3 +1,4 @@
+import ChatModeTypes
 import InputDataUI
 import AppAnalytics
 import Foundation
@@ -67,7 +68,7 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
     } |> take(1) |> deliverOnMainQueue
     let resolved = installed |> mapToSignal { peer -> Signal<Peer?, NoError> in
         if let peer { return .single(peer) }
-        return (AppActions.perform(.chatInterfaceResolveUsername, context, botname) ?? .single(nil)) |> take(1)
+        return resolveUsername(username: botname, context: context) |> take(1)
     }
     let lookup = resolved |> deliverOnMainQueue |> mapToSignal { peer -> Signal<(Peer?, AttachMenuBot?), NoError> in
         guard let peer, peer.isVerified || peer.botInfo != nil else { return .single((peer, nil)) }

@@ -1,9 +1,9 @@
-import AppKit
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import LoomAppKit; import Colors
+import PlatformServices
 import XCTest
 @testable import CallsUI
 
@@ -24,16 +24,9 @@ final class CallNoticesTests: XCTestCase {
             self?.reply = { call.reply($0) }
         }
         libraries.implementAction("ui.done") { args, call in
-            (call.origin as? NSView).flatMap(LoomScreenController.owner(of:))?.finish(args.first ?? .null)
+            (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.finish(args.first ?? .null)
         }
         return libraries
-    }
-
-    private func makeWindow() -> Window {
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 300, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
-        return window
     }
 
     private func spin(until done: () -> Bool) {

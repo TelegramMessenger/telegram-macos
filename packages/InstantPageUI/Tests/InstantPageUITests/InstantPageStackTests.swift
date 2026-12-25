@@ -1,15 +1,12 @@
-import Cocoa
-import ColorPalette
+import Foundation
 import InputDataUI
 import InstantPageDocument
 import InstantPageRendering
-import Colors; import FoundationUtils
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
 import TelegramCore
-import TelegramTheme
 import XCTest
 @testable import InstantPageUI
 
@@ -32,19 +29,12 @@ final class InstantPageStackTests: XCTestCase {
 
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     private let log = Log()
-    private var window: NSWindow?
+    private var window: ReaderTestWindow?
 
     override func setUp() {
         super.setUp()
-        Self.installTheme()
-    }
-
-    private static func installTheme() {
-        _ = NSApplication.shared
-        let image = NSImage(size: NSMakeSize(16, 16), flipped: false, drawingHandler: { _ in true })
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
-        let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false)
-        telegramUpdateTheme(presentation, window: nil, animated: false)
+        installReaderTheme()
+        layOutReaderText()
     }
 
     override func tearDown() {
@@ -64,7 +54,7 @@ final class InstantPageStackTests: XCTestCase {
         let screen = try PageScreen(.bundled(id: "instantPage.article", bundle: .module), environment: environment)
         screen.name = "c\(number)"
         screen.log = log
-        screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 600, height: 400))
+        screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 600, height: 400))
         screen.set("doc", .record(LoomRecord(doc)))
         screen.loomView?.updateNow()
         return InstantPageStack.Page(webPageId: id, values: ["title": .string("Window \(number)")], controller: screen)
@@ -77,11 +67,10 @@ final class InstantPageStackTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.publish") { [weak screen] arguments, _ in arguments.first.map { screen?.onPublish?($0) } }
         screen.libraries = libraries
-        screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 600, height: 400))
+        screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 600, height: 400))
         stack.pageSizeProvider = { [weak screen] in screen?.view.bounds.size ?? .zero }
         stack.attach(screen)
-        window = NSWindow(contentRect: screen.view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window?.isReleasedWhenClosed = false
+        window = makeReaderWindow(screen.view.frame.size)
         if inWindow { window?.contentView?.addSubview(screen.view) }
         stack.viewWillAppear(false)
         stack.viewDidAppear()
@@ -124,7 +113,7 @@ final class InstantPageStackTests: XCTestCase {
             XCTAssertEqual(stack.stack.count, 2)
             XCTAssertEqual(log.events, ["c1.willDisappear", "c2.willAppear", "c1.didDisappear", "c2.didAppear"])
             weak var left = stack.current?.controller
-            screen.view.setFrameSize(NSSize(width: width, height: 400))
+            screen.view.setFrameSize(CGSize(width: width, height: 400))
             settle(screen, 0.05)
             log.events.removeAll()
             autoreleasepool {

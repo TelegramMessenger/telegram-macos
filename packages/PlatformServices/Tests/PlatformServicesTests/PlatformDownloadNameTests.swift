@@ -42,10 +42,14 @@ final class PlatformDownloadNameTests: XCTestCase {
         for raw in ["notes", "a.pdf", "a.docx", "a.xlsx", "a.pptx", "a.txt", "a.csv", "a.JPG", "a.heic", "a.mp4", "a.ogg", "a.zip", "a.epub", "exe"] {
             XCTAssertFalse(PlatformDownloadName.isRiskyForWindows(try saved(raw)), raw)
         }
+        for ext in ["flatpakref", "SNAP", "ymp"] { XCTAssertTrue(PlatformDownloadName.isRiskyForLinux(ext), ext) }
+        for ext in ["", "pdf", "txt", "odt"] { XCTAssertFalse(PlatformDownloadName.isRiskyForLinux(ext), ext) }
         #if os(Windows)
-        XCTAssertTrue(PlatformDownloadName.isRiskyForSystem("hta"))
+        XCTAssertEqual(["hta", "snap"].map(PlatformDownloadName.isRiskyForSystem), [true, false])
+        #elseif os(Linux)
+        XCTAssertEqual(["hta", "snap"].map(PlatformDownloadName.isRiskyForSystem), [false, true])
         #else
-        XCTAssertFalse(PlatformDownloadName.isRiskyForSystem("hta"))
+        XCTAssertEqual(["hta", "snap"].map(PlatformDownloadName.isRiskyForSystem), [false, false])
         #endif
     }
 

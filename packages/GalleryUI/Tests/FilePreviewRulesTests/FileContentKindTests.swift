@@ -16,7 +16,7 @@ final class FileContentKindTests: XCTestCase {
     }
 
     func testANameThatHidesTheContentIsReported() throws {
-        XCTAssertEqual(try mismatch(program, named: "photo.jpg"), .executable)
+        for content in [program, Array("\u{7F}ELF\u{2}\u{1}\u{1}\0".utf8)] { XCTAssertEqual(try mismatch(content, named: "photo.jpg"), .executable) }
         for name in ["report.docx", "map.xmind"] { XCTAssertEqual(try mismatch(Array("MZ\0\0".utf8), named: name), .executable, name) }
         XCTAssertEqual(try mismatch(Array("#!/bin/sh".utf8), named: "notes.TXT"), .script)
         for name in ["photo.jpg", "map.xmind.jpg", "invoice.pdf", "macros.dotm"] { XCTAssertEqual(try mismatch(archive, named: name), .archive, name) }

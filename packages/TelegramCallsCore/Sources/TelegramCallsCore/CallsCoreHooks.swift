@@ -13,10 +13,6 @@ public extension AppAction where Input == (any SharedAccountContextProtocol, Pre
     static var callsCorePresentUpgradedConferenceCall: Self { .init("callsCore.presentUpgradedConferenceCall") }
 }
 
-public extension AppAction where Input == Void, Output == AccountGroupCallContextCacheImpl {
-    static var callsCoreCachedGroupCallContexts: Self { .init("callsCore.cachedGroupCallContexts") }
-}
-
 public struct CallsCoreHooks {
     public let presentScreenCapturePicker: (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (String, Bool) -> Void) -> PlatformWindow?
     public let showCall: (PCallSession) -> Void

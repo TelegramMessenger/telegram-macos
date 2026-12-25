@@ -4,6 +4,7 @@ file(GLOB platform_sources
     ${webrtc_loc}/modules/audio_device/linux/*.cc
     ${webrtc_loc}/modules/desktop_capture/*_linux.cc
     ${webrtc_loc}/modules/desktop_capture/linux/wayland/*.cc
+    ${webrtc_loc}/modules/desktop_capture/linux/x11/*.cc
     ${webrtc_loc}/modules/portal/*.cc
     ${webrtc_loc}/modules/video_capture/linux/*.cc
 )
@@ -12,10 +13,11 @@ list(APPEND platform_sources
     ${webrtc_loc}/api/task_queue/default_task_queue_factory_stdlib.cc
     ${webrtc_loc}/rtc_base/task_queue_stdlib.cc
     ${sources_loc}/generated/modules/portal/pipewire_stubs.cc
+    ${sources_loc}/generated/x11_stubs.cc
 )
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(SYSTEM REQUIRED alsa libpulse libpipewire-0.3 gio-unix-2.0 gbm libdrm egl gl)
+pkg_check_modules(SYSTEM REQUIRED alsa libpulse libpipewire-0.3 gio-unix-2.0 gbm libdrm egl gl x11 xcomposite xdamage xext xfixes xrandr xtst)
 
 set(platform_definitions
     WEBRTC_POSIX
@@ -25,8 +27,11 @@ set(platform_definitions
     WEBRTC_ENABLE_LINUX_PULSE
     WEBRTC_USE_GIO
     WEBRTC_USE_PIPEWIRE
+    WEBRTC_USE_X11
 )
 set(platform_private_definitions WEBRTC_DLOPEN_PIPEWIRE)
+file(GLOB audio_device_sources ${webrtc_loc}/modules/audio_device/linux/*.cc)
+set_source_files_properties(${webrtc_loc}/modules/audio_device/audio_device_impl.cc ${audio_device_sources} PROPERTIES COMPILE_OPTIONS -UWEBRTC_USE_X11)
 set(platform_options -w -fno-strict-aliasing -fvisibility=hidden -fvisibility-inlines-hidden)
 set(contract_option -ffp-contract=fast)
 set(platform_libraries gio-2.0 gobject-2.0 glib-2.0 gbm drm z)

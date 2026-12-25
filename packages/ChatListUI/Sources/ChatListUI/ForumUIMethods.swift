@@ -94,7 +94,7 @@ public struct ForumUI {
         }
         
         _ = origin.preserving(signal |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { _ in
-            let navigation = AppActions.perform(.chatListMainEffectiveNavigation, context, ()) ?? context.bindings.rootNavigation()
+            let navigation = context.mainNavigation
             let current = navigation.controller
             let parent = chatListBinding(current)?.mode
             if parent?.isForumLike == true {

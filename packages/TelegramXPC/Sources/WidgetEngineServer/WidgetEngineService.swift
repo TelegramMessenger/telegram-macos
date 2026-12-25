@@ -96,8 +96,8 @@ final class WidgetEngineSession {
         guard message.kind == WidgetEngineWire.input else { return close(channel) }
         switch (WidgetEngineWire.input(message.body), message.reply) {
         case let (.message(message), nil): send(message)
-        case let (.open(.engine(features, backend), _), reply?): reply(WidgetEngineWire.encode(text: open(features, backend)))
-        case let (.call(_, call), reply?): answer(call, reply)
+        case let (.open(features, backend), reply?): reply(WidgetEngineWire.encode(text: open(features, backend)))
+        case let (.call(call), reply?): answer(call, reply)
         default: close(channel)
         }
     }
@@ -189,4 +189,24 @@ final class ChannelSink: SandboxRemoteSink {
     func remoteStats(_ stats: SandboxStats) { send(.stats(WidgetEngineXPCInterface.encode(doubles: SandboxRemoteCoding.encode(stats: stats)))) }
     func remoteDied(_ reason: String) { send(.died(reason)) }
     func remoteDisconnected() {}
+}
+
+extension SandboxConfig {
+    init(_ source: WidgetEngineConfiguration) {
+        self.init(innerWidth: source.width, innerHeight: source.height, devicePixelRatio: source.scale, theme: source.theme)
+        (memoryLimitBytes, maxTimers) = (source.memoryLimitBytes, source.maximumTimers)
+        (cpuLimitMs, cpuQuotaMs, cpuQuotaWindowMs) = (source.cpuLimit, source.cpuQuota, source.cpuQuotaWindow)
+        (cpuKillAfterMs, mainThreadQuotaMs) = (source.cpuKillAfter, source.mainThreadQuota)
+        (visible, policy) = (source.isVisible, source.isStrict ? .strict : .compat)
+        (features, themeParams, locale) = (source.features, source.themeParameters, source.locale)
+        contentSafeArea = SandboxRemoteCoding.safeArea(source.contentSafeArea) ?? contentSafeArea
+        storage = WidgetStorage(local: source.localStorage, session: source.sessionStorage)
+        data = WidgetData(chatData: source.chatData, publicData: source.publicData)
+        let viewer = source.viewerID.map {
+            WidgetViewer(id: $0, firstName: source.viewerFirstName, lastName: source.viewerLastName, username: source.viewerUsername, isPremium: source.isViewerPremium)
+        }
+        context = WidgetContext(isCopy: source.isCopy, canQuery: source.canQuery, backgroundQuery: source.canQueryInBackground,
+                                chatType: source.chatType.flatMap(WidgetChatType.init), viewer: viewer, preview: source.isPreview,
+                                wallet: source.hasWallet, surface: source.isProfile ? .profile : .message)
+    }
 }

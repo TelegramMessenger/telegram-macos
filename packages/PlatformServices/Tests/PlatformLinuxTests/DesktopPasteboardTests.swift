@@ -341,6 +341,25 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertFalse(pasteboard.canReadImage)
     }
 
+    func testIconsAndPhotoshopCopiesKeepTheirTypeAndBytes() {
+        let bytes = Data([0, 255, 0, 128])
+        for (name, formats) in [("com.microsoft.ico", ["image/x-icon", "image/vnd.microsoft.icon"]),
+                                ("com.adobe.photoshop-image", ["image/vnd.adobe.photoshop"])] {
+            let type = PlatformPasteboardType(name)
+            for format in formats {
+                clipboard.copyElsewhere([format: bytes])
+                XCTAssertTrue(pasteboard.canReadImage, format)
+                XCTAssertEqual(pasteboard.pasteboardItems.first?.types, [type], format)
+                XCTAssertEqual(pasteboard.data(forType: type), bytes, format)
+            }
+            pasteboard.declareTypes([type])
+            XCTAssertTrue(pasteboard.setData(bytes, forType: type))
+            settle()
+            XCTAssertEqual(clipboard.formats, formats)
+            for format in formats { XCTAssertEqual(clipboard.contents[format], bytes) }
+        }
+    }
+
     func testDeclaredConcealmentMarksTheFirstOfferAndEndsWithTheCopy() {
         pasteboard.declareTypes([.string, .concealed])
         pasteboard.setString("private", forType: .string)

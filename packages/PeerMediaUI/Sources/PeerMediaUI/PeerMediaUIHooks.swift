@@ -126,19 +126,15 @@ public struct PeerMediaHistoryBinding {
 public struct PeerMediaUIHooks {
     public var mediaHistory: ((any AccountContextProtocol, PeerId, Bool, PeerMediaHistoryBinding) -> (AnyObject, PeerMediaHistoryData)?)?
     public var sharedMedia: ((any AccountContextProtocol, PeerMediaInput) -> PeerMediaData?)?
-    public let showInlineAudioPlayer: (APController, any AccountContextProtocol) -> Void
     public var searchMedia: (any AccountContextProtocol, SearchMessagesLocation, String, Signal<Void, NoError>, Double) -> Signal<[Message]?, NoError> = { _, _, _, _, _ in .single([]) }
     public var audioTracks: ((any AccountContextProtocol) -> (key: String, message: (String) -> Message?, close: () -> Void)?)?
     public var makeChatRowsHost: (any AccountContextProtocol, ChatLocation, ChatMode, Bool, AnalyticsContext) -> any PeerMediaChatRowsHost = { _, _, _, _, _ in PlaceholderPeerMediaChatRowsHost() }
-    public var makeDownloadSearch: (any AccountContextProtocol) -> Void = { _ in }
     public var inAppLink: (String, any AccountContextProtocol, PeerId, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, @escaping (ProxyServerSettings) -> Void) -> PeerMediaInAppLink = { url, _, _, _, _ in PeerMediaInAppLink(externalUrl: nil, raw: url) }
     public var previewLinks: (String, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> [(entity: MessageTextEntity, url: String, link: Any)] = { _, _, _ in [] }
     public var executeLink: (Any) -> Void = { _ in }
     public var profileColors: (LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> = { _ in .single(nil) }
 
-    public init(showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol) -> Void) {
-        self.showInlineAudioPlayer = showInlineAudioPlayer
-    }
+    public init() {}
 
     private static var _shared: PeerMediaUIHooks?
 
@@ -153,7 +149,7 @@ public struct PeerMediaUIHooks {
         _shared = hooks
     }
 
-    public static let placeholder = PeerMediaUIHooks(showInlineAudioPlayer: { _, _ in })
+    public static let placeholder = PeerMediaUIHooks()
 }
 
 final class PeerMediaTab: LoomBoundLibrary {

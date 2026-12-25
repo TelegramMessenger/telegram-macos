@@ -16,7 +16,9 @@ final class WindowsFilePanelsTests: XCTestCase {
         XCTAssertEqual(driver.requests.last?.mode, .open)
         XCTAssertEqual(driver.requests.last?.ownerWindowHandle, 42)
         XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), false)
-        XCTAssertEqual(driver.requests.last?.filters, [WindowsFileFilter(name: "Images, Videos", pattern: "*.jpg;*.jpeg;*.jpe;*.png;*.heic;*.heif;*.tiff;*.tif;*.gif;*.webp;*.bmp;*.ico;*.svg;*.mp4;*.mpg4;*.3gp;*.3gpp;*.3g2;*.3gp2;*.mov;*.qt;*.m4v;*.mkv;*.webm;*.avi")])
+        let extensions = mediaFileExtensions(for: "public.image") + mediaFileExtensions(for: "public.movie")
+        let pattern = extensions.map { "*.\($0)" }.joined(separator: ";")
+        XCTAssertEqual(driver.requests.last?.filters, [WindowsFileFilter(name: "Images, Videos", pattern: pattern)])
         panel.cancel()
         driver.respond(.chosen(["C:\\late.jpg"]))
         XCTAssertEqual(counts, [0])
@@ -28,7 +30,7 @@ final class WindowsFilePanelsTests: XCTestCase {
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: folder) }
-        var sources = ["first.jpg", "second.mov", "a.m4v", "b.MKV", "c.webm", "d.Avi", "e.3GP", "f.HEIF", "g.ico", "h.svg", "i.QT"].map { folder.appendingPathComponent($0) }
+        var sources = ["first.jpg", "second.mov", "a.m4v", "b.MKV", "c.webm", "d.Avi", "e.3GP", "f.HEIF", "g.ico", "h.svg", "i.QT", "j.PsD"].map { folder.appendingPathComponent($0) }
         let image = sources[0]
         var expected: [Data?] = []
         for (index, source) in sources.enumerated() {

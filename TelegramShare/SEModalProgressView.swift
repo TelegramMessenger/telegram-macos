@@ -4,15 +4,7 @@ import LoomUI
 import LoomAppKit; import TelegramThemeShare
 import Colors
 import LottiePlayer
-import LottieRenderXPC
 import SwiftSignalKit
-
-extension LottieRemoteRenderer: @retroactive LottieRendererBridge {
-    public func setColor(_ color: PlatformColor, forKeyPath keyPath: String) {
-        guard let rgb = color.nsColor.usingColorSpace(.deviceRGB) else { return }
-        setColor(keyPath: keyPath, red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent))
-    }
-}
 
 final class ShareLottieView: LottiePlayerView {
     private let started = MetaDisposable()

@@ -1,4 +1,4 @@
-import AppAnalytics
+import AppAnalytics; import ChatModeTypes
 import InputDataUI
 import LoomCore
 import Foundation; import FoundationUtils
@@ -40,9 +40,9 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
         guard let context = arguments.context else { return nil }
         let interaction: (any LocationChatInteraction)? = arguments.native("interaction")
         destination = arguments.native("destination") ?? (arguments.state["destination"] == "select" ? .select : .chat)
-        let peerId = destination == .chat ? (interaction?.locationPeerId ?? context.peerId) : context.peerId
+        let peerId = destination == .chat ? (interaction?.peerId ?? context.peerId) : context.peerId
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
-        (self.origin, locationPeerId, locationIsStory) = (origin, (interaction?.locationPeerId ?? context.peerId).toInt64(), destination.isStory)
+        (self.origin, locationPeerId, locationIsStory) = (origin, (interaction?.peerId ?? context.peerId).toInt64(), destination.isStory)
         confirm = { invoke in
             guard let interaction else { return invoke() }
             LocationAppActions.confirmSend(interaction, analyticsContext: Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: origin), invoke: invoke)

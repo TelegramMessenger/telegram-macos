@@ -1,4 +1,4 @@
-import AppAnalytics
+import AppAnalytics; import ChatModeTypes
 import Foundation
 import InputDataUI
 import PlatformServices
@@ -8,25 +8,15 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 
-public protocol LocationChatInteraction: AnyObject {
-    var locationContext: (any AccountContextProtocol) { get }
-    var locationPeerId: PeerId { get }
-    func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?)
-}
-
-public extension AppAction where Input == (any LocationChatInteraction, AnalyticsContext, () -> Void), Output == Void {
-    static var locationConfirmSend: Self { .init("location.confirmSend") }
-}
-
 enum LocationAppActions {
     static func confirmSend(_ interaction: any LocationChatInteraction, analyticsContext: AnalyticsContext, invoke: @escaping () -> Void) {
-        let context = interaction.locationContext
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: interaction.locationPeerId, inherited: analyticsContext)
+        let context = interaction.interactionContext
+        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: interaction.peerId, inherited: analyticsContext)
         origin.withPresentation {
             let confirmed = {
-                Analytics.shared.captureContext(engine: context.engine, peerId: interaction.locationPeerId, inherited: origin).withPresentation(invoke)
+                Analytics.shared.captureContext(engine: context.engine, peerId: interaction.peerId, inherited: origin).withPresentation(invoke)
             }
-            if AppActions.perform(.locationConfirmSend, context, (interaction, origin, confirmed)) == nil { confirmed() }
+            interaction.confirmLocationSend(analyticsContext: origin, confirmed)
         }
     }
 }

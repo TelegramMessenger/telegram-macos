@@ -151,6 +151,19 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertFalse(platform.captureProtection.setProtected(true, for: .window(1)))
     }
 
+    func testTheScreensAndWindowsAreListedInALocalX11SessionOnly() {
+        let names = ["DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"], before = names.map { ProcessInfo.processInfo.environment[$0] }
+        defer {
+            for (name, value) in zip(names, before) {
+                if let value { setenv(name, value, 1) } else { unsetenv(name) }
+            }
+        }
+        names.forEach { unsetenv($0) }
+        XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing)
+        setenv("DISPLAY", ":0", 1)
+        XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing is LinuxX11ScreenSharing)
+    }
+
     func testTheServicesFitTheInstallOfTheBackendAndInstallItOnce() {
         var backends = 0
         let services = LinuxServices.services(LinuxServices.Options(geocoder: endpoint, transport: answering(searchJSON), followsTimeZone: false))

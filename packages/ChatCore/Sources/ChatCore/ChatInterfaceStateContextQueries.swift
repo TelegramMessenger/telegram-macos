@@ -82,12 +82,11 @@ private let emptyQueryResult: ChatContextQueryResult = (nil, .single({ _ in nil 
 
 private func emojiQueryResult(_ inputQuery: ChatPresentationInputQuery, query: String, firstWord: Bool, forSearch: Bool, context: any AccountContextProtocol) -> ChatContextQueryResult {
     if !query.isEmpty {
-        let matches: Signal<([String], [TelegramMediaFile]), NoError> = AppActions.perform(.chatInterfaceInputSource, context).map { inputSource in
-            inputSource.searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
+        let matches: Signal<([String], [TelegramMediaFile]), NoError> =
+            InputSources.shared.searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
                 context.engine.stickers.searchEmoji(category: .init(id: 0, title: "", identifiers: results, kind: .generic))
                 |> map { (forSearch && !$0.isFinalResult ? [] : results, $0.items) }
             } |> deliverOnResourceQueue |> delay(firstWord ? 0.3 : 0, queue: .concurrentDefaultQueue())
-        } ?? .single(([], []))
         let suggestions = matches |> map { matches -> ChatContextQueryUpdate in
             { _ in .emoji(matches.0, matches.1, firstWord) }
         }

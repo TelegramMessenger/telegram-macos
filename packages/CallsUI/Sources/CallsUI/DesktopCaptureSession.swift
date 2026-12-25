@@ -5,16 +5,12 @@ import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramUtils
-import TgVoipWebrtc
 
-enum DesktopCaptureSelection {
-    case desktop(DesktopCaptureSourceMac, DesktopCaptureSourceManagerMac)
-    case camera(CameraCaptureDevice)
-
-    func deliver(to select: @escaping (VideoSourceMac) -> Void) {
+extension DesktopCaptureSelection {
+    func deliver(to select: @escaping (DesktopCaptureSelection) -> Void) {
         switch self {
-        case let .desktop(source, _): select(source)
-        case let .camera(source): Platform.current.captureDevices.afterCameraPreviewChanges { select(source) }
+        case .desktop: select(self)
+        case .camera: Platform.current.captureDevices.afterCameraPreviewChanges { select(self) }
         }
     }
 }
@@ -27,11 +23,10 @@ final class DesktopCaptureSession {
 
     private let devices: DevicesContext
     let mode: VideoSourceMacMode
-    private let windows = DesktopCaptureSourceManagerMac(_w: ())
-    private let screens = DesktopCaptureSourceManagerMac(_s: ())
+    private let sources = DesktopCaptureSources()
     var cameras: [CameraCaptureDevice] = []
     private var camerasLoaded = false
-    private var screenList: [DesktopCaptureSourceMac] = [], windowList: [DesktopCaptureSourceMac] = []
+    private var lists: DesktopCaptureSources.Lists = ([], [])
     private var access: Access
     private var publish: ((Value) -> Void)?
     private var published: Value?
@@ -45,8 +40,7 @@ final class DesktopCaptureSession {
         self.mode = mode
         let sharing: Bool
         if mode == .screencast {
-            screenList = screens.list()
-            windowList = windows.list()
+            lists = sources.lists()
             sharing = Platform.current.screens.requestCaptureAccess()
         } else {
             sharing = false
@@ -89,8 +83,7 @@ final class DesktopCaptureSession {
         }))
         if mode == .screencast {
             poll(every: 2) { session in
-                session.screenList = session.screens.list()
-                session.windowList = session.windows.list()
+                session.lists = session.sources.lists()
                 session.push()
             }
         }
@@ -100,12 +93,11 @@ final class DesktopCaptureSession {
         }
     }
 
-    private static func id(_ source: VideoSourceMac) -> String {
-        (source is CameraCaptureDevice ? "camera:" : "desktop:") + source.uniqueKey()
-    }
+    private static func id(_ camera: CameraCaptureDevice) -> String { "camera:" + camera.uniqueKey() }
+    private static func id(_ source: DesktopCaptureSource) -> String { "desktop:" + source.key }
 
-    private static func sourceRecords(_ sources: [VideoSourceMac]) -> Value {
-        .list(sources.map { .record(["id": .string(id($0)), "title": .string($0.title())]) })
+    private static func sourceRecords(_ sources: [DesktopCaptureSource]) -> Value {
+        .list(sources.map { .record(["id": .string(id($0)), "title": .string($0.title)]) })
     }
 
     private func push() {
@@ -114,9 +106,9 @@ final class DesktopCaptureSession {
             "ready": .bool(true),
             "mode": .string(mode == .video ? "camera" : "screen"),
             "camerasLoaded": .bool(camerasLoaded),
-            "cameras": Self.sourceRecords(cameras),
-            "screens": Self.sourceRecords(screenList),
-            "windows": Self.sourceRecords(windowList),
+            "cameras": .list(cameras.map { .record(["id": .string(Self.id($0)), "title": .string($0.title())]) }),
+            "screens": Self.sourceRecords(lists.screens),
+            "windows": Self.sourceRecords(lists.windows),
             "cameraAccess": .bool(access.camera),
             "sharingAccess": .bool(access.sharing),
         ])
@@ -127,8 +119,7 @@ final class DesktopCaptureSession {
 
     func source(_ id: String) -> DesktopCaptureSelection? {
         if let camera = cameras.first(where: { Self.id($0) == id }) { return .camera(camera) }
-        if let screen = screenList.first(where: { Self.id($0) == id }) { return .desktop(screen, screens) }
-        return windowList.first { Self.id($0) == id }.map { .desktop($0, windows) }
+        return (lists.screens + lists.windows).first { Self.id($0) == id }.map { .desktop($0) }
     }
 
     var windowVisibility: Signal<Bool, NoError> { visibility.get() }
@@ -148,9 +139,9 @@ final class DesktopCaptureSession {
     func media(_ element: Element) -> LoomNativeControl? {
         let name = element.style.image
         guard element.kind == .media, name.hasPrefix("desktopCapture:") else { return nil }
-        guard case let .desktop(source, manager)? = self.source(String(name.dropFirst("desktopCapture:".count))) else { return nil }
-        let scope = DesktopCaptureSourceScopeMac(source: source, data: DesktopCaptureSourceDataMac(size: CGSize(width: 135, height: 90).multipliedByScreenScale(), fps: 0.5, captureMouse: false))
-        return DesktopCaptureTileControl(preview: manager.create(forScope: scope), visibility: windowVisibility, startDelay: 0.03, start: { [weak manager] in manager?.start(scope) }, stop: { [weak manager] in manager?.stop(scope) })
+        guard case let .desktop(source)? = self.source(String(name.dropFirst("desktopCapture:".count))),
+              let preview = source.preview(size: CGSize(width: 135, height: 90).multipliedByScreenScale(), framesPerSecond: 0.5, showsCursor: false) else { return nil }
+        return DesktopCaptureTileControl(preview, visibility: windowVisibility, startDelay: 0.03)
     }
 
     static let previewPrefix = "desktopCapturer:preview:"
@@ -160,9 +151,9 @@ final class DesktopCaptureSession {
             guard let self else { return nil }
             let name = element.style.image
             guard name.hasPrefix(Self.previewPrefix) else { return self.media(element) }
-            guard case let .desktop(source, manager)? = self.source(String(name.dropFirst(Self.previewPrefix.count))) else { return nil }
+            guard case let .desktop(source)? = self.source(String(name.dropFirst(Self.previewPrefix.count))) else { return nil }
             let size = element.frame.size
-            return DesktopCapturerNativePreview(source: source, manager: manager, size: size.width > 0 ? size : CGSize(width: 660, height: 360), visibility: self.windowVisibility)
+            return DesktopCapturerNativePreview(source: source, size: size.width > 0 ? size : CGSize(width: 660, height: 360), visibility: self.windowVisibility)
         }
     }
 
@@ -188,7 +179,7 @@ final class DesktopCaptureSession {
         self.setVisible(window.isExposed)
     }
 
-    func complete(_ value: Value, select: @escaping (VideoSourceMac, Bool) -> Void) {
+    func complete(_ value: Value, select: @escaping (DesktopCaptureSelection, Bool) -> Void) {
         guard case let .record(result) = value,
               let selected = result["id"]?.asString.flatMap(source),
               let microphone = result["microphone"] else { return }
@@ -246,9 +237,10 @@ private final class DesktopCaptureTileControl: LoomHostProvider, LoomNativePlayb
     var playsInBackgroundWindow: Bool { true }
     var clipsToScrollViewport: Bool { true }
 
-    init(preview: LoomHost, visibility: Signal<Bool, NoError>, startDelay: Double, start: @escaping () -> Void, stop: @escaping () -> Void) {
-        nativeHost = preview
-        gate = DesktopCaptureGate(window: visibility, startDelay: startDelay, start: start, stop: stop)
+    init?(_ preview: PlatformSharePreview, visibility: Signal<Bool, NoError>, startDelay: Double) {
+        guard let host = preview.content as? LoomHost else { return nil }
+        nativeHost = host
+        gate = DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) })
     }
 
     func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }

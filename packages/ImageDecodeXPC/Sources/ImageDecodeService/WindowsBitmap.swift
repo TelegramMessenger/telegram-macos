@@ -10,7 +10,24 @@ struct WindowsBitmap {
     private let data: Data
     private let bits, offset, rowBytes, palette, colors: Int
     private let topDown, rgb565: Bool
+    private let fields: (red: Channel, green: Channel, blue: Channel, alpha: Channel?)?
     private let compressed: Range<Int>?
+
+    private struct Channel {
+        let shift, maximum: Int
+
+        init?(_ mask: Int) {
+            guard mask != 0 else { return nil }
+            shift = mask.trailingZeroBitCount
+            maximum = mask >> shift
+            guard maximum & (maximum + 1) == 0 else { return nil }
+        }
+
+        func byte(_ pixel: Int) -> Int {
+            let value = pixel >> shift & maximum
+            return (value * 255 + maximum / 2) / maximum
+        }
+    }
 
     init?(_ data: Data) {
         let header = Array(data.prefix(138))
@@ -31,17 +48,23 @@ struct WindowsBitmap {
         bits = word(28)
         let rle = (compression == 1 && bits == 8) || (compression == 2 && bits == 4)
         if compression == 3 {
-            guard header.count >= 66 else { return nil }
-            let masks = [dword(54), dword(58), dword(62)]
-            guard bits == 16 && masks == [0xf800, 0x07e0, 0x001f] || bits == 32 && masks == [0xff0000, 0xff00, 0xff] else { return nil }
+            guard bits == 16 || bits == 32, header.count >= 66 else { return nil }
+            let r = dword(54), g = dword(58), b = dword(62)
             let alpha = info >= 108 ? dword(66) : 0
-            guard alpha == 0 || bits == 32 && alpha == 0xff000000 else { return nil }
+            guard (r | g | b | alpha) < 1 << bits, r & g == 0, (r | g) & b == 0, (r | g | b) & alpha == 0,
+                  let red = Channel(r), let green = Channel(g), let blue = Channel(b) else { return nil }
+            let opacity = Channel(alpha)
+            guard alpha == 0 || opacity != nil else { return nil }
+            rgb565 = bits == 16 && (r, g, b) == (0xf800, 0x07e0, 0x001f)
+            let standard = bits == 32 && (r, g, b) == (0xff0000, 0xff00, 0xff) && (alpha == 0 || alpha == 0xff000000)
+            fields = rgb565 || standard ? nil : (red, green, blue, opacity)
             hasAlpha = alpha != 0
         } else {
             guard compression == 0 || rle, [1, 4, 8, 16, 24, 32].contains(bits) else { return nil }
+            rgb565 = false
+            fields = nil
             hasAlpha = false
         }
-        rgb565 = bits == 16 && compression == 3
         palette = 14 + info + (info == 40 && compression == 3 ? 12 : 0)
         let maximumColors = bits <= 8 ? 1 << bits : 0
         colors = dword(46) == 0 ? maximumColors : dword(46)
@@ -129,6 +152,15 @@ struct WindowsBitmap {
                     }
                     guard index < colors else { return nil }
                     i = palette + index * 4
+                } else if let fields {
+                    var value = Int(bytes[i]) | Int(bytes[i + 1]) << 8
+                    if bits == 32 { value |= Int(bytes[i + 2]) << 16 | Int(bytes[i + 3]) << 24 }
+                    let alpha = fields.alpha?.byte(value) ?? 255
+                    rgba[p] = UInt8((fields.red.byte(value) * alpha + 127) / 255)
+                    rgba[p + 1] = UInt8((fields.green.byte(value) * alpha + 127) / 255)
+                    rgba[p + 2] = UInt8((fields.blue.byte(value) * alpha + 127) / 255)
+                    rgba[p + 3] = UInt8(alpha)
+                    continue
                 } else if bits == 16 {
                     let value = Int(bytes[i]) | Int(bytes[i + 1]) << 8
                     if rgb565 {

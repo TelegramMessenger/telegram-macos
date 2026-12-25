@@ -1,7 +1,6 @@
-import AppKit
 import HostedRows
 import InputDataUI
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomUI
 import XCTest
 @testable import PeerInfoUI
@@ -9,10 +8,10 @@ import XCTest
 final class PeerInfoMediaPaneOverflowTests: XCTestCase {
     private final class PaneBlock: PeerMediaProfileBlock {
         let screen: LoomScreenController
-        var paneView: NSView { screen.view }
+        var paneView: LoomHostedView { screen.view }
         var profileBlockFrame: NSRect = .zero
         var paneOwner: ObjectIdentifier?
-        var headerOverflow: CGFloat? { didSet { paneView.layer?.masksToBounds = headerOverflow == nil } }
+        var headerOverflow: CGFloat? { didSet { paneView.clipsContent = headerOverflow == nil } }
         var profileBlockScreen: LoomScreenController { screen }
         init() throws {
             screen = try LoomScreenController(PeerInfoLoomPage.source, environment: testLightEnvironment())
@@ -27,15 +26,9 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         var unableToHide: Bool { false }
     }
 
-    private func topDown(_ view: NSView, in window: NSWindow) -> NSRect {
-        let rect = view.convert(view.bounds, to: nil)
-        return NSRect(x: rect.minX, y: (window.contentView?.bounds.height ?? 0) - rect.maxY, width: rect.width, height: rect.height)
-    }
-
-    private func mountedPage(_ size: NSSize) -> (NSWindow, PeerInfoLoomPage) {
+    private func mountedPage(_ size: NSSize) -> (Window, PeerInfoLoomPage) {
         UITestBootstrap.install()
-        let window = NSWindow(contentRect: NSRect(origin: NSMakePoint(-12000, -12000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(size)
         let page = PeerInfoLoomPage(frame: NSRect(origin: .zero, size: size))
         page.attach(environment: testLightEnvironment(), account: NSObject())
         if let view = page.screen?.view { window.contentView?.addSubview(view) }
@@ -53,14 +46,15 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         XCTAssertEqual(block.headerOverflow, 64)
         let pageView = try XCTUnwrap(page.screen?.view)
         XCTAssertTrue(block.paneView.isDescendant(of: pageView))
-        XCTAssertEqual(block.paneView.layer?.masksToBounds, false)
-        let paneTop = topDown(block.paneView, in: window).minY
+        XCTAssertFalse(block.paneView.clipsContent)
+        func top(_ view: LoomHostedView) -> CGFloat { view.convert(view.bounds, to: pageView).minY }
+        let paneTop = top(block.paneView)
         XCTAssertEqual(paneTop, 300, accuracy: 0.5)
         var visibleTop = -CGFloat.infinity
-        var current: NSView? = block.paneView
+        var current: LoomHostedView? = block.paneView
         while let ancestor = current, ancestor !== pageView {
-            if ancestor.layer?.masksToBounds == true || ancestor.layer?.mask != nil {
-                visibleTop = max(visibleTop, topDown(ancestor, in: window).minY)
+            if ancestor.clipsContent {
+                visibleTop = max(visibleTop, top(ancestor))
             }
             current = ancestor.superview
         }

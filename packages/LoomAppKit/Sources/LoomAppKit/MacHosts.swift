@@ -75,6 +75,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     override init() { Window.installLoomBridge() }
 
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?) { (window as? NSWindow)?.appearance = appearance.nsAppearance }
+    func setAppearance(_ appearance: PlatformAppearance, of host: LoomPlatformView) { host.appearance = appearance.nsAppearance }
     func popupWindow(_ rect: CGRect) -> PopupWindow { MenuPanelWindow(popup: rect) }
     func popupPanel(_ rect: CGRect, holding owner: AnyObject?) -> PlatformWindow { MenuPanelWindow(popup: rect, holding: owner) }
     func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { (host as? Window).map { CompanionWindow(over: $0, margin: margin) } }
@@ -102,6 +103,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func controlClickHandled() { Window.lastHandledControlClickTimestamp = PlatformClock.now }
 
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette) { context.makeGlass = { Platform.current.glass.loomSurface($0, palette: palette) } }
+    func removeSystemGlass(from context: inout LoomUIContext) { (context.makeGlass, context.makeGlassGroup) = (nil, nil) }
     func picture(_ image: LoomImage) -> PlatformImage { PlatformImage(image.nsImage) }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) { LoomView.focusedEventRoute = { view in { route(view)($0) } } }

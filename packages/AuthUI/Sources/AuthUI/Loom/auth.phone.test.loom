@@ -59,3 +59,12 @@ test "the list of the server takes over without moving the country or the code" 
     expect(state("country").id == "KZ" && state("code") == "+7")
     expect(state("number") == "700 000 00 00")
 }
+
+test "the country code stands before the number" {
+    expect(element("phoneCode").frame.x + element("phoneCode").frame.width <= element("phoneNumber").frame.x)
+}
+
+test "the country code stands before the number from right to left too" {
+    scenario("rtl")
+    expect(element("phoneCode").frame.x + element("phoneCode").frame.width <= element("phoneNumber").frame.x)
+}

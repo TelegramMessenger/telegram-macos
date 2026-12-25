@@ -1,5 +1,7 @@
 import AppWiring
 import InputDataUI
+import ChatHistoryModel
+import ChatUI
 import FeatureNavigation
 import ImageDecodeXPC
 import Cocoa
@@ -118,10 +120,9 @@ let hookInstallers: [() -> Void] = [
     installWallpaperUIHooks,
     installSettingsUIHooks,
     installKeyboardShortcuts,
-    installDataUsageUIHooks,
     installStoriesUIHooks,
     installPhoneCallUIHooks,
-    installChatHistoryModelHooks,
+    { ChatHistoryModelHooks.installChat() },
     installSelectPeersUIHooks,
     installChatInterfaceUIHooks,
     installChatModelPreviewHooks,
@@ -134,7 +135,6 @@ let hookInstallers: [() -> Void] = [
     installGroupCallScreenUIHooks,
     installChatListUIHooks,
     installShareUIHooks,
-    installChannelAdminUIHooks,
     installAudioPlayerUIHooks,
     installPeerInfoUIHooks,
     installAIAssistantHooks,

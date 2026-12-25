@@ -74,8 +74,7 @@ component StorySeenAvatars(seen) {
     ZStack(alignment: .topLeading) {
         for name, i in slice(seen, 0, 8) key name {
             if i < n - 1 {
-                Avatar(image: name, size: 24).clip(false)
-                    .mask(path: cut, fillRule: "evenOdd")
+                SideCutout(path: cut, width: 24, height: 24) { Avatar(image: name, size: 24).clip(false) }
                     .margin(leading: 14 * (n - 1 - i))
             } else {
                 Avatar(image: name, size: 24).clip(false).margin(leading: 14 * (n - 1 - i))
@@ -167,10 +166,11 @@ component StoryReplyToggle(t) {
         + "C" + str(x) + " " + str(y + 4 - k) + " " + str(x + 4 - k) + " " + str(y) + " " + str(x + 4) + " " + str(y) + "Z"
     ZStack(alignment: .topLeading) {
         if t.unread {
-            ZStack(alignment: .topLeading) {
-                Icon(name: t.icon.name).contentMode("").frame(width: t.icon.w, height: t.icon.h).margin(leading: ox, top: oy)
-            }.frame(width: 24, height: 24)
-                .mask(path: "M0 0H24V24H0Z" + hole, fillRule: "evenOdd")
+            SideCutout(path: "M0 0H24V24H0Z" + hole, width: 24, height: 24) {
+                ZStack(alignment: .topLeading) {
+                    Icon(name: t.icon.name).contentMode("").frame(width: t.icon.w, height: t.icon.h).margin(leading: ox, top: oy)
+                }.frame(width: 24, height: 24)
+            }
             Rect().fill(t.dot).cornerRadius(3).frame(width: 6, height: 6).margin(leading: dx, top: dy)
         } else {
             Icon(name: t.icon.name).contentMode("").frame(width: t.icon.w, height: t.icon.h).margin(leading: ox, top: oy)
@@ -478,7 +478,7 @@ component StoryCurveEditor(grid, line, channel, points, width, height) {
             Circle().background(ink).frame(width: 6.0, height: 6.0)
                 .margin(leading: point[0] - 3.0, top: point[1] - 3.0)
         }
-    }.frame(width: width, height: height)
+    }.frame(width: width, height: height).layoutDirection(.leftToRight)
 }
 component StoryHistogram(path, channel) {
     Path(path).fill(storyCurveInks[channel] ?? "#ffffff").opacity(0.75)

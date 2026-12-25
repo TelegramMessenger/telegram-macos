@@ -15,6 +15,7 @@ excludes=(
     --exclude='/packages/WalletEngine/Sources/'
     --exclude='/submodules/telegram-ios/submodules/MTProtoRustEngine/MTProtoEngineFFI.xcframework/'
     --exclude='/third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework/'
+    --exclude='/third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.artifactbundle/'
     --exclude='/third-party/widget-sandbox/packages/nova-engine/manifest.sha256'
     --exclude='/third-party/widget-sandbox/packages/nova-engine/BUILD_INFO'
     --exclude='/third-party/twidget/litehtml/html5/LiteHTMLParser.xcframework/'

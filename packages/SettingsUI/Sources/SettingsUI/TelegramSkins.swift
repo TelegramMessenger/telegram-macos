@@ -388,7 +388,7 @@ public final class TelegramSkins {
                 guard !ticket.isCancelled else { return }
                 guard success else { return apply(false, nil) }
                 guard current() else { return prepareSwitch(runtime, ticket: ticket, apply: apply) }
-                LoomView.replaceAppearance { apply(colors, show) }
+                LoomAppearance.change { apply(colors, show) }
             }
             guard let runtime, let prelude = resolver?.userPrelude else { return finish(true) }
             prelude.prepareSwitch(runtime.skin, cancelled: { ticket.isCancelled }, completion: finish)
@@ -520,10 +520,7 @@ public final class TelegramSkins {
         let style = package.style
         let themes = themes ?? themeStyles(package)
         (base.theme.isDark ? themes.night : themes.day).apply(to: &context.theme)
-        if style?.glass == "flat" || style?.glass == "classic" {
-            context.makeGlass = nil
-            context.makeGlassGroup = nil
-        }
+        if style?.glass == "flat" || style?.glass == "classic" { Hosts.current.removeSystemGlass(from: &context) }
         return context
     }
 
@@ -806,8 +803,10 @@ public final class TelegramSkins {
                 let package: LoomSkinPackage, layers: [LaunchLayer]
                 var staged: SkinProject?
                 if action == "import", let url {
+                    #if canImport(Darwin)
                     let accessed = url.startAccessingSecurityScopedResource()
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    #endif
                     let bytes = url.hasDirectoryPath || LoomSkinFolder.isFolder(url) ? try compiler.packSkinFolder(LoomSkinFolder.read(url)) : try Self.read(url)
                     (package, layers) = try compileLayers(bytes, official: false, folder: folder)
                     let key = package.manifest.id

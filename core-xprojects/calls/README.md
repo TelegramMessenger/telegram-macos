@@ -11,7 +11,8 @@ On Ubuntu 24.04:
 ```sh
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates git python3 clang-18 lld-18 llvm-18 cmake ninja-build meson nasm gperf make perl pkg-config \
-    libasound2-dev libpulse-dev libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev
+    libasound2-dev libpulse-dev libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev \
+    libx11-dev libxcomposite-dev libxdamage-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev
 git submodule update --init -- submodules/tg_owt submodules/tgcalls submodules/telegram-ios
 git -C submodules/telegram-ios submodule update --init -- third-party/td/td
 python3 -B core-xprojects/calls/calls.py <folder>
@@ -43,7 +44,8 @@ Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 END
 apt-get update
 apt-get install -y --no-install-recommends qemu-user-static $(for name in libstdc++-13-dev libasound2-dev libpulse-dev \
-    libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev; do echo $name:arm64; done)
+    libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev libx11-dev libxcomposite-dev libxdamage-dev \
+    libxext-dev libxfixes-dev libxrandr-dev libxtst-dev; do echo $name:arm64; done)
 ```
 
 ## Result
@@ -182,5 +184,6 @@ Everything is compiled by clang 18 in release mode against libstdc++, which the 
 - tgcalls has no sound device of its own on Linux. `systemAudio` in `call_engine.cpp` hands it PulseAudio (also the PulseAudio server of PipeWire), or ALSA when that doesn't start, or a silent device when the machine has no sound. It has to be one that starts: otherwise WebRTC tries PulseAudio once more by itself and ends the process.
 - WebRTC names sound devices on Linux but gives them no ids, so a call always uses the system's default microphone and speakers.
 - WebRTC's threads keep running after a call, and a program that exits while they work can crash in OpenSSL or tgcalls. Call `call_engine_prepare_to_quit` before `exit`; no call works after it.
-- `VideoCaptureInterface` opens cameras through V4L2 and screens through the desktop portal and PipeWire. WebRTC can also open cameras through the portal, tgcalls doesn't ask for it yet. The app names a camera by its place in `/sys/devices`, `engineCamera` in `call_video.cpp` turns that into the name WebRTC uses. The app shares a screen as `desktop_capturer_pipewire`: the desktop asks which one, and a session without the portal can't share.
-- ALSA, PulseAudio and PipeWire are loaded when they are used, so the app also starts on a machine without them. GLib, GBM, DRM and zlib are linked dynamically.
+- `VideoCaptureInterface` opens cameras through V4L2. WebRTC can also open cameras through the portal, tgcalls doesn't ask for it yet. The app names a camera by its place in `/sys/devices`, `engineCamera` in `call_video.cpp` turns that into the name WebRTC uses.
+- Screens depend on the session. Under Wayland the app shares `desktop_capturer_pipewire`: the desktop portal asks which screen or window, and without the portal nothing can be shared. In an X11 session WebRTC's X11 capturers take what the app names: `desktop_capturer_screen_<atom of the RandR monitor>` or `desktop_capturer_window_<X window>`. There `desktop_capturer_pipewire` takes all screens as one picture, without asking. The sound devices are built without X11: with it WebRTC reads the whole keyboard to detect typing.
+- ALSA, PulseAudio, PipeWire and the X11 libraries are loaded when they are used, so the app also starts on a machine without them. [x11.sigs](x11.sigs) lists the X functions; `calls.py` writes a stand-in for each of them, and `XOpenDisplay` answers that there is no display when a library or a function is missing. A window can close while WebRTC reads it, and Xlib's own error handler then ends the process, so the first `XOpenDisplay` replaces that handler with one that ignores the error. A handler that the program set itself stays. GLib, GBM, DRM and zlib are linked dynamically.

@@ -86,7 +86,6 @@ final class PlatformVideoFrameTests: XCTestCase {
     }
 
     func testSeekFrameFallbackQueriesOnlyReadinessAfterOneFrame() {
-        XCTAssertNil(Platform.headless().makeVideoFrameDisplay(for: self, sample: Int.self))
         let delay = 1.0 / 30.0
         for id: UInt32? in [nil, 17] {
             let frame = PlatformVideoFramePresentation(frameID: id, enqueuedAt: 0)

@@ -14,12 +14,10 @@ import LoomTools
 import LoomTelegram
 import AppAnalytics
 import AppWiring
-import LockdownDialogs
 import LoomCore
 import LoomTelegramAPI
 import TelegramCoreBackend
 import SettingsUI
-import FeatureNavigation
 import InputDataUI
 import TelegramCore
 import ChatExportUI
@@ -84,12 +82,6 @@ let telegramLoomLibraries: LoomLibraries = {
             LoomPopovers.closeAll(in: context.window)
         }) else { return }
         LoomPopovers.show(picker.controller, for: anchor)
-    }
-    accountAction("ui.confirmGiftSale") { context, args, call in
-        guard args.count == 3, let amount = args[1].asInt, amount > 0, args[2] == "stars" || args[2] == "ton",
-              let sale: GiftSaleRequest = call.ownerScreen?.hostObject("giftSale"), let confirmation = sale.confirmation else { return }
-        let price = CurrencyAmount(amount: .init(value: Int64(amount), nanos: 0), currency: args[2] == "ton" ? .ton : .stars)
-        showModalAlert(for: window(call) ?? context.window, data: confirmation(price), completion: { _ in call.send(args[0].text, [args[1], args[2]]) })
     }
     accountAction("ui.insertEmoji") { context, args, call in
         guard args.count >= 2, let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: args[1].text) else { return }
@@ -173,16 +165,7 @@ let telegramLoomLibraries: LoomLibraries = {
         let disposable = (WalletUI.walletLogoutWarningBalance(walletContext: context.walletContext, appConfiguration: context.appConfiguration) |> take(1) |> deliverOnMainQueue).start(next: { call.reply(.record(["balance": $0.map { .int(Int($0)) } ?? .null])) }, completed: { call.reply(.null) })
         call.onCancel { disposable.dispose() }
     }
-    accountAction("navigate.support") { context, _, _ in
-        _ = pendingToast(context.engine.peers.supportPeerId() |> take(1), for: context.window).start(next: { peerId in
-            if let peerId { context.pushChat(peerId) }
-        })
-    }
     accountAction("navigate.faq") { context, _, _ in openFaq(context: context) }
-    accountAction("navigate.editSavedTag") { context, args, call in
-        guard args.count >= 2, let reaction = LoomAppDataAccountBackend.reaction(args[0]), let window = window(call) else { return }
-        ChatNavigationHooks.shared.showEditTagLabelObserved(context, reaction, args[1].text, analyticsContext: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext(), entry: args.count > 2 && args[2].text == "searchTagMenu" ? .searchTagMenu : nil) { LoomScreens.present($0, for: window) }
-    }
     libraries.implementAction("navigate.communityRequests") { _, call in communityDialogs(call)?.openRequests() }
     libraries.implementAction("navigate.editCommunity") { _, call in communityDialogs(call)?.edit() }
     libraries.implementAction("ui.pickCommunityChat") { args, call in communityDialogs(call)?.pick(args[0].text, call) }
@@ -207,28 +190,6 @@ let telegramLoomLibraries: LoomLibraries = {
     }
     libraries.implementAction("ui.rowMenuPick") { args, call in communityDialogs(call)?.select(args[0], hover: false) }
     libraries.implementAction("ui.rowMenuHover") { args, call in communityDialogs(call)?.select(args[0], hover: true) }
-    libraries.implementAction("navigate.topUpInvoice") { _, call in (call.ownerScreen?.hostObject("starInvoice") as StarInvoice?)?.topUp(call) }
-    accountAction("navigate.buyStars") { context, args, call in
-        guard let window = window(call) else { return }
-        let amount = args.first.flatMap { LoomAppData.integer($0) }.flatMap { $0 > 0 ? Int64($0) : nil }
-        if let amount, let target: PaidReactionTarget = call.ownerScreen?.hostObject("paidReaction"), let peer = target.peer {
-            return context.showStars(.purchase(.init(peer), amount), in: window)
-        }
-        context.showStars(.buy(amount: amount), in: window)
-    }
-    libraries.implementAsync("navigate.giftAuction") { args, call in
-        guard let context = account(call), let giftId = args.first.flatMap({ LoomAppData.integer($0) }) else { return call.fail(.string("failed")) }
-        let peerId = args.count > 1 ? Int64(args[1].text).map(PeerId.init) : nil
-        let opened = context.giftAuctionsManager.auctionContext(for: .giftId(Int64(giftId))) |> take(1) |> deliverOnMainQueue |> castError(String.self)
-            |> mapToSignal { auctionContext -> Signal<Void, String> in
-                guard let auctionContext, auctionContext.gift.generic != nil else { return .fail("notExists") }
-                let variants = args.count > 2 && args[2].text == "variants"
-                LoomScreens.open(variants ? "stars.gift_model_builder" : "stars.auctionbid", context: context,
-                    native: variants ? ["gift": auctionContext.gift] : ["request": GiftBidRequest(context: context, auction: auctionContext, peerId: peerId ?? context.peerId) as Any], window: window(call) ?? context.window)
-                return .single(Void())
-            }
-        call.complete(opened, error: { .string($0) })
-    }
     accountAction("navigate.forward") { context, args, call in
         let parts = args[0].text.split(separator: ":").map(String.init)
         guard parts.count >= 3, let peer = Int64(parts[1]).map(PeerId.init) else { return }
@@ -255,20 +216,11 @@ let telegramLoomLibraries: LoomLibraries = {
         guard let slug = args.first?.asString, !slug.isEmpty, slug.utf8.count <= 256 else { return }
         execute(inapp: .gift(link: "", slug: slug, context: context))
     }
-    accountAction("navigate.craftModels") { _, _, call in (call.ownerScreen?.hostObject("giftCraft") as GiftCraftMedia?)?.models(call) }
-    accountAction("navigate.craftPicker") { _, args, call in
-        guard let slot = args[0].asInt, let ids = args[1].asList, ids.count <= 4, let media: GiftCraftMedia = call.ownerScreen?.hostObject("giftCraft") else { return }
-        media.pick(slot, ids.map(\.text), args[2].isTruthy, call)
-    }
-    accountAction("navigate.giftItem") { _, args, call in
-        if args[0] == "marketplace", args[1] == "", let order: GiftOrder = call.ownerScreen?.hostObject("giftOrder") { return order.marketplace(call) }
-        (call.ownerScreen?.hostObject("giftCatalog") as GiftCatalogAssets?)?.open(args[0].text, id: args[1].text, call: call)
-    }
     accountAction("navigate.aiChat") { context, _, _ in openAIAssistantChat(context) }
     accountAction("navigate.pushChat") { context, args, call in
         guard args.count == 2, let raw = Int64(args[0].text), (0..<(1 << 59)).contains(raw) else { return }
         let peer = PeerId(raw), switcher = call.ownerScreen?.screenId == "quick.switcher", animated = !switcher || context.layout == .single
-        let link = AppActions.perform(.chatListInApp, context, (args[1].text, peer)) ?? nil
+        let link = context.username(inLink: args[1].text, peerId: peer)
         let message = link?.postId.map { MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: $0) }
         context.openChat(.peer(peer), focus: .init(messageId: message), additional: !switcher, animated: animated, style: animated ? nil : ViewControllerStyle.none)
     }
@@ -278,16 +230,7 @@ let telegramLoomLibraries: LoomLibraries = {
     }
     accountAction("navigate.plugins") { context, _, _ in SettingsPluginHooks.open?(context) }
     accountAction("navigate.loomDeveloper") { context, _, _ in if DeveloperLoomTools.showsInGeneralSettings { LoomDeveloperWindow.open(context: context) } }
-    accountAction("navigate.chat") { context, args, _ in
-        guard let id = Int64(args[0].text) else { return }
-        confirmLockdownChatNavigation(context: context, peerId: PeerId(id)) { context.openChat(.peer(PeerId(id))) }
-    }
     libraries.implementAction("navigate.external") { args, _ in execute(inapp: .external(link: args[0].text, false)) }
-    libraries.implementAsync("navigate.lockdownMessage") { args, call in
-        guard let context = account(call), let peer = Int64(args[0].text), let id = args[1].asInt else { return call.reply(.bool(false)) }
-        let messageId = MessageId(peerId: PeerId(peer), namespace: Namespaces.Message.Cloud, id: Int32(clamping: id))
-        context.pushChat(messageId.peerId, focus: .init(messageId: messageId), beforePush: { call.reply(.bool(true)) })
-    }
     accountAction("navigate.username") { context, args, _ in
         guard !args[0].text.isEmpty else { return }
         _ = (namedPeer(args[0].text, context: context) |> deliverOnMainQueue).start(next: { peer in
