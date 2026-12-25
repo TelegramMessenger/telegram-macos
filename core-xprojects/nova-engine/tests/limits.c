@@ -1,6 +1,7 @@
 #include "nova_engine.h"
 
 #include <assert.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -39,22 +40,31 @@ static void still_works(nova_engine *engine, budget *budget) {
 
 static void memory_ends_a_script(void) {
     static const size_t limit = 24u << 20;
+    static const char *const growing[] = {
+        "try { const kept = []; for (;;) kept.push(new Array(100).fill(0.5)); } catch (e) { 'caught' }",
+        "try { const kept = []; for (;;) kept.push(new Float64Array(1 << 16)); } catch (e) { 'caught' }",
+        "try { const kept = []; let text = 'ab'; for (let i = 0;; i++) { text += text + i; kept.push(text.split('').join('-')); } } catch (e) { 'caught' }",
+    };
     budget budget = {0, 1 << 20};
-    nova_engine *engine = engine_with(limit, 0, &budget), *other = engine_with(0, 0, &budget);
     nova_result out;
-    assert(nova_engine_set_out_of_memory_fatal(engine, true) == NOVA_OK);
-    assert(eval(engine, "try { const kept = []; for (;;) kept.push(new Array(100).fill(0.5)); } catch (e) { 'caught' }", &out) == NOVA_OUT_OF_MEMORY);
-    nova_result_free(&out);
+    for (size_t i = 0; i < sizeof growing / sizeof *growing; i++) {
+        nova_engine *engine = engine_with(limit, 0, &budget);
+        assert(nova_engine_set_out_of_memory_fatal(engine, true) == NOVA_OK);
+        assert(eval(engine, growing[i], &out) == NOVA_OUT_OF_MEMORY);
+        assert(nova_engine_memory_used(engine) <= 2 * limit);
+        nova_result_free(&out);
+        assert(nova_engine_collect_garbage(engine) == NOVA_OK);
+        assert(nova_engine_memory_used(engine) > 0 && nova_engine_memory_used(engine) < limit);
+        still_works(engine, &budget);
+        nova_engine_free(engine);
+    }
+    nova_engine *other = engine_with(0, 0, &budget);
     assert(eval(other, "const kept = []; for (let i = 0; i < 40000; i++) kept.push(new Array(100).fill(0.5)); 1", &out) == NOVA_OK);
     assert(nova_engine_memory_used(other) > limit);
-    assert(nova_engine_collect_garbage(engine) == NOVA_OK);
-    assert(nova_engine_memory_used(engine) > 0 && nova_engine_memory_used(engine) < limit);
-    still_works(engine, &budget);
-    nova_engine_free(engine);
     nova_engine_free(other);
 }
 
-static void time_ends_a_script(void) {
+static void interrupt_ends_a_script(void) {
     budget budget = {0, 100};
     nova_engine *engine = engine_with(64u << 20, 0, &budget);
     nova_result out;
@@ -65,23 +75,44 @@ static void time_ends_a_script(void) {
     nova_engine_free(engine);
 }
 
-static void stack_throws_an_error(void) {
+typedef struct {
+    size_t limit;
+    double depth;
+} descent;
+
+static void *descend(void *context) {
+    descent *descent = context;
     budget budget = {0, 1 << 20};
-    nova_engine *small = engine_with(64u << 20, 256u << 10, &budget), *large = engine_with(64u << 20, 2u << 20, &budget);
-    static const char deep[] = "let depth = 0; function down() { depth++; [0].forEach(down); } try { down(); } catch (e) { e instanceof RangeError ? depth : -1 }";
-    nova_result one, two;
-    assert(eval(small, deep, &one) == NOVA_OK && one.kind == NOVA_VALUE_NUMBER && one.number > 0);
-    assert(eval(large, deep, &two) == NOVA_OK && two.kind == NOVA_VALUE_NUMBER && two.number > one.number);
-    still_works(small, &budget);
-    nova_engine_free(small);
-    nova_engine_free(large);
+    nova_engine *engine = engine_with(64u << 20, descent->limit, &budget);
+    nova_result out;
+    assert(eval(engine, "let depth = 0; function down() { depth++; [0].forEach(down); } try { down(); } catch (e) { e instanceof RangeError ? depth : -1 }", &out) == NOVA_OK);
+    assert(out.kind == NOVA_VALUE_NUMBER && out.number > 0);
+    descent->depth = out.number;
+    still_works(engine, &budget);
+    nova_engine_free(engine);
+    return NULL;
+}
+
+static double depth_on_a_stack(size_t stack, size_t limit) {
+    descent descent = {limit, 0};
+    pthread_attr_t attributes;
+    pthread_t thread;
+    assert(pthread_attr_init(&attributes) == 0 && pthread_attr_setstacksize(&attributes, stack) == 0);
+    assert(pthread_create(&thread, &attributes, descend, &descent) == 0 && pthread_join(thread, NULL) == 0);
+    pthread_attr_destroy(&attributes);
+    return descent.depth;
+}
+
+static void stack_throws_an_error(void) {
+    double small = depth_on_a_stack(512u << 10, 256u << 10);
+    assert(depth_on_a_stack(4u << 20, 2u << 20) > small);
 }
 
 int main(void) {
     assert(nova_embed_limits() == (NOVA_LIMIT_INTERRUPT | NOVA_LIMIT_HEAP | NOVA_LIMIT_STACK));
     assert(beside_catches_its_panic() == 42);
     memory_ends_a_script();
-    time_ends_a_script();
+    interrupt_ends_a_script();
     stack_throws_an_error();
     assert(beside_catches_its_panic() == 42);
     puts("limits ok");
