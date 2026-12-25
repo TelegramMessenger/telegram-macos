@@ -139,8 +139,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 100 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 101 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 102 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 103 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
-| 104 | [@egorprh](https://github.com/egorprh) | 188 | Regular | 17 | 0 | – |
+| 103 | [@egorprh](https://github.com/egorprh) | 198 | Regular | 18 | 0 | – |
+| 104 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 105 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
 | 106 | [@07MAXQ](https://github.com/07MAXQ) | 177 | Regular | 11 | 0 | – |
 | 107 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
