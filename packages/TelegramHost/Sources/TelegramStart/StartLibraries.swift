@@ -34,7 +34,7 @@ final class StartLibraries {
             unavailable()
             return true
         }))
-        AppLibrary.install(libraries)
+        AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
         for name in libraries.unimplemented where name.hasPrefix("navigate.") && libraries.function(name, kind: .action) != nil {
             libraries.implementAction(name) { [unowned self] _, _ in unavailable() }
         }

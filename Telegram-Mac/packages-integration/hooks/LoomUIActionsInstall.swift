@@ -45,7 +45,10 @@ let telegramLoomLibraries: LoomLibraries = {
     func accountAction(_ name: String, _ body: @escaping (AccountContext, [Value], LoomCall) -> Void) {
         libraries.implementAction(name) { args, call in if let context = account(call) { body(context, args, call) } }
     }
-    AppLibrary.install(libraries)
+    AppLibrary.install(libraries, walletBalance: { context in
+        guard #available(macOS 10.15, *), let context = context as? AccountContext else { return .single(nil) }
+        return WalletUI.walletLogoutWarningBalance(walletContext: context.walletContext, appConfiguration: context.appConfiguration)
+    })
     libraries.implementSource("device.systemName") { _, _, update in
         update(.string(ApiEnvironment.systemDeviceModel ?? ""))
         return {}
@@ -145,25 +148,6 @@ let telegramLoomLibraries: LoomLibraries = {
             guard let file = image.flatMap(AppLibrary.writePNG), let share = LoomScreens.modal("share.modal", context: context, native: ["share": LoomShareObject(context, path: file.path, link: text)]) else { return }
             LoomScreens.present(share, for: window)
         }
-    }
-    accountAction("account.add") { context, _, _ in context.sharedContext.beginNewAuth(testingEnvironment: Platform.current.input.currentEvent?.modifiers.contains(.command) == true) }
-    accountAction("account.logout") { context, _, _ in
-        _ = logoutFromAccount(id: context.account.id, accountManager: context.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start()
-        FastSettings.clear_uuid(context.account.id.int64)
-    }
-    libraries.implementSource("account.canAdd") { _, call, update in
-        guard let context = account(call) else { return {} }
-        let disposable = (context.sharedContext.activeAccountsWithInfo |> deliverOnMainQueue).start(next: { update(.bool($0.accounts.count < 3)) })
-        return { disposable.dispose() }
-    }
-    accountAction("navigate.changePhone") { context, _, _ in
-        LoomScreens.open("settings.phone.intro", context: context, presentation: .modal)
-    }
-    libraries.implementAsync("account.logoutWarning") { _, call in
-        guard let context = account(call) else { call.reply(.null); return }
-        guard #available(macOS 10.15, *) else { call.reply(.record(["balance": .null])); return }
-        let disposable = (WalletUI.walletLogoutWarningBalance(walletContext: context.walletContext, appConfiguration: context.appConfiguration) |> take(1) |> deliverOnMainQueue).start(next: { call.reply(.record(["balance": $0.map { .int(Int($0)) } ?? .null])) }, completed: { call.reply(.null) })
-        call.onCancel { disposable.dispose() }
     }
     accountAction("navigate.faq") { context, _, _ in openFaq(context: context) }
     libraries.implementAction("navigate.communityRequests") { _, call in communityDialogs(call)?.openRequests() }

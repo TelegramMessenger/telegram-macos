@@ -41,7 +41,7 @@ final class AccountMediaTests: XCTestCase {
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
     private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
-    private static var usual: PlatformServicing!, account: Account!, shared: StartShared!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
+    private static var usual: PlatformServicing!, account: Account!, shared: StartShared!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
 
     private var box: MediaBox { Self.account.postbox.mediaBox }
 
@@ -56,6 +56,7 @@ final class AccountMediaTests: XCTestCase {
                 try bytes.write(to: file)
             }
             shared = try StartAccounts.open(in: root, usesTestServers: true, links: [], openLinks: { _ in }, warn: { _ in })
+            logger = .shared
             settingsWereReady = shared.accountManager.mediaBox.isEncryptionConfigured
             let accounts = shared.openAccounts!
             subscriptions.add(accounts.signIns.start(next: { request in
