@@ -115,11 +115,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 76 | [@vexi1es](https://github.com/vexi1es) | 361 | Core | 9 | 3 | – |
 | 77 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
 | 78 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
-| 79 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 80 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 81 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 82 | [@jettsba](https://github.com/jettsba) | 289 | Regular | 10 | 1 | – |
-| 83 | [@prorok210](https://github.com/prorok210) | 288 | Regular | 5 | 4 | – |
+| 79 | [@prorok210](https://github.com/prorok210) | 338 | Core | 6 | 5 | – |
+| 80 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 81 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
+| 82 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
+| 83 | [@jettsba](https://github.com/jettsba) | 289 | Regular | 10 | 1 | – |
 | 84 | [@expl9dE](https://github.com/expl9dE) | 272 | Regular | 17 | 0 | 3 |
 | 85 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 86 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
