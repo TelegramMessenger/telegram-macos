@@ -67,7 +67,7 @@ class WebPageTestCase: XCTestCase {
     private(set) var toasts: [String] = []
     private(set) var connect: ((@escaping (Value) -> Void) -> () -> Void)!
     private(set) var sent: [String] = []
-    let bot = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(.random(in: 1_000_000_000 ... 2_000_000_000))), accessHash: nil, firstName: "Shop", lastName: nil, username: "shop_bot", phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    let bot = webPageTestBot()
     let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
     private var previous: PlatformServicing!
     private let suite = "WebPageTests-\(UUID().uuidString)"

@@ -1,13 +1,16 @@
-import Cocoa
+import PlatformServices
 import XCTest
 import AppAnalytics
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors
 import TelegramContext
 import TelegramCore
 @testable import WebAppUI
 import InputDataUI
+
+#if canImport(LoomAppKit)
+import Cocoa
+import LoomAppKit
 
 final class BrowserPageSignalTests: XCTestCase {
     private enum Phase { case waiting, finished }
@@ -30,6 +33,7 @@ final class BrowserPageSignalTests: XCTestCase {
         XCTAssertEqual(events, ["dispose", "dismiss", "respond"])
     }
 }
+#endif
 
 final class BrowserAppActionsTests: XCTestCase {
     override func tearDown() {
