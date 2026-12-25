@@ -66,8 +66,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 28 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 29 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 30 | [@roxyash](https://github.com/roxyash) | 1352 | Legend | 24 | 12 | 6 |
-| 31 | [@amrual](https://github.com/amrual) | 1335 | Legend | 29 | 7 | 266 |
+| 30 | [@amrual](https://github.com/amrual) | 1360 | Legend | 30 | 7 | 266 |
+| 31 | [@roxyash](https://github.com/roxyash) | 1352 | Legend | 24 | 12 | 6 |
 | 32 | [@Pilot767](https://github.com/Pilot767) | 1272 | Legend | 21 | 13 | 100 |
 | 33 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1197 | Legend | 25 | 12 | 31 |
