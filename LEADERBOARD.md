@@ -112,11 +112,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 73 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 74 | [@niikmynick](https://github.com/niikmynick) | 460 | Core | 13 | 4 | – |
 | 75 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 76 | [@jettsba](https://github.com/jettsba) | 430 | Core | 15 | 1 | – |
-| 77 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 78 | [@ballisarium](https://github.com/ballisarium) | 408 | Core | 16 | 1 | – |
-| 79 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 80 | [@VolokhMike](https://github.com/VolokhMike) | 398 | Core | 7 | 5 | – |
+| 76 | [@VolokhMike](https://github.com/VolokhMike) | 436 | Core | 8 | 5 | – |
+| 77 | [@jettsba](https://github.com/jettsba) | 430 | Core | 15 | 1 | – |
+| 78 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
+| 79 | [@ballisarium](https://github.com/ballisarium) | 408 | Core | 16 | 1 | – |
+| 80 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 81 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 82 | [@Zebatuq](https://github.com/Zebatuq) | 387 | Core | 13 | 0 | – |
 | 83 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
