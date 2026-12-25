@@ -180,8 +180,6 @@ package enum LottieRenderReply {
     }
 
     package static func encode(_ frames: Data, duration: TimeInterval) -> Data {
-        var timing = IsolatedWriter()
-        timing.put(UInt64(min(max(duration, 0), longestRender) * 1e9))
-        return frames + timing.data
+        frames + IsolatedWriter.write { $0.put(UInt64(min(max(duration, 0), longestRender) * 1e9)) }
     }
 }

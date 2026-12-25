@@ -979,8 +979,27 @@ struct MTMathListBuilder {
         return true
     }
     
+    private mutating func appendTableCell(_ list: MTMathList, to rows: inout [[MTMathList]], row: Int, maxColumns: inout Int) -> Bool {
+        let nextMax = max(maxColumns, rows[row].count + 1)
+        guard Self.tableDimensionsAreWithinLimits(rowCount: rows.count, columnCount: nextMax) else {
+            self.setError(.tableTooLarge, message: "Table exceeds supported dimensions")
+            return false
+        }
+        rows[row].append(list)
+        maxColumns = nextMax
+        return true
+    }
+
+    private mutating func appendTableRow(to rows: inout [[MTMathList]], maxColumns: Int) -> Bool {
+        guard Self.tableDimensionsAreWithinLimits(rowCount: rows.count + 1, columnCount: maxColumns) else {
+            self.setError(.tableTooLarge, message: "Table exceeds supported dimensions")
+            return false
+        }
+        rows.append([MTMathList]())
+        return true
+    }
+
     mutating func buildTable(env: String?, alignment: MTColumnAlignment? = nil, firstList: MTMathList?, isRow: Bool) -> MTMathAtom? {
-        // Save the current env till an new one gets built.
         let oldEnv = self.currentEnv
         defer {
             self.currentEnv = oldEnv
@@ -997,16 +1016,9 @@ struct MTMathListBuilder {
                 self.setError(.invalidTableState, message: "Invalid initial table row")
                 return nil
             }
-            let nextColumnCount = rows[currentRow].count + 1
-            guard Self.tableDimensionsAreWithinLimits(
-                rowCount: rows.count,
-                columnCount: nextColumnCount
-            ) else {
-                self.setError(.tableTooLarge, message: "Table exceeds supported dimensions")
+            guard self.appendTableCell(firstList, to: &rows, row: currentRow, maxColumns: &maximumColumnCount) else {
                 return nil
             }
-            rows[currentRow].append(firstList)
-            maximumColumnCount = nextColumnCount
 
             if isRow {
                 guard var tableEnv = currentEnv else {
@@ -1019,22 +1031,16 @@ struct MTMathListBuilder {
                     self.setError(.invalidTableState, message: "Invalid initial table row transition")
                     return nil
                 }
-                guard Self.tableDimensionsAreWithinLimits(
-                        rowCount: rows.count + 1,
-                        columnCount: maximumColumnCount
-                ) else {
-                    self.setError(.tableTooLarge, message: "Table exceeds supported dimensions")
+                guard self.appendTableRow(to: &rows, maxColumns: maximumColumnCount) else {
                     return nil
                 }
                 currentEnv = tableEnv
-                rows.append([MTMathList]())
                 currentRow = tableEnv.numRows
             }
         }
 
         while let tableEnv = currentEnv, !tableEnv.ended && self.hasCharacters {
             guard let list = self.buildInternal(false) else {
-                // If there is an error building the list, bail out early.
                 return nil
             }
 
@@ -1049,31 +1055,18 @@ struct MTMathListBuilder {
                 return nil
             }
 
-            let nextColumnCount = rows[currentRow].count + 1
-            let nextMaximumColumnCount = max(maximumColumnCount, nextColumnCount)
-            guard Self.tableDimensionsAreWithinLimits(
-                rowCount: rows.count,
-                columnCount: nextMaximumColumnCount
-            ) else {
-                self.setError(.tableTooLarge, message: "Table exceeds supported dimensions")
+            guard self.appendTableCell(list, to: &rows, row: currentRow, maxColumns: &maximumColumnCount) else {
                 return nil
             }
-            rows[currentRow].append(list)
-            maximumColumnCount = nextMaximumColumnCount
 
             if updatedEnv.numRows == currentRow + 1 {
                 guard rows.count == updatedEnv.numRows else {
                     self.setError(.invalidTableState, message: "Missing table row storage")
                     return nil
                 }
-                guard Self.tableDimensionsAreWithinLimits(
-                    rowCount: rows.count + 1,
-                    columnCount: maximumColumnCount
-                ) else {
-                    self.setError(.tableTooLarge, message: "Table exceeds supported dimensions")
+                guard self.appendTableRow(to: &rows, maxColumns: maximumColumnCount) else {
                     return nil
                 }
-                rows.append([MTMathList]())
                 currentRow = updatedEnv.numRows
             }
         }

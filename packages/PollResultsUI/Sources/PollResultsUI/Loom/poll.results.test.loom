@@ -44,18 +44,18 @@ test "pollSpans fixtures 1" {
     expect(pollSpans("**one** and **two**", [], true) == [["text": "one", "weight": "semibold"], ["text": " and "], ["text": "two", "weight": "semibold"]])
     expect(pollSpans("**a****b**", [], true) == [["text": "ab", "weight": "semibold"]])
     expect(pollSpans("a****b", [], true) == [["text": "ab"]])
-    expect(pollSpans("unmatched **bold", [], true) == [["text": "unmatched bold"]])
-    expect(pollSpans("hello**", [], true) == [["text": "hello"]])
-    expect(pollSpans("**", [], true) == [])
+    expect(pollSpans("unmatched **bold", [], true) == [["text": "unmatched **bold"]])
+    expect(pollSpans("hello**", [], true) == [["text": "hello**"]])
+    expect(pollSpans("**", [], true) == [["text": "**"]])
     expect(pollSpans("****", [], true) == [])
-    expect(pollSpans("a***b", [], true) == [["text": "a*b"]])
+    expect(pollSpans("a***b", [], true) == [["text": "a***b"]])
     expect(pollSpans("***bold***", [], true) == [["text": "*bold", "weight": "semibold"], ["text": "*"]])
     expect(pollSpans("*****", [], true) == [["text": "*"]])
-    expect(pollSpans("******", [], true) == [])
+    expect(pollSpans("******", [], true) == [["text": "**"]])
     expect(pollSpans("**😀**", [["fileId": "301", "length": 2, "offset": 2]], true) == [["emoji": "301", "text": "😀", "weight": "semibold"]])
     expect(pollSpans("**hi 😀 there**", [["fileId": "302", "length": 2, "offset": 5]], true) == [["text": "hi ", "weight": "semibold"], ["emoji": "302", "text": "😀", "weight": "semibold"], ["text": " there", "weight": "semibold"]])
     expect(pollSpans("😀 **bold** 🎉", [["fileId": "303", "length": 2, "offset": 0], ["fileId": "304", "length": 2, "offset": 12]], true) == [["emoji": "303", "text": "😀"], ["text": " "], ["text": "bold", "weight": "semibold"], ["text": " "], ["emoji": "304", "text": "🎉"]])
-    expect(pollSpans("a**b**c", [["fileId": "401", "length": 2, "offset": 1]], true) == [["text": "a"], ["emoji": "401", "text": "**"], ["text": "bc"]])
+    expect(pollSpans("a**b**c", [["fileId": "401", "length": 2, "offset": 1]], true) == [["text": "a"], ["emoji": "401", "text": "**"], ["text": "b**c"]])
     expect(pollSpans("hi😀", [["fileId": "402", "length": 10, "offset": 2]], false) == [["text": "hi"], ["emoji": "402", "text": "😀"]])
     expect(pollSpans("hello", [["fileId": "403", "length": 0, "offset": 2]], false) == [["text": "hello"]])
     expect(pollSpans("hello", [["fileId": "404", "length": 2, "offset": 10]], false) == [["text": "hello"]])
@@ -116,6 +116,11 @@ test "shared rich text entity records give the same spans as the removed emoji-o
     expect(pollSpans("😀😀😀😀😀", [["fileId": "300", "length": 2, "offset": 0, "text": "899963646", "type": "customEmoji"], ["fileId": "301", "length": 2, "offset": 2, "text": "818567241", "type": "customEmoji"], ["fileId": "302", "length": 2, "offset": 4, "text": "1690973785", "type": "customEmoji"], ["fileId": "303", "length": 2, "offset": 6, "text": "3829002073", "type": "customEmoji"], ["fileId": "304", "length": 2, "offset": 8, "text": "867552790", "type": "customEmoji"]], true) == pollSpans("😀😀😀😀😀", [["fileId": "304", "length": 2, "offset": 8], ["fileId": "303", "length": 2, "offset": 6], ["fileId": "302", "length": 2, "offset": 4], ["fileId": "301", "length": 2, "offset": 2], ["fileId": "300", "length": 2, "offset": 0]], true))
     expect(pollSpans("x", [["fileId": "-5", "length": 1, "offset": 0, "text": "1904049440", "type": "customEmoji"]], false) == pollSpans("x", [["fileId": "-5", "length": 1, "offset": 0]], false))
     expect(pollSpans("x", [["fileId": "-5", "length": 1, "offset": 0, "text": "1904049440", "type": "customEmoji"]], true) == pollSpans("x", [["fileId": "-5", "length": 1, "offset": 0]], true))
+}
+
+test "a question keeps two stars that aren't bold text" {
+    set(data: ["question": ["text": "What is 2 ** 10?", "entities": []], "pages": [:]])
+    expect(element("question-text").text == "What is 2 ** 10?")
 }
 
 test "show more opens the collapse link and requests the next voter page" {

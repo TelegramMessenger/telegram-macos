@@ -27,6 +27,7 @@ DOWNLOADS = {
     "flatc": {
         "Windows": (FLATC_FILES + "Windows.flatc.binary.zip", "150d71aa2faaf8eb225193c578789fb60499106b83ad5a30e920fa3e003af6b6"),
         "Linux-x86_64": (FLATC_FILES + "Linux.flatc.binary.g%2B%2B-13.zip", "9e3b46402076388e61ceeb07344e95a71b2c67fa54b861eaaef905bbe9311b86"),
+        "Linux-aarch64": (f"https://github.com/google/flatbuffers/archive/refs/tags/v{FLATC}.zip", "c5cd6a605ff20350c7faa19d8eeb599df6117ea4aabd16ac58a7eb5ba82df4e7"),
     },
 }
 VERSIONS = {"lean": LEAN, "flatc": FLATC}
@@ -39,6 +40,22 @@ def version(program):
     except OSError:
         return None
     return next(iter(re.findall(r"version ([^\s,)]+)", found)), None)
+
+
+def compiled_flatc(folder):
+    compiler = shutil.which("clang++") or shutil.which("c++")
+    if compiler is None:
+        sys.exit(f"flatc {FLATC} is compiled from its sources on this machine and needs clang++ or c++: put one on PATH")
+    root = next(folder.glob("flatbuffers-*"))
+    sources = [path for path in root.glob("src/*.cpp") if path.name != "flathash.cpp"] + [*root.glob("grpc/src/compiler/*.cc"), root / "include/codegen/python.cc"]
+    options = ["-std=c++17", "-O1", *(f"-I{root / name}" for name in ("include", "grpc", "."))]
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        codes = list(pool.map(lambda path: subprocess.run([compiler, *options, "-c", str(path), "-o", f"{path}.o"]).returncode, sources))
+    program = folder / "program/flatc"
+    program.parent.mkdir()
+    if any(codes) or subprocess.run([compiler, *(f"{path}.o" for path in sources), "-o", str(program)]).returncode:
+        sys.exit(f"flatc {FLATC} did not compile")
+    return program.parent
 
 
 def download(name, folder):
@@ -60,7 +77,8 @@ def download(name, folder):
             sys.exit(f"{address} has the checksum {digest.hexdigest()} instead of {checksum}")
         with zipfile.ZipFile(archive) as contents:
             contents.extractall(Path(scratch) / "files", [entry for entry in contents.namelist() if not entry.endswith(".a")])
-        rename(Path(scratch) / "files", folder / f"{name}-{VERSIONS[name]}")
+        unpacked = Path(scratch) / "files"
+        rename(compiled_flatc(unpacked) if any(unpacked.glob("flatbuffers-*")) else unpacked, folder / f"{name}-{VERSIONS[name]}")
 
 
 def tool(name, cache):

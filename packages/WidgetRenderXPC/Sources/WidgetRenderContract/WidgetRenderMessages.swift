@@ -1,97 +1,5 @@
 import Foundation
-
-private struct WidgetWireWriter {
-    var data: Data
-
-    init(capacity: Int = 64) {
-        data = Data(capacity: capacity)
-    }
-
-    mutating func putByte(_ value: UInt8) {
-        data.append(value)
-    }
-
-    mutating func putFlag(_ value: Bool) {
-        data.append(value ? 1 : 0)
-    }
-
-    mutating func put<T: FixedWidthInteger>(_ value: T) {
-        for shift in stride(from: T.bitWidth - 8, through: 0, by: -8) {
-            data.append(UInt8(truncatingIfNeeded: value >> shift))
-        }
-    }
-
-    mutating func putDouble(_ value: Double) {
-        put(value.bitPattern)
-    }
-
-    mutating func putBytes(_ value: Data) {
-        put(UInt32(value.count))
-        data.append(value)
-    }
-
-    mutating func putString(_ value: String) {
-        putBytes(Data(value.utf8))
-    }
-}
-
-private struct WidgetWireReader {
-    let data: Data
-    private(set) var offset: Int
-
-    init(_ data: Data) {
-        self.data = data
-        offset = data.startIndex
-    }
-
-    var remaining: Int {
-        return data.endIndex - offset
-    }
-
-    var isAtEnd: Bool {
-        return offset == data.endIndex
-    }
-
-    mutating func takeByte() -> UInt8? {
-        guard remaining >= 1 else { return nil }
-        defer { offset += 1 }
-        return data[offset]
-    }
-
-    mutating func takeFlag() -> Bool? {
-        guard let byte = takeByte(), byte <= 1 else { return nil }
-        return byte == 1
-    }
-
-    mutating func take<T: FixedWidthInteger>(_ type: T.Type = T.self) -> T? {
-        let size = T.bitWidth / 8
-        guard remaining >= size else { return nil }
-        var raw: UInt64 = 0
-        for index in offset ..< offset + size {
-            raw = (raw << 8) | UInt64(data[index])
-        }
-        offset += size
-        return T(truncatingIfNeeded: raw)
-    }
-
-    mutating func takeDouble() -> Double? {
-        return take(UInt64.self).map(Double.init(bitPattern:))
-    }
-
-    mutating func takeBytes(maximum: Int) -> Data? {
-        guard let rawCount = take(UInt32.self) else { return nil }
-        let count = Int(rawCount)
-        guard count <= maximum, count <= remaining else { return nil }
-        let slice = Data(data[offset ..< offset + count])
-        offset += count
-        return slice
-    }
-
-    mutating func takeString(maximum: Int) -> String? {
-        guard let bytes = takeBytes(maximum: maximum) else { return nil }
-        return String(data: bytes, encoding: .utf8)
-    }
-}
+import PlatformServices
 
 private extension WidgetRemoteInput.Kind {
     var wireTag: UInt8 {
@@ -145,9 +53,7 @@ public enum WidgetRenderReply: Equatable {
         case let .payload(html):
             let count = html.utf8.count
             guard count >= 1, count <= WidgetRenderLimits.maxPayloadBytes else { return nil }
-            var writer = WidgetWireWriter(capacity: 4 + count)
-            writer.putString(html)
-            return writer.data
+            return IsolatedWriter.write(capacity: 4 + count) { $0.put(html) }
         }
     }
 }
@@ -176,66 +82,56 @@ public enum WidgetRenderRequest: Equatable {
         guard isValid else { return nil }
         switch self {
         case let .decodePayload(payload, gzipOnly):
-            var writer = WidgetWireWriter(capacity: 5 + payload.count)
-            writer.putFlag(gzipOnly)
-            writer.putBytes(payload)
-            return (.decodePayload, writer.data)
+            return (.decodePayload, IsolatedWriter.write(capacity: 5 + payload.count) {
+                $0.put(gzipOnly)
+                $0.put(payload)
+            })
         case let .input(event):
-            var writer = WidgetWireWriter(capacity: 62)
-            writer.putByte(event.kind.wireTag)
-            writer.putFlag(event.precise)
-            writer.putDouble(event.x)
-            writer.putDouble(event.y)
-            writer.put(Int32(event.clickCount))
-            writer.put(UInt64(event.modifiers))
-            writer.putDouble(event.deltaX)
-            writer.putDouble(event.deltaY)
-            writer.put(UInt64(event.phase))
-            writer.put(UInt64(event.momentumPhase))
-            return (.input, writer.data)
+            return (.input, IsolatedWriter.write(capacity: 62) {
+                $0.put(event.kind.wireTag)
+                $0.put(event.precise)
+                $0.put(event.x)
+                $0.put(event.y)
+                $0.put(Int32(event.clickCount))
+                $0.put(UInt64(event.modifiers))
+                $0.put(event.deltaX)
+                $0.put(event.deltaY)
+                $0.put(UInt64(event.phase))
+                $0.put(UInt64(event.momentumPhase))
+            })
         }
     }
 
     public init?(_ operation: WidgetRenderOperation, body: Data) {
-        guard body.count <= operation.maximumRequestBytes else { return nil }
-        var reader = WidgetWireReader(body)
-        switch operation {
-        case .decodePayload:
-            guard let gzipOnly = reader.takeFlag(),
-                  let payload = reader.takeBytes(maximum: WidgetRenderLimits.maxPayloadBytes),
-                  reader.isAtEnd else { return nil }
-            self = .decodePayload(payload: payload, gzipOnly: gzipOnly)
-        case .input:
-            guard let rawKind = reader.takeByte(),
-                  let kind = WidgetRemoteInput.Kind(wireTag: rawKind),
-                  let precise = reader.takeFlag(),
-                  let x = reader.takeDouble(),
-                  let y = reader.takeDouble(),
-                  let clicks = reader.take(Int32.self),
-                  let rawModifiers = reader.take(UInt64.self),
-                  let modifiers = UInt(exactly: rawModifiers),
-                  let deltaX = reader.takeDouble(),
-                  let deltaY = reader.takeDouble(),
-                  let rawPhase = reader.take(UInt64.self),
-                  let phase = UInt(exactly: rawPhase),
-                  let rawMomentum = reader.take(UInt64.self),
-                  let momentum = UInt(exactly: rawMomentum),
-                  reader.isAtEnd else { return nil }
-            self = .input(WidgetRemoteInput(kind: kind, x: x, y: y, clickCount: Int(clicks), modifiers: modifiers, deltaX: deltaX, deltaY: deltaY, precise: precise, phase: phase, momentumPhase: momentum))
-        }
-        guard isValid else { return nil }
+        guard body.count <= operation.maximumRequestBytes,
+              let request = IsolatedReader.read(body, { reader -> WidgetRenderRequest in
+                  switch operation {
+                  case .decodePayload:
+                      let gzipOnly = try reader.bool()
+                      return .decodePayload(payload: try reader.bytes(maximum: WidgetRenderLimits.maxPayloadBytes), gzipOnly: gzipOnly)
+                  case .input:
+                      guard let kind = WidgetRemoteInput.Kind(wireTag: try reader.integer()) else { throw IsolatedFailureCode.malformedInput }
+                      let precise = try reader.bool(), x = try reader.double(), y = try reader.double()
+                      let clicks = Int(try reader.integer(Int32.self))
+                      guard let modifiers = UInt(exactly: try reader.integer(UInt64.self)) else { throw IsolatedFailureCode.malformedInput }
+                      let deltaX = try reader.double(), deltaY = try reader.double()
+                      guard let phase = UInt(exactly: try reader.integer(UInt64.self)),
+                            let momentum = UInt(exactly: try reader.integer(UInt64.self)) else { throw IsolatedFailureCode.malformedInput }
+                      return .input(WidgetRemoteInput(kind: kind, x: x, y: y, clickCount: clicks, modifiers: modifiers, deltaX: deltaX, deltaY: deltaY, precise: precise, phase: phase, momentumPhase: momentum))
+                  }
+              }), request.isValid else { return nil }
+        self = request
     }
 
     public func decodeReply(_ body: Data) -> WidgetRenderReply? {
         guard isValid, body.count <= operation.maximumReplyBytes else { return nil }
-        var reader = WidgetWireReader(body)
         switch self {
         case .decodePayload:
-            guard let html = reader.takeString(maximum: WidgetRenderLimits.maxPayloadBytes),
-                  reader.isAtEnd, !html.isEmpty, html.utf8.count <= WidgetRenderLimits.maxPayloadBytes else {
-                return nil
+            return IsolatedReader.read(body) { reader in
+                let html = try reader.string(maximum: WidgetRenderLimits.maxPayloadBytes)
+                try reader.check(!html.isEmpty)
+                return .payload(html)
             }
-            return .payload(html)
         case .input:
             return nil
         }

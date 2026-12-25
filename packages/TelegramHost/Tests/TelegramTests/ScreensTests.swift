@@ -26,11 +26,11 @@ final class ScreensTests: XCTestCase {
 
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
-    private func run(_ arguments: [String]) throws -> (status: Int32, elements: [[String: Any]], log: String) {
+    private func run(_ arguments: [String], environment: [String: String] = [:]) throws -> (status: Int32, elements: [[String: Any]], log: String) {
         let tree = folder.appendingPathComponent("tree.json"), output = Pipe(), process = Process()
         process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
         process.arguments = ["--root", folder.appendingPathComponent("root").path] + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
-        process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
+        process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }.merging(environment) { $1 }
         process.standardError = output
         try? FileManager.default.removeItem(at: tree)
         try process.run()
@@ -40,8 +40,8 @@ final class ScreensTests: XCTestCase {
         return (process.terminationStatus, saved ?? [], log)
     }
 
-    private func shown(_ arguments: String...) throws -> [[String: Any]] {
-        let result = try run(["--day", "--wait", "3"] + arguments)
+    private func shown(_ arguments: String..., environment: [String: String] = [:]) throws -> [[String: Any]] {
+        let result = try run(["--day", "--wait", "3"] + arguments, environment: environment)
         XCTAssertEqual(result.status, 0, result.log)
         return result.elements
     }
@@ -102,6 +102,16 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(try Array(toggles(run(screen).elements).prefix(2)), [false, true])
         XCTAssertEqual(try Array(toggles(run(screen + ["--click", "614,334", "--wait", "2"]).elements).prefix(2)), [false, false])
         XCTAssertEqual(try Array(toggles(run(screen).elements).prefix(2)), [false, false])
+    }
+
+
+    func testARightToLeftInterfacePutsTheSwitchLeftOfItsTitle() throws {
+        for (turned, value) in [(false, "0"), (true, "1")] {
+            let page = try shown("--open", "settings.general", environment: ["TG_RTL_INTERFACE": value])
+            func left(_ matches: ([String: Any]) -> Bool) throws -> Double { try XCTUnwrap((page.first(where: matches)?["frame"] as? [NSNumber])?.first?.doubleValue) }
+            let title = try left { $0["text"] as? String == "Check Spelling While Typing" }, toggle = try left { $0["kind"] as? String == "toggle" }
+            XCTAssertEqual(toggle < title, turned, "\(toggle) \(title)")
+        }
     }
 
     func testAShortcutIsRecordedFromTheKeyboard() throws {

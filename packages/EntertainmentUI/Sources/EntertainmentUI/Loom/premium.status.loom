@@ -42,18 +42,19 @@ func searchRequest() = category != "" ? "" : glyphs.searchQuery(query)
 func searchValues() = searchRules.searchValues(searchRequest(), category, catalog.categories, keywords)
 func foundRequest() = searchValues() == nil ? "" : searchRequest()
 func searchLoading() = searchRules.searchLoading(searchRequest(), category, searchValues(), found)
-func searchItems() = searchLoading() ? [] : rules.uniqueBy((found?.local ?? []) + searchRules.matchingLabels(catalog.statusSearch, searchValues()), "fileId")
+func searchItems() = searchLoading() ? [] : rules.uniqueBy((found?.local ?? []) + searchRules.matchingLabels(catalog.statusSearch, searchValues()), "id")
 func resultSection() = ["id": "matches", "title": "", "items": searchItems()]
 func hasRecentTab(data) = mode == "status" ? count(data.recentStatus) + count(data.featuredStatus) > 0 : count(data.topReactions) + count(data.recentReactions) > 0
 func reactionPlan(data) = rules.reactionPlan(data.topReactions ?? [], data.recentReactions ?? [], data.reactions, "premiumReaction", data.premium, false)
 func plannedCatalog(data) = mergeRecord(data, mode == "status"
     ? ["recent": rules.statusItems(data.clear, data.statusDefaults ?? [], data.recentStatus ?? [], data.featuredStatus ?? [])]
     : ["recent": reactionPlan(data).popular, "recentlyUsed": reactionPlan(data).recent])
-func itemMedia(item) = item.media != nil ? item.media : ("sticker:" + item.fileId + ":inline")
-func isItemSelected(sectionId, item, selectedId) = item.selected != nil ? item.selected : (sectionId != "collectibles" && selectedId != nil && selectedId == item.fileId)
+func itemMedia(item) = item.media != nil ? item.media : ("sticker:" + itemRules.fileId(item) + ":inline")
+func isItemSelected(sectionId, item, selectedId) = item.selected != nil ? item.selected : (sectionId != "collectibles" && selectedId != nil && selectedId == itemRules.fileId(item))
 func isItemLocked(sectionId, item, premium) {
-    let locked = item.locked == true || (!premium && item.reactionCustom == true)
-    return locked || (sectionId == "matches" && !premium && item.custom == true)
+    let reaction = mode == "reaction" && (sectionId == "recent" || sectionId == "recentlyUsed")
+    let locked = item.locked == true || (!premium && reaction && item.isCustomEmoji == true)
+    return locked || (sectionId == "matches" && !premium && rules.reactionIsCustom(item))
 }
 func isSectionLocked(section, premium) = section.hasPremium != nil ? (section.hasPremium && !premium) : (section.locked == true)
 func isSectionCollapsed(section, premium) = section.collapsed != nil ? section.collapsed : (isSectionLocked(section, premium) || section.installed == false)
@@ -69,7 +70,7 @@ func catalogSections(data) {
 func packTabs(sections) = map(filter(sections, s => s.pack == true), s => ["id": s.id, "pack": true, "title": s.title, "installed": s.installed, "media": count(s.items) > 0 ? itemMedia(s.items[0]) : ""])
 func shownCount(section) = revealed[section.id] ? count(section.items) : section.id == "recent" && mode == "status" ? min(39, count(section.items)) : isSectionCollapsed(section, catalog.premium) && count(section.items) > 24 ? 23 : count(section.items)
 func pickerSections(sections) = filter(sections, section => section.id != "recentlyUsed" || count(section.items) > 0)
-func canClearRecent(section) = section.id == "recentlyUsed" && any(section.items, item => item.custom == true)
+func canClearRecent(section) = section.id == "recentlyUsed" && any(section.items, item => rules.reactionIsCustom(item))
 func sectionTitleKey(section) = section.id != "recentlyUsed" ? section.titleKey : canClearRecent(section) ? "Reactions.RecentlyUsed" : "Reactions.Popular"
 func categoryEmoji(group) = count(group.identifiers ?? []) > 0 ? group.identifiers[0] : ""
 
@@ -130,7 +131,7 @@ on reactionMenu(value) {
         if value == "copy" {
             emojiStatus.copyEmoji(menuItem.id, itemRules.copyText(menuItem), menuItem.stickerText == nil)
         } else if value == "quick" {
-            stickers.setQuickReaction(menuItem.stickerText != nil ? ["builtin": menuItem.stickerText] : ["custom": menuItem.fileId])
+            stickers.setQuickReaction(menuItem.stickerText != nil ? ["builtin": menuItem.stickerText] : ["custom": itemRules.fileId(menuItem)])
         }
     }
     menuItem = nil

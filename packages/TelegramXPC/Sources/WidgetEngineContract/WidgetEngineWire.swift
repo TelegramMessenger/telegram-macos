@@ -5,25 +5,19 @@ package enum WidgetEngineWire {
     package static let maximumPayloadBytes = 32 << 20
     package static let input: UInt16 = 1, ping: UInt16 = 2
 
-    fileprivate static func body(capacity: Int = 0, _ write: (inout IsolatedWriter) -> Void) -> Data {
-        var writer = IsolatedWriter(capacity: capacity)
-        write(&writer)
-        return writer.data
-    }
-
     package static func encode(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) -> Data { encode(.message(message)) }
     package static func encode(_ call: WidgetEngineCall) -> Data { encode(.call(call)) }
     package static func encodeOpen(features: String, backend: String) -> Data { encode(.open(features: features, backend: backend)) }
     package static func input(_ data: Data) -> WidgetEngineInput? { IsolatedReader.read(data) { try WidgetEngineInput(&$0) } }
     private static func encode(_ input: WidgetEngineInput) -> Data { IsolatedWriter.payload([input]) }
 
-    package static func encode(flag: Bool) -> Data { body { $0.put(flag) } }
+    package static func encode(flag: Bool) -> Data { IsolatedWriter.write { $0.put(flag) } }
     package static func flag(_ data: Data) -> Bool? { IsolatedReader.read(data) { try $0.bool() } }
-    package static func encode(text: String?) -> Data { body(capacity: 5 + (text?.utf8.count ?? 0)) { $0.put(text) { $0.put($1) } } }
+    package static func encode(text: String?) -> Data { IsolatedWriter.write(capacity: 5 + (text?.utf8.count ?? 0)) { $0.put(text) { $0.put($1) } } }
     package static func text(_ data: Data) -> String?? { IsolatedReader.read(data) { try $0.optional { try $0.text() } } }
 
     package static func encode(answer json: String, binary: Data?) -> Data {
-        body(capacity: 9 + json.utf8.count + (binary?.count ?? 0)) {
+        IsolatedWriter.write(capacity: 9 + json.utf8.count + (binary?.count ?? 0)) {
             $0.put(json)
             $0.put(binary) { $0.put($1) }
         }
@@ -71,7 +65,7 @@ package enum WidgetEngineEvent: Equatable {
 
     package var encoded: (kind: UInt16, body: Data) {
         func wire(_ kind: Kind, capacity: Int = 0, _ write: (inout IsolatedWriter) -> Void = { _ in }) -> (kind: UInt16, body: Data) {
-            (kind.rawValue, WidgetEngineWire.body(capacity: capacity, write))
+            (kind.rawValue, IsolatedWriter.write(capacity: capacity, write))
         }
         switch self {
         case .taskStarted: return wire(.taskStarted)
@@ -134,7 +128,7 @@ package enum WidgetValidatorCall: UInt16 {
     case open = 1, send, call
 
     package static func encodeOpen(theme: String, shared: Bool, icons: Bool) -> Data {
-        WidgetEngineWire.body { $0.put(theme); $0.put(shared); $0.put(icons) }
+        IsolatedWriter.write { $0.put(theme); $0.put(shared); $0.put(icons) }
     }
 
     package static func decodeOpen(_ body: Data) -> (theme: String, shared: Bool, icons: Bool)? {

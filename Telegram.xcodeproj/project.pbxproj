@@ -623,7 +623,6 @@
 		203539E61CF29A531AFDC6B6 /* CallsUI in Frameworks */ = {isa = PBXBuildFile; productRef = B8A8E44F7300232B017AAAB2 /* CallsUI */; };
 		29B9B2CF4D64B3C4CF4AEA48 /* SettingsUI in Frameworks */ = {isa = PBXBuildFile; productRef = F31F9758C68E1A13DB8606A5 /* SettingsUI */; };
 		4814A4962B44210D05A4FD0F /* SettingsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = B82B79FE406ED26EC2F7FE23 /* SettingsHooksInstall.swift */; };
-		AA003FE78476E3AAB311DCEE /* SelectColorHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36702F59ACDC7A0D22A78301 /* SelectColorHooksInstall.swift */; };
 		07EF0922DAB1D45FDCF8AF9E /* InlineStickerLayer in Frameworks */ = {isa = PBXBuildFile; productRef = 4C61EB52D2B03822EFD5263F /* InlineStickerLayer */; };
 		56EBFD2B3EFA2379AFACDF40 /* InstantPageRenderHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56476F0CAFE1B8E84B91B0D2 /* InstantPageRenderHooksInstall.swift */; };
 		2044E554BD4864CC673C6741 /* Spotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845CFCF457831DA800FBA7CF /* Spotlight.swift */; };
@@ -1806,7 +1805,6 @@
 		44F792B8755200C11C5F0E23 /* CallsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CallsUI; path = packages/CallsUI; sourceTree = "<group>"; };
 		E290D3695C428CE372E3F646 /* SettingsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SettingsUI; path = packages/SettingsUI; sourceTree = "<group>"; };
 		B82B79FE406ED26EC2F7FE23 /* SettingsHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SettingsHooksInstall.swift; sourceTree = "<group>"; };
-		36702F59ACDC7A0D22A78301 /* SelectColorHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SelectColorHooksInstall.swift; sourceTree = "<group>"; };
 		8BFFFE1642893AF390E041DA /* InlineStickerLayer */ = {isa = PBXFileReference; lastKnownFileType = folder; name = InlineStickerLayer; path = packages/InlineStickerLayer; sourceTree = "<group>"; };
 		7EFAFFDDB86A365C817F7F0A /* PasscodeCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PasscodeCore; path = "submodules/telegram-ios/submodules/PasscodeCore"; sourceTree = "<group>"; };
 		BA0F7C5D0E2393517FE68382 /* ModelPreviewService.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = ModelPreviewService.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -3285,7 +3283,6 @@
 				953824681CBF476B8C6CF677 /* PollResultsHooksInstall.swift */,
 				3207948EA9B8B9EFBC842BCD /* PremiumHooksInstall.swift */,
 				B82B79FE406ED26EC2F7FE23 /* SettingsHooksInstall.swift */,
-				36702F59ACDC7A0D22A78301 /* SelectColorHooksInstall.swift */,
 				CAE966DA56984311BA2F5233 /* StarsHooksInstall.swift */,
 				5C067DC7CBBA6BF3CC30396D /* StoriesHooksInstall.swift */,
 				241C84EEC6DE72CAF8FED0F1 /* AppLinksInstall.swift */,
@@ -5002,7 +4999,6 @@
 				6DCB4879C6F331129C3908BC /* StartupAlert.swift in Sources */,
 				C66EE0C30FDB4353A7C1C2C9 /* NotificationListenerHooksInstall.swift in Sources */,
 				4814A4962B44210D05A4FD0F /* SettingsHooksInstall.swift in Sources */,
-				AA003FE78476E3AAB311DCEE /* SelectColorHooksInstall.swift in Sources */,
 				7B27329A7087080525860916 /* StoriesHooksInstall.swift in Sources */,
 				C3DE885F0790451E9D758EAD /* PollResultsHooksInstall.swift in Sources */,
 				7415E10BDD9D893298084BAF /* GalleryUIHooksInstall.swift in Sources */,

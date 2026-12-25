@@ -281,7 +281,6 @@ func getBboxDetails(_ bbox:CGRect, ascent:inout CGFloat, descent:inout CGFloat) 
 
  The typesetter uses a stateful approach where it maintains:
  - Current position (`currentPosition`) for placing elements
- - Display atom array (`displayAtoms`) collecting rendered elements
  - Font and style information for determining sizes and positioning
  - Line breaking state when width constraints are active
 
@@ -330,7 +329,6 @@ func getBboxDetails(_ bbox:CGRect, ascent:inout CGFloat, descent:inout CGFloat) 
  */
 class MTTypesetter {
     var font:MTFont!
-    var displayAtoms = [MTDisplay]()
     var currentPosition = CGPoint()
     var style:MTLineStyle { didSet { _styleFont = nil } }
     private var _styleFont:MTFont?
@@ -381,7 +379,6 @@ class MTTypesetter {
     
     init(withFont font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool, maxWidth:CGFloat = 0) {
         self.font = font
-        self.displayAtoms = [MTDisplay]()
         self.cramped = cramped
         self.spaced = spaced
         self.maxWidth = maxWidth
@@ -483,75 +480,6 @@ class MTTypesetter {
     // superscript is cramped only if the current style is cramped
     func superScriptCramped() -> Bool { cramped }
     
-    func superScriptShiftUp() -> CGFloat {
-        if cramped {
-            return styleFont.mathTable!.superscriptShiftUpCramped;
-        } else {
-            return styleFont.mathTable!.superscriptShiftUp;
-        }
-    }
-    
-    // make scripts for the last atom
-    // index is the index of the element which is getting the sub/super scripts.
-    func makeScripts(_ atom: MTMathAtom?, display:MTDisplay?, delta:CGFloat) {
-        guard let atom = atom else { return }
-        guard atom.subScript != nil || atom.superScript != nil else { return }
-        guard let mathTable = styleFont.mathTable else { return }
-
-        var superScriptShiftUp = 0.0
-        var subscriptShiftDown = 0.0
-
-        if !(display is MTCTLineDisplay), let display = display {
-            let scriptFontSize = Self.getStyleSize(self.scriptStyle(), font:font)
-            let scriptFont = font.copy(withSize: scriptFontSize)
-            let scriptFontMetrics = scriptFont.mathTable
-
-            if let scriptFontMetrics = scriptFontMetrics {
-                superScriptShiftUp = display.ascent - scriptFontMetrics.superscriptBaselineDropMax
-                subscriptShiftDown = display.descent + scriptFontMetrics.subscriptBaselineDropMin
-            }
-        }
-
-        if atom.superScript == nil {
-            guard let _subscript = MTTypesetter.createLineForMathList(atom.subScript, font:font, style:self.scriptStyle(), cramped:self.subscriptCramped()) else { return }
-
-            subscriptShiftDown = fmax(subscriptShiftDown, mathTable.subscriptShiftDown);
-            subscriptShiftDown = fmax(subscriptShiftDown, _subscript.ascent - mathTable.subscriptTopMax);
-            _subscript.position = CGPoint(x: currentPosition.x, y: currentPosition.y - subscriptShiftDown);
-            displayAtoms.append(_subscript)
-            currentPosition.x += _subscript.width + mathTable.spaceAfterScript;
-            return;
-        }
-        
-        guard let superScript = MTTypesetter.createLineForMathList(atom.superScript, font:font, style:self.scriptStyle(), cramped:self.superScriptCramped()) else { return }
-        superScriptShiftUp = fmax(superScriptShiftUp, self.superScriptShiftUp());
-        superScriptShiftUp = fmax(superScriptShiftUp, superScript.descent + mathTable.superscriptBottomMin);
-
-        if atom.subScript == nil {
-            superScript.position = CGPoint(x: currentPosition.x, y: currentPosition.y + superScriptShiftUp);
-            displayAtoms.append(superScript)
-            currentPosition.x += superScript.width + mathTable.spaceAfterScript;
-            return;
-        }
-        guard let ssubscript = MTTypesetter.createLineForMathList(atom.subScript, font:font, style:self.scriptStyle(), cramped:self.subscriptCramped()) else { return }
-        subscriptShiftDown = fmax(subscriptShiftDown, mathTable.subscriptShiftDown);
-
-        let subSuperScriptGap = (superScriptShiftUp - superScript.descent) + (subscriptShiftDown - ssubscript.ascent);
-        if (subSuperScriptGap < mathTable.subSuperscriptGapMin) {
-            subscriptShiftDown += mathTable.subSuperscriptGapMin - subSuperScriptGap;
-            let superscriptBottomDelta = mathTable.superscriptBottomMaxWithSubscript - (superScriptShiftUp - superScript.descent);
-            if (superscriptBottomDelta > 0) {
-                superScriptShiftUp += superscriptBottomDelta;
-                subscriptShiftDown -= superscriptBottomDelta;
-            }
-        }
-        superScript.position = CGPoint(x: currentPosition.x + delta, y: currentPosition.y + superScriptShiftUp);
-        displayAtoms.append(superScript)
-        ssubscript.position = CGPoint(x: currentPosition.x, y: currentPosition.y - subscriptShiftDown);
-        displayAtoms.append(ssubscript)
-        currentPosition.x += max(superScript.width + delta, ssubscript.width) + mathTable.spaceAfterScript;
-    }
-
     func numeratorShiftUp(_ hasRule:Bool) -> CGFloat {
         if hasRule {
             if style == .display {
@@ -958,49 +886,42 @@ class MTTypesetter {
     }
     
     func addLimitsToDisplay(_ display:MTDisplay?, forOperator op:MTLargeOperator, delta:CGFloat) -> MTDisplay? {
-        // If there is no subscript or superscript, just return the current display
-        if op.subScript == nil && op.superScript == nil {
+        // Side scripts belong to the tokenizer and display generator. Only centered limits are handled here.
+        guard op.placesLimits(in: style), op.subScript != nil || op.superScript != nil else {
             currentPosition.x += display!.width
             return display;
         }
-        // Show limits above/below in both display and text (inline) modes
-        if op.placesLimits(in: style) {
-            // make limits (above/below positioning)
-            var superScript:MTMathListDisplay? = nil, subScript:MTMathListDisplay? = nil
+        // make limits (above/below positioning)
+        var superScript:MTMathListDisplay? = nil, subScript:MTMathListDisplay? = nil
 
-            // Scale font for script style before creating scripts
-            // This matches how MTDisplayPreRenderer.renderScript() handles script sizing
-            let scriptStyle = self.scriptStyle()
-            let scriptFontSize = MTTypesetter.getStyleSize(scriptStyle, font: font)
-            let scriptFont = font.copy(withSize: scriptFontSize)
+        // Scale font for script style before creating scripts
+        // This matches how MTDisplayPreRenderer.renderScript() handles script sizing
+        let scriptStyle = self.scriptStyle()
+        let scriptFontSize = MTTypesetter.getStyleSize(scriptStyle, font: font)
+        let scriptFont = font.copy(withSize: scriptFontSize)
 
-            if op.superScript != nil {
-                superScript = MTTypesetter.createLineForMathList(op.superScript, font:scriptFont, style:scriptStyle, cramped:self.superScriptCramped())
-            }
-            if op.subScript != nil {
-                subScript = MTTypesetter.createLineForMathList(op.subScript, font:scriptFont, style:scriptStyle, cramped:self.subscriptCramped())
-            }
-            assert((superScript != nil) || (subScript != nil), "At least one of superscript or subscript should have been present.");
-            let opsDisplay = MTLargeOpLimitsDisplay(withNucleus:display, upperLimit:superScript, lowerLimit:subScript, limitShift:delta/2, extraPadding:0)
-
-            // Use standard OpenType MATH metrics for limit spacing
-            if superScript != nil {
-                let upperLimitGap = max(styleFont.mathTable!.upperLimitGapMin, styleFont.mathTable!.upperLimitBaselineRiseMin - superScript!.descent);
-                opsDisplay.upperLimitGap = upperLimitGap;
-            }
-            if subScript != nil {
-                let lowerLimitGap = max(styleFont.mathTable!.lowerLimitGapMin, styleFont.mathTable!.lowerLimitBaselineDropMin - subScript!.ascent);
-                opsDisplay.lowerLimitGap = lowerLimitGap;
-            }
-            opsDisplay.position = currentPosition;
-            opsDisplay.range = op.indexRange;
-            currentPosition.x += opsDisplay.width;
-            return opsDisplay;
-        } else {
-            currentPosition.x += display!.width;
-            self.makeScripts(op, display:display, delta:delta)
-            return display;
+        if op.superScript != nil {
+            superScript = MTTypesetter.createLineForMathList(op.superScript, font:scriptFont, style:scriptStyle, cramped:self.superScriptCramped())
         }
+        if op.subScript != nil {
+            subScript = MTTypesetter.createLineForMathList(op.subScript, font:scriptFont, style:scriptStyle, cramped:self.subscriptCramped())
+        }
+        assert((superScript != nil) || (subScript != nil), "At least one of superscript or subscript should have been present.");
+        let opsDisplay = MTLargeOpLimitsDisplay(withNucleus:display, upperLimit:superScript, lowerLimit:subScript, limitShift:delta/2, extraPadding:0)
+
+        // Use standard OpenType MATH metrics for limit spacing
+        if superScript != nil {
+            let upperLimitGap = max(styleFont.mathTable!.upperLimitGapMin, styleFont.mathTable!.upperLimitBaselineRiseMin - superScript!.descent);
+            opsDisplay.upperLimitGap = upperLimitGap;
+        }
+        if subScript != nil {
+            let lowerLimitGap = max(styleFont.mathTable!.lowerLimitGapMin, styleFont.mathTable!.lowerLimitBaselineDropMin - subScript!.ascent);
+            opsDisplay.lowerLimitGap = lowerLimitGap;
+        }
+        opsDisplay.position = currentPosition;
+        opsDisplay.range = op.indexRange;
+        currentPosition.x += opsDisplay.width;
+        return opsDisplay;
     }
     
     // MARK: - Large delimiters

@@ -23,12 +23,17 @@ public protocol DesktopApplicationHost: AnyObject {
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor
 }
 
-open class DesktopApplication {
+open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
     private let host: DesktopApplicationHost
     private let center: NotificationCenter
     private let eventPrefix: String
     public private(set) var isTerminating = false
     private var modalResults: [Int?] = []
+    private lazy var appWindows = DesktopWindows { [unowned self] isAlone in
+        let native = isAlone ? host.windows.map(host.windowState) : [], isShown = isRunning && !isHidden
+        return DesktopWindows.Surroundings(isActive: isActive, isVisible: isShown && (native.isEmpty || native.contains(where: \.isVisible)),
+                                           isMinimized: !native.isEmpty && native.allSatisfy(\.isMinimized))
+    }
     public private(set) var isRunning = false
     public private(set) var isActive = false
     public private(set) var isHidden = false
@@ -65,6 +70,7 @@ open class DesktopApplication {
         didRun()
         isRunning = false
         isActive = false
+        appWindows.refresh()
     }
 
     public func terminate() {
@@ -81,6 +87,11 @@ open class DesktopApplication {
         guard isRunning, !isTerminating else { return }
         pending = (active && !hidden, hidden)
         guard !updating else { return }
+        applyUpdates()
+        appWindows.refresh()
+    }
+
+    private func applyUpdates() {
         updating = true
         defer { updating = false }
         while let next = pending, !isTerminating {
@@ -102,8 +113,15 @@ open class DesktopApplication {
         }
     }
 
-    public func screenParametersChanged() { if isRunning && !isTerminating { post(.didChangeScreenParameters) } }
-    public func occlusionChanged() { if isRunning && !isTerminating { post(.didChangeOcclusionState) } }
+    public func screenParametersChanged() {
+        if isRunning && !isTerminating { post(.didChangeScreenParameters) }
+        appWindows.refresh()
+    }
+
+    public func occlusionChanged() {
+        if isRunning && !isTerminating { post(.didChangeOcclusionState) }
+        appWindows.refresh()
+    }
 
     @discardableResult public func runModal(for window: AnyObject) -> Int {
         guard isRunning, !isTerminating, host.windows.contains(where: { $0 === window }) else { return -1 }
@@ -129,15 +147,33 @@ open class DesktopApplication {
     public var isVisible: Bool {
         !isHidden && host.windows.contains { host.windowState($0).isVisible }
     }
-    public var keyWindow: AnyObject? { host.windows.first { host.windowState($0).isKey } }
+    package var nativeKeyWindow: AnyObject? { host.windows.first { host.windowState($0).isKey } }
+    public var keyWindow: AnyObject? { appWindows.all.isEmpty ? nativeKeyWindow : appWindows.key }
     public func hasWindow(named name: String) -> Bool {
         host.windows.contains { ($0 as? PlatformNamedWindow)?.name == name }
     }
-    public func windowState(_ window: AnyObject) -> PlatformWindowState { host.windowState(window) }
-    public func windowHit(at point: CGPoint) -> PlatformWindowHit? { host.windowHit(at: point) }
-    public func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-        host.observeWindow(window, events: events, handler: handler)
+
+    private func appWindow(_ window: AnyObject) -> PlatformTrackedWindow? {
+        host.windows.contains { $0 === window } ? nil : window as? PlatformTrackedWindow
     }
+
+    public func track(_ window: PlatformTrackedWindow, _ change: PlatformWindowChange) { appWindows.track(window, change) }
+    public func windowState(_ window: AnyObject) -> PlatformWindowState {
+        appWindow(window).map(appWindows.state) ?? host.windowState(window)
+    }
+    public func windowHit(at point: CGPoint) -> PlatformWindowHit? {
+        appWindows.hit(at: point).map { PlatformWindowHit(window: $0, point: $0.convertFromScreen(NSMakeRect(point.x, point.y, 0, 0)).origin) } ?? host.windowHit(at: point)
+    }
+    public func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
+        appWindow(window).map { appWindows.observe($0, events, handler) } ?? host.observeWindow(window, events: events, handler: handler)
+    }
+
+    public var windows: [AnyObject] { appWindows.all.isEmpty ? host.windows : appWindows.all.map { $0 } }
+    public var hasModalWindow: Bool { !modalResults.isEmpty }
+    public func window(number: Int) -> PlatformWindow? { appWindows.all.first { $0.windowNumber == number } }
+    public func windowNumber(at screenPoint: CGPoint, below number: Int) -> Int { appWindows.hit(at: screenPoint, below: number)?.windowNumber ?? 0 }
+    public func windows(above window: PlatformWindow) -> [PlatformWindow] { appWindows.above(window) }
+    public func receiver(at screenPoint: CGPoint, below window: PlatformWindow) -> PlatformWindow? { appWindows.hit(at: screenPoint, below: window.windowNumber) }
 
     public func hide() { host.hide() }
     public func setActivationPolicy(_ policy: PlatformActivationPolicy) { host.setActivationPolicy(policy) }

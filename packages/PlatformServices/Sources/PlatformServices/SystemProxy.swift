@@ -188,12 +188,15 @@ public protocol PlatformSystemProxy: Sendable {
     func currentSettings() -> SystemProxySettings
     func resolve(for url: URL) -> SystemProxyResolution
     func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void)
+    func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation?
 }
 
 public extension PlatformSystemProxy {
     func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void) {
         completion(resolve(for: url))
     }
+
+    func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? { nil }
 
     func resolve(host: String, port: UInt16 = 443, scheme: String = "https") -> SystemProxyResolution {
         guard let url = Self.makeURL(host: host, port: port, scheme: scheme) else {

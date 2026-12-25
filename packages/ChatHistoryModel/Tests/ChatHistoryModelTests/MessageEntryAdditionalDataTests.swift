@@ -23,6 +23,29 @@ final class MessageEntryAdditionalDataTests: XCTestCase {
         }
     }
 
+    func testARevealedSpoilerMakesANewRowForThatMessageOnly() {
+        _ = installTestThemeOnce
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        func message(_ id: Int32) -> Message {
+            Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1000 + id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "a secret", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        }
+        let history = [1, 2].map { MessageHistoryEntry(message: message($0), isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false)) }
+        func rows(_ revealed: Set<MessageId>) -> [Int32: MessageEntryAdditionalData] {
+            var result: [Int32: MessageEntryAdditionalData] = [:]
+            for entry in messageEntries(history, spoilersRevealed: revealed) {
+                if let message = entry.message { result[message.id.id] = entry.additionalData }
+            }
+            return result
+        }
+
+        let hidden = rows([])
+        let shown = rows([message(1).id])
+        XCTAssertNotEqual(shown[1], hidden[1])
+        XCTAssertEqual(shown[2], hidden[2])
+        XCTAssertEqual(shown[1]?.spoilerRevealed, true)
+        XCTAssertEqual(hidden[1]?.withOverlay(isRevealed: false, factCheckRevealed: false, solutionRevealed: false, pollStateData: .init(), isThreadLoading: false, transribeState: nil, spoilerRevealed: true).spoilerRevealed, true)
+    }
+
     func testWallpaperProjectionTracksPresenceAndComparesValuesAcrossUpdates() throws {
         typealias Projection = MessageEntryAdditionalData.CachedDataProjection
         let user = CachedUserData()

@@ -51,13 +51,13 @@ public final class WindowsApplication: DesktopApplication, PlatformApplication {
         }
         return ({ [self] in
             disabled += host.windows.filter { $0 !== window && host.setEnabled(false, for: $0) }
-            if let key = keyWindow, key !== window { host.focus(window) }
+            if let key = nativeKeyWindow, key !== window { host.focus(window) }
         }, { [self] in
             observation.cancel()
             disabled.forEach { host.setEnabled(true, for: $0) }
             if wasDisabled { host.setEnabled(false, for: window) }
             let state = host.windowState(window)
-            let lostFocus = wasInFront && !state.isOrderedIn && keyWindow == nil
+            let lostFocus = wasInFront && !state.isOrderedIn && nativeKeyWindow == nil
             if !isTerminating, state.isKey || lostFocus { returnFocus(to: disabled) }
         })
     }

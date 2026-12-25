@@ -172,7 +172,21 @@ public extension PlatformFilePanels {
         return nil
     }
 
-    func choosePhotosFromOpenPanel(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
+    @discardableResult func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost,
+                                 completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+        return open(request, host: host, willPresent: nil, completion: completion)
+    }
+
+    @discardableResult func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost,
+                                 completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
+        return save(request, host: host, willPresent: nil, completion: completion)
+    }
+}
+
+public protocol OpenPanelPhotoPicker: PlatformFilePanels {}
+
+public extension OpenPanelPhotoPicker {
+    func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
         let request = PlatformOpenPanelRequest(allowsMultipleSelection: limit != 1, allowedContentTypeIdentifiers: ["public.image", "public.movie"])
         return open(request, host: .sheet(window: window)) { result in
             guard case let .chosen(urls) = result else { return completion([]) }
@@ -192,16 +206,6 @@ public extension PlatformFilePanels {
             }
             completion(photos)
         }
-    }
-
-    @discardableResult func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost,
-                                 completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
-        return open(request, host: host, willPresent: nil, completion: completion)
-    }
-
-    @discardableResult func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost,
-                                 completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
-        return save(request, host: host, willPresent: nil, completion: completion)
     }
 }
 

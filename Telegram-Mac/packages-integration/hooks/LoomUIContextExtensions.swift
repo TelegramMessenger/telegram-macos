@@ -170,11 +170,8 @@ extension AccountContext {
         hooks.joinConference = { [weak self] info, reference in
             if let self { CallsUI.joinConference(context: self, info: info, reference: reference) }
         }
-        hooks.pickAutoremoveChats = { [weak self] timeout, apply in if let self { LoomScreens.present("share.modal", context: self, native: ["share": SettingsAutoremoveCallbackObject(self, currentValue: timeout, callback: apply)], window: self.window) } }
         hooks.walletProtection = PasscodeCredentialHooks.shared.walletProtection() |> map { $0.map { (enabled: $0.enabled, biometricsEnabled: $0.biometricsEnabled) } }
         hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, AIAssistantLoomScreens.shortcutsBinding, AIAssistantLoomScreens.profileBinding, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor, AIAssistantLoomScreens.sidebarBinding)
-        hooks.solarTimes = nightSolarTimes
-        hooks.locateNight = locateNightSchedule
         func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.host() ?? $0.ownerScreen?.hostObject(name) as T?).map(read) } }
         func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
             { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }

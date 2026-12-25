@@ -838,6 +838,12 @@ public final class ChatInteraction {
     public var openTonAddressContextMenu: (String)->Void = { _ in }
     
     public var toggleQuote: (QuoteMessageIndex)->Void = { _ in }
+    public var spoilerRevealed: (MessageId)->Void = { _ in }
+
+    public func revealSpoiler(_ messageId: MessageId) {
+        update { $0.updatedInterfaceState { $0.withRevealedSpoiler(messageId) } }
+        spoilerRevealed(messageId)
+    }
     public var toggleDetails: (DetailsMessageIndex)->Void = { _ in }
 
     public var markAdAsSeen:(Data)->Void = { _ in }

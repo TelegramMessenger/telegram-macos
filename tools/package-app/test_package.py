@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -354,7 +355,7 @@ class LinuxPackageTests(unittest.TestCase):
 
     def menu(self, folder):
         for name in ("app/telegram.desktop", "app/logo.png"):
-            self.put(name, "[Desktop Entry]\nName=Telegram\nExec=Telegram %u\nIcon=telegram\n")
+            self.put(name, "[Desktop Entry]\nType=Application\nName=Telegram\nExec=Telegram %u\nIcon=telegram\n")
         target = self.root / folder
         target.mkdir()
         package.add_menu_entry(self.root / "app", {"entry": "telegram.desktop", "icon": "logo.png"}, target)
@@ -365,13 +366,27 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
         folder = self.root / "Telegram for Linux"
         self.assertEqual((self.root / "data/applications/telegram.desktop").read_text(),
-                         f'[Desktop Entry]\nName=Telegram\nExec="{folder}/Telegram" %u\nIcon={folder}/telegram.png\n')
+                         f'[Desktop Entry]\nType=Application\nName=Telegram\nExec="{folder}/Telegram" %u\nIcon={folder}/telegram.png\n')
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("gio"), "requires GLib's desktop launcher")
+    def test_the_desktop_opens_the_launcher_in_a_folder_with_reserved_characters(self):
+        link = "tg://resolve?domain=telegram&post=42"
+        for folder in ("100% done", 'a "quote" and $5', "one\\two", "with`ticks`", "a=b", "a=b 50%", "one\ttwo", "one\\two\tthree"):
+            with self.subTest(folder=folder):
+                installed = self.menu(folder)
+                self.assertEqual(installed.returncode, 0, installed.stderr)
+                self.put(f"{folder}/Telegram", '#!/bin/sh\nprintf "%s\\n" "$0" "$#" "$@"\n').chmod(0o755)
+                entry = self.root / "data/applications/telegram.desktop"
+                icon = str(self.root / folder / "telegram.png").replace("\\", "\\\\").replace("\t", "\\t")
+                self.assertIn(f"Icon={icon}", entry.read_text().splitlines())
+                launched = subprocess.run(["gio", "launch", entry, link], capture_output=True, text=True, timeout=5)
+                self.assertEqual(launched.returncode, 0, launched.stderr)
+                self.assertEqual(launched.stdout.splitlines(), [str(self.root / folder / "Telegram"), "1", link])
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
-    def test_a_folder_the_menu_cannot_name_is_refused(self):
-        result = self.menu("price $5")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("Move the folder", result.stderr)
+    def test_a_folder_with_a_line_break_is_refused(self):
+        result = self.menu("two\nlines")
+        self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root / "data").exists())
 
 

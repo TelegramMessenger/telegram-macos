@@ -348,7 +348,7 @@ final class MediaPlayerContext {
                 self.audioRenderer?.setRate(0.0)
                 self.videoRenderer.state = nil
                 self.videoRenderer.flush(removeImage: true)
-                self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: failedState?.duration ?? 0, dimensions: .zero, timestamp: max(0, failedTimestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
+                self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: failedState?.duration ?? 0, dimensions: .zero, timestamp: max(0, failedTimestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused, isFailed: true))
         }))
     }
     
@@ -613,7 +613,7 @@ final class MediaPlayerContext {
         self.videoRenderer.state = nil
         self.videoRenderer.flush(removeImage: true)
         self.timebasePromise.set(.single(nil))
-        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: loadedState.mediaBuffers.duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
+        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: loadedState.mediaBuffers.duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused, isFailed: true))
     }
 
     private func scheduleTick(after delay: Double) {
@@ -809,7 +809,8 @@ public struct MediaPlayerStatus: Equatable {
     public let volume: Float
     public let seekId: Int
     public let status: MediaPlayerPlaybackStatus
-    public init(generationTimestamp: Double, duration: Double, dimensions: CGSize, timestamp: Double, baseRate: Double, volume: Float, seekId: Int, status: MediaPlayerPlaybackStatus) {
+    public let isFailed: Bool
+    public init(generationTimestamp: Double, duration: Double, dimensions: CGSize, timestamp: Double, baseRate: Double, volume: Float, seekId: Int, status: MediaPlayerPlaybackStatus, isFailed: Bool = false) {
         self.generationTimestamp = generationTimestamp
         self.duration = duration
         self.dimensions = dimensions
@@ -818,19 +819,20 @@ public struct MediaPlayerStatus: Equatable {
         self.volume = volume
         self.seekId = seekId
         self.status = status
+        self.isFailed = isFailed
     }
 }
 
 
 public extension MediaPlayerStatus {
     func withUpdatedVolume(_ volume: Float) -> MediaPlayerStatus {
-        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: volume, seekId: self.seekId, status: self.status)
+        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: volume, seekId: self.seekId, status: self.status, isFailed: self.isFailed)
     }
     func withUpdatedTimestamp(_ timestamp: Double) -> MediaPlayerStatus {
-        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: timestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: self.status)
+        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: timestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: self.status, isFailed: self.isFailed)
     }
     func withUpdatedDuration(_ duration: Double) -> MediaPlayerStatus {
-        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: self.status)
+        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: self.status, isFailed: self.isFailed)
     }
 }
 

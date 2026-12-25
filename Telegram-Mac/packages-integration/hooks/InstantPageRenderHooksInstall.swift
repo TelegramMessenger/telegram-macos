@@ -1,4 +1,5 @@
 import AppKit; import SwiftMath
+import AppWiring
 import InstantPageRendering
 import PlatformFormulaMac; import PlatformMac
 import RichTextEditorViews; import LoomUI
@@ -10,12 +11,5 @@ func installInstantPageRenderHooks() {
         }
         return RichTextFormulaRenderResult(image: rendered.drawing.image(color: textColor.nsColor), size: rendered.size, descent: rendered.descent)
     }
-    InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { latex, fontSize, textColor, mode, authoring in
-        let renderMode: MTMathUILabelMode = mode == .inline ? .text : .display
-        let rendered = authoring ? MTMathRenderer.renderForAuthoring(latex: latex, fontSize: fontSize, mode: renderMode) : MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: renderMode)
-        guard let rendered else {
-            return nil
-        }
-        return InstantPageMathRenderResult(image: LoomImage(rendered.drawing.image(color: textColor.nsColor)), size: rendered.size, width: rendered.width, ascent: rendered.ascent, descent: rendered.descent)
-    }))
+    InstantPageRenderHooks.install(instantPageRenderHooks { LoomImage($0.image(color: $1.nsColor)) })
 }

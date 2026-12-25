@@ -92,13 +92,8 @@ public final class ChatWrappedEntry : Comparable {
         ChatWrappedEntry(appearance: AppearanceWrapperEntry(entry: entry, appearance: appearance.appearance), tag: tag, channelCommentButton: channelCommentButton)
     }
 
-    public var stableId: ChatHistoryEntryId {
-        return appearance.entry.stableId
-    }
-    
-    public var entry: ChatHistoryEntry {
-        return appearance.entry
-    }
+    public var stableId: ChatHistoryEntryId { appearance.entry.stableId }
+    public var entry: ChatHistoryEntry { appearance.entry }
 }
 
 public func ==(lhs:ChatWrappedEntry, rhs: ChatWrappedEntry) -> Bool {

@@ -743,10 +743,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let networkArguments = NetworkInitializationArguments(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: OngoingCallContext.maxLayer, voipVersions: .supported, appData: appData, externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in return .complete() }, autolockDeadine: .single(nil), encryptionProvider: OpenSSLEncryptionProvider(), deviceModelName: ApiEnvironment.customDeviceModel ?? systemDeviceModel, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: RustNetworkEngineFactory())
         let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption) { [weak self] progress in
             guard let self else { return }
-            let existing = DatabaseUpgradeOverlay.existing(in: self.window)
-            let overlay = existing.flatMap { $0.isDismissing ? nil : $0 } ?? DatabaseUpgradeOverlay(size: self.window.bounds.size)
-            overlay?.setProgress(progress)
-            overlay?.show(in: self.window, behindContent: true)
+            DatabaseUpgradeOverlay.show(progress, in: self.window, behindContent: true)
             self.window.makeKeyAndOrderFront(self)
             self.revealLaunchWindow()
         }

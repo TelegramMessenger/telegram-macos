@@ -29,6 +29,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
+        .package(name: "EmojiCatalog", path: "../EmojiCatalog"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "LocalAgent", path: "../../tools/agent-harness/Packages/LocalAgent"),
         .package(name: "Loom", path: "../Loom"),
@@ -50,6 +51,7 @@ let package = Package(
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "TextDetection", package: "LoomTelegramAPI"),
                 .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
+                .product(name: "EmojiCatalog", package: "EmojiCatalog"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
@@ -88,6 +90,7 @@ let package = Package(
                 "TelegramEngineBackend",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "EmojiCatalog", package: "EmojiCatalog"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -103,6 +106,7 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
     + [
         .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
         .product(name: "Colors", package: "Strings"),
+        .product(name: "EmojiCatalog", package: "EmojiCatalog"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         .product(name: "TextDetection", package: "LoomTelegramAPI"),
@@ -116,7 +120,7 @@ let securityKeys: [Target.Dependency] = []
 #endif
 let screenPackages = screenModules.filter { !portableModules.contains($0) && $0 != "LoomTelegramAPI" }
 let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
-    + (portableModules + screenPackages + ["Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
+    + (portableModules + screenPackages + ["EmojiCatalog", "Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
 if portableOnly {
     package.products = ["TelegramEngineBackend", "TelegramScreenBackend"].map { .library(name: $0, targets: [$0]) }
     package.dependencies = linuxPackages
