@@ -217,11 +217,12 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     private func announce(_ event: PlatformApplicationEvent) { NotificationCenter.default.post(name: Platform.current.application.notification(event), object: self) }
 
     private var input: LoomViewInput? { focusTarget as? LoomViewInput }
-    public var isComposingText: Bool { false }
-    public var hasTextResponder: Bool { input != nil }
-    public var hasEditableTextResponder: Bool { input != nil }
-    public var isEditingText: Bool { input != nil }
-    public var hasTypedText: Bool { input?.element?.style.text.isEmpty == false }
+    private var editor: LoomDocumentTextInput? { (focusTarget as? LoomView)?.documentTextInput }
+    public var isComposingText: Bool { editor.map { $0.markedRange.location != NSNotFound } ?? false }
+    public var hasTextResponder: Bool { hasEditableTextResponder }
+    public var hasEditableTextResponder: Bool { input != nil || (editor as? LoomTextEditor)?.isEditable == true }
+    public var isEditingText: Bool { hasEditableTextResponder }
+    public var hasTypedText: Bool { (input?.element?.style.text ?? editor?.string)?.isEmpty == false }
     public var textFieldOwner: AnyObject? { input }
     public var exposure: Signal<Bool, NoError> { shown.get() }
     public var keyWindowUpdater: Signal<Bool, NoError> { key.get() }
