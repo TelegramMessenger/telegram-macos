@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "ClientMicrophone.h"
+#include "ClientOutput.h"
 #include "ClientSound.h"
 
 struct MTEngine;

@@ -382,6 +382,10 @@ final class PortableHosts: HostProvider {
         return true
     }
 
+    func sourceUnderCursor(fits: (CGSize) -> Bool) -> WindowSource? { nil }
+    func pageStrip() -> PageStrip { PortablePageStrip() }
+    func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool { false }
+    func layerMount(_ layer: LoomHostLayer, frame: CGRect) -> LayerMount { PortableLayerMount(layer: layer, frame: frame) }
     func imageSurface(onResize: @escaping (CGSize) -> Void) -> ImageSurface { PortableSurface(onResize: onResize) }
     func spriteProgram(_ name: String) -> SpriteProgram? { nil }
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface { PortableSurface(onResize: onResize) }

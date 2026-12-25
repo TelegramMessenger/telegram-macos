@@ -432,14 +432,6 @@ func installPeerInfoUIHooks() {
     }
     hooks.selectionRestriction = MessageActionsRestriction.text
     hooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
-    hooks.selectSearchMember = { context, peerId, title in
-        let source: PeerPickerSource = peerId.namespace == Namespaces.Peer.CloudGroup ? .groupMembers(peerId: peerId) : .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, settings: [])
-        return LoomPeerPicker.present(window: context.window, context: context, title: title, source: source, limit: 1)
-    }
-    hooks.selectAddMembers = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .contacts(settings: [.contacts, .remote], excludePeerIds: $2, linkInvation: $5), limit: $3, confirmation: $4) }
-    hooks.selectVerifyAccount = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.bots, .channels, .groups, .remote], excludePeerIds: [$2]), limit: 1, confirmation: $3) }
-    hooks.selectGroupOrChannel = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.groups, .channels]), limit: 1) }
-    hooks.presentBotInvitePicker = LoomPeerPicker.presentBotInvite(context:window:bot:)
     hooks.addCaptureExclusion = { accountCaptureExclusionManager(for: $0)?.addExclusion(for: $1, view: $2) }
     hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: $2) } }
     hooks.diceAnimationEffect = { $0.diceCache.animationEffect(for: $1) }

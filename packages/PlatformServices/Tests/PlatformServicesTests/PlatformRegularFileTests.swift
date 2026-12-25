@@ -185,6 +185,7 @@ final class PlatformRegularFileTests: XCTestCase {
         for end in [9, 1 << 33] as [Int64] { XCTAssertEqual(files.readChunk(first.handle, at: end, count: 1, into: &bytes), 0) }
         XCTAssertNil(files.readChunk(first.handle, at: -1, count: 1, into: &bytes))
         XCTAssertNil(files.readChunk(first.handle, at: 0, count: 5, into: &bytes))
+        Thread.sleep(forTimeInterval: 0.05)
         try Data(1 ..< 10).write(to: file)
         let second = try XCTUnwrap(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
         XCTAssertNotEqual(second.identity, first.identity)

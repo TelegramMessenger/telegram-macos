@@ -1,5 +1,5 @@
 test "Idle recording" {
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     expect(element("overlay.box").frame.x == 162 && element("overlay.box").frame.y == 205)
     expect(element("overlay.blob").frame.width == 210 && element("overlay.blob").frame.x - element("overlay.box").frame.x == -55 && element("overlay.blob").frame.y - element("overlay.box").frame.y == -55)
     expect(element("overlay.disc").frame.width == 60 && element("overlay.disc").frame.x == 182)
@@ -14,14 +14,14 @@ test "Idle recording" {
 }
 
 test "Hidden until the send button is placed" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "ready": false]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "ready": false]])
     expect(state("f").blob.o == 0 && state("f").lock.o == 0 && !state("f").shown && state("f").sr == 0)
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     expect(state("f").blob.o == 1 && state("f").lock.o == 1 && state("f").shown && state("f").sr == 1)
 }
 
 test "Dragging to lock" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canTranscribe": true]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canTranscribe": true]])
     handle("drag", args: [27.5, 22, nil, nil])
     expect(abs(state("d").tp - 0.25) < 0.0001 && abs(state("d").lockness - 0.15) < 0.0001)
     expect(element("overlay.box").frame.x == 147 && element("overlay.box").frame.y == 198.5)
@@ -34,7 +34,7 @@ test "Dragging to lock" {
 }
 
 test "Drag outcomes" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canTranscribe": false]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canTranscribe": false]])
     handle("drag", args: [0, 55, nil, nil])
     expect(state("d").lockness == 0.5 && state("d").frame == 15 && state("d").dy == 16.5 && state("d").tp == 0 && state("d").dx == 0)
     expect(element("overlay.box").frame.x == 162 && element("overlay.box").frame.y == 188.5)
@@ -56,7 +56,7 @@ test "Drag outcomes" {
 }
 
 test "Leftward drag transcribes" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canTranscribe": true]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canTranscribe": true]])
     handle("drag", args: [55, 11, nil, nil])
     expect(state("d").tp == 0.5 && state("d").dx == 30 && abs(state("d").lockness - 0.05) < 0.0001 && abs(state("d").dy - 3.3) < 0.0001)
     expect(state("f").lock.o == 0.5)
@@ -68,17 +68,17 @@ test "Leftward drag transcribes" {
 }
 
 test "Drags after locking or dismissing do nothing" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed"]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed"]])
     handle("drag", args: [0, 60, nil, nil])
     expect(state("d").dy == 0 && state("d").lockness == 0)
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "dismiss": true]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "dismiss": true]])
     handle("drag", args: [0, 60, nil, nil])
     expect(state("d").dy == 0 && state("d").lockness == 0)
 }
 
 test "Locked with pause and view once" {
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed"]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed"]])
     expect(state("f").lock.o == 0 && state("f").lock.od == 0.2)
     expect(state("f").pause.o == 1 && state("f").pause.from == 0 && state("f").pause.kr == 1)
     expect(state("f").once.o == 1 && state("f").once.kr == 1 && state("f").tr.o == 0)
@@ -90,12 +90,12 @@ test "Locked with pause and view once" {
     expectEvent("partRound", args: ["", "once"], count: 1)
     tap("pause")
     expectEvent("partRound", args: ["", "pause"], count: 1)
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "once": true]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "once": true]])
     expect(state("f").pause.kr == 1)
 }
 
 test "Paused recording" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "paused": true, "anchor": 186, "cx": 205, "cy": 248]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "paused": true, "anchor": 186, "cx": 205, "cy": 248]])
     expect(element("overlay.box").frame.x == 155 && element("overlay.box").frame.y == 198)
     expect(element("overlay.blob").frame.width == 154 && element("overlay.blob").frame.x - element("overlay.box").frame.x == -27 && element("overlay.disc").frame.width == 40)
     expect(element("pause.box").frame.x == 185 && element("pause.box").frame.y == 136)
@@ -107,29 +107,29 @@ test "Paused recording" {
 }
 
 test "Transcription control" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canPause": false, "canTranscribe": true]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canPause": false, "canTranscribe": true]])
     expect(!element("transcribe").exists)
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "canPause": false, "canTranscribe": true]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "canPause": false, "canTranscribe": true]])
     expect(element("once.box").frame.y == 175 && element("transcribe.box").frame.y == 125)
     expect(!element("pause.box").exists || state("f").pause.o == 0)
     expect(element("transcribe.icon").frame.x - element("transcribe.box").frame.x == (40 - element("transcribe.icon").frame.width) / 2)
     tap("transcribe")
     expectEvent("partRound", args: ["", "transcribe"], count: 1)
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "canPause": false, "canTranscribe": true, "transcribing": true]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "canPause": false, "canTranscribe": true, "transcribing": true]])
     expect(state("f").tr.o == 0 && state("f").tr.od == 0.2 && state("f").once.o == 0)
     expect(element("transcribe").disabled)
     expect(!element("overlay.box").exists)
 }
 
 test "Dismiss fades what is shown" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed"]])
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "dismiss": true]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed"]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "dismiss": true]])
     expect(element("pause.glass").exists && element("once.glass").exists)
     expect(state("f").pause.o == 0 && state("f").pause.od == 0.18)
     expect(state("f").lock.od == 0.2)
     expect(state("f").blob.o == 0 && state("f").blob.od.duration == 0.18 && state("f").blob.od.mass == 3)
     expect(state("f").sr == 2 && state("f").ar == 1 && state("f").sd == 0.3)
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "dismiss": true]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "dismiss": true]])
     expect(state("f").sr == 2)
 }
 
@@ -148,14 +148,14 @@ test "Spring samples match the host's" {
 }
 
 test "Drag steps move the blob and lock without the last update's animation" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canTranscribe": true, "m": ["mass": 3, "stiffness": 1000, "damping": 500, "springDuration": 0.5, "duration": 0.3]]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "canTranscribe": true, "m": ["mass": 3, "stiffness": 1000, "damping": 500, "springDuration": 0.5, "duration": 0.3]]])
     expect(state("o").m.duration == 0.3)
     handle("drag", args: [0, 55, nil, nil])
     expect(state("o").m == 0 && state("o").lock.s.motion == 0 && element("overlay.box").frame.y == 188.5)
 }
 
 test "Recording pause draws the two centered bars and preserves the pause action" {
-    handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed"]])
+    handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed"]])
     expect(element("pause.drawn").frame.width == 30 && element("pause.drawn").frame.height == 30)
     expect(element("pause.drawn").frame.x - element("pause.box").frame.x == 5 && element("pause.drawn").frame.y - element("pause.box").frame.y == 5)
     expect(state("o").pause.label == "Pause" && state("o").pause.drawn)
@@ -179,7 +179,7 @@ test "Resuming only disables pause while submitting disables both controls" {
 }
 
 test "opening and closing the shape picker does not interrupt capture" {
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     handle("selectVideoShape", args: [-1])
     expect(state("pickerOpen"))
     handle("selectVideoShape", args: [1])
@@ -192,7 +192,7 @@ test "opening and closing the shape picker does not interrupt capture" {
 }
 
 test "dragging to a shape while paused keeps the preview and does not restart capture" {
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": true, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": true, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     handle("dragVideoShape", args: [20, false])
     expect(state("pickerOpen"))
     handle("dragVideoShape", args: [20, true])
@@ -200,7 +200,7 @@ test "dragging to a shape while paused keeps the preview and does not restart ca
 }
 
 test "picker releases switch live shapes and reopen without cancelling" {
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     set(pickerOpen: true, pickerFraction: 1)
     handle("pickerRelease", args: [0.38])
     expectEvent("partRound", args: ["", "shape", 1])
@@ -218,7 +218,7 @@ test "picker releases switch live shapes and reopen without cancelling" {
 }
 
 test "picker reverses mid collapse without changing the selected shape" {
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     set(shape: 3, pickerOpen: true, pickerFraction: 1)
     handle("selectVideoShape", args: [3])
     set(pickerClock: 100)
@@ -236,7 +236,7 @@ test "picker reverses mid collapse without changing the selected shape" {
 }
 
 test "reduced motion snaps the shape picker to the selected slot" {
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     set(reduceMotion: true, shape: 1, pickerOpen: true, pickerFraction: 1)
     handle("selectVideoShape", args: [1])
     expect(state("pickerFraction") == 0)
@@ -246,21 +246,21 @@ test "reduced motion snaps the shape picker to the selected slot" {
 
 
 test "only locked video recording exposes the shape picker and unavailable shapes stay unselected" {
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "video", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "video", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     expect(!element("shapePicker").exists)
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": false, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": false, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     expect(element("shapePicker").exists)
     set(pickerOpen: true, pickerFraction: 1)
     handle("pickerRelease", args: [0.62])
     expectEvent("partRound", args: ["", "shape", 2])
     expect(!state("pickerOpen") && state("shape") == 0)
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": nil, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": nil, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     expect(!element("shapePicker").exists)
 }
 
 
 test "hover expands left from a fixed right edge below pause" {
-    handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
+    handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     expect(!state("pickerOpen"))
     expect(element("shapePicker").frame.width == 40)
     expect(element("shapePicker").frame.x == 320)
@@ -333,4 +333,10 @@ test "The lock closes, turns and loses its arrow along the drag" {
     expect(recordingLockPose(0).shackle != nil && recordingLockPose(0).tip != nil && recordingLockPose(0).turn == 0 && recordingLockPose(0).lean == 10)
     expect(recordingLockPose(29).shackle == nil && recordingLockPose(29).tip == nil && recordingLockPose(29).turn == 90 && recordingLockPose(29).body == recordingLockPose(29).outline)
     expect(recordingLockPose(12).tip == nil && recordingLockPose(12).shackle != nil && recordingLockPose(13).shackle == nil)
+}
+
+test "The overlay names its own motions" {
+    expect(recordingOverlayMotion(nil, false) == 0 && recordingOverlayMotion("spring", false) == recordingSpringMotion(0.3))
+    expect(recordingOverlayMotion("dictation", false) == ["duration": 0.22, "curve": "easeOut"] && recordingOverlayMotion("dictation", true) == 0)
+    expect(recordingOverlayMotion(["duration": 0.2, "curve": "easeOut"], false) == ["duration": 0.2, "curve": "easeOut"])
 }

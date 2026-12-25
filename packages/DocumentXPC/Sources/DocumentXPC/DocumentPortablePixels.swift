@@ -76,7 +76,8 @@ extension DocumentLimits {
 
 extension DocumentClient {
     static func surface(_ image: PlatformImage, space: PlatformColorSpace) -> DocumentSurface? {
-        guard let pixels = image.pixels, space == .deviceRGB || space == pixels.colorSpace else { return nil }
+        let space = space == .deviceRGB ? nil : space
+        guard let pixels = image.pixels(width: image.width, height: image.height, colorSpace: space) else { return nil }
         return DocumentSurface(width: image.width, height: image.height, bytesPerRow: image.width * 4, pixelFormat: DocumentSurface.rgbaFormat, pixels: pixels.premultipliedRGBA)
     }
 }

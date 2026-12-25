@@ -39,7 +39,7 @@ ZStack(alignment: .topLeading) {
     Fact(symbol: "key.fill", tint: "#5856D6", title: l10n("HiddenChats.Widget.PhraseTitle"), subtitle: l10n("HiddenChats.Widget.PhraseText"), index: 0)
     Fact(symbol: "eye.slash.fill", tint: "#007AFF", title: l10n("HiddenChats.Widget.HiddenTitle"), subtitle: l10n("HiddenChats.Widget.HiddenText"), index: 1)
     Fact(symbol: "phone.down.fill", tint: "#FF3B30", title: l10n("HiddenChats.Widget.CallsTitle"), subtitle: l10n("HiddenChats.Widget.CallsText"), index: 2)
-    Fact(symbol: "lock.fill", tint: "#FF9500", title: l10n("HiddenChats.Widget.CloseTitle"), subtitle: l10n("HiddenChats.Widget.CloseText"), index: 3)
+    Fact(symbol: "lock.fill", tint: "#FF9500", title: l10n("HiddenChats.Widget.CloseTitle"), subtitle: keyLabel(l10n("HiddenChats.Widget.CloseText")), index: 3)
     ZStack(alignment: .bottom) {
         Label(text: l10n("HiddenChats.Widget.HowSafe"), role: .text, tone: .secondary).markdown().textAlign(.center).frame(width: 290).id("desc")
     }.frame(width: 320, height: 300)

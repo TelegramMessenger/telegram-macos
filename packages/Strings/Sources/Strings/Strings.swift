@@ -138,7 +138,7 @@ public extension String {
     }
     
     var isSingleEmoji: Bool {
-        return glyphCount == 1 && containsEmoji
+        return containsEmoji && glyphCount == 1
     }
     
     var containsEmoji: Bool {
@@ -146,6 +146,7 @@ public extension String {
     }
 
     var emojis: [String] {
+        guard containsEmoji else { return [] }
         var emojis: [String] = []
         self.enumerateSubstrings(in: self.startIndex ..< self.endIndex, options: .byComposedCharacterSequences) { substring, _, _, _ in
             if let substring = substring, substring.isSingleEmoji {

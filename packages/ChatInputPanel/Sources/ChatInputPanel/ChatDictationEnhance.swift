@@ -10,6 +10,7 @@ import FeatureNavigation
 import InputDataUI
 import AppAnalytics
 import TelegramContext
+import TelegramTheme
 import LoomCore
 import LoomUI
 
@@ -234,7 +235,7 @@ final class ChatDictationEnhancer {
         let animated = effect?.canAnimate == true
         let landing = view.flow(into: animated ? impact?.rect : nil)
         if let impact, landing > 0 {
-            effect?.ripple(range: range, from: impact.index, after: landing - 0.06, tint: view.accentColor)
+            effect?.ripple(range: range, from: impact.index, after: landing - 0.06, tint: theme.colors.accent)
         }
         effect?.loopShimmer(range: range, after: landing > 0 ? landing + 0.6 : 0)
         readyAt = PlatformClock.now + (landing > 0 ? landing + 1.0 : 0)
@@ -293,7 +294,7 @@ final class ChatDictationEnhancer {
         var updated = replaced.text
         updated.selectionRange = selection
         chatInteraction.updateEffectiveInputState(updated.textInputState())
-        effect?.arrive(ranges: changes, within: replaced.range, text: replaced.text.string, tint: view.accentColor)
+        effect?.arrive(ranges: changes, within: replaced.range, text: replaced.text.string, tint: theme.colors.accent)
         effect?.redraw()
         end(animated: true)
     }

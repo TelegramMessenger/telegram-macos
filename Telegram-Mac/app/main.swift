@@ -1,4 +1,5 @@
 import InputDataUI
+import FeatureNavigation
 import ImageDecodeXPC
 import Cocoa
 import LoomAssetHelper
@@ -91,7 +92,7 @@ let hookInstallers: [() -> Void] = [
     installLocalAgentHooks,
     installPasscodeUIHooks,
     installNotificationListenerHooks,
-    installFilePanelsHooks,
+    { FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) } },
     installTelegramLinksHooks,
     installInstantPageRenderHooks,
     installMediaRenderHooks,
@@ -118,7 +119,6 @@ let hookInstallers: [() -> Void] = [
     installDataUsageUIHooks,
     installStoriesUIHooks,
     installPhoneCallUIHooks,
-    installBoostUIHooks,
     installChatHistoryModelHooks,
     installSelectPeersUIHooks,
     installChatInterfaceUIHooks,

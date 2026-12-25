@@ -71,6 +71,7 @@ package = Package(
         .target(
             name: "ChatListUI",
             dependencies: [
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 "ChatListRules",
                 "StoryStripInput",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),

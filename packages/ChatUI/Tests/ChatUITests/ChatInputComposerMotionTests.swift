@@ -19,8 +19,8 @@ final class ChatInputComposerMotionTests: XCTestCase {
         send.onEvent = { event, _ in if event == "partTap" { taps += 1 } }; send.attach(to: document, role: "send")
         let sendPrefix = send.prefix, actions = NSRect(x: 62, y: 0, width: 476, height: 40)
         let buttons = ChatInputPartScreen(kind: "fieldbuttons", state: [:], images: nil); buttons.attach(to: document, role: "fieldbuttons")
-        let btnPrefix = buttons.prefix, transition: ContainedViewLayoutTransition = .animated(duration: 0.22, curve: .easeOut)
-        let spring = ChatInputRootGlassLoomHost.Motion.fieldSpring, merge = ChatInputDocumentMotion(duration: spring.duration, curve: spring.curve)
+        let btnPrefix = buttons.prefix, motion: Value = ["duration": 0.22, "curve": "easeOut"]
+        let merge: Value = ["duration": 0.5, "curve": "cubic-bezier(0.35, 1.35, 0.5, 1)"]
         let layer: (String) -> CALayer? = { document.view.element(id: $0)?.renderObject as? CALayer }
         func assertVoiceInteractive() {
             XCTAssertNil(document.view.element(id: sendPrefix + "send.tap"))
@@ -29,7 +29,7 @@ final class ChatInputComposerMotionTests: XCTestCase {
             XCTAssertTrue(document.view.deepestElement(at: CGPoint(x: f.midX, y: f.midY)) { $0.style.onTap != nil || $0.style.onMenu != nil } === voice)
         }
         func update(inField: Bool, animated: Bool) {
-            let layout = animated ? transition : .immediate
+            let layout = animated ? motion : .null
             let frame = NSRect(x: inField ? 544 : 548, y: 0, width: inField ? 50 : 40, height: 40)
             document.batch {
                 let plan = document.drive("sendUpdate", [["text": .bool(inField)], ["animated": .bool(animated), "window": true, "normal": true], .double(CACurrentMediaTime())])
@@ -37,10 +37,10 @@ final class ChatInputComposerMotionTests: XCTestCase {
                 document.planningRuntime.set("fieldSlots", ["gift": ["shown": .bool(!inField)]])
                 document.drive("fieldButtonsLayout", [[:], .bool(animated), .double(CACurrentMediaTime())])
                 if case let .record(buttons)? = document.planningRuntime.value(of: "fieldButtons") {
-                    document.planningRuntime.set("fieldButtons", .record(buttons.merging(["w": 476, "h": 40, "move": ChatInputButtonsLoomMotion.record(layout)])))
+                    document.planningRuntime.set("fieldButtons", .record(buttons.merging(["w": 476, "h": 40, "move": animated ? motion : ["duration": 0]])))
                 }
                 document.place(["fieldbuttons": .slot(actions, ["clip": [62, 0, inField ? 526 : 476, 40], "radius": 20]),
-                                "send": .slot(frame, inField ? ["start": ChatInputRootPlanner.rectValue(frame.offsetBy(dx: -8, dy: 0)), "motion": merge.record] : [:])], transition: layout)
+                                "send": .slot(frame, inField ? ["start": ChatInputRootPlanner.rectValue(frame.offsetBy(dx: -8, dy: 0)), "motion": merge] : [:])], motion: layout)
             }
         }
 

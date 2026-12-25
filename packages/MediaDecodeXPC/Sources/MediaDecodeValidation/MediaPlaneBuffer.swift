@@ -35,14 +35,23 @@ public final class MediaPlaneBuffer {
         (self.format, self.width, self.height, self.bytes) = (format, width, height, bytes)
     }
 
-    public func bgra(premultiplied: Bool = true) -> [UInt8] {
-        guard format != .bgra else { return bytes }
-        let plan = Self.layout(format, width, height)
+    var conversion: (red: Double, blue: Double, weights: (Double, Double), gain: (luma: Double, chroma: Double, base: Double)) {
         let red = color.matrix == 2 ? 1.5748 : color.matrix == 3 ? 1.4746 : 1.402
         let blue = color.matrix == 2 ? 1.8556 : color.matrix == 3 ? 1.8814 : 1.772
         let weights = color.matrix == 2 ? (0.2126, 0.0722) : color.matrix == 3 ? (0.2627, 0.0593) : (0.299, 0.114)
-        let green = 1 - weights.0 - weights.1
         let gain = format == .fullRange ? (luma: 1.0, chroma: 1.0, base: 0.0) : (luma: 255.0 / 219, chroma: 255.0 / 224, base: 16.0)
+        return (red, blue, weights, gain)
+    }
+
+    public func bgra(premultiplied: Bool = true) -> [UInt8] {
+        color.primaries == 3 && (format == .videoRange || format == .fullRange) ? MediaWideColor.of(transfer: color.transfer).bgra(self) : matrixed(premultiplied)
+    }
+
+    private func matrixed(_ premultiplied: Bool) -> [UInt8] {
+        guard format != .bgra else { return bytes }
+        let plan = Self.layout(format, width, height)
+        let (red, blue, weights, gain) = conversion
+        let green = 1 - weights.0 - weights.1
         func fixed(_ value: Double) -> Int { Int((value * 65536).rounded()) }
         let scale = fixed(gain.luma), offset = 32768 - Int(gain.base) * scale
         let factors = (red: fixed(red * gain.chroma), greenRed: fixed(red * weights.0 / green * gain.chroma), greenBlue: fixed(blue * weights.1 / green * gain.chroma), blue: fixed(blue * gain.chroma))
