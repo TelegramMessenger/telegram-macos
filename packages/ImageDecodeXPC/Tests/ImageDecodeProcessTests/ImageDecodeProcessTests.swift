@@ -418,6 +418,87 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
+    private func icon(_ frames: [(Int, Data)]) -> Data {
+        var directory = Data([0, 0, 1, 0, UInt8(frames.count), 0]), payload = Data()
+        for (size, frame) in frames {
+            let side = UInt8(truncatingIfNeeded: size)
+            directory += [side, side, 0, 0, 1, 0, 32, 0]
+            for value in [frame.count, 6 + frames.count * 16 + payload.count] {
+                directory += (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+            }
+            payload += frame
+        }
+        return directory + payload
+    }
+
+    func testIconFramesKeepTheirOwnPixelsAndSizes() throws {
+        let client = makeClient()
+        let rows: [UInt8] = [0, 255, 0, 128, 255, 0, 0, 255, 0, 0, 255, 255, 255, 255, 255, 0]
+        let dib = bitmap(32, rows + [UInt8](repeating: 0, count: 8), width: 2, height: 4).dropFirst(14)
+        let data = icon([(2, dib), (256, try plainPNG(256, Self.blue))])
+        for (index, side) in [256, 2].enumerated() {
+            let probe = try XCTUnwrap(decode(client, data, ImageDecodeOptions(frameIndex: index, probeOnly: true)).result)
+            XCTAssertEqual(probe.typeIdentifier, "com.microsoft.ico")
+            XCTAssertEqual(probe.frameCount, 2)
+            XCTAssertEqual(probe.originalSize, CGSize(width: CGFloat(side), height: CGFloat(side)))
+            XCTAssertNil(probe.raster)
+        }
+        try assertCorners(decode(client, data, ImageDecodeOptions(frameIndex: 1)).result?.raster, "DIB", [Self.red, [0, 0, 0, 0], [0, 128, 0, 128], Self.blue], within: 0)
+        let thumb = try XCTUnwrap(decode(client, data, ImageDecodeOptions(maxPixelSize: 13)).result)
+        XCTAssertEqual(thumb.originalSize, CGSize(width: 256, height: 256))
+        let raster = try XCTUnwrap(thumb.raster)
+        XCTAssertEqual([raster.width, raster.height], [13, 13])
+        XCTAssertEqual(try pixel(raster, 12, 12), Self.blue)
+        XCTAssertNil(decode(client, data, ImageDecodeOptions(frameIndex: 2)).result)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testPastingALocalIconFile() throws {
+        let client = makeClient(), pasteboard = MemoryPasteboard()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ico")
+        try icon([(16, plainPNG(16, Self.green))]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertTrue(pasteboard.writeFileURLs([url]))
+        XCTAssertTrue(isolatedImagePasteboardHasImage(pasteboard))
+        let done = expectation(description: "pasted icon")
+        var pasted: PlatformImage?
+        isolatedRaster(pasteboard: pasteboard, client: client) { pasted = $0; done.fulfill() }
+        withExtendedLifetime(client) { wait(for: [done], timeout: 30) }
+        let image = try XCTUnwrap(pasted)
+        XCTAssertEqual([image.width, image.height], [16, 16])
+        XCTAssertEqual(try pixel(image, 0, 0), Self.green)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testIconBoundsAndFormatRestrictions() throws {
+        let client = makeClient(), png = try plainPNG(16, Self.blue), data = icon([(16, png)])
+        var broken = [Data(data.prefix(5)), Data(data.dropLast()), icon([(32, png)])]
+        for (index, value) in [(4, 0), (5, 255), (17, 255), (18, 6), (21, 255)] {
+            var bytes = data
+            bytes[index] = UInt8(value)
+            broken.append(bytes)
+        }
+        for bytes in broken {
+            XCTAssertNil(decode(client, bytes).result)
+            XCTAssertFalse(client.isPayloadPoisoned(bytes))
+        }
+        for format in [ImageDecodeFormat.webP, .pluginPNG, .pluginJPEG] {
+            XCTAssertNil(decode(client, data, ImageDecodeOptions(maxPixelSize: 16, format: format)).result)
+        }
+        XCTAssertNotNil(decode(client, data).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        for restrict in [true, false] {
+            let request = ImageDecodeRequest(data, options: ImageDecodeOptions(), restrictsFormats: restrict)
+            let done = expectation(description: "restricted helper refuses ICO")
+            service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+                defer { done.fulfill() }
+                guard case .failure(.rejected(.unsupportedInput)) = $0 else { return XCTFail("Expected a restricted format refusal") }
+            }
+            wait(for: [done], timeout: 30)
+        }
+    }
+
     func testEveryPageOfATIFFComesThroughTheClient() throws {
         let client = makeClient(), half: [[UInt8]] = [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]]
         let plain = [Self.red, Self.green, Self.blue, Self.white], packed: [[UInt8]] = [[250, 2, 0, 255], [3, 254, 1, 255], [1, 0, 254, 255], [255, 255, 255, 255]]
