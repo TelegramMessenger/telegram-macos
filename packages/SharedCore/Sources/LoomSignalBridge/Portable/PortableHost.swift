@@ -47,11 +47,28 @@ extension LoomHostView: @retroactive PlatformHost {
         (slot as? LoomHostView).map { addSubview($0, positioned: sibling == nil ? .above : .below, relativeTo: sibling as? LoomHostView) }
     }
 
-    public func deliver(_ event: PlatformInputEvent) { (window as? PortableWindow)?.sendEvent(event) }
+    public func deliver(_ event: PlatformInputEvent) {
+        guard let event = event.loomEvent else { return }
+        guard event.eventKind == .keyDown, let input = (self as? LoomView)?.documentTextInput else { return deliver(event) }
+        input.type(event)
+    }
+
     public func host(at point: CGPoint) -> PlatformHost? { hitTest(CGPoint(x: point.x + frame.minX, y: point.y + frame.minY)) }
     public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { observe(LoomHostView.frameDidChangeNotification, of: self, changed) }
     public func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation {
         observe(LoomHostView.didMoveToWindowNotification, of: self) { [weak self] in changed(self?.hostWindow) }
+    }
+}
+
+private extension LoomDocumentTextInput {
+    func type(_ event: LoomInputEvent) {
+        let unmarked = NSRange(location: NSNotFound, length: 0)
+        guard markedRange.location != NSNotFound else { return _ = handleKey(event) }
+        switch LoomView.keyName(event) {
+        case "return": unmark()
+        case "delete", "escape": mark("", selecting: unmarked, replacing: unmarked)
+        default: break
+        }
     }
 }
 
