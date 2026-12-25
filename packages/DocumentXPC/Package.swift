@@ -98,6 +98,9 @@ package.targets.first { $0.name == "DocumentPortableServer" }?.dependencies += [
 #endif
 package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += [platform, windows]
 package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, windows, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }, exclude: otherTests))
+#if os(Windows)
+package.targets.last?.dependencies.append("DocumentWindowsPDFNative")
+#endif
 #else
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"

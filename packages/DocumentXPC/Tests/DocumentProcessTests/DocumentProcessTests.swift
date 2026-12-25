@@ -1,5 +1,8 @@
 import DocumentRecords
 import DocumentXPC
+#if os(Windows)
+import DocumentWindowsPDFNative
+#endif
 import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
@@ -1021,6 +1024,51 @@ final class DocumentProcessTests: XCTestCase {
         for channel in 0 ..< 4 {
             XCTAssertLessThanOrEqual(abs(Int(actual[channel]) - Int(expected[channel])), tolerance, "\(message) channel \(channel): \(actual) vs \(expected)", file: file, line: line)
         }
+    }
+
+    private func bitmap(width: Int, height: Int, topDown: Bool = false, _ pixel: (Int, Int) -> [UInt8]) -> [UInt8] {
+        func word(_ value: Int) -> [UInt8] { (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
+        var bytes = Array("BM".utf8) + word(54 + width * height * 4) + word(0) + word(54) + word(40) + word(width) + word(topDown ? -height : height)
+        bytes += [1, 0, 32, 0] + [UInt8](repeating: 0, count: 24)
+        for row in 0 ..< height {
+            for column in 0 ..< width {
+                bytes += pixel(column, topDown ? row : height - 1 - row)
+                bytes.append(0)
+            }
+        }
+        return bytes
+    }
+
+    private func shrunk(_ bytes: [UInt8], _ width: Int, _ height: Int) -> [UInt8]? {
+        var output = [UInt8](repeating: 0, count: width * height * 4)
+        return document_windows_pdf_bitmap_bgra(bytes, UInt32(bytes.count), Int32(width), Int32(height), &output) == 0 ? nil : output
+    }
+
+    func testAPageThatWindowsDrawsInTheScaleOfTheScreenGetsItsRequestedSize() {
+        let colors: [[UInt8]] = [[10, 20, 30], [250, 0, 5], [0, 255, 90], [70, 80, 90]]
+        let quarters: [UInt8] = colors.flatMap { color -> [UInt8] in color + [255] }
+        for topDown in [false, true] {
+            for (width, height) in [(2, 2), (4, 4), (6, 10)] {
+                let page = bitmap(width: width, height: height, topDown: topDown) { colors[$1 * 2 / height * 2 + $0 * 2 / width] }
+                XCTAssertEqual(shrunk(page, 2, 2), quarters, "\(width) x \(height)")
+            }
+            let thirds = bitmap(width: 3, height: 1, topDown: topDown) { column, _ in [UInt8(column * 90), 0, 0] }
+            XCTAssertEqual(shrunk(thirds, 2, 1), [30, 0, 0, 255, 150, 0, 0, 255])
+        }
+        let page = bitmap(width: 3, height: 3) { _, _ in [1, 2, 3] }
+        XCTAssertNil(shrunk(page, 4, 3))
+        XCTAssertNil(shrunk(page, 3, 4))
+        XCTAssertNil(shrunk(Array(page.dropLast()), 2, 2))
+        XCTAssertNil(shrunk(Array(page.prefix(53)), 2, 2))
+    }
+
+    func testALargePDFPageGetsItsRequestedSize() throws {
+        let size = (width: 2600, height: 1700), service = service(), client = client(service)
+        let page = try XCTUnwrap(answer { client.renderPDFNatural(data: makePDF(pages: [(size.width, size.height, "1 0 0")]), completion: $0) } as DocumentPDFPage?)
+        XCTAssertEqual(page.imageSize, CGSize(width: size.width, height: size.height))
+        let raster = try XCTUnwrap(page.raster)
+        for color in try colors(raster, [(0, 0), (raster.width - 1, raster.height - 1)]) { assertColor(color, equals: [255, 0, 0, 255]) }
+        XCTAssertNil(poison)
     }
 
     func testWindowsPDFRendersReceivedAndNaturalPagesThroughBothPrograms() throws {
