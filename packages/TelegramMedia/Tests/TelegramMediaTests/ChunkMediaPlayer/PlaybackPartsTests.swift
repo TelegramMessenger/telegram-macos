@@ -35,8 +35,7 @@ final class PlaybackPartsTests: XCTestCase {
         let first = part(0, 2), second = part(2, 4), overlap = part(2, 5)
         let input = ChunkMediaPlayerPartsState(duration: 10, content: .parts([second, first, overlap]), startNotBefore: 65, minimumPlayableDuration: 0.2)
         let ordered = ChunkMediaPlayerV2.orderedPartsState(input)
-        guard case let .parts(parts) = ordered.content else { return XCTFail() }
-        XCTAssertEqual(parts.map(\.id), [first.id, second.id, overlap.id])
+        switch ordered.content { case let .parts(parts): XCTAssertEqual(parts.map(\.id), [first.id, second.id, overlap.id]) }
         XCTAssertEqual(ordered.duration, input.duration); XCTAssertEqual(ordered.startNotBefore, input.startNotBefore)
         XCTAssertEqual(ordered.minimumPlayableDuration, input.minimumPlayableDuration)
         XCTAssertTrue(ChunkMediaPlayerV2.orderedPartsState(ordered) === ordered)
@@ -154,7 +153,7 @@ final class PlaybackPartsTests: XCTestCase {
             let info: MediaDecodeInfo; let readError: MediaDecodeError; var closeCount = 0
             init(info: MediaDecodeInfo, readError: MediaDecodeError) { self.info = info; self.readError = readError }
             func read(completion: @escaping (Result<MediaDecodeOutput?, MediaDecodeError>) -> Void) { completion(.failure(readError)) }
-            func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) { completion(true) }
+            func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) { XCTFail("A file part starts at its beginning"); completion(false) }
             func setStateHandler(_ handler: @escaping (MediaDecodeStreamState) -> Void) {}
             func close() { closeCount += 1 }
         }
@@ -163,7 +162,7 @@ final class PlaybackPartsTests: XCTestCase {
         let queue = Queue(name: "test-isolated-chunk-reader"), ready = expectation(description: "Reader updated"); ready.assertForOverFulfill = false
         var reader: IsolatedChunkMediaDataReader?, result: IsolatedChunkMediaDataReader.ReadResult?, hasAudio = true, closed = 0
         queue.async {
-            reader = IsolatedChunkMediaDataReader(queue: queue, isVideo: false, startAt: 0, appliesContentFilter: false, updated: {
+            reader = IsolatedChunkMediaDataReader(queue: queue, isVideo: false, appliesContentFilter: false, updated: {
                 guard let current = reader else { return }
                 let next = current.readSampleBuffer()
                 if case .waitingForMoreData = next { return }
