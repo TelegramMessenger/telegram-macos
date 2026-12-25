@@ -190,7 +190,7 @@ final class ShareExtensionImages: LoomImageSource {
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, targetSize.width - inset), max(1, targetSize.height - inset))),
                 cornerRadius: nil
             )
-            let signal = Signal<(CGImage?, Bool), NoError>.single((renderEmptyPhoto(targetSize, type: type, bubble: false), false)) |> deliverOnImageDisplayQueue
+            let signal = Signal<(CGImage?, Bool), NoError>.single((emptyAvatarImage(targetSize, type: type, bubble: false), false)) |> deliverOnImageDisplayQueue
             let disposable = signal.start(next: { image, animated in
                 update(image, animated)
             })
@@ -262,7 +262,7 @@ final class ShareExtensionImages: LoomImageSource {
 
     private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont) -> Signal<(CGImage?, Bool), NoError> {
         if let emptyAvatar = peer.emptyAvatar {
-            return .single((renderEmptyPhoto(size, type: emptyAvatar, bubble: false), false))
+            return .single((emptyAvatarImage(size, type: emptyAvatar, bubble: false), false))
         }
         if let user = peer as? TelegramUser, user.firstName == nil && user.lastName == nil {
             let icon = theme.icons[.deletedAccount]
@@ -273,7 +273,7 @@ final class ShareExtensionImages: LoomImageSource {
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, min(50, size.width - 20)), max(1, min(50, size.height - 20)))),
                 cornerRadius: nil
             )
-            return .single((renderEmptyPhoto(size, type: type, bubble: peer.isMonoForum), false))
+            return .single((emptyAvatarImage(size, type: type, bubble: peer.isMonoForum), false))
         }
         let isForum = peer.isForumOrMonoForum || peer is TelegramCommunity
         let look = main ?? peer

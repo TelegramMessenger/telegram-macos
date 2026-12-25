@@ -2,7 +2,7 @@ import Foundation
 import InlineStickerLayer
 import InputView
 import MessageSelection
-import LoomUI; import PlatformServices; import FoundationUtils
+import LoomCore; import LoomUI; import PlatformServices; import FoundationUtils
 
 public struct ChatAttributedTextValue: ChatTextValue {
     private let text: NSAttributedString
@@ -74,7 +74,7 @@ public struct ChatAttributedTextValue: ChatTextValue {
     }
 
     public func textUrl(at index: Int) -> String? {
-        (value(TextInputAttributes.textUrl, at: index)?.value as? TextInputTextUrlAttribute)?.url
+        (originalValue(value(TextInputAttributes.textUrl, at: index)?.value) as? TextInputTextUrlAttribute)?.url
     }
 
     public func formattedDate(at index: Int) -> (data: TextViewFormattedDateData, range: NSRange)? {
@@ -116,15 +116,15 @@ public struct ChatAttributedTextValue: ChatTextValue {
         var replaceRanges: [(NSRange, String)] = []
         string.enumerateAttributes(in: NSRange(location: 0, length: string.length), options: [.reverse]) { attributes, range, _ in
             if let value = attributes[.link], let url = linkURL(value), url != (modified.string as NSString).substring(with: range) {
-                modified.addAttribute(TextInputAttributes.textUrl, value: TextInputTextUrlAttribute(url: url), range: range)
+                modified.addAttribute(TextInputAttributes.textUrl, value: comparableValue(TextInputTextUrlAttribute(url: url)), range: range)
             }
             if let sticker = attributes[TextInputAttributes.embedded] as? InlineStickerItem, case let .attribute(emoji) = sticker.source {
-                modified.addAttribute(TextInputAttributes.customEmoji, value: TextInputTextCustomEmojiAttribute(fileId: emoji.fileId, file: emoji.file, emoji: emoji.emoji), range: range)
+                modified.addAttribute(TextInputAttributes.customEmoji, value: comparableValue(TextInputTextCustomEmojiAttribute(fileId: emoji.fileId, file: emoji.file, emoji: emoji.emoji)), range: range)
                 replaceRanges.append((range, emoji.emoji))
             }
         }
         for (range, emoji) in replaceRanges.sorted(by: { $0.0.lowerBound > $1.0.lowerBound }) {
-            modified.replaceCharacters(in: range, with: emoji)
+            modified.replaceExactly(in: range, with: emoji)
         }
         return (ChatTextCopy(text: modified.string, attributes: chatTextAttributes(from: modified)), modified)
     }
@@ -134,13 +134,13 @@ public struct ChatAttributedTextValue: ChatTextValue {
         ChatTextCopy.separate(result.mutableString)
         var first = result.mutableString.rangeOfCharacter(from: .whitespacesAndNewlines)
         while result.length > 0, first.location == 0 {
-            result.deleteCharacters(in: NSRange(location: 0, length: 1))
+            result.replaceExactly(in: NSRange(location: 0, length: 1), with: "")
             first = result.mutableString.rangeOfCharacter(from: .whitespacesAndNewlines)
         }
         while result.length > 0 {
             let swift = result.string
             guard swift.rangeOfCharacter(from: .whitespacesAndNewlines, options: [], range: swift.index(before: swift.endIndex) ..< swift.endIndex) != nil else { break }
-            result.deleteCharacters(in: NSRange(location: result.length - 1, length: 1))
+            result.replaceExactly(in: NSRange(location: result.length - 1, length: 1), with: "")
         }
         return result
     }

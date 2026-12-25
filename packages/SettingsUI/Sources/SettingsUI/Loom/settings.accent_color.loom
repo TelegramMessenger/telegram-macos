@@ -45,8 +45,8 @@ func backdropColor(argb) = argb == nil ? "" : "#" + padStart(hex(argb % 16777216
 
 async func tint() {
     hexText = selectedColor()
-    ui.publish([selected == 1, colors])
     revision += 1
+    ui.publish([selected == 1, colors])
 }
 
 on select(id, next) {
@@ -80,13 +80,12 @@ on hex(id, text) {
     if next != text { hexText = next }
     if regexMatches(next, "^#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]$") { emit("pick", next) }
 }
-on appear() { emit("change", "data") }
-on change(name) {
-    if name == "data" {
-        tokens = paletteTokens(data.palette)
-    }
-    if name == "data" && data.ready && count(colors) == 0 {
-        colors = [data.accent]
+on appear() { emit("dataChanged") }
+on dataChanged() {
+    tokens = paletteTokens(data.palette)
+    if data.ready && revision == 0 {
+        colors = selected == 1 ? data.outgoing : [data.accent]
+        index = min(index, count(colors) - 1)
         hexText = selectedColor()
     }
 }
@@ -117,4 +116,4 @@ VStack(spacing: 0) {
         ColorStrip(colors: map(colors, rgb => swatchColor(rgb)), selected: index, hex: $hexText, add: selected == 1, id: "colors", band: "accentStrip", ring: "accentStrip")
         AccentColorWell(selection: selectedColor()).onChange { emit("pick", newValue) }.accessibility(l10n("VoiceOver.Common.Color")).id("colorPicker")
     }.fillWidth().frame(height: 160).id("picker")
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().onChange(of: data) { emit("dataChanged") }

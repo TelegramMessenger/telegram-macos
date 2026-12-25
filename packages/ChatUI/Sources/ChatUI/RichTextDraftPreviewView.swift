@@ -19,9 +19,7 @@ enum ChatRichDraftPreviewDefaults {
 final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
     private static let source = LoomScreenSource.bundled(id: "chat.input.rich-draft.readonly", bundle: .module)
     let screen: LoomEmbeddedScreen
-    private let document: LoomEmbeddedScreen
-    private let scrollView: ScrollView
-    private let pageView: ArticlePreview
+    let pageView: ArticlePreview
     private var page: InstantPage?
     private var presentationTheme = theme
     private weak var chatInteraction: ChatInteraction?
@@ -42,31 +40,12 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         guard let pageView = ArticlePreview() else { return nil }
         pageView.view.allowsHitTest = { _ in false }
         let passivePage = LoomHostedControl(pageView.view)
-        guard let document = LoomEmbeddedScreen(Self.source, environment: environment, account: nil, frame: .zero,
-                                                state: ["isPageDocument": .bool(true)], media: { element, _ in
-            element.style.image == "chat.rich-draft.readonly.page" ? passivePage : nil
-        }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
-
-        let scrollView = ScrollView(frame: .zero)
-        scrollView.adoptOverlayScroller()
-        scrollView.documentView = document.view
-        document.view.usesAppKitAccessibility = true
-        document.view.claimsHitBeforeSubviews = { _ in true }
-        document.view.onHostScrollWheel = { [weak scrollView] event in
-            guard let scrollView else { return false }
-            scrollView.scrollWheel(with: event)
-            return true
-        }
-
-        let viewport = LoomHostedControl(scrollView)
         guard let screen = LoomEmbeddedScreen(Self.source, environment: environment, account: nil, frame: .zero, media: { element, _ in
-            element.style.image == "chat.rich-draft.readonly.scroll" ? viewport : nil
+            element.style.image == "chat.rich-draft.readonly.page" ? passivePage : nil
         }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
         screen.view.usesAppKitAccessibility = true
 
         self.screen = screen
-        self.document = document
-        self.scrollView = scrollView
         self.pageView = pageView
         screen.view.updateNow()
     }
@@ -108,7 +87,6 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         self.presentationTheme = presentationTheme
         self.chatInteraction = chatInteraction
         screen.presentationOverride = presentationTheme
-        document.presentationOverride = presentationTheme
         pageView.context = chatInteraction?.interactionContext
         pageView.mediaContentConfig = chatInteraction.map { self.makeMediaConfig($0, presentationTheme) }
         let runtime = screen.view.runtime
@@ -131,17 +109,11 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
             guard let reserved = measure(reservedWidth, reservesScroller: true) else { return 0 }
             (layout, viewport) = reserved
         }
-        guard case let .record(metrics) = viewport,
-              let height = metrics["height"]?.asFiniteDouble, let documentWidth = metrics["documentWidth"]?.asFiniteDouble,
-              let documentHeight = metrics["documentHeight"]?.asFiniteDouble, let inset = metrics["scrollInset"]?.asFiniteDouble else { return 0 }
-        let insets = NSEdgeInsets(top: inset, left: 0, bottom: inset, right: 0)
-        if scrollView.contentInsets.top != inset { scrollView.contentInsets = insets }
+        guard case let .record(metrics) = viewport, let height = metrics["height"]?.asFiniteDouble else { return 0 }
         pageView.update(layout: layout, theme: ipTheme)
-        document.view.frame = NSRect(x: 0, y: 0, width: documentWidth, height: documentHeight)
         if viewport != publishedViewport {
             publishedViewport = viewport
-            document.view.runtime.set("viewport", viewport)
-            document.view.updateNow()
+            screen.view.updateNow()
         }
         return CGFloat(height)
     }

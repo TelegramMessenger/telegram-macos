@@ -3,7 +3,6 @@ import Strings
 @_exported import PlatformTextMac
 
 public typealias KeyboardKey = Strings.KeyboardKey
-public typealias TextLine = CTLine
 public typealias PlatformResponder = NSResponder
 public typealias TextAlignment = NSTextAlignment
 

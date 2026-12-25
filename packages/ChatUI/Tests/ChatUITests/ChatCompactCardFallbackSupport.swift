@@ -47,7 +47,6 @@ func installChatHistoryTestHooks(
         copyContextText: { _ in "" },
         codeSyntax: { _, _, _, _, _, _, _, _, _, _, _ in [] },
         generateSyntaxThemeParams: { _, _, _ in [:] },
-        showShareMessages: { _, _, _, _ in },
         pushReactionPeerInfo: { _, _, _, _ in },
         pushEditPeerInfo: { _, _ in },
         showChannelParticipant: { _, _, _, _, _ in },
@@ -58,7 +57,6 @@ func installChatHistoryTestHooks(
         makeForwardMessagesObject: { _, _, _, _, _ in forwardObject() },
         antiSpamBotConfiguration: { _ in fatalError() },
         checkForUpdates: {},
-        navigateToScheduledChat: { _, _ in },
         messageNewReactions: { _, _, _ in
             XCTFail("A preview reaction must not change the message")
             return []

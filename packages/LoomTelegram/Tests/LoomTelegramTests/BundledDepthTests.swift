@@ -4,6 +4,12 @@ import XCTest
 import LoomCompiler
 import LoomTelegram
 
+#if os(Linux) || os(Windows)
+func metalToolchainError(for file: URL) -> String {
+    "\(file.path): error: Embedding Metal shaders requires the macOS Metal toolchain"
+}
+#endif
+
 final class BundledDepthTests: XCTestCase {
     func testEveryBundledFolderBuildsAndDecodesWithBundledLimits() throws {
         var root = URL(fileURLWithPath: #filePath)
@@ -27,8 +33,21 @@ final class BundledDepthTests: XCTestCase {
             let output = scratch.appendingPathComponent("\(index)/Loom")
             var diagnostics: [String] = []
             let result = LoomScreenBuild.buildFolder(source: folder, output: output, cache: scratch.appendingPathComponent("\(index)/cache"), identity: "test", prelude: { prelude }, libraries: { libraries }, log: { diagnostics.append($0) })
-            XCTAssertTrue(result.ok, folder.path)
-            XCTAssertEqual(diagnostics, [], folder.path)
+            var expected: [String] = []
+            #if os(Linux) || os(Windows)
+            if !result.ok {
+                let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+                for name in names where LoomScreenBuild.isCompiled(name) && !result.compiled.contains(name) {
+                    let file = folder.appendingPathComponent(name)
+                    let document = try compileFeatureLoom(file, libraries: libraries)
+                    let bundled = try Document(data: document.encoded(), limits: .bundled)
+                    XCTAssertFalse(LoomShaderCode.shaders(in: bundled.meta).isEmpty, name)
+                    expected.append(metalToolchainError(for: file))
+                }
+            }
+            #endif
+            XCTAssertEqual(result.ok, expected.isEmpty, folder.path)
+            XCTAssertEqual(diagnostics, expected, folder.path)
             for file in try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil) where file.pathExtension == "loomb" {
                 do {
                     _ = try Document(data: Data(contentsOf: file), limits: .bundled)

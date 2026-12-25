@@ -3,33 +3,18 @@ import PackageDescription
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-let otherSystemSources = ["PortableEditor.swift"]
 #else
 let portableOnly = true
-let otherSystemSources = [
-    "NativeEditor.swift",
-    "RichTextEditorView.swift",
-    "Canvas/BlockPaint.swift",
-    "Canvas/CanvasMediaSelectionSurface.swift",
-    "Canvas/SpoilerEffectView.swift",
-    "Canvas/DocumentCanvasView.swift",
-    "Canvas/DocumentCanvasView+Decorations.swift",
-    "Canvas/DocumentCanvasView+EditMenu.swift",
-    "Canvas/DocumentCanvasView+EditMenuActions.swift",
-    "Canvas/DocumentCanvasView+Emoji.swift",
-    "Canvas/DocumentCanvasView+Interaction.swift",
-    "Canvas/DocumentCanvasView+MediaBlocks.swift",
-    "Canvas/DocumentCanvasView+MediaGroup.swift",
-    "Canvas/DocumentCanvasView+Spoilers.swift",
-    "Canvas/DocumentCanvasView+TableControls.swift",
-]
 #endif
 
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let hasCore = !portableOnly || !engine.isEmpty
 let core: Target.Dependency = .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor")
 let colors: Target.Dependency = portableOnly ? .product(name: "Colors", package: "Strings") : .product(name: "SharedCore", package: "SharedCore")
-let portablePackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings")]
+let bridge: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []
+let portablePackages: [Package.Dependency] = [
+    .package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings"), .package(name: "SharedCore", path: "../SharedCore"),
+]
 let nativePackages: [Package.Dependency] = [
     .package(name: "LoomAppKit", path: "../LoomAppKit"),
     .package(name: "PlatformMac", path: "../PlatformMac"),
@@ -37,12 +22,10 @@ let nativePackages: [Package.Dependency] = [
     .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
     .package(name: "SwiftMath", path: "../SwiftMath"),
 ]
-let nativeEditorTests = ["Support/AppKitTestSupport.swift"] + [
-    "CanvasCaretPresentationTests", "CanvasFacadeTests", "CanvasKeyInputTests",
-    "CanvasMediaGroupTests", "CanvasMediaReconciliationTests", "CanvasMediaUpdateProviderTests", "CanvasMouseSelectionTests",
-    "CanvasSingleMediaResizeTests", "CanvasSliderSelectionTests", "DocumentInkTests", "DocumentReplayTests", "EditorAppearanceTests",
-    "EditorMenuEventTests", "EditorSpoilerTests", "EmojiTests", "FacadeFocusTests", "SpoilerTests",
-].map { $0 + ".swift" }
+let macOnlyTests = [
+    "Support/AppKitTestSupport.swift", "CanvasAppKitTests.swift", "CanvasCaretPresentationTests.swift", "DocumentInkTests.swift", "DocumentReplayTests.swift",
+]
+let portableOnlyTests = ["Support/PortableTestSupport.swift", "PortableEditorTests.swift"]
 let nativeTests: [Target.Dependency] = [
     .product(name: "LoomAppKit", package: "LoomAppKit"),
     .product(name: "PlatformFormulaMac", package: "PlatformMac"),
@@ -82,8 +65,8 @@ let viewsTarget: Target = .target(
         .product(name: "LoomUI", package: "Loom"),
         .product(name: "LoomTelegram", package: "LoomTelegram"),
         core,
-    ],
-    exclude: ["Loom"] + otherSystemSources,
+    ] + bridge,
+    exclude: ["Loom"],
     plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
 
 let testDependencies: [Target.Dependency] = [
@@ -98,7 +81,7 @@ let testDependencies: [Target.Dependency] = [
 let viewsTestTarget: Target = .testTarget(
     name: "RichTextEditorViewsTests",
     dependencies: testDependencies,
-    exclude: portableOnly ? nativeEditorTests : [])
+    exclude: portableOnly ? macOnlyTests : portableOnlyTests)
 
 let viewsTargets: [Target] = !hasCore ? [] : [viewsTarget, viewsTestTarget]
 

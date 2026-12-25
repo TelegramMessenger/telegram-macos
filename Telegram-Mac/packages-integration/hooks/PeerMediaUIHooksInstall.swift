@@ -1,5 +1,6 @@
 import PlatformServices
 import AppAnalytics
+import AppWiring
 import Foundation
 import Postbox
 import TelegramCore
@@ -15,8 +16,6 @@ import LoomCore
 import InputDataUI
 import TelegramContext
 import TelegramTheme
-
-extension ChatMediaLayoutParameters: @retroactive GalleryContentInteractions {}
 
 private func mapPeerMediaPresentation(_ presentation: ChatPresentationInterfaceState) -> PeerMediaChatPresentation {
     PeerMediaChatPresentation(
@@ -87,7 +86,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         interaction.inheritedAnalyticsContext = origin
         let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { peerId, toChat, postId, action, analyticsContext in
             if toChat {
-                ChatUIHooks.shared.navigateToChatObserved(nil, context, .peer(peerId), .init(messageId: postId), action, true, analyticsContext: analyticsContext)
+                context.openChat(.peer(peerId), focus: .init(messageId: postId), action: action, additional: true, analyticsContext: analyticsContext)
             } else {
                 ChatUIHooks.shared.pushPeerInfoObserved(nil, context, peerId, nil, nil, nil, nil, analyticsContext: analyticsContext)
             }
@@ -147,56 +146,9 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
 }
 
 func installPeerMediaUIHooks() {
-    var hooks = PeerMediaUIHooks(showInlineAudioPlayer: showInlineAudioPlayer)
-    hooks.showChatGallery = { context, message, delegate, contentInteractions, type, reversed, chatMode, chatLocation, contextHolder, cachedPeerData in
-        let appearType: GalleryAppearType
-        switch type {
-        case .history: appearType = .history
-        case let .directory(tags): appearType = .directory(tags)
-        case let .messages(messages): appearType = .messages(messages)
-        }
-        showChatGallery(
-            context: context, message: message, delegate,
-            contentInteractions as? any GalleryContentInteractions,
-            type: appearType,
-            reversed: reversed,
-            chatMode: chatMode,
-            chatLocation: chatLocation,
-            contextHolder: contextHolder,
-            cachedPeerData: cachedPeerData
-        )
-    }
-    hooks.showQuickLook = { context, file, stableId, content in
-        QuickLookPreview.current.show(context: context, with: file, stableId: stableId, content)
-    }
-    hooks.sharedMedia = { context, input in
-        guard let context = context as? AccountContext else { return nil }
-        return context.loomAppData.sharedMedia(settings: context.mediaContentSettings.get(), state: input.state, page: input.page,
-                                              fetch: input.fetch, cancel: input.cancel, save: input.save)
-    }
-    hooks.searchMedia = { context, location, query, requests, delay in
-        (context as? AccountContext)?.loomAppData.searchMedia(peerMediaSearchMessages, location: location, query: query, loadMore: requests, pageDelay: delay) ?? .single([])
-    }
-    hooks.audioTracks = { context in
-        guard let context = context as? AccountContext else { return nil }
-        return context.loomAppData.audioTracks(messages: peerMediaSearchMessages, results: sendAudioBotSearchResults, bot: { [weak context] in
-            context?.appConfiguration.data?["music_search_username"] as? String
-        }, artwork: { peerMediaMusicArtworkResource($0)?.id.stringRepresentation })
-    }
-    hooks.mediaHistory = { context, peerId, saved, input in
-        (context as? AccountContext)?.loomAppData.mediaHistory(peerId: peerId, saved: saved, observe: input.observe, page: input.page, vote: input.vote, close: input.close, reveal: input.reveal, search: input.search)
-    }
+    var hooks = peerMediaHooks(showInlineAudioPlayer: showInlineAudioPlayer)
     hooks.makeChatRowsHost = { context, chatLocation, mode, isPeerSavedMessages, origin in
         PeerMediaChatRowsHostAdapter(context: context, chatLocation: chatLocation, mode: mode, isPeerSavedMessages: isPeerSavedMessages, origin: origin)
-    }
-    hooks.makeGalleryParameters = { media, showMessage in
-        ChatMediaGalleryParameters(showMedia: { _ in }, showMessage: showMessage, isWebpage: false, media: media, automaticDownload: true)
-    }
-    hooks.makeFileGalleryParameters = { file, showMedia, showMessage in
-        let parameters = ChatMediaLayoutParameters(presentation: .Empty, media: file)
-        parameters.showMedia = showMedia
-        parameters.showMessage = showMessage
-        return parameters
     }
     hooks.makeDownloadSearch = { context in ChatHistoryUIHooks.shared.makeDownloadSearch(context) }
     hooks.inAppLink = { url, context, peerId, openInfo, applyProxy in

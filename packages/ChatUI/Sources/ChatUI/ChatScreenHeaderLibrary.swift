@@ -197,7 +197,7 @@ extension ChatControllerView {
         let state = panel.state
         header.updateState(state, animated: animated, width: panel.width)
         if view.superview != nil {
-            updateLayout(transition: panelTransition(animated: animated))
+            movePanels(animated: animated)
         } else if let screen = screenPlan() {
             updateHeaderInsets(screen)
         }
@@ -215,7 +215,7 @@ extension ChatControllerView {
         } else {
             topicTabs = nil
         }
-        updateLayout(transition: panelTransition(animated: animated))
+        movePanels(animated: animated)
         let restore = plan["restore"]?.isTruthy == true
         if restore { screenHost.update("sidebar", .bool(true)) }
         return restore

@@ -21,28 +21,31 @@ struct SubjectPatches {
         centers = [SIMD2<Float>](repeating: .zero, count: count)
         sizes = [Int](repeating: 0, count: count)
         isEdge = [Bool](repeating: false, count: count)
-        var links = [Set<Int>](repeating: [], count: count)
+        let labels = labels, labs = picture.labs, open = grid.openDirections(), offsets = grid.offsets
+        var links = [Bool](repeating: false, count: count * count)
         for index in 0 ..< grid.count {
-            let label = labels[index]
-            colors[label] += picture.labs[index]
+            let label = labels[index], directions = open[index]
+            colors[label] += labs[index]
             centers[label] += SIMD2(Float(index % grid.width), Float(index / grid.width))
             sizes[label] += 1
-            if grid.isEdge(index) { isEdge[label] = true }
-            for direction in 0 ..< 4 {
-                guard let other = grid.neighbor(index, direction), labels[other] != label else { continue }
-                links[label].insert(labels[other])
-                links[labels[other]].insert(label)
+            if directions != 255 { isEdge[label] = true }
+            for direction in 0 ..< 4 where directions >> UInt8(direction) & 1 == 1 {
+                let other = labels[index + offsets[direction]]
+                guard other != label else { continue }
+                links[label * count + other] = true
+                links[other * count + label] = true
             }
         }
         for label in 0 ..< count {
             colors[label] /= Float(sizes[label])
             centers[label] /= Float(sizes[label]) * side
         }
-        neighbors = links.map { $0.sorted() }
+        neighbors = (0 ..< count).map { label in (0 ..< count).filter { links[label * count + $0] } }
     }
 
     private func clustered(_ picture: SubjectPicture, _ wanted: Int) -> [Int] {
         let step = max(2, Int((Double(grid.count) / Double(wanted)).squareRoot())), weight = Self.compactness / Float(step)
+        let labs = picture.labs, width = grid.width
         var seeds: [(color: SIMD3<Float>, x: Float, y: Float)] = []
         for y in stride(from: step / 2, to: max(grid.height, step / 2 + 1), by: step) {
             for x in stride(from: step / 2, to: max(grid.width, step / 2 + 1), by: step) {
@@ -50,25 +53,37 @@ struct SubjectPatches {
                 seeds.append((picture.labs[place.1 * grid.width + place.0], Float(place.0), Float(place.1)))
             }
         }
-        var labels = [Int](repeating: 0, count: grid.count)
+        let blocks = (width + 7) / 8, points = SubjectPoints(picture.labs, width: width, height: grid.height)
+        var owners = [SIMD8<Int32>](repeating: .zero, count: blocks * grid.height), labels = [Int](repeating: 0, count: grid.count)
         for _ in 0 ..< Self.rounds {
-            var nearest = [Float](repeating: .infinity, count: grid.count)
+            var nearest = [SIMD8<Float>](repeating: SIMD8(repeating: .infinity), count: owners.count), across = [SIMD8<Float>](repeating: .zero, count: blocks)
             for (label, seed) in seeds.enumerated() {
-                let left = max(0, Int(seed.x) - step), right = min(grid.width - 1, Int(seed.x) + step)
+                let left = max(0, Int(seed.x) - step), right = min(width - 1, Int(seed.x) + step), owner = SIMD8(repeating: Int32(truncatingIfNeeded: label))
+                for block in left / 8 ... right / 8 {
+                    for lane in 0 ..< 8 {
+                        let x = block * 8 + lane, dx = (Float(x) - seed.x) * weight
+                        across[block][lane] = x < left || x > right ? .infinity : dx * dx
+                    }
+                }
                 for y in max(0, Int(seed.y) - step) ... min(grid.height - 1, Int(seed.y) + step) {
-                    for x in left ... right {
-                        let index = y * grid.width + x, color = picture.labs[index] - seed.color, dx = (Float(x) - seed.x) * weight, dy = (Float(y) - seed.y) * weight
-                        let distance = color.dot(color) + dx * dx + dy * dy
-                        if distance < nearest[index] { (nearest[index], labels[index]) = (distance, label) }
+                    let dy = (Float(y) - seed.y) * weight, down = SIMD8(repeating: dy * dy)
+                    for block in left / 8 ... right / 8 {
+                        let index = y &* blocks &+ block, distance = points.squaredDistances(index, to: seed.color) + across[block] + down, isNearer = distance .< nearest[index]
+                        nearest[index].replace(with: distance, where: isNearer)
+                        owners[index].replace(with: owner, where: isNearer)
                     }
                 }
             }
             var sums = [(color: SIMD3<Float>, x: Float, y: Float, count: Float)](repeating: (.zero, 0, 0, 0), count: seeds.count)
-            for (index, label) in labels.enumerated() {
-                sums[label].color += picture.labs[index]
-                sums[label].x += Float(index % grid.width)
-                sums[label].y += Float(index / grid.width)
-                sums[label].count += 1
+            for y in 0 ..< grid.height {
+                for x in 0 ..< width {
+                    let index = y &* width &+ x, label = Int(owners[y &* blocks &+ x >> 3][x & 7])
+                    labels[index] = label
+                    sums[label].color += labs[index]
+                    sums[label].x += Float(x)
+                    sums[label].y += Float(y)
+                    sums[label].count += 1
+                }
             }
             for (label, sum) in sums.enumerated() where sum.count > 0 { seeds[label] = (sum.color / sum.count, sum.x / sum.count, sum.y / sum.count) }
         }
@@ -76,7 +91,7 @@ struct SubjectPatches {
     }
 
     private func merged(_ clusters: [Int], smallest: Int) -> [Int] {
-        let (regions, members) = grid.regions(of: clusters, diagonal: false)
+        let (regions, members) = grid.regions(of: clusters)
         var owners = Array(members.indices)
         func owner(_ region: Int) -> Int {
             var region = region
@@ -87,11 +102,15 @@ struct SubjectPatches {
             let other = places.lazy.compactMap { place in (0 ..< SubjectGrid.steps.count).lazy.compactMap { grid.neighbor(place, $0) }.map { owner(regions[$0]) }.first { $0 != region } }.first
             if let other { owners[region] = other }
         }
-        var names: [Int: Int] = [:]
+        let last = owners.indices.map(owner)
+        var names = [Int](repeating: -1, count: owners.count), count = 0
         return regions.map { region in
-            let owner = owner(region), name = names[owner] ?? names.count
-            names[owner] = name
-            return name
+            let owner = last[region]
+            if names[owner] < 0 {
+                names[owner] = count
+                count += 1
+            }
+            return names[owner]
         }
     }
 }
@@ -117,10 +136,11 @@ struct SubjectSaliency {
         let slack = nearest.reduce(0, +) / Float(max(1, count))
         let spread = min(10, max(5, slack * 2.5))
         let edges = patches.isEdge.indices.filter { patches.isEdge[$0] }
+        let links = SubjectLinks(patches, colors, slack, edges)
         var distances: [[Float]] = []
         for start in 0 ..< count {
             if isCancelled() { return nil }
-            distances.append(Self.paths(from: start, patches, colors, slack, edges))
+            distances.append(links.paths(from: start))
         }
         (self.distances, self.spread) = (distances, spread)
         var hidden = [Int](repeating: 0, count: count)
@@ -128,8 +148,9 @@ struct SubjectSaliency {
         let background = (0 ..< count).map { [distances] a -> Float in
             if hidden[a] * 2 > patches.sizes[a] { return 1 }
             var area: Float = 0, border: Float = 0
+            let reach = distances[a]
             for b in 0 ..< count {
-                let near = Self.falloff(distances[a][b], spread)
+                let near = Self.falloff(reach[b], spread)
                 area += near
                 if patches.isEdge[b] { border += near }
             }
@@ -161,24 +182,6 @@ struct SubjectSaliency {
     func near(_ patch: Int) -> [Float] { distances[patch].map { Self.falloff($0, spread * 1.5) } }
 
     private static func falloff(_ distance: Float, _ spread: Float) -> Float { exp(-distance * distance / (2 * spread * spread)) }
-
-    private static func paths(from start: Int, _ patches: SubjectPatches, _ colors: [[Float]], _ slack: Float, _ edges: [Int]) -> [Float] {
-        var distances = [Float](repeating: .infinity, count: patches.count), queue = SubjectQueue()
-        distances[start] = 0
-        queue.push(start, 0)
-        while let (current, distance) = queue.pop() {
-            guard distance <= distances[current] else { continue }
-            func relax(_ other: Int) {
-                let next = distance + max(0, colors[current][other] - slack)
-                guard next < distances[other] else { return }
-                distances[other] = next
-                queue.push(other, next)
-            }
-            patches.neighbors[current].forEach(relax)
-            if patches.isEdge[current] { edges.forEach(relax) }
-        }
-        return distances
-    }
 
     static func threshold(_ values: [Float]) -> Float {
         var counts = [Float](repeating: 0, count: 64)
@@ -219,29 +222,65 @@ struct SubjectSaliency {
     }
 }
 
+private struct SubjectLinks {
+    private var starts = [0]
+    private var targets: [Int] = []
+    private var lengths: [Float] = []
+
+    init(_ patches: SubjectPatches, _ colors: [[Float]], _ slack: Float, _ edges: [Int]) {
+        for patch in 0 ..< patches.count {
+            for other in patches.neighbors[patch] + (patches.isEdge[patch] ? edges : []) {
+                targets.append(other)
+                lengths.append(max(0, colors[patch][other] - slack))
+            }
+            starts.append(targets.count)
+        }
+    }
+
+    func paths(from start: Int) -> [Float] {
+        let targets = targets, lengths = lengths
+        var distances = [Float](repeating: .infinity, count: starts.count - 1), queue = SubjectQueue()
+        distances[start] = 0
+        queue.push(start, 0)
+        while let (current, distance) = queue.pop() {
+            guard distance <= distances[current] else { continue }
+            for index in starts[current] ..< starts[current + 1] {
+                let other = targets[index], next = distance + lengths[index]
+                guard next < distances[other] else { continue }
+                distances[other] = next
+                queue.push(other, next)
+            }
+        }
+        return distances
+    }
+}
+
 private struct SubjectQueue {
-    private var items: [(value: Int, order: Float)] = []
+    private var items: [UInt64] = []
 
     mutating func push(_ value: Int, _ order: Float) {
-        items.append((value, order))
-        var index = items.count - 1
-        while index > 0, items[index].order < items[(index - 1) / 2].order {
-            items.swapAt(index, (index - 1) / 2)
+        let item = UInt64(order.bitPattern) << 32 | UInt64(value)
+        var index = items.count
+        items.append(item)
+        while index > 0, item < items[(index - 1) / 2] {
+            items[index] = items[(index - 1) / 2]
             index = (index - 1) / 2
         }
+        items[index] = item
     }
 
     mutating func pop() -> (Int, Float)? {
         guard let first = items.first, let last = items.popLast() else { return nil }
-        guard !items.isEmpty else { return first }
-        items[0] = last
+        let count = items.count
         var index = 0
-        while true {
-            var least = index
-            for child in [index * 2 + 1, index * 2 + 2] where child < items.count && items[child].order < items[least].order { least = child }
-            guard least != index else { return first }
-            items.swapAt(index, least)
-            index = least
+        while index * 2 + 1 < count {
+            var child = index * 2 + 1
+            if child + 1 < count, items[child + 1] < items[child] { child += 1 }
+            guard items[child] < last else { break }
+            items[index] = items[child]
+            index = child
         }
+        if count > 0 { items[index] = last }
+        return (Int(first & 0xFFFF_FFFF), Float(bitPattern: UInt32(first >> 32)))
     }
 }

@@ -64,6 +64,19 @@ final class LoomDeveloperProjectsTests: XCTestCase {
         XCTAssertThrowsError(try projects.restore(trashed: trashed, to: copy.folder))
     }
 
+    func testTheManifestThatWasReadLastStaysInMemory() throws {
+        let folders = try (0 ..< 200).map { index -> String in
+            let folder = projects.projectsFolder.appendingPathComponent("timer-\(index)", isDirectory: true).standardizedFileURL
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try manifest.write(to: folder.appendingPathComponent("plugin.json"))
+            return folder.path
+        }
+        for folder in folders { XCTAssertEqual(projects.project(folder)?.name, "Timer") }
+        let decoded = metadata.decoded
+        for _ in 0 ..< 3 { XCTAssertEqual(projects.project(folders[199])?.name, "Timer") }
+        XCTAssertEqual(metadata.decoded, decoded)
+    }
+
     func testFilesStayInsideTheProject() throws {
         let project = try projects.create(kind: "empty", name: "Files")
         for path in ["../escape.loom", "/etc/passwd", "documents/../plugin.json", "documents/.hidden.loom", "assets/tool.sh", "documents/main.loomb"] {

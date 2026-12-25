@@ -378,16 +378,14 @@ public final class SVideoController {
                 }
                 LoomAppUI.toast(L.chat.disableAdTooltip, for: window)
             } else {
-                AppActions.perform(.featureShowPremiumBoarding, context, (window, .noAds, true, nil, nil))
+                context.showPremium(.no_ads, features: true, in: window)
             }
         }, maybeNext: { advance?($0) }, markAsSeen: { [weak self] current in
             if let adAttribute = current.adAttribute { self?.adContext?.markAsSeen(opaqueId: adAttribute.opaqueId) }
         }, invoke: { [weak self] current in
             if let adAttribute = current.adAttribute {
                 self?.adContext?.markAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: true)
-                AppActions.perform(.galleryOpenAdUrl, context, (adAttribute.url, { peerId, toChat, messageId, initialAction in
-                    getGalleryViewer()?.openInfo(peerId, toChat, messageId, initialAction)
-                }))
+                context.openLink(adAttribute.url) { getGalleryViewer()?.openInfo($0, $1, $2, $3) }
             }
         })
         advance = { [weak self, weak arguments] current in

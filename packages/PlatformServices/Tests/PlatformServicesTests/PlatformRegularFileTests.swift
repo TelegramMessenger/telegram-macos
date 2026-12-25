@@ -50,6 +50,44 @@ final class PlatformRegularFileTests: XCTestCase {
     }
     #endif
 
+    func testAStagedFileIsOnTheVolumeOfItsTargetAndLeavesNothingBehind() throws {
+        let long = String(repeating: "я", count: 125) + ".txt"
+        for name in ["photo.jpg", "README", long] {
+            let file = root.appendingPathComponent(name)
+            for isTaken in [false, true] {
+                try files.withStagedFile(for: file) { staged in
+                    #if !canImport(Darwin)
+                    XCTAssertEqual(staged.deletingLastPathComponent().path, root.path)
+                    XCTAssertTrue(staged.lastPathComponent.hasPrefix(".") && staged.lastPathComponent.utf8.count < 64)
+                    #endif
+                    XCTAssertNotEqual(staged.path, file.path)
+                    try Data([2]).write(to: staged)
+                    if isTaken { try files.replaceItem(at: file, with: staged) } else { try files.moveFile(staged.path, toUnused: file.path) }
+                }
+                XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [name])
+                XCTAssertEqual(try Data(contentsOf: file), Data([2]))
+                XCTAssertThrowsError(try files.withStagedFile(for: file) { staged in
+                    try Data([3]).write(to: staged)
+                    throw CocoaError(.fileWriteOutOfSpace)
+                }) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteOutOfSpace) }
+                XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [name])
+            }
+            try FileManager.default.removeItem(at: file)
+        }
+    }
+
+    #if !canImport(Darwin)
+    func testAFileNeverReplacesAFolder() throws {
+        let folder = root.appendingPathComponent("folder"), file = root.appendingPathComponent("file")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try Data([1]).write(to: folder.appendingPathComponent("kept"))
+        try Data([2]).write(to: file)
+        XCTAssertThrowsError(try files.replaceItem(at: folder, with: file))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["file", "folder"])
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("kept")), Data([1]))
+    }
+    #endif
+
     func testMovedFileNeverReplacesAnotherOne() throws {
         let source = root.appendingPathComponent("source"), taken = root.appendingPathComponent("taken"), link = root.appendingPathComponent("link")
         try Data([1]).write(to: source)

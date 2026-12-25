@@ -19,7 +19,7 @@ let portableOnly = true
 #endif
 
 let package: Package
-if !portableOnly {
+if !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("ChatCore", "../ChatCore"),

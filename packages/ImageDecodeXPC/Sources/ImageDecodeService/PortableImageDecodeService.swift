@@ -50,7 +50,8 @@ enum PortableImageDecodeService {
             if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
             return try picture(request, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
-        case .svg, .svgNano, .svgPrepared, .svgSlots: return nil
+        case .svgNano: return try PortableSvgNano.reply(to: request, workingSet: workingSet)
+        case .svg, .svgPrepared, .svgSlots: return nil
         }
     }
 

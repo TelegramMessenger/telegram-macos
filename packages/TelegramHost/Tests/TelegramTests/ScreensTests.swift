@@ -57,14 +57,9 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(page.contains { $0.filter(\.isNumber) == "9990000000" }, "\(page)")
     }
 
-    func testGeneralSettingsShowTheEnglishStrings() throws {
-        let page = try texts(shown("--open", "settings.general"))
-        XCTAssertTrue(page.isSuperset(of: ["Power Saving Mode", "Check Spelling While Typing"]), "\(page)")
-    }
-
-    func testEscapeKeepsTheFirstPage() throws {
-        let page = try texts(shown("--open", "settings.general", "--key", "escape", "--wait", "2"))
-        XCTAssertTrue(page.contains("Check Spelling While Typing"), "\(page)")
+    func testGeneralSettingsShowTheEnglishStringsAndEscapeKeepsThePage() throws {
+        let page = try texts(shown("--open", "settings.general")), kept = try texts(shown("--open", "settings.general", "--key", "escape", "--wait", "2"))
+        XCTAssertTrue(page.isSuperset(of: ["Power Saving Mode", "Check Spelling While Typing"]) && kept.isSuperset(of: page), "\(page) \(kept)")
     }
 
     func testAShortcutIsRecordedFromTheKeyboard() throws {
@@ -87,30 +82,40 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["lock"])
     }
 
-    func testPowerSavingOpensFromItsRowAndEscapeGoesBack() throws {
-        let saving = "Autoplay Videos", general = "Check Spelling While Typing"
-        XCTAssertTrue(try texts(shown("--open", "settings.general", "--tap", "liteMode", "--wait", "2")).contains(saving))
-        let back = try texts(shown("--open", "settings.general", "--tap", "liteMode", "--wait", "2", "--key", "escape", "--wait", "2"))
-        XCTAssertTrue(back.contains(general) && !back.contains(saving), "\(back)")
+    func testASecondCopyKeepsTheTemporaryFilesOfTheFirst() throws {
+        let root = folder.appendingPathComponent("root"), earlier = root.appendingPathComponent("temp/app/temp-1")
+        try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
+        let lock = try XCTUnwrap(PlatformFileLock.hold(root.appendingPathComponent("lock").path))
+        XCTAssertNotEqual(try withExtendedLifetime(lock) { try run(["--wait", "1"]) }.status, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: earlier.path))
     }
 
-    func testAnUnknownScreenOfAnOpenedAccountEndsTheProgramToo() throws {
-        let result = try run(["--sample", folder.path, "--open", "no.such.screen", "--wait", "5"])
-        XCTAssertEqual(result.status, 1, result.log)
-        XCTAssertTrue(result.log.contains("no.such.screen can't be opened"), result.log)
+    func testTemporaryFilesOfAnEarlierStartGo() throws {
+        let earlier = folder.appendingPathComponent("root/temp/app/temp-1")
+        try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
+        _ = try shown("--open", "settings.general")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: earlier.path))
     }
 
-    func testAPageThatNeedsACallerEndsTheProgramToo() throws {
-        let result = try run(["--sample", folder.path, "--open", "peermedia.list", "--wait", "5"])
-        XCTAssertEqual(result.status, 1, result.log)
-        XCTAssertTrue(result.log.contains("peermedia.list can't be opened"), result.log)
+    func testPowerSavingOpensFromItsRowAndEscapeAndASwipeGoBack() throws {
+        for (way, title) in [([], "Autoplay Videos"), (["--key", "escape"], "Check Spelling While Typing"), (["--scroll", "300,400,30,0", "--scroll", "300,400,30,0", "--scroll", "300,400,300,0", "--swipe", "300,400,1"], "Check Spelling While Typing")] {
+            let page = try run(["--day", "--wait", "3", "--open", "settings.general", "--tap", "liteMode", "--wait", "2"] + way + ["--wait", "2"]).elements
+            XCTAssertEqual(texts(page).intersection(["Autoplay Videos", "Check Spelling While Typing"]), [title], "\(way)")
+        }
     }
 
-    func testARowWhosePageIsNotInTheProgramSaysSoAndLeavesTheSettingsBehind() throws {
-        let said = "An error occurred. Please try again later."
-        for row in ["clearCache", "changePhoneNumber", "setPasscode"] {
-            let page = try texts(shown("--sample", folder.path, "--open", "settings.logout", "--tap", row, "--wait", "2"))
-            XCTAssertTrue(page.contains(said) && page.contains("Power Saving Mode"), "\(row): \(page)")
+    func testAPageThatIsUnknownOrNeedsACallerEndsTheProgramOfAnOpenedAccountToo() throws {
+        for screen in ["no.such.screen", "peermedia.list"] {
+            let result = try run(["--sample", folder.path, "--open", screen, "--wait", "30"])
+            XCTAssertEqual(result.status, 1, result.log)
+            XCTAssertTrue(result.log.contains("\(screen) can't be opened"), result.log)
+        }
+    }
+
+    func testARowOpensItsPageOrSaysThatThePageIsNotInTheProgram() throws {
+        let missing: Set = ["An error occurred. Please try again later.", "Power Saving Mode"]
+        for (row, expected) in [("clearCache", ["Storage Usage", "MAXIMUM CACHE SIZE"] as Set), ("changePhoneNumber", missing), ("setPasscode", missing)] {
+            XCTAssertEqual(try texts(shown("--sample", folder.path, "--wait", "6", "--open", "settings.logout", "--tap", row, "--wait", "2")).intersection(expected), expected, row)
         }
     }
 
@@ -132,6 +137,12 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(isOn("gif", next), true)
     }
 
+    func testAChangedNotificationSwitchIsKeptForTheNextStart() throws {
+        for (tap, value) in [([], true), (["--tap", "messagePreviews", "--wait", "1"], false), ([], false)] {
+            XCTAssertEqual(try isOn("messagePreviews", run(["--sample", folder.path, "--open", "settings.notifications", "--wait", "10"] + tap).elements), value)
+        }
+    }
+
     func testWithoutAnAccountTheSignInIsShownAndLeadsToThePhoneNumber() throws {
         XCTAssertTrue(try page(shows: "Log in to Telegram by QR Code").contains("Log in by phone number"))
         XCTAssertFalse(try page("--tap", "cancel", "--wait", "3", shows: "Log in by QR Code").contains("Log in by phone number"))
@@ -141,6 +152,7 @@ final class ScreensTests: XCTestCase {
         for _ in 0 ..< 2 {
             XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.notifications", shows: "Private Chats").contains("Show Message Text"))
         }
+        XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.autonight", shows: "Scheduled").contains("System"))
     }
 
     func testAnUnknownScreenEndsTheProgram() throws {

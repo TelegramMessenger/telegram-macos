@@ -1,7 +1,5 @@
 import Foundation
 import LoomCore
-import TelegramContext
-import TelegramTheme
 import InputDataUI
 
 private final class PollDraft: LoomScreenLibrary {

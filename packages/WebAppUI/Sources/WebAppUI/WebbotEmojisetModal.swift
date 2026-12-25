@@ -1,7 +1,6 @@
 import InputDataUI
 import TelegramContext
 import TelegramCore
-import TelegramTheme
 
 enum EmojiSetResultStatus {
     case success

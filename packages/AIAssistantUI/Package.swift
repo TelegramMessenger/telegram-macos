@@ -9,14 +9,13 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let assistantMotion: [Target] = [
+let sharedTargets: [Target] = [
     .target(name: "AssistantMotion", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "AssistantMotionTests", dependencies: ["AssistantMotion", .product(name: "PlatformServices", package: "PlatformServices")]),
-]
-
-let assistantRules: [Target] = [
     .target(name: "AssistantRules"),
     .testTarget(name: "AssistantRulesTests", dependencies: ["AssistantRules"]),
+    .executableTarget(name: "WidgetHTMLCompiler"),
+    .plugin(name: "WidgetHTMLPlugin", capability: .buildTool(), dependencies: ["WidgetHTMLCompiler"]),
 ]
 
 let package: Package
@@ -24,7 +23,7 @@ if portableOnly {
 package = Package(
     name: "AIAssistantUI",
     dependencies: [.package(path: "../Loom"), .package(path: "../PlatformServices")],
-    targets: assistantMotion + assistantRules + [
+    targets: sharedTargets + [
         .target(name: "AIAssistantUI", dependencies: ["AssistantMotion", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomWireBytes", package: "Loom"), "PlatformServices"],
                 path: "Sources/AIAssistantUI/DuckWire"),
         .target(name: "DuckMemory", path: "Tests/DuckMemory"),
@@ -60,7 +59,7 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: assistantMotion + assistantRules + [
+    targets: sharedTargets + [
         .target(
             name: "AIAssistantUI",
             dependencies: [
@@ -76,8 +75,6 @@ package = Package(
                 .plugin(name: "LoomScreensPlugin", package: "LoomTelegram"),
                 .plugin(name: "WidgetHTMLPlugin"),
             ]),
-        .executableTarget(name: "WidgetHTMLCompiler"),
-        .plugin(name: "WidgetHTMLPlugin", capability: .buildTool(), dependencies: ["WidgetHTMLCompiler"]),
         .testTarget(
             name: "AIAssistantUITests",
             dependencies: [

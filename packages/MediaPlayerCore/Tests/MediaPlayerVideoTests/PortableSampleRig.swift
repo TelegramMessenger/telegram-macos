@@ -1,4 +1,3 @@
-#if !canImport(AppKit)
 import Foundation
 import LoomCore
 import LoomUI
@@ -268,4 +267,3 @@ final class SampleRig {
         }
     }
 }
-#endif

@@ -6,10 +6,12 @@ final class FixtureMetadata: StudioMetadata {
 
     var isPending = false
     private(set) var prepared: [[Data]] = []
+    private(set) var decoded = 0
     private var completions: [(Error?) -> Void] = []
 
     func object(_ bytes: Data) throws -> [String: Any] {
         if isPending { throw Pending(inputs: [bytes]) }
+        decoded += 1
         guard let object = StudioJSON.object(bytes) else { throw StudioError("Expected a JSON object") }
         return object
     }

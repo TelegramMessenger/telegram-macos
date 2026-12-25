@@ -133,7 +133,7 @@ extension ChatController {
         }
 
         if value.recordingState != oldValue.recordingState {
-            genericView.syncScreenChrome(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+            genericView.syncScreenChrome(animated ? "panels" : .null)
             applyRecordingActivityChange(from: oldValue.recordingState, to: value.recordingState, threadId: value.chatLocation.threadId)
         }
 

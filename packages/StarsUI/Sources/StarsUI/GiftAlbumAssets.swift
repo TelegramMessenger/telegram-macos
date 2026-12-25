@@ -132,7 +132,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary {
                                        "canManageGifts": .bool(model?.groupAccess.canManageGifts == true)]))
         chipImages.update(collections: items)
         giftCards.keep(keys)
-        return ["linkPrefix": .string(context.meUrlPrefix), "inProfile": .bool(embedded), "liquidGlass": .bool(System.liquidGlass),
+        return ["linkPrefix": .string(context.meUrlPrefix), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
                 "profileCardColor": surface.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
                 "profileLabelColor": label.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
                 "accentColor": LoomColorComponents.rgbaRecord(theme.colors.accent.sRGB),

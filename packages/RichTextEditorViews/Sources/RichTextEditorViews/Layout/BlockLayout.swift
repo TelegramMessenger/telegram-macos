@@ -51,8 +51,8 @@ final class BlockLayout {
         restyled.addAttribute(.paragraphStyle, value: style.attribute, range: full)
         if forceBold {
             restyled.enumerateAttribute(.font, in: full, options: []) { value, range, _ in
-                guard let font = LoomFont.stored(value), !font.isBold else { return }
-                restyled.addAttribute(.font, value: font.styled(bold: true).stored, range: range)
+                guard let font = LoomFont.attribute(value), !font.isBold else { return }
+                restyled.addAttribute(.font, value: font.styled(bold: true), range: range)
             }
         }
         if always || !attributedString.isEqual(to: restyled) { attributedString = restyled }
@@ -208,7 +208,7 @@ final class BlockLayout {
 
     func replace(start: Int, end: Int, with string: NSAttributedString) {
         clearSpoilerRendering()
-        flow.text.replaceUnits(in: NSRange(location: start, length: end - start), with: string)
+        flow.text.replaceExactly(in: NSRange(location: start, length: end - start), with: string)
         flow.invalidate()
     }
 

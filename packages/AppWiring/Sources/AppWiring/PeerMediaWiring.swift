@@ -1,0 +1,31 @@
+import PeerMediaPaging
+import PeerMediaUI
+import SwiftSignalKit
+import TelegramContext
+import TelegramEngineBackend
+import TelegramMedia
+
+public enum AppHooks {
+    public static func install() { PeerMediaUIHooks.install(peerMediaHooks { _, _ in }) }
+}
+
+public func peerMediaHooks(showInlineAudioPlayer: @escaping (AnyObject, any AccountContextProtocol) -> Void) -> PeerMediaUIHooks {
+    var hooks = PeerMediaUIHooks(showInlineAudioPlayer: showInlineAudioPlayer)
+    hooks.sharedMedia = { context, input in
+        guard let context = context as? any AppAccountContext else { return nil }
+        return context.loomAppData.sharedMedia(settings: context.mediaContentSettings.get(), state: input.state, page: input.page, fetch: input.fetch, cancel: input.cancel, save: input.save)
+    }
+    hooks.searchMedia = { context, location, query, requests, delay in
+        (context as? any AppAccountContext)?.loomAppData.searchMedia(peerMediaSearchMessages, location: location, query: query, loadMore: requests, pageDelay: delay) ?? .single([])
+    }
+    hooks.audioTracks = { context in
+        guard let context = context as? any AppAccountContext else { return nil }
+        return context.loomAppData.audioTracks(messages: peerMediaSearchMessages, results: sendAudioBotSearchResults, bot: { [weak context] in
+            context?.appConfiguration.data?["music_search_username"] as? String
+        }, artwork: { peerMediaMusicArtworkResource($0)?.id.stringRepresentation })
+    }
+    hooks.mediaHistory = { context, peerId, saved, input in
+        (context as? any AppAccountContext)?.loomAppData.mediaHistory(peerId: peerId, saved: saved, observe: input.observe, page: input.page, vote: input.vote, close: input.close, reveal: input.reveal, search: input.search)
+    }
+    return hooks
+}

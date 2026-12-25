@@ -355,7 +355,7 @@ open class WPLayout: Equatable {
             chatInteraction.removeAd(opaqueId)
             LoomAppUI.toast(L.chat.disableAdTooltip, for: context.window)
         } else {
-            AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .noAds, true, nil, nil))
+            context.showPremium(.no_ads, features: true)
         }
     }
 

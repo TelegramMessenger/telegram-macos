@@ -1,11 +1,12 @@
-import AppKit
+import Foundation
+import LoomNavigation
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasMouseSelectionTests: AppKitTestCase {
-    private func makeCanvas() -> (DocumentCanvasSession, NSWindow) {
+    private func makeCanvas() -> (DocumentCanvasSession, TestWindow) {
         let v = DocumentCanvasSession()
         v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("h"), runs: [TextRun(text: "Hello world")]))], width: 320)
         v.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
@@ -23,13 +24,9 @@ final class CanvasMouseSelectionTests: AppKitTestCase {
             let r = v.caretRect(forGlobal: g)
             return v.view.convert(NSPoint(x: r.midX, y: r.midY), to: nil)
         }
-        func ev(_ t: NSEvent.EventType, _ g: Int, _ cc: Int) -> NSEvent {
-            NSEvent.mouseEvent(with: t, location: winPt(g), modifierFlags: [], timestamp: 0,
-                windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: cc, pressure: 1)!
-        }
-        v.mouseDown(with: ev(.leftMouseDown, aGlobal, 1))
-        v.mouseDragged(with: ev(.leftMouseDragged, bGlobal, 1))
-        v.mouseUp(with: ev(.leftMouseUp, bGlobal, 1))
+        XCTAssertTrue(v.handlePointer(pointerEvent(.mouseDown, at: winPt(aGlobal), in: win)))
+        XCTAssertTrue(v.handlePointer(pointerEvent(.mouseDragged, at: winPt(bGlobal), in: win)))
+        XCTAssertTrue(v.handlePointer(pointerEvent(.mouseUp, at: winPt(bGlobal), in: win)))
         XCTAssertNotEqual(v.selFrom, v.selTo, "drag should create a selection; got \(v.selFrom)..\(v.selTo)")
         v.toggleBold()
         let bold = v.currentBlocks().compactMap { b -> String? in

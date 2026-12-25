@@ -107,7 +107,7 @@ extension PlatformVideoFrame {
         }
     }
 
-    init?(_ image: PlatformImage, look: Look = Look()) {
+    public init?(_ image: PlatformImage, look: Look = Look()) {
         let width = image.width, height = image.height
         guard Self.bytes(width: width, height: height) > 0, let pixels = image.pixels?.converted(to: .sRGB) else { return nil }
         let bytes = [UInt8](pixels.premultipliedRGBA)

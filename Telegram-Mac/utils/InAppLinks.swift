@@ -424,7 +424,7 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, i
         }
     case let .wallpaper(_, context, preview): resolver(context).wallpaper(preview)
     case let .stickerPack(_, reference, context, peerId):
-        LoomScreens.present(stickerSetScreen(context: context, [reference], peerId: peerId), for: window ?? context.window)
+        context.showStickerPacks([reference], peerId: peerId, in: window)
     case let .socks(_, settings, _, applyProxy): applyProxy(settings)
     case .nothing, .instantView:
         break
@@ -622,7 +622,7 @@ private extension LinkResolver {
                     current.chatInteraction.openInfo(link.peer.id, true, nil, action)
                 }
             } else {
-                openChatWithLockdown(context, peerId: link.peer.id, navigation: navigation, initialAction: action)
+                context.pushChat(link.peer.id, in: navigation, action: action)
             }
         })
     }
@@ -777,7 +777,7 @@ private extension LinkResolver {
             } else if let modal = findPremiumBoarding(in: window) {
                 _ = modal.screen.handle("buy")
             } else {
-                prem(with: LoomScreens.controller("premium.boarding", context: context, native: ["source": PremiumLogEventsSource.deeplink(ref)]), for: window)
+                context.showPremium(.deeplink(ref), in: window)
             }
         }
     }
@@ -788,10 +788,10 @@ private extension LinkResolver {
             guard let balance else { return }
             if balance.value >= amount {
                 LoomAppUI.toast(L.stars.youHaveEnough, for: window, callback: { _ in
-                    present(LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.buy(suffix: purpose, amount: nil)]))
+                    context.showStars(.buy(suffix: purpose), in: window)
                 })
-            } else if let controller = LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.buy(suffix: purpose, amount: amount)]) {
-                LoomScreens.present(controller, for: window)
+            } else {
+                context.showStars(.buy(suffix: purpose, amount: amount), in: window)
             }
         })
     }
@@ -867,7 +867,7 @@ private extension LinkResolver {
                         }
                         let completed = {
                             LoomModals.closeAll(in: window)
-                            openChatWithLockdown(context, peerId: user.id)
+                            context.pushChat(user.id)
                         }
                         LoomScreens.present("wallet.send", context: context, state: ["initialAmount": amount.map { .int(Int($0)) } ?? .null], native: ["wallet": walletContext, "peer": user, "completed": completed], window: window)
                     })
@@ -1183,7 +1183,7 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
     case let .joinCall(link, slug): return .action(link, context) { $0.joinCall(slug) }
     case let .starsInfo(link, isTon):
         return .action(link, context) {
-            LoomScreens.present("stars.list", context: $0.context, native: ["currency": isTon ? CurrencyAmount.Currency.ton : CurrencyAmount.Currency.stars, "source": Star_ListScreenSource.account], window: $0.window)
+            $0.context.showStars(currency: isTon ? .ton : .stars, in: $0.window)
         }
     case let .auction(link, slug): return .action(link, context) { $0.auction(slug: slug) }
     case let .oauth(link, token): return .oauth(link: link, token: token, context: context)

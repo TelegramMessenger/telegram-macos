@@ -115,7 +115,11 @@ With 11 jobs on a laptop that was also doing other work, OpenSSL, the codecs, mo
 
 ## Only FFmpeg
 
-`packages/MediaDecodeXPC` decodes films and sounds with FFmpeg in a confined process, on the Mac and on Linux. `packages/CallsMediaIsolation` reads broadcast parts with it. `--ffmpeg` builds only FFmpeg and the codecs it uses, in about a minute, and needs only `submodules/telegram-ios`:
+`packages/MediaDecodeXPC` decodes films and sounds with FFmpeg in a confined process, on the Mac and on Linux. `packages/CallsMediaIsolation` reads broadcast parts with it. `--ffmpeg` builds only FFmpeg and the codecs it uses, in about a minute. It needs only `submodules/telegram-ios` and fewer packages:
+
+```sh
+apt-get install -y --no-install-recommends python3 clang-18 lld-18 llvm-18 make meson nasm ninja-build perl zlib1g-dev
+```
 
 ```sh
 python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg

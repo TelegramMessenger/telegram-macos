@@ -170,7 +170,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         }
         return surface
     }()
-    private static let fields = Platform.inputFields!
+    private static let fields = Platform.inputFields
     private(set) var native: PlatformInputField?
     private let changed: (Value) -> Void
     private let usesHostedSuffix: Bool
@@ -260,7 +260,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
             self.font = font
             empty = LoomTypesetter.Text("", font: font).containerSize(width: 10000).height
             line = LoomTypesetter.Text("A", font: font).containerSize(width: 10000).height
-            advances = LoomInputControl.fields.plainAdvances(of: font)
+            advances = LoomInputControl.fields?.plainAdvances(of: font) ?? []
         }
 
         func fitsOneLine(_ text: String, width: CGFloat) -> Bool {
@@ -412,6 +412,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         let bounds = CGRect(origin: .zero, size: frame.size)
         let custom = fieldStyle(style, theme: loomTheme)
         if style.secure {
+            guard let fields else { return nil }
             let placeholder = label(style.placeholder, font: custom.font ?? LoomFont.light(.text), color: placeholderColor, alignment: custom.alignment)
             fields.drawSecureField(style.text, placeholder: placeholder.bridged, style: .init(font: custom.font ?? .normal(13), alignment: custom.alignment, background: custom.background ?? colors.background, isOpaque: custom.drawsBackground, text: ink, caret: ink),
                                    size: bounds.size, in: ctx)
@@ -424,12 +425,14 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
             let origin = LoomInputFieldPolicy.textOrigin(height: bounds.height, inkHeight: paragraph.size.height)
             paragraph.draw(in: ctx, at: origin)
             if usesHostedSuffix, !style.suffix.isEmpty, let layout = LoomInputSuffix.shape(style.suffix) {
+                guard let fields else { return nil }
                 let text = paragraph.boundingRect.offsetBy(dx: origin.x, dy: origin.y)
                 if let at = LoomInputSuffix.previewOrigin(after: text, height: layout.size.height, scale: scale) {
                     fields.drawLines(zip(layout.lines, layout.origins).map { ($0, $1) }, at: at, smoothsFonts: System.backingScale == 1, in: ctx)
                 }
             }
         } else {
+            guard let fields else { return nil }
             ctx.setAllowsAntialiasing(true)
             ctx.setShouldSmoothFonts(false)
             ctx.setAllowsFontSmoothing(false)
@@ -558,12 +561,12 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
 
     private func install(textColor: PlatformColor) {
         native?.remove()
-        let field: PlatformInputField = secure ? Self.fields.makeSecureField(size: container.bounds.size)
+        let field: PlatformInputField? = secure ? Self.fields?.makeSecureField(size: container.bounds.size)
             : LoomPlainInputField(size: container.bounds.size, maximumHeight: lineCap.map { max(34, $0 + 2) })
-        field.host = self
+        field?.host = self
         native = field
         applyColors(textColor: textColor)
-        if isSecret, !value.isEmpty { write(prefix + value, to: field) }
+        if isSecret, !value.isEmpty, let field { write(prefix + value, to: field) }
     }
 
     private func nativeStyle(textColor: PlatformColor) -> PlatformInputFieldStyle {

@@ -3,18 +3,13 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramContext
-import MessageTypes
 
-public extension AppAction where Input == (TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?), Output == Void {
+public extension AppAction where Input == (TelegramMediaFile, Message, InteractionContentViewProtocol?), Output == Void {
     static var dataUsageShowQuickLookPreview: Self { .init("dataUsage.showQuickLookPreview") }
 }
 
 public extension AppAction where Input == (PeerId, Bool, Int64), Output == Void {
     static var dataUsageOpenForum: Self { .init("dataUsage.openForum") }
-}
-
-public extension AppAction where Input == MessageId, Output == Void {
-    static var dataUsageOpenMessage: Self { .init("dataUsage.openMessage") }
 }
 
 public extension AppAction where Input == (Message, InteractionContentViewProtocol?), Output == Void {

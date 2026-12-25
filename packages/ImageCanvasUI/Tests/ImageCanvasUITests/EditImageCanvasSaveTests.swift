@@ -1,5 +1,3 @@
-import CoreGraphics
-import LoomAppKit
 import SwiftSignalKit
 import XCTest
 @testable import ImageCanvasUI
@@ -11,7 +9,7 @@ final class EditImageCanvasSaveTests: XCTestCase {
     private let stroke = EditImageDrawTouch(action: .draw, point: CGPoint(x: 4, y: 5), canvasSize: CGSize(width: 80, height: 60), color: PlatformColor(red: 1, green: 0, blue: 0), width: 3)
 
     private func makeSession(exports: Bool = true) throws -> EditImageCanvasSession {
-        let image = try XCTUnwrap(CGContext(data: nil, width: 80, height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let image = try canvasBitmap(80, 60)
         var options = EditImageCanvasOptions(onCancelled: { [unowned self] in self.events.append("cancelled") })
         if exports {
             options.exportImage = { [unowned self] _, _, isCurrent, finish in

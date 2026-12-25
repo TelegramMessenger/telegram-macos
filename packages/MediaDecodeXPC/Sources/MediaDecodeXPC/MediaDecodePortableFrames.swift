@@ -2,7 +2,7 @@
 import Foundation
 import PlatformServices
 
-typealias MediaDecodeSurface = MediaPlaneBuffer
+public typealias MediaDecodeSurface = MediaPlaneBuffer
 
 public final class MediaDecodeSampleBuffer: PlatformMediaSample {
     public enum Content {

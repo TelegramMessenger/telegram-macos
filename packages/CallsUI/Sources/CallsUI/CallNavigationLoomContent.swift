@@ -47,7 +47,7 @@ public final class CallNavigationLoomContent {
         screen.view.autoresizingMask = [.width]
         screen.view.layer?.masksToBounds = false
         screen.view.postsFrameChangedNotifications = true
-        cancelFrameObserver = screen.view.observeFrame { [weak self] in self?.viewFrameChanged() }
+        cancelFrameObserver = Hosts.current.observeFrame(of: screen.view) { [weak self] in self?.viewFrameChanged() }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in
             self?.skinChanged()
         }

@@ -1,10 +1,10 @@
-import AppKit
-import LoomAppKit
+import LoomCore
 import PhotoEditing
 @testable import ImageCanvasUI
 import XCTest
 
 final class EditImageExportTests: XCTestCase {
+    #if os(macOS)
     private func image(space: CFString) throws -> CGImage {
         let space = try XCTUnwrap(CGColorSpace(name: space)), isFloat = CGColorSpaceUsesExtendedRange(space)
         let info = CGImageAlphaInfo.premultipliedLast.rawValue | (isFloat ? CGBitmapInfo.byteOrder16Little.rawValue | CGBitmapInfo.floatComponents.rawValue : 0)
@@ -23,6 +23,17 @@ final class EditImageExportTests: XCTestCase {
             XCTAssertEqual([exported.width, exported.height], [24, 12])
             XCTAssertEqual(exported.bitmapInfo.contains(.floatComponents), isFloat)
         }
+    }
+    #endif
+
+    func testExportWritesAJPEGOfThePhotosSize() throws {
+        let url = try XCTUnwrap(editImageExportToTemp(canvasBitmap(24, 12)))
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(url.pathExtension, "jpeg")
+        let saved = [UInt8](try Data(contentsOf: url))
+        XCTAssertEqual(Array(saved.prefix(2)), [0xff, 0xd8])
+        let frame = try XCTUnwrap(saved.indices.dropLast(9).first { saved[$0] == 0xff && [0xc0, 0xc2].contains(saved[$0 + 1]) })
+        XCTAssertEqual(Array(saved[frame + 5 ..< frame + 9]), [0, 12, 0, 24])
     }
 
     func testAnExportedPartHasThePixelsOfTheSharedCut() throws {
@@ -47,7 +58,7 @@ final class EditImageExportTests: XCTestCase {
 
     func testExportToAMissingDirectoryFails() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        XCTAssertNil(try editImageExportToTemp(image(space: CGColorSpace.sRGB), directory: directory))
+        XCTAssertNil(try editImageExportToTemp(canvasBitmap(24, 12), directory: directory))
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
     }
 }

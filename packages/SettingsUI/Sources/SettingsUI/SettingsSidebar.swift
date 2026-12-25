@@ -1,3 +1,4 @@
+import ChatModeTypes
 import InlineStickerLayer
 import Foundation
 import PlatformServices
@@ -6,6 +7,7 @@ import InAppSettings
 import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import Postbox
 import TelegramTheme
 import TelegramContext
@@ -47,7 +49,7 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             data.start()
             root.start()
         case "prepare":
-            AppActions.perform(.settingsPrefetchQrStudio, context)
+            LoomShareArtwork.preload(context.engine)
         case "refresh": data.refresh()
         case "activate":
             screen.observeNavigation(context.bindings.rootNavigation()) {
@@ -508,7 +510,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     private func openHeaderPhoto() {
         guard let peer = source?.user, peer.largeProfileImage != nil else { return }
-        AppActions.perform(.settingsShowPhotosGallery, context, (peer.id, SettingsRootLoom.headerStableId, self))
+        context.openGallery(.photos(peer.id, stableId: SettingsRootLoom.headerStableId), from: self)
     }
 
     func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {

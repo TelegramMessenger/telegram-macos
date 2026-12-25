@@ -8,7 +8,7 @@ struct DateWords {
     fileprivate var weekdays: [String: Int] = [:], months: [String: Int] = [:], periods: [String: Set<Int>] = [:], relativeDays: [String: Int] = [:], clocks: Set<String> = [], evenings: Set<String> = []
     fileprivate var dayFirst, timeFirst: NSRegularExpression, calendar: [(regex: NSRegularExpression, order: [Character])], lexicon: DateLexicon
 
-    init(language: String, days: [String: Int], evenings: [String: Int], hours: [String], clock: [String] = [], capitalizesNouns: Bool = false, lexicon: DateLexicon? = nil) throws {
+    init(language: String, days: [String: Int], evenings: [String: Int], hours: [String], shortHours: [String] = [], clock: [String] = [], capitalizesNouns: Bool = false, lexicon: DateLexicon? = nil) throws {
         self.lexicon = lexicon ?? DateLexicon(languages: [language, "en"])
         var calendar = Calendar(identifier: .gregorian), formatter = DateFormatter()
         (calendar.timeZone, formatter.timeZone) = (TimeZone(secondsFromGMT: 0)!, TimeZone(secondsFromGMT: 0)!)
@@ -45,11 +45,14 @@ struct DateWords {
         (calendar.locale, formatter.locale) = (Locale(identifier: language), Locale(identifier: language))
         let sample = calendar.date(from: DateComponents(year: 2033, month: 11, day: 25, hour: 21, minute: 48))!, named = calendar.monthSymbols[10]
         let at = wordsBeforeTime(formatter, sample), word = #"(?:\p{L}{1,4}|"# + alternatives(at) + ")", common = "\(written)|\(monthFirst)|\(numbers)"
-        let fields: [(name: Character, sample: String, pattern: String)] = [("y", "2033", "((?:19|20)[0-9]{2})"), ("d", "25", "([0-9]{1,2})"), named.contains(where: \.isNumber) ? ("m", "11", "(1[0-2]|0?[1-9])") : ("m", named, "(" + month + ")")]
-        let own = ["yMMMMd", "dMMMM"].compactMap { template -> (pattern: String, order: [Character])? in
+        let beforeDay = formatter.string(from: sample).components(separatedBy: "48").last!.components(separatedBy: "25").dropLast().flatMap { $0.split { !$0.isLetter }.map { $0.lowercased() } }
+        var formats = Set<String>()
+        let own = ["yMMMMd", "dMMMM", "yMMMd", "dMMM"].compactMap { template -> (pattern: String, order: [Character])? in
             formatter.setLocalizedDateFormatFromTemplate(template)
-            let text = formatter.string(from: sample).split(whereSeparator: \.isWhitespace).joined(separator: " "), places = fields.compactMap { field in text.range(of: field.sample).map { (field.name, $0.lowerBound) } }.sorted { $0.1 < $1.1 }
-            guard places.count == (template.first == "y" ? 3 : 2), text.range(of: "^(?:" + common + #")(?:\h"# + word + #"\.?)?$"#, options: [.regularExpression, .caseInsensitive]) == nil else { return nil }
+            let text = formatter.string(from: sample).split(whereSeparator: \.isWhitespace).joined(separator: " "), numbered = named.contains(where: \.isNumber) || !text.contains(named)
+            let fields: [(name: Character, sample: String, pattern: String)] = [("y", "2033", "((?:19|20)[0-9]{2})"), ("d", "25", "([0-9]{1,2})"), numbered ? ("m", "11", "(1[0-2]|0?[1-9])") : ("m", named, "(" + month + ")")]
+            let places = fields.compactMap { field in text.range(of: field.sample).map { (field.name, $0.lowerBound) } }.sorted { $0.1 < $1.1 }
+            guard places.count == (template.first == "y" ? 3 : 2), template.first == "y" || text.contains(where: \.isLetter), text.range(of: "^(?:" + common + #")(?:\h"# + word + #"\.?)?$"#, options: [.regularExpression, .caseInsensitive]) == nil, formats.insert(text).inserted else { return nil }
             return (fields.reduce(escaped(text)) { $0.replacingOccurrences(of: escaped($1.sample), with: $1.pattern) }, places.map(\.0))
         }
         formatter.setLocalizedDateFormatFromTemplate("yMMMMd")
@@ -62,26 +65,29 @@ struct DateWords {
         let halves = (formatter.dateFormat.hasPrefix("a") ? symbols : [symbols[1]]) + [symbols[1].trimmingCharacters(in: ["."]), english[1], english[1].lowercased()]
         let halfFirst = #"(?:(?:\h?,)?\h{1,3}(?<halfFirst>(?-i:"# + alternatives(halves) + #"))(?=\h{1,3}(?:"# + alternatives(at) + #"\h{1,3})?(?:1[0-2]|0?[1-9])(?![0-9])))?+"#
         let parts = alternatives(periodForms, inflected)
-        let day = #"(?:(?<![\p{L}\p{M}]{4}\h{1,3})(?<weekday>"# + alternatives(weekdayForms, inflected) + #")\b(?:\h?,?\h{1,3}(?:\p{L}{1,3}\h{1,3})?(?<dated>"# + dated + "))?+|(?<calendar>" + dated + ")|(?<relative>" + relative + #"))(?:\h{1,3}(?:\p{L}{1,3}\h{1,3}){0,2}(?<part>"# + parts + #")\b)?+"#
+        let day = #"(?:(?<![\p{L}\p{M}]{4}\h{1,3})(?<weekday>"# + alternatives(weekdayForms, inflected) + #")\b(?:\h?,?\h{1,3}(?:(?:\p{L}{1,3}|"# + alternatives(beforeDay) + #")\h{1,3})?(?<dated>"# + dated + "))?+|(?<calendar>" + dated + ")|(?<relative>" + relative + #"))(?:\h{1,3}(?:\p{L}{1,3}\h{1,3}){0,2}(?<part>"# + parts + #")\b)?+"#
+        let anyDay = "(?=" + (["[0-9]", alternatives(weekdayForms, inflected), relative, month] + own.map(\.pattern)).joined(separator: "|") + ")"
         let nativeDay = capitalizesNouns ? #"(?!\p{L}+\h{1,3}(?:"# + alternatives(weekdayForms, inflected) + #"|[0-9]{1,2}\.))"# : ""
         let half = nativeDay + alternatives(clockForms, { $0 }) + #"(?!\p{L})"#
-        let hourWords = alternatives(hours.map { $0.lowercased() }) { $0.count > 3 ? inflected($0) : escaped($0) }
+        let atWord = #"(?<=(?:^|[^\p{L}])"# + alternatives(at.filter { $0.count > 1 || at.count == 1 }) + #"\h{1,3}"#
+        let atHour = alternatives(shortHours) + atWord + #"[0-9]{1,2}\h{0,3}"# + alternatives(shortHours) + ")"
+        let hourWords = "(?:" + alternatives(hours.map { $0.lowercased() }) { $0.count > 3 ? inflected($0) : escaped($0) } + "|" + atHour + ")"
         let suffix = #"(?:\h{0,3}(?<suffix>"# + half + "|" + parts + #"\b))"#
         let unclearNoon = #"(?!12(?::[0-5][0-9])?\h{0,3}"# + nativeDay + "(?-i:" + alternatives(language.hasPrefix("en") ? [] : unclear) + #")\h{1,3}(?!"# + relative + "|" + month + "|" + alternatives(weekdayForms, inflected) + #")\p{L})"#
         let time = unclearNoon + #"(?<hour>[0-9]{1,2}+):(?<minute>[0-5][0-9])(?:\h{0,3}"# + hourWords + #"(?!\p{L}))?+"# + suffix + "?+"
         let halfClock = unclearNoon + #"(?<hourHalf>[0-9]{1,2}+)\h{0,3}(?<half>"# + half + ")"
-        let spoken = #"(?<hourSpoken>[0-9]{1,2}+)(?:\.(?<minuteSpoken>[0-5][0-9]))?+(?:\h{0,3}"# + hourWords + #"\b\.?)?+(?!\h{1,3}[0-9])(?:\h{1,3}(?<suffixSpoken>"# + parts + #")\b)?+"#
+        let spoken = "(?:" + atWord + #")(?<at>))?+(?<hourSpoken>[0-9]{1,2}+)(?:\.(?<minuteSpoken>[0-5][0-9]))?+(?:\h{0,3}"# + hourWords + #"\b(?:\.(?!\h{1,3}(?-i:\p{Lu}(?!\p{Lu}))))?)?+(?!\h{1,3}[0-9])(?:\h{1,3}(?<suffixSpoken>"# + parts + #")\b)?+"#
         let start = #"(?<![\p{L}\p{M}\p{N}_@#$€£₽/.:+-])(?<![0-9]\h?[-–—]\h?)"#
         let zone = #"[+-][0-9]|(?-i:\p{Lu}{2,5})(?!\p{L})|(?-i:"# + alternatives(TimeZone.abbreviationDictionary.keys + english.filter(symbols.contains)) + #")(?=\p{Lo})|"# + (capitalizesNouns ? "" : #"(?:\p{L}{1,3}\h{1,3})?(?-i:\p{Lu}\p{Ll})|"#) + #"(?:\p{L}+\h{1,3}){0,2}"# + alternatives(zoneWords, inflected) + #"(?!\p{L})"#
         let end = #"(?![\p{L}\p{M}\p{N}_%])(?!\h*[-–—]\h*[0-9])(?![.:,/][0-9])(?!\h*\(?(?:"# + zone + "))"
         let connectors = "(?:(?:" + word + #"\.?|@),?\h{1,3}){0,2}"#
         let sentenceEnd = #"(?=\h*(?:$|[\r\n,.!?;)…]))"#
         let clockWords = alternatives(clock)
-        let unit = #"(?<hourUnit>[0-9]{1,2}+)(?:\h{0,2}"# + clockWords + #"(?:(?<minuteGlued>[0-5][0-9])(?![0-9])|\h{1,2}(?<minuteUnit>[0-5][0-9])(?![0-9])"# + sentenceEnd + #")|(?:(?<=(?:^|[^\p{L}'’])\p{L}{1,4}\h{1,3}[0-9]{1,2})\h{0,2}"# + clockWords + #"|\h{0,2}"# + alternatives(clock.filter { $0.count > 2 }) + #")(?!\p{L}))(?:\h{1,3}(?<suffixUnit>"# + parts + #")\b)?+"#
+        let unit = #"(?<hourUnit>[0-9]{1,2}+)(?:\h{0,2}(?:"# + clockWords + "|" + atHour + #")(?:(?<minuteGlued>[0-5][0-9])(?![0-9])|\h{1,2}(?<minuteUnit>[0-5][0-9])(?![0-9]|\.\h{1,3}(?:[0-9]|"# + month + #"(?!\p{L})))"# + sentenceEnd + #")|(?:(?<=(?:^|[^\p{L}'’])\p{L}{1,4}\h{1,3}[0-9]{1,2})\h{0,2}"# + clockWords + #"|\h{0,2}"# + alternatives(clock.filter { $0.count > 2 }) + #")(?!\p{L}))(?:\h{1,3}(?<suffixUnit>"# + parts + #")\b)?+"#
         let noMinutes = "(?!(?<=" + hourWords + #")\.?\h{1,3}(?:[0-5]?[0-9](?![0-9])|\p{L}\h{1,3}[0-5][0-9]\h{0,3}(?!"# + hourWords + #")\p{L}))"#
-        let unclearHour = #"(?=(?<unclear>[0-9]{1,2}+\h{0,3}(?:"# + clockWords + "|" + hourWords + #")(?!\p{L})\.?\h{1,3}(?:\p{L}\h{1,3})?[0-5]?[0-9](?![0-9])))"#
-        dayFirst = try Self.regex(start + #"(?<![0-9]:[0-5][0-9]\h)"# + day + halfFirst + #"(?:\h?,)?\h{1,3}"# + connectors + "(?:(?:" + time + "|" + unit + noMinutes + "|" + halfClock + #"|(?<=(?:^|[^\p{L}])"# + word + #"\h{1,3})"# + spoken + noMinutes + "(?:(?<=\\p{L}|\\.|\\.[0-9]{2})|" + sentenceEnd + "))" + end + "|" + unclearHour + ")")
-        timeFirst = try Self.regex(start + #"(?<![0-9]\p{L}?\h{1,3}(?:\p{L}{1,5}\h{1,3}){1,2})(?:"# + time + "|" + unit + "|" + halfClock + #")(?:\h?,)?\h{1,3}(?:\p{L}{1,3}\h{1,3})?"# + day + end)
+        let unclearHour = #"(?=(?<unclear>[0-9]{1,2}+\h{0,3}(?:"# + clockWords + "|" + hourWords + #")(?!\p{L})\.?\h{1,3}(?:\p{L}\h{1,3})?[0-5]?[0-9](?![0-9])|"# + atWord + #")[0-9]{1,2}+\h{0,3}"# + hourWords + #"(?!\p{L})))"#
+        dayFirst = try Self.regex(start + anyDay + #"(?<![0-9]:[0-5][0-9]\h)(?<![0-9]:[0-5][0-9]\h"# + alternatives(beforeDay) + #"\h)(?:(?<!"# + atHour + #"\h)|(?<=\G\h))"# + day + halfFirst + #"(?:\h?,)?\h{1,3}"# + connectors + "(?:(?:" + time + "|" + unit + noMinutes + "|" + halfClock + #"|(?<=(?:^|[^\p{L}])"# + word + #"\h{1,3})"# + spoken + noMinutes + "(?:(?<=\\p{L}|\\.|\\.[0-9]{2})|" + sentenceEnd + "))" + end + "|" + unclearHour + ")")
+        timeFirst = try Self.regex(start + #"(?<![0-9]\p{L}?\h{1,3}(?:\p{L}{1,5}\h{1,3}){1,2})(?:(?:"# + time + "|" + unit + "|" + halfClock + #"|(?<hourSpoken>[0-9]{1,2}+)\h{0,3}"# + atHour + #"(?<at>)(?!\h?,))(?:\h?,)?\h{1,3}(?:(?:\p{L}{1,3}|"# + alternatives(beforeDay) + #")\h{1,3})?"# + day + end + #"|(?<unclear>[0-9]{1,2}+\h{0,3}"# + atHour + #")(?=\h{1,3}(?:\p{L}{1,3}\h{1,3})?(?:"# + relative + "|" + alternatives(weekdayForms, inflected) + "|" + dated + ")))")
         self.calendar = try (own.map { $0.order.contains("y") ? ("^" + $0.pattern, $0.order) : ("^" + $0.pattern + "(?:[^0-9]+([0-9]{4}))?", $0.order + ["y"]) } + [
             (#"^([0-9]+)[^0-9]*?("# + month + ")(?:[^0-9]+([0-9]{4}))?", ["d", "m", "y"]), ("^(" + month + ")[^0-9]*([0-9]+)(?:[^0-9]+([0-9]{4}))?", ["m", "d", "y"]),
             ("^([0-9]{4})-([0-9]+)-([0-9]+)", ["y", "m", "d"]), (#"^([0-9]+)\.([0-9]+)(?:\.([0-9]+))?"#, ["d", "m", "y"]), ("^([0-9]+)/([0-9]+)/([0-9]+)", ["d", "m", "y"]),
@@ -91,13 +97,18 @@ struct DateWords {
     @available(macOS 15, *) init(language: String, lexicon: DateLexicon? = nil) throws {
         var calendar = Calendar(identifier: .gregorian), named: [(word: String, offset: Int)] = [], hours = Set<String>()
         let now = Date(), formatter = DateFormatter()
-        func phrase(_ component: Calendar.Component, _ count: Int, _ field: Date.RelativeFormatStyle.Field) -> String {
-            var style = Date.RelativeFormatStyle(presentation: .named, unitsStyle: .wide, locale: calendar.locale!, calendar: calendar)
+        func phrase(_ component: Calendar.Component, _ count: Int, _ field: Date.RelativeFormatStyle.Field, _ units: Date.RelativeFormatStyle.UnitsStyle = .wide) -> String {
+            var style = Date.RelativeFormatStyle(presentation: .named, unitsStyle: units, locale: calendar.locale!, calendar: calendar)
             style.allowedFields = [field]
             return calendar.date(byAdding: component, value: count, to: now).map { style.format($0.addingTimeInterval(count > 0 ? 1 : -1)) } ?? ""
         }
+        func hourWords(_ units: Date.RelativeFormatStyle.UnitsStyle) -> Set<String> {
+            Set([-21, -5, -2, -1, 1, 2, 5, 21].map { String(phrase(.hour, $0, .hour, units).lowercased().drop { !$0.isNumber }.drop { !$0.isLetter }.prefix { $0.isLetter }) })
+        }
+        var shortHours = Set<String>()
         for identifier in [language, "en"] {
             calendar.locale = Locale(identifier: identifier)
+            shortHours.formUnion(hourWords(.abbreviated).union(identifier == "en" ? hourWords(.narrow) : []).subtracting(hourWords(.wide)).filter { $0.count < 5 })
             for offset in -2...2 {
                 let word = phrase(.day, offset, .day).lowercased()
                 if !word.isEmpty, !word.contains(where: \.isNumber) { named.append((word, offset)) }
@@ -110,7 +121,7 @@ struct DateWords {
         }
         formatter.setLocalizedDateFormatFromTemplate("H")
         let clock = formatter.string(from: now).lowercased().split { !$0.isLetter }.map(String.init)
-        try self.init(language: language, days: days, evenings: [:], hours: hours.union(clock).sorted(), clock: clock, capitalizesNouns: phrase(.day, 5, .day).dropFirst().contains(where: \.isUppercase), lexicon: lexicon)
+        try self.init(language: language, days: days, evenings: [:], hours: hours.union(clock).sorted(), shortHours: shortHours.sorted(), clock: clock, capitalizesNouns: phrase(.day, 5, .day).dropFirst().contains(where: \.isUppercase), lexicon: lexicon)
     }
 
     private static func regex(_ pattern: String) throws -> NSRegularExpression { try NSRegularExpression(pattern: pattern, options: .caseInsensitive) }
@@ -186,8 +197,11 @@ private func datesWithTime(from text: String, referenceDate: Date, words: DateWo
     for regex in [words.dayFirst, words.timeFirst] {
         for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
             let range = match.range.location..<NSMaxRange(match.range)
-            if match.range(withName: "unclear").location != NSNotFound { unclear += ["dated", "calendar", "unclear"].compactMap { Range(match.range(withName: $0)) } }
-            guard !results.contains(where: { $0.range.overlaps(range) }), let date = resolve(match) else { continue }
+            guard !results.contains(where: { $0.range.overlaps(range) }) else { continue }
+            guard let date = resolve(match) else {
+                if ["unclear", "at"].contains(where: { match.range(withName: $0).location != NSNotFound }) { unclear += ["dated", "calendar", "unclear", "hourSpoken"].compactMap { Range(match.range(withName: $0)) } }
+                continue
+            }
             results.append(ExtractedDate(range: range, date: date, format: .full(hasTime: true, hasDate: true)))
         }
     }

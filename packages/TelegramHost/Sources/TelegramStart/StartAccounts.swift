@@ -16,15 +16,17 @@ enum StartAccounts {
     static func open(in folder: URL, usesTestServers: Bool, links: [String], openLinks: @escaping ([String]) -> Void, warn: @escaping (String) -> Void) throws -> StartShared {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let (lock, listener) = try StartLinks.hold(folder, links: links, openLinks: openLinks, warn: warn)
-        let temporary = folder.appendingPathComponent("temporary-media")
-        do { try FileManager.default.removeItem(at: temporary) } catch CocoaError.fileNoSuchFile {} catch { warn("temporary-media could not be emptied: \(error)") }
-        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        temporaryMediaFolder = temporary.path + "/"
+        let temporary = folder.appendingPathComponent("temp/app")
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: temporary.path)
         let (key, encryption) = try DatabaseKey.open(in: folder, secrets: Platform.current.secrets, warn: warn), root = folder.path, logger = Logger(rootPath: root, basePath: root + "/logs")
+        TempBox.initializeShared(basePath: folder.path, processType: "app", launchSpecificId: .random(in: 0 ... .max))
+        temporaryMediaFolder = TempBox.shared.tempDirectory().path + "/"
         logger.logToConsole = false
         logger.logToFile = UserDefaults.standard.bool(forKey: "enablelogs")
         Logger.setSharedLogger(logger)
         initializeAccountManagement()
+        MediaRenderHooks.install(MediaRenderHooks())
         prepareAccountMedia()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}), encryptionParameters: encryption)
@@ -37,9 +39,7 @@ enum StartAccounts {
                           beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptsDatabase: true)
         }
         let shared = StartShared(accountManager: manager, key: key, lock: lock, listener: listener)
-        shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: {
-            setupAccount($0, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
-        }, cleanup: {
+        shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, cleanup: {
             managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryption)
         }, signsInToTest: usesTestServers))
         return shared

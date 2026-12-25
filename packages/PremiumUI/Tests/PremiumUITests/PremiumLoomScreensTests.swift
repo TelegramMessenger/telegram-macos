@@ -8,8 +8,6 @@ import TelegramContext
 
 final class PremiumLoomScreensTests: XCTestCase {
     override func tearDown() {
-        AppActions.unregister(.featureShowPremiumBoardingPrompt)
-        AppActions.unregister(.featureShowPremiumBoardingPromptFromRegion)
         AppActions.unregister(.featureFileSizeLimitExceed)
         AppActions.unregister(.featureShowFileLimit)
         super.tearDown()
@@ -17,8 +15,6 @@ final class PremiumLoomScreensTests: XCTestCase {
 
     func testRegistersItsAppActions() {
         PremiumLoomScreens.register()
-        XCTAssertTrue(AppActions.isRegistered(.featureShowPremiumBoardingPrompt))
-        XCTAssertTrue(AppActions.isRegistered(.featureShowPremiumBoardingPromptFromRegion))
         XCTAssertTrue(AppActions.isRegistered(.featureFileSizeLimitExceed))
         XCTAssertTrue(AppActions.isRegistered(.featureShowFileLimit))
     }

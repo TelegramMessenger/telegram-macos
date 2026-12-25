@@ -1,7 +1,6 @@
 import PollResultsUI
 import FeatureScreensUI
 import ChatUI
-import LocalAgent
 import ChatHistoryModel
 
 func installPollResultsUIHooks() {

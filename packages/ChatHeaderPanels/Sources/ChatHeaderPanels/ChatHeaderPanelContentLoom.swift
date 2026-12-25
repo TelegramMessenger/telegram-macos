@@ -194,7 +194,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
             LoomSpinnerBinding.during(progress("dismiss")) { [chatInteraction] in chatInteraction.updatePinned(current.messageId, true, false, false) }
         case .activatePinnedButton:
             if let call {
-                AppActions.perform(.chatExecuteInAppLink, chatInteraction.interactionContext, (call.url.nsstring, chatInteraction.openInfo))
+                chatInteraction.interactionContext.openLink(call.url, openPeer: chatInteraction.openInfo)
             } else if let message = current.message, let button {
                 chatInteraction.processBotKeyboard(with: message).proccess(button, { _ in })
             }
@@ -257,7 +257,7 @@ final class ChatBotAdContent: ChatMediaPanel {
         switch action {
         case .openBotAd:
             guard let ad = message.adAttribute else { return }
-            AppActions.perform(.chatExecuteInAppLink, context, (ad.url.nsstring, chatInteraction.openInfo))
+            context.openLink(ad.url, openPeer: chatInteraction.openInfo)
             chatInteraction.markAdAction(ad.opaqueId, ad.hasContentMedia)
         case .botAdMenu:
             guard let event = menuEvent() else { return }

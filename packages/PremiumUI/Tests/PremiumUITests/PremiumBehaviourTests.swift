@@ -119,18 +119,7 @@ final class PremiumBehaviourTests: XCTestCase {
         }
     }
 
-    func testAllBoardingSourcesAndLimitKindsMap() {
-        let p = Self.peerId
-        let sources: [(PremiumBoardingSource, PremiumLogEventsSource)] = [
-            (.settings, .settings), (.noAds, .no_ads), (.gracePeriod, .grace_period),
-            (.storyViewers, .story_viewers), (.storiesStealthMode, .stories__stealth_mode),
-            (.storiesSaveToGallery, .stories__save_to_gallery), (.premiumStickers, .premium_stickers),
-            (.premiumEmoji, .premium_emoji), (.storiesQuality, .stories_quality),
-            (.savedTags, .saved_tags), (.messageEffects, .message_effects),
-            (.aiCompose, .ai_compose), (.translations, .translations),
-            (.noforwards, .noforwards), (.channelBoost(p), .channel_boost(p)),
-        ]
-        for (source, expected) in sources { XCTAssertEqual(source.logSource, expected) }
+    func testAllLimitKindsMap() {
         let kinds: [(PremiumLimitKind, PremiumLogEventsSource.Subsource)] = [
             (.pin, .dialog_pinned), (.pinInArchive, .dialogs_folder_pinned), (.savedGifs, .saved_gifs),
             (.folders, .dialog_filters), (.chatInFolders, .dialog_filters_chats), (.pinInFolders(.root), .dialog_filters_pinned),

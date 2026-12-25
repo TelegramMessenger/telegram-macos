@@ -836,7 +836,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 context.window.makeKeyAndOrderFront(nil)
                 Platform.current.application.activate(ignoringOtherApps: true)
                 context.window.deminiaturize(nil)
-                StoryModalController.ShowStories(context: context, isHidden: false, initialId: StoryInitialIndex(peerId: peerId, id: nil, messageId: nil), singlePeer: true)
+                context.showStories(StoryInitialIndex(peerId: peerId, id: nil, messageId: nil))
                 return
             case .settings, .profile:
                 return
@@ -1511,7 +1511,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if let context = currentApplicationContext?.context {
             pendingSpotlight = nil
             if context.account.id == identifier.recordId {
-                navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(identifier.peerId))
+                context.openChat(.peer(identifier.peerId))
             } else {
                 context.sharedContext.switchToAccount(id: identifier.recordId, action: .chat(identifier.peerId, necessary: true))
             }

@@ -1,6 +1,4 @@
-import AppKit
 import XCTest
-import LoomAppKit; import PlatformLoom; import FoundationUtils; import Colors
 import InputDataUI
 import Localization
 import LoomCore
@@ -65,16 +63,14 @@ final class PeerCallLoomBackgroundTests: PeerCallTestCase {
 
     func testMetalBackgroundIsADocumentMeshOverTheDrawnGradient() throws {
         guard PeerCallBackdropMedia.isAvailable else { return }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 560), styleMask: [.titled], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
         let view = PeerCallPresenter(frame: NSRect(x: 0, y: 0, width: 720, height: 560))
         let arguments = Arguments(openSettings: {}, addMembers: { _ in })
         let environment = self.environment
         arguments.loomEnvironment = { environment }
         let external = makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: ""))
         view.updateState(makeState(external, peer: makeUser(firstName: "Alice")), videoViewState: PeerCallVideoViewState(), arguments: arguments)
-        window.contentView = view.loomSurface?.view
+        let window = hostCall(view.loomSurface?.view, size: view.frame.size)
+        defer { window.close() }
         view.updateLayout(size: view.frame.size, animated: false)
         let loomView = try XCTUnwrap(view.loomSurface?.loomView)
         loomView.updateNow()

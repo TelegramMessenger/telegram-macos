@@ -1,3 +1,6 @@
+#if canImport(AppKit)
+import AppKit
+#endif
 import Foundation
 import ChatCompactRows
 import LoomUI
@@ -31,6 +34,18 @@ extension NSMutableAttributedString {
 
 extension NSAttributedString {
     var range: NSRange { NSMakeRange(0, length) }
+
+    func isDrawn(in color: PlatformColor, font: LoomFont? = nil) -> Bool {
+        var colored = NSRange(), typeset = NSRange()
+        let ink = attribute(.foregroundColor, at: 0, longestEffectiveRange: &colored, in: range)
+        let face = attribute(.font, at: 0, longestEffectiveRange: &typeset, in: range)
+        #if canImport(AppKit)
+        let matches = (ink as? NSColor)?.cgColor == color.cgColor && (font == nil || (face as? NSFont) == font.map { $0 as NSFont })
+        #else
+        let matches = (ink as? LoomColor) == color.cgColor && (font == nil || (face as? LoomFont) == font)
+        #endif
+        return matches && colored == range && (font == nil || typeset == range)
+    }
 
     static func initialize(string:String?, color:PlatformColor? = nil, font:LoomFont? = .normal(.text)) -> NSAttributedString {
         guard let string, !string.isEmpty else {

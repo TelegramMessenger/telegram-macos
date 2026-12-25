@@ -16,14 +16,12 @@ final class StarsLoomScreensTests: XCTestCase {
 
     override func tearDown() {
         AppActions.unregister(.featureShowMultigift)
-        AppActions.unregister(.featureShowStarsProlongSubscriptionTopup)
         super.tearDown()
     }
 
     func testRegistersItsAppActions() {
         StarsLoomScreens.register()
         XCTAssertTrue(AppActions.isRegistered(.featureShowMultigift))
-        XCTAssertTrue(AppActions.isRegistered(.featureShowStarsProlongSubscriptionTopup))
     }
 
     func testGiftAddMessageRibbonUsesMarginAtTopRightOfCard() throws {

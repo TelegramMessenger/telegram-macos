@@ -18,6 +18,7 @@ let package = Package(
         .package(name: "LoomStore", path: "../LoomStore"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
+        .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
     ],
     targets: [
         .target(
@@ -47,6 +48,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
             ],
             resources: [.copy("Demo")]),
         .executableTarget(
@@ -87,12 +89,9 @@ if portableOnly {
         tests.exclude = ["LoomAppHostMenuTests.swift", "LoomAppsSmokeTests.swift"]
     }
 #else
-    let isolation: Target.Dependency = .product(name: "IsolatedProcess", package: "PlatformIsolation")
-    package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
-    package.targets.first { $0.name == "LoomAppsBridge" }?.dependencies.append(isolation)
     let host = package.targets.first { $0.name == "LoomAppsHost" }
     host?.dependencies.removeFirst()
-    host?.dependencies.append(isolation)
+    host?.dependencies.append(.product(name: "IsolatedProcess", package: "PlatformIsolation"))
     host?.exclude = ["Mac"]
     let tests = package.targets.first { $0.name == "LoomAppsTests" }
     tests?.dependencies += ["LoomAppHostCLI", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]

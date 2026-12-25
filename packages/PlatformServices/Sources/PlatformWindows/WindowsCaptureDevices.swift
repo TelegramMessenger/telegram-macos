@@ -35,6 +35,7 @@ public struct WindowsCamera: Equatable, Sendable {
 public protocol WindowsCaptureSource: AnyObject {
     func audioEndpoints(_ flow: WindowsAudioFlow) -> [WindowsAudioEndpoint]
     func communicationsEndpoint(_ flow: WindowsAudioFlow) -> String?
+    func endpointsForCalls(_ flow: WindowsAudioFlow) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?)
     func cameras() -> [WindowsCamera]
     func observeDeviceChanges(_ handler: @escaping () -> Void) -> PlatformObservation
     func sampleRate(of outputID: String) -> UInt32?
@@ -42,6 +43,11 @@ public protocol WindowsCaptureSource: AnyObject {
 
 public extension WindowsCaptureSource {
     func sampleRate(of outputID: String) -> UInt32? { nil }
+
+    func endpointsForCalls(_ flow: WindowsAudioFlow) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?) {
+        let endpoints = audioEndpoints(flow)
+        return (endpoints, endpoints.contains { $0.state == WindowsAudioEndpoint.active } ? communicationsEndpoint(flow) : nil)
+    }
 }
 
 private struct WindowsDevice: Equatable {
@@ -161,16 +167,8 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
     }
 
     private func selection(_ flow: WindowsAudioFlow) -> (devices: [WindowsDevice], chosen: WindowsDevice?) {
-        let devices: [WindowsDevice], id: String?
-        if let registry = source as? WindowsRegistryCaptureSource {
-            let snapshot = registry.selection(flow)
-            devices = active(snapshot.devices)
-            id = snapshot.id
-        } else {
-            devices = endpoints(flow)
-            id = devices.isEmpty ? nil : source.communicationsEndpoint(flow)
-        }
-        return (devices, devices.first { $0.id == id } ?? devices.first)
+        let listed = source.endpointsForCalls(flow), devices = active(listed.endpoints)
+        return (devices, devices.first { $0.id == listed.preferredID } ?? devices.first)
     }
 
     private static func number(_ id: String) -> UInt32 { id.utf8.reduce(2_166_136_261) { ($0 ^ UInt32($1)) &* 16_777_619 } }

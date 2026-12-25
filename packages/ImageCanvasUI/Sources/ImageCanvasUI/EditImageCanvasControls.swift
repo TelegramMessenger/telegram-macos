@@ -7,7 +7,6 @@ import LoomTelegram
 import PhotoEditing
 import SwiftSignalKit
 import TelegramContext
-import TelegramTheme
 import LoomCore
 import LoomUI; import PlatformServices
 

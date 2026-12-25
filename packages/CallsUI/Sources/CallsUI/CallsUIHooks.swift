@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation
 import LoomUI; import PlatformServices
 import Postbox
@@ -57,7 +58,10 @@ public struct PhoneCallUIHooks {
     private static var box = HookBox("PhoneCallUIHooks", placeholder: placeholder)
     public static var isInstalled: Bool { box.isInstalled }
     public static var shared: PhoneCallUIHooks { box.shared }
-    public static func install(_ hooks: PhoneCallUIHooks) { box.install(hooks) }
+    public static func install(_ hooks: PhoneCallUIHooks) {
+        box.install(hooks)
+        AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1, context: $0) }
+    }
 }
 
 public func callActionBlockedByPasscodeLock(_ window: PlatformWindow?) -> Bool {

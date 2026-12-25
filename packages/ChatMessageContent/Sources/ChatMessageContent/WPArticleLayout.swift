@@ -88,7 +88,7 @@ public class WPArticleLayout: WPLayout {
                 let parameters = ChatMediaGalleryParameters(showMedia: { [weak self] _ in
                     guard let `self` = self else {return}
 //
-                    ChatNavigationHooks.shared.showInstantViewGallery(context, instantMedias, i, ChatHistoryEntryId.message(parent), parent, self.historyModel, weakParameters)
+                    context.openGallery(.instant(instantMedias.map { .init(index: $0.index, media: $0.media, webpage: $0.webpage) }, index: i, stableId: ChatHistoryEntryId.message(parent), parent: parent), from: self.historyModel, interactions: weakParameters)
                     
                 }, showMessage: { [weak chatInteraction] _ in
                     chatInteraction?.focusMessageId(nil, .init(messageId: parent.id, string: nil), .CenterEmpty)

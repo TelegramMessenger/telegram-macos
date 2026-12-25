@@ -1,7 +1,6 @@
 import InputDataUI
 import Foundation
 import TelegramContext
-import TelegramUtils
 
 func fileSizeLimitExceed(context: any AccountContextProtocol, fileSize: Int64) -> Bool {
     fileSize <= (context.isPremium ? context.premiumLimits.upload_max_fileparts_premium : context.premiumLimits.upload_max_fileparts_default)

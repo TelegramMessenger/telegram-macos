@@ -9,7 +9,7 @@ struct EditorLinkTests {
     @Test(arguments: [RichTextEditorViews.MediaKind.image, .video, .file])
     func typingPastALinkAndUnlinkingRestoreCaptionColor(kind: RichTextEditorViews.MediaKind) throws {
         guard #available(macOS 12, *) else { return }
-        let canvas = DocumentCanvasSession()
+        let canvas = makeCanvas([Block]())
         let link = TextRun(text: "abc", attributes: CharacterAttributes(link: "https://example.com"))
         let media = MediaBlock(id: BlockID("m"), kind: kind, mediaID: "test", caption: [link])
         canvas.setModelBlocks([.media(media)], width: 320)

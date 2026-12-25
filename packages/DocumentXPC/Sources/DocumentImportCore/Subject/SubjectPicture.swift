@@ -18,15 +18,37 @@ struct SubjectGrid {
         return x == 0 || y == 0 || x == width - 1 || y == height - 1
     }
 
-    func regions(of values: [Int], diagonal: Bool) -> (labels: [Int], members: [[Int]]) {
+    var offsets: [Int] { Self.steps.map { $0.y * width + $0.x } }
+
+    func openDirections() -> [UInt8] {
+        var open = [UInt8](repeating: 255, count: count)
+        func close(_ index: Int, where isOutside: (Int) -> Bool) {
+            for direction in Self.steps.indices where isOutside(direction) { open[index] &= ~(1 << UInt8(direction)) }
+        }
+        for x in 0 ..< width {
+            close(x) { Self.steps[$0].y < 0 }
+            close((height - 1) * width + x) { Self.steps[$0].y > 0 }
+        }
+        for y in 0 ..< height {
+            close(y * width) { Self.steps[$0].x < 0 }
+            close(y * width + width - 1) { Self.steps[$0].x > 0 }
+        }
+        return open
+    }
+
+    func regions(of values: [Int]) -> (labels: [Int], members: [[Int]]) {
+        let straight = [0, 1, 4, 5].map { (bit: UInt8(1) << UInt8($0), offset: offsets[$0]) }, open = openDirections()
         var labels = [Int](repeating: -1, count: count), members: [[Int]] = []
         for start in 0 ..< count where labels[start] < 0 {
+            let value = values[start], label = members.count
             var region = [start], next = 0
-            labels[start] = members.count
+            labels[start] = label
             while next < region.count {
-                for direction in Self.steps.indices where diagonal || Self.steps[direction].length == 1 {
-                    guard let other = neighbor(region[next], direction), labels[other] < 0, values[other] == values[start] else { continue }
-                    labels[other] = members.count
+                let index = region[next], directions = open[index]
+                for (bit, offset) in straight where directions & bit != 0 {
+                    let other = index + offset
+                    guard labels[other] < 0, values[other] == value else { continue }
+                    labels[other] = label
                     region.append(other)
                 }
                 next += 1
@@ -36,36 +58,72 @@ struct SubjectGrid {
         return (labels, members)
     }
 
-    func smoothed(_ plane: [Float], radius: Int) -> [Float] {
-        var rows = [Float](repeating: 0, count: count), result = rows
+    func smoothed<Value: SubjectSum>(_ plane: [Value], radius: Int) -> [Value] {
+        var rows = [Value](repeating: .zero, count: count)
         for y in 0 ..< height {
-            var sum: Float = 0
-            for x in 0 ..< min(radius, width) { sum += plane[y * width + x] }
+            let start = y * width
+            var sum = Value.zero
+            for x in 0 ..< min(radius, width) { sum += plane[start + x] }
             for x in 0 ..< width {
-                if x + radius < width { sum += plane[y * width + x + radius] }
-                if x > radius { sum -= plane[y * width + x - radius - 1] }
-                rows[y * width + x] = sum / Float(min(x + radius, width - 1) - max(x - radius, 0) + 1)
+                if x + radius < width { sum += plane[start + x + radius] }
+                if x > radius { sum -= plane[start + x - radius - 1] }
+                rows[start + x] = sum / Float(min(x + radius, width - 1) - max(x - radius, 0) + 1)
             }
         }
-        var sums = [Float](repeating: 0, count: width)
+        var sums = [Value](repeating: .zero, count: width), result = [Value](repeating: .zero, count: count)
         for y in 0 ..< min(radius, height) { for x in 0 ..< width { sums[x] += rows[y * width + x] } }
         for y in 0 ..< height {
-            let size = Float(min(y + radius, height - 1) - max(y - radius, 0) + 1)
+            let size = Float(min(y + radius, height - 1) - max(y - radius, 0) + 1), start = y * width
+            let added = y + radius < height ? (y + radius) * width : nil, removed = y > radius ? (y - radius - 1) * width : nil
             for x in 0 ..< width {
-                if y + radius < height { sums[x] += rows[(y + radius) * width + x] }
-                if y > radius { sums[x] -= rows[(y - radius - 1) * width + x] }
-                result[y * width + x] = sums[x] / size
+                var sum = sums[x]
+                if let added { sum += rows[added + x] }
+                if let removed { sum -= rows[removed + x] }
+                sums[x] = sum
+                result[start + x] = sum / size
             }
         }
         return result
     }
 }
 
+protocol SubjectSum {
+    static var zero: Self { get }
+    static func += (sum: inout Self, value: Self)
+    static func -= (sum: inout Self, value: Self)
+    static func / (sum: Self, count: Float) -> Self
+}
+
+extension Float: SubjectSum {}
+extension SIMD4: SubjectSum where Scalar == Float {}
+extension SIMD8: SubjectSum where Scalar == Float {}
+
 extension SubjectGrid {
     func closed(_ mask: [Bool], radius: Int) -> [Bool] {
-        let wide = smoothed(mask.map { $0 ? 1 : 0 }, radius: radius).map { $0 > 1e-4 }
-        let back = smoothed(wide.map { $0 ? 0 : 1 }, radius: radius)
+        let wide = smoothed(mask.map { $0 ? Float(1) : 0 }, radius: radius).map { $0 > 1e-4 }
+        let back = smoothed(wide.map { $0 ? Float(0) : 1 }, radius: radius)
         return mask.indices.map { mask[$0] || back[$0] < 1e-4 }
+    }
+}
+
+struct SubjectPoints {
+    private var parts: [(x: SIMD8<Float>, y: SIMD8<Float>, z: SIMD8<Float>)]
+
+    init(_ colors: [SIMD3<Float>], width: Int, height: Int) {
+        let blocks = (width + 7) / 8
+        parts = [(x: SIMD8<Float>, y: SIMD8<Float>, z: SIMD8<Float>)](repeating: (.zero, .zero, .zero), count: blocks * height)
+        for y in 0 ..< height { for x in 0 ..< width { self[y * blocks + x / 8, x % 8] = colors[y * width + x] } }
+    }
+
+    subscript(index: Int, lane: Int) -> SIMD3<Float> {
+        get { SIMD3(parts[index].x[lane], parts[index].y[lane], parts[index].z[lane]) }
+        set { (parts[index].x[lane], parts[index].y[lane], parts[index].z[lane]) = (newValue.x, newValue.y, newValue.z) }
+    }
+
+    @inline(__always)
+    func squaredDistances(_ index: Int, to color: SIMD3<Float>) -> SIMD8<Float> {
+        let part = parts[index], x = part.x - color.x, y = part.y - color.y, z = part.z - color.z
+        return x * x + y * y + z * z
     }
 }
 
@@ -88,30 +146,32 @@ struct SubjectPicture {
         labs.reserveCapacity(grid.count)
         isClear.reserveCapacity(grid.count)
         let (red, blue) = isBGRA ? (2, 0) : (0, 2)
+        let across = (0 ..< grid.width).map { [grid] x in (x * width / grid.width) ..< max(x * width / grid.width + 1, (x + 1) * width / grid.width) }
         for y in 0 ..< grid.height {
             let rows = (y * height / grid.height) ..< max(y * height / grid.height + 1, (y + 1) * height / grid.height)
             for x in 0 ..< grid.width {
-                let columns = (x * width / grid.width) ..< max(x * width / grid.width + 1, (x + 1) * width / grid.width)
-                var sum = SIMD4<Int>(repeating: 0)
+                let columns = across[x]
+                var sum = SIMD4<UInt32>.zero
                 for row in rows {
                     for column in columns {
                         let place = row * bytesPerRow + column * 4
-                        sum &+= SIMD4(Int(pixels[place + red]), Int(pixels[place + 1]), Int(pixels[place + blue]), Int(pixels[place + 3]))
+                        sum &+= SIMD4(UInt32(pixels[place + red]), UInt32(pixels[place + 1]), UInt32(pixels[place + blue]), UInt32(pixels[place + 3]))
                     }
                 }
                 let scale = 1 / Float(max(1, sum.w)), color = SIMD3(Float(sum.x), Float(sum.y), Float(sum.z)) * scale
                 colors.append(color)
                 labs.append(Self.lab(color))
-                isClear.append(sum.w < 128 * rows.count * columns.count)
+                isClear.append(Int(sum.w) < 128 * rows.count * columns.count)
             }
         }
     }
 
     func contrast(around region: [Int], isInside: (Int) -> Bool) -> Float {
+        let labs = labs, steps = SubjectGrid.steps.filter { $0.length == 1 }
         var sum: Float = 0, count: Float = 0
         for index in region {
             let x = index % grid.width, y = index / grid.width
-            for step in SubjectGrid.steps where step.length == 1 {
+            for step in steps {
                 guard let next = grid.index(x + step.x, y + step.y), !isInside(next) else { continue }
                 let inner = grid.index(x - 2 * step.x, y - 2 * step.y).flatMap { isInside($0) ? $0 : nil } ?? index
                 let outer = grid.index(x + 3 * step.x, y + 3 * step.y).flatMap { isInside($0) ? nil : $0 } ?? next
@@ -134,6 +194,6 @@ struct SubjectPicture {
 }
 
 extension SIMD3 where Scalar == Float {
-    func dot(_ other: Self) -> Float { (self * other).sum() }
-    func distance(to other: Self) -> Float { let step = self - other; return step.dot(step).squareRoot() }
+    @inline(__always) func dot(_ other: Self) -> Float { (self * other).sum() }
+    @inline(__always) func distance(to other: Self) -> Float { let step = self - other; return step.dot(step).squareRoot() }
 }

@@ -1,14 +1,14 @@
 import ImageDecodeXPC
 import Foundation
 import FoundationUtils
-import LoomCore
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import TelegramMediaResources
+import LoomCore
+import LoomUI
 import TelegramUtils
 
-public func transformOutgoingMessageMedia(postbox: Postbox, network _: Network, reference: AnyMediaReference, opportunistic: Bool) -> Signal<AnyMediaReference?, NoError> {
+func transformOutgoingMessageMedia(postbox: Postbox, network _: Network, reference: AnyMediaReference, opportunistic: Bool) -> Signal<AnyMediaReference?, NoError> {
     guard let file = reference.media as? TelegramMediaFile else { return .single(nil) }
     let mediaBox = postbox.mediaBox
     let resource = Signal<MediaResourceData, NoError> { subscriber in

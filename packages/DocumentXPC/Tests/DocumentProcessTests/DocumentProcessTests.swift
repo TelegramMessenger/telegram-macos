@@ -766,6 +766,23 @@ final class DocumentProcessTests: XCTestCase {
         }
     }
 
+    func testAnSVGDiagramHasItsArrowsAndItsTextFromBothPrograms() throws {
+        let data = svg("""
+        <marker id="m" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto"><path d="M0 0h4v2h-4z" fill="lime"/></marker>
+        <path d="M5 5h30" stroke="blue" stroke-width="2" marker-end="url(#m)"/><text x="20" y="18" font-size="10" text-anchor="middle" fill="red">&#x2588;</text>
+        """)
+        #if os(Windows)
+        let fonts = ["C:\\Windows\\Fonts\\arial.ttf"]
+        #else
+        let fonts = ["liberation/LiberationSans-Regular", "dejavu/DejaVuSans"].map { "/usr/share/fonts/truetype/\($0).ttf" }
+        #endif
+        let letter: [UInt8] = fonts.contains(where: FileManager.default.fileExists) ? [255, 0, 0, 255] : [0, 0, 0, 0]
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let page = try XCTUnwrap(answer { self.client(self.service(helper)).renderPDFNatural(data: data, includeText: false, completion: $0) } as DocumentPDFPage?)
+            XCTAssertEqual(try colors(page.raster, [(20, 10), (64, 4), (76, 4), (64, 14), (40, 30), (10, 30)]), [[0, 0, 255, 255], [0, 255, 0, 255], [0, 255, 0, 255], [0, 0, 0, 0], letter, [0, 0, 0, 0]], helper.name)
+        }
+    }
+
     func testDamagedAndLargeSVGFilesLeaveTheHelperRunning() throws {
         let service = service(), client = client(service), size = CGSize(width: 64, height: 64), good = svg("<rect width=\"40\" height=\"20\"/>")
         let first = try outcome(service, iconRequest(good, kind: .boundedImage, size: size)).get(), process = running()

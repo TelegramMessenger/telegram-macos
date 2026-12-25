@@ -85,10 +85,10 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
     }
 
     public func communicationsEndpoint(_ flow: WindowsAudioFlow) -> String? {
-        selection(flow).id
+        endpointsForCalls(flow).preferredID
     }
 
-    func selection(_ flow: WindowsAudioFlow) -> (devices: [WindowsAudioEndpoint], id: String?) {
+    public func endpointsForCalls(_ flow: WindowsAudioFlow) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?) {
         let endpoints = rankedEndpoints(flow)
         return (endpoints.map(\.endpoint), preferredID(flow, in: endpoints))
     }
@@ -364,7 +364,7 @@ private final class EmptyWindowsCaptureRegistry: WindowsCaptureRegistry {
 }
 
 #if os(Windows)
-final class SystemWindowsCaptureRegistry: WindowsCaptureRegistry {
+private final class SystemWindowsCaptureRegistry: WindowsCaptureRegistry {
     func defaultCommunicationsID(capture: Bool) -> String? {
         var units = [UInt16](repeating: 0, count: 512)
         let capacity = Int32(units.count)

@@ -27,8 +27,8 @@ final class AccountMediaTests: XCTestCase {
 
     private static let files = FileManager.default
     private static let folder = files.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
-    private static let root = folder.appendingPathComponent("root"), temporaryFolder = root.appendingPathComponent("temporary-media")
-    private static let leftFilm = temporaryFolder.appendingPathComponent("40.mp4"), note = root.appendingPathComponent("temp/note.txt"), earlierPicture = root.appendingPathComponent("accounts-metadata/media/earlier")
+    private static let root = folder.appendingPathComponent("root"), temporaryFolder = root.appendingPathComponent("temp/app")
+    private static let leftFilm = temporaryFolder.appendingPathComponent("temp-1/0/40.mp4"), note = root.appendingPathComponent("temp/note.txt"), earlierPicture = root.appendingPathComponent("accounts-metadata/media/earlier")
     private static let ownCopies = URL(fileURLWithPath: MediaBoxPlaintextLeaseStore.shared.processDirectory), copies = ownCopies.deletingLastPathComponent()
     private static let copiesOfACrash = copies.appendingPathComponent("2147483647-1"), copiesOfARunningProcess = copies.appendingPathComponent("0" + ownCopies.lastPathComponent)
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
@@ -45,7 +45,6 @@ final class AccountMediaTests: XCTestCase {
     override class func setUp() {
         usual = Platform.current
         Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
-        MediaRenderHooks.install(MediaRenderHooks())
         MediaBox.migrationDelay = 0
         do {
             let left = [leftFilm, note, copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
@@ -160,7 +159,7 @@ final class AccountMediaTests: XCTestCase {
         return Data((0 ..< 4).map { UInt8(truncatingIfNeeded: sum >> ($0 * 8)) })
     }
 
-    private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: Self.temporaryFolder.path)) ?? []).filter { $0.contains(name) } }
+    private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: temporaryMediaFolder)) ?? []).filter { $0.contains(name) } }
 
     func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {
         let path = Self.film.path, resources = [LocalFileVideoMediaResource(randomId: 1, path: path), LocalFileGifMediaResource(randomId: 1, path: path), LocalFileArchiveMediaResource(randomId: 1, path: path)] as [TelegramMediaResource]
@@ -342,15 +341,15 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(MediaBoxContent.read(path: path), Self.photo)
     }
 
-    func testTheStartEmptiesOnlyTheTemporaryFolderAndClosesItToOtherUsers() throws {
+    func testTheStartClosesTheTemporaryFolderToOtherUsersAndRemovesWhatACrashLeft() throws {
         let attributes = try Self.files.attributesOfItem(atPath: Self.temporaryFolder.path)
         XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o700)
-        XCTAssertFalse(Self.files.fileExists(atPath: Self.leftFilm.path))
+        XCTAssertTrue(Self.wait { !Self.files.fileExists(atPath: Self.leftFilm.path) })
         XCTAssertTrue(Self.files.fileExists(atPath: Self.note.path))
     }
 
     func testWhatHasToBeReadableForAMomentLiesInTheTemporaryFolder() throws {
-        let folder = Self.folder.appendingPathComponent("Readable"), closed = Self.temporaryFolder.path + "/"
+        let folder = Self.folder.appendingPathComponent("Readable"), closed = Self.temporaryFolder.path + "/temp-"
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
         for resource in [LocalFileVideoMediaResource(randomId: 17, path: Self.film.path), LocalFileArchiveMediaResource(randomId: 18, path: folder.path)] as [MediaResource] {
@@ -390,6 +389,6 @@ final class AccountMediaTests: XCTestCase {
     func testAReadThatIsCancelledLeavesNothingInTheTemporaryFolder() throws {
         for id in 100 ..< 150 { box.fetchedResource(LocalFileVideoMediaResource(randomId: Int64(id), path: Self.film.path), parameters: nil).start().dispose() }
         XCTAssertEqual(read(LocalFileVideoMediaResource(randomId: 149, path: Self.film.path)).value, try Data(contentsOf: Self.film))
-        XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: Self.temporaryFolder.path + "/\($0).mp4") } })
+        XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: temporaryMediaFolder + "\($0).mp4") } })
     }
 }

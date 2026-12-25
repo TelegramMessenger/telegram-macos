@@ -5,7 +5,6 @@ import RichTextEditorViews
 import ChatUI
 import WalletUI
 import WalletContext
-import AppAnalytics
 import InputDataUI
 import InputView
 import TelegramContext

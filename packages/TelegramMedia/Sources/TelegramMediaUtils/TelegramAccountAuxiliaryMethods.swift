@@ -18,7 +18,7 @@ func removeAbandonedCopies(in store: MediaBoxPlaintextLeaseStore) {
     store.removeAbandonedProcessDirectories()
 }
 
-public let telegramAccountAuxiliaryMethods: AccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResource: { postbox, resource, range, tag in
+public let telegramAccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResource: { postbox, resource, range, tag in
     if let resource = resource as? LocalFileGifMediaResource {
         return fetchGifMediaResource(resource: resource)
     } else if let resource = resource as? LocalFileArchiveMediaResource {
@@ -36,6 +36,10 @@ public let telegramAccountAuxiliaryMethods: AccountAuxiliaryMethods = AccountAux
 }, backgroundUpload: { _, _, _ in
     return .single(nil)
 })
+
+public func setupMedia(_ account: Account) {
+    setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
+}
 
 private func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
     return Signal { subscriber in

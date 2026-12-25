@@ -65,7 +65,7 @@ public struct ForumUI {
         defer { presentation?.end() }
 
         if threadId == nil, peerId != context.peerId, HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
-            ChatListAppActions.navigateToChatObserved(context.bindings.rootNavigation(), context, .peer(peerId), .history, nil, initialAction, nil, addition, navigationStyle, analyticsContext: origin.context, callback: { _ in })
+            ChatListAppActions.navigateToChatObserved(context, .peer(peerId), .history, nil, initialAction, nil, addition, navigationStyle, analyticsContext: origin.context, callback: { _ in })
             return
         }
 
@@ -82,7 +82,7 @@ public struct ForumUI {
             signal = origin.preserving(viewAsMessages) |> mapToSignal { value, displayAsTabs in
                 let insertChat:(Bool)->Signal<Bool, NoError> = { displayAsTabs in
                     let ready = Promise<Bool>()
-                    ChatListAppActions.navigateToChatObserved(context.bindings.rootNavigation(), context, .peer(peerId), .history, nil, initialAction, nil, addition, navigationStyle, analyticsContext: origin.context, callback: { controller in
+                    ChatListAppActions.navigateToChatObserved(context, .peer(peerId), .history, nil, initialAction, nil, addition, navigationStyle, analyticsContext: origin.context, callback: { controller in
                         ready.set(controller.ready.get() |> map { !displayAsTabs && context.layout != .single && $0 })
                     })
                     return ready.get() |> take(1)
@@ -162,7 +162,7 @@ public struct ForumUI {
                 chatLocation = .makeSaved(peerId, peerId: PeerId(threadId), isMonoforum: true)
                 updatedMode = .history
             }
-            ChatListAppActions.navigateToChatObserved(context.bindings.rootNavigation(), context, chatLocation, updatedMode, .init(messageId: messageId), initialAction, chatLocationContextHolder, addition, navigationStyle ?? (animated ? .push : nil), analyticsContext: origin.context, callback: { controller in
+            ChatListAppActions.navigateToChatObserved(context, chatLocation, updatedMode, .init(messageId: messageId), initialAction, chatLocationContextHolder, addition, navigationStyle ?? (animated ? .push : nil), analyticsContext: origin.context, callback: { controller in
                 ready.set(controller.ready.get())
             })
             
@@ -190,9 +190,9 @@ public struct ForumUI {
         
         let ready: Promise<Bool> = Promise()
         
-        AppActions.perform(.chatListNavigateToChatWithCallback, context, (context.bindings.rootNavigation(), .thread(threadMessage), .thread(mode: .savedMessages(origin: threadMessageId)), .init(messageId: messageId), nil, nil, addition, navigationStyle ?? (animated ? .push : nil), nil, { controller in
+        context.openChat(.thread(threadMessage), mode: .thread(mode: .savedMessages(origin: threadMessageId)), focus: .init(messageId: messageId), additional: addition, style: navigationStyle ?? (animated ? .push : nil)) { controller in
             ready.set(controller.ready.get())
-        }))
+        }
         
         return ready.get()
     }
@@ -200,7 +200,7 @@ public struct ForumUI {
     public static func openInfo(_ peerId: PeerId, context: any AccountContextProtocol) {
         let navigation = context.bindings.rootNavigation()
         if let current = chatListProfile(navigation.controller), current.peerId == peerId, current.threadInfo == nil { return }
-        AppActions.perform(.chatListPushPeerInfo, context, (navigation, peerId))
+        context.openProfile(peerId, in: navigation)
     }
     public static func createTopic(_ peerId: PeerId, context: any AccountContextProtocol) {
         LoomScreens.open("forum.topic", context: context, state: ["peer": .string(String(peerId.toInt64()))])

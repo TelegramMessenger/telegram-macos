@@ -29,6 +29,11 @@ public struct OpenTypeFace {
         return read(offset, count).map(FontBytes.init)
     }
 
+    func part(_ tag: String, at start: Int, count: Int) -> FontBytes? {
+        guard let table = tables[tag], start >= 0, count > 0, start <= table.count - count else { return nil }
+        return read(table.offset + start, count).map(FontBytes.init)
+    }
+
     public var names: (family: [String], style: [String], postScript: [String]) {
         guard let file = table("name"), let count = file.uint(2, 2), let storage = file.uint(4, 2) else { return ([], [], []) }
         var budget = Self.maximumNameBytes

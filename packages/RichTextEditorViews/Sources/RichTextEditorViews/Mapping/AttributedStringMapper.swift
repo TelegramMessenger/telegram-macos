@@ -42,19 +42,19 @@ public struct AttributedStringMapper {
 
     public func attributes(for ca: CharacterAttributes, style: ParagraphStyleName) -> [NSAttributedString.Key: Any] {
         if let button = ca.button {
-            return [.font: styleSheet.font(for: style, attributes: ca).stored,
+            return [.font: styleSheet.font(for: style, attributes: ca),
                     .attachment: buttonAttachment(button: button, isBlockPill: false, maxWidth: nil).attribute]
         }
         if let emoji = ca.emoji {
             let font = styleSheet.font(for: style, attributes: ca)
-            return [.font: font.stored,
+            return [.font: font,
                     .attachment: EmojiTextAttachment(ref: emoji, scale: emojiScale,
                                                      renderBoost: emojiRenderBoost(forFont: font)).attribute]
         }
         if let latex = ca.formula {
             let font = styleSheet.font(for: style, attributes: ca)
             let color = ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
-            var dict: [NSAttributedString.Key: Any] = [.font: font.stored, .foregroundColor: color.ink, .rtFormula: latex]
+            var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex]
             if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) {
                 dict[.attachment] = att.attribute
             }
@@ -62,7 +62,7 @@ public struct AttributedStringMapper {
         }
         var dict: [NSAttributedString.Key: Any] = [:]
         let font = styleSheet.font(for: style, attributes: ca)
-        dict[.font] = font.stored
+        dict[.font] = font
         dict[.foregroundColor] = (ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)).ink
         if let hl = ca.highlight { dict[.backgroundColor] = hl.platformColor.ink }
         if ca.underline { dict[.underlineStyle] = PendingFormatToggle.underline.enabledValue }
@@ -73,7 +73,7 @@ public struct AttributedStringMapper {
         }
         if let b = ca.baselineOffset { dict[.baselineOffset] = b }
         if ca.inlineCode {
-            dict[.font] = font.inlineCode(true).stored
+            dict[.font] = font.inlineCode(true)
             dict[.backgroundColor] = appearance.inlineCodeBackground.ink
             dict[.rtInlineCode] = true
         }
@@ -96,7 +96,7 @@ public struct AttributedStringMapper {
         }
         var ca = CharacterAttributes()
         let isCode = (dict[.rtInlineCode] as? Bool) == true
-        if let font = LoomFont.stored(dict[.font]) {
+        if let font = LoomFont.attribute(dict[.font]) {
             ca.bold = font.isBold
             ca.italic = font.isItalic
             if !isCode {
@@ -234,8 +234,8 @@ extension PendingFormatToggle {
 
     func isEnabled(_ value: Any?) -> Bool {
         switch self {
-        case .bold: return LoomFont.stored(value)?.isBold == true
-        case .italic: return LoomFont.stored(value)?.isItalic == true
+        case .bold: return LoomFont.attribute(value)?.isBold == true
+        case .italic: return LoomFont.attribute(value)?.isItalic == true
         case .strikethrough, .underline: return (value as? Int ?? 0) != 0
         case .inlineCode, .spoiler: return value as? Bool ?? false
         }
@@ -244,11 +244,11 @@ extension PendingFormatToggle {
     func selectionValue(_ value: Any?) -> Bool? {
         guard key == .font else { return isEnabled(value) }
         let font = editorFont(value)
-        return font.hasColorGlyphs ? nil : isEnabled(font.stored)
+        return font.hasColorGlyphs ? nil : isEnabled(font)
     }
 }
 
-private func editorFont(_ value: Any?) -> LoomFont { LoomFont.stored(value) ?? .editorDefault }
+private func editorFont(_ value: Any?) -> LoomFont { LoomFont.attribute(value) ?? .editorDefault }
 
 @available(macOS 12, *)
 private extension LoomFont {
@@ -276,9 +276,9 @@ extension AttributedStringMapper {
                         storage.removeAttribute(key, range: subrange)
                         storage.removeAttribute(.backgroundColor, range: subrange)
                     }
-                    storage.addAttribute(.font, value: font.inlineCode(enabled).stored, range: subrange)
+                    storage.addAttribute(.font, value: font.inlineCode(enabled), range: subrange)
                 } else if !font.hasColorGlyphs {
-                    storage.addAttribute(.font, value: font.setting(format, enabled: enabled).stored, range: subrange)
+                    storage.addAttribute(.font, value: font.setting(format, enabled: enabled), range: subrange)
                 }
             }
         default:
@@ -292,7 +292,7 @@ extension AttributedStringMapper {
         var font = editorFont(result[.font])
         for format in [PendingFormatToggle.bold, .italic] where formats.contains(format) {
             if font.hasColorGlyphs { font = .systemFont(ofSize: font.pointSize) }
-            font = font.setting(format, enabled: !format.isEnabled(font.stored))
+            font = font.setting(format, enabled: !format.isEnabled(font))
         }
         if formats.contains(.inlineCode) {
             let enabled = !PendingFormatToggle.inlineCode.isEnabled(result[.rtInlineCode])
@@ -300,7 +300,7 @@ extension AttributedStringMapper {
             result[.backgroundColor] = enabled ? appearance.inlineCodeBackground.ink : nil
             font = font.inlineCode(enabled)
         }
-        result[.font] = font.stored
+        result[.font] = font
         for format in [PendingFormatToggle.strikethrough, .underline, .spoiler] where formats.contains(format) {
             result[format.key] = format.isEnabled(result[format.key]) ? nil : format.enabledValue
         }

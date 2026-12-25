@@ -305,7 +305,7 @@ final class ChatDictationEnhancer {
         end(animated: true)
         let context = chatInteraction.context
         if case .limitExceeded = error {
-            FeatureNavigationAppActions.showPremiumBoardingObserved(context, context.window, .aiCompose, false, nil, analyticsContext: analyticsContext)
+            context.showPremium(.ai_compose, analyticsContext: analyticsContext)
         } else {
             LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
         }

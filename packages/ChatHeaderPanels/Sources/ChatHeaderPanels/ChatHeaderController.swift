@@ -178,7 +178,7 @@ public class ChatHeaderController {
         return _headerState
     }
     
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {
+    public func applyAppearance(_ theme: PresentationTheme) {
         guard document != nil else { return }
         let translated = language !== appCurrentLanguage
         language = appCurrentLanguage

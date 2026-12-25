@@ -38,11 +38,8 @@ final class BrowserAppActionsTests: XCTestCase {
         AppActions.unregister(.browserResolveInstantView)
         AppActions.unregister(.browserShareInlineQuery)
         AppActions.unregister(.browserShareViaCallback)
-        AppActions.unregister(.browserOpenPeerInfo)
-        AppActions.unregister(.browserOpenChat)
         AppActions.unregister(.browserOpenInvoice)
         AppActions.unregister(.browserShowLoginWidget)
-        AppActions.unregister(.browserShowSavedToDownloads)
         AppActions.unregister(.browserUploadStory)
         super.tearDown()
     }
@@ -53,33 +50,24 @@ final class BrowserAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<String, Signal<TelegramMediaWebpage?, NoError>>.browserResolveInstantView.name, "browser.resolveInstantView")
         XCTAssertEqual(AppAction<(String, [String]?, PeerId?, () -> Void), Void>.browserShareInlineQuery.name, "browser.shareInlineQuery")
         XCTAssertEqual(AppAction<(PlatformWindow, ([PeerId]) -> Void), Void>.browserShareViaCallback.name, "browser.shareViaCallback")
-        XCTAssertEqual(AppAction<PeerId, Void>.browserOpenPeerInfo.name, "browser.openPeerInfo")
-        XCTAssertEqual(AppAction<(PeerId, AnalyticsContext), Void>.browserOpenChat.name, "browser.openChat")
         XCTAssertEqual(AppAction<(TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Void>.browserOpenInvoice.name, "browser.openInvoice")
         XCTAssertEqual(AppAction<(String, Peer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, [String]?, EnginePeer.Id?, String, String?, (BrowserLoginWidgetResult) -> Void), Void>.browserShowLoginWidget.name, "browser.showLoginWidget")
-        XCTAssertEqual(AppAction<(PlatformWindow, String, () -> Void), Void>.browserShowSavedToDownloads.name, "browser.showSavedToDownloads")
         XCTAssertEqual(AppAction<(String, Peer, String?, PlatformWindow), Void>.browserUploadStory.name, "browser.uploadStory")
         AppActions.register(.browserClassifyLink) { _, _ in .other }
         AppActions.register(.browserOpenLink) { _, _ in }
         AppActions.register(.browserResolveInstantView) { _, _ in .single(nil) }
         AppActions.register(.browserShareInlineQuery) { _, _ in }
         AppActions.register(.browserShareViaCallback) { _, _ in }
-        AppActions.register(.browserOpenPeerInfo) { _, _ in }
-        AppActions.register(.browserOpenChat) { _, _ in }
         AppActions.register(.browserOpenInvoice) { _, _ in }
         AppActions.register(.browserShowLoginWidget) { _, _ in }
-        AppActions.register(.browserShowSavedToDownloads) { _, _ in }
         AppActions.register(.browserUploadStory) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.browserClassifyLink))
         XCTAssertTrue(AppActions.isRegistered(.browserOpenLink))
         XCTAssertTrue(AppActions.isRegistered(.browserResolveInstantView))
         XCTAssertTrue(AppActions.isRegistered(.browserShareInlineQuery))
         XCTAssertTrue(AppActions.isRegistered(.browserShareViaCallback))
-        XCTAssertTrue(AppActions.isRegistered(.browserOpenPeerInfo))
-        XCTAssertTrue(AppActions.isRegistered(.browserOpenChat))
         XCTAssertTrue(AppActions.isRegistered(.browserOpenInvoice))
         XCTAssertTrue(AppActions.isRegistered(.browserShowLoginWidget))
-        XCTAssertTrue(AppActions.isRegistered(.browserShowSavedToDownloads))
         XCTAssertTrue(AppActions.isRegistered(.browserUploadStory))
     }
 }

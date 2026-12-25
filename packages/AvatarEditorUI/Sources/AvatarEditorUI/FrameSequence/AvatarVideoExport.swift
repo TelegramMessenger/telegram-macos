@@ -1,4 +1,5 @@
 import Foundation
+import MediaDecodeXPC
 import PlatformServices
 
 final class AvatarVideoExport {
@@ -15,7 +16,7 @@ final class AvatarVideoExport {
         guard let configuration = PlatformVideoEncoderConfiguration(
             output: URL(fileURLWithPath: output.path), width: 640, height: 640,
             codec: format, bitRate: 1_500_000, keyFrameInterval: 3
-        ), let encoder = Platform.current.makeVideoEncoder(configuration) else {
+        ), let encoder = MediaEncoders.video(configuration) else {
             throw NSError(domain: "AvatarVideoExport", code: 1)
         }
         self.encoder = encoder

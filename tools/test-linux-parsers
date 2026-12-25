@@ -182,6 +182,7 @@ SUITES = [
     {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": []},
     {"package": "TelegramIconsTheme", "suite": "TelegramIconsThemeTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedMemoryTests", "submodules": []},
+    {"package": "EntertainmentUI", "suite": "GifPickerStateTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -393,6 +394,8 @@ def run(entry, scratch, prefix):
     targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
+    if "SecurityKeyFixtures" in targets:
+        libraries.extend(["-Xswiftc", "-DTEST_SECURITY_KEY_FIXTURES"])
     if entry.get("tlottie"):
         subprocess.run(["bash", str(TLOTTIE)], check=True)
     report = scratch / (entry["suite"] + ".xml")

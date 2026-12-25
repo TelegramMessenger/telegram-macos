@@ -1,8 +1,9 @@
-import AppKit
+import Foundation
 import XCTest
+import LoomCore
 import LoomUI
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import LoomSignalBridge; import PlatformServices; import Colors
 @testable import ChatDrawnRows
 @testable import ChatUI
 
@@ -14,11 +15,11 @@ final class ChatLoomBubbleImagesTests: XCTestCase {
 
     private let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: NSSize(width: 16, height: 16), boundingSize: NSSize(width: 16, height: 16))
 
-    private func image(_ gray: CGFloat = 1, size: CGSize = CGSize(width: 16, height: 16)) throws -> CGImage {
+    private func image(_ gray: CGFloat = 1, size: CGSize = CGSize(width: 16, height: 16)) throws -> LoomPixelImage {
         try makeChatTestImage(size, gray: gray)
     }
 
-    private func resource(cached: CGImage? = nil, full: Bool = true, fetches: Counter? = nil) -> ChatLoomImageResource {
+    private func resource(cached: LoomPixelImage? = nil, full: Bool = true, fetches: Counter? = nil) -> ChatLoomImageResource {
         let fetch: (() -> Disposable)? = fetches.map { counter in
             {
                 counter.started += 1

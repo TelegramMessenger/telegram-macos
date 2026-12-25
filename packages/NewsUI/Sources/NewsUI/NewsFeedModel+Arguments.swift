@@ -5,8 +5,6 @@ import PlatformServices
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-import TelegramContext
-import TelegramTheme
 import TelegramUtils
 
 extension NewsFeedModel {
@@ -17,10 +15,10 @@ extension NewsFeedModel {
         let arguments = NewsArguments(context: context, service: service, open: { [weak self] post in
             self?.updateState { $0.selectedPostId = post.messageId }
             post.report(.openPost, service: service)
-            AppActions.perform(.newsOpenMessage, context, (post.messageId, post.recommendation(for: post.messageId), post.translationVisit))
+            context.openNews(post.messageId.peerId, post.recommendation(for: post.messageId), post.translationVisit, at: post.messageId)
         }, openPeer: { post in
             post.report(.openChannel, service: service)
-            AppActions.perform(.newsOpenPeer, context, (post.peer.id, post.recommendation(for: post.messageId), post.translationVisit))
+            context.openNews(post.peer.id, post.recommendation(for: post.messageId), post.translationVisit)
         }, removeFromNews: { peer in
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peer.id)) |> deliverOnMainQueue).startStandalone(next: { current in
                 if case let .channel(channel)? = current, case .member = channel.participationStatus { return }
