@@ -59,7 +59,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@Breakdownx](https://github.com/Breakdownx) | 1635 | Legend | 42 | 19 | 18 |
 | 21 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
-| 23 | [@scarexx](https://github.com/scarexx) | 1480 | Legend | 55 | 17 | 154 |
+| 23 | [@scarexx](https://github.com/scarexx) | 1505 | Legend | 56 | 17 | 154 |
 | 24 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 25 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 26 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
