@@ -20,6 +20,7 @@ final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
     private let lock: PlatformFileLock
     private let listener: AnyObject?
     let systemProxy: SystemProxyFollower
+    private let deviceName = MetaDisposable()
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { didSet { Queue.mainQueue().async { [weak self] in self?.tray.refresh() } } }
     private lazy var tray = StartTray(self)
 
@@ -27,6 +28,10 @@ final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
         (appEncryptionValue, self.lock, self.listener, self.systemProxy) = (key, lock, listener, systemProxy)
         super.init(accountManager: accountManager)
     }
+
+    deinit { deviceName.dispose() }
+
+    func followDeviceName() { deviceName.set(followDeviceModel(activeAccounts) { $0.withUpdatedDeviceModelName($1) }) }
 
     func endCurrentCall() -> Signal<Bool, NoError> { .single(true) }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(true) }

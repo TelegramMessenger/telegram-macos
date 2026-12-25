@@ -765,7 +765,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         #if DEBUG
         LaunchTimeline.mark("sharedContext.created")
         #endif
-        services.observeSharedAccounts(sharedContext, systemDeviceModel: systemDeviceModel, rootPath: rootPath)
+        services.observeSharedAccounts(sharedContext, rootPath: rootPath)
         return sharedContext
     }
 

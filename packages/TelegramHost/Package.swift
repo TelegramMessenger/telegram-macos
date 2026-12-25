@@ -75,6 +75,14 @@ let package = Package(
         ] + screens.map { .product(name: $0, package: $0) } + services),
         .executableTarget(name: "TelegramDesktop", dependencies: ["TelegramStart", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")] + platform,
                           linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux, .windows]))]),
+        .testTarget(name: "DeviceNameTests", dependencies: [
+            "TelegramStart",
+            .product(name: "ApiCredentials", package: "ApiCredentials"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "TelegramContext", package: "TelegramContext"),
+            .product(name: "TelegramHelpers", package: "TelegramHelpers"),
+        ]),
         .testTarget(name: "TelegramTests", dependencies: [
             "TelegramStart",
             .product(name: "ApiCredentials", package: "ApiCredentials"),
