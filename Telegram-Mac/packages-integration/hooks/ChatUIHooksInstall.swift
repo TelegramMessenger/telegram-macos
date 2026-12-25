@@ -17,7 +17,6 @@ import WebAppUI
 import WidgetSandbox
 import InputDataUI
 import LoomCore
-import PeerInfoUI
 import HTMLBubbles
 import TelegramCallsCore
 import StarsUI
@@ -27,7 +26,6 @@ import EntertainmentUI
 import GalleryUI
 import InputView
 import TelegramMedia
-import TelegramUtils
 import GroupCallScreenUI
 
 extension WidgetRequestFailure: @retroactive WalletWidgetFailure {}
@@ -52,9 +50,6 @@ private func mapGroupCallJoinResult(_ result: RequestOrJoinGroupCallResult) -> C
 func installChatUIHooks() {
     ChatNavigationHooks.install(makeChatNavigationHooks())
     var hooks = AppHooks.chat
-    hooks.pushPeerInfo = { source, context, peerId, threadInfo, stories, mediaMode, albumId, origin in
-        PeerInfoSession.push(navigation: source?.navigationController ?? context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, threadInfo: threadInfo, stories: stories, mediaMode: mediaMode, albumId: albumId, analyticsContext: origin)
-    }
     hooks.requestOrJoinGroupCall = { context, peerId, joinAs, initialCall, initialInfo, joinHash, reference in
         requestOrJoinGroupCall(context: context.concrete, peerId: peerId, joinAs: joinAs, initialCall: initialCall, initialInfo: initialInfo, joinHash: joinHash, reference: reference) |> map(mapGroupCallJoinResult)
     }
@@ -77,26 +72,8 @@ func installChatUIHooks() {
     ChatUIHooks.install(hooks)
 }
 
-private func makeOnchainGiftOfferActions(context: any AccountContextProtocol, message: Message) -> ChatOnchainGiftOfferActions? {
-    guard let card = StarGiftOnchainOfferCard(message: message) else { return nil }
-    let timestamp = context.timestamp
-    func action(_ decision: StarGiftOnchainOfferDecision) -> (() -> Void)? {
-        guard #available(macOS 10.15, *), card.allows(decision, at: timestamp) else { return nil }
-        let action: WalletGiftOfferDecision
-        switch decision {
-        case .accept: action = .accept
-        case .decline: action = .decline
-        case .cancel: action = .cancel
-        }
-        return { WalletUI.resolveStarGiftOnchainOffer(context: context, messageId: card.messageId, decision: action, hooks: walletOnchainGiftHooks) }
-    }
-    let accept = StarsHooks.shared.restrictGiftResaleToStars ? nil : action(.accept)
-    return ChatOnchainGiftOfferActions(originalMessageId: card.originalMessageId, accept: accept, decline: action(.decline), cancel: action(.cancel))
-}
-
 private func makeChatNavigationHooks() -> ChatNavigationHooks {
     var hooks = AppHooks.navigation
-    hooks.onchainGiftOfferActions = makeOnchainGiftOfferActions
     hooks.widgetWalletAvailable = { context in
         guard #available(macOS 10.15, *), let context = context as? AccountContext else { return false }
         return widgetWalletAvailable(context)

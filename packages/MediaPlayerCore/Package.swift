@@ -17,7 +17,7 @@ let audio: [Target] = [
         path: "Sources/MediaPlayerAudio"),
     .testTarget(
         name: "MediaPlayerAudioTests",
-        dependencies: ["MediaPlayerAudio", .product(name: "PlatformServices", package: "PlatformServices")] + linux,
+        dependencies: ["MediaPlayerAudio"] + ["PlatformServices", "PlatformWindows"].map { .product(name: $0, package: "PlatformServices") } + linux,
         exclude: linuxOnly),
 ]
 

@@ -5,15 +5,19 @@ public struct DocumentPhone: Codable {
     public let formatted: String
     public init(formatted: String) { self.formatted = formatted }
     public var isValid: Bool { formatted.utf16.count <= 4096 }
+
+    public static func answer(_ data: Data, format: (String) -> String?) -> Data? {
+        guard data.count <= 16384, let source = String(data: data, encoding: .utf8), source.utf16.prefix(4097).count <= 4096,
+              let formatted = format(source) else { return nil }
+        let phone = DocumentPhone(formatted: formatted)
+        return phone.isValid ? DocumentWire.encode(phone) : nil
+    }
 }
 
 public extension DocumentClient {
     @discardableResult
     func parseContact(data: Data, completion: @escaping (DocumentContact?) -> Void) -> DocumentCancellation {
-        return parseNative(data: data, kind: .contact, decode: { data -> DocumentContact? in
-            guard let result = DocumentWire.decode(DocumentContact.self, data: data), result.isValid else { return nil }
-            return result
-        }, completion: completion)
+        parseNative(data: data, kind: .contact, as: DocumentContact.self, completion: completion)
     }
 
     func cachedContact(vCard: String) -> DocumentContact? {

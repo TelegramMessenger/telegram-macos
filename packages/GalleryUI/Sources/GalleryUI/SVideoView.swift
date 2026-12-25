@@ -22,10 +22,6 @@ final class SVideoAdsArguments {
     }
 }
 
-public func roundToStandardQuality(size: Int) -> Int {
-    [360, 480, 720, 1080, 1440, 2160].min(by: { abs($0 - size) < abs($1 - size) }) ?? size
-}
-
 struct SVideoInteractions {
     let playOrPause: () -> Void
     let rewind: (Double) -> Void

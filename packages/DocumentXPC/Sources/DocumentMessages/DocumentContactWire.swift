@@ -7,60 +7,47 @@ public enum DocumentContactWire {
 
     public static func encode(_ value: DocumentContact) -> Data? {
         guard value.isValid else { return nil }
-        var writer = DocumentWireWriter(data: magic)
+        var writer = DocumentWireWriter(magic: magic)
         for name in [value.givenName, value.familyName, value.middleName, value.namePrefix, value.nameSuffix, value.organizationName, value.jobTitle] {
             writer.string(name)
         }
-        writer.integer(value.birthday == nil ? 0 : 1)
+        writer.bool(value.birthday != nil)
         if let birthday = value.birthday {
             for component in [birthday.era, birthday.year, birthday.month, birthday.day] {
-                writer.integer(component == nil ? 0 : component! + 1)
+                writer.integer(component.map { $0 + 1 } ?? 0)
             }
         }
         writer.integer(value.fields.count)
         for field in value.fields {
             guard let kind = kinds.firstIndex(of: field.kind) else { return nil }
             writer.integer(kind)
-            writer.integer(field.label == nil ? 0 : 1)
-            if let label = field.label { writer.string(label) }
+            writer.optionalString(field.label)
             writer.string(field.value)
             writer.string(field.identifier)
         }
-        return writer.data.count <= DocumentContactLimits.maximumReplyBytes ? writer.data : nil
+        return writer.finish(limit: DocumentContactLimits.maximumReplyBytes)
     }
 
     public static func decode(_ data: Data) -> DocumentContact? {
-        guard data.count <= DocumentContactLimits.maximumReplyBytes, data.starts(with: magic) else { return nil }
-        do {
-            var reader = DocumentWireReader(data: data)
-            var names: [String] = []
-            for _ in 0..<7 { names.append(try reader.string(limit: 4096)) }
-            let hasBirthday = try reader.integer()
-            guard hasBirthday <= 1 else { throw DocumentWireError.invalid }
-            var birthday: DateComponents?
-            if hasBirthday == 1 {
-                var components: [Int?] = []
-                for _ in 0..<4 {
+        DocumentWireReader.decode(data, magic: magic, limit: DocumentContactLimits.maximumReplyBytes) { reader in
+            let names = try (0 ..< 7).map { _ in try reader.string(limit: 4096) }
+            let birthday: DateComponents? = try reader.bool() ? {
+                let components = try (0 ..< 4).map { _ -> Int? in
                     let value = try reader.integer()
-                    components.append(value == 0 ? nil : value - 1)
+                    return value == 0 ? nil : value - 1
                 }
-                birthday = DateComponents(era: components[0], year: components[1], month: components[2], day: components[3])
-            }
+                return DateComponents(era: components[0], year: components[1], month: components[2], day: components[3])
+            }() : nil
             let count = try reader.integer()
             guard count <= DocumentContactLimits.maximumFields else { throw DocumentWireError.invalid }
             var fields: [DocumentContact.Field] = []
-            for _ in 0..<count {
+            for _ in 0 ..< count {
                 let kind = try reader.integer()
-                let hasLabel = try reader.integer()
-                guard kind < kinds.count, hasLabel <= 1 else { throw DocumentWireError.invalid }
-                let label = hasLabel == 1 ? try reader.string(limit: 512) : nil
-                let value = try reader.string(limit: 8192)
-                let identifier = try reader.string(limit: 512)
-                fields.append(.init(kind: kinds[kind], label: label, value: value, identifier: identifier))
+                guard kind < kinds.count else { throw DocumentWireError.invalid }
+                fields.append(.init(kind: kinds[kind], label: try reader.optionalString(limit: 512), value: try reader.string(limit: 8192), identifier: try reader.string(limit: 512)))
             }
             let value = DocumentContact(fields: fields, organizationName: names[5], jobTitle: names[6], birthday: birthday, givenName: names[0], familyName: names[1], middleName: names[2], namePrefix: names[3], nameSuffix: names[4])
-            guard reader.offset == data.count, value.isValid else { throw DocumentWireError.invalid }
-            return value
-        } catch { return nil }
+            return value.isValid ? value : nil
+        }
     }
 }

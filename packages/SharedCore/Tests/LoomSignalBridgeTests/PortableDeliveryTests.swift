@@ -27,6 +27,8 @@ final class PortableDeliveryTests: XCTestCase {
         func unmark() { markedRange = NSRange(location: NSNotFound, length: 0) }
         func paste(_ text: String) {}
         func select(_ range: NSRange) {}
+        func accessibilitySelect(_ range: NSRange) {}
+        func accessibilityRect(for range: NSRange) -> CGRect { .zero }
         func rect(for proposedRange: NSRange) -> (rect: CGRect, range: NSRange)? { nil }
         func index(at point: CGPoint) -> Int { 0 }
         func handleKey(_ event: LoomInputEvent) -> Bool {

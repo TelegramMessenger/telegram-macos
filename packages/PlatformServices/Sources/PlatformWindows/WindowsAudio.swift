@@ -24,18 +24,15 @@ public protocol WindowsAudioHost: AnyObject {
     var defaultOutputSource: WindowsAudioDefaultSource? { get }
 }
 
-public final class WindowsAudio: PlatformAudio {
+public final class WindowsAudio: DesktopAudio {
     private let host: WindowsAudioHost
-    private let pumpQueue: DispatchQueue?
+    private let queue: DispatchQueue?
 
-    public init(host: WindowsAudioHost) {
-        self.host = host
-        self.pumpQueue = nil
-    }
+    public convenience init(host: WindowsAudioHost) { self.init(host: host, pumpQueue: nil) }
 
     init(host: WindowsAudioHost, pumpQueue: DispatchQueue?) {
-        self.host = host
-        self.pumpQueue = pumpQueue
+        (self.host, queue) = (host, pumpQueue)
+        super.init(now: host.monotonicTime, watch: { changed in host.defaultOutputSource.flatMap { WindowsAudio.watch($0, changed) } })
     }
 
     public convenience init() {
@@ -46,22 +43,11 @@ public final class WindowsAudio: PlatformAudio {
         #endif
     }
 
-    public func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
-        guard format.sampleRate > 0, (1 ... 2).contains(format.channels) else { return nil }
-        guard let device = host.openOutput(format) else { return nil }
-        return WindowsPCMOutput(format: format, speed: speed, gain: gain, source: source, device: device, pumpQueue: pumpQueue)
+    public override func device(for format: PlatformPCMFormat) -> DesktopSoundDevice? {
+        host.openOutput(format).map { WindowsSoundDevice($0, format, queue ?? DispatchQueue(label: "org.telegram.PlatformWindows.audio-output", qos: .userInteractive)) }
     }
 
-    public func makeOutputClock() -> PlatformMediaClock {
-        PortableMediaClock(now: host.monotonicTime)
-    }
-
-    public func makeHostClock() -> PlatformMediaClock {
-        PortableMediaClock(now: host.monotonicTime)
-    }
-
-    public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {
-        guard let source = host.defaultOutputSource else { return nil }
+    private static func watch(_ source: WindowsAudioDefaultSource, _ changed: @escaping () -> Void) -> PlatformObservation? {
         let lock = NSLock()
         var currentID = source.defaultOutputIdentifier()
         var active = true
@@ -82,223 +68,69 @@ public final class WindowsAudio: PlatformAudio {
     }
 }
 
-public final class WindowsPCMOutput: PlatformPCMOutput {
-    private enum Phase {
-        case stopped
-        case running
-        case closed
+private final class WindowsSoundDevice: DesktopSoundDevice {
+    private let device: WindowsAudioOutputDevice
+    private let bytes: Int
+    private let processor: WindowsPCMProcessor
+    private let queue: DispatchQueue
+    private let lock = NSLock()
+    private var wants: () -> Bool = { false }
+    private var round = 0
+    private var isWanted = false
+    private var hasFailed = false
+    private var speed = 1.0
+    private var gain: Float = 1
+
+    init(_ device: WindowsAudioOutputDevice, _ format: PlatformPCMFormat, _ queue: DispatchQueue) {
+        (self.device, bytes, processor, self.queue) = (device, max(1, device.bufferFrames) * format.bytesPerFrame, WindowsPCMProcessor(format: format), queue)
     }
 
-    private final class PumpState {
-        let format: PlatformPCMFormat
-        let source: PlatformPCMSource
-        let device: WindowsAudioOutputDevice
-        let processor: WindowsPCMProcessor
-        let pumpQueue: DispatchQueue
-        let condition = NSCondition()
+    var isLive: Bool { lock.withLock { !hasFailed } }
 
-        var phase = Phase.stopped
-        var starting = false
-        var pumpActive = false
-        var pumpThread: Thread?
-        var deviceClosed = false
-        var currentSpeed: Double
-        var currentGain: Float
-
-        init(format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource, device: WindowsAudioOutputDevice, pumpQueue: DispatchQueue?) {
-            self.format = format
-            self.source = source
-            self.device = device
-            self.pumpQueue = pumpQueue ?? DispatchQueue(label: "org.telegram.PlatformWindows.audio-output", qos: .userInteractive)
-            processor = WindowsPCMProcessor(format: format)
-            currentSpeed = WindowsPCMProcessor.sanitizeSpeed(speed)
-            currentGain = WindowsPCMProcessor.sanitizeGain(gain)
-        }
-
-        var isRunning: Bool {
-            condition.lock()
-            defer { condition.unlock() }
-            return phase == .running
-        }
-
-        func start() -> Bool {
-            condition.lock()
-            while (starting || (pumpActive && phase != .running)) && pumpThread !== Thread.current {
-                condition.wait()
-            }
-            guard phase != .closed else {
-                condition.unlock()
-                return false
-            }
-            if phase == .running {
-                condition.unlock()
-                return true
-            }
-            starting = true
-            condition.unlock()
-
-            let ready = device.prepareToStart()
-
-            condition.lock()
-            starting = false
-            guard ready, phase != .closed else {
-                condition.broadcast()
-                condition.unlock()
-                return false
-            }
-            phase = .running
-            pumpActive = true
-            condition.broadcast()
-            condition.unlock()
-
-            pumpQueue.async { [self] in
-                self.runPump()
-            }
-            return true
-        }
-
-        func stop() {
-            _ = pauseAndWait()
-        }
-
-        func close() {
-            condition.lock()
-            let wasClosed = phase == .closed
-            phase = .closed
-            condition.unlock()
-
-            if !wasClosed {
-                device.interrupt()
-            }
-
-            waitForPumpExit()
-
-            condition.lock()
-            let shouldClose = !deviceClosed && pumpThread !== Thread.current
-            if shouldClose {
-                deviceClosed = true
-            }
-            condition.unlock()
-
-            if shouldClose {
-                device.close()
-            }
-        }
-
-        func setSpeed(_ speed: Double) {
-            let sanitized = WindowsPCMProcessor.sanitizeSpeed(speed)
-            condition.lock()
-            currentSpeed = sanitized
-            condition.unlock()
-        }
-
-        func setVolume(_ gain: Float) {
-            let sanitized = WindowsPCMProcessor.sanitizeGain(gain)
-            condition.lock()
-            currentGain = sanitized
-            condition.unlock()
-        }
-
-        func reset(_ reposition: () -> Void) {
-            let wasRunning = pauseAndWait()
-            processor.reset()
-            reposition()
-            if wasRunning {
-                _ = start()
-            }
-        }
-
-        private func pauseAndWait() -> Bool {
-            condition.lock()
-            let wasRunning = phase == .running
-            if wasRunning {
-                phase = .stopped
-            }
-            condition.unlock()
-
-            if wasRunning {
-                device.interrupt()
-            }
-            waitForPumpExit()
-            return wasRunning
-        }
-
-        private func waitForPumpExit() {
-            condition.lock()
-            while (starting || pumpActive) && pumpThread !== Thread.current {
-                condition.wait()
-            }
-            condition.unlock()
-        }
-
-        private func runPump() {
-            condition.lock()
-            pumpThread = Thread.current
-            condition.unlock()
-
-            defer {
-                condition.lock()
-                let closesDevice = phase == .closed && !deviceClosed
-                if closesDevice {
-                    deviceClosed = true
-                    condition.unlock()
-                    device.close()
-                    condition.lock()
-                }
-                pumpThread = nil
-                pumpActive = false
-                condition.broadcast()
-                condition.unlock()
-            }
-
-            let chunkFrames = max(1, device.bufferFrames)
-            let chunkBytes = chunkFrames * format.bytesPerFrame
-            var buffer = [UInt8](repeating: 0, count: chunkBytes)
-
-            while true {
-                condition.lock()
-                let active = phase == .running
-                let speed = currentSpeed
-                let gain = currentGain
-                condition.unlock()
-                guard active else { break }
-
-                processor.render(into: &buffer, count: chunkBytes, speed: speed, gain: gain, source: source)
-
-                condition.lock()
-                let stillRunning = phase == .running
-                condition.unlock()
-                guard stillRunning else { break }
-
-                if !device.write(buffer, count: chunkBytes) {
-                    condition.lock()
-                    if phase == .running {
-                        phase = .stopped
-                    }
-                    condition.unlock()
-                    break
-                }
-            }
-        }
+    func open(_ wants: @escaping () -> Bool) -> Bool {
+        self.wants = wants
+        return true
     }
 
-    private let state: PumpState
+    func run(_ source: PlatformPCMSource) -> Bool { restart() }
 
-    init(format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource, device: WindowsAudioOutputDevice, pumpQueue: DispatchQueue? = nil) {
-        state = PumpState(format: format, speed: speed, gain: gain, source: source, device: device, pumpQueue: pumpQueue)
+    private func restart() -> Bool {
+        guard device.prepareToStart() else { return false }
+        let started: Int = lock.withLock {
+            isWanted = true
+            round += 1
+            return round
+        }
+        queue.async { [self] in
+            while lock.withLock({ round == started }), wants() {}
+        }
+        return true
     }
 
-    deinit {
-        state.close()
+    func fill(from source: PlatformPCMSource) {
+        let (started, speed, gain) = lock.withLock { (round, self.speed, self.gain) }
+        var buffer = [UInt8](repeating: 0, count: bytes)
+        processor.render(into: &buffer, count: bytes, speed: speed, gain: gain, source: source)
+        guard lock.withLock({ round == started }), !device.write(buffer, count: bytes) else { return }
+        lock.withLock { if round == started { hasFailed = true } }
     }
 
-    public var isRunning: Bool { state.isRunning }
-    public func start() -> Bool { state.start() }
-    public func stop() { state.stop() }
-    public func close() { state.close() }
-    public func setSpeed(_ speed: Double) { state.setSpeed(speed) }
-    public func setVolume(_ gain: Float) { state.setVolume(gain) }
-    public func reset(_ reposition: () -> Void) { state.reset(reposition) }
+    func interrupt() {
+        lock.withLock { round += 1 }
+        device.interrupt()
+    }
+
+    func pause() { lock.withLock { isWanted = false } }
+
+    func reset(_ reposition: () -> Void) {
+        processor.reset()
+        reposition()
+        if lock.withLock({ isWanted }), !restart() { lock.withLock { hasFailed = true } }
+    }
+
+    func setSpeed(_ speed: Double) { lock.withLock { self.speed = speed } }
+    func setVolume(_ gain: Float) { lock.withLock { self.gain = gain } }
+    func close() { device.close() }
 }
 
 private final class UnavailableWindowsAudioHost: WindowsAudioHost {

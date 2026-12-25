@@ -14,7 +14,6 @@ import LockdownDialogs
 import LoomCore
 import LoomUI
 import Postbox
-import SceneEffects
 import SwiftSignalKit
 import FoundationUtils
 import TelegramContext
@@ -204,9 +203,6 @@ public enum ChatLoomScreens {
         }
         FeatureHiddenChatsHooks.applyStories = { visibility, stories in
             Self.hiddenChatsVisibility(visibility).apply(to: stories)
-        }
-        FeatureSceneEffectsHooks.playConfettiProvider = { window, playEffect, stars in
-            PlayConfetti(for: window, playEffect: playEffect, stars: stars)
         }
         AppActions.register(.chatMakeEventLogHistory()) { context, peer -> ChatEventLogHistoryHandle<LoomScreenConfiguration> in
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, isLogInteraction: true)

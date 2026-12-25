@@ -9,16 +9,16 @@ public final class OpenAccounts {
 
     public struct Host {
         let open: (AccountEntry) -> Signal<AccountResult, NoError>, openSignIn: (AccountEntry) -> Signal<AccountResult, NoError>
-        let setup: (Account) -> Void, closed: (AccountRecordId) -> Void, upgrading: (Float) -> Void
+        let setup: (Account) -> Void, closed: (AccountRecordId) -> Void, upgrading: (Float, Bool) -> Void
         let cleanup: () -> Signal<Void, NoError>, signsInToTest: Bool
 
         public init(open: @escaping (AccountEntry) -> Signal<AccountResult, NoError>, openSignIn: @escaping (AccountEntry) -> Signal<AccountResult, NoError>, setup: @escaping (Account) -> Void,
-                    closed: @escaping (AccountRecordId) -> Void = { _ in }, upgrading: @escaping (Float) -> Void = { _ in }, cleanup: @escaping () -> Signal<Void, NoError>, signsInToTest: Bool) {
+                    closed: @escaping (AccountRecordId) -> Void = { _ in }, upgrading: @escaping (Float, Bool) -> Void = { _, _ in }, cleanup: @escaping () -> Signal<Void, NoError>, signsInToTest: Bool) {
             (self.open, self.openSignIn, self.setup, self.closed, self.upgrading, self.cleanup, self.signsInToTest) = (open, openSignIn, setup, closed, upgrading, cleanup, signsInToTest)
         }
     }
 
-    private enum Opened {
+    enum Opened {
         case upgrading(Float), ready(AccountRecordId, Account?, Int32)
     }
 
@@ -114,17 +114,26 @@ public final class OpenAccounts {
         }))
     }
 
-    private func update(_ entries: AccountEntries, _ results: [Opened], _ auth: UnauthorizedAccount?) {
-        var added: [(AccountRecordId, Account?, Int32)] = [], progress: Float = 0
+    static func upgrade(of results: [Opened]) -> (progress: Float, running: Bool) {
+        var progress: Float = 0, running = false
         for result in results {
             switch result {
-            case let .ready(id, account, order):
-                added.append((id, account, order))
-                progress += 1
-            case let .upgrading(value): progress += value
+            case .ready: progress += 1
+            case let .upgrading(value):
+                progress += value
+                if value > 0 { running = true }
             }
         }
-        guard added.count == results.count else { return host.upgrading(progress / Float(results.count)) }
+        return (results.isEmpty ? 0 : progress / Float(results.count), running)
+    }
+
+    private func update(_ entries: AccountEntries, _ results: [Opened], _ auth: UnauthorizedAccount?) {
+        var added: [(AccountRecordId, Account?, Int32)] = []
+        for case let .ready(id, account, order) in results { added.append((id, account, order)) }
+        guard added.count == results.count else {
+            let (progress, running) = Self.upgrade(of: results)
+            return host.upgrading(progress, running)
+        }
 
         var state = self.state ?? (nil, [], nil), changed = self.state == nil, people = Set<Person>()
         for (id, candidate, order) in added {

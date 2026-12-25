@@ -1,0 +1,26 @@
+import Foundation
+import InAppSettings
+import Localization
+import LoomUI
+import SwiftSignalKit
+
+public enum AppInterfaceDirection {
+    #if DEBUG
+    private static let forced = ProcessInfo.processInfo.environment["TG_RTL_INTERFACE"].map { $0 == "1" }
+    #else
+    private static let forced: Bool? = nil
+    #endif
+
+    static func isRightToLeft(_ language: TelegramLocalization, enabled: Bool, forced: Bool? = nil) -> Bool {
+        forced ?? (enabled && FastSettings.isRightToLeftLanguage([language.primaryLanguage.languageCode, language.baseLanguageCode, language.pluralizationCode]))
+    }
+
+    public static func follow(changed: @escaping (Bool) -> Void = { _ in }) -> Disposable {
+        combineLatest(queue: .mainQueue(), languageSignal, FastSettings.rightToLeftInterfaceEnabledSignal).start(next: { language, enabled in
+            let rightToLeft = isRightToLeft(language, enabled: enabled, forced: forced)
+            guard LoomView.interfaceRightToLeft != rightToLeft else { return }
+            LoomView.setInterfaceRightToLeft(rightToLeft)
+            changed(rightToLeft)
+        })
+    }
+}

@@ -151,10 +151,6 @@ extension WalletContext: @retroactive ChatWalletContext {
 
 func installChatHistoryUIHooks() {
     var hooks = AppHooks.history
-    hooks.pushReactionPeerInfo = { context, peerId, messageId, analyticsContext in
-        PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, source: .reaction(messageId), analyticsContext: analyticsContext)
-    }
-    hooks.pushEditPeerInfo = { PeerInfoSession.push(navigation: $0.bindings.rootNavigation(), context: $0.concrete, peerId: $1, initialState: .Edit) }
     hooks.checkForUpdates = { (Platform.current.application.delegate as? AppDelegate)?.checkForUpdates("") }
     hooks.wallet = makeChatHistoryWalletHooks()
     ChatHistoryUIHooks.install(hooks)

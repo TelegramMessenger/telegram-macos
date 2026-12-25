@@ -62,7 +62,7 @@ public struct WindowsRegistrationQuery: Equatable, Sendable {
         clientDataJSON = clientData.json
         hashAlgorithm = "SHA-256"
         userID = request.userID
-        let name = WindowsSearchIndex.sanitizeText(request.userName, maxUTF8Bytes: Self.maximumUserName)
+        let name = WindowsText.sanitize(request.userName, maxUTF8Bytes: Self.maximumUserName)
         userName = name.isEmpty ? clientData.relyingParty : name
         self.algorithms = algorithms
         requiresResidentKey = true

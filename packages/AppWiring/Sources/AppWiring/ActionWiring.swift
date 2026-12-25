@@ -10,12 +10,12 @@ import ChatUI
 import Colors
 import DataUsageUI
 import EntertainmentUI
+import InstantPageRendering
 import InstantPageUI
 import StatisticsUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
-import HiddenChats
 import HTMLBubbles
 import ImageCanvasUI
 import InlineStickerLayer
@@ -56,6 +56,7 @@ public enum AppHooks {
             guard let preview = AttachmentComposer.validated(modal, journey: journey, validate: validate) else { return }
             LoomScreens.present(preview, for: chatInteraction.context.window, source: .region(region))
         }
+        hooks.pushPeerInfo = { source, context, peerId, thread, stories, media, album, origin in pushProfile(context, peerId, from: source, thread: thread, stories: stories, media: media, album: album, origin: origin) }
         hooks.closeEntertainmentPopover = { context in (context.bindings.entertainment() as? LoomScreenHost)?.closePopover() }
         hooks.updateEntertainment = { context, chatInteraction in
             let panel = EntertainmentPanel.binding(context.bindings.entertainment())
@@ -80,22 +81,7 @@ public enum AppHooks {
         hooks.startPhoneCall = { context, peerId, isVideo in
             (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult(context, $0) })
         }
-        hooks.onchainGiftOfferDetails = starGiftOnchainOfferDetails
-        hooks.showCalendar = { interaction, current, before, select in
-            let context = interaction.interactionContext, peerId = interaction.peerId, threadId = interaction.chatLocation.threadId
-            let hideHistory = threadId != nil || peerId.namespace == Namespaces.Peer.SecretChat || HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
-            var state: [String: LoomCore.Value] = ["peerId": .string(hideHistory ? "" : String(peerId.toInt64())), "initialDate": .int(Int(current.timeIntervalSince1970)), "canSelectInitially": .bool(!hideHistory && peerId.namespace == Namespaces.Peer.CloudUser)]
-            if LoomSkinHost.token("chatDateCalendar", screen: "calendar.modal") == 1 {
-                let range = interaction.calendarBounds()
-                if let first = range.first { state["earliest"] = .int(Int(Double(first) - context.timeDifference)) }
-                if let last = range.last { state["latest"] = .int(Int(Double(last) - context.timeDifference)) }
-            }
-            guard let calendar = LoomScreens.modal("calendar.modal", context: context, state: state, onResult: { if let seconds = $0.asInt { select(Date(timeIntervalSince1970: TimeInterval(seconds))) } }) else { return false }
-            before(); return LoomScreens.present(calendar, for: context.window)
-        }
-        hooks.chatExportMenuTitle = chatExportMenuTitle
         hooks.showChatExport = showChatExportModal(context:peer:)
-        hooks.canExportChat = { !chatExportIsRestricted(peer: $0, cachedData: $1) }
         hooks.showPaymentsReceipt = {
             let preview = LoomMediaImages.invoice(context: $0, invoice: $2)
             LoomScreens.open("payments.receipt", context: $0, state: preview.state.merging(["messageId": .int(Int($1.id))]) { $1 }, native: ["peerId": $1.peerId, "images": preview.images, "analyticsContext": $3 as Any], window: $0.window)
@@ -108,8 +94,6 @@ public enum AppHooks {
         hooks.showChatWallpaperSelector = { context, wallpaper, peer, complete in
             LoomScreens.present("wallpaper.picker", context: context, native: ["selected": wallpaper, "source": WallpaperSource.chat(peer, nil), "complete": { (_: TelegramWallpaper?) in complete() }], window: context.window)
         }
-        hooks.showLocationPicker = { LoomScreens.present(LoomScreens.modal("location.picker", context: $0.interactionContext, native: ["interaction": $0, "analyticsContext": $0.captureAnalyticsContext()]), for: $0.interactionContext.window, morphRegion: $1) }
-        hooks.showLocationSelector = { LoomScreens.present("location.picker", context: $0.interactionContext, state: ["destination": "select"], native: ["interaction": $0, "analyticsContext": $2, "select": $1], window: $0.interactionContext.window) }
         return hooks
     }
 
@@ -126,7 +110,12 @@ public enum AppHooks {
     public static func install(account: @escaping () -> (any AppAccountContext)?) {
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
+        ShareUIHooks.install(shareHooks())
         installPages()
+        installModelPreviews()
+        installMenus(account: account)
+        AudioPlayerUIHooks.install(audioPlayer(account))
+        InstantPageRenderHooks.install(instantPageRenderHooks())
         StarsHooks.install(.init())
         installPaymentsHooks(.init(meUrlHost: { account()?.meUrlHost }))
         MediaRenderHooks.install(media(account))

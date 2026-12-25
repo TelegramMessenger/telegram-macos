@@ -211,9 +211,7 @@ public struct ChatDrawnRowsHooks {
     public var showSingleTimeMedia: (any AccountContextProtocol, Message) -> Void = { _, _ in }
     public var addPollWebpageMedia: (WPLayout, CGRect, String, inout ChatLoomDrawnChrome) -> Bool = { _, _, _, _ in false }
     public var addWebpage: (WPLayout, CGRect, Message, ChatLoomWebpageHost, CGFloat, Bool, inout ChatLoomDrawnChrome) -> Bool = { _, _, _, _, _, _, _ in false }
-    public var webpageMediaControl: (String, ChatLoomWebpageHost, NSSize) -> LoomNativeControl? = { _, _, _ in nil }
     public var webpageStickerFile: (String, ChatLoomWebpageHost) -> ChatLoomDrawnFileStickerLayer.Source? = { _, _ in nil }
-    public var richTextMediaControl: (String, HostedRowItem, NSSize) -> LoomNativeControl? = { _, _, _ in nil }
     public var isStaticStickerRow: (HostedRowItem) -> Bool = { _ in false }
     public var webpageLiveVideo: (WPLayout, String, Int?) -> (video: TelegramMediaFile, parent: Message, context: any AccountContextProtocol, parameters: ChatMediaLayoutParameters?, position: PlatformCorners?, automatic: Bool, webpage: TelegramMediaWebpage?)? = { _, _, _ in nil }
     public var cardMediaControl: (String, @escaping () -> HostedRowItem?, CGSize) -> LoomNativeControl? = { _, _, _ in nil }

@@ -153,7 +153,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         case "closeRoot": context.bindings.rootNavigation().close()
         case "focusTab":
             if tabController.current === settings { tabController.select(index: chatIndex) }
-            tabController.current?.focusSearch(animated: args.first?.isTruthy == true, text: args.last?.asString)
+            (tabController.current === navigation ? navigation.controller : tabController.current)?.focusSearch(animated: args.first?.isTruthy == true, text: args.last?.asString)
         case "openChat":
             if let index = args.first?.asInt { activeList?.openChat(index, force: args.last?.isTruthy == true) }
         case "downloadSearch": activeList?.makeDownloadSearch()

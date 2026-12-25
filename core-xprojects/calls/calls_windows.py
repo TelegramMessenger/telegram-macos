@@ -159,6 +159,16 @@ def check(path, arch="x64"):
         sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as core-xprojects/calls/README.md says")
 
 
+def swift_first(path):
+    swift = shutil.which("swiftc", path=path)
+    if not swift or not Path(swift).is_absolute():
+        sys.exit("put the Swift for Windows toolchain on PATH before building the calls")
+    folder = Path(swift).parent
+    if all(Path(shutil.which(name, path=path) or "").parent == folder for name in ("clang", "clang-cl")):
+        return path
+    return f"{folder}{os.pathsep}{path}"
+
+
 def zlib(path, arch="x64"):
     compiler = Path(shutil.which("clang", path=path)).resolve()
     root = next((folder for folder in compiler.parents if (folder / "Platforms").is_dir()), compiler.parent)
@@ -325,11 +335,12 @@ def main():
     if output.exists():
         sys.exit(f"{output} is there already: remove it or choose another folder")
     environment = clean_environment(output, visual_studio(arch, options.msvc_version) if options.msvc_version else visual_studio(arch))
+    environment["PATH"] = swift_first(environment["PATH"])
     os.environ["PATH"] = environment["PATH"]
     check(environment["PATH"], arch)
     if arch == "arm64":
         check_arm64_compilers(environment)
-    zlib_library = zlib(environment["PATH"], arch) if arch == "arm64" else None
+    zlib_library = zlib(environment["PATH"], arch)
     for name in ("build/temporary", "lib"):
         (output / name).mkdir(parents=True)
     known = {"arch": arch, "jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "pkgconfig": pkg_config(output), "zlib": WINDOWS.as_posix()}
@@ -337,7 +348,7 @@ def main():
     for name in RECIPES:
         build(name, output, known, environment)
         print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
-    shutil.copy(zlib_library or zlib(environment["PATH"], arch), output / "lib")
+    shutil.copy(zlib_library, output / "lib")
     prepare(output / "sources", environment)
     copy_headers(output)
     build_calls(output, known, environment)

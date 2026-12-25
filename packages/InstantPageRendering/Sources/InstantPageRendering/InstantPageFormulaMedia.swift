@@ -2,6 +2,7 @@ import InstantPageCore; import LoomUI; import LoomCore; import Foundation; impor
 import Postbox
 import TelegramCore
 import DocumentXPC
+import PlatformServices
 #if canImport(MacPixels)
 import MacPixels
 #endif
@@ -61,6 +62,14 @@ final class InstantPageFormulaMedia: EngineCustomMedia, InstantPageStoredFormula
         let image = LoomImage(pixels, size: size)
         let rendered = InstantPageMathRenderResult(image: image, size: size, width: size.width, ascent: CGFloat(value.ascent), descent: CGFloat(value.descent))
         return InstantPageMathAttachment(rendered: rendered)
+    }
+}
+
+public extension LoomImage {
+    static func formula(_ drawing: PlatformFormulaDrawing, color: PlatformColor) -> LoomImage? {
+        guard let ink = DocumentFormulaColor(color),
+              let pixels = drawing.raster(scale: System.backingScale, color: PlatformColor(red: ink.red, green: ink.green, blue: ink.blue, alpha: ink.alpha))?.cgImage else { return nil }
+        return LoomImage(pixels, size: drawing.size)
     }
 }
 

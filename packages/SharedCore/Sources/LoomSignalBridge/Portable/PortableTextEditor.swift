@@ -22,6 +22,7 @@ final class PortableTextLayout: PlatformTextLayout {
     private var height: CGFloat
     var lineLimit = 0
     var truncatesTail = false
+    var onInvalidate: (() -> Void)?
 
     init(_ lines: LoomEditorText, size: CGSize, rules: PlatformTextLineRules) {
         (self.lines, height) = (lines, size.height)
@@ -42,7 +43,11 @@ final class PortableTextLayout: PlatformTextLayout {
     var text: NSMutableAttributedString { lines.text }
     var size: CGSize {
         get { CGSize(width: lines.width, height: height) }
-        set { (lines.width, height) = (newValue.width, newValue.height) }
+        set {
+            let wraps = lines.width != newValue.width
+            (lines.width, height) = (newValue.width, newValue.height)
+            if wraps { onInvalidate?() }
+        }
     }
     var linePadding: CGFloat {
         get { lines.padding }
@@ -57,7 +62,10 @@ final class PortableTextLayout: PlatformTextLayout {
     var lineCount: Int { lines.lines.count }
     var isComplete: Bool { true }
     var endsWithEmptyLine: Bool { lines.endsWithEmptyLine }
-    func invalidate() { lines.invalidate() }
+    func invalidate() {
+        lines.invalidate()
+        onInvalidate?()
+    }
     func complete() {}
     func covers(_ range: NSRange) -> Bool { range.length > 0 && NSMaxRange(range) <= text.length }
     func rect(of range: NSRange) -> CGRect { lines.segments(of: range).reduce(CGRect?.none) { $0?.union($1.bounds) ?? $1.bounds } ?? .zero }
@@ -102,6 +110,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         }
         view.onHostSecondaryPointer = { [weak self] event, point in self?.showMenu(event, at: point) ?? false }
         editor.pasteHandler = { [weak self] native in self?.paste(native) }
+        textLayout.onInvalidate = { [weak self] in self?.host?.editorLayoutInvalidated() }
         editor.onProcessEditing = { [weak self] in
             self?.host?.editorDidProcessEditing($0)
             self?.host?.editorLayoutInvalidated()
@@ -190,7 +199,6 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     var selectionColor = PlatformColor.clear { didSet { if selectionColor != oldValue { editor.selectionColor = selectionColor.cgColor } } }
 }
 
-#if !os(macOS)
 final class PortableTextStyles: PlatformTextStyles {
     private final class Shadow: LoomAttributeValue {
         let value: PlatformTextShadow
@@ -218,6 +226,12 @@ final class PortableTextStyles: PlatformTextStyles {
         return paragraph.attribute
     }
 
+    #if os(macOS)
+    private let native = Platform.current.textStyles
+    func font(_ font: AnyObject, bold: Bool?, italic: Bool?, weight: CGFloat?) -> AnyObject { native.font(font, bold: bold, italic: italic, weight: weight) }
+    func isColorGlyphFont(_ font: AnyObject) -> Bool { native.isColorGlyphFont(font) }
+    func metrics(of line: NSAttributedString) -> TextLineMetrics { native.metrics(of: line) }
+    #else
     func font(_ font: AnyObject, bold: Bool?, italic: Bool?, weight: CGFloat?) -> AnyObject {
         guard let font = font as? LoomFont else { return font }
         var face = font.face
@@ -232,10 +246,11 @@ final class PortableTextStyles: PlatformTextStyles {
         let font = line.length > 0 ? LoomFont.attribute(line.attribute(.font, at: 0, effectiveRange: nil)) : nil, metrics = LoomCoreTextBackend.line(line.string, font: font).metrics
         return TextLineMetrics(width: metrics.width, ascent: metrics.ascent, descent: metrics.descent, leading: metrics.leading)
     }
+    #endif
 
     func spacer(width: CGFloat, ascent: CGFloat, descent: CGFloat) -> AnyObject? { nil }
     func attachment(_ content: PlatformTextAttachment) -> AnyObject {
-        let picture = content.attachmentImage as? LoomPixelImage
+        let picture = content.attachmentImage.map { $0 as! LoomPixelImage }
         return LoomTextInlineAttachment(payload: content, picture: picture) { attributes in
             let bounds = content.attachmentBounds(for: attributes)
             guard picture == nil else { return bounds }
@@ -245,7 +260,6 @@ final class PortableTextStyles: PlatformTextStyles {
     }
     func attachment(in value: Any?) -> PlatformTextAttachment? { (value as? LoomTextInlineAttachment)?.payload as? PlatformTextAttachment }
 }
-#endif
 
 extension LoomFormattedText: @retroactive PlatformTextFlow {
     public func didReplaceText() {}

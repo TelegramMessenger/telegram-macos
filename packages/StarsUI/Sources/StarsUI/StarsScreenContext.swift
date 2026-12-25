@@ -10,11 +10,12 @@ import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
 
-public final class StarsScreenContext: LoomBoundLibrary {
+public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
     private let context: any AccountContextProtocol
     private let source: StarsListSource
     private let onPurchased: (() -> Void)?

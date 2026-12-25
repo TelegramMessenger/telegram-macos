@@ -37,13 +37,12 @@ struct PortableDocumentPicture: DocumentPicture {
         if case .naturalPDF = kind, DocumentReceivedMedia.requiresPDFService(data, isLocal: false), PortableDocumentPDF.isSupported {
             return PortableDocumentPDF.answerNatural(kind, data: data)
         }
-        var failure = IsolatedFailureCode.malformedInput
+        var failure = IsolatedFailureCode.malformedInput, previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         let renderer = DocumentPictureRenderer { data -> PortableDocumentPicture? in
             if isSVGMarkup(data) { return Self(data) }
             failure = .unsupportedInput
             return nil
         }
-        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         previews.boundedImage = { renderer.bounded($0).flatMap(encoded) }
         previews.naturalPDF = { renderer.page($1, of: $0, includeText: $2).flatMap(encoded) }
         guard case let .bytes(reply) = previews.reply(to: kind, data: data) else { return .failure(failure) }
@@ -51,8 +50,7 @@ struct PortableDocumentPicture: DocumentPicture {
     }
 
     static func preparedSVG(_ data: Data) -> Result<Data, IsolatedFailureCode> {
-        var failure = IsolatedFailureCode.malformedInput
-        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
+        var failure = IsolatedFailureCode.malformedInput, previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         previews.preparedSVG = (validate: { validatePreparedSvg($0) { $0 <= 4096 && $1 <= 4096 } }, render: { input in
             func side(_ offset: Int) -> CGFloat { CGFloat(LoomWireBytes.word(input.data, at: input.data.startIndex + offset, as: UInt32.self)) }
             let size = input.size == .zero ? CGSize(width: side(0), height: side(4)) : input.size
@@ -77,7 +75,7 @@ struct PortableDocumentPicture: DocumentPicture {
         return createPreparedSvgImage(prepared, input.size, nil, input.scale).map { Self(content: .image($0), size: input.size, density: input.scale, usualScale: 1) }
     }
 
-    private static func limited<Value>(_ data: Data, _ draw: () -> Value?) -> Result<Value, IsolatedFailureCode> {
+    static func limited<Value>(_ data: Data, _ draw: () -> Value?) -> Result<Value, IsolatedFailureCode> {
         SvgSetWorkingMemoryLimit(UInt(max(1 << 20, min(128 << 20, data.count * 64))))
         defer { SvgSetWorkingMemoryLimit(0) }
         let value = draw()

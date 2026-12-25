@@ -1,7 +1,10 @@
+import AppWiring
 import Foundation
 import Glibc
+import InputDataUI
 import IsolatedProcess
 import LinuxServices
+import LocalAnimations
 import LoomCompiler
 import LoomCore
 import LoomNavigation
@@ -313,6 +316,25 @@ final class LottieHooksTests: XCTestCase {
         let found = sticker(data)
         try host([found], side: 80)
         XCTAssertGreaterThan(shown(by: [found], for: 3)[0].count, 5)
+    }
+
+    func testEveryIconOfAMenuIsDrawn() {
+        AppHooks.install { nil }
+        let icons = LocalAnimatedSticker.allCases.filter { $0.rawValue.hasPrefix("menu_") }
+        XCTAssertGreaterThan(icons.count, 100)
+        XCTAssertEqual(icons.filter { !LoomAppMenuHooks.hasIcon($0.rawValue) }, [])
+        XCTAssertFalse(LoomAppMenuHooks.hasIcon("menu_unknown"))
+        var empty: [String] = []
+        let drawn = expectation(description: "icons")
+        drawn.expectedFulfillmentCount = icons.count
+        for icon in icons {
+            LoomMediaControl.menuIcons.load(icon, color: .black, scale: 2) { picture in
+                if picture?.pixels.contains(where: { $0 != 0 }) != true { empty.append(icon.rawValue) }
+                drawn.fulfill()
+            }
+        }
+        wait(for: [drawn], timeout: 120)
+        XCTAssertEqual(empty, [])
     }
 
     func testADamagedFileGivesNothingAndTheDrawerKeepsServing() throws {

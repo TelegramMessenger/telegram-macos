@@ -50,7 +50,7 @@ open class DesktopWorkspace: PlatformWorkspace {
     open func openLocalFile(_ url: URL) -> Bool { base.open(url) }
     open func openURI(_ uri: String) -> Bool { false }
     open func openWithBrowser(_ urls: [URL], application: URL) {}
-    @discardableResult open func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool { base.openCapturePrivacySettings(for: device) }
+    @discardableResult open func openSettingsPage(_ page: PlatformSettingsPage) -> Bool { base.openSettingsPage(page) }
     @discardableResult open func openFile(_ path: String) -> Bool { base.openFile(path) }
     open func activateFileViewerSelecting(_ urls: [URL]) { base.activateFileViewerSelecting(urls) }
     open func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { base.runningApplication(processIdentifier: processIdentifier) }

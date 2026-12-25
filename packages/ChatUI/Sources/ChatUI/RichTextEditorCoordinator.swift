@@ -147,7 +147,7 @@ final class RichTextEditorCoordinator {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        ChatNavigationHooks.shared.showLocationSelectorObserved(interaction, { [weak editor] map in
+        interaction.selectLocation(analyticsContext: origin) { [weak editor] map in
             guard let editor else { return }
             let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
             let analyticsPresentation = current.beginPresentation()
@@ -155,7 +155,7 @@ final class RichTextEditorCoordinator {
             let mediaID = cache.store(map)
             editor.makeEditorFirstResponder()
             editor.insertMediaBlock(kind: "map", mediaID: mediaID)
-        }, analyticsContext: origin)
+        }
     }
 
     static func presentAudioPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {

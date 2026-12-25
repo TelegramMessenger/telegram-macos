@@ -591,10 +591,10 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
         let permission: Signal<Bool, NoError>
         switch kind {
-        case .camera: permission = BrowserHooks.shared.requestMediaPermission(.video)
-        case .microphone: permission = BrowserHooks.shared.requestMediaPermission(.audio)
+        case .camera: permission = requestMediaPermission(.video)
+        case .microphone: permission = requestMediaPermission(.audio)
         case .cameraAndMicrophone:
-            permission = combineLatest(BrowserHooks.shared.requestMediaPermission(.video), BrowserHooks.shared.requestMediaPermission(.audio)) |> map { $0 && $1 }
+            permission = combineLatest(requestMediaPermission(.video), requestMediaPermission(.audio)) |> map { $0 && $1 }
         }
         _ = permission.start(next: { if $0 { runConfirm() } else { reply(.deny) } })
     }

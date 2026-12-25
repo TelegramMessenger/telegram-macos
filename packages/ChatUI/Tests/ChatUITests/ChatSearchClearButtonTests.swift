@@ -18,7 +18,6 @@ import XCTest
 @testable import ChatHeaderPanels
 @testable import ChatUI
 
-// Needs an accessible clear button in the search field: LoomSearchField off the Mac has none yet (the screen reader finds no button in the field's document): named in `waitingTests` of Package.swift.
 extension ChatHistoryMediaModeTests {
     func testClosingGroupSearchRemovesTheResultsPopup() throws {
         UITestBootstrap.install()

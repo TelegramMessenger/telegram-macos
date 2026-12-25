@@ -1,5 +1,6 @@
 import AppAnalytics
 import ChatCore
+import ChatPermissions
 import Foundation
 import FeatureNavigation
 import InAppSettings
@@ -58,7 +59,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     let directory = usesProfileLayout && LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
     let contactMenu = directory && other && bot == nil && peerView.peerIsContact && peerView.peerId == user?.id
     let chatMenu = directory && threadId == nil && (group != nil || channel?.isMonoForum == false)
-    let canExport = (contactMenu || chatMenu) && FeatureHiddenChatsHooks.context(for: context.account).current.allowsActivity(from: peerView.peerId) && peer.map { ChatNavigationHooks.shared.canExportChat($0, peerView.cachedData) } == true
+    let canExport = (contactMenu || chatMenu) && FeatureHiddenChatsHooks.context(for: context.account).current.allowsActivity(from: peerView.peerId) && peer.map { chatExportIsRestricted(peer: $0, cachedData: peerView.cachedData) } == false
     let facts: LoomRecord = [
         "editStories": .bool(channel?.adminRights?.rights.contains(.canEditStories) == true), "direct": .bool(access?.canManageDirect == true),
         "revenue": .bool(cachedChannel?.flags.contains(.canViewRevenue) == true || cachedChannel?.flags.contains(.canViewStarsRevenue) == true),

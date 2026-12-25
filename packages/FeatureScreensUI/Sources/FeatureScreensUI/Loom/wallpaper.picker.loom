@@ -12,6 +12,7 @@ meta analytics = "settings.appearance.wallpaper"
 
 import themes
 import ui
+import shades from "telegram:colors"
 
 state gallery = ["ready": false, "items": [], "phase": 0] from themes.wallpaperGallery()
 state removedIds = []
@@ -22,30 +23,7 @@ func rgb(value) = bitAnd(value, 16777215)
 func hexColor(value) = "#" + padStart(hex(rgb(value)), 6, "0")
 func tileColors(item) = item.kind == "builtin" ? ["#dbddbb", "#6ba587", "#d5d88d", "#88b884"] : map(item.colors, c => hexColor(c))
 func visibleItems() = filter(gallery.items, item => !contains(removedIds, item.id))
-func hsbColor(rgb) {
-    let red = floor(rgb / 65536) % 256 / 255
-    let green = floor(rgb / 256) % 256 / 255
-    let blue = rgb % 256 / 255
-    let top = max(red, max(green, blue))
-    let low = min(red, min(green, blue))
-    let chroma = top - low
-    let sector = chroma == 0 ? 0
-        : top == red ? (blue == low ? 1 - (top - green) / chroma : 5 + (top - blue) / chroma)
-        : top == green ? (blue == low ? 1 + (top - red) / chroma : 3 - (top - blue) / chroma)
-        : red == low ? 3 + (top - green) / chroma : 5 - (top - red) / chroma
-    return ["hue": sector / 6 * 360, "saturation": top == 0 ? 0 : chroma / top, "brightness": top]
-}
-func hueLabel(hsb) = hsb.saturation < 0.15
-    ? (hsb.brightness < 0.25 ? l10n("VoiceOver.Color.Black") : hsb.brightness > 0.85 ? l10n("VoiceOver.Color.White") : l10n("VoiceOver.Color.Gray"))
-    : hsb.hue < 15 ? l10n("VoiceOver.Color.Red")
-    : hsb.hue < 42 ? l10n("VoiceOver.Color.Orange")
-    : hsb.hue < 70 ? l10n("VoiceOver.Color.Yellow")
-    : hsb.hue < 165 ? l10n("VoiceOver.Color.Green")
-    : hsb.hue < 195 ? l10n("VoiceOver.Color.Cyan")
-    : hsb.hue < 250 ? l10n("VoiceOver.Color.Blue")
-    : hsb.hue < 290 ? l10n("VoiceOver.Color.Violet")
-    : hsb.hue < 345 ? l10n("VoiceOver.Color.Pink") : l10n("VoiceOver.Color.Red")
-func kindLabel(item) = item.kind == "color" ? hueLabel(hsbColor(rgb(item.colors[0]))) :
+func kindLabel(item) = item.kind == "color" ? l10n(shades.nameKey(shades.rgbComponents(item.colors[0]))) :
     item.kind == "gradient" ? l10n("VoiceOver.Wallpaper.Gradient") :
     item.kind == "pattern" ? l10n("VoiceOver.Wallpaper.Pattern") :
     item.kind == "photo" || item.kind == "custom" ? l10n("VoiceOver.Wallpaper.Photo") :

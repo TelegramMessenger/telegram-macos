@@ -8,11 +8,9 @@ import ChatUI
 import EntertainmentUI
 import InAppSettings
 import InputDataUI
-import InstantPageRendering
 import LoomUI
 import MediaRecorder
 import Postbox
-import SceneEffects
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -24,14 +22,13 @@ enum StartChat {
                                                   updateEntertainmentSidebar: { StartContext.current?.panes?.focusEmoji(FastSettings.sidebarShown, animated: $0) },
                                                   isEntertainmentSidebarVisible: { _ in StartContext.current?.panes?.showsEmoji == true }))
         installEntertainment { _, _, _, _, _ in }
-        SceneEffectsHooks.install(.placeholder)
         ChatNavigationHooks.install(AppHooks.navigation)
         ChatHistoryModelHooks.installChat()
         MediaRecorderHooks.installChat()
         var chat = AppHooks.chat
         chat.updateForumSidebarPane = { StartContext.current?.panes?.setTopics(owner: $1, page: $2, open: $3) }
         ChatUIHooks.install(chat)
-        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in nil }))
+        AppHooks.installProfile(StartContext.self)
         ChatLoomScreens.register()
     }
 }

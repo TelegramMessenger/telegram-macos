@@ -304,7 +304,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var isExternal: Bool { true }
     var timeDifference: TimeInterval { 0 }
     var appConfiguration: AppConfiguration { .defaultValue }
-    var limitConfiguration: LimitsConfiguration { .defaultValue }
+    var limitConfiguration = LimitsConfiguration.defaultValue
     var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }
     var meUrlDisplayPrefix: String { "t.me/" }

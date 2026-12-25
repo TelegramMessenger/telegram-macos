@@ -18,7 +18,6 @@ import TelegramUtils
 import XCTest
 @testable import ChatUI
 
-// Needs the media decoder (FFmpeg) in the test process, which Linux does not have yet: named in `waitingTests` of Package.swift.
 extension ChatHistoryMediaModeTests {
     func testASentVideoKeepsItsFirstFrame() throws {
         var root = URL(fileURLWithPath: #filePath)

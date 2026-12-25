@@ -40,7 +40,6 @@ final class ChatRichNestedActionsTests: XCTestCase {
         #if canImport(AppKit)
         window.click(page.view, at: point)
         #else
-        // off the Mac nothing turns a pointer into a press (that is the surface of the window): the press of the button is given as the surface does, down and up at the point
         guard let target = page.view.deepestElement(at: point, where: { !$0.style.disabled && $0.style.onPress != nil }), let press = target.style.onPress else { return XCTFail("nothing to press at \(point)") }
         let origin = page.view.rect(of: target).origin
         for down in [true, false] {

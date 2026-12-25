@@ -33,6 +33,10 @@
       "reason": "asks the engine's Rust library why a proxy fails; the engine of the Mac app has no such call"
     },
     {
+      "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/LockdownPainter.swift",
+      "reason": "draws what LockdownParticles.metal draws, where there is no Metal; the simulation and its values are shared in LockdownDialogs"
+    },
+    {
       "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableDragging.swift",
       "reason": "follows drags inside the app's own windows; on the Mac AppKit's drag session does that"
     },

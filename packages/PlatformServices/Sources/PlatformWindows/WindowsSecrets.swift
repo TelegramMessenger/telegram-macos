@@ -97,12 +97,14 @@ public final class WindowsSecrets: PlatformSecrets {
     private func files() throws -> [(file: URL, record: Record?)] {
         guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
         do {
-            return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            return try FileManager.default.contentsOfDirectory(atPath: folder.path)
+                .map { folder.appendingPathComponent($0, isDirectory: false) }
                 .filter { $0.pathExtension == Self.fileExtension }
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
-                .map { file in
-                    let data = try Data(contentsOf: file)
-                    return (file, try? PropertyListDecoder().decode(Record.self, from: data))
+                .compactMap { file in
+                    try Platform.current.regularFiles.withContents(of: file) { data in
+                        data.map { (file, try? PropertyListDecoder().decode(Record.self, from: $0)) }
+                    }
                 }
         } catch {
             throw PlatformSecretsError.failed

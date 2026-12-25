@@ -14,6 +14,7 @@ import format
 import navigate
 import scroll
 import storageUsageScreen
+import markdown from "telegram:markdown"
 import byteSize from "./byte-size.loom"
 
 state peerId = ""
@@ -181,10 +182,7 @@ on keepPicked(seconds) {
     }
 }
 
-func boldRuns(s) {
-    let parts = split(s, "**")
-    return filter(map(range(count(parts)), i => ["text": parts[i], "weight": i % 2 == 1 && i < count(parts) - 1 ? "medium" : "regular"]), r => r.text != "")
-}
+func boldRuns(s) = markdown.spans(s, ["base": ["weight": "regular"], "bold": ["weight": "medium"]])
 func captionWidth(s, maxWidth) = text.measure(boldRuns(s), 13, maxWidth)[0]
 
 component UsageHeader(header, text, progress, width) {

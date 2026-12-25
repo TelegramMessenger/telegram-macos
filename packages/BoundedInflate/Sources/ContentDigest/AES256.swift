@@ -104,7 +104,7 @@ struct BitSlicedState<Lanes: BitSlicedLanes> {
         (plane4, plane5, plane6, plane7) = (p4, p5, p6, p7)
     }
 
-    @inline(never)
+    @inline(__always)
     static func ^= (left: inout BitSlicedState, right: BitSlicedState) {
         left.plane0 ^= right.plane0
         left.plane1 ^= right.plane1
@@ -116,7 +116,7 @@ struct BitSlicedState<Lanes: BitSlicedLanes> {
         left.plane7 ^= right.plane7
     }
 
-    @inline(never)
+    @inline(__always)
     mutating func shiftRows() {
         @inline(__always) func shifted(_ lanes: Lanes) -> Lanes {
             let odd = (lanes ^ lanes.shiftedRight(4)).masked(0x0a0a_0a0a_0a0a_0a0a)
@@ -134,6 +134,7 @@ struct BitSlicedState<Lanes: BitSlicedLanes> {
         plane7 = shifted(plane7)
     }
 
+    @inline(__always)
     mutating func mixColumns() {
         self = BitSlicedState(ColumnSums(self))
     }
@@ -143,7 +144,7 @@ struct BitSlicedState<Lanes: BitSlicedLanes> {
 
         let plane0, plane1, plane2, plane3, plane4, plane5, plane6, plane7: Pair
 
-        @inline(never)
+        @inline(__always)
         init(_ blocks: BitSlicedState) {
             @inline(__always) func pair(_ lanes: Lanes) -> Pair {
                 let last = lanes.masked(0x1111_1111_1111_1111).shiftedLeft(3)
@@ -164,7 +165,7 @@ struct BitSlicedState<Lanes: BitSlicedLanes> {
         }
     }
 
-    @inline(never)
+    @inline(__always)
     private init(_ columns: ColumnSums) {
         let high = columns.plane7.sum
         plane0 = columns.plane0.rest ^ high
@@ -182,7 +183,6 @@ struct BitSlicedState<Lanes: BitSlicedLanes> {
         self = BitSlicedState(inputs, inverted: SubstitutionInverse(inputs))
     }
 
-    @inline(never)
     private init(_ y: SubstitutionInputs, inverted t: SubstitutionInverse) {
         let z0 = t.t44 & y.y15, z1 = t.t37 & y.y6, z2 = t.t33 & y.x7
         let z3 = t.t43 & y.y16, z4 = t.t40 & y.y1, z5 = t.t29 & y.y7
@@ -210,7 +210,6 @@ struct BitSlicedState<Lanes: BitSlicedLanes> {
     private struct SubstitutionInputs {
         let x7, y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13, y14, y15, y16, y17, y18, y19, y20, y21: Lanes
 
-        @inline(never)
         init(_ blocks: BitSlicedState) {
             let x0 = blocks.plane7, x1 = blocks.plane6, x2 = blocks.plane5, x3 = blocks.plane4
             let x4 = blocks.plane3, x5 = blocks.plane2, x6 = blocks.plane1, x7 = blocks.plane0
@@ -244,7 +243,6 @@ struct BitSlicedState<Lanes: BitSlicedLanes> {
     private struct SubstitutionInverse {
         let t29, t33, t37, t40, t41, t42, t43, t44, t45: Lanes
 
-        @inline(never)
         init(_ y: SubstitutionInputs) {
             let t2 = y.y12 & y.y15, t7 = y.y13 & y.y16, t12 = y.y9 & y.y11
             let t4 = (y.y3 & y.y6) ^ t2, t6 = (y.y4 & y.x7) ^ t2

@@ -210,6 +210,34 @@ final class WindowsApplicationTests: XCTestCase {
         WindowsApplication(host: host, center: NotificationCenter()).run()
     }
 
+    func testModalWindowKeepsTheFocusWhileAWindowOfTheAppIsKey() {
+        let host = Host(), main = background(), alert = background(), chat = TrackedWindow()
+        host.windows = [main, alert]
+        host.loop = { host, app in
+            host.setForeground(main)
+            app.update(active: true, hidden: false)
+            app.track(chat, .raised)
+            host.events = [{ XCTAssertTrue(app.hasModalWindow) }, { app.stopModal(code: 4) }]
+            XCTAssertEqual(app.runModal(for: alert), 4)
+            XCTAssertFalse(app.hasModalWindow)
+            XCTAssertTrue(app.keyWindow === chat)
+            XCTAssertEqual(host.focused, [alert, main].map(ObjectIdentifier.init))
+        }
+        WindowsApplication(host: host, center: NotificationCenter()).run()
+    }
+
+    private final class TrackedWindow: PlatformTrackedWindow {
+        let frame = CGRect(), windowNumber = 1, backingScaleFactor: CGFloat = 1
+        let canBecomeKey = true, isKeyWindow = true, isVisible = true, isExposed = true, ignoresMouseEvents = false
+        let visibleScreenFrame: CGRect? = nil, contentHost: PlatformHost? = nil, pointerLocation = CGPoint()
+        func hasFocus(in host: PlatformHost) -> Bool { false }
+        func orderFrontRegardless() {}
+        func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
+        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
+        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
+        func host(at point: CGPoint) -> PlatformHost? { nil }
+    }
+
     func testNestedModalWindowReturnsTheFocusToTheOuterOne() {
         let host = Host(), main = background(), outer = background(), inner = background()
         host.windows = [main, outer, inner]

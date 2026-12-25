@@ -111,8 +111,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
             }
         }))
         subscriptions.add(askForLanguage(context))
-        subscriptions.add(account.stateManager.appliedIncomingReadMessages.start(next: { DeliveredNotifications.clear($0) }))
-        subscriptions.add(account.postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]).start(next: { [account] _ in DeliveredNotifications.clearRead(accountId: id, postbox: account.postbox) }))
+        subscriptions.add(DeliveredNotifications.clearRead(of: account))
     }
 
     private func observeFreeSpace() {

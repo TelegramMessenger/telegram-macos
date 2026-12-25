@@ -21,21 +21,6 @@ on info(kind, value) {
     ui.done()
 }
 
-on reactionPicked(emoji, fileId, premium) {
-    if emoji != nil || premium {
-        stickers.setQuickReaction(emoji != nil ? ["builtin": emoji] : ["custom": fileId])
-        ui.done()
-    } else {
-        emit("premiumReaction")
-    }
-}
-
-on premiumReaction() {
-    ui.toast(l10n("CustomReaction.PremiumAlert"), nil, ["link": "openPremium", "tap": "openPremium"])
-    after(60) { ui.done() }
-}
-on openPremium(url) { navigate.premium("infiniteReactions"); ui.done() }
-
 on disableAutoNight() {
     let answer = await ui.ask(["title": l10n("DarkMode.Confirm.NightMode.Header"), "text": l10n("DarkMode.Confirm.NightMode.Text"), "ok": l10n("DarkMode.Confirm.NightMode.OK")])
     if answer.ok { ui.done("disable") } else { ui.done() }

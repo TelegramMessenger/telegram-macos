@@ -145,10 +145,19 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
     }
 }
 
+#if os(macOS)
+private let systemKeyName = "⌘"
+#elseif os(Windows)
+private let systemKeyName = "Win"
+#else
+private let systemKeyName = "Super"
+#endif
+
 private func pushToTalkKeyNames(_ value: PushToTalkValue) -> Value {
     let character = Platform.current.input.latinCharacter(forKeyCode:)
     let modifier = value.modifierFlags.max { $0.flag < $1.flag }.map { KeyNames.text(keyCode: $0.keyCode, modifiers: $0.flag, character: character) } ?? ""
     return .record([
+        "system": .string(systemKeyName),
         "modifier": .string(modifier),
         "keys": .list(value.keyCodes.map { .string(KeyNames.text(keyCode: $0, character: character)) }),
         "mouse": .list(value.otherMouse.map { .int($0) }),

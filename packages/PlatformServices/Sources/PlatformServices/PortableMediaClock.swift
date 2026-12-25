@@ -10,7 +10,7 @@ public final class PortableMediaClock: PlatformMediaClock {
     private var limit: Double?
     private var isStalled = false
 
-    public init(now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
+    public init(now: @escaping () -> Double = { PlatformClock.now }) {
         self.now = now
         anchorTime = now()
     }

@@ -101,7 +101,7 @@ component PriceContent() {
                         SaleRow(entry: row, labelWidth: labelWidth, separator: i < count(rows) - 1)
                     }
                 }.fillWidth()
-            }.fillWidth()
+            }
         }.padding(h: integrated() ? 26 : pageInset).fillWidth()
         if integrated() { Spacer().frame(height: 12) } else { SectionGap() }
         if data.listedCount != nil {

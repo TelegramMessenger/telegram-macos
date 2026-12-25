@@ -99,6 +99,17 @@ final class WindowsFilePreviewsTests: XCTestCase {
         XCTAssertEqual(bus.hides, 1)
     }
 
+    func testClosingTheHiddenWindowDoesNotEndTheNextPreview() throws {
+        show(try fileURL("file:///C:/Docs/a.pdf"), title: "a")
+        bus.changeVisibility?(true)
+        previews.hide()
+        show(try fileURL("file:///C:/Docs/b.pdf"), title: "b")
+        bus.changeVisibility?(false)
+        XCTAssertEqual(closed, ["a"])
+        previews.hide()
+        XCTAssertEqual(closed, ["a", "b"])
+    }
+
     func testFallbackRevealsFileOnlyWhenPreviewerDeclines() throws {
         let url = try fileURL("file:///C:/Docs/b.txt")
         show(url, title: "b")

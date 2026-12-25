@@ -8,25 +8,17 @@ public final class ApiEnvironment {
         return ProcessInfo.processInfo.environment["TELEGRAM_API_HASH"] ?? ""
     }
     
-    public static var bundleId: String {
-        return "ru.keepcoder.Telegram"
-    }
-    public static var teamId: String {
-        return "6N38VWS5BX"
-    }
-    
-    
+    public static var bundleId: String { return "ru.keepcoder.Telegram" }
+    public static var teamId: String { return "6N38VWS5BX" }
     
     private static let groupContainerLock = NSLock()
     private static var resolvedGroupContainer: URL?
+    public static var ownFolder: URL?
 
     public static var containerURL: URL? {
-        let containerUrl = legacyContainerURL?.appendingPathComponent(prefix)
-        if let containerUrl = containerUrl {
-            try? FileManager.default.createDirectory(at: containerUrl, withIntermediateDirectories: true, attributes: nil)
-            return containerUrl
-        }
-        return nil
+        guard let containerUrl = legacyContainerURL?.appendingPathComponent(prefix) else { return nil }
+        try? FileManager.default.createDirectory(at: containerUrl, withIntermediateDirectories: true, attributes: nil)
+        return containerUrl
     }
     
     public static func migrate() {
@@ -49,6 +41,7 @@ public final class ApiEnvironment {
     }
     
     public static var legacyContainerURL: URL? {
+        if let ownFolder { return ownFolder }
         groupContainerLock.lock()
         defer { groupContainerLock.unlock() }
         if resolvedGroupContainer == nil {
@@ -129,8 +122,4 @@ public final class ApiEnvironment {
         let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? ""
         return "\(shortVersion) \(suffix)"
     }
-    
 }
-
-
-

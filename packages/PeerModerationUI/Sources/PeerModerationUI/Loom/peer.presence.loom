@@ -1,0 +1,7 @@
+func title(peer) = peer.deleted ? l10n("Peer.DeletedUser") : peer.title
+
+func presence(peer, skipBots) = (skipBots && peer.kind == "bot") || peer.presence == nil ? nil
+    : peer.presence.status == "online" || peer.presence.status == "offline" ? ["status": "present", "timestamp": peer.presence.at]
+    : peer.presence.status == "recently" ? ["status": "recently", "lastActivity": peer.presence.at]
+    : peer.presence.status == "longAgo" ? ["status": "none"]
+    : ["status": peer.presence.status]

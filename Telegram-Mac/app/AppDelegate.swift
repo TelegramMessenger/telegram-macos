@@ -196,7 +196,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         makeLottieRenderer = { data, color, fitzModifier in
             return LottieRemoteHooks.makeRenderer(data, color: color, fitzModifier: fitzModifier)
         }
-        LoomMediaControl.menuIcons.prepare(color: theme.colors.text, scale: Int(System.backingScale))
+        AppHooks.prepareMenuIcons()
         DispatchQueue.global(qos: .utility).async {
             mirrorEnglishCatalog(into: containerUrl)
         }
@@ -743,10 +743,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let networkArguments = NetworkInitializationArguments(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: OngoingCallContext.maxLayer, voipVersions: .supported, appData: appData, externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in return .complete() }, autolockDeadine: .single(nil), encryptionProvider: OpenSSLEncryptionProvider(), deviceModelName: ApiEnvironment.customDeviceModel ?? systemDeviceModel, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: RustNetworkEngineFactory())
         let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption) { [weak self] progress in
             guard let self else { return }
-            let existing = DatabaseUpgradeOverlay.existing(in: self.window)
-            let overlay = existing.flatMap { $0.isDismissing ? nil : $0 } ?? DatabaseUpgradeOverlay(size: self.window.bounds.size)
-            overlay?.setProgress(progress)
-            overlay?.show(in: self.window, behindContent: true)
+            DatabaseUpgradeOverlay.show(progress, in: self.window, behindContent: true)
             self.window.makeKeyAndOrderFront(self)
             self.revealLaunchWindow()
         }
@@ -766,40 +763,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 window.deminiaturize(nil)
                 return
             }
-            switch action {
-            case let .chat(peerId, _):
-                let navigation = context.bindings.rootNavigation()
-                if let chat = ChatController.binding(navigation.controller), chat.chatInteraction.peerId == peerId {
-                    chat.scrollup()
-                } else {
-                    confirmLockdownChat(context: context, peerId: peerId) {
-                        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], presentation: .push, navigation: navigation)
-                    }
-                }
-            case let .thread(threadId, fromId, threadData, _):
-                if let chat = ChatController.binding(context.bindings.rootNavigation().controller),
-                   chat.chatLocation.peerId == threadId.peerId, chat.chatLocation.threadMsgId == threadId {
-                    chat.scrollup()
-                } else if threadData != nil {
-                    _ = (ForumUI.openTopic(Int64(threadId.id), peerId: threadId.peerId, context: context) |> take(1)).start()
-                } else if let fromId {
-                    let signal = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(threadId))
-                    _ = pendingToast(signal |> take(1), for: context.window).start(next: { result in
-                        confirmLockdownChatNavigation(context: context, peerId: ChatLocation.thread(result.message).peerId) {
-                            context.pushReplyThread(result, fromId: fromId)
-                        }
-                    })
-                }
-            case let .story(peerId):
-                LoomModals.closeAll(in: context.window)
-                context.window.makeKeyAndOrderFront(nil)
-                Platform.current.application.activate(ignoringOtherApps: true)
-                context.window.deminiaturize(nil)
-                context.showStories(StoryInitialIndex(peerId: peerId, id: nil, messageId: nil))
-                return
-            case .settings, .profile:
-                return
-            }
+            guard NotificationNavigation.perform(action, in: context) else { return }
             Platform.current.application.activate(ignoringOtherApps: true)
             context.window.deminiaturize(nil)
         })

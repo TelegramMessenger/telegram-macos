@@ -324,11 +324,9 @@ extension ChatServiceContent {
                                         
             }
         case let .starGiftOnchainOffer(offer):
-            let hooks = ChatNavigationHooks.shared
-            let actions = hooks.onchainGiftOfferActions(context, message)
-            let offerDetails = hooks.onchainGiftOfferDetails
-            if let originalMessageId = actions?.originalMessageId, !offer.flags.contains([.buyer, .accepted]) {
-                let details = offerDetails(offer, context.timestamp)
+            let originalMessageId = StarGiftOnchainOfferCard(message: message)?.originalMessageId
+            if let originalMessageId, !offer.flags.contains([.buyer, .accepted]) {
+                let details = starGiftOnchainOfferDetails(offer, timestamp: context.timestamp)
                 composer.append(string: details + "\n", color: grayTextColor, font: .normal(.text))
                 let linkStart = composer.length
                 composer.append(string: L.channel.eventLogOriginalMessage, color: grayTextColor, font: .medium(.text))
@@ -344,7 +342,7 @@ extension ChatServiceContent {
                 break
             }
             let giftName = "\(gift.title) #\(gift.number)"
-            if actions?.originalMessageId != nil, offer.flags.contains([.buyer, .accepted]) {
+            if originalMessageId != nil, offer.flags.contains([.buyer, .accepted]) {
                 composer.append(string: L.chat.serviceItemOfferAccepted(price, giftName), color: grayTextColor, font: .normal(.text))
 
                 let heading = LoomCoreTextBackend.Label(spans: [.init(gift.title, font: .medium(.header), color: .white),

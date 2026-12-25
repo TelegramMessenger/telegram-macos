@@ -18,23 +18,20 @@ enum DocumentSubjectLifting {
     static func lift(image: PlatformImage, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> Output?? {
         guard let reader = MacSubjectReader(image: image, byte: document_pixel_buffer_byte) else { return nil }
         return DocumentSubjectLift.lift(reader, at: point, register: register) { subject, rgba in
-            let row = subject.width * 4
-            guard let surface = DocumentLimits.makeSurface(width: subject.width, height: subject.height, clear: true),
-                  surface.writeRows(rgba, from: 0, sourceRow: row, rowBytes: row, rows: subject.height, at: 0, targetRow: surface.bytesPerRow) else { return nil }
-            return Output(subject: subject, surface: surface)
+            makeSurface(subject: subject, rgba: rgba).map { Output(subject: subject, surface: $0) }
         }
     }
 
     static func reply(surface: DocumentSurface, colorSpace: PlatformColorSpace, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> (metadata: Data, surface: DocumentSurface?)? {
-        guard let image = DocumentSurfaceImage.make(surface, colorSpace: colorSpace) else { return nil }
-        switch lift(image: image, point: point, register: register) {
-        case .none:
-            return nil
-        case .some(.none):
-            return (Data(), nil)
-        case let .some(.some(result)):
-            guard let metadata = DocumentWire.encode(result.subject) else { return nil }
-            return (metadata, result.surface)
-        }
+        guard let image = DocumentSurfaceImage.make(surface, colorSpace: colorSpace),
+              let reader = MacSubjectReader(image: image, byte: document_pixel_buffer_byte) else { return nil }
+        return DocumentSubjectLift.reply(reader, at: point, register: register, surface: makeSurface)
+    }
+
+    private static func makeSurface(subject: DocumentSubject, rgba: Data) -> DocumentSurface? {
+        let row = subject.width * 4
+        guard let surface = DocumentLimits.makeSurface(width: subject.width, height: subject.height, clear: true),
+              surface.writeRows(rgba, from: 0, sourceRow: row, rowBytes: row, rows: subject.height, at: 0, targetRow: surface.bytesPerRow) else { return nil }
+        return surface
     }
 }

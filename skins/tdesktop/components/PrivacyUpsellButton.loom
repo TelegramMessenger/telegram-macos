@@ -3,10 +3,10 @@ component PrivacyUpsellButton(subscribeTitle, animateShimmer) {
         ZStack {
             Text(subscribeTitle).font(size: 14, weight: .semibold).color(.filledButtonText).lineLimit(1).textAlign(.center).fillWidth()
             if animateShimmer {
-                Rect().frame(width: 320, height: 42).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
+                Rect().frame(height: 42).fillWidth().gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
                     .keyframes(x: [-310, 310, 310], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
             }
         }.frame(height: 42).fillWidth()
     }.frame(height: 42).fillWidth().background("filledButton").cornerRadius(6).clip()
-        .ripple("filledButtonText@0.15").pressScale(1).pressOpacity(1).margin(h: pageInset).onTap { emit("subscribe") }.id("premium")
+        .ripple("filledButtonText@0.15").pressScale(1).pressOpacity(1).margin(h: infoInset).onTap { emit("subscribe") }.id("premium")
 }

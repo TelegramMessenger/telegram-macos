@@ -32,3 +32,7 @@ public struct CallPicture {
         self.isMirroredVertically = isMirroredVertically
     }
 }
+
+public enum CallVideoTuning {
+    public static let isOptimized: Bool = !ProcessInfo.processInfo.arguments.contains("-CallVideoLegacy")
+}

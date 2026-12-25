@@ -19,6 +19,10 @@ public struct LoomLanguageCatalog {
         (self.current, self.base, self.rtl, self.translations) = (current, base, rtl, translations)
     }
 }
+public protocol LoomAppDataAccountProviding: AnyObject {
+    var loomAppData: LoomAppDataAccountBackend { get }
+}
+
 public protocol LoomMemberRequests {
     func addMember(peerId: PeerId, memberId: PeerId) -> Signal<Void, NoError>
     func addMembers(peerId: PeerId, memberIds: [PeerId]) -> Signal<[PeerId], AddChannelMemberError>

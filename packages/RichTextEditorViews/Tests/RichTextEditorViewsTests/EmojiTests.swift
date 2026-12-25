@@ -38,6 +38,22 @@ final class EmojiTests: AppKitTestCase {
         XCTAssertEqual(created, 1)
     }
 
+    func testHostedEmojiLayerSkipsUnchangedNonDyadicFrameWrites() {
+        let session = DocumentCanvasSession()
+        let host = CountingLayer()
+        let frame = CGRect(x: 0.1, y: 1.3, width: 17.3, height: 17.3)
+        let hosted = HostedEmojiLayer(EditorEmojiLayer(host), canvasFrame: frame, overlay: session.emojiOverlay)
+        host.placements = 0
+        hosted.place(at: frame)
+        hosted.place(at: frame)
+        XCTAssertEqual(host.placements, 0)
+        let moved = frame.offsetBy(dx: 4, dy: 0)
+        hosted.place(at: moved)
+        XCTAssertEqual(host.placements, 1)
+        hosted.place(at: moved)
+        XCTAssertEqual(host.placements, 1)
+    }
+
     func testDirectEmojiLayerKeepsAttachmentGeometryAndTextSelection() throws {
         let frame = NSRect(x: 0, y: 0, width: 320, height: 120)
         let direct = RichTextEditorView(frame: frame)

@@ -13,6 +13,8 @@ meta modalBackground = "none"
 meta footerFade = false
 meta analytics = "gifts.unique"
 meta ready = "data"
+
+import bubble from "./stars.gift.bubble.loom"
 requires account
 
 import giftDetails
@@ -100,12 +102,6 @@ func previewArt(assets, tick) {
     let key = colors == nil ? "" : "uniqueGiftBackdrop:" + hex(colors.center) + "," + hex(colors.edge) + "," + hex(colors.pattern) + "," + pattern + "," + fade + ",h,96"
     return ["modelKey": model ?? "", "modelRev": assets.revision + tick, "backdropKey": key,
         "patternColor": colors == nil ? "" : "#" + padStart(hex(colors.pattern), 6, "0") + "66"]
-}
-
-func messageBubblePath(w, h) {
-    let x = min(1, w / 38)
-    let y = min(1, h / 32)
-    return "M\(6*x) \(16*y) C\(6*x) \(7.163*y) \(13.163*x) 0 \(22*x) 0 L\(w - 16*x) 0 C\(w - 7.163*x) 0 \(w) \(7.163*y) \(w) \(16*y) L\(w) \(h - 16*y) C\(w) \(h - 7.163*y) \(w - 7.163*x) \(h) \(w - 16*x) \(h) L\(22*x) \(h) C\(18.65*x) \(h) \(15.43*x) \(h - 1.04*y) \(12.73*x) \(h - 2.959*y) C\(10.55*x) \(h - 0.986*y) \(6.81*x) \(h) \(1.5*x) \(h) L\(1.25*x) \(h) C\(4.24*x) \(h - 1.98*y) \(6*x) \(h - 5.16*y) \(6*x) \(h - 8.5*y) Z"
 }
 
 func starsCount(n) = l10n("Star.List.Item.Count_other", n)
@@ -840,7 +836,7 @@ component GiftDetailBody(metrics) {
                                                 Spacer().frame(width: 20, height: 20)
                                             }
                                             ZStack(alignment: .topLeading) {
-                                                GiftMessageBubble(body: body, messageBubblePath: messageBubblePath(body.bubbleWidth, body.bubbleHeight))
+                                                GiftMessageBubble(body: body, messageBubblePath: bubble.path(body.bubbleWidth, body.bubbleHeight))
                                                 VStack(spacing: 0, alignment: .center) {
                                                     GiftNftMessageText(body: body)
                                                 }.justify(.center).pixelCenter("pixel").frame(width: body.bubbleWidth - 6, height: body.bubbleHeight).offset(x: 6, y: 0)
@@ -880,7 +876,7 @@ component GiftDetailBody(metrics) {
                                             GiftTableRow(row: row, label: tableRowLabel(row, labels), leftWidth: leftWidth, last: i == count(rows) - 1)
                                         }
                                     }.fillWidth()
-                                }.fillWidth()
+                                }
                             }.padding(h: metrics.tableInset).fillWidth().id("attributesTable")
 
                             if data.profileSaved != nil && !data.acceptsOnchainGift && !hasNextUpgradeGift(data) {

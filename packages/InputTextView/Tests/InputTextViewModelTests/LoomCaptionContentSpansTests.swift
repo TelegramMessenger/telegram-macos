@@ -88,6 +88,16 @@ final class LoomCaptionContentSpansTests: XCTestCase {
         for (section, range) in zip(native, attributed.quoteSplitRanges) {
             XCTAssertEqual(section.text, attributed.attributedSubstring(from: range).string)
         }
+
+        let quotes = spans.formats.filter { if case .quote = $0.format { return true }; return false }
+        XCTAssertEqual(quotes.count, 2)
+        guard quotes.count == 2 else { return }
+        let cases: [(String, [Range<Int>], [Range<Int>])] = [("\nA\nBC\nD", [1 ..< 3, 3 ..< 5], [1 ..< 5, 6 ..< 7]), ("\n\na\nb", [3 ..< 5], [1 ..< 3, 4 ..< 5]), ("\n🙂", [0 ..< 3], [1 ..< 3]), ("\n\nx", [], [1 ..< 3])]
+        for (text, blocks, expected) in cases {
+            let edge = LoomCaptionSpans(spans: [Span(text, font: .systemFont(ofSize: 15), color: .white)], formats: blocks.enumerated().map { (NSRange($0.element), quotes[$0.offset].format) })
+            XCTAssertEqual(edge.quoteSplitRanges, expected.map { NSRange($0) }, text.debugDescription)
+            XCTAssertEqual(edge.attributed.quoteSplitRanges, expected.map { NSRange($0) }, text.debugDescription)
+        }
     }
 
     func testTouchingLinksStayApartInTheAttributedText() {

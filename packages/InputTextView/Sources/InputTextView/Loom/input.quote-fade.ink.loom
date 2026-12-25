@@ -13,6 +13,9 @@ func fadeBand(height, origin) {
 
 ZStack(alignment: .topLeading) {
     let band = fadeBand(size[1], origin)
+    if band.y > 0 {
+        CanvasSurface(width: size[0], height: ceil(band.y)) {}.pixelSnap(false)
+    }
     QuoteFadeMask()
         .frame(width: size[0], height: band.height).offset(y: band.y).pixelSnap(false)
 }.frame(width: size[0], height: size[1]).pixelSnap(false).accessibility(role: "none")

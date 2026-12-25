@@ -81,6 +81,7 @@ let screens: [Target] = [
             "GalleryPlayer",
             "GalleryRules",
             "GalleryRecognition",
+            .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "LoomCore", package: "Loom"),
@@ -106,7 +107,7 @@ let screens: [Target] = [
             .product(name: "LoomGeometry", package: "Loom"),
         ] + macTests,
         path: "Tests/GalleryUITests"),
-    .target(name: "FilePreviewRules"),
+    .target(name: "FilePreviewRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ]
 
@@ -128,10 +129,10 @@ package = Package(
     targets: recognition + recognitionScreen + screens
 )
 } else {
-package = Package(name: "GalleryUI", targets: recognition + [
+package = Package(name: "GalleryUI", dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: recognition + [
     galleryRules,
     galleryRulesTests,
-    .target(name: "FilePreviewRules"),
+    .target(name: "FilePreviewRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])
 galleryRules.dependencies = []

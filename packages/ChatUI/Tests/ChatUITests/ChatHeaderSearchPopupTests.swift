@@ -49,7 +49,7 @@ extension ChatHistoryMediaModeTests {
         defer { Platform.accessibilityTreeEnabled = nativeAX }
         Platform.accessibilityTreeEnabled = false
         #if canImport(AppKit)
-        XCTAssertNil(chat.view.accessibilityParent())  // the hook of LoomAppKit's hosts; the portable host's parent is its superview
+        XCTAssertNil(chat.view.accessibilityParent())
         #endif
         Platform.accessibilityTreeEnabled = nativeAX
 

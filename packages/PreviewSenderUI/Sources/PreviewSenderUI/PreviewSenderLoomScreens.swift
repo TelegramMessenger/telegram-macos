@@ -1,4 +1,5 @@
 import AppAnalytics
+import ChatCore
 import ChatHistoryModel
 import Foundation
 import InputDataUI
@@ -100,24 +101,6 @@ public struct PreviewSenderEmojies {
     }
 }
 
-public struct PreviewSenderSchedule {
-    public let date: Date
-    public let repeatPeriod: Int32?
-    public init(date: Date, repeatPeriod: Int32? = nil) {
-        self.date = date
-        self.repeatPeriod = repeatPeriod
-    }
-}
-
-public struct PreviewSenderDeferredSendAction {
-    public let isAvailable: () -> Bool
-    public let takeIfCurrent: () -> Bool
-    public init(isAvailable: @escaping () -> Bool, takeIfCurrent: @escaping () -> Bool) {
-        self.isAvailable = isAvailable
-        self.takeIfCurrent = takeIfCurrent
-    }
-}
-
 public enum PreviewSenderSendMode: String {
     case scheduled, normal, disabled
 }
@@ -132,11 +115,9 @@ public protocol PreviewSenderDocumentPasteCoordinator: AnyObject {
     func dispose()
 }
 
-public protocol PreviewSenderMediaParametersHost: AnyObject {}
-
 public protocol PreviewSenderMediaContentViewHost: AnyObject {
     var view: LoomView { get }
-    func update(with media: Media, size: NSSize, parameters: (any PreviewSenderMediaParametersHost)?)
+    func update(with media: Media, size: NSSize, parameters: ChatMediaLayoutParameters?)
 }
 
 public protocol PreviewSenderGroupedLayoutHost: AnyObject {
@@ -175,7 +156,7 @@ public protocol PreviewSenderChatSession: AnyObject {
 
     func setInheritedAnalyticsContext(_ analyticsContext: AnalyticsContext)
     func captureAnalyticsContext(inherited: AnalyticsContext?) -> AnalyticsContext
-    func captureDeferredSendAction() -> PreviewSenderDeferredSendAction
+    func captureDeferredSendAction() -> ChatDeferredSendAction
     func clearChatInputAndEffect()
     func restoreChatInputAndEffect(_ input: ChatTextInputState?)
     func setChatEffectiveInput(_ input: ChatTextInputState)
@@ -191,9 +172,9 @@ public protocol PreviewSenderChatSession: AnyObject {
     func updateContextQuery(state: ChatTextInputState, hosts: @escaping () -> (PlatformHost, PlatformHost)?)
     func disposeContextQuery()
     func launchMediaSendFlight(view: LoomView, rect: NSRect)
-    func sendAppFile(_ file: TelegramMediaFile, silent: Bool, caption: ChatTextInputState?, atDate: PreviewSenderSchedule?)
-    func sendMessageObserved(silent: Bool, atDate: PreviewSenderSchedule?, effect: AvailableMessageEffects.MessageEffect?, submission: AnalyticsMediaSubmission?, part: Int)
-    func sendMediasObserved(_ medias: [Media], input: ChatTextInputState, isCollage: Bool, additionalMessage: ChatTextInputState?, silent: Bool, atDate: PreviewSenderSchedule?, isSpoiler: Bool, spoilerIndices: Set<Int>, effect: AvailableMessageEffects.MessageEffect?, leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int)
+    func sendAppFile(_ file: TelegramMediaFile, silent: Bool, caption: ChatTextInputState?, atDate: ChatInteraction.Schedule?)
+    func sendMessageObserved(silent: Bool, atDate: ChatInteraction.Schedule?, effect: AvailableMessageEffects.MessageEffect?, submission: AnalyticsMediaSubmission?, part: Int)
+    func sendMediasObserved(_ medias: [Media], input: ChatTextInputState, isCollage: Bool, additionalMessage: ChatTextInputState?, silent: Bool, atDate: ChatInteraction.Schedule?, isSpoiler: Bool, spoilerIndices: Set<Int>, effect: AvailableMessageEffects.MessageEffect?, leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int)
     func isPaidMessagePriceCurrent(_ price: StarsAmount) -> Bool
     func boostToUnrestrict(totalBoostNeed: Int32)
 }
@@ -208,15 +189,12 @@ public struct PreviewSenderChatHooks {
     public var makeMediaContentView: (Media, any AccountContextProtocol) -> (any PreviewSenderMediaContentViewHost)? = { _, _ in nil }
     public var mediaContentIdentifier: (Media) -> String = { _ in "" }
     public var mediaContentSize: (Media, CGFloat) -> NSSize = { _, width in NSMakeSize(width, width) }
-    public var makeMediaParameters: (Media, Bool, Int64?) -> (any PreviewSenderMediaParametersHost)? = { _, _, _ in nil }
     public var makeGroupedLayout: ([Message]) -> (any PreviewSenderGroupedLayoutHost)? = { _ in nil }
     public var makeMessageEffectsPanel: (any AccountContextProtocol, PeerId, [AvailableMessageEffects.MessageEffect], [PreviewSenderEmojiSelectedItem], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _, _ in nil }
     public var makeDocumentPasteCoordinator: () -> any PreviewSenderDocumentPasteCoordinator = { PlaceholderPreviewSenderDocumentPasteCoordinator() }
     public var canProcessPasteboard: (PlatformPasteboard, any AccountContextProtocol) -> Bool = { _, _ in false }
     public var pasteboardRichText: (PlatformPasteboard) -> Signal<RichTextPaste, NoError>? = { _ in nil }
     public var pasteboardUrls: (PlatformPasteboard, any AccountContextProtocol) -> Signal<[URL], NoError> = { _, _ in .single([]) }
-    public var swapEmojiQueryRange: (ChatTextInputState) -> Range<String.Index>? = { _ in nil }
-    public var verifyChatSendPayment: (PlatformWindow, String, String, String, String?, AnalyticsContext, @escaping (ConfirmResult) -> Void, @escaping () -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _, dismissed in dismissed() }
     public var transformAgentCaption: (Int64, PeerId, ChatTextInputState) -> (marked: String, signal: Signal<String, NoError>)? = { _, _, _ in nil }
     public var decodeAgentCaption: (String, ChatTextInputState) -> ChatTextInputState? = { _, _ in nil }
     public var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }

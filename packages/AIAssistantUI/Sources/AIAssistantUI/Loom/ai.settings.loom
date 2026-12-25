@@ -7,6 +7,7 @@ requires account
 import ui
 import ai
 import navigate
+import "./ai.error.loom"
 
 state assistant = ["enabled": false, "finishSound": true, "lockWithMac": false, "providers": []] from ai.settings()
 state provider = ""
@@ -55,12 +56,10 @@ func updateSuffix(state) = state == "available" || state == "verifying" ? l10n("
     state == "failed" ? l10n("LocalAgent.Status.UpdateFailed") : ""
 func appUpdateLabel(update) = update == nil ? "" : "\(update.version) (\(update.build))" + updateSuffix(update.state)
 
-func agentError(message) = contains(message, "connection to Hermes failed") || contains(message, "connection to the agent failed") ? l10n("AIAssistant.ChatContents.AnswerInterrupted") :
-    contains(message, "daily request limit") || contains(message, "AI requests is used up") ? l10n("AIAssistant.ChatContents.DailyLimit") : message
 func settingsError(failure) = failure == nil ? "" :
     failure.kind == "unavailable" ? l10n("AIAssistant.ChatContents.DictatorUnavailable") :
     failure.kind == "stopped" ? l10n("LocalAgent.Client.Stopped") :
-    failure.kind == "transport" ? l10n("LocalAgent.Client.CouldNotReachTheLocalAgent", failure.message) : agentError(failure.message)
+    failure.kind == "transport" ? l10n("LocalAgent.Client.CouldNotReachTheLocalAgent", failure.message) : agentMessageText(failure.message)
 
 on open(id) {
     if id == "openChat" { navigate.aiChat() }

@@ -1,7 +1,3 @@
 component MarketLoadingPanel(inset) {
-    if inset == nil {
-        VStack(spacing: 10) { content }.fillWidth()
-    } else {
-        VStack(spacing: 10) { content }.fillWidth().padding(top: inset).background(.card)
-    }
+    VStack(spacing: 10) { content }.fillWidth().padding(top: inset ?? 0).background(inset == nil ? "clear" : "card")
 }

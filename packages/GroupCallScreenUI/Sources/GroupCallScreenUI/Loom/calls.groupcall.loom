@@ -11,6 +11,7 @@ requires account
 
 import calls
 import app
+import dates from "telegram:dates"
 import entities from "telegram:entities"
 import ui
 import text
@@ -254,40 +255,7 @@ func callTitle(call) = call.scheduleTimestamp != nil ? l10n("VoiceChat.Title.Sch
     : (call.title ?? "") != "" ? call.title : call.peerTitle ?? l10n("Call.GroupCall")
 func conferenceKeyTitle(call) = (call.isStream || call.isFullScreen) && call.hasMainVideo && !call.hideParticipants ? l10n("GroupCall.EndToEnd.TitleShort") : l10n("GroupCall.EndToEnd.Title")
 func conferenceKeyWidth(call) = call.isConference && call.showConferenceKey ? floor((text.size(conferenceKeyTitle(call), 13)[0] + 104) * 1.2) : floor(104 * 1.2)
-func numericDateSeparator(pattern) = contains(pattern, ".") ? "." : (contains(pattern, "/") ? "/" : (contains(pattern, "-") ? "-" : "."))
-func numericDate(p, locale) {
-    let pattern = datePattern("MdY", locale)
-    let sep = numericDateSeparator(pattern)
-    let yy = padStart(str(p.year % 100), 2, "0")
-    return contains(pattern, "M" + sep + "d")
-        ? str(p.month) + sep + str(p.day) + sep + yy
-        : str(p.day) + sep + padStart(str(p.month), 2, "0") + sep + yy
-}
-func clockTime(p, locale) {
-    let minutes = padStart(str(p.minute), 2, "0")
-    let hour12 = p.hour % 12 == 0 ? 12 : p.hour % 12
-    return uses12HourClock(locale)
-        ? str(hour12) + ":" + minutes + (p.hour < 12 ? " AM" : " PM")
-        : padStart(str(p.hour), 2, "0") + ":" + minutes
-}
-func daysInYear(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365
-func dayDiff(p, q) = p.dayOfYear - q.dayOfYear - (p.year == q.year ? 0 : p.year + 1 == q.year ? daysInYear(p.year) : 1000)
-func lastSeenDate(p, n, locale) {
-    let diff = dayDiff(p, n)
-    return diff == 0 || diff == -1
-        ? l10n(diff == 0 ? "Time.today" : "Time.yesterday") + " " + l10n("Time.at") + " " + clockTime(p, locale)
-        : numericDate(p, locale)
-}
-func isNextDay(p, n) = p.year == n.year ? p.dayOfYear == n.dayOfYear + 1 : p.year == n.year + 1 && p.dayOfYear == 1 && n.month == 12 && n.day == 31
-func mediumDate(ts, now, locale, zone) {
-    let p = dateParts(ts, zone)
-    let n = dateParts(now, zone)
-    let time = shortTime(p.hour, p.minute, locale)
-    return (p.year == n.year && p.dayOfYear == n.dayOfYear) || ts < now ? lastSeenDate(p, n, locale)
-        : isNextDay(p, n) ? l10n("Time.TomorrowAt", time)
-        : l10n("Time.PreciseMediumDate_m" + str(p.month), str(p.day), time)
-}
-func scheduleDateText(call) = call.scheduleTimestamp == nil || call.clock == nil ? "" : mediumDate(call.scheduleTimestamp, floor(call.clock), nil, nil)
+func scheduleDateText(call) = call.scheduleTimestamp == nil || call.clock == nil ? "" : dates.mediumDateIn(call.scheduleTimestamp, floor(call.clock), nil, nil)
 func cantUnmute() = data.mutePermission == false
 
 func blobState(call) = call.scheduleTimestamp != nil ? "disabled"
