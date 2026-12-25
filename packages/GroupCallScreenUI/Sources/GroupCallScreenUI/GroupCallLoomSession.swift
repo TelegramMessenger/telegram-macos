@@ -241,13 +241,13 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func makeVideoControl(source: String) -> LoomNativeControl? {
         guard let renderer = picture(source) as? GroupCallVideoRenderer, renderer.isNative else { return nil }
         renderer.observeOcclusion(of: resolvedWindow())
+        let control = GroupCallVideoControl(renderer: renderer)
 #if canImport(AppKit)
-        let container = LoomNativeContainer.wrapping(GroupCallVideoControl(renderer: renderer))
+        let container = LoomNativeContainer.wrapping(control)
         container.view.layer?.zPosition = -1
         return container
 #else
-        let control = GroupCallVideoControl(renderer: renderer)
-        control.nativeHost.layer?.zPosition = -1
+        control.nativeHost.hostView?.layer?.zPosition = -1
         return control
 #endif
     }
