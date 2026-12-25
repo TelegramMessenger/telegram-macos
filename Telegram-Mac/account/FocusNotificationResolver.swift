@@ -70,7 +70,7 @@ final class FocusNotificationResolver {
                 self.resolve(identifier: identifier, completion: completion)
                 return
             }
-            completion(.chat(identifier, policy ?? currentPolicy))
+            completion(.chat(identifier, policy ?? latestPolicy))
         }
     }
 }

@@ -1,5 +1,4 @@
-import Darwin
-import Darwin.crt_externs
+import MacExtensionServices
 import Foundation
 import MachO
 
@@ -180,13 +179,8 @@ final class FocusExtensionInstallation {
     }
 
     static func loadedExecutableUUID() -> UUID? {
-        guard let header = _NSGetMachExecuteHeader() else { return nil }
-        let value = header.pointee
-        guard value.magic == MH_MAGIC_64, value.filetype == MH_EXECUTE, value.sizeofcmds <= 1_048_576 else { return nil }
-        let headerSize = MemoryLayout<mach_header_64>.size
-        let image = Data(bytes: header, count: headerSize + Int(value.sizeofcmds))
-        let commands = image.subdata(in: headerSize..<image.count)
-        return commandUUID(commands, count: Int(value.ncmds), littleEndian: true)
+        guard let (commands, count) = MacExtensionServices.loadedExecutableCommands() else { return nil }
+        return commandUUID(commands, count: count, littleEndian: true)
     }
 
     private static func integer(_ data: Data, _ offset: Int, littleEndian: Bool) -> UInt32 {

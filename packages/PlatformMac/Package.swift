@@ -8,6 +8,7 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PlatformMac", targets: ["PlatformMac", "PlatformLoom"]),
+        .library(name: "MacExtensionServices", targets: ["MacExtensionServices"]),
         .library(name: "AssetBytes", targets: ["AssetBytes"]),
         .library(name: "IsolatedBulk", targets: ["IsolatedBulk"]),
         .library(name: "MacPixels", targets: ["MacPixels"]),
@@ -30,6 +31,7 @@ let package = Package(
         .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
     ],
     targets: [
+        .target(name: "MacExtensionServices"),
         .target(name: "AssetBytes", linkerSettings: [.linkedFramework("AVFoundation")]),
         .target(name: "PlatformColorMac", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "PlatformTextMac", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),

@@ -1,5 +1,6 @@
 import Foundation
 import FocusFilterCore
+import MacExtensionServices
 
 public protocol FocusFilterChangeChannel {
     func observe(_ changed: @escaping () -> Void) -> any FocusFilterObservation
@@ -8,20 +9,17 @@ public protocol FocusFilterChangeChannel {
 
 public final class DistributedFocusFilterChanges: FocusFilterChangeChannel {
     private let name: Notification.Name
-    private let center: DistributedNotificationCenter
 
-    public init(name: String, center: DistributedNotificationCenter = .default()) {
+    public init(name: String) {
         self.name = Notification.Name(name)
-        self.center = center
     }
 
     public func observe(_ changed: @escaping () -> Void) -> any FocusFilterObservation {
-        let token = center.addObserver(forName: name, object: nil, queue: nil) { _ in changed() }
-        return FocusFilterObservationToken { [center] in center.removeObserver(token) }
+        FocusFilterObservationToken(MacExtensionServices.observe(name, changed: changed))
     }
 
     public func postChange() {
-        center.postNotificationName(name, object: nil, userInfo: nil, deliverImmediately: true)
+        MacExtensionServices.post(name)
     }
 }
 
