@@ -77,3 +77,18 @@ func prefixWithDots(value, maxLen) = count(value) > maxLen ? substring(value, 0,
 func formatApp(appName, appVersion, platform, systemVersion) = trim(appName + " " + prefixWithDots(appVersion, 30) + ", " + platform + " " + systemVersion)
 
 func formatLocation(ip, country) = trim(ip + " " + country)
+
+let emptyTitleScramble = ["target": nil, "displayed": nil, "from": "", "step": 0, "seed": 0]
+
+func titleScrambleUpdate(current, next) = next == nil
+    ? ["state": [...current, "target": nil, "displayed": nil], "animate": false]
+    : next == current.target ? nil :
+        current.displayed == nil || next == ""
+            ? ["state": [...current, "target": next, "displayed": next], "animate": false]
+            : ["state": ["target": next, "displayed": scrambleText(current.displayed, next, 0, current.seed + 1), "from": current.displayed, "step": 0, "seed": current.seed + 1], "animate": true]
+
+func stepTitleScramble(current) = current.step + 1 >= 18
+    ? ["state": [...current, "step": current.step + 1, "displayed": current.target], "done": true]
+    : ["state": [...current, "step": current.step + 1, "displayed": scrambleText(current.from, current.target, (current.step + 1) / 18, current.seed + current.step + 1)], "done": false]
+
+func sessionErrorKey(err) = err == "freshReset" ? "RecentSessions.Error.FreshReset" : err == "error" ? "UnknownError" : ""
