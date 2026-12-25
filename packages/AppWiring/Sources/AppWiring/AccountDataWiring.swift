@@ -64,7 +64,7 @@ public extension LoomAppDataAccountHooks {
         discovery = (recent: { [weak context] in context?.visibleRecentlyPeerUsed ?? [] }, avatars: { [weak context] accounts, call in
             guard let context, let avatars = LoomPeerRecords.avatars(call, context) else { return }
             for (other, peer, _) in accounts { avatars.updateAccount(other, peer: peer) }
-        }, icon: { ForumUI.makeIconFile(title: $0, iconColor: $1, isGeneral: $2) })
+        }, icon: { TopicIcon.file(title: $0, iconColor: $1, isGeneral: $2) })
         openMiniApp = { [weak context] peer in guard let context else { return false }; BrowserStateContext.get(context).open(tab: .mainapp(bot: peer, source: .generic)); return true }
         createSupergroup = { [weak context] title, call, created in
             guard let context, let screen = call.ownerScreen else { return }

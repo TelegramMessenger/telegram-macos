@@ -51,9 +51,7 @@ final class ChatTopicSeparatorTests: XCTestCase {
 extension ChatHistoryMediaModeTests {
     func testDrawnTopicKeepsOnePressTargetAndServiceRowsNeverMountViews() throws {
         UITestBootstrap.install()
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }, topicFile: { _, _, _ in
-            makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_300_002), resource: LocalBundleResource(name: "NSAddTemplate", ext: "", color: nil), mimeType: "bundle/jpeg", size: nil, attributes: [])
-        }))
+        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         let context = try sharedCardAccount()
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))), context: context, mode: .history)
         var opened: [Int64] = []

@@ -12,4 +12,6 @@ test "a receipt shows the total and only the requested customer fields" {
     expect(element("checkout_total").exists)
     expect(element("checkout_phone_number").exists)
     expect(!element("checkout_email").exists)
+    expect(shippingAddress(nil) == "")
+    expect(shippingAddress(["city": "Dubai", "streetLine1": "1 Example St", "streetLine2": "", "state": ""]) == "Dubai, 1 Example St")
 }

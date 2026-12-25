@@ -287,20 +287,3 @@ final class ChatPage: LoomBoundLibrary {
         open = nil
     }
 }
-
-func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, peer: Peer?, messageId: MessageId) {
-    var native: [String: Any] = [:]
-    if let peer {
-        native["peer"] = peer
-    }
-    LoomScreens.open(
-        "location.livepreview",
-        context: context,
-        state: [
-            "coordinate": .record(["latitude": .double(map.latitude), "longitude": .double(map.longitude)]),
-            "message": .string("\(messageId.peerId.toInt64())_\(messageId.namespace)_\(messageId.id)"),
-        ],
-        native: native,
-        presentation: .modal
-    )
-}

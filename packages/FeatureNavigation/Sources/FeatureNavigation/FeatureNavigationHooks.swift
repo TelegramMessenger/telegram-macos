@@ -226,10 +226,6 @@ public extension AppAction where Input == Account, Output == Signal<Int32, NoErr
     static var featureAccountUnreadCount: Self { .init("feature.accountUnreadCount") }
 }
 
-public extension AppAction where Input == PlatformColor, Output == TelegramMediaFile {
-    static var featureGeneralTopicIcon: Self { .init("feature.generalTopicIcon") }
-}
-
 public extension AppAction where Input == Peer?, Output == Value {
     static var featurePeerColors: Self { .init("feature.peerColors") }
 }

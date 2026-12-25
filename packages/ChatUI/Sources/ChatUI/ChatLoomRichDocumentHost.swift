@@ -21,27 +21,6 @@ protocol ChatLoomRichRevealHost: ChatDrawnRichDocumentRow {
     func loomFinishReveal()
 }
 
-enum ChatLoomRichShowMore {
-    private static var expanded: Set<MessageId> = []
-    private static let lock = NSLock()
-
-    static func isExpanded(_ messageId: MessageId) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return expanded.contains(messageId)
-    }
-
-    static func setExpanded(_ messageId: MessageId, _ value: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        if value {
-            expanded.insert(messageId)
-        } else {
-            expanded.remove(messageId)
-        }
-    }
-}
-
 extension ChatLoomDrawnRichText {
     private static let edgeTiles = ChatLoomDrawnCache<String, (image: LoomPixelImage, width: CGFloat)>(limit: 4)
 

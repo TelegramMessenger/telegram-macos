@@ -121,8 +121,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
             guard let self, element.style.image.hasPrefix("share:topic:"), let spec = self.topicIcons[String(element.style.image.dropFirst("share:topic:".count))] else { return nil }
             let layer: InlineStickerItemLayer
             if let fileId = spec.fileId { layer = InlineStickerItemLayer(account: self.context.account, inlinePacksContext: self.context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: element.frame.size, playPolicy: .framesCount(1)) }
-            else if let file = TelegramUtilsHooks.shared.topicFile?(spec.title, spec.iconColor, spec.isGeneral) { layer = InlineStickerItemLayer(account: self.context.account, file: file, size: element.frame.size, playPolicy: .playCount(2)) }
-            else { return nil }
+            else { layer = InlineStickerItemLayer(account: self.context.account, file: TelegramUtils.TopicIcon.file(title: spec.title, iconColor: spec.iconColor, isGeneral: spec.isGeneral), size: element.frame.size, playPolicy: .playCount(2)) }
             return LoomAnimatedEmoji(layer)
         }
     }

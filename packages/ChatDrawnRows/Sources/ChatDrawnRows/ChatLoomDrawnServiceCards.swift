@@ -1,6 +1,7 @@
 import Colors
 import InlineStickerLayer
 import Foundation; import InputTextView
+import HostedRows
 import LoomCore
 import LoomUI; import PlatformServices
 import SwiftSignalKit
@@ -198,8 +199,12 @@ extension ChatLoomDrawnCard {
     public static let anchorPrefix = "card:"
 }
 
+public protocol ChatLoomDrawnCardList: AnyObject {
+    func item(for key: Int) -> HostedRowItem?
+}
+
 public final class ChatLoomDrawnCardState {
-    public weak var listStorage: AnyObject?
+    public weak var list: (any ChatLoomDrawnCardList)?
     private struct Slot: Hashable {
         let key: Int
         let id: String
@@ -221,7 +226,7 @@ public final class ChatLoomDrawnCardState {
             guard let self else { return }
             let previous = self.values[slot] as? T
             self.values[slot] = value
-            if previous != value { ChatDrawnRowsHooks.shared.republishCardKeys(self.listStorage, [key]) }
+            if previous != value { ChatDrawnRowsHooks.shared.republishCardKeys(self.list, [key]) }
         }))
     }
 

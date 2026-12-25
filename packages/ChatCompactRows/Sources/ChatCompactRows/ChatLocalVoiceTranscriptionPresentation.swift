@@ -1,5 +1,4 @@
 import Colors
-import ChatCompactRows
 import ChatCore
 import ChatHistoryModel
 import TelegramCore

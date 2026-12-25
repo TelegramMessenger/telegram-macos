@@ -105,13 +105,13 @@ public final class WindowsWorkspace: DesktopWorkspace {
     }
 
     public override func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
-        processShell.map { WindowsRunningApplication(processIdentifier: processIdentifier, shell: $0) } ?? super.runningApplication(processIdentifier: processIdentifier)
+        processShell.map { WindowsRunningApplication.make(processIdentifier: processIdentifier, shell: $0) } ?? super.runningApplication(processIdentifier: processIdentifier)
     }
 
     public override var frontmostApplication: PlatformRunningApplication? {
         guard let processShell else { return super.frontmostApplication }
         guard let window = processShell.foregroundWindow(), window.handle != 0, window.processIdentifier > 0 else { return nil }
-        return WindowsRunningApplication(processIdentifier: window.processIdentifier, shell: processShell, foreground: window)
+        return WindowsRunningApplication.make(processIdentifier: window.processIdentifier, shell: processShell, foreground: window)
     }
 
     public override func markDownloaded(_ file: URL) {
