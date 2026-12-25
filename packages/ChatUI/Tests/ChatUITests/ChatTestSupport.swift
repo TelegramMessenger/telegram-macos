@@ -1,9 +1,11 @@
+#if !canImport(AppKit)
+import LoomNavigation
+#endif
 import ChatModeTypes
 import Foundation
 import InputDataUI
 import LoomCompiler
 import LoomCore
-import LoomNavigation
 import LoomSignalBridge
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
@@ -18,8 +20,12 @@ extension TestWindow {
         #if canImport(AppKit)
         displayIfNeeded()
         #else
-        LoomNavigation.LoomHostMotion.advance(to: LoomNavigation.LoomHostMotion.now())
-        root.advanceShownScrolling()
+        if UITestBootstrap.needsFrame || LoomNavigation.LoomHostMotion.isRunning {
+            UITestBootstrap.needsFrame = false
+            LoomNavigation.LoomHostMotion.advance(to: LoomNavigation.LoomHostMotion.now())
+            root.advanceShownScrolling()
+            LoomView.updateWaiting()
+        }
         root.layoutSubtreeIfNeeded()
         #endif
     }
@@ -44,6 +50,7 @@ extension TestWindow {
 #if !canImport(AppKit)
 private extension LoomHostView {
     func advanceShownScrolling() {
+        guard !isHidden else { return }
         (self as? LoomView)?.advanceScrolling()
         subviews.forEach { $0.advanceShownScrolling() }
     }

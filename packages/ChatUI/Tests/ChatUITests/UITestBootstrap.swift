@@ -2,6 +2,7 @@
 import CoreAudio
 import LoomAppKit
 #else
+import LoomNavigation
 import ThemeTestSupport
 #endif
 import Foundation
@@ -125,6 +126,7 @@ enum UITestBootstrap {
         LoomPictureBackends.current = BlankInkBackend()
         Hosts.prepare()
         installTextQueries()
+        LoomNavigation.LoomHostMotion.onNeedsFrame = { needsFrame = true }
         #endif
         System.updateScaleFactor(2)
         System.liquidGlass = false
@@ -155,11 +157,13 @@ enum UITestBootstrap {
     }()
 
     #if !canImport(AppKit)
+    static var needsFrame = false
+
     private static func installTextQueries() {
-        let texts = LoomUIContext(theme: .light, localize: { $0 }).makeEnvironment() as? LoomSpanTextLayout
+        guard let texts = LoomUIContext(theme: .light, localize: { $0 }).makeEnvironment() as? LoomSpanTextLayout else { preconditionFailure("The tests can't measure text") }
         for name in ["text.measure", "text.size"] {
             LoomStandardLibrary.environmentQueries[name] = { arguments, environment in
-                (environment as? LoomSpanTextLayout ?? texts).flatMap { LoomTextMeasure.hostMeasurement(name, arguments, layout: $0) } ?? .null
+                LoomTextMeasure.hostMeasurement(name, arguments, layout: environment as? LoomSpanTextLayout ?? texts) ?? .null
             }
         }
     }

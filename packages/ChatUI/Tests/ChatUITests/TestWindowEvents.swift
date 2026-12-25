@@ -45,7 +45,8 @@ extension TestWindow {
         view.mouseDown(with: mouseEvent(.mouseDown, at: place, clicks: clicks).native()!)
         view.mouseUp(with: mouseEvent(.mouseUp, at: place, clicks: clicks).native()!)
         #else
-        if let view = view as? LoomView { (0 ..< clicks).forEach { _ in view.click(at: point) }; return }
+        XCTAssertEqual(clicks, 1, "a view without LoomDesktop knows no double click")
+        if let view = view as? LoomView { view.click(at: point); return }
         for kind in [PlatformEventKind.mouseDown, .mouseUp] { mouse(kind, at: view.convert(point, to: nil), clicks: clicks) }
         #endif
     }
@@ -56,14 +57,19 @@ extension TestWindow {
 }
 
 extension LoomView {
-    func pressForScreenReader(_ label: String? = nil) throws {
+    func pressForScreenReader(_ label: String? = nil, isFirst: Bool = false) throws {
         #if canImport(AppKit)
         let elements = accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement } ?? []
         let button = try XCTUnwrap(elements.first { $0.accessibilityRole() == .button && (label == nil || $0.accessibilityLabel() == label) })
+        if isFirst { XCTAssertTrue(elements.first === button) }
         XCTAssertTrue(button.accessibilityPerformPress())
         #else
         var button: Element?
-        runtime.root.forEachDescendant { if button == nil, $0.style.accessibilityRole == "button", label == nil || $0.style.accessibilityLabel == label { button = $0 } }
+        runtime.root.forEachDescendant { element in
+            guard button == nil, element.style.accessibilityRole == "button", label == nil || element.style.accessibilityLabel == label, !element.isInactiveAlternative,
+                  !sequence(first: element, next: \.parent).contains(where: { $0.style.hidden || $0.style.disabled }) else { return }
+            button = element
+        }
         let found = try XCTUnwrap(button)
         if let press = found.style.onAccessibilityPress { runtime.perform(action: press, on: found, arguments: []); return }
         let frame = rect(of: found)
