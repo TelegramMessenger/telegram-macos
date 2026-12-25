@@ -33,6 +33,7 @@
     "ChatHistoryModel",
     "ChatModeTypes",
     "DataUsageUI",
+    "HostedRows",
     "InAppSettings",
     "InputDataUI",
     "LocalAnimations",
