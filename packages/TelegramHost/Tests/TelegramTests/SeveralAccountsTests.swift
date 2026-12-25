@@ -29,7 +29,7 @@ final class SeveralAccountsTests: XCTestCase {
         func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
     }
 
-    private static var logger: Logger!
+    private static var loggers: [Logger] = []
 
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("several-accounts-" + UUID().uuidString)
     private let window = PortableWindow(size: CGSize(width: 900, height: 640))
@@ -40,7 +40,7 @@ final class SeveralAccountsTests: XCTestCase {
         StartTheme.install { .standart }
         let opened = try StartFolder(folder, warn: { _ in })
         shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
-        Self.logger = .shared
+        Self.loggers.append(.shared)
         libraries = StartLibraries(shared, window: window)
         shared.beginNewAuth(testingEnvironment: false)
         _ = value(shared.accountManager.accountRecords()) { $0.currentAuthAccount != nil }

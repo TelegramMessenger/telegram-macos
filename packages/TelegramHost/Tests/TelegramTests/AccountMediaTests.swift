@@ -433,6 +433,26 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(temporary("9.mp4").filter { $0 == "9.mp4" }, [])
     }
 
+    private func useFilms() throws {
+        #if os(macOS)
+        throw XCTSkip()
+        #else
+        try needs("ImageDecodeService", "MediaDecodeService")
+        let usual = Platform.current
+        addTeardownBlock { Platform.install(usual) }
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: StartFilms.make()))
+        #endif
+    }
+
+    func testAGIFWithAnOddHeightIsSentAsAFilm() throws {
+        try useFilms()
+        let gif = Self.folder.appendingPathComponent("odd.gif")
+        try Self.gif.write(to: gif)
+        let (film, hasFailed) = try sent("odd.mp4", LocalFileGifMediaResource(randomId: 21, path: gif.path), "video/mp4")
+        XCTAssertFalse(hasFailed)
+        XCTAssertNotNil(film.size)
+    }
+
     func testTheSoundOfAStickerIsRead() throws {
         let sound = Data("sound".utf8), encoder = PostboxEncoder()
         encoder.encodeInt64(10, forKey: "i")
@@ -701,18 +721,11 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(10) { states == [.error] }, "\(states)")
         XCTAssertFalse(LoomModals.has(in: window))
 
-        #if os(macOS)
-        throw XCTSkip()
-        #else
-        try needs("ImageDecodeService", "MediaDecodeService")
-        let platform = Platform.current
-        defer { Platform.install(platform) }
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: StartFilms.make()))
+        try useFilms()
         states = []
         XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.film.path, "", listen)))
         XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) }, "\(states)")
         XCTAssertEqual(states, [])
-        #endif
     }
 
     func testTheStartInstallsTheRecorder() throws {
