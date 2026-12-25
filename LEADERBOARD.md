@@ -111,11 +111,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 72 | [@niikmynick](https://github.com/niikmynick) | 460 | Core | 13 | 4 | – |
 | 73 | [@gulldan](https://github.com/gulldan) | 451 | Core | 5 | 4 | 113 |
 | 74 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 75 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 76 | [@jettsba](https://github.com/jettsba) | 405 | Core | 14 | 1 | – |
-| 77 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 78 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 79 | [@vexi1es](https://github.com/vexi1es) | 386 | Core | 10 | 3 | – |
+| 75 | [@vexi1es](https://github.com/vexi1es) | 424 | Core | 11 | 3 | – |
+| 76 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
+| 77 | [@jettsba](https://github.com/jettsba) | 405 | Core | 14 | 1 | – |
+| 78 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
+| 79 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 80 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 81 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 82 | [@ballisarium](https://github.com/ballisarium) | 360 | Core | 14 | 1 | – |
