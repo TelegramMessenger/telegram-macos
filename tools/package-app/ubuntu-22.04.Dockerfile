@@ -12,11 +12,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && pip install --no-cache-dir cmake==3.28.3 meson==1.3.2 \
     && curl --proto =https --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal \
     && chmod -R a+rwX /opt/cargo /opt/rustup
-RUN apt-get install -y --no-install-recommends libstdc++-12-dev \
+RUN apt-get install -y --no-install-recommends g++ libstdc++-12-dev \
     && echo "deb http://archive.ubuntu.com/ubuntu noble main" > /etc/apt/sources.list.d/noble.list \
     && apt-get update \
     && cd /tmp && apt-get download libpipewire-0.3-dev/noble libspa-0.2-dev/noble \
     && for package in *.deb; do dpkg-deb -x "$package" headers; done \
     && cp -a headers/usr/include/. /usr/include/ \
     && rm -r headers *.deb /etc/apt/sources.list.d/noble.list
+RUN sed -i -z 's|#ifdef __USE_GNU\n/\* Find the first occurrence of NEEDLE|#ifdef __USE_MISC\n/* Find the first occurrence of NEEDLE|' /usr/include/string.h \
+    && grep -A1 '^#ifdef __USE_MISC' /usr/include/string.h | grep -q 'first occurrence of NEEDLE'
 RUN git config --system --add safe.directory '*'

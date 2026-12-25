@@ -70,6 +70,10 @@ A package built on Ubuntu 24.04 needs glibc 2.39, which Debian 12 and Ubuntu 22.
 
 The PipeWire headers in the image come from Ubuntu 24.04: the call library doesn't compile against those of PipeWire 0.3.48 in 22.04. No PipeWire library goes into the package; the calls load the one of the system when they need it, and every function they ask it for is in 0.3.48.
 
+The image also declares `memmem` in `string.h` the way glibc 2.36 and newer do, because `widget-sandbox` calls it.
+
+A debug package built this way was started with `--sample` on an X server in containers of Debian 12, Ubuntu 22.04 and 24.04, Fedora 44, Arch and openSUSE Tumbleweed.
+
 After the submodule steps above, in a checkout without build folders of another system:
 
 ```sh
