@@ -71,6 +71,10 @@ extension Window: PeerCallWindow {
     }
 }
 
+public func screenCallWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow {
+    Hosts.current.callWindow(rect, minimum: minimum, name: name, appearance: appearance)
+}
+
 public func peerCallWindow(_ size: CGSize) -> PeerCallWindow {
     let screen = Platform.current.screens.main ?? Platform.current.screens.primary
     let visible = screen?.visibleFrame ?? CGRect(origin: .zero, size: size)
