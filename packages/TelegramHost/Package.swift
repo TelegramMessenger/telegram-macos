@@ -21,9 +21,9 @@ let link = ["-rpath", "@executable_path/../Frameworks", "-rpath", hostLibrary]
 let linuxStart: [Target.Dependency] = []
 let securityKeys: [Target.Dependency] = []
 #elseif os(Windows)
-let screens = shared
+let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InviteLinksUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformWindows", package: "PlatformServices")]
-let manifest = Context.packageDirectory + "/../Loom/Devkit/desktop/windows/LoomDesktop.exe.manifest"
+let manifest = Context.packageDirectory + "/Windows/Telegram.exe.manifest"
 let link = ["/STACK:8388608", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup", "/MANIFEST:EMBED", "/MANIFESTUAC:NO", "/MANIFESTINPUT:" + manifest]
 let linuxStart: [Target.Dependency] = []
 let securityKeys: [Target.Dependency] = []
@@ -44,7 +44,7 @@ let linuxTests = ["LottieHooksTests.swift", "PictureHelperTests.swift"]
 let platformPackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
 let platform: [Target.Dependency] = services
 let ownFilms = ["StartFilms.swift"]
-let linuxTests = ["AccountMediaTests.swift", "CallsTests.swift", "FilmLayerTests.swift", "GalleryWiringTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift"]
+let linuxTests = ["AccountMediaTests.swift", "CallsTests.swift", "DraftTests.swift", "FilmLayerTests.swift", "GalleryWiringTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift", "SpeechTests.swift", "StartChatWindowsTests.swift"]
 #else
 let platformPackages: [Package.Dependency] = [.package(name: "LinuxServices", path: "../LinuxServices")]
 let platform: [Target.Dependency] = services + [.product(name: "LinuxServices", package: "LinuxServices")]
@@ -56,19 +56,24 @@ let linuxTests: [String] = []
 let helperPackages: [String] = []
 let helperTests: [Target.Dependency] = []
 #else
-let helperPackages = ["GalleryUI", "HiddenChats", "PlatformIsolation"]
+let helperPackages = ["GalleryUI", "HiddenChats", "InputTextView", "OnDeviceSpeech", "PlatformIsolation"]
 let helperTests: [Target.Dependency] = [
     .product(name: "ApiCredentials", package: "ApiCredentials"),
     .product(name: "AvatarEditorUI", package: "AvatarEditorUI"),
     .product(name: "ChatCore", package: "ChatCore"),
+    .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
+    .product(name: "ChatInputPanel", package: "ChatInputPanel"),
     .product(name: "ChatListUI", package: "ChatListUI"),
     .product(name: "ChatModeTypes", package: "ChatModeTypes"),
     .product(name: "ChatUI", package: "ChatUI"),
     .product(name: "GalleryUI", package: "GalleryUI"),
     .product(name: "HiddenChats", package: "HiddenChats"),
+    .product(name: "InputTextView", package: "InputTextView"),
     .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+    .product(name: "LoomDesktopHost", package: "LoomDesktop"),
     .product(name: "MediaRecorder", package: "MediaRecorder"),
     .product(name: "ModelPreviewGLTF", package: "ModelPreviewUI"),
+    .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
     .product(name: "SettingsUI", package: "SettingsUI"),
     .product(name: "TelegramApi", package: "TelegramEngine"),
     .product(name: "TelegramCallsCore", package: "TelegramCallsCore"),
@@ -155,6 +160,6 @@ let package = Package(
             .product(name: "TelegramMedia", package: "TelegramMedia"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
-        ] + platform + securityKeys + helperTests, exclude: linuxTests),
+        ] + platform + securityKeys + helperTests, exclude: linuxTests, linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux])), .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     ]
 )

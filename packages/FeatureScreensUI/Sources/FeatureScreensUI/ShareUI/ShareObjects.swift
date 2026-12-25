@@ -4,6 +4,7 @@ import ChatModeTypes
 import Foundation
 import InAppSettings
 import InputView
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices
@@ -333,6 +334,80 @@ public class ShareMessageObject: ShareObject, ShareDeliveryProviding {
 
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
         (!peer.isSecretChat || !message.attributes.contains(where: { $0 is RichTextMessageAttribute })) && ShareUIHooks.shared.canForwardMessageToPeer(message, peer)
+    }
+}
+
+public final class ShareImageObject: ShareObject, ShareObjectPrefill, ShareDeliveryProviding {
+    private let image: Data?
+    private let link: String?
+    public let initialComment: String
+    public let previewImage: LoomPixelImage?
+    private let attachment: Media?
+
+    init(_ context: any AccountContextProtocol, image: Data, link: String) {
+        self.image = image
+        attachment = Sender.PreparedImage.attachment(for: nil)
+        self.link = link
+        initialComment = ""
+        previewImage = nil
+        super.init(context)
+    }
+
+    public init(_ context: any AccountContextProtocol, png: Data?, caption: String, preview: LoomPixelImage?, selected: PeerId?) {
+        image = png
+        attachment = png == nil ? nil : Sender.PreparedImage.attachment(for: preview)
+        link = nil
+        initialComment = caption
+        previewImage = preview
+        super.init(context, defaultSelectedIds: selected.map { [$0] } ?? [])
+    }
+
+    public override var messagesCount: Int { 1 }
+    public override var hasLink: Bool { link?.isEmpty == false }
+    public override func shareLink() { if let link, !link.isEmpty { Platform.current.pasteboard.copy(link) } }
+
+    public override func possibilityPerformTo(_ peer: Peer) -> Bool {
+        guard !excludePeerIds.contains(peer.id), peer.id.namespace != Namespaces.Peer.SecretChat else { return false }
+        return peer.canSendMessage(false, media: attachment)
+    }
+
+    private func separateTextCount(_ comment: ChatTextInputState?) -> Int {
+        guard let comment, image == nil || link != nil else { return 0 }
+        return Sender.textMessageCount(comment)
+    }
+
+    func outgoingMessageCount(comment: ChatTextInputState?) -> Int { (image == nil ? 0 : 1) + separateTextCount(comment) }
+    func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext { shareAnalyticsContext(context, inherited: inherited) }
+
+    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
+        performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: nil) |> ignoreValues
+    }
+
+    func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
+        guard !peerIds.isEmpty else { return .single([]) }
+        let caption = comment ?? ChatTextInputState(), textCount = separateTextCount(comment), needsImage = image != nil
+        guard needsImage || textCount > 0 else { return .fail(L.unscoped.unknownError) }
+        let context = self.context, threadIds = self.threadIds, silent = withoutSound, atDate = scheduleDate, repeatPeriod = scheduleRepeatPeriod
+        let photo = image.map(Sender.prepareImage) ?? .single(nil), mediaCaption = link == nil ? caption : ChatTextInputState()
+        let origin = sharingAnalyticsContext(analyticsContext)
+        return photo |> deliverOnMainQueue |> castError(String.self) |> mapToSignal { picture -> Signal<[ShareRecipientDelivery], String> in
+            guard !needsImage || picture != nil else { return .fail(L.unscoped.unknownError) }
+            return shareDeliverBatch(context: context, origin: origin, peerIds: peerIds) { _, peerId in
+                let threadId = threadIds[peerId] ?? threadId, stars = sendPaidMessageStars[peerId]
+                return context.engine.storedPeer(peerId) |> mapToSignal { peer -> Signal<ShareRecipientDelivery, NoError> in
+                    let replyId = makeThreadReplySubject(peerId: peerId, threadId: threadId, isMonoforum: peer?.isMonoForum ?? false)
+                    func sendText() -> Signal<ShareDeliveryPart, NoError> {
+                        shareEnqueuePart(Sender.enqueue(input: caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars), expectedCount: textCount)
+                    }
+                    guard let picture else { return sendText() |> map { ShareRecipientDelivery(peerId: peerId, comment: nil, content: $0) } }
+                    let text: Signal<ShareDeliveryPart?, NoError> = textCount > 0 ? sendText() |> map(Optional.some) : .single(nil)
+                    return text |> mapToSignal { part in
+                        shareEnqueuePart(Sender.enqueue(media: [picture.store(in: context.engine)], caption: mediaCaption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars))
+                            |> map { ShareRecipientDelivery(peerId: peerId, comment: part, content: $0) }
+                    }
+                }
+            }
+        }
     }
 }
 

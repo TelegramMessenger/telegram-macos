@@ -7,6 +7,15 @@ final class SystemProxyFollowerTests: XCTestCase {
         private(set) var asked: [URL] = []
         private var waiting: [Int: (SystemProxyResolution) -> Void] = [:]
         var openQuestions: Int { waiting.count }
+        private var changed: (() -> Void)?
+        private(set) var isFollowed = false
+
+        func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? {
+            (self.changed, isFollowed) = (changed, true)
+            return PlatformBlockObservation { [weak self] in self?.isFollowed = false }
+        }
+
+        func change() { changed?() }
 
         func currentSettings() -> SystemProxySettings { SystemProxySettings() }
         func resolve(for url: URL) -> SystemProxyResolution { .unavailable }
@@ -151,10 +160,33 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testOneRuleDecidesAboutAnUnusableProxy() {
-        XCTAssertEqual(SystemProxyFollower.route(for: .unavailable, using: nil), .direct)
-        XCTAssertEqual(SystemProxyFollower.route(for: .unavailable, using: office), .socks5(office))
-        XCTAssertEqual(SystemProxyFollower.route(for: .direct, using: office), .direct)
-        XCTAssertEqual(SystemProxyFollower.route(for: .socks5(other), using: office), .socks5(other))
+        for proxy in [nil, .socks5(office), .http(office)] as [SystemProxyRoute?] {
+            XCTAssertEqual(SystemProxyFollower.route(for: .unavailable, using: proxy), proxy ?? .direct)
+            XCTAssertEqual(SystemProxyFollower.route(for: .direct, using: proxy), .direct)
+            XCTAssertEqual(SystemProxyFollower.route(for: .socks5(other), using: proxy), .socks5(other))
+            XCTAssertEqual(SystemProxyFollower.route(for: .http(other), using: proxy), .http(other))
+        }
+    }
+
+    func testTheKindOfTheProxyInUseIsRemembered() {
+        observe()
+        reply(0, .http(office))
+        on { network.report(2) }
+        reply(1, .unavailable)
+        observation?.cancel()
+        settle()
+        observe(at: 2)
+        reply(2, .unavailable)
+        XCTAssertEqual(routes, [.waiting] + Array(repeating: .http(office), count: 4))
+        on { network.report(3) }
+        reply(3, .socks5(office))
+        on { network.report(4) }
+        reply(4, .http(office))
+        XCTAssertEqual(routes.suffix(2), [.socks5(office), .http(office)], "the same address speaks another protocol")
+        for isEnabled in [false, true] { follower.setEnabled(isEnabled) }
+        settle()
+        reply(5, .unavailable)
+        XCTAssertEqual(routes.suffix(3), [.direct, .waiting, .direct], "a proxy from before the switch is forgotten")
     }
 
     func testThePausesGrowUpToTheLongestAndStartAgainAfterAnAnswer() {
@@ -304,6 +336,81 @@ final class SystemProxyFollowerTests: XCTestCase {
         XCTAssertEqual(routes, [.waiting])
     }
 
+    func testAProxyTurnedOnOrOffInTheSystemIsAskedAboutOnceItsSettingsRest() {
+        observe()
+        reply(0, .direct)
+        let started = clock.started
+        on { service.change() }
+        on { service.change() }
+        XCTAssertEqual(clock.started, started + 1)
+        XCTAssertEqual(clock.delays, [0.5])
+        XCTAssertEqual(service.asked.count, 1)
+        on { clock.fire(0.5) }
+        reply(1, .socks5(office))
+        on { service.change() }
+        on { clock.fire(0.5) }
+        reply(2, .direct)
+        XCTAssertEqual(routes, [.waiting, .direct, .socks5(office), .direct])
+        XCTAssertEqual(service.asked.count, 3)
+        XCTAssertEqual(clock.delays, [])
+    }
+
+    func testChangedSettingsReplaceTheNextRetryAndStartThePausesAgain() {
+        observe()
+        reply(0, .unavailable)
+        on { clock.fire(5) }
+        reply(1, .unavailable)
+        XCTAssertEqual(clock.delays, [10])
+        on { service.change() }
+        on { clock.fire(0.5) }
+        XCTAssertEqual(clock.delays, [])
+        reply(2, .unavailable)
+        XCTAssertEqual(clock.delays, [5])
+    }
+
+    func testChangedSettingsWithoutANetworkWaitForIt() {
+        observe()
+        reply(0, .direct)
+        on { service.change() }
+        on { network.report(nil, isConnected: false) }
+        XCTAssertEqual(clock.delays, [])
+        on { service.change() }
+        XCTAssertEqual(clock.delays, [])
+        on { network.report(1) }
+        XCTAssertEqual(service.asked.count, 2)
+    }
+
+    func testAnotherNetworkAsksForTheChangedSettingsToo() {
+        observe()
+        reply(0, .direct)
+        on { service.change() }
+        on { network.report(2) }
+        XCTAssertEqual(clock.delays, [])
+        XCTAssertEqual(service.asked.count, 2)
+    }
+
+    func testChangedSettingsAreFollowedOnlyWhileSomeoneNeedsTheAnswer() {
+        settle()
+        XCTAssertFalse(service.isFollowed)
+        observe()
+        XCTAssertTrue(service.isFollowed)
+        reply(0, .direct)
+        on { service.change() }
+        follower.setEnabled(false)
+        settle()
+        XCTAssertFalse(service.isFollowed)
+        on { service.change() }
+        XCTAssertEqual(clock.delays, [])
+        follower.setEnabled(true)
+        settle()
+        XCTAssertTrue(service.isFollowed)
+        observation?.cancel()
+        settle()
+        XCTAssertFalse(service.isFollowed)
+        on { service.change() }
+        XCTAssertEqual(clock.delays, [])
+    }
+
     func testTheSwitchAsksOnlyWhenItChangesAndSomeoneNeedsTheAnswer() {
         for isEnabled in [false, true] { follower.setEnabled(isEnabled) }
         settle()
@@ -379,6 +486,15 @@ final class SystemProxyFollowerTests: XCTestCase {
         XCTAssertEqual(clock.delays, [])
         reply(1, .unavailable)
         XCTAssertEqual(heard.last?.route, .socks5(office))
+    }
+
+    func testAReturningObserverWaitsAgainAfterADirectAnswer() {
+        observe()
+        reply(0, .direct)
+        observation?.cancel()
+        settle()
+        observe()
+        XCTAssertEqual(routes, [.waiting, .direct, .waiting])
     }
 
     func testAReturningObserverStartsAfresh() {

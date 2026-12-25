@@ -27,34 +27,7 @@ public func canDeleteMessage(_ message:Message, account:Account, chatLocation: C
         return false
     }
 
-
-    if message.id.peerId.namespace == Namespaces.Peer.CloudChannel || chatLocation.peerId.namespace == Namespaces.Peer.CloudChannel {
-        if let channel = (message.peers[message.id.peerId] ?? message.peers[chatLocation.peerId]) as? TelegramChannel {
-            if case .broadcast = channel.info {
-                if channel.flags.contains(.isCreator) {
-                    return true
-                }
-                return channel.hasPermission(.deleteAllMessages) || canManageOwnChannelPost(message, channel: channel)
-            }
-            if channel.flags.contains(.isCreator) {
-                return true
-            }
-            if channel.hasPermission(.deleteAllMessages) {
-                return true
-            }
-            return !message.effectivelyIncoming(account.peerId)
-        } else {
-            return !message.effectivelyIncoming(account.peerId)
-        }
-    } else if (message.peers[message.id.peerId] ?? message.peers[chatLocation.peerId]) is TelegramGroup {
-        return true
-    } else if (message.peers[message.id.peerId] ?? message.peers[chatLocation.peerId]) is TelegramUser {
-        return true
-    } else if message.peers[message.id.peerId] is TelegramSecretChat {
-        return true
-    } else {
-        return true
-    }
+    return canDelete(message, accountPeerId: account.peerId)
 }
 
 public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any MessagePermissionSource) -> Bool {
@@ -124,54 +97,6 @@ public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any Mes
     }
     
     return true
-}
-
-public func canDeleteForEveryoneMessage(_ message:Message, context: any AccountContextProtocol) -> Bool {
-    if message.peers[message.id.peerId] is TelegramChannel || message.peers[message.id.peerId] is TelegramSecretChat {
-        return false
-    } else if let user = message.peers[message.id.peerId] as? TelegramUser, user.isBot {
-        return false
-    } else if message.peers[message.id.peerId] is TelegramUser || message.peers[message.id.peerId] is TelegramGroup {
-        if message.id.peerId == repliesPeerId {
-            return false
-        }
-        if context.limitConfiguration.canRemoveIncomingMessagesInPrivateChats && message.peers[message.id.peerId] is TelegramUser {
-            
-            if message.anyMedia is TelegramMediaDice, message.peers[message.id.peerId] is TelegramUser {
-                if Int(message.timestamp) + 24 * 60 * 60 > context.timestamp {
-                    return false
-                }
-            }
-            
-            return true
-        }
-        if let peer = message.peers[message.id.peerId] as? TelegramGroup {
-            switch peer.role {
-            case .creator, .admin:
-                return true
-            default:
-                if Int(context.limitConfiguration.maxMessageEditingInterval) + Int(message.timestamp) > Int(Date().timeIntervalSince1970) {
-                    if context.account.peerId == message.effectiveAuthor?.id {
-                        return !(message.extendedMedia is TelegramMediaAction)
-                    }
-                }
-                return false
-            }
-            
-        } else if Int(context.limitConfiguration.maxMessageEditingInterval) + Int(message.timestamp) > Int(Date().timeIntervalSince1970) {
-            if context.account.peerId == message.author?.id {
-                return !(message.extendedMedia is TelegramMediaAction)
-            }
-        }
-    }
-    return false
-}
-
-public func mustDeleteForEveryoneMessage(_ message:Message) -> Bool {
-    if message.peers[message.id.peerId] is TelegramChannel || message.peers[message.id.peerId] is TelegramSecretChat {
-        return true
-    }
-    return false
 }
 
 public func canReplyMessage(_ message: Message, peerId: PeerId, chatLocation: ChatLocation, mode: ChatMode, threadData: MessageHistoryThreadData? = nil) -> Bool {
@@ -277,24 +202,5 @@ public func canReportMessage(_ message: Message, _ context: any AccountContextPr
             return peer.isChannel || peer.isGroup || peer.isSupergroup || (message.chatPeer(context.peerId)?.isBot == true)
         }
     }
-    return false
-}
-
-public func mustManageDeleteMessages(_ messages:[Message], for peer:Peer, account: Account) -> Bool {
-    
-    if let peer = peer as? TelegramChannel, peer.isSupergroup, peer.hasPermission(.deleteAllMessages) {
-        for message in messages {
-            let peerId:PeerId? = message.effectiveAuthor?.id
-            if account.peerId != peerId && peer.id != peerId {
-                if !message.flags.contains(.Incoming) {
-                    return false
-                }
-            } else {
-                return false
-            }
-        }
-        return true
-    }
-    
     return false
 }

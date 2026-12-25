@@ -38,9 +38,13 @@ final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomBacken
     }()
     private(set) lazy var loomAppData = LoomAppDataAccountBackend(engine: engine, hooks: hooks)
 
-    init(_ offline: OfflineAccount, window: PlatformWindow, environment: LoomUIEnvironment, navigation: LoomNavigationHost) {
+    init(_ account: Account, shared: WiredShared, window: PlatformWindow, environment: LoomUIEnvironment, isExternal: Bool = false) {
         loomUI = environment
-        super.init(engine: TelegramEngine(account: offline.account), sharedContext: WiredShared(accountManager: offline.manager), window: window)
+        super.init(engine: TelegramEngine(account: account), sharedContext: shared, window: window, isExternal: isExternal)
+    }
+
+    convenience init(_ offline: OfflineAccount, window: PlatformWindow, environment: LoomUIEnvironment, navigation: LoomNavigationHost) {
+        self.init(offline.account, shared: WiredShared(accountManager: offline.manager), window: window, environment: environment)
         bindings = AccountContextBindings(rootNavigation: { navigation })
     }
 

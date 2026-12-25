@@ -108,15 +108,6 @@ final class ChatScreenLoomHost {
 
     private static let identifier = "chat.screen"
 
-    static func isRecordingNavigationHit(in window: PlatformWindow, at point: NSPoint) -> Bool {
-        guard let view = window.host(at: point) as? LoomView, view.slotName == identifier else { return false }
-        return containsNavigationHit(in: view, at: view.convert(point, from: nil))
-    }
-
-    static func containsNavigationHit(in view: LoomView, at point: CGPoint) -> Bool {
-        view.interactiveElement(at: point)?.style.id.hasPrefix("nav.") == true
-    }
-
     func claims(_ point: CGPoint) -> Bool {
         (view.takesClick(at: point) || partClaims?(point) == true) && !slots.covers(point)
     }

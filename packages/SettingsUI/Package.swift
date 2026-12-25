@@ -66,7 +66,7 @@ package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + enginePackage + macOnly.map { .package(name: $0, path: "../" + $0) } + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
-        .target(name: "SettingsRules", dependencies: rules + ["SettingsState"], exclude: otherPlatforms),
+        .target(name: "SettingsRules", dependencies: rules + ["SettingsState"], exclude: otherPlatforms, swiftSettings: portableOnly ? [.define("ENGINE_PROXY_CHECK")] : []),
         .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"], exclude: otherPlatforms),
         .target(name: "SettingsState"),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),

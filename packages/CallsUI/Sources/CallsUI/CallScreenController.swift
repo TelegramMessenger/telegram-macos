@@ -73,7 +73,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
             guard !callActionBlockedByPasscodeLock(window), let session, let context = ownContext() else { return }
             _ = LoomPeerPicker.present(window: window, context: context, title: title, selectedPeerIds: [session.peerId]).start(next: { [weak session, weak window] peerIds in
                 guard let session, let window, !PhoneCallUIHooks.shared.isPasscodeLocked() else { return }
-                _ = session.upgradeToConference(invitePeerIds: peerIds) { _ in window.minSize = PhoneCallUIHooks.shared.groupCallMinFullScreenSize() }
+                _ = session.upgradeToConference(invitePeerIds: peerIds) { _ in window.minSize = GroupCallTheme.minFullScreenSize }
             })
         }
     )

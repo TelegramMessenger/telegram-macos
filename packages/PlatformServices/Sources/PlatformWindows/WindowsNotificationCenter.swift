@@ -91,10 +91,6 @@ public final class WindowsNotificationCenter: DesktopNotifications {
         }
     }
 
-    private func onQueue(ifReleased fallback: (() -> Void)? = nil, _ body: @escaping (WindowsNotificationCenter) -> Void) {
-        run(ifReleased: fallback) { ($0 as? WindowsNotificationCenter).map(body) }
-    }
-
     private func withSetting(_ body: @escaping (WindowsToastSetting) -> Void) {
         onQueue(ifReleased: { body(.unavailable) }) { center in
             let setting = center.bus.setting
@@ -105,7 +101,7 @@ public final class WindowsNotificationCenter: DesktopNotifications {
 
     private func show(_ request: PlatformNotificationRequest) throws -> PlatformDeliveredNotification {
         let key = Key(request)
-        let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
+        let notification = PlatformDeliveredNotification(request)
         lastNumber += 1
         let reply = replyAction(for: request.categoryIdentifier)
         let record = Record(number: records[key]?.number ?? lastNumber, notification: notification,

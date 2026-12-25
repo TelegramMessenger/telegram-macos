@@ -63,17 +63,17 @@ final class LinuxWindowWatchTests: XCTestCase {
         watch.update(initial)
         XCTAssertTrue(events.isEmpty)
 
-        watch.apply(.minimize(true, focused: false))
-        watch.apply(.minimize(true, focused: false))
+        watch.update(Snapshot(focused: false, mapped: true, minimized: true))
+        watch.update(Snapshot(focused: false, mapped: true, minimized: true))
         XCTAssertEqual(watch.state, PlatformWindowState(isKey: false, isVisible: false, isMinimized: true, isOrderedIn: true))
         XCTAssertEqual(events, [.focus, .minimization, .occlusion])
         XCTAssertTrue(observedStates.allSatisfy { $0 == watch.state })
 
-        watch.apply(.minimize(false, focused: false))
+        watch.update(Snapshot(focused: false, mapped: true))
         XCTAssertEqual(watch.state, PlatformWindowState(isKey: false, isVisible: true, isMinimized: false, isOrderedIn: true))
         XCTAssertEqual(events.suffix(2), [.minimization, .occlusion])
 
-        watch.apply(.focus(true))
+        watch.update(Snapshot(focused: true, mapped: true))
         XCTAssertTrue(watch.state.isKey)
         XCTAssertEqual(events, [.focus, .minimization, .occlusion, .minimization, .occlusion, .focus])
     }
@@ -84,11 +84,11 @@ final class LinuxWindowWatchTests: XCTestCase {
         let token = watch.observe([.focus, .occlusion]) { events.append($0) }
         defer { token.cancel() }
 
-        watch.apply(.unmap)
+        watch.update(Snapshot(focused: false, mapped: false))
         XCTAssertEqual(watch.state, PlatformWindowState(isKey: false, isVisible: false, isMinimized: false, isOrderedIn: false))
-        watch.apply(.focus(true))
+        watch.update(Snapshot(focused: true, mapped: false))
         XCTAssertFalse(watch.state.isKey)
-        watch.apply(.map(focused: false))
+        watch.update(Snapshot(focused: false, mapped: true))
         XCTAssertEqual(watch.state, PlatformWindowState(isKey: false, isVisible: true, isMinimized: false, isOrderedIn: true))
         XCTAssertEqual(events, [.focus, .occlusion, .occlusion])
     }
@@ -99,15 +99,14 @@ final class LinuxWindowWatchTests: XCTestCase {
         let token = watch.observe([.occlusion, .scale]) { events.append($0) }
         defer { token.cancel() }
 
-        watch.apply(.occlude(true))
+        watch.update(Snapshot(focused: false, mapped: true, occluded: true))
         XCTAssertFalse(watch.state.isVisible)
         XCTAssertTrue(watch.state.isOrderedIn)
-        watch.apply(.scale(2.0))
-        watch.apply(.scale(2.0))
-        watch.apply(.scale(0))
-        watch.apply(.scale(.nan))
+        watch.update(Snapshot(focused: false, mapped: true, occluded: true, scale: 2.0))
+        watch.update(Snapshot(focused: false, mapped: true, occluded: true, scale: 2.0))
         XCTAssertEqual(watch.scale, 2.0)
-        watch.apply(.occlude(false))
+        XCTAssertEqual([0, .nan].map { Snapshot(focused: false, mapped: true, scale: $0).scale }, [1, 1])
+        watch.update(Snapshot(focused: false, mapped: true, scale: 2.0))
         XCTAssertTrue(watch.state.isVisible)
         XCTAssertEqual(events, [.occlusion, .scale, .occlusion])
     }
@@ -132,16 +131,16 @@ final class LinuxWindowWatchTests: XCTestCase {
         XCTAssertFalse(application.windowState(secondWindow).isKey)
         XCTAssertTrue(application.keyWindow === firstWindow)
 
-        firstWatch.apply(.focus(false))
-        secondWatch.apply(.focus(true))
+        firstWatch.update(Snapshot(focused: false, mapped: true))
+        secondWatch.update(Snapshot(focused: true, mapped: true))
         XCTAssertEqual(events, ["first", "second"])
         XCTAssertFalse(application.windowState(firstWindow).isKey)
         XCTAssertTrue(application.windowState(secondWindow).isKey)
         XCTAssertTrue(application.keyWindow === secondWindow)
 
         obsA.cancel()
-        firstWatch.apply(.focus(true))
-        secondWatch.apply(.focus(false))
+        firstWatch.update(Snapshot(focused: true, mapped: true))
+        secondWatch.update(Snapshot(focused: false, mapped: true))
         XCTAssertEqual(events, ["first", "second", "second"])
     }
 
@@ -166,7 +165,7 @@ final class LinuxWindowWatchTests: XCTestCase {
                 XCTAssertNotNil(owner)
                 events.append(event)
                 if event == .focus {
-                    watch?.apply(.close)
+                    watch?.close()
                 }
                 active = false
             }
@@ -174,7 +173,7 @@ final class LinuxWindowWatchTests: XCTestCase {
         XCTAssertNotNil(weakOwner)
 
         watch.update(Snapshot(focused: true, mapped: true, scale: 2.0))
-        watch.apply(.focus(false))
+        watch.update(Snapshot(focused: false, mapped: true))
         watch.close()
 
         XCTAssertEqual(events, [.focus, .close])
@@ -192,7 +191,7 @@ final class LinuxWindowWatchTests: XCTestCase {
         var secondToken: PlatformObservation?
         let firstToken = watch?.observe([.focus]) { _ in secondToken?.cancel() }
         secondToken = watch?.observe(PlatformWindowEvent.allCases) { secondEvents.append($0) }
-        watch?.apply(.focus(true))
+        watch?.update(Snapshot(focused: true, mapped: true))
         XCTAssertTrue(secondEvents.isEmpty)
         firstToken?.cancel()
         watch = nil

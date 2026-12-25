@@ -67,6 +67,38 @@ final class ShareBehaviorTests: XCTestCase {
         XCTAssertEqual(schedule()?.repeatPeriod, 604_800)
     }
 
+    func testSharingAnInviteOrStudioCardNeedsPhotoPermissionAndKeepsTheLinkSeparate() {
+        let user = testUser(2), group = testChannel(4, broadcast: false, banned: [.banSendPhotos])
+        let secret = TelegramSecretChat(id: testPeerId(Namespaces.Peer.SecretChat, 7), creationDate: 0, regularPeerId: user.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
+        let image = Data([1])
+        let share = ShareImageObject(context, image: image, link: "https://t.me/+sample")
+        XCTAssertTrue(share.hasLink)
+        XCTAssertEqual(share.messagesCount, 1)
+        XCTAssertEqual(share.outgoingMessageCount(comment: nil), 1)
+        XCTAssertTrue(share.initialComment.isEmpty)
+        XCTAssertTrue(share.possibilityPerformTo(user))
+        XCTAssertFalse(share.possibilityPerformTo(secret))
+        XCTAssertFalse(share.possibilityPerformTo(group))
+        XCTAssertFalse(ShareImageObject(context, image: image, link: "").hasLink)
+    }
+
+    func testAPluginCanStillPrefillTextAloneOrWithAPhoto() {
+        let group = testChannel(4, broadcast: false, banned: [.banSendPhotos])
+        let text = ShareImageObject(context, png: nil, caption: "Note", preview: nil, selected: group.id)
+        XCTAssertTrue(text.possibilityPerformTo(group))
+        XCTAssertEqual(text.defaultSelectedIds, [group.id])
+        XCTAssertEqual(text.initialComment, "Note")
+        XCTAssertFalse(text.hasLink)
+        let photo = ShareImageObject(context, png: Data([1]), caption: "Caption", preview: nil, selected: nil)
+        XCTAssertFalse(photo.possibilityPerformTo(group))
+        let small = ShareImageObject(context, png: Data([1]), caption: "", preview: testPixels(32), selected: nil)
+        XCTAssertTrue(small.possibilityPerformTo(group))
+        XCTAssertFalse(small.possibilityPerformTo(testChannel(5, broadcast: false, banned: [.banSendFiles])))
+        XCTAssertTrue(photo.defaultSelectedIds.isEmpty)
+        XCTAssertEqual(photo.initialComment, "Caption")
+        XCTAssertEqual(photo.outgoingMessageCount(comment: ChatTextInputState(inputText: "Caption")), 1)
+    }
+
     func testPeerFilteringShareObjects() {
         let u = testUser(2, first: "Alice", last: "Smith", phone: "+123"), bot = testUser(3, botFlags: [])
         let broadcast = testChannel(4, broadcast: true, username: "news", admin: true), group = testChannel(5, broadcast: false), bannedMedia = testChannel(6, broadcast: false, banned: [.banSendMedia])

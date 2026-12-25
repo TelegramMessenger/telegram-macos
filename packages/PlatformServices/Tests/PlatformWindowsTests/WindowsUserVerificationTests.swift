@@ -80,6 +80,19 @@ final class WindowsUserVerificationTests: XCTestCase {
         }
     }
 
+    func testThePinOfWindowsHelloIsEnoughToAskTheUser() {
+        host.holdsState = true
+        XCTAssertTrue(verification.isAvailable)
+        host.holdsState = false
+        host.stateReplies.removeFirst()(host.state)
+        for (availability, expected) in [(0, true), (1, false), (2, false), (3, false), (4, false), (9, false)] as [(Int32, Bool)] {
+            host.state = WindowsHelloState(availability: availability, present: [], enrolled: [])
+            _ = verification.isAvailable
+            XCTAssertEqual(verification.isAvailable, expected, "\(availability)")
+            XCTAssertEqual(verification.biometry, .none)
+        }
+    }
+
     func testBiometryIsReadOnceAtATime() {
         host.holdsState = true
         XCTAssertEqual(verification.biometry, .none)

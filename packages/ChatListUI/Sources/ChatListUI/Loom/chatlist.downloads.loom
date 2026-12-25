@@ -11,15 +11,11 @@ import app
 import text
 import ui
 import downloads
+import names from "telegram:names"
 
 state data = ["ready": false, "active": [], "recent": []] from downloads.items()
 state locale = nil from app.locale()
 state menuFor = ""
-
-func matchingDownloads(names, query) {
-    let prefix = lower(query)
-    return filter(range(count(names)), i => names[i] == nil || startsWith(lower(names[i]), prefix))
-}
 
 func downloadControl(status, canResume) =
     status == "fetching" ? "pause" :
@@ -28,8 +24,8 @@ func downloadControl(status, canResume) =
     status == "local" ? "open" : nil
 
 func matchingRows(rows) {
-    let query = data.query ?? ""
-    return query == "" ? rows : map(matchingDownloads(map(rows, row => row.fileName), query), i => rows[i])
+    let typed = names.typed(data.query)
+    return filter(rows, row => row.fileName == nil || names.fits(row.fileName, typed))
 }
 
 func controlFile(f) {

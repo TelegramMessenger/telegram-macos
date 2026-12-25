@@ -51,6 +51,7 @@ public enum FormatterCache {
         lock.unlock()
         let formatter = DateFormatter()
         formatter.locale = SystemLanguage.formats
+        formatter.timeZone = NSTimeZone.default
         configure(formatter)
         lock.lock()
         defer { lock.unlock() }

@@ -84,7 +84,7 @@ public final class ChatLoomDrawnTextRun {
         switch kind {
         case .spoiler:
             guard let messageId = messageId ?? item.message?.id else { return false }
-            item.chatInteraction.update({ $0.updatedInterfaceState({ $0.withRevealedSpoiler(messageId) }) })
+            item.chatInteraction.revealSpoiler(messageId)
             return true
         case let .quoteExpand(block):
             guard let messageId = messageId ?? item.message?.id else { return false }
@@ -203,38 +203,25 @@ enum ChatLoomDrawnTextPainter {
             func drawBlocks() {
                 guard pass == .full else { return }
                 context.saveGState()
-                #if canImport(CoreGraphics) && !LOOM_PORTABLE
-                context.setAllowsFontSmoothing(abs(context.ctm.a) <= 1)
-                #endif
+                context.setAllowsFontSmoothing(context.scale <= 1)
                 blocks?.ink.draw(in: context, dirtyRect: context.boundingBoxOfClipPath, flipped: true)
                 context.restoreGState()
             }
             context.saveGState()
-            #if canImport(CoreGraphics) && !LOOM_PORTABLE
-            if let clip {
-                context.addPath(CGPath(roundedRect: clip.bounds, cornerWidth: clip.radius, cornerHeight: clip.radius, transform: nil))
-                context.clip()
-            }
-            #else
-            if let clip { context.clip(to: clip.bounds) }
-            #endif
+            if let clip { context.clip(to: clip.bounds, cornerRadius: clip.radius) }
             if !quotesOverGlyphs { drawBlocks() }
-            #if canImport(CoreGraphics) && !LOOM_PORTABLE
             if let fade {
                 context.saveGState()
                 context.clip(to: fade.rect)
-                context.beginTransparencyLayer(auxiliaryInfo: nil)
-                glyphs()
-                context.setBlendMode(.destinationIn)
-                fade.ink.draw(in: context, dirtyRect: context.boundingBoxOfClipPath, flipped: true)
-                context.endTransparencyLayer()
+                context.transparencyLayer {
+                    glyphs()
+                    context.setBlendMode(.destinationIn)
+                    fade.ink.draw(in: context, dirtyRect: context.boundingBoxOfClipPath, flipped: true)
+                }
                 context.restoreGState()
             } else if !hidesGlyphs {
                 glyphs()
             }
-            #else
-            if fade != nil || !hidesGlyphs { glyphs() }
-            #endif
             if quotesOverGlyphs { drawBlocks() }
             context.restoreGState()
         }
@@ -320,13 +307,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
     private static let bundleArtworkLimit = 64
 
     private static func picture(of image: LoomPixelImage, in frame: CGRect, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
-        #if canImport(CoreGraphics) && !LOOM_PORTABLE
-        return LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace) { $0.draw(image, in: frame) }
-        #else
-        var drawing = LoomPictureDrawing(size: size, scale: scale, space: deviceColorSpace)
-        drawing.draw(image, in: frame)
-        return drawing.image()
-        #endif
+        LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace) { $0.draw(image, in: frame) }
     }
 
     public static func bundleArtwork(_ file: TelegramMediaFile, side: CGFloat, template: Bool) -> LoomPixelImage? {
@@ -415,7 +396,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
                 |> map { $0.execute(arguments, $0.data)?.makeImage() }
         case let .sticker(file, textColor, tint):
             guard let context else { return nil }
-            signal = ChatLoomDrawnWebpageMedia.emojiImage(file, account: context.account, size: size, scale: scale, textColor: textColor, tint: tint)
+            signal = customEmojiImage(file, account: context.account, size: size, scale: scale, textColor: textColor, tint: tint)
         default:
             deliver(nil, true)
             return nil

@@ -365,7 +365,7 @@ Screen {
                                         BoostTag(label: l10n("Boost.Badge.Level", ads.level)).margin(leading: 5, top: 1)
                                     }
                                     Spacer()
-                                    RowSwitch(on: ads.restricted == true)
+                                    RowSwitch(on: ads.restricted == true, controlled: true)
                                 }.onTap {
                                     if ads.boostLevel != nil {
                                         if adsUnlocked() { monetization.setAdsRestricted(revenuePeerId, !ads.restricted) }

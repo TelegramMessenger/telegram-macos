@@ -2,6 +2,7 @@ import Foundation
 import InAppSettings
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -156,7 +157,7 @@ final class FolderEditorSession {
             if let cat = host.categoryForPeer(peer.id), let name = Self.categoryNames[cat] {
                 return .record(["id": .peerKey(peer.id), "categoryName": .string(name)])
             }
-            return .record(["id": .peerKey(peer.id), "title": .string(loomPeerDisplayName(peer))])
+            return .record(["id": .peerKey(peer.id), "title": .string(PeerDisplayRule.named(peer))])
         }
         let limits = host.limits(), title = draft.filter.folderTitle
         let swatches = host.swatches().map { Value.record(["index": .int($0.0), "hex": .string($0.1)]) }

@@ -1,3 +1,4 @@
+import ChatModeTypes
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
@@ -20,18 +21,21 @@ enum WalletRecipientMode: Equatable {
 }
 
 @available(macOS 10.15, *)
-public func walletMoveCollectibleToGifts(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, collectible: WalletContext.Collectible?, slug: String, name: String, window: PlatformWindow, deposited: (() -> Void)? = nil) {
+public func walletMoveCollectibleToGifts(context: any AccountContextProtocol, walletContext: WalletContext, collectible: WalletContext.Collectible?, slug: String, name: String, window: PlatformWindow, deposited: (() -> Void)? = nil) {
     let deposit = WalletGiftDeposit(wallet: walletContext, collectible: collectible, slug: slug, name: name) { prepared in
-        submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: prepared, window: window, recipientName: nil, submitted: {
+        submitWalletTransferDetached(context: context, walletContext: walletContext, prepared: prepared, window: window, recipientName: nil, submitted: {
             if let deposited { return deposited() }
             LoomModals.closeAll(in: window)
             showGiftNotice("movedToGifts", context: context, for: window) {
-                _ = pendingToast(context.engine.payments.getUniqueStarGift(slug: slug), for: window).start(next: environment.openGift)
+                _ = pendingToast(context.engine.payments.getUniqueStarGift(slug: slug), for: window).start(next: { gift in
+                    guard let owner = context.myPeer else { return }
+                    openWalletGift(.previewWear(.init(owner), gift), gift, context: context)
+                })
             }
         })
     }
     if LoomScreens.present("wallet.giftDepositConfirmation", context: context, native: ["deposit": deposit], style: .alert, window: window) == nil {
-        showWalletNotice("unknownError", environment: environment, for: window)
+        showWalletNotice("unknownError", context: context, for: window)
     }
 }
 
@@ -68,14 +72,14 @@ public func buyCraftGift(context: any AccountContextProtocol, window: PlatformWi
         _ = pendingToast(arrival, for: window, cancellable: false).startStandalone(next: { collectible in
             release()
             guard let collectible, wallet.stateValue.walletAddress == address else { return showGiftNotice("transferFailed", context: context, for: window) }
-            moveCraftGift(context: context, environment: ui.makeEnvironment(context), wallet: wallet, collectible: collectible, gift: gift, window: window, ready: ready)
+            moveCraftGift(context: context, wallet: wallet, collectible: collectible, gift: gift, window: window, ready: ready)
         })
     }, failed: { _ in })
 }
 
 @available(macOS 10.15, *)
-func moveCraftGift(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, collectible: WalletContext.Collectible, gift: StarGift.UniqueGift, window: PlatformWindow, ready: @escaping (StarGift.UniqueGift) -> Void) {
-    walletMoveCollectibleToGifts(context: context, environment: environment, walletContext: wallet, collectible: collectible, slug: gift.slug, name: gift.title, window: window, deposited: {
+func moveCraftGift(context: any AccountContextProtocol, wallet: WalletContext, collectible: WalletContext.Collectible, gift: StarGift.UniqueGift, window: PlatformWindow, ready: @escaping (StarGift.UniqueGift) -> Void) {
+    walletMoveCollectibleToGifts(context: context, walletContext: wallet, collectible: collectible, slug: gift.slug, name: gift.title, window: window, deposited: {
         let lookup = context.engine.payments.getUniqueStarGift(slug: gift.slug)
         |> map(Optional.init)
         |> `catch` { _ in Signal<StarGift.UniqueGift?, NoError>.single(nil) }

@@ -280,7 +280,7 @@ component PrivacyPage(sections) {
 }
 
 func contactsSection(hidden) = ["hidden": hidden, "header": groupedSecurity ? l10n("FrequentContacts.Actions.FrequentContacts") : nil, "tight": true, "footer": l10n("Suggest.Frequent.Contacts.Desc"), "rows": [
-        ["kind": "switch", "id": "topPeers", "title": groupedSecurity ? l10n("PrivacySettings.Desktop.Suggest") : l10n("Suggest.Frequent.Contacts"), "on": data.suggestions, "enabled": data.loaded == true]]]
+        ["kind": "switch", "id": "topPeers", "title": groupedSecurity ? l10n("PrivacySettings.Desktop.Suggest") : l10n("Suggest.Frequent.Contacts"), "on": data.suggestions, "enabled": data.loaded == true, "controlled": true]]]
 
 PrivacyPage(sections: [
     ["hidden": !groupedSecurity, "inset": 34, "tight": true, "header": l10n("PrivacySettings.SecurityHeader"), "footer": l10n("PrivacySettings.Desktop.SessionsAbout"), "rows": [
@@ -309,7 +309,7 @@ PrivacyPage(sections: [
     ["header": l10n("PrivacySettings.DeleteAccountHeader"), "tight": true, "footer": groupedSecurity ? nil : l10n("PrivacySettings.DeleteAccountDescription"), "rows": [["kind": "accountTimeout", "id": "accountTimeout"]]],
     ["hidden": showAdvanced(), "rows": [["kind": "action", "id": "advanced", "title": l10n("AccountSettings.Advanced")]]],
     ["hidden": !showAdvanced() || !(!data.appStore && data.canAdjustSensitiveContent), "header": l10n("PrivacyAndSecurity.SensitiveHeader"), "tight": true, "footer": l10n("PrivacyAndSecurity.SensitiveDesc"), "rows": [
-        ["kind": "switch", "id": "sensitive", "title": l10n("PrivacyAndSecurity.SensitiveText"), "on": sensitiveOn()]]],
+        ["kind": "switch", "id": "sensitive", "title": l10n("PrivacyAndSecurity.SensitiveText"), "on": sensitiveOn(), "controlled": true]]],
     contactsSection(groupedSecurity),
     ["hidden": !showAdvanced(), "header": l10n("PrivacyAndSecurity.ClearCloudDraftsHeader"), "tight": true, "rows": [
         ["kind": "security", "id": "hiddenChats", "hidden": !groupedSecurity],

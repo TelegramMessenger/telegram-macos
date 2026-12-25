@@ -5,16 +5,6 @@ import dates from "telegram:dates"
 
 func restrictionUntil(seconds) = seconds == nil || seconds == 0 || seconds == 2147483647 ? "" : formatDate(seconds, "shortDateTime")
 
-func banOrder() = [
-    [banSendText, "SendMessages"], [banReadMessages, ""], [banChangeInfo, "ChangeInfo"], [banSendMedia, "SendMedia"],
-    [banSendPhotos, "Channel.EditAdmin.Permission.SendPhotos"], [banSendVideos, "Channel.EditAdmin.Permission.SendVideos"],
-    [banSendFiles, "Channel.EditAdmin.Permission.SendFiles"], [banSendMusic, "Channel.EditAdmin.Permission.SendMusic"],
-    [banSendVoice, "Channel.EditAdmin.Permission.SendVoice"], [banSendInstantVideos, "Channel.EditAdmin.Permission.SendInstantVideo"],
-    [banSendStickers, "SendStickers"], [banSendGifs, "SendGifs"], [banSendReactions, "ChannelPermissions.SendReactions"],
-    [banAddMembers, "AddMembers"], [banPinMessages, "PinMessages"], [banManageTopics, "Channel.EditAdmin.Permission.CreateTopics"],
-    [banSendInline, "SendInline"], [banSendPolls, "PostPolls"], [banEmbedLinks, "EmbedLinks"], [banEditRank, "EditRank"]
-]
-
 func adminOrder() = [
     [1, "ChangeInfo"], [2, "PostMessages"], [131072, "ManageDirect"], [4, "EditMessages"], [8, "DeleteMessages"], [16, "BanUsers"],
     [32, "AddUsers"], [128, "PinMessages"], [8192, "Topics"], [2048, "Calls"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"],
@@ -22,16 +12,16 @@ func adminOrder() = [
     [1048576, "Channel.EditAdmin.Permission.ManageWelcomeMessages"]
 ]
 
-func rightName(key, ban) = key == "" ? "" : key == "Topics" || key == "Calls" ? l10n("Channel.AdminLog.CanManage" + key)
-    : contains(key, ".") ? l10n(key)
-    : l10n((ban ? "EventLog.Service.Demote." : "EventLog.Service.Promote.") + key)
+func adminRightName(key) = key == "Topics" || key == "Calls" ? l10n("Channel.AdminLog.CanManage" + key)
+    : contains(key, ".") ? l10n(key) : l10n("EventLog.Service.Promote." + key)
 
-func rightLines(order, before, after, prefix, ban) = join(map(filter(order, r => hasBit(after, r[0]) && !hasBit(before, r[0])), r => "\n" + prefix + " " + rightName(r[1], ban)), "")
+func adminNames(flags, base) = map(filter(adminOrder(), right => hasBit(flags, right[0]) && !hasBit(base, right[0])), right => adminRightName(right[1]))
+func bannedNames(flags, base) = map(bannedKinds(flags, base), kind => permissionTitle(kind))
+func rightLines(names, prefix) = join(map(names, name => "\n" + prefix + " " + name), "")
 
-func rightsDiff(e, ban) {
-    let order = ban ? banOrder() : adminOrder()
-    return rightLines(order, e.prevFlags, e.flags, ban ? "-" : "+", ban) + rightLines(order, e.flags, e.prevFlags, ban ? "+" : "-", ban)
-}
+func rightsDiff(e, ban) = ban
+    ? rightLines(bannedNames(e.flags, e.prevFlags), "-") + rightLines(bannedNames(e.prevFlags, e.flags), "+")
+    : rightLines(adminNames(e.flags, e.prevFlags), "+") + rightLines(adminNames(e.prevFlags, e.flags), "-")
 
 func restrictionText(e, name, handle) {
     let until = e.flags == nil ? "" : restrictionUntil(e.until)

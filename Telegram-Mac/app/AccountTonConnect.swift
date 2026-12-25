@@ -135,7 +135,7 @@ final class AccountTonConnect: Disposable {
             }
             self.requestId = active.id
             self.cancelled = false
-            let approval = WalletApproval(context: self.context, environment: makeAppWalletUIEnvironment(self.context), wallet: walletContext, subject: subject, showSuccess: BrowserStateContext.focusedWindow(for: self.context) == nil, authorize: { [weak self, weak walletContext] completion in
+            let approval = WalletApproval(context: self.context, wallet: walletContext, subject: subject, showSuccess: BrowserStateContext.focusedWindow(for: self.context) == nil, authorize: { [weak self, weak walletContext] completion in
                 guard let self, let walletContext, self.requestId == active.id else {
                     completion(.failure(.unavailable))
                     return

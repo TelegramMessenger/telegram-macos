@@ -10,3 +10,11 @@ test "hidden chat badge keeps the row and mini app actions separate" {
     tap("app-42")
     expectCall("navigate.botApp", args: ["42"])
 }
+
+test "a refused change of one chat says so and keeps the switch" {
+    set(communityId: "9", community: ["title": "Community", "admin": true, "collapsed": false, "chats": []])
+    handle("communityViewFailed")
+    expectCall("ui.info", count: 1)
+    tap("collapse")
+    expectCall("community.setCollapsed", args: ["9", true], count: 1)
+}

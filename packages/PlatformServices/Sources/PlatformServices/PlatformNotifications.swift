@@ -70,6 +70,8 @@ public struct PlatformDeliveredNotification {
         self.identifier = identifier
         self.userInfo = userInfo
     }
+
+    package init(_ request: PlatformNotificationRequest) { self.init(identifier: request.identifier, userInfo: request.userInfo) }
 }
 
 public enum PlatformNotificationResponse {

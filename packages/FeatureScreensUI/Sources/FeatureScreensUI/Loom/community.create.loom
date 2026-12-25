@@ -7,6 +7,7 @@ meta height = 400
 meta returnKey = "primary"
 meta analytics = "community.creation"
 
+import typedName from "telegram:typedName"
 import peers
 import ui
 
@@ -25,12 +26,13 @@ on open(id) {
 
 on primary() {
     if phase == "idle" {
-        if trim(title) == "" {
+        let name = typedName.title(title)
+        if name == "" {
             ui.shake("title")
         } else {
             phase = "creating"
             try {
-                await peers.createCommunity(peerId, trim(title), visible)
+                await peers.createCommunity(peerId, name, visible)
                 phase = "finished"
                 ui.done()
             } catch error {
@@ -60,7 +62,7 @@ component VisibilityRow(id, title, description, selected, separator = false) {
 func memberStatus() = (memberCount ?? 0) > 0 ? l10n("Communities.Members_other", memberCount ?? 0) : ""
 
 FormPage(sections: [
-    ["gap": sectionGap, "rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("Communities.CommunityName"), "limit": 128]]],
+    ["gap": sectionGap, "rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("Communities.CommunityName"), "limit": typedName.titleLimit()]]],
     ["id": "chat", "hidden": count(chats) == 0],
     ["id": "visibility", "header": l10n("Communities.ChatVisibility"), "footer": l10n("Communities.CantChangeLater")]
 ]) {

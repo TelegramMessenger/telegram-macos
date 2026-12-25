@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public struct LinuxLauncherUpdate {
     public let uri: String
@@ -75,42 +76,17 @@ private struct BusFields {
 }
 
 public final class LinuxLauncherBadge {
-    private let uri: String
-    private let send: (LinuxLauncherUpdate) -> Bool
-    private var desired: Int64 = 0
-    private var delivered: Int64?
-    private var sending = false
-    private var invalidated = false
+    private let delivery: DesktopBadgeDelivery<Int64>
 
     public init?(desktopFile: String, send: @escaping (LinuxLauncherUpdate) -> Bool) {
         guard desktopFile.hasSuffix(".desktop"), desktopFile.utf8.count <= 255,
               desktopFile.first != ".", desktopFile.utf8.allSatisfy({
                   (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || [45, 46, 95].contains($0)
               }) else { return nil }
-        uri = "application://" + desktopFile
-        self.send = send
+        let uri = "application://" + desktopFile
+        delivery = DesktopBadgeDelivery { count, done in done(send(LinuxLauncherUpdate(uri: uri, count: count))) }
     }
 
-    public func update(_ label: String?) {
-        desired = max(0, label.flatMap(Int64.init) ?? 0)
-        flush()
-    }
-
-    public func launcherDidRestart() {
-        invalidated = true
-        flush()
-    }
-
-    private func flush() {
-        guard !sending else { return }
-        sending = true
-        defer { sending = false }
-        while invalidated || delivered != desired {
-            invalidated = false
-            let count = desired
-            let accepted = send(LinuxLauncherUpdate(uri: uri, count: count))
-            delivered = accepted ? count : nil
-            if !accepted && desired == count { break }
-        }
-    }
+    public func update(_ label: String?) { delivery.set(label) }
+    public func launcherDidRestart() { delivery.invalidate() }
 }

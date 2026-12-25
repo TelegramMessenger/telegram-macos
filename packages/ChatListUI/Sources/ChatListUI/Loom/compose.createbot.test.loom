@@ -141,3 +141,19 @@ test "Only locally valid and eligible names are checked" {
     expect(botLookup("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false, []) == "")
     expect(botLookup("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaapp", true, ["app"]) != "")
 }
+
+test "a pasted link or name is checked as the name in it" {
+    type("bot_username", "https://t.me/weather_bot")
+    expect(botUsername == "weather_bot" && botValidation(botUsername) == nil)
+    set(botUsername: "")
+    type("bot_username", " @weather_bot")
+    expect(botUsername == "weather_bot")
+}
+
+test "a refused name says why" {
+    expect(issueText(usernameIssue(botCandidate("_weather_bot", false, [])), false) == "A username can't start with an underscore.")
+    expect(issueText(usernameIssue(botCandidate("1weather_bot", false, [])), false) == "Usernames can't start with a number.")
+    expect(issueText(usernameIssue(botCandidate("a", false, [])), false) == "Usernames must have at least 5 characters.")
+    expect(issueText(usernameIssue(botCandidate("weather-bot", false, [])), false) == "This username is invalid.")
+    expect(issueText(["kind": "taken"], false) == "This username is already taken." && issueText(nil, false) == "An error occurred, please try again later.")
+}

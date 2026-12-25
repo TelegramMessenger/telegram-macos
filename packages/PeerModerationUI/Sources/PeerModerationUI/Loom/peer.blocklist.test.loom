@@ -72,3 +72,13 @@ test "a short blocklist can request another page without a new search" {
     handle("change", args: ["banned"])
     expect(limit == 300)
 }
+
+test "directory close, bar toggle, deleted titles and presence mapping work through shared helpers" {
+    handle("closeDirectory")
+    expectCall("navigate.back", count: 1)
+    handle("barButton", args: ["edit"])
+    expect(element("directorySearch").exists ? count(bar) == 0 : bar[1].title == "Navigation.Done")
+    set(banned: ["loading": false, "more": false, "members": [["peer": ["id": "11", "kind": "bot", "title": "Old", "avatar": "peer:11", "deleted": true, "presence": ["status": "longAgo", "at": 0]], "bannedBy": nil, "blocked": false, "botAccess": nil, "invitedAt": 1], ["peer": ["id": "12", "kind": "user", "title": "Eve", "avatar": "peer:12", "deleted": false, "presence": ["status": "recently", "at": 42]], "bannedBy": nil, "blocked": false, "botAccess": nil, "invitedAt": 2]]])
+    handle("change", args: ["banned"])
+    expect(data.peers[0].title == "Deleted Account" && data.peers[0].status.presence.status == "none" && data.peers[1].status.presence.status == "recently" && data.peers[1].status.presence.lastActivity == 42)
+}

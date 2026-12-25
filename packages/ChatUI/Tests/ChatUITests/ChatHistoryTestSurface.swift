@@ -13,7 +13,7 @@ class ChatHistoryTestSurface: ChatLoomHistorySurface {
     var motions: [ChatLoomHistoryMotion] = []
     var removing: [Set<AnyHashable>] = []
     var insertSignals: [Set<AnyHashable>] = []
-    var realized = true, hasActiveScrollGlide = false
+    var realized = true
 
     var maxDistance: CGFloat {
         guard let model else { return 0 }

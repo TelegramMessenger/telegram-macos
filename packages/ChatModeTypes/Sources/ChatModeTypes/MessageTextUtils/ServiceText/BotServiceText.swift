@@ -30,7 +30,7 @@ extension ServiceTextContext {
         case .attachMenuBotAllowed:
             text = L.chat.serviceBotWriteAllowed
         case let .requestedPeer(_, peerIds):
-            text = requestedPeerServiceText(message, peerIds: peerIds, pluralForMissingPeer: true) ?? ""
+            text = requestedPeerServiceText(message, peerIds: peerIds)
         case let .botInvite(inviterId):
             let invitation = botInvitationServiceText(message: message, inviterId: inviterId)
             text = invitation.text
@@ -60,13 +60,10 @@ func secureValuesServiceText(_ types: [SentSecureValueType], peerName: String) -
     return L.chat.serviceSecureIdAccessGranted(peerName, types.map(\.rawValue).joined(separator: ", "))
 }
 
-func requestedPeerServiceText(_ message: Message, peerIds: [PeerId], pluralForMissingPeer: Bool) -> String? {
-    guard let bot = message.peers[message.id.peerId] else { return nil }
+func requestedPeerServiceText(_ message: Message, peerIds: [PeerId]) -> String {
+    guard let bot = message.peers[message.id.peerId] else { return "" }
     if peerIds.count == 1, let peerId = peerIds.first {
-        if let peer = message.peers[peerId] {
-            return L.chat.servicePeerRequested(peer.displayTitle, bot.displayTitle)
-        }
-        if !pluralForMissingPeer { return "" }
+        return message.peers[peerId].map { L.chat.servicePeerRequested($0.displayTitle, bot.displayTitle) } ?? ""
     }
     let names = peerIds.compactMap { message.peers[$0]?.displayTitle }.joined(separator: ", ")
     return L.chat.servicePeerRequestedMultiple(names, bot.displayTitle)

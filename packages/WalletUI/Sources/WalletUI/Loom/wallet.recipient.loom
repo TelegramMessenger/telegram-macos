@@ -23,6 +23,7 @@ import ui
 import payments
 import navigate
 import "./wallet.recipient.picker.loom"
+import usernames from "telegram:usernames"
 
 state data = ["resolving": false, "recipient": nil, "recent": [], "local": [], "remote": []] from payments.walletRecipients()
 state usernameMode = false
@@ -127,7 +128,7 @@ on input(id, text) {
     } else {
         address = singleLine(substring(trimmed, 0, 512))
     }
-    let destination = trim(address)
+    let destination = usernames.searched(trim(address))
     if destination != query {
         if !isLink {
             amount = nil

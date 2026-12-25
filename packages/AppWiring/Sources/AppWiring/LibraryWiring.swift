@@ -26,6 +26,7 @@ import PeerModerationUI
 import PlatformServices
 import Postbox
 import PremiumUI
+import SettingsUI
 import StarsUI
 import StatisticsUI
 import SwiftSignalKit
@@ -79,6 +80,7 @@ public enum AppLibrary {
             libraries.implementSource(name) { args, call, update in account(call).map { body($0, args, call, update) } ?? {} }
         }
         PremiumLoomScreens.install(libraries, window: { window($0) }, account: { account($0) })
+        accountAction("navigate.faq") { context, _, _ in openFaq(context: context) }
         libraries.implementAction("ui.pickContact") { args, call in
             guard args.count == 3, let context = account(call), let ids = args[2].asList else { return }
             let excluded = ids.compactMap { Int64($0.text).map(PeerId.init) }
@@ -128,13 +130,6 @@ public enum AppLibrary {
             guard let screen = call.ownerScreen, let id = args.first?.asString, let value = AnalyticsScreen(rawValue: id), screen.analyticsScreen != value else { return }
             screen.analyticsScreen = value
             Analytics.shared.screens.show(ObjectIdentifier(screen), screen: value)
-        }
-        libraries.implementAction("app.shareImage") { args, call in
-            guard args.count == 4, let context = account(call), let window = window(call), let text = args[3].asString, text.utf8.count <= 4096 else { return }
-            _ = renderImage(args, call) { image in
-                guard let file = image.flatMap(writePNG) else { return }
-                AppHooks.shareQrCode(context, path: file.path, link: text, window: window)
-            }
         }
         accountAction("ui.pickFolder") { context, args, call in
             guard let event = args.first?.asString else { return }
@@ -221,6 +216,13 @@ public enum AppLibrary {
         libraries.implementAsync("app.copyImage") { args, call in
             let cancel = renderImage(args, call) { image in call.reply(.bool(image.map { Platform.current.pasteboard.write(fileURLs: [], images: [PlatformImage($0)]) } ?? false)) }
             call.onCancel { cancel() }
+        }
+        accountAction("app.shareImage") { context, args, call in
+            guard args.count == 4, let window = window(call), let link = args[3].asString, link.utf8.count <= 4096 else { return }
+            _ = renderImage(args, call) { image in
+                guard let image, let data = Platform.current.pngData(image) else { return }
+                ShareImage.present(data, link: link, context: context, window: window)
+            }
         }
         libraries.implementAction("app.saveImage") { args, call in
             guard args.count == 4, let window = window(call), let fileName = args[3].asString, !fileName.isEmpty, fileName.utf8.count <= 255 else { return }

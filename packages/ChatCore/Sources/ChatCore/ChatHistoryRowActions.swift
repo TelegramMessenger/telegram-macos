@@ -239,7 +239,7 @@ extension ChatHistoryRowActions {
     }
 
     public static func reactionMenu(for message: Message, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction) -> Signal<PlatformWindow?, NoError> {
-        ChatCoreHooks.shared.reactionMenu(message, entry, chatInteraction)
+        ChatCoreHooks.reactionMenu(message, entry, chatInteraction)
     }
 
 
@@ -259,7 +259,7 @@ extension ChatHistoryRowActions {
                 chip.tap(view)
             })
         }
-        return .single(ChatCoreHooks.shared.makeShortcutsPanel(chips, context))
+        return .single(ChatCoreHooks.makeShortcutsPanel(chips, context))
     }
 }
 

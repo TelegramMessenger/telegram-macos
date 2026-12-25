@@ -35,14 +35,14 @@ extension ChatHistoryMediaModeTests {
         let size = NSSize(width: 320, height: 180)
         let pager = try XCTUnwrap(ArticleSlides.make(frame: CGRect(origin: .zero, size: size)))
         let slider = try XCTUnwrap(ArticleSlides.of(pager))
-        let hooks = ChatMessageContentHooks.shared
+        let installed = ChatMessageContentHooks.makeMediaView
         var created: [ChatLoomMediaView] = []
-        let mediaHooks = ChatMessageContentHooks(makeMediaView: { frame in
+        let makeMediaView: (CGRect) -> (any ChatMediaHostView)? = { frame in
             guard let media = ChatLoomMediaView(frame: frame) else { return nil }
             created.append(media); return media
-        })
-        ChatMessageContentHooks.shared = mediaHooks
-        defer { slider.clean(); ChatMessageContentHooks.shared = hooks }
+        }
+        ChatMessageContentHooks.makeMediaView = makeMediaView
+        defer { slider.clean(); ChatMessageContentHooks.makeMediaView = installed }
 
         func configure() {
             slider.configure(medias: [articleMedia], context: context, config: { media, _, _, _ in (parent, ChatMediaLayoutParameters(presentation: .Empty, media: media, automaticDownload: false)) }, size: size)
@@ -59,10 +59,10 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(created.count == 1 && mountedMedia() === media.view)
         slider.clean()
         XCTAssertTrue(mountedMedia() == nil && media.view.superview == nil && media.media == nil && pager.currentMediaIndex == nil)
-        ChatMessageContentHooks.shared = .init()
+        ChatMessageContentHooks.makeMediaView = { _ in nil }
         configure()
         XCTAssertTrue(mountedMedia() == nil && pager.currentMediaIndex == 7)
-        ChatMessageContentHooks.shared = mediaHooks
+        ChatMessageContentHooks.makeMediaView = makeMediaView
         configure()
         XCTAssertTrue(created.count == 2 && mountedMedia() === created.last?.view && pager.currentMediaIndex == 7)
     }

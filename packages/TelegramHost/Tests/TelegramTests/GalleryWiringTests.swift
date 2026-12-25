@@ -116,15 +116,6 @@ final class GalleryWiringTests: XCTestCase {
         return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
     }
 
-    private static func wait(_ seconds: Double, until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: seconds)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
-        return true
-    }
-
     override func setUp() { AppHooks.install { nil } }
 
     private func openContext(_ window: PortableWindow = PortableWindow(size: CGSize(width: 800, height: 600))) throws -> StartContext {

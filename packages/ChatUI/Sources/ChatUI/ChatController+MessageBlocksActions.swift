@@ -14,15 +14,15 @@ extension ChatController {
         let context = self.context
         let chatInteraction = self.chatInteraction
         chatInteraction.toggleQuote = { [weak self] index in
-            self?.mutateState { current in
-                current.quoteRevealed.formSymmetricDifference([index])
-            }
+            self?.mutateState { $0.quoteRevealed.formSymmetricDifference([index]) }
+        }
+
+        chatInteraction.spoilerRevealed = { [weak self] messageId in
+            self?.mutateState { $0.spoilersRevealed.insert(messageId) }
         }
 
         chatInteraction.toggleDetails = { [weak self] index in
-            self?.mutateState { current in
-                current.detailsExpanded.formSymmetricDifference([index])
-            }
+            self?.mutateState { $0.detailsExpanded.formSymmetricDifference([index]) }
         }
 
         chatInteraction.interactionEnqueueCodeSyntax = { [weak self] key, theme in

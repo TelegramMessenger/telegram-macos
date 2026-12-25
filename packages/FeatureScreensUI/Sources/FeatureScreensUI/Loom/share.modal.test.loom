@@ -62,6 +62,10 @@ test "topics and community chats are filtered by the query in the document" {
     expect(count(listRows()) == 2)
     set(query: "lab")
     expect(count(listRows()) == 1 && listRows()[0].id == "topic:2")
+    set(query: "notes ")
+    expect(count(listRows()) == 1 && listRows()[0].id == "topic:2")
+    set(query: "дфи")
+    expect(count(listRows()) == 1 && listRows()[0].id == "topic:2")
     set(destinations: [])
     expect(count(listRows()) == 2)
 }
@@ -190,4 +194,10 @@ test "return in the comment sends to the recipient picked with the keyboard" {
     key("return")
     expect(count(tokens) == 1)
     expectCall("share.submit", count: 1)
+}
+
+test "a pasted link searches for the person in it" {
+    handle("searchChanged", args: ["https://t.me/ada"])
+    expect(query == "https://t.me/ada")
+    expectCall("share.items", args: ["@ada", false, 0, "", "", false, true], count: 1)
 }

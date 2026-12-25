@@ -91,7 +91,7 @@ SettingsPage(sections: [
     ["id": "header"],
     ["rows": [["kind": "input", "id": "address", "value": $address, "placeholder": l10n("Business.Location.EnterAddress"), "limit": 96]]],
     ["trailing": onMap() ? 0 : 1, "rows": [
-        ["kind": "switch", "id": "map", "title": l10n("Business.Location.SetOnMap"), "on": onMap()],
+        ["kind": "switch", "id": "map", "title": l10n("Business.Location.SetOnMap"), "on": onMap(), "controlled": true],
         ["kind": "map", "id": "preview", "hidden": !onMap()]]],
     ["hidden": !onMap() && address == "", "rows": [["kind": "action", "id": "remove", "title": l10n("Business.Location.Remove"), "color": "red"]]]
 ]) {

@@ -2,7 +2,6 @@ import AppWiring
 import AIAssistantUI
 import AssistantStudio
 import AudioDecodeXPC
-import ChatHistoryModel
 import ChatListUI
 import ChatModeTypes
 import ChatUI
@@ -802,10 +801,10 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                 completion(false)
                 return
             }
-            let content = ShareImageObject.Content.post(image: request.image, preview: request.preview, caption: request.caption)
-            preselectedPeer(context, request.peer, for: ShareImageObject(context, content)) { [weak context, weak pluginRuntime] selected in
+            func share(_ context: AccountContext, _ selected: PeerId? = nil) -> ShareImageObject { ShareImageObject(context, png: request.image, caption: request.caption, preview: request.preview, selected: selected) }
+            preselectedPeer(context, request.peer, for: share(context)) { [weak context, weak pluginRuntime] selected in
                 guard let context, pluginRuntime?.available == true,
-                      let modal = LoomScreens.modal("share.modal", context: context, native: ["share": ShareImageObject(context, content, selected: selected), "completion": completion]) else {
+                      let modal = LoomScreens.modal("share.modal", context: context, native: ["share": share(context, selected), "completion": completion]) else {
                     completion(false)
                     return
                 }

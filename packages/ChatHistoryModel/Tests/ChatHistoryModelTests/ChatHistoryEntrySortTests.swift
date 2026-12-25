@@ -7,7 +7,7 @@ import ThemeSettings
 import TelegramTheme
 @testable import ChatHistoryModel
 
-private let installTestThemeOnce: Void = {
+let installTestThemeOnce: Void = {
     let image = LoomImage(size: CGSize(width: 24, height: 24))
     TelegramThemeHooks.install(TelegramThemeHooks(
         image: { _ in image },
