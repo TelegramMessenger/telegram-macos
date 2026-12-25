@@ -10,9 +10,9 @@ let portableOnly = true
 
 let systemPackages: [Package.Dependency] = [portableOnly ? .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC") : .package(name: "PlatformMac", path: "../PlatformMac")]
 let images: [Target.Dependency] = portableOnly ? [.product(name: "ImageDecodeXPC", package: "ImageDecodeXPC")] : []
-let nativeTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac"), .product(name: "LoomCompiler", package: "Loom")]
-let nativeThemeTests = ["AvatarBackdropTests.swift", "ChatPresentationTests.swift", "MediaArtworkTests.swift", "MessageBubbleMaskTests.swift", "PlatformImageDefaultTests.swift", "SkinIconsTests.swift", "ThemeTextBadgeTests.swift", "ThemeThumbnailTests.swift"]
-let nativeShareTests = ["MediaCacheTests.swift", "MessageBubbleGeometryTests.swift", "ShareThemeAssets.swift", "ShareThemeConstructionTests.swift", "ThemeImageDrawingTests.swift"]
+let nativeTests: [Target.Dependency] = [.product(name: "LoomCompiler", package: "Loom")] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")])
+let nativeThemeTests = ["SkinIconsMacTests.swift"]
+let nativeShareTests = ["ShareThemeConstructionMacTests.swift", "ThemeImageDrawingMacTests.swift"]
 
 let sharedCore: Target.Dependency = .product(name: "SharedCore", package: "SharedCore")
 let loomCore: Target.Dependency = .product(name: "LoomCoreShared", package: "Loom")
@@ -52,7 +52,7 @@ let package = Package(
             path: "Sources/TelegramThemeShare",
             exclude: ["ResourcesQueue.swift"],
             swiftSettings: [.define("SHARE")]),
-        .testTarget(name: "TelegramThemeTests", dependencies: ["TelegramTheme"] + [sharedCore, loomCore, loomUI] + (portableOnly ? ["ThemeInk"] : nativeTests),
+        .testTarget(name: "TelegramThemeTests", dependencies: ["TelegramTheme"] + [sharedCore, loomCore, loomUI] + nativeTests + (portableOnly ? ["ThemeInk"] : []),
                     exclude: portableOnly ? nativeThemeTests : []),
         .testTarget(name: "TelegramThemeShareTests", dependencies: ["TelegramThemeShare", sharedCore, loomCore, loomUI, loomNavigation] + nativeTests,
                     exclude: portableOnly ? nativeShareTests : []),

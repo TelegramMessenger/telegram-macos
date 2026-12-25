@@ -1,6 +1,7 @@
 import Foundation
 import Localization
 import LiveCaptions
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -217,7 +218,7 @@ public final class CallCaptionsSession {
         if let directory = CallCaptionsSession.debugModelDirectory {
             guard !self.suspended else { return }
             let packs = [["en", "ru", "uk"]]
-            if let (language, stream, _) = CallCaptionsSettings.choice(packLanguages: packs, selected: CallCaptionsSettings.language, appLanguage: appCurrentLanguage.languageCode, systemLanguages: Locale.preferredLanguages) {
+            if let (language, stream, _) = CallCaptionsSettings.choice(packLanguages: packs, selected: CallCaptionsSettings.language, appLanguage: appCurrentLanguage.languageCode, systemLanguages: SystemLanguage.preferredLanguages) {
                 self.stateValue = CallCaptionsState(status: .preparing, language: language)
                 let lease = self.service.acquire(recognizer: directory.appendingPathComponent("en-ru-uk.tzf"), voiceDetector: directory.appendingPathComponent("silero_vad.onnx"))
                 self.run(lease, languages: stream, language: language)
