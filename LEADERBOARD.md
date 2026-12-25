@@ -117,10 +117,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 78 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
 | 79 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
 | 80 | [@prorok210](https://github.com/prorok210) | 338 | Core | 6 | 5 | – |
-| 81 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 82 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 83 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 84 | [@jettsba](https://github.com/jettsba) | 289 | Regular | 10 | 1 | – |
+| 81 | [@jettsba](https://github.com/jettsba) | 327 | Core | 11 | 1 | – |
+| 82 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 83 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
+| 84 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 85 | [@expl9dE](https://github.com/expl9dE) | 272 | Regular | 17 | 0 | 3 |
 | 86 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 87 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
