@@ -44,6 +44,18 @@ final class WindowsMicrophoneTests: XCTestCase {
         try WindowsMicrophone.start(host, uniqueID: uniqueID, on: queue) { [unowned self] in self.events.append($0) }
     }
 
+    func testStoppingCanReleaseAnOwnerThatStopsTheSameMicrophone() throws {
+        let stopped = expectation(description: "Microphone stopped")
+        weak var owner: PlatformMicrophone?
+        let microphone = try WindowsMicrophone.start(host, uniqueID: nil, on: queue) { [token = PlatformBlockObservation { owner?.stop() }] _ in
+            token.cancel()
+        }
+        owner = microphone
+        queue.async { microphone.stop(); stopped.fulfill() }
+        wait(for: [stopped], timeout: 3)
+        XCTAssertEqual(host.source.closed, 1)
+    }
+
     func testTheDefaultAndAChosenDeviceAreOpened() throws {
         XCTAssertEqual(try start().sampleRate, 44_100)
         _ = try start("{0.0.1.00000000}.{a}")

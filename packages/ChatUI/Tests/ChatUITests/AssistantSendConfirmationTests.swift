@@ -48,7 +48,7 @@ extension ChatHistoryMediaModeTests {
         let storageLocked = AIAssistantEncryptedStorage.isLocked; AIAssistantEncryptedStorage.setLocked(false); defer { AIAssistantEncryptedStorage.setLocked(storageLocked) }
         let locked = LocalAgentPasscodeGate.shared.isLocked; LocalAgentPasscodeGate.shared.setLocked(false); defer { LocalAgentPasscodeGate.shared.setLocked(locked) }
         let chats = AIAssistantChats.shared(context: context), contents = chats.current
-        contents.floatingWindow = overlay; chats.floating = ({ $0 === contents }, { _ in }, {}, { nil }, { true }); defer { chats.floating = nil }
+        contents.floatingWindow = overlay; chats.floating = ({ $0 === contents }, { _ in }, { _ in }, {}, { nil }, { true }); defer { chats.floating = nil }
         var messages: [Message] = []
         let view = contents.historyView.start(next: { h, _ in messages = h.entries.map(\.message) }); defer { view.dispose() }
         var offered: LocalAgentConfirmation?

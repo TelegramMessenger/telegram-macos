@@ -158,7 +158,7 @@ public final class HiddenChatsContext {
 
     public let visibility: Signal<HiddenChatsVisibility, NoError>
 
-    private init(accountId: AccountRecordId, userId: PeerId, postbox: Postbox, account: Account) {
+    init(accountId: AccountRecordId, userId: PeerId, postbox: Postbox, account: Account?) {
         self.accountId = accountId
         self.userId = userId
         self.postbox = postbox
@@ -467,10 +467,15 @@ public final class HiddenChatsContext {
             return .complete()
         }
         let directory = current.slot.directory
-        try? FileManager.default.removeItem(at: directory.appendingPathComponent(self.chatsFileName))
-        try? FileManager.default.removeItem(at: directory.appendingPathComponent(self.prefsFileName))
+        for name in [self.chatsFileName, self.prefsFileName] {
+            do {
+                try FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+            } catch {
+                try? current.slot.scrubFile(name: name)
+            }
+        }
         let others = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { name in
-            return name.hasPrefix(HiddenChatsContext.chatsFilePrefix) && current.slot.readPaddedSealedFile(name: name, label: HiddenChatsContext.chatsLabel) != nil
+            return name != self.chatsFileName && name.hasPrefix(HiddenChatsContext.chatsFilePrefix) && current.slot.readPaddedSealedFile(name: name, label: HiddenChatsContext.chatsLabel) != nil
         }
         if others.isEmpty, (try? store.remove(current.slot)) != nil {
             HiddenChatsEntry.shared.setSlot(current.slot.index, occupied: false)

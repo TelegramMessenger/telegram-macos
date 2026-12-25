@@ -433,6 +433,7 @@ public final class AIFloatingAssistant {
         AIAssistantChats.shared(context: context).floating = (
             isShowing: { [weak self] contents in self?.panel != nil && self?.contents === contents },
             show: { [weak self] id in self?.switchConversation(id) },
+            forget: { [weak self] id in self?.forget(id) },
             toggle: { [weak self] in self?.toggleContext() },
             menu: { [weak self] in self?.chatMenuData() },
             isAuto: { [weak self] in self?.pinnedConversation == nil }
@@ -760,7 +761,7 @@ public final class AIFloatingAssistant {
         if let peer = AIFloatingAssistant.currentChat?(context)?.peer.id.toInt64(), let conversation = chats.store.conversation(peer: peer) {
             ids.insert(conversation.id)
         }
-        [contents, spare?.contents].compactMap { $0?.conversationId }.forEach { ids.insert($0) }
+        [contents, spare?.contents].compactMap { $0 }.filter(chats.has).forEach { ids.insert($0.conversationId) }
         let state = chats.conversationState(ids: ids)
         updateHints()
         let live = AIAssistantLiveTranscript.isAnyLive
@@ -964,9 +965,9 @@ public final class AIFloatingAssistant {
                 pinnedConversation = nil
                 refreshHeaderIcon()
             }
-        } else if pinnedConversation == nil, let id = contents?.conversationId, chats.isBusy(id) {
-            taskLock = id
-            pinnedConversation = id
+        } else if pinnedConversation == nil, let contents, chats.has(contents), contents.isBusy {
+            taskLock = contents.conversationId
+            pinnedConversation = contents.conversationId
             refreshHeaderIcon()
         }
     }
@@ -1357,11 +1358,8 @@ public final class AIFloatingAssistant {
         if let peer = target.peer {
             contents = chats.contents(chats.store.chatConversation(peer: peer.id.toInt64(), title: peer.displayTitle).id)
             contents.companion = peer
-        } else if let key = target.conversationKey.map({ AIAssistantEmbeddedChat.conversationStoreKey($0, account: context.account.id.int64) }) {
-            let stored = UserDefaults.standard.object(forKey: key) as? Int
-            let id = stored.map(Int32.init).flatMap { chats.store.conversation($0)?.id } ?? chats.freshChat(project: nil)
-            UserDefaults.standard.set(Int(id), forKey: key)
-            contents = chats.contents(id)
+        } else if let key = target.conversationKey {
+            contents = chats.contents(AIAssistantEmbeddedChat.conversation(key: key, title: target.title, chats: chats, place: .panel))
         } else {
             contents = generalContents()
         }
@@ -1902,7 +1900,13 @@ public final class AIFloatingAssistant {
         if let current = chats.store.conversation(chats.store.current), current.isDisposable {
             return current.id
         }
-        return chats.freshChat(project: nil)
+        return chats.freshChat(project: nil, in: .panel) ?? chats.fallbackChat
+    }
+
+    private func forget(_ id: Int32) {
+        if taskLock == id { taskLock = nil }
+        if chosenConversation == id { chosenConversation = nil }
+        if pinnedConversation == id { pinnedConversation = nil }
     }
 
     private func generalContents() -> AIAssistantChatContents {
@@ -1992,13 +1996,12 @@ public final class AIFloatingAssistant {
             case "auto":
                 self.pin(nil)
             case "new":
-                self.pin(AIAssistantChats.shared(context: self.context).freshChat(project: nil))
+                let chats = AIAssistantChats.shared(context: self.context)
+                guard let created = chats.freshChat(project: nil, in: .panel) else { return chats.storeFull() }
+                self.pin(created)
             case "temporary":
                 let chats = AIAssistantChats.shared(context: self.context)
-                guard let created = chats.makeTemporaryChat() else {
-                    chats.storeFull()
-                    return
-                }
+                guard let created = chats.makeTemporaryChat(in: .panel) else { return chats.storeFull() }
                 self.pin(created)
                 chats.changed()
             case "current":
@@ -2052,8 +2055,8 @@ public final class AIFloatingAssistant {
     }
 
     private func unreadParkedContents() -> AIAssistantChatContents? {
-        let store = AIAssistantChats.shared(context: context).store
-        return [contents, spare?.contents].compactMap { $0 }.first { (store.conversation($0.conversationId)?.unread ?? 0) > 0 }
+        let chats = AIAssistantChats.shared(context: context)
+        return [contents, spare?.contents].compactMap { $0 }.first { chats.has($0) && (chats.store.conversation($0.conversationId)?.unread ?? 0) > 0 }
     }
 
     private func updateHints() {

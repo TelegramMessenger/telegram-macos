@@ -24,6 +24,8 @@ final class PlatformDisplayAwakeTests: XCTestCase {
         XCTAssertTrue(awake.isHeld)
         XCTAssertEqual(recorder.acquired, 1)
         XCTAssertEqual(recorder.released, 0)
+        awake.hold(false)
+        XCTAssertEqual(recorder.released, 1)
     }
 
     func testPauseAndResumePairEveryAcquisitionWithOneRelease() {

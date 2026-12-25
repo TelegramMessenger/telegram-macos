@@ -38,7 +38,7 @@ public final class TelegramStart {
     private let shared: StartShared
     private let navigation: LoomNavigationHost
     private let libraries: StartLibraries
-    private let settings = StartSettings()
+    private let settings = UserDefaults.settings
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
     private var signIn: SignIn?
@@ -86,6 +86,8 @@ public final class TelegramStart {
         ChatListUIHooks.install(.placeholder)
         StartChat.install()
         TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }, topicFile: ForumUI.makeIconFile, topicImage: makeTopicIcon, generalTopicImage: makeGeneralTopicIcon))
+        KeyboardShortcutsCatalog.install()
+        StartMenuKeys.install(in: window, quit: { Platform.current.application.terminate() }, minimize: { Platform.current.application.hide() })
         window.rootController = navigation
         navigation.loadViewIfNeeded(window.root.bounds)
         navigation.viewWillAppear(false)
@@ -149,7 +151,7 @@ public final class TelegramStart {
     }
 
     public func finish() {
-        settings.save()
+        settings.synchronize()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
     }
 

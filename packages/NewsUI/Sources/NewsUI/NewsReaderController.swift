@@ -807,12 +807,12 @@ final class NewsReaderController {
     private func readingScrollOffset(_ feed: NewsFeedList, at target: CFTimeInterval?) -> (offset: CGFloat, residual: Bool) {
         let model = Self.scrollOffset(of: feed)
         guard let (view, scroll) = Self.scrollView(of: feed), let shown = view.animatedScrollOffset(of: scroll) else {
-            lead.rest(at: model, now: ProcessInfo.processInfo.systemUptime)
+            lead.rest(at: model, now: PlatformClock.now)
             return (model, false)
         }
         let visual = model + (shown - scroll.scrollOffset.y)
         guard let target else { return (visual, true) }
-        return (lead.offset(shown: visual, model: model, now: ProcessInfo.processInfo.systemUptime, target: target), true)
+        return (lead.offset(shown: visual, model: model, now: PlatformClock.now, target: target), true)
     }
 
     private func readingProbe(scrollOffset: CGFloat? = nil) -> CGFloat {
@@ -935,7 +935,7 @@ final class NewsReaderController {
         releaseReadingHoldIfPassed()
         if let view = frontPage.feed.rows.view { attachGlide(view) }
         let starting = !readingTicker.isRunning
-        let reading = readingScrollOffset(frontPage.feed, at: starting ? ProcessInfo.processInfo.systemUptime + frameInterval() : nil)
+        let reading = readingScrollOffset(frontPage.feed, at: starting ? PlatformClock.now + frameInterval() : nil)
         if reading.residual, !isJumping, let view = frontPage.feed.rows.view {
             if starting { publishReading(readingAt(scrollOffset: reading.offset, jump: false)) }
             readingTicker.start(on: view) { [weak self] target in
@@ -1055,7 +1055,7 @@ final class NewsReaderController {
         let from = duration > 0 && abs(travel) > viewport ? (travel > 0 ? finalScroll - viewport : finalScroll + viewport) : (duration > 0 ? scroll.scrollOffset.y : finalScroll)
         view.scroll(scroll, toOffset: from, animated: false)
         if duration > 0 {
-            jumpMotion = JumpMotion(target: target, from: targetTop - scroll.scrollOffset.y, to: targetTop - finalScroll, start: ProcessInfo.processInfo.systemUptime, duration: duration)
+            jumpMotion = JumpMotion(target: target, from: targetTop - scroll.scrollOffset.y, to: targetTop - finalScroll, start: PlatformClock.now, duration: duration)
             jumpTicker.start(on: view) { [weak self] time in self?.jumpFrame(time); return true }
         }
         landing = Landing(target: target, top: targetTop - finalScroll)

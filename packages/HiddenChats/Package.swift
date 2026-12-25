@@ -46,7 +46,7 @@ package = Package(
             path: "Sources/HiddenChats"),
         .testTarget(
             name: "HiddenChatsTests",
-            dependencies: ["HiddenChats"],
+            dependencies: ["HiddenChats", "HiddenSpace", .product(name: "SharedCore", package: "SharedCore")],
             path: "Tests/HiddenChatsTests"),
     ]
 )

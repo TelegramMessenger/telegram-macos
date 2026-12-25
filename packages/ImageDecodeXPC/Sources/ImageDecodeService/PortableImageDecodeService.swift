@@ -52,19 +52,7 @@ enum PortableImageDecodeService {
             if request.source.starts(with: PortableIcon.icoSignature) {
                 return try icon(request, workingSet: workingSet, isCancelled: isCancelled)
             }
-            if request.source.starts(with: [0x42, 0x4d]) {
-                let options = request.options
-                guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
-                      !options.gifSession, !options.webPSession else { return nil }
-                try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: WindowsBitmap.type))
-                guard let bitmap = WindowsBitmap(request.source) else { return nil }
-                var reply = ImageDecodeReply(width: bitmap.width, height: bitmap.height)
-                reply.type = WindowsBitmap.type
-                reply.properties = ["PixelWidth": bitmap.width, "PixelHeight": bitmap.height, "Orientation": 1]
-                if options.probeOnly { return reply }
-                guard let image = try bitmap.decode(maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
-                return raster(image, reply: reply, opaque: !bitmap.hasAlpha, options: options)
-            }
+            if WindowsBitmap.matches(request.source) { return try bitmap(request, workingSet: workingSet, isCancelled: isCancelled) }
             if PhotoshopPicture.matches(request.source) { return try photoshop(request, workingSet: workingSet, isCancelled: isCancelled) }
             if NetpbmPicture.hasHeader(request.source) {
                 return try netpbm(request, workingSet: workingSet, isCancelled: isCancelled)
@@ -229,6 +217,28 @@ enum PortableImageDecodeService {
         return try reply(picture, PhotoshopPicture.type, count: 1, options: options, workingSet: workingSet) {
             picture.premultipliedBGRA(width: $0, height: $1, isTurned: $2, isCancelled: isCancelled)
         }
+    }
+
+    private static func bitmap(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+        let options = request.options
+        guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
+              !options.gifSession, !options.webPSession else { return nil }
+        try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: WindowsBitmap.type))
+        guard let picture = WindowsBitmap([UInt8](request.source)),
+              picture.width * picture.height <= PictureDecoder.maximumPixels,
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) else { return nil }
+        var reply = described(WindowsBitmap.type, width: picture.width, height: picture.height, orientation: 1)
+        if options.probeOnly { return reply }
+        let side = max(picture.width, picture.height)
+        let width = max(1, picture.width * maximum / side), height = max(1, picture.height * maximum / side)
+        guard ImageDecodeLimits.validOutput(width: width, height: height) else { return nil }
+        try workingSet.reserve(request.source.count + picture.bufferBytes + width * height * 12)
+        guard let decoded = picture.premultipliedBGRA(width: width, height: height, isCancelled: isCancelled) else { return nil }
+        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (width, height, width * 4)
+        reply.pixels = Data(decoded.pixels)
+        reply.opaque = decoded.opaque
+        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
     }
 
     private static func reply(_ picture: RowPicture, _ type: String, count: Int, options: ImageDecodeOptions, workingSet: ImageDecodeWorkingSet,

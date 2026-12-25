@@ -9,7 +9,7 @@ final class PreviewSenderSendTests: XCTestCase {
     }
 
     private func refusal(_ check: PreviewSenderSendCheck, ready: Bool = true, boosts: Int32? = nil, waiting: Set<Int> = [], bans: [Int?: String] = [:], lifted: Set<Int?> = []) -> PreviewSenderSendCheck.Refusal? {
-        check.refusal(isReady: ready, boosts: boosts, isArchiveReady: { !waiting.contains($0) }) { item, boosts in
+        check.refusal(isReady: ready, boosts: boosts, archive: { waiting.contains($0) ? .waiting : .ready }) { item, boosts in
             boosts != nil && lifted.contains(item) ? nil : bans[item]
         }
     }
@@ -32,7 +32,7 @@ final class PreviewSenderSendTests: XCTestCase {
                         }
                         let reasons: [(Bool, PreviewSenderSendCheck.Refusal)] = [
                             (!ready, .preparing), (slow == .locked, .slowMode), (slow == .active && typed && (!hasCaption || count == 11), .captionInSlowMode),
-                            (waiting != nil, .archive(waiting ?? 0)), (!banned.isEmpty, .banned(textBan && apart ? "text" : "file", items: banned, boosts: nil))
+                            (waiting != nil, .archive(waiting ?? 0, .waiting)), (!banned.isEmpty, .banned(textBan && apart ? "text" : "file", items: banned, boosts: nil))
                         ]
                         let result = refusal(check(count, caption: caption, grouped: grouped, slow: slow, typed: typed ? 3 : 0, text: typed), ready: ready, waiting: waiting.map { [$0] } ?? [], bans: bans)
                         XCTAssertEqual(result, reasons.first { $0.0 }?.1, "\(count) \(flags) \(String(describing: slow)) \(String(describing: waiting))")
@@ -50,14 +50,19 @@ final class PreviewSenderSendTests: XCTestCase {
         XCTAssertNil(refusal(check(2, slow: .active)))
     }
 
-    func testAnArchiveStopsBeforeLaterFilesAreAsked() {
-        var asked: [Int?] = []
-        let result = check(4, text: true).refusal(isReady: true, boosts: 3, isArchiveReady: { $0 != 2 }) { item, _ in
-            asked.append(item)
-            return "no"
+    func testAnArchiveStopsBeforeTheFilesAreAskedAndAFailedOneComesFirst() {
+        for state in [PreviewSenderArchiveState.waiting, .failed, .tooLarge] {
+            var asked: [Int?] = []
+            let result = check(4, text: true).refusal(isReady: true, boosts: 3, archive: { $0 == 2 ? state : .ready }) { item, _ in
+                asked.append(item)
+                return "no"
+            }
+            XCTAssertEqual(result, .archive(2, state))
+            let mixed = check(4, text: true).refusal(isReady: true, boosts: nil, archive: { $0 == 3 ? state : .waiting }) { _, _ in nil }
+            XCTAssertEqual(mixed, .archive(state == .waiting ? 0 : 3, state))
+            XCTAssertEqual(asked, [])
+            XCTAssertNil(check(4).refusal(isReady: true, boosts: nil, archive: { $0 == 2 ? .packing : .ready }) { _, _ in nil })
         }
-        XCTAssertEqual(result, .archive(2))
-        XCTAssertEqual(asked, [0, 1])
     }
 
     func testBoostsHelpOnlyWhenTheyLiftEveryBan() {
@@ -72,13 +77,13 @@ final class PreviewSenderSendTests: XCTestCase {
         let window = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/PreviewSenderUI/Loom/media.preview_sender.loom").standardizedFileURL
         let text = try String(contentsOf: window, encoding: .utf8)
         let answers: [(PreviewSenderSendCheck.Refusal, [Value])] = [
-            (.preparing, ["sourceInvalid", ""]), (.captionInSlowMode, ["slowModeMultiple", ""]), (.banned("no", items: [1], boosts: nil), ["permissionError", "no"]), (.banned("no", items: [1], boosts: 7), ["boostNeeded", "7"])
+            (.preparing, ["sourceInvalid", ""]), (.archive(0, .failed), ["archiveFailed", ""]), (.archive(0, .tooLarge), ["archiveTooLarge", ""]), (.captionInSlowMode, ["slowModeMultiple", ""]), (.banned("no", items: [1], boosts: nil), ["permissionError", "no"]), (.banned("no", items: [1], boosts: 7), ["boostNeeded", "7"])
         ]
         for (refusal, answer) in answers {
             XCTAssertEqual(refusal.answer, answer)
             XCTAssertTrue(text.contains("status == \"\(answer[0].asString ?? "")\""), "\(answer)")
         }
-        XCTAssertEqual([PreviewSenderSendCheck.Refusal.slowMode, .archive(3)].map(\.answer), [["blocked", ""], ["blocked", ""]])
+        XCTAssertEqual([PreviewSenderSendCheck.Refusal.slowMode, .archive(3, .waiting)].map(\.answer), [["blocked", ""], ["blocked", ""]])
     }
 
     func testTextApartIsPaidAsAMessage() {

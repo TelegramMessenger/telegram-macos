@@ -134,19 +134,12 @@ func installSettingsUIHooks() {
     installSelectColorHooks()
 }
 
-#if DEBUG
-private var keyboardShortcutsCatalogObservation: AnyObject?
-#endif
 private var keyboardShortcutsMenuSync: Disposable?
 private var keyboardShortcutsLaunchObserver: NSObjectProtocol?
 
 func installKeyboardShortcuts() {
+    KeyboardShortcutsCatalog.install()
     let shortcuts = Shortcuts.shared
-    shortcuts.catalogProvider = { KeyboardShortcutsCatalog.load() }
-    shortcuts.install(store: Shortcuts.Store(load: { FastSettings.keyboardShortcuts }, save: { FastSettings.keyboardShortcuts = $0 }))
-    #if DEBUG
-    keyboardShortcutsCatalogObservation = KeyboardShortcutsCatalog.observe { shortcuts.setCatalog($0) }
-    #endif
     keyboardShortcutsLaunchObserver = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didFinishLaunching), object: nil, queue: .main) { _ in
         keyboardShortcutsMenuSync = shortcuts.changes.start(next: { _ in
             guard let menu = Platform.current.application.nativeMainMenu, shortcuts.isCatalogLoaded || shortcuts.isCustomized else { return }

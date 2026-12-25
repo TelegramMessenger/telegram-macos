@@ -15,6 +15,36 @@ public protocol PlatformVideoFrameReader: AnyObject {
     func image(at index: Int) -> PlatformImage?
 }
 
+public final class SteppedVideoFrameReader: PlatformVideoFrameReader {
+    public let frameCount: Int
+    private let rate: Double
+    private let targetFps: Int
+    private let rewind: () -> Bool
+    private let next: () -> (() -> PlatformImage?)?
+    private var position = -1
+    private var current: PlatformImage?
+
+    public init(duration: Double, frameRate: Double, targetFps: Int, rewind: @escaping () -> Bool, next: @escaping () -> (() -> PlatformImage?)?) {
+        rate = frameRate > 0 ? frameRate : Double(targetFps)
+        frameCount = max(1, Int(min(duration * Double(targetFps), Double(Int32.max))))
+        (self.targetFps, self.rewind, self.next) = (targetFps, rewind, next)
+    }
+
+    public func image(at index: Int) -> PlatformImage? {
+        let target = Int(Double(index) * rate / Double(targetFps))
+        if target < position {
+            guard rewind() else { return nil }
+            position = -1
+        }
+        var latest: (() -> PlatformImage?)?
+        while position < target, let frame = next() {
+            (position, latest) = (position + 1, frame)
+        }
+        if let image = latest?() { current = image }
+        return current
+    }
+}
+
 public protocol PlatformVideoFrameWriter: AnyObject {
     func append(_ image: PlatformImage, atFrame index: Int) -> Bool
     func finish(frameCount: Int) -> Bool

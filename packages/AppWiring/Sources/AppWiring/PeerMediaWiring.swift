@@ -1,11 +1,13 @@
 import ChatCore
 import EntertainmentUI
+import FeatureNavigation
 import Foundation
 import InputDataUI
 import MediaRecorder
 import NewsUI
 import PeerMediaPaging
 import PeerMediaUI
+import PollResultsUI
 import Postbox
 import PremiumUI
 import StarsUI
@@ -19,8 +21,10 @@ import TelegramScreenBackend
 
 public enum AppHooks {
     public static func install() {
+        FeatureNavigationHooks.install(featureNavigationHooks())
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
+        PollResultsHooks.install(pollResultsHooks())
         VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()
         var stars = StarsHooks()
         stars.premiumValueIsBusiness = { $0.isBusiness }
