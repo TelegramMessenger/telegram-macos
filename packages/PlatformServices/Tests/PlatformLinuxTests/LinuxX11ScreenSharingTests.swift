@@ -8,11 +8,25 @@ final class LinuxX11ScreenSharingTests: XCTestCase {
         var monitors: [LinuxX11ShareMonitor] = []
         var windows: [LinuxX11ShareWindow] = []
         var willRead: () -> Void = {}
+        var picture: LinuxX11SharePicture?
+        var asked: [String] = []
 
         func read() -> (monitors: [LinuxX11ShareMonitor], windowsFromFrontToBack: [LinuxX11ShareWindow]) {
             willRead()
             return (monitors, windows)
         }
+
+        func pictures(of source: (kind: PlatformShareSource.Kind, number: UInt32), _ settings: PlatformSharePreviewSettings, active: @escaping () -> Bool) -> () -> LinuxX11SharePicture? {
+            asked.append("\(source.kind) \(source.number) \(settings.maximumWidth)x\(settings.maximumHeight)")
+            return { [unowned self] in active() ? picture : nil }
+        }
+    }
+
+    private final class Surface: PlatformVideoSurface {
+        var shown: [PlatformVideoFrame] = []
+        var clears = 0
+        func show(_ frame: PlatformVideoFrame) { shown.append(frame) }
+        func clear() { clears += 1 }
     }
 
     private let system = System()
@@ -23,6 +37,23 @@ final class LinuxX11ScreenSharingTests: XCTestCase {
         self?.reading += 1
         return PlatformBlockObservation { self?.reading -= 1 }
     })
+
+    private let surface = Surface()
+    private let content = NSObject()
+    private let settings = PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: false)
+    private var takePicture: (() -> Void)?
+    private var intervals: [TimeInterval] = []
+    private var running = 0
+    private lazy var previewing = LinuxX11ScreenSharing(system: system, ownProcess: 1, makeSurface: { [content, surface] in (content, surface) }, takePictures: { [weak self] interval, action in
+        self?.takePicture = action
+        self?.intervals.append(interval)
+        self?.running += 1
+        return PlatformBlockObservation { self?.running -= 1 }
+    })
+
+    private func frame(red: UInt8, green: UInt8, blue: UInt8) -> PlatformVideoFrame? {
+        PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([red, green, blue, 255]))).flatMap { PlatformVideoFrame($0) }
+    }
 
     private func monitor(_ number: Int, _ name: String, x: Double, width: Double = 1920, height: Double = 1080, isPrimary: Bool = false) -> LinuxX11ShareMonitor {
         LinuxX11ShareMonitor(number: number, monitor: LinuxMonitor(name: name, geometry: LinuxRect(x: x, y: 0, width: width, height: height), isPrimary: isPrimary))
@@ -89,7 +120,113 @@ final class LinuxX11ScreenSharingTests: XCTestCase {
         system.monitors = [monitor(5, "screen", x: 0)]
         system.windows = [window(30), window(10), window(20)]
         XCTAssertEqual(sharing.sources(), [screen(5, "Screen"), source(30), source(10), source(20)])
-        XCTAssertNil(sharing.preview(of: source(30).id, PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: false)))
+    }
+
+    func testAPreviewShowsEveryNewPictureOnlyWhileItRuns() throws {
+        let preview = try XCTUnwrap(previewing.preview(of: source(30).id, settings))
+        XCTAssertTrue(preview.content === content)
+        XCTAssertEqual(running, 0)
+        XCTAssertEqual(system.asked, [])
+        preview.setRunning(true)
+        XCTAssertEqual(intervals, [2])
+        XCTAssertEqual(system.asked, ["window 30 270x180"])
+        let take = try XCTUnwrap(takePicture)
+        take()
+        XCTAssertEqual(surface.shown, [])
+        system.picture = LinuxX11SharePicture(width: 1, height: 1, bgrx: [10, 20, 200, 0])
+        take()
+        take()
+        XCTAssertEqual(surface.shown, [frame(red: 200, green: 20, blue: 10)])
+        system.picture = LinuxX11SharePicture(width: 1, height: 1, bgrx: [200, 20, 10, 0])
+        take()
+        system.picture = nil
+        take()
+        XCTAssertEqual(surface.shown, [frame(red: 200, green: 20, blue: 10), frame(red: 10, green: 20, blue: 200)])
+        XCTAssertEqual([running, surface.clears], [1, 0])
+        preview.setRunning(false)
+        XCTAssertEqual([running, surface.clears], [0, 1])
+        system.picture = LinuxX11SharePicture(width: 1, height: 1, bgrx: [200, 20, 10, 0])
+        take()
+        XCTAssertEqual(surface.shown.count, 2)
+        preview.setRunning(true)
+        takePicture?()
+        XCTAssertEqual(surface.shown.count, 3)
+    }
+
+    func testOnlySourcesThatX11CanNameHaveAPreview() {
+        for id in ["", "30", "desktop_capturer_pipewire", "desktop_capturer_screen_-1", "desktop_capturer_window_0", "desktop_capturer_window_-2",
+                   "desktop_capturer_window_4294967296", "desktop_capturer_window_030"] {
+            XCTAssertNil(previewing.preview(of: id, settings), id)
+        }
+        XCTAssertNotNil(previewing.preview(of: "desktop_capturer_window_4294967295", settings))
+        XCTAssertNotNil(previewing.preview(of: "desktop_capturer_screen_0", settings))
+        var still = settings
+        still.framesPerSecond = 0
+        XCTAssertNil(previewing.preview(of: "desktop_capturer_screen_0", still))
+        XCTAssertNil(sharing.preview(of: "desktop_capturer_screen_0", settings))
+        XCTAssertTrue(previewing.preview(of: "desktop_capturer_screen_0", settings)?.content === content)
+    }
+
+    func testPicturesFitIntoTheAskedSizeAndNeverGrow() {
+        func size(_ width: Int, _ height: Int) -> [Int] {
+            let size = settings.size(fitting: width, height)
+            return [size.width, size.height]
+        }
+        XCTAssertEqual(size(1920, 1080), [270, 151])
+        XCTAssertEqual(size(800, 600), [240, 180])
+        XCTAssertEqual(size(270, 180), [270, 180])
+        XCTAssertEqual(size(100, 50), [100, 50])
+        XCTAssertEqual(size(100, 360), [50, 180])
+        XCTAssertEqual(size(5000, 10), [270, 1])
+        XCTAssertEqual(size(10, 5000), [1, 180])
+    }
+
+    func testAPictureIsReadInPartsThatFitIntoOneAnswer() throws {
+        func picture(_ width: Int, _ height: Int, _ asked: (width: Int, height: Int), rows most: Int, pixels: [UInt8]? = nil) -> (picture: LinuxX11SharePicture?, parts: [Range<Int>]) {
+            var parts: [Range<Int>] = [], settings = self.settings
+            (settings.maximumWidth, settings.maximumHeight) = asked
+            let picture = LinuxX11SharePicture(width: width, height: height, settings, largestAnswer: most * width * 4 + 3) { top, count in
+                parts.append(top ..< top + count)
+                return pixels.map { Array($0[top * width * 4 ..< (top + count) * width * 4]) } ?? [UInt8](repeating: 7, count: width * count * 4)
+            }
+            return (picture, parts)
+        }
+        let pixels = (0 ..< 4 * 12 * 4).map { UInt8(truncatingIfNeeded: $0 * 37) }
+        let whole = LinuxX11SharePicture(width: 2, height: 6, bgrx: PlatformPixels.averaged(pixels, from: (4, 12), to: (2, 6), rounded: true))
+        XCTAssertEqual(picture(4, 12, (2, 6), rows: 12, pixels: pixels).picture, whole)
+        XCTAssertEqual(picture(4, 12, (2, 6), rows: 12, pixels: pixels).parts, [0 ..< 12])
+        XCTAssertEqual(picture(4, 12, (2, 6), rows: 5, pixels: pixels).picture, whole)
+        XCTAssertEqual(picture(4, 12, (2, 6), rows: 5, pixels: pixels).parts, [0 ..< 4, 4 ..< 8, 8 ..< 12])
+        XCTAssertEqual(picture(4, 12, (9, 20), rows: 5, pixels: pixels).picture, LinuxX11SharePicture(width: 4, height: 12, bgrx: pixels))
+        XCTAssertEqual(picture(4, 12, (1, 3), rows: 3).parts, [0 ..< 3, 4 ..< 7, 8 ..< 11])
+        XCTAssertEqual(picture(4, 12, (1, 3), rows: 3).picture, LinuxX11SharePicture(width: 1, height: 3, bgrx: [UInt8](repeating: 7, count: 12)))
+        XCTAssertNil(picture(0, 12, (2, 6), rows: 5).picture)
+        XCTAssertNil(picture(4, 0, (2, 6), rows: 5).picture)
+        XCTAssertNil(picture(4, 12, (0, 6), rows: 5).picture)
+        XCTAssertNil(LinuxX11SharePicture(width: 4, height: 2, settings) { _, _ in nil })
+        XCTAssertNil(LinuxX11SharePicture(width: 4, height: 2, settings) { _, count in [UInt8](repeating: 0, count: count * 4 * 3) })
+    }
+
+    func testThePointerIsMixedIntoTheRowsThatItCovers() {
+        let gray = [UInt8](repeating: 100, count: 3 * 2 * 4), solid: [UInt8] = [1, 2, 3, 255], clear: [UInt8] = [0, 0, 0, 0], half: [UInt8] = [100, 50, 0, 128]
+        func drawn(_ left: Int, _ top: Int, from first: Int = 0) -> [[UInt8]] {
+            var rows = gray
+            LinuxX11SharePointer(left: left, top: top, width: 2, height: 2, bgra: ([9, 9] + solid + clear + half + solid).dropFirst(2)).draw(on: &rows, from: first, width: 3)
+            return stride(from: 0, to: rows.count, by: 4).map { Array(rows[$0 ..< $0 + 4]) }
+        }
+        let old: [UInt8] = [100, 100, 100, 100], new: [UInt8] = [1, 2, 3, 100], mixed: [UInt8] = [150, 100, 50, 100]
+        XCTAssertEqual(drawn(1, 0), [old, new, old, old, mixed, new])
+        XCTAssertEqual(drawn(1, 7, from: 7), [old, new, old, old, mixed, new])
+        XCTAssertEqual(drawn(2, 1), [old, old, old, old, old, new])
+        XCTAssertEqual(drawn(-1, -1), [new, old, old, old, old, old])
+        XCTAssertEqual(drawn(0, 6, from: 7), [mixed, new, old, old, old, old])
+        for outside in [drawn(3, 0), drawn(-2, 0), drawn(0, 2), drawn(0, -2)] { XCTAssertEqual(outside, [old, old, old, old, old, old]) }
+        var rows = gray
+        LinuxX11SharePointer(left: 0, top: 0, width: 2, height: 2, bgra: [1, 2, 3, 255]).draw(on: &rows, from: 0, width: 3)
+        XCTAssertEqual(rows, gray)
+        rows.removeLast(11)
+        LinuxX11SharePointer(left: 1, top: 1, width: 1, height: 1, bgra: solid[...]).draw(on: &rows, from: 0, width: 3)
+        XCTAssertEqual(rows, Array(gray.dropLast(11)))
     }
 
     func testObserversHearOnlyAboutChangesAndWindowsKeepTheirPlaces() throws {

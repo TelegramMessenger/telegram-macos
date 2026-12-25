@@ -10,6 +10,7 @@ public enum LinuxServices {
         public var transport: LinuxGeocoder.Transport
         public var glass: (host: LinuxGlassHost, capability: LinuxGlassMode)?
         public var sharing: DesktopShareTransport?
+        public var shareSurface: () -> PlatformShareSurface?
         public var hyprland: ((String) -> String)?
         public var network: PlatformNetwork?
         public var passkeys: PlatformPasskeys?
@@ -24,8 +25,10 @@ public enum LinuxServices {
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
+                    shareSurface: @escaping () -> PlatformShareSurface? = { nil },
                     hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
                     timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil, systemProxy: PlatformSystemProxy? = nil) {
+            self.shareSurface = shareSurface
             (self.geocoder, self.transport, self.glass, self.sharing, self.hyprland) = (geocoder, transport, glass, sharing, hyprland)
             (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
             (self.timeZone, self.followsTimeZone, self.films, self.systemProxy) = (timeZone, followsTimeZone, films, systemProxy)
@@ -46,7 +49,7 @@ public enum LinuxServices {
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
             glass: options.glass.map { LinuxGlassFactory(host: $0.host, capability: $0.capability) },
             captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning,
-            screenSharing: LinuxX11ShareServer().map { LinuxX11ScreenSharing(system: $0) }, films: options.films, systemProxy: options.systemProxy)
+            screenSharing: LinuxX11ShareServer().map { LinuxX11ScreenSharing(system: $0, makeSurface: options.shareSurface) }, films: options.films, systemProxy: options.systemProxy)
     }
 
     private static let followed = NSLock()

@@ -36,18 +36,83 @@ public struct LinuxX11ShareWindow: Equatable {
     }
 }
 
+public struct LinuxX11SharePicture: Equatable {
+    static let largestAnswer = 1 << 22
+
+    public var width: Int
+    public var height: Int
+    public var bgrx: [UInt8]
+
+    public init(width: Int, height: Int, bgrx: [UInt8]) {
+        (self.width, self.height, self.bgrx) = (width, height, bgrx)
+    }
+
+    init?(width: Int, height: Int, _ settings: PlatformSharePreviewSettings, largestAnswer: Int = largestAnswer, rows: (_ top: Int, _ count: Int) -> [UInt8]?) {
+        guard min(width, height, settings.maximumWidth, settings.maximumHeight) > 0 else { return nil }
+        guard width <= largestAnswer / 4 else { return nil }
+        let size = settings.size(fitting: width, height), most = largestAnswer / (width * 4)
+        var bgrx: [UInt8] = [], line = 0
+        while line < size.height {
+            let top = line * height / size.height
+            let next = min(size.height, max(line + 1, (top + most) * size.height / height))
+            let count = min(most, next * height / size.height - top)
+            guard let strip = rows(top, count), strip.count == width * count * 4 else { return nil }
+            bgrx += PlatformPixels.averaged(strip, from: (width, count), to: (size.width, next - line), rounded: true)
+            line = next
+        }
+        self.init(width: size.width, height: size.height, bgrx: bgrx)
+    }
+
+    var frame: PlatformVideoFrame? {
+        var rgba = bgrx
+        for index in stride(from: 0, to: rgba.count - 3, by: 4) { rgba.swapAt(index, index + 2) }
+        return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(rgba))).flatMap { PlatformVideoFrame($0) }
+    }
+}
+
+struct LinuxX11SharePointer {
+    let left: Int
+    let top: Int
+    let width: Int
+    let height: Int
+    let bgra: ArraySlice<UInt8>
+
+    func draw(on rows: inout [UInt8], from first: Int, width length: Int) {
+        guard bgra.count >= width * height * 4 else { return }
+        let lines = 0 ..< rows.count / (length * 4)
+        for y in 0 ..< height where lines.contains(top + y - first) {
+            for x in 0 ..< width where (0 ..< length).contains(left + x) {
+                let source = bgra.startIndex + (y * width + x) * 4, place = ((top + y - first) * length + left + x) * 4
+                let rest = 255 - Int(bgra[source + 3])
+                for color in 0 ..< 3 { rows[place + color] = UInt8(clamping: Int(bgra[source + color]) + (Int(rows[place + color]) * rest + 127) / 255) }
+            }
+        }
+    }
+}
+
 public protocol LinuxX11ShareSystem: AnyObject {
     func read() -> (monitors: [LinuxX11ShareMonitor], windowsFromFrontToBack: [LinuxX11ShareWindow])
+    func pictures(of source: (kind: PlatformShareSource.Kind, number: UInt32), _ settings: PlatformSharePreviewSettings, active: @escaping () -> Bool) -> () -> LinuxX11SharePicture?
 }
 
 public final class LinuxX11ScreenSharing: PlatformListedScreenSharing {
+    private static let tiles = DispatchQueue(label: "X11 share tiles", qos: .utility)
+    private static let selection = DispatchQueue(label: "X11 share selection", qos: .userInitiated)
+
     private let system: LinuxX11ShareSystem
     private let ownProcess: Int32
+    private let makeSurface: () -> PlatformShareSurface?
     private let schedule: (@escaping () -> Void) -> PlatformObservation
+    private let takePictures: (TimeInterval, @escaping () -> Void) -> PlatformObservation
 
     public init(system: LinuxX11ShareSystem, ownProcess: Int32 = ProcessInfo.processInfo.processIdentifier,
-                schedule: @escaping (@escaping () -> Void) -> PlatformObservation = { PlatformBlockObservation.repeating(every: 2, $0) }) {
-        (self.system, self.ownProcess, self.schedule) = (system, ownProcess, schedule)
+                makeSurface: @escaping () -> PlatformShareSurface? = { nil },
+                schedule: @escaping (@escaping () -> Void) -> PlatformObservation = LinuxX11ScreenSharing.scheduleSourceUpdates,
+                takePictures: ((TimeInterval, @escaping () -> Void) -> PlatformObservation)? = nil) {
+        (self.system, self.ownProcess, self.makeSurface, self.schedule) = (system, ownProcess, makeSurface, schedule)
+        self.takePictures = takePictures ?? { interval, read in
+            PlatformBlockObservation.repeating(every: interval, on: interval >= 1 ? LinuxX11ScreenSharing.tiles : LinuxX11ScreenSharing.selection, read)
+        }
     }
 
     public func currentSources() -> (screens: [PlatformShareSource], windows: [PlatformShareSource]) {
@@ -59,7 +124,21 @@ public final class LinuxX11ScreenSharing: PlatformListedScreenSharing {
 
     public func repeatReading(_ read: @escaping () -> Void) -> PlatformObservation { schedule(read) }
 
-    public func preview(of id: String, _ settings: PlatformSharePreviewSettings) -> PlatformSharePreview? { nil }
+    public func preview(of id: String, _ settings: PlatformSharePreviewSettings) -> PlatformSharePreview? {
+        guard let target = PlatformShareSource.target(of: id), let number = UInt32(exactly: target.number),
+              settings.framesPerSecond.isFinite, settings.framesPerSecond > 0, 1 / settings.framesPerSecond < 1e9, let surface = makeSurface() else { return nil }
+        return PlatformCapturedSharePreview(surface) { [system, takePictures] receive in
+            let lifetime = PlatformBlockObservation {}
+            let next = system.pictures(of: (target.kind, number), settings) { [weak lifetime] in lifetime != nil }
+            var shown: LinuxX11SharePicture?
+            let timer = takePictures(1 / settings.framesPerSecond) {
+                guard let picture = next(), picture != shown, let frame = picture.frame else { return }
+                shown = picture
+                receive(.frame(frame, timestampNanoseconds: Int64(clamping: DispatchTime.now().uptimeNanoseconds)))
+            }
+            return PlatformBlockObservation { withExtendedLifetime(lifetime) { timer.cancel() } }
+        }
+    }
 }
 
 struct LinuxX11Display: Equatable {

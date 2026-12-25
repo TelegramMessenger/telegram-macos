@@ -23,6 +23,12 @@ public struct PlatformSharePreviewSettings: Equatable {
         (self.maximumWidth, self.maximumHeight) = (maximumWidth, maximumHeight)
         (self.framesPerSecond, self.showsCursor) = (framesPerSecond, showsCursor)
     }
+
+    public func size(fitting width: Int, _ height: Int) -> (width: Int, height: Int) {
+        guard width > maximumWidth || height > maximumHeight else { return (width, height) }
+        guard width * maximumHeight > height * maximumWidth else { return (max(1, width * maximumHeight / height), maximumHeight) }
+        return (maximumWidth, max(1, height * maximumWidth / width))
+    }
 }
 
 public protocol PlatformSharePreview: AnyObject {
@@ -30,9 +36,36 @@ public protocol PlatformSharePreview: AnyObject {
     func setRunning(_ running: Bool)
 }
 
+public typealias PlatformShareSurface = (content: AnyObject, frames: PlatformVideoSurface)
+
+public final class PlatformCapturedSharePreview: PlatformSharePreview {
+    public let content: AnyObject
+    private let frames: PlatformVideoSurface
+    private let stream: PlatformCameraStream
+
+    public init(_ surface: PlatformShareSurface, capture: @escaping (@escaping (PlatformCameraEvent) -> Void) -> PlatformObservation?) {
+        (content, frames) = surface
+        stream = PlatformCameraStream(permissions: HeadlessCapturePermissions(statuses: [.video: .granted]), open: capture)
+    }
+
+    public func setRunning(_ running: Bool) {
+        if running {
+            stream.start(preview: frames) { _ in }
+        } else {
+            stream.stop()
+        }
+    }
+}
+
 public extension PlatformShareSource {
     static func identifier(_ kind: Kind, _ number: Int) -> String {
         "desktop_capturer_\(kind == .screen ? "screen" : "window")_\(number)"
+    }
+
+    static func target(of id: String) -> (kind: Kind, number: Int)? {
+        guard let number = id.split(separator: "_").last.flatMap({ Int($0) }) else { return nil }
+        if number >= 0, id == identifier(.screen, number) { return (.screen, number) }
+        return number != 0 && id == identifier(.window, number) ? (.window, number) : nil
     }
 
     static func screens(_ screens: [(number: Int, width: Int, height: Int)]) -> [PlatformShareSource] {
@@ -60,6 +93,10 @@ public protocol PlatformListedScreenSharing: PlatformScreenSharing {
 }
 
 public extension PlatformListedScreenSharing {
+    static func scheduleSourceUpdates(_ read: @escaping () -> Void) -> PlatformObservation {
+        PlatformBlockObservation.repeating(every: 2, read)
+    }
+
     func sources() -> [PlatformShareSource] {
         let current = currentSources()
         return current.screens + current.windows

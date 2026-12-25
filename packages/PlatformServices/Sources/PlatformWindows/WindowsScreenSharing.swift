@@ -26,14 +26,8 @@ public enum WindowsShareTarget: Equatable {
     case window(UInt)
 
     init?(id: String) {
-        guard let number = id.split(separator: "_").last.flatMap({ Int($0) }) else { return nil }
-        if number >= 0, id == PlatformShareSource.identifier(.screen, number) {
-            self = .screen(displayDevice: number)
-        } else if number != 0, id == PlatformShareSource.identifier(.window, number) {
-            self = .window(UInt(bitPattern: number))
-        } else {
-            return nil
-        }
+        guard let (kind, number) = PlatformShareSource.target(of: id) else { return nil }
+        self = kind == .screen ? .screen(displayDevice: number) : .window(UInt(bitPattern: number))
     }
 
     var id: String {
@@ -54,14 +48,14 @@ public protocol WindowsShareHost: AnyObject {
 }
 
 public final class WindowsScreenSharing: PlatformListedScreenSharing {
-    public typealias Surface = (content: AnyObject, frames: PlatformVideoSurface)
+    public typealias Surface = PlatformShareSurface
 
     private let host: WindowsShareHost
     private let makeSurface: () -> Surface?
     private let schedule: (@escaping () -> Void) -> PlatformObservation
 
     public init(host: WindowsShareHost, makeSurface: @escaping () -> Surface?,
-                schedule: @escaping (@escaping () -> Void) -> PlatformObservation = { PlatformBlockObservation.repeating(every: 2, $0) }) {
+                schedule: @escaping (@escaping () -> Void) -> PlatformObservation = WindowsScreenSharing.scheduleSourceUpdates) {
         (self.host, self.makeSurface, self.schedule) = (host, makeSurface, schedule)
     }
 
@@ -71,7 +65,7 @@ public final class WindowsScreenSharing: PlatformListedScreenSharing {
 
     public func preview(of id: String, _ settings: PlatformSharePreviewSettings) -> PlatformSharePreview? {
         guard let target = WindowsShareTarget(id: id), let surface = makeSurface() else { return nil }
-        return WindowsSharePreview(surface) { [host] in host.capture(target, settings, receive: $0) }
+        return PlatformCapturedSharePreview(surface) { [host] in host.capture(target, settings, receive: $0) }
     }
 
     private var screens: [PlatformShareSource] { Self.screens(host.monitorsOfDisplayDevices()) }
@@ -90,24 +84,5 @@ public final class WindowsScreenSharing: PlatformListedScreenSharing {
         return PlatformShareSource.screens(WindowsMonitor.ordered(active, by: \.monitor).map {
             (number: $0.device, width: $0.monitor.bounds.width, height: $0.monitor.bounds.height)
         })
-    }
-}
-
-private final class WindowsSharePreview: PlatformSharePreview {
-    let content: AnyObject
-    private let frames: PlatformVideoSurface
-    private let stream: PlatformCameraStream
-
-    init(_ surface: WindowsScreenSharing.Surface, capture: @escaping (@escaping (PlatformCameraEvent) -> Void) -> PlatformObservation?) {
-        (content, frames) = surface
-        stream = PlatformCameraStream(permissions: HeadlessCapturePermissions(statuses: [.video: .granted]), open: capture)
-    }
-
-    func setRunning(_ running: Bool) {
-        if running {
-            stream.start(preview: frames) { _ in }
-        } else {
-            stream.stop()
-        }
     }
 }
