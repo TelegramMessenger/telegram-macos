@@ -152,7 +152,7 @@ final class PortableVideoStillsTests: XCTestCase {
 
     func testAKeptCursorAsksTheNewCancelAndTheNewSkip() throws {
         let session = try session(patterned())
-        let composition = try XCTUnwrap(session.composition(size: CGSize(width: 16, height: 8), transform: AffineTransform()))
+        let composition = try XCTUnwrap(session.composition(size: CGSize(width: 16, height: 8), transform: AffineTransform()) as? PortableMediaComposition)
         let output = HeadlessPictures(), time = MediaTicks(index: 3, of: (1, 30))
         let first = try XCTUnwrap(MediaPictures(composition, decoder, output, isCancelled: { true }))
         XCTAssertThrowsError(try first.frame(at: time))
