@@ -51,8 +51,7 @@ extension TestWindow {
     }
 
     func announceKey(_ isKey: Bool) {
-        let event: PlatformApplicationEvent = isKey ? .windowDidBecomeKey : .windowDidResignKey
-        NotificationCenter.default.post(name: Platform.current.application.notification(event), object: self)
+        NotificationCenter.default.post(name: isKey ? LoomPlatformWindow.didBecomeKeyNotification : LoomPlatformWindow.didResignKeyNotification, object: self)
     }
 }
 
@@ -65,7 +64,9 @@ extension LoomView {
         #else
         var button: Element?
         runtime.root.forEachDescendant { if button == nil, $0.style.accessibilityRole == "button", label == nil || $0.style.accessibilityLabel == label { button = $0 } }
-        let frame = rect(of: try XCTUnwrap(button))
+        let found = try XCTUnwrap(button)
+        if let press = found.style.onAccessibilityPress { runtime.perform(action: press, on: found, arguments: []); return }
+        let frame = rect(of: found)
         XCTAssertTrue(click(at: CGPoint(x: frame.midX, y: frame.midY)))
         #endif
     }
