@@ -73,7 +73,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 35 | [@ZHURIk29](https://github.com/ZHURIk29) | 997 | Legend | 21 | 10 | 31 |
 | 36 | [@egoritak](https://github.com/egoritak) | 987 | Legend | 21 | 10 | – |
-| 37 | [@korolevpavel](https://github.com/korolevpavel) | 899 | Legend | 45 | 2 | 106 |
+| 37 | [@korolevpavel](https://github.com/korolevpavel) | 937 | Legend | 46 | 2 | 106 |
 | 38 | [@Pilot767](https://github.com/Pilot767) | 847 | Legend | 16 | 9 | – |
 | 39 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
 | 40 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
