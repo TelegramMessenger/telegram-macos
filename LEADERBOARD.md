@@ -95,9 +95,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 56 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 57 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 58 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
-| 59 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 60 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |
-| 61 | [@lickovan2](https://github.com/lickovan2) | 469 | Core | 11 | 7 | – |
+| 59 | [@lickovan2](https://github.com/lickovan2) | 507 | Core | 12 | 7 | – |
+| 60 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
+| 61 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |
 | 62 | [@waitmyhomie](https://github.com/waitmyhomie) | 450 | Core | 16 | 1 | 34 |
 | 63 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 64 | [@DemidPT](https://github.com/DemidPT) | 440 | Core | 7 | 6 | – |
