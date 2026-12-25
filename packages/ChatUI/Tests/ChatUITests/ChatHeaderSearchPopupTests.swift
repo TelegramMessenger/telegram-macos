@@ -47,7 +47,11 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.view.subviews.allSatisfy { $0.autoresizingMask.isEmpty || $0.frame == chat.view.bounds })
         let nativeAX = Platform.accessibilityTreeEnabled
         defer { Platform.accessibilityTreeEnabled = nativeAX }
-        Platform.accessibilityTreeEnabled = false; XCTAssertNil(chat.view.accessibilityParent()); Platform.accessibilityTreeEnabled = nativeAX
+        Platform.accessibilityTreeEnabled = false
+        #if canImport(AppKit)
+        XCTAssertNil(chat.view.accessibilityParent())  // the hook of LoomAppKit's hosts; the portable host's parent is its superview
+        #endif
+        Platform.accessibilityTreeEnabled = nativeAX
 
         let size = NSSize(width: 610, height: 430)
         chat.view.setFrameSize(size); chat.view.needsLayout = true; chat.view.layoutSubtreeIfNeeded()

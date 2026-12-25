@@ -20,15 +20,19 @@ final class ChatMessageAccessibilityTests: XCTestCase {
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
     }
 
-    /// The spoken length of 65 seconds in the machine's region, as the document writes it.
+    /// The spoken length of 65 seconds in the machine's region, as the document writes it: with the system's formatter on the Mac, with Foundation's duration style where that does not exist.
     private var minuteAndFiveSeconds: String {
-        var calendar = Calendar.current
+        #if canImport(AppKit)
+        var calendar = Calendar(identifier: .gregorian)
         calendar.locale = SystemLanguage.formats
         let formatter = DateComponentsFormatter()
         formatter.calendar = calendar
         formatter.allowedUnits = [.minute, .second]
         formatter.unitsStyle = .full
         return formatter.string(from: 65) ?? ""
+        #else
+        return Duration.seconds(65).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(SystemLanguage.formats))
+        #endif
     }
 
     private func make(_ kind: ChatMessageAccessibility.Kind, incoming: Bool = true, author: String? = "Bob", group: Bool = false, caption: String? = nil, status: ChatMessageAccessibility.Status = .none, reply: ChatMessageAccessibility.Reply? = nil, forward: ChatMessageAccessibility.Forward? = nil, selected: Bool? = nil) -> ChatMessageAccessibility.Spoken {
