@@ -367,7 +367,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         configureDatabasePasscodeTransactions()
         configureDatabaseDeviceKey()
-        MediaBox.encryptsNewMediaByDefault = true
+        prepareAccountMedia()
         #if DEBUG
         if ApiEnvironment.isolatedTestProfile != nil, ProcessInfo.processInfo.environment["TG_MEDIA_ENCRYPTION_OFF"] == "1" {
             MediaBox.encryptsNewMediaByDefault = false
@@ -376,9 +376,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             MediaBox.migrationDelay = delay
         }
         #endif
-        Queue.concurrentBackgroundQueue().async {
-            MediaBoxPlaintextLeaseStore.shared.removeAbandonedProcessDirectories()
-        }
         let prepareColdStart = Signal<(ColdStartLaunchFlow, AppEncryptionStatus, AppPasscodeState, AccountManager<TelegramAccountManagerTypes>?), NoError> { subscriber in
             #if DEBUG
             LaunchTimeline.mark("coldStart.begin")

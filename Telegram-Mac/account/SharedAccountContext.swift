@@ -111,9 +111,6 @@ final class SharedAccountContext: SharedAccountCore {
         self.appEncryptionValue = appEncryption
         super.init(accountManager: accountManager)
         #if !SHARE
-        self.accountManager.mediaBox.fetchCachedResourceRepresentation = { (resource, representation) -> Signal<CachedMediaResourceRepresentationResult, NoError> in
-            return fetchCachedSharedResourceRepresentation(accountManager: accountManager, resource: resource, representation: representation)
-        }
         LoomSkinHost.chromeChanged = { [weak self] in
             guard let self else { return }
             let wasGlass = System.liquidGlass

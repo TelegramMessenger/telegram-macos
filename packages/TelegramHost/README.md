@@ -11,6 +11,8 @@ A screen needs no code here. It opens when its package is a dependency of `Teleg
 
 The account databases are encrypted. Their key is in the keyring of the desktop. Without a keyring the key is in a file that only the user can read, and the program says so when it makes the file.
 
+The media files are encrypted too. Their key is in the encrypted database of the account. A film, a picture or a ZIP that has to be readable for a moment lies in `temporary-media` of the folder of the accounts. Only the user can open it, and the next start empties it.
+
 The program uses Telegram's test servers unless it gets `--production`.
 
 One copy runs for each folder. A second start with a `tg:` link as the first argument after its own options hands the link to the running copy and ends (`StartLinks`), without a link it stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
@@ -26,6 +28,8 @@ python3 -B tools/engine/stage.py <folder>
 packages/TelegramHost/build.py --engine <folder> --test
 packages/TelegramHost/.build/debug/Telegram
 ```
+
+The pictures, films and documents of others are decoded by helper programs, which `build.py` puts next to `Telegram`. The one for pictures needs `core-xprojects/loom-media/build.sh`, the one for films [FFmpeg](../../core-xprojects/calls/README.md#only-ffmpeg). Run both before `build.py`. SwiftPM keeps what it found, so after you build one of them later, run `swift package purge-cache` once. `Telegram` starts without them too, then nobody makes the previews of these files. PDF files get no preview outside the Mac yet, and a GIF can't be sent as a film: nothing there draws the one or writes the other.
 
 | Option | Effect |
 |---|---|

@@ -13,6 +13,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramHelpers
+import TelegramMedia
 import TelegramTheme
 import ThemeSettings
 import WindowChrome
@@ -57,6 +58,7 @@ public final class TelegramStart {
         NavigationBarStyle.makeContext = { [unowned self] in environment.refreshTheme() }
         LoomModals.makeContext = NavigationBarStyle.makeContext
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] _ in environment }))
+        MediaRenderHooks.install(MediaRenderHooks())
         window.rootController = navigation
         navigation.loadViewIfNeeded(window.root.bounds)
         navigation.viewWillAppear(false)
@@ -108,7 +110,10 @@ public final class TelegramStart {
         if let signIn { LoomScreens.present(signIn.modal, for: window, style: .sheet.animated(false), replacesSameClass: true, ordersFront: true) }
     }
 
-    public func finish() { settings.save() }
+    public func finish() {
+        settings.save()
+        MediaBoxPlaintextLeaseStore.shared.purgeAll()
+    }
 
     deinit { subscriptions.dispose() }
 

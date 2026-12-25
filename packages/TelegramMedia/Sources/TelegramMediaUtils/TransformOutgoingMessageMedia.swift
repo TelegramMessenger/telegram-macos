@@ -1,10 +1,11 @@
-import CoreGraphics
 import ImageDecodeXPC
 import Foundation
+import FoundationUtils
+import LoomCore
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import TelegramMedia
+import TelegramMediaResources
 import TelegramUtils
 
 public func transformOutgoingMessageMedia(postbox: Postbox, network _: Network, reference: AnyMediaReference, opportunistic: Bool) -> Signal<AnyMediaReference?, NoError> {
@@ -24,7 +25,7 @@ public func transformOutgoingMessageMedia(postbox: Postbox, network _: Network, 
         let local = file.resource as? LocalFileReferenceMediaResource
         let path = local?.localFilePath ?? data.storagePath
         let updated = file.withUpdatedSize(local.map { $0.size ?? 0 } ?? Int64(data.size))
-        let thumbnail: Signal<CGImage?, NoError>
+        let thumbnail: Signal<LoomPixelImage?, NoError>
         if file.mimeType.hasPrefix("image/") {
             thumbnail = .single(MediaBoxContent.read(path: path).flatMap { isolatedCGImage(data: $0, maxPixelSize: 320) })
         } else if file.mimeType.hasPrefix("video/") {
