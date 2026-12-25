@@ -250,7 +250,10 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private weak var controller: LoomScreenHost?
     private var downloadedFile: URL?
     private weak var observedWindow: PageWindow?
-    private lazy var scale = PlatformWindowWatch([.scale]) { [weak self] _ in if self?.isBackButton == true { self?.publishViewState() } }
+    private lazy var windowWatch = PlatformWindowWatch([.scale, .minimization]) { [weak self] event in
+        if event == .minimization { self?.updateVisibility() } else if self?.isBackButton == true { self?.publishViewState() }
+    }
+    private var visibility = MiniAppVisibility()
     private var updateLoomState: ((Value) -> Void)?
     let backCaption = WebpageBackCaption()
     private var webView: PlatformWebView?
@@ -381,7 +384,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case let .progress(progress):
             estimatedProgress = CGFloat(progress)
             publishViewState()
-        case let .window(window): handleWindowChange(previous: observedWindow, current: window as? PageWindow)
+        case let .window(window):
+            handleWindowChange(previous: observedWindow, current: window as? PageWindow)
+            updateVisibility()
         case .resized: updateSafeInsets()
         case let .newWindow(url):
             if bot != nil, url.absoluteString == "tg://resolve" { return }
@@ -469,7 +474,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             }
         }
         observedWindow = current
-        scale.watch(current)
+        windowWatch.watch(current)
         guard let current else { return }
         acceptsLocationRequests = true
 
@@ -687,7 +692,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case "web_app_request_viewport": updateSize()
         case "web_app_expand": break
         case "web_app_close": closeAnyway()
-        case "web_app_open_scan_qr_popup": notice("qrUnsupported")
+        case "web_app_open_scan_qr_popup":
+            notice("qrUnsupported")
+            answerUnsupported(eventName)
         case "web_app_setup_closing_behavior": updateState { $0.needConfirmation = json?["need_confirmation"] as? Bool ?? false }
         case "web_app_open_popup": if let json { showPopup(json, in: window) }
         case "web_app_open_link":
@@ -828,8 +835,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 let origin = analyticsContext ?? Analytics.shared.unresolvedContext()
                 preparedShareAction.open(context: context, bot: bot, id: id, window: window, analyticsContext: origin, canPresent: { [weak self] in
                     self?.window === window
-                }, completion: { [weak self] success in
-                    self?.sendEvent(name: success ? "prepared_message_sent" : "prepared_message_failed", data: nil)
+                }, completion: { [weak self] failure in
+                    if let failure { self?.sendEvent(name: "prepared_message_failed", payload: ["error": failure.rawValue]) }
+                    else { self?.sendEvent(name: "prepared_message_sent", data: nil) }
                 })
             }
         case "web_app_request_fullscreen":
@@ -889,7 +897,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                     self?.sendEvent(name: "requested_chat_failed", payload: ["req_id": requestId])
                 })
             }
-        default: break
+        default: answerUnsupported(eventName)
         }
     }
 
@@ -1279,6 +1287,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             guard let jsonData = try? JSONSerialization.data(withJSONObject: ["req_id": requestId, "result": parsed]),
                   let jsonString = String(data: jsonData, encoding: .utf8) else { return }
             self.sendEvent(name: "custom_method_invoked", data: jsonString)
+        }, error: { [weak self] _ in
+            self?.sendEvent(name: "custom_method_invoked", payload: ["req_id": requestId, "error": "UNKNOWN_ERROR"])
         })
     }
 
@@ -1294,6 +1304,16 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func updateSize() { sendEvent(name: "viewport_changed", data: nil) }
+
+    private func updateVisibility() {
+        guard let event = visibility.update(hasWindow: observedWindow != nil, isMinimized: windowWatch.state.isMinimized) else { return }
+        sendEvent(name: event.name, data: event.data)
+    }
+
+    private func answerUnsupported(_ request: String) {
+        guard let event = MiniAppAnswer.unsupported(request) else { return }
+        sendEvent(name: event.name, data: event.data)
+    }
 
     private func showPopup(_ json: [String: Any], in window: PageWindow) {
         var entries: [Value] = []
