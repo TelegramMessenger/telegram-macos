@@ -117,10 +117,12 @@ final class PortalNetworkTests: XCTestCase {
         XCTAssertEqual(waiting.map(\.pause), [0.1, 0.1, 0.2])
     }
 
-    func testNothingIsAskedAfterCancelling() {
-        bus.changed?()
+    func testNothingIsAskedAfterCancelling() throws {
+        let pendingSignal = try XCTUnwrap(bus.changed)
+        pendingSignal()
         XCTAssertEqual(bus.replies.count, 2)
         observation?.cancel()
+        pendingSignal()
         waiting[0].ask()
         XCTAssertEqual(bus.replies.count, 2)
         XCTAssertEqual(waiting.count, 1)
