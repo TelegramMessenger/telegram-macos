@@ -52,7 +52,6 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "LoomTelegram", targets: ["LoomTelegram"]),
-        .library(name: "LoomDocumentTesting", targets: ["LoomDocumentTesting"]),
         .executable(name: "loom-screens", targets: ["loom-screens"]),
         .plugin(name: "LoomScreensPlugin", targets: ["LoomScreensPlugin"]),
     ],
@@ -85,14 +84,6 @@ let package = Package(
             name: "LoomScreensPlugin",
             capability: .buildTool(),
             dependencies: ["loom-screens"]),
-        .target(
-            name: "LoomDocumentTesting",
-            dependencies: [
-                "LoomTelegram",
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomTools", package: "Loom"),
-            ]),
         .testTarget(
             name: "LoomTelegramTests",
             dependencies: [

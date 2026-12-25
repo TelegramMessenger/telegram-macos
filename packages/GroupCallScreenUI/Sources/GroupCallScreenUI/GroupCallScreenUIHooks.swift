@@ -54,9 +54,7 @@ public struct GroupCallScreenUIHooks {
     public let updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void
     public let showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void
     public let groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>
-#if canImport(AppKit)
     public var makeCustomReactionEffect: (any AccountContextProtocol, Int64, CGSize) -> LoomOverlayEffect? = { _, _, _ in nil }
-#endif
     public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
     public var isCallActionBlockedByPasscodeLock: (PlatformWindow) -> Bool = { _ in true }

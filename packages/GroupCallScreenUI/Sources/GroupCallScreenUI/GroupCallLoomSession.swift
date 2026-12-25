@@ -76,7 +76,6 @@ private final class GroupCallImageSource: LoomImageSource {
     }
 }
 
-#if canImport(AppKit)
 private final class GroupCallOverlaySticker: LoomOverlayEffect, LoomNativeContentProvider {
     private let sticker: InlineStickerItemLayer
     private let playsOnce: Bool
@@ -93,7 +92,6 @@ private final class GroupCallOverlaySticker: LoomOverlayEffect, LoomNativeConten
         sticker.isPlayable = true
     }
 }
-#endif
 
 private final class GroupCallVideoControl: LoomHostProvider {
     private let renderer: GroupCallVideoRenderer
@@ -221,9 +219,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     func attach(_ view: LoomView) {
         originView = view
-#if canImport(AppKit)
         view.overlayEffects = { [weak self] name, size in self?.makeOverlayEffect(name, size: size) }
-#endif
         if window == nil { window = view.window as? CallWindow }
         startIfNeeded()
     }
@@ -253,7 +249,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     private func loadReactions() {
-#if canImport(AppKit)
         guard let window = resolvedWindow() else { return }
         let context = data.call.accountContext
         let cell = (try? LoomScreenRegistry.entry(Self.reactionStripId)?.source.bundledDocument())?.meta["cellStride"]?.asDouble ?? 0
@@ -284,7 +279,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             self.reactionStripReady = true
             self.publish()
         })
-#endif
     }
 
     func composerOpened() {
@@ -303,12 +297,10 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         messageEmojiPicker?.closePopover()
         messageEmojiPicker = nil
         publish()
-#if canImport(AppKit)
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.isComposerOpen, let view = self.originView, view.element(id: "reactions-list") == nil else { return }
             view.childDocuments[Self.reactionStripId] = nil
         }
-#endif
     }
 
     @discardableResult
@@ -696,7 +688,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     override func place(_ rect: CGRect) -> CGRect { originView?.convert(rect, from: nil) ?? rect }
 
-#if canImport(AppKit)
     private func makeOverlayEffect(_ name: String, size: CGSize) -> LoomOverlayEffect? {
         let parts = name.split(separator: ":", maxSplits: 1)
         guard parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
@@ -717,7 +708,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             return nil
         }
     }
-#endif
 }
 
 enum CallAsk {

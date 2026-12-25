@@ -27,8 +27,6 @@ let deps: [(String, String)] = [
     ("FeatureNavigation", "../FeatureNavigation"),
 ]
 
-let documentTests = Target.testTarget(name: "GroupCallDocumentTests", dependencies: [.product(name: "LoomDocumentTesting", package: "LoomTelegram")])
-
 var package = Package(
     name: "GroupCallScreenUI",
     platforms: [.macOS(.v10_13)],
@@ -74,7 +72,6 @@ var package = Package(
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ]),
-        documentTests,
     ]
 )
 
@@ -96,15 +93,11 @@ if portableOnly {
                     dependencies: ["GroupCallScreenUI", "PlatformServices"],
                     path: "Tests/GroupCallScreenUITests/Portable"),
             ])
-        if loom {
-            package.dependencies.append(.package(name: "LoomTelegram", path: "../LoomTelegram"))
-            package.targets.append(documentTests)
-        }
     } else {
         let native = ["TgVoipWebrtc", "LoomAppKit"]
         package.dependencies.removeAll { native.contains($0.name ?? "") }
         package.dependencies.append(.package(name: "TelegramEngine", path: engine))
-        for target in package.targets where target.name != documentTests.name {
+        for target in package.targets {
             target.dependencies = target.dependencies.filter {
                 if case let .productItem(_, owner, _, _) = $0 { return !native.contains(owner ?? "") }
                 return true

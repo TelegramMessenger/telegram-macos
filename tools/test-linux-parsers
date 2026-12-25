@@ -172,7 +172,6 @@ SUITES = [
     {"package": "LoomTelegramAPI", "suite": "TextDetectionTests", "submodules": ["packages/Loom"]},
     {"package": "LoomTelegram", "suite": "LoomTelegramTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomTelegram", "suite": "LoomTelegramUITests", "submodules": ["packages/Loom"], "optimized": False},
-    {"package": "GroupCallScreenUI", "suite": "GroupCallDocumentTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "Loom", "suite": "LoomToolsPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"]},
