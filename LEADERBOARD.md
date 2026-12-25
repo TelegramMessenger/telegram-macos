@@ -92,8 +92,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 54 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 55 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 56 | [@govbss-spec](https://github.com/govbss-spec) | 557 | Core | 11 | 7 | 6 |
-| 57 | [@lickovan2](https://github.com/lickovan2) | 545 | Core | 13 | 7 | – |
+| 56 | [@lickovan2](https://github.com/lickovan2) | 583 | Core | 14 | 7 | – |
+| 57 | [@govbss-spec](https://github.com/govbss-spec) | 557 | Core | 11 | 7 | 6 |
 | 58 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 59 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 60 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
