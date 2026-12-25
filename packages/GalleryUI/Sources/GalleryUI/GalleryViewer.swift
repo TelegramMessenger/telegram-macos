@@ -7,6 +7,7 @@ import TelegramCore
 import TelegramMediaResources
 import TelegramMedia
 import InAppSettings
+import InstantPageRendering
 import Postbox
 import OnDeviceSpeech
 import TelegramTheme
@@ -554,7 +555,7 @@ public class GalleryViewer {
                 let entries = message.map { expandRichMediaEntries([gallerySingleEntry($0)]) } ?? []
                 var pages = entries.map { itemFor(entry: $0, context: context, pagerSize: pagerSize) }
                 if entries.count == 1, let message, let webpage = message.anyMedia as? TelegramMediaWebpage {
-                    let medias = GalleryHooks.shared.instantPageMedias(webpage).dropFirst()
+                    let medias = instantPageMedias(for: webpage).dropFirst().map { GalleryInstantMedia(index: $0.index, media: $0.media, webpage: $0.webpage) }
                     pages += zip(medias, galleryPictureIDs(medias.map(\.media.id))).compactMap { media, id in
                         var media = media
                         media.pageId = id

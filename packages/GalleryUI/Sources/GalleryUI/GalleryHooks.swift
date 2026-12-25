@@ -7,20 +7,9 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import MediaPlayerCore
 import ChatModeTypes
 import LoomUI
 import InputDataUI
-
-public protocol GalleryMediaPlaybackControl: AnyObject {
-    var play: () -> Bool { get set }
-    var pause: () -> Bool { get set }
-    var togglePlayPause: () -> Bool { get set }
-    func activate()
-    func updateControlsAvaiability(nextEnabled: Bool, prevEnabled: Bool, seekEnabled: Bool)
-    func setupNowPlaying(videoTitle: String, status: MediaPlayerStatus)
-    func clearNowPlaying()
-}
 
 enum GalleryAppActions {
     static func showShareObserved(_ context: any AccountContextProtocol, _ message: Message, _ messages: [Message]?, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {
@@ -36,25 +25,12 @@ enum GalleryAppActions {
 
 public struct GalleryHooks {
     public let executeLink: (Any, @escaping (Bool) -> Void) -> Void
-    public let pauseGlobalAudio: (any AccountContextProtocol) -> Bool
-    public let resumeGlobalAudio: (any AccountContextProtocol) -> Void
-    public var makeMediaPlaybackControl: () -> (any GalleryMediaPlaybackControl)? = { nil }
-    public var documentPreviewFormat: (String, String?) -> String? = { _, _ in nil }
-    public var prepareDocumentPreview: (URL, String, @escaping ((data: Data, ext: String)?) -> Void) -> (() -> Void) = { _, _, completion in
-        completion(nil)
-        return {}
-    }
-    public var instantPageMedias: (TelegramMediaWebpage) -> [GalleryInstantMedia] = { _ in [] }
     public var previewLoomFile: (any AccountContextProtocol, Media) -> Bool = { _, _ in false }
     public var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> (() -> Void)? = { _, _, _ in nil }
     public var reapplyCaptureExclusion: (any AccountContextProtocol, PlatformWindow) -> Void = { _, _ in }
 
-    public init(executeLink: @escaping (Any, @escaping (Bool) -> Void) -> Void,
-                pauseGlobalAudio: @escaping (any AccountContextProtocol) -> Bool,
-                resumeGlobalAudio: @escaping (any AccountContextProtocol) -> Void) {
+    public init(executeLink: @escaping (Any, @escaping (Bool) -> Void) -> Void) {
         self.executeLink = executeLink
-        self.pauseGlobalAudio = pauseGlobalAudio
-        self.resumeGlobalAudio = resumeGlobalAudio
     }
 
     private static var _shared: GalleryHooks?
@@ -73,9 +49,5 @@ public struct GalleryHooks {
         AppActions.register(.galleryOpen) { openGallery(context: $0, $1.0, from: $1.1, $1.2) }
     }
 
-    public static let placeholder = GalleryHooks(
-        executeLink: { _, _ in },
-        pauseGlobalAudio: { _ in false },
-        resumeGlobalAudio: { _ in }
-    )
+    public static let placeholder = GalleryHooks(executeLink: { _, _ in })
 }
