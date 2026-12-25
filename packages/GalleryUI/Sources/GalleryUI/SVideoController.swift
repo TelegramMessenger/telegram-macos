@@ -70,10 +70,10 @@ public final class SVideoController {
     private let bufferingDisposable = MetaDisposable()
     private var isCursorHidden = false
     private var cursorFocusObservers: [NSObjectProtocol] = []
-    private let account: Account
+    private var account: Account { context.account }
     private let context: any AccountContextProtocol
     private var pictureInPicture = false
-    public var togglePictureInPictureImpl: ((Bool, SVideoController) -> Void)?
+    public var togglePictureInPictureImpl: ((PlatformAuxiliaryWindow?, SVideoController) -> Void)?
     private var isPaused = true
     private let mediaControls = GalleryHooks.shared.makeMediaPlaybackControl()
     private var mediaControlsActive = false
@@ -111,7 +111,6 @@ public final class SVideoController {
 
     public init(context: any AccountContextProtocol, reference: FileMediaReference, message: Message?, isProtected: Bool = false, isControlsLimited: Bool = false) {
         self.reference = reference
-        self.account = context.account
         self.isProtected = isProtected
         self.isControlsLimited = isControlsLimited
         self.message = message
@@ -528,10 +527,12 @@ public final class SVideoController {
 
     public func togglePictureInPicture() {
         guard let function = togglePictureInPictureImpl else { return }
+        let panel = pictureInPicture ? nil : Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: "")
+        guard pictureInPicture || panel != nil else { return }
         if fullScreenRestoreState != nil { toggleFullScreen() }
         pictureInPicture.toggle()
         window?.removeAllHandlers(for: self)
-        function(pictureInPicture, self)
+        function(panel, self)
         let host = view.hostWindow
         if let window = floating.flatMap({ $0.panel === host ? $0.events : nil }) ?? host as? HandlerWindow { setHandlersOn(window: window) }
         if !pictureInPicture { floating = nil }

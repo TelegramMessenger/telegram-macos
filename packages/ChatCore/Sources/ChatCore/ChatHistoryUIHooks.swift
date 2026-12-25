@@ -10,7 +10,6 @@ import TelegramTheme
 import TelegramUtils
 import TelegramLinks
 import TelegramMedia
-import TelegramHelpers
 import LocalAnimations
 import LoomUI
 import ChatHistoryModel
@@ -247,7 +246,6 @@ public struct ChatHistoryUIHooks {
         showTranslateModal(context, from, toLang, text, entities, source, tone, entire, origin)
     }
 
-    public let makeDownloadSearch: (any AccountContextProtocol) -> Void
     public let makeForwardMessagesObject: (any AccountContextProtocol, [Message], Bool, (([MessageId], Bool) -> Signal<[Message], NoError>)?, AnalyticsContext) -> ChatHistoryForwardMessagesObject
 
     public func makeForwardMessagesObjectObserved(_ context: any AccountContextProtocol, _ messages: [Message], _ album: Bool, _ getMessages: (([MessageId], Bool) -> Signal<[Message], NoError>)?, analyticsContext: AnalyticsContext) -> ChatHistoryForwardMessagesObject {
@@ -266,8 +264,6 @@ public struct ChatHistoryUIHooks {
     public let checkForUpdates: () -> Void
     public let messageNewReactions: (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction]
     public let makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void
-    public let currentCountriesConfiguration: (any AccountContextProtocol) -> Atomic<CountriesConfiguration>
-    public let reactionSettings: (any AccountContextProtocol) -> ReactionSettings
     public let wallet: Any?
 
     public init(peerInfoLink: @escaping (String, PeerId, ChatInitialAction?, Bool, Int32?, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Any,
@@ -288,14 +284,11 @@ public struct ChatHistoryUIHooks {
                 participantModerationMenuItems: @escaping (any AccountContextProtocol, TelegramChannel, Peer, ChannelParticipant?) -> [ContextMenuItem],
                 showFragmentAdsInfo: @escaping (any AccountContextProtocol, Message?, ChatInteraction?, LoomModalSource) -> Void,
                 showTranslateModal: @escaping TranslationFactory,
-                makeDownloadSearch: @escaping (any AccountContextProtocol) -> Void,
                 makeForwardMessagesObject: @escaping (any AccountContextProtocol, [Message], Bool, (([MessageId], Bool) -> Signal<[Message], NoError>)?, AnalyticsContext) -> ChatHistoryForwardMessagesObject,
                 antiSpamBotConfiguration: @escaping (AppConfiguration) -> ChatHistoryAntiSpamBotConfiguration,
                 checkForUpdates: @escaping () -> Void,
                 messageNewReactions: @escaping (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction],
                 makeReactionsWindow: @escaping (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void,
-                currentCountriesConfiguration: @escaping (any AccountContextProtocol) -> Atomic<CountriesConfiguration>,
-                reactionSettings: @escaping (any AccountContextProtocol) -> ReactionSettings,
                 wallet: Any?) {
         self.peerInfoLink = peerInfoLink
         self.followResolvedNameLink = followResolvedNameLink
@@ -315,14 +308,11 @@ public struct ChatHistoryUIHooks {
         self.participantModerationMenuItems = participantModerationMenuItems
         self.showFragmentAdsInfo = showFragmentAdsInfo
         self.showTranslateModal = showTranslateModal
-        self.makeDownloadSearch = makeDownloadSearch
         self.makeForwardMessagesObject = makeForwardMessagesObject
         self.antiSpamBotConfiguration = antiSpamBotConfiguration
         self.checkForUpdates = checkForUpdates
         self.messageNewReactions = messageNewReactions
         self.makeReactionsWindow = makeReactionsWindow
-        self.currentCountriesConfiguration = currentCountriesConfiguration
-        self.reactionSettings = reactionSettings
         self.wallet = wallet
     }
 

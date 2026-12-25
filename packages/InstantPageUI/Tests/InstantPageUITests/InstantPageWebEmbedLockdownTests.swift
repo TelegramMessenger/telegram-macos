@@ -1,12 +1,10 @@
-import Cocoa
 import XCTest
-import Foundation; import LoomUI; import PlatformServices; import FoundationUtils; import Colors
-import ColorPalette
+import Foundation
+import PlatformServices
 import InAppSettings
 import LoomCore
 import Postbox
 import TelegramCore
-import TelegramTheme
 @testable import LockdownMode
 import InstantPageDocument
 import InstantPageRendering
@@ -94,11 +92,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
     }
 
     func testNeverExplainsTheBlockInTheDocumentWithoutCreatingAWebEmbed() throws {
-        _ = NSApplication.shared
-        let image = NSImage(size: NSMakeSize(16, 16), flipped: false, drawingHandler: { _ in true })
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
-        let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false)
-        telegramUpdateTheme(presentation, window: nil, animated: false)
+        installReaderTheme()
         LockdownMode.setRule(.never, for: .webEmbeds)
         let blocked = build()
         XCTAssertTrue(blocked.embeds.isEmpty)

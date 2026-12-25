@@ -5,6 +5,7 @@ import TelegramCore
 import PlatformServices; import FoundationUtils; import TelegramTheme
 import ChatHistoryModel
 import ChatModeTypes
+import FeatureNavigation
 import TelegramMedia
 import InputDataUI
 import TelegramContext
@@ -178,7 +179,7 @@ final class PeerMediaPhotosHistory {
         case "dragSelection":
             if let selected = fields["selected"]?.isTruthy, let view { drag(selected: selected, in: view) }
         case "open": open(key)
-        case "downloads": PeerMediaUIHooks.shared.makeDownloadSearch(context)
+        case "downloads": context.mainShell?.makeDownloadSearch()
         default:
             guard let message = message(key) else { return }
             switch action {

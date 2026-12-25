@@ -75,6 +75,32 @@ final class TIFFPictureTests: XCTestCase {
         }
     }
 
+    func testCIELabAndICCLabGiveTheSameColors() throws {
+        let cie = TIFFWriter(2, 1, samples: 3, photometric: 8, cells: [[128, 226, 45, 200, 213, 240]])
+        let icc = TIFFWriter(2, 1, samples: 3, photometric: 9, cells: [[128, 98, 173, 200, 85, 112]])
+        let wide = TIFFWriter(2, 1, bits: 16, samples: 3, photometric: 8, cells: [[128, 128, 0, 226, 0, 45, 200, 200, 0, 213, 0, 240]])
+        var planes = TIFFWriter(2, 1, bits: 16, samples: 3, photometric: 9, cells: [[128, 0, 200, 0], [98, 0, 85, 0], [173, 0, 112, 0]])
+        planes.fields[284] = [2]
+        planes.isLittleEndian = false
+        let expected: [UInt8] = [82, 132, 32, 255, 14, 216, 222, 255]
+        let found = try XCTUnwrap(pixels(cie.file))
+        XCTAssertEqual(found.count, expected.count)
+        XCTAssertLessThanOrEqual(zip(found, expected).map { abs(Int($0) - Int($1)) }.max() ?? 255, 1)
+        for writer in [icc, wide, planes] { XCTAssertEqual(pixels(writer.file), found) }
+        planes.cells = [[255, 0, 255, 255], [73, 0, 73, 0], [112, 0, 112, 0]]
+        let white = try XCTUnwrap(pixels(planes.file))
+        XCTAssertEqual(white.prefix(4), white.suffix(4))
+    }
+
+    func testLabRequiresThreeFullSamplesOutsideJPEG() {
+        for model in [8, 9] {
+            for (bits, samples, compression) in [(4, 3, 1), (8, 2, 1), (8, 4, 1), (8, 3, 7)] {
+                let writer = TIFFWriter(1, 1, bits: bits, samples: samples, photometric: model, compression: compression, cells: [[0, 0, 0, 0]])
+                XCTAssertNil(TIFFPicture(writer.file, page: 0))
+            }
+        }
+    }
+
     func testAlphaIsReadAsOnTheMac() {
         let color: [UInt8] = [200, 100, 50, 128]
         for (extra, expected) in [([1], [128, 100, 50, 128]), ([2], [100, 50, 25, 128]), ([0], [100, 50, 25, 128]), (nil, [100, 50, 25, 128])] as [([Int]?, [UInt8])] {
@@ -163,6 +189,30 @@ final class TIFFPictureTests: XCTestCase {
         }
     }
 
+    func testFaxRowsStartOnBytesOrWords() {
+        let white = [UInt8](repeating: 255, count: 16), black = [UInt8](repeating: 0, count: 16)
+        for (compression, cell) in [(2, [0xa8, 0x35, 0x05, 0xc0, 0xa8]), (32771, [0xa8, 0, 0x35, 0x05, 0xc0, 0, 0xa8, 0])] as [(Int, [UInt8])] {
+            let writer = TIFFWriter(16, 3, bits: 1, photometric: 0, compression: compression, cells: [cell])
+            XCTAssertEqual(reds(writer.file), white + black + white, "\(compression)")
+            var reversed = TIFFWriter(16, 1, bits: 1, photometric: 0, compression: compression, cells: [[0xac, 0xa0, 0x03, 0]])
+            reversed.fields[266] = [2]
+            XCTAssertEqual(reds(reversed.file), black, "\(compression)")
+            let narrow = TIFFWriter(11, 1, bits: 1, photometric: 0, compression: compression, cells: [[0xbe, 0x30]])
+            XCTAssertEqual(reds(narrow.file), [255, 255, 255, 255, 0, 0, 255, 255, 255, 0, 0], "\(compression)")
+        }
+    }
+
+    func testFaxRowsAreAlignedFromTheStartOfEachStrip() {
+        let white = [UInt8](repeating: 255, count: 16), black = [UInt8](repeating: 0, count: 16)
+        for (compression, strip) in [(2, [0xa8, 0x35, 0x05, 0xc0]), (32771, [0xa8, 0, 0x35, 0x05, 0xc0, 0])] as [(Int, [UInt8])] {
+            let writer = TIFFWriter(16, 4, bits: 1, photometric: 0, compression: compression, rows: 2, cells: [strip + [0], strip])
+            XCTAssertEqual(reds(writer.file), white + black + white + black, "\(compression)")
+            let truncated = TIFFWriter(18, 1, bits: 1, photometric: 0, compression: compression, cells: [[0x35, 0x02]])
+            XCTAssertEqual(reds(truncated.file), [UInt8](repeating: 255, count: 18), "\(compression)")
+            XCTAssertNil(TIFFPicture(TIFFWriter(16, 1, compression: compression, cells: [strip]).file, page: 0))
+        }
+    }
+
     func testFaxPagesGoOnAfterADamagedLine() {
         let end = (1, 12), line = [(0b1011, 4), (0b11, 2), (0b1000, 4), (0b11, 2)], other = [(0b0111, 4), (0b10, 2), (0b1110, 4)]
         let damaged = [(0b1011, 4), (0b11, 2), (1, 9)], long = [(0b1011, 4), (0b000_0111, 7)]
@@ -182,7 +232,8 @@ final class TIFFPictureTests: XCTestCase {
 
     func testCancellationIsAskedInsideAStrip() {
         let clear = packed([(Int, Int)](repeating: (256, 9), count: 1 << 18)), long = [UInt8](repeating: 0x80, count: 1 << 18)
-        let cases = [(5, 8, 1, clear), (32773, 8, 1, long), (3, 1, 1, [UInt8](repeating: 0, count: 1 << 15)), (4, 1, 128, [UInt8](repeating: 0xff, count: 16))]
+        let cases = [(5, 8, 1, clear), (32773, 8, 1, long), (3, 1, 1, [UInt8](repeating: 0, count: 1 << 15)), (4, 1, 128, [UInt8](repeating: 0xff, count: 16)),
+                     (2, 1, 128, [UInt8](repeating: 0x98, count: 128)), (32771, 1, 128, [UInt8](repeating: 0x98, count: 256))]
         for (compression, bits, height, cell) in cases {
             var calls = 0
             let picture = TIFFPicture(TIFFWriter(8, height, bits: bits, compression: compression, cells: [cell]).file, page: 0)

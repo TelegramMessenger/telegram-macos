@@ -1,5 +1,5 @@
 import XCTest
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI; import FoundationUtils; import InputDataUI
 import Postbox
 import TelegramCore
 @testable import ChatListUI
@@ -13,10 +13,10 @@ final class PeersListStateTests: XCTestCase {
 
     func testPeersListNavigationBarLeftPositionAndInputActivities() {
         let forumPeerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
-        XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: false, isFilterEmpty: true, mode: .plain, splitState: .dual), Window.controlsInset)
+        XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: false, isFilterEmpty: true, mode: .plain, splitState: .dual), Hosts.current.controlsInset)
         XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: false, isFilterEmpty: true, mode: .plain, splitState: .minimisize), 0)
         XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: false, isFilterEmpty: true, mode: .forum(forumPeerId, true, false), splitState: .dual), 0)
-        XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: true, isFilterEmpty: true, mode: .plain, splitState: .dual), Window.controlsInset)
+        XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: true, isFilterEmpty: true, mode: .plain, splitState: .dual), Hosts.current.controlsInset)
         XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: true, isFilterEmpty: false, mode: .plain, splitState: .dual), 0)
 
         let uid = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))

@@ -7,6 +7,7 @@ import TelegramContext
 import TelegramCore
 
 public final class InputSources {
+    public static let shared = InputSources()
     private let _inputSource = Promise<[String]>(["en"])
     private var selectionObserver: NSObjectProtocol?
 

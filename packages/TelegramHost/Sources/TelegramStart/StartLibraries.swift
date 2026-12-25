@@ -62,7 +62,7 @@ final class StartLibraries {
         data = LoomAppDataAppBackend(accountManager: accounts, hooks: LoomAppDataAppHooks(
             theme: AppData.theme, locale: AppData.locale,
             info: { LoomAppInfo(name: "Telegram", channel: "portable", liquidGlass: false) },
-            copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged, features: .single(["assistantTab": false, "plugins": false, "loomDeveloper": false])), hostObject: { _, _ in nil })
+            copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged, features: .single(["assistantTab": false, "plugins": false, "loomDeveloper": false]), speech: AppData.speech, speechCommand: AppData.speechCommand), hostObject: { _, _ in nil })
     }
 
     func unavailable() { LoomAppUI.info(_NSLocalizedString("Error.AnError"), for: window) }
@@ -73,6 +73,7 @@ final class StartLibraries {
         var context = LoomUIContext(theme: AppTheme.loomTheme(theme), localize: _NSLocalizedString)
         context.libraries = libraries
         context.locale = SystemLanguage.formats
+        context.nativeControls = [.textField]
         context.copyText = { Platform.current.pasteboard.copy($0) }
         context.format = { Value.localized($0, $1) }
         return context

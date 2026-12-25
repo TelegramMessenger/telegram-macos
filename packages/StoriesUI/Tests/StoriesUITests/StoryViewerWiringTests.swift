@@ -17,7 +17,7 @@ final class StoryViewerWiringTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        StoriesTestTheme.install()
+        StoriesTestTheme.installWithApplication()
     }
 
     private func makeWindow() -> TestKeyWindow {

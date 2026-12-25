@@ -321,9 +321,6 @@ public final class PeerListPane: LoomScreenLibrary {
         if let item = self.storiesItem {
             if self.storiesStrip == nil, let current = ChatListStoriesStrip(frame: NSMakeRect(0, 50, frame.width, item.height), context: arguments.context) {
                 self.storiesStrip = current
-                current.forwardVerticalScroll = { [weak self] event in
-                    self?.forwardListScroll(event)
-                }
             }
             self.storiesStrip?.set(item: item, animated: animated)
         } else {

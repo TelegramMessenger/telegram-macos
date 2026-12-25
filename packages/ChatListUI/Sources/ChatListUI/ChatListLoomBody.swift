@@ -810,7 +810,7 @@ final class ChatListLoomBody {
         if let loomView = screen.loomView {
             setViewportHeight(loomView.bounds.height - height)
         }
-        screen.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: height, right: 0), transition: .immediate)
+        screen.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: height, right: 0))
     }
 
     private static func isInsideAccessibilityRowWindow(id: String, order: [String], in view: LoomView, includes: (String) -> Bool) -> Bool {

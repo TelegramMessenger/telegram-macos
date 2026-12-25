@@ -23,6 +23,7 @@ let package = Package(
         .package(name: "MediaPlayerCore", path: "../MediaPlayerCore"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
+        .package(name: "TelegramMedia", path: "../TelegramMedia"),
     ],
     targets: [
         .target(
@@ -43,6 +44,7 @@ let package = Package(
                 .product(name: "MediaPlayerCore", package: "MediaPlayerCore", condition: nil),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
+                .product(name: "TelegramMedia", package: "TelegramMedia"),
             ],
             path: "Sources/PremiumUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

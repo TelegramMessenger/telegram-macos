@@ -244,7 +244,7 @@ SettingsPage(ready: data.ready, sections: [
             }
         } else if s.id == "revoked" {
             ZStack(alignment: .trailing) {
-                Header(text: l10n("ManageLinks.RevokedLinks"))
+                Header(text: l10n("ManageLinks.RevokedLinks")).fillWidth().id("revoked_header")
                 TextButton(title: l10n("ChatToolsActions.DeleteAll"), enabled: busy == "", loading: busy == "deleteAll").padding(trailing: 16).priority(1).id("delete_all")
                     .onTap { if busy == "" { ui.confirm("deleteAllConfirmed", l10n("ManageLinks.DeleteAll"), l10n("ManageLinks.DeleteAll.Confirm"), l10n("ManageLinks.DeleteAll"), true, l10n("Modal.Cancel")) } }
             }.fillWidth()

@@ -97,7 +97,7 @@ extension SettingsAgentAppearance {
     }
 
     private static func cloudThemeList<Context: AccountContextProtocol>(context: Context) -> Signal<[TelegramTheme], NoError> {
-        return (AppActions.perform(.settingsCloudThemes, context) ?? .single(CloudThemesCachedData(themes: []))) |> take(1) |> map { $0.themes } |> timeout(10, queue: .mainQueue(), alternate: .single([]))
+        return context.cloudThemeList |> take(1) |> timeout(10, queue: .mainQueue(), alternate: .single([]))
     }
 
     public static func themes<Context: AccountContextProtocol>(context: Context) -> Signal<[SettingsAgentTheme], NoError> {

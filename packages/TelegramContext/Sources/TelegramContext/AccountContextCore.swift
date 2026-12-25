@@ -299,10 +299,6 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         #endif
     }
 
-    public func updateGlobalPeer() {
-        _ = (globalPeerHandler.get() |> take(1)).start(next: { [weak self] in self?.globalPeerHandler.set(.single($0)) })
-    }
-
     public func addRecentlyUsedPeer(peerId: PeerId) {
         recentlyPeerUsed = [peerId] + recentlyPeerUsed.filter { $0 != peerId }
     }

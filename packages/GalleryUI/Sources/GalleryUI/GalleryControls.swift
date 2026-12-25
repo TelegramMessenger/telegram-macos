@@ -62,7 +62,7 @@ final class GalleryControls {
         case "fastSave": interactions.fastSave()
         case "close": interactions.close()
         case "dismiss":
-            guard let event = Platform.current.input.nativeEvent else { return interactions.close() }
+            guard let event = Platform.current.input.currentEvent else { return interactions.close() }
             _ = interactions.dismiss(event)
         default: break
         }

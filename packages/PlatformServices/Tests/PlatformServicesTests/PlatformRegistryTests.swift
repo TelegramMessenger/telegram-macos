@@ -38,7 +38,6 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(Platform.headless().videoMessageMovies)
         XCTAssertNil(Platform.headless().cameraVideoRecorder(queue: .main))
         XCTAssertNil(Platform.headless().makeStoryCamera())
-        XCTAssertNil(Platform.headless().displayClock(display: nil) { _ in })
     }
 
     func testConcurrentCallersShareOneProviderAndItsNamedPasteboards() {

@@ -15,12 +15,25 @@ public extension PlatformTypeface {
     }
 }
 
+public struct PlatformFontFile: Hashable {
+    public let path: String
+    public let face: Int
+
+    public init(path: String, face: Int) {
+        (self.path, self.face) = (path, face)
+    }
+}
+
 public protocol PlatformFonts {
     func typeface(named name: String?, size: CGFloat) -> PlatformTypeface
+    func fontFile(for font: PlatformPDFFont) -> PlatformFontFile?
+    func fontFile(containing scalar: Unicode.Scalar, for font: PlatformPDFFont) -> PlatformFontFile?
     func nativeFont(named name: String?, size: CGFloat, bold: Bool, italic: Bool) -> AnyObject?
 }
 
 public extension PlatformFonts {
+    func fontFile(for font: PlatformPDFFont) -> PlatformFontFile? { nil }
+    func fontFile(containing scalar: Unicode.Scalar, for font: PlatformPDFFont) -> PlatformFontFile? { nil }
     func nativeFont(named name: String?, size: CGFloat, bold: Bool, italic: Bool) -> AnyObject? { nil }
 }
 

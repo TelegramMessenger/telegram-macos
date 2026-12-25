@@ -24,8 +24,8 @@ struct PhotoshopWriter {
         }
         var file = Array("8BPS".utf8) + number(1, 2) + [UInt8](repeating: 0, count: 6) + number(planes.count, 2) + number(height, 4) + number(width, 4)
         file += number(depth, 2) + number(mode, 2) + Self.section(palette) + Self.section(blocks) + Self.section(layers) + number(isPacked ? 1 : 0, 2)
-        guard isPacked else { return file + planes.joined() }
-        let rows = planes.flatMap { plane in (0 ..< height).map { [UInt8(rowBytes - 1)] + plane[$0 * rowBytes ..< ($0 + 1) * rowBytes] } }
-        return file + rows.flatMap { number($0.count, 2) } + rows.joined()
+        guard isPacked else { return file + Array(planes.joined()) }
+        let rows = planes.flatMap { plane -> [[UInt8]] in (0 ..< height).map { [UInt8(rowBytes - 1)] + plane[$0 * rowBytes ..< ($0 + 1) * rowBytes] } }
+        return file + rows.flatMap { number($0.count, 2) } + Array(rows.joined())
     }
 }

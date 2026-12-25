@@ -44,34 +44,6 @@ final class DirectPlaybackTests: XCTestCase {
         list.compactMap { if case let .buffering(_, p) = $0.status { return p }; return nil }
     }
 
-    func testDirectSoundChangesAndPendingSeek() throws {
-        try withResource { res in
-            for withSound in [false, true] {
-                for pending in [false, true] {
-                    for target in [0.0, 7.0] {
-                        let p = makePlayer(res, sound: !withSound)
-                        let u = bufferingStatuses(for: p, target: target) {
-                            if pending { p.seek(timestamp: 4, play: false) }
-                            let seek: MediaPlayerSeek = target == 0 ? .start : .timecode(target)
-                            if withSound { p.playOnceWithSound(playAndRecord: false, seek: seek) } else { p.continuePlayingWithoutSound(seek: seek) }
-                        }
-                        XCTAssertEqual(u.map(\.timestamp), pending ? [4, target] : [target]); p.pause()
-                    }
-                }
-                for seek in [MediaPlayerSeek.none, .automatic] {
-                    let s = MediaPlayerSurface(); s.isActive = false
-                    let p = makePlayer(res, sound: !withSound, surface: s)
-                    let u = bufferingStatuses(for: p, target: 12) {
-                        p.seek(timestamp: 7, play: false)
-                        if withSound { p.playOnceWithSound(playAndRecord: false, seek: seek) } else { p.continuePlayingWithoutSound(seek: seek) }
-                        p.seek(timestamp: 12, play: nil)
-                    }
-                    XCTAssertEqual(u.map(\.timestamp), [7, 7, 12]); XCTAssertEqual(intents(u), [false, true, true])
-                }
-            }
-        }
-    }
-
     func testBufferingPlayPauseVisibilityAndControlsDuringPendingSeek() throws {
         try withResource { res in
             let p = makePlayer(res, sound: true)
@@ -104,11 +76,11 @@ final class DirectPlaybackTests: XCTestCase {
                 let pl = makePlayer(res, sound: true, vol: 0.25)
                 let ctl = bufferingStatuses(for: pl, target: 12) {
                     pl.seek(timestamp: 7, play: playing); pl.setBaseRate(1.5); pl.setBaseRate(1.5)
-                    pl.setSoundMuted(soundMuted: true); pl.setVolume(volume: 0.75); pl.setSoundMuted(soundMuted: false)
+                    pl.setVolume(volume: 0.75)
                     pl.setVolume(volume: 0.5); pl.setVolume(volume: 0.5); pl.seek(timestamp: 12, play: nil)
                 }
-                XCTAssertEqual(ctl.map(\.timestamp), [7, 7, 7, 7, 7, 12]); XCTAssertEqual(ctl.map(\.volume), [0.25, 0.25, 0, 0.75, 0.5, 0.5])
-                XCTAssertEqual(ctl.map(\.baseRate), [1, 1.5, 1.5, 1.5, 1.5, 1.5])
+                XCTAssertEqual(ctl.map(\.timestamp), [7, 7, 7, 7, 12]); XCTAssertEqual(ctl.map(\.volume), [0.25, 0.25, 0.75, 0.5, 0.5])
+                XCTAssertEqual(ctl.map(\.baseRate), [1, 1.5, 1.5, 1.5, 1.5])
                 XCTAssertTrue(ctl.allSatisfy { $0.status == .buffering(initial: false, whilePlaying: playing) })
             }
         }

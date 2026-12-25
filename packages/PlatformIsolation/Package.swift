@@ -27,7 +27,8 @@ let package = Package(
             dependencies: [
                 "IsolatedProcessNative",
                 .product(name: "PlatformServices", package: "PlatformServices"),
-            ]),
+            ],
+            linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
         .executableTarget(name: "IsolatedFixtureHelper", dependencies: ["IsolatedProcess", "IsolatedServiceChecks"]),
         .testTarget(
             name: "IsolatedProcessTests",

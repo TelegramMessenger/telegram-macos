@@ -197,7 +197,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             session.attach(controller, frame: container.view.bounds)
             controller.navigationController = context.bindings.rootNavigation()
             controller.view.frame = container.view.bounds
-            controller.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0), transition: .immediate)
+            controller.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0))
             controller.viewWillAppear(false)
             searchController = controller
             container.handle("sidebarResults", [.bool(true)])
@@ -227,7 +227,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         let canCreate = kind.showsNewTopic && (parentPeer.peer?._asPeer() as? TelegramChannel)?.hasPermission(.createTopics) == true
         bottomInset = canCreate ? 88 : 0
         screen?.view.setScrollInsets(top: 0, bottom: bottomInset)
-        searchController?.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0), transition: .immediate)
+        searchController?.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0))
 
         let now = Date()
         dateCache.prepare(now: now, dayStart: Calendar.current.startOfDay(for: now).timeIntervalSince1970)

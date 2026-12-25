@@ -10,6 +10,9 @@ let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
+    ("ChatHistoryModel", "../ChatHistoryModel"),
+    ("ChatModeTypes", "../ChatModeTypes"),
+    ("TelegramMedia", "../TelegramMedia"),
 ]
 
 let exportArchive: Target = .target(
@@ -40,8 +43,6 @@ let chatExportUITests: Target = .testTarget(
     dependencies: [
         "ChatExportUI",
         .product(name: "SharedCore", package: "SharedCore"),
-        .product(name: "TelegramContext", package: "TelegramContext"),
-        .product(name: "InputDataUI", package: "InputDataUI"),
         .product(name: "LoomCore", package: "Loom"),
     ],
     path: "Tests/ChatExportUITests")

@@ -3,7 +3,12 @@ import PlatformServices
 
 public protocol LinuxPreviewerBus: AnyObject {
     func showPreview(uri: String, reply: @escaping (Bool) -> Void)
+    func hidePreview() -> Bool
     func observePreviewer(_ isVisible: @escaping (Bool) -> Void) -> PlatformObservation
+}
+
+public extension LinuxPreviewerBus {
+    func hidePreview() -> Bool { false }
 }
 
 public final class LinuxFilePreviews: PlatformFilePreviews {
@@ -29,7 +34,11 @@ public final class LinuxFilePreviews: PlatformFilePreviews {
     }
 
     public func hide() {
-        deliver { self.finish() }
+        deliver {
+            guard self.shown != nil else { return }
+            if self.bus.hidePreview() { self.isVisible = false }
+            self.finish()
+        }
     }
 
     private func open(_ preview: PlatformFilePreview) {

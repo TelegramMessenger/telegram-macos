@@ -991,7 +991,7 @@ component RatePill(d, pill, plan, clock, frame, prevText, seconds, reduce, times
                         }.frame(width: 360, height: 26)
                     }.frame(width: 0, height: 26).fillWidth().clip().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
                     ZStack(alignment: .topLeading) { PillSlice(look: plate(), path: plateCapsule(-78, 104, 26), x: -78, w: 104, scale: plateScale()) }.frame(width: 26, height: 26).clip().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
-                }.fillWidth().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+                }.fillWidth().layoutDirection(.leftToRight).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
                 HStack(spacing: 3) {
                     if pill.gram {
                         Picture(name: "icon.walletTopGram").frame(width: 16, height: 16).transition(pill.animates ? "fade" : "").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")

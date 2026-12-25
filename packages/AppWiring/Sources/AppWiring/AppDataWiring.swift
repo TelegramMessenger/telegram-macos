@@ -3,7 +3,9 @@ import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI
+import OnDeviceSpeech
 import PlatformServices
+import SceneEffects
 import SwiftSignalKit
 import TelegramEngineBackend
 import TelegramTheme
@@ -45,5 +47,41 @@ public enum AppData {
         if !toast.isEmpty, let window = AppCall.window(call) { LoomAppUI.toast(toast, for: window) }
     }
 
+    public static var speech: Signal<LoomAppSpeech, NoError> {
+        SpeechModels.shared.settings() |> map { now in
+            let languages = now.languages.map { LoomAppSpeechLanguage(language: $0.language, bytes: $0.bytes, state: state($0.state), modelDownloading: $0.modelDownloading, downloadGivenUp: $0.downloadGivenUp, variants: $0.variants) }
+            return LoomAppSpeech(available: now.available, autoDetect: now.autoDetect, enabledLanguages: now.enabledLanguages, variants: now.variants, liveText: now.liveText,
+                                 localTranscriptionPremium: now.localTranscriptionPremium, localTranscriptionFree: now.localTranscriptionFree, languages: languages, hasDownloads: now.hasDownloads)
+        }
+    }
+
+    private static func state(_ state: SpeechModelState) -> LoomAppSpeechLanguage.State {
+        switch state {
+        case .notDownloaded: .notDownloaded
+        case let .downloading(progress): .downloading(progress)
+        case let .paused(progress): .paused(progress)
+        case .downloaded: .downloaded
+        case .updateAvailable: .updateAvailable
+        }
+    }
+
+    public static func speechCommand(_ command: LoomAppSpeechCommand) {
+        let models = SpeechModels.shared
+        switch command {
+        case .refresh: models.refresh()
+        case let .select(autoDetect, languages): models.setSelection(autoDetect: autoDetect, languages: languages)
+        case let .variant(language, code): models.setVariant(language: language, code: code)
+        case let .liveText(enabled): models.setTranscribesWhileRecording(enabled)
+        case let .localTranscription(onDevice, isPremium): models.setLocalTranscription(onDevice: onDevice, isPremium: isPremium)
+        case let .download(language): models.download(language: language)
+        case let .pause(language): models.pause(language: language)
+        case .deleteModels: models.deleteModels()
+        }
+    }
+
     public static func liteModeChanged() { delay(0.1, closure: { telegramUpdateTheme(TelegramTheme.theme.new(), animated: false) }) }
+}
+
+public extension AppAccountContext {
+    func premiumScene(_ element: Element) -> LoomNativeControl? { PremiumScene(element, environment: loomUI, account: self) }
 }

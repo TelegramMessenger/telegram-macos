@@ -42,10 +42,7 @@ struct MediaDecodeFrames {
 }
 
 extension MediaDecodeInfo {
-    public var displayTransform: CGAffineTransform {
-        guard let matrix = displayMatrix else { return CGAffineTransform(rotationAngle: rotationRadians) }
-        return CGAffineTransform(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: matrix.tx, ty: matrix.ty)
-    }
+    var displayTransform: CGAffineTransform { CGAffineTransform(a: turn.m11, b: turn.m12, c: turn.m21, d: turn.m22, tx: turn.tX, ty: turn.tY) }
 }
 
 extension MediaDecodeLimits {

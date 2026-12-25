@@ -41,7 +41,17 @@ public struct PlatformDownloadName {
         guard units(suffix + "_ (\(Self.lastIndex))") <= Self.componentLimit else { return nil }
     }
 
+    private init(stem: String, suffix: String, windows: Bool) { (self.stem, self.suffix, self.windows) = (stem, suffix, windows) }
+
     public var fileName: String { candidate(0) }
+
+    public var neutral: PlatformDownloadName {
+        PlatformDownloadName(stem: "file", suffix: Self.isPlainExtension(suffix.dropFirst()) ? suffix : "", windows: windows)
+    }
+
+    public static func isPlainExtension(_ fileExtension: Substring) -> Bool {
+        fileExtension.count <= 32 && fileExtension.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+    }
 
     private func units(_ text: String) -> Int { windows ? text.utf16.count : text.utf8.count }
 
@@ -66,17 +76,20 @@ public struct PlatformDownloadName {
 
     public func copy(in folder: String, using copyItem: (String) throws -> Void) -> String? {
         guard !folder.isEmpty, !folder.utf8.contains(0) else { return nil }
-        for index in 0...Self.lastIndex {
-            let name = candidate(index, in: folder)
-            let path = (folder as NSString).appendingPathComponent(name)
-            if FileManager.default.fileExists(atPath: path) { continue }
-            do {
-                try copyItem(path)
-                return path
-            } catch let error as CocoaError where error.code == .fileWriteFileExists {
-                continue
-            } catch {
-                return nil
+        for name in [self, neutral] {
+            for index in 0...Self.lastIndex {
+                let path = (folder as NSString).appendingPathComponent(name.candidate(index, in: folder))
+                if FileManager.default.fileExists(atPath: path) { continue }
+                do {
+                    try copyItem(path)
+                    return path
+                } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                    continue
+                } catch let error as CocoaError where error.code == .fileWriteUnknown {
+                    break
+                } catch {
+                    return nil
+                }
             }
         }
         return nil
@@ -109,6 +122,8 @@ public struct PlatformDownloadName {
     public static func isRiskyForSystem(_ fileExtension: String) -> Bool {
         #if os(Windows)
         return isRiskyForWindows(fileExtension)
+        #elseif os(Linux)
+        return isRiskyForLinux(fileExtension)
         #else
         return false
         #endif
@@ -118,6 +133,11 @@ public struct PlatformDownloadName {
         riskyForWindows.contains(fileExtension.lowercased())
     }
 
+    static func isRiskyForLinux(_ fileExtension: String) -> Bool {
+        riskyForLinux.contains(fileExtension.lowercased())
+    }
+
+    private static let riskyForLinux: Set<String> = ["elf", "flatpak", "flatpakref", "flatpakrepo", "jnlp", "kdelnk", "service", "snap", "ymp"]
     private static let riskyForWindows = Set("""
         ade adp app appcontent-ms appinstaller application appref-ms appx appxbundle asa asp aspx asx bas bat bgi cab cdx cdxml cer chm cmd cnt com cpl crt csh der
         deskthemepack diagcab diagcfg diagpkg exe fxp gadget grp hlp hpj hta htc img inf ins iso isp its jar jnlp js jse ksh library-ms lnk mad maf mag mam maq mar mas

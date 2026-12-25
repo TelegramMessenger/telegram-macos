@@ -11,5 +11,5 @@ component ReceiveAddressRing(ring, g, moving, rect = [24, 14, 284, 316], radius 
                 .alongPath(rect: rect, radius: radius, offset: g.offset, anchor: anchor, repeat: 2, tracking: g.tracking, inset: g.inset, speed: moving ? speed : 0)
                 .id(id)
         }
-    }.frame(width: 332, height: 344)
+    }.frame(width: 332, height: 344).layoutDirection(.leftToRight)
 }

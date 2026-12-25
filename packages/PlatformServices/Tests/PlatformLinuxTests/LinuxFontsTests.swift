@@ -132,4 +132,33 @@ final class LinuxFontsTests: XCTestCase {
         XCTAssertEqual(fonts.typeface(named: nil, size: 10).runs(in: "a").map(\.font), ["Liberation Sans"])
     }
 }
+
+extension LinuxFontsTests {
+    private func outlined(_ family: String, _ style: String, _ characters: String = "a") -> [UInt8] {
+        var font = TestFont(family: family, style: style, postScript: family.filter { $0 != " " } + "-" + style.filter { $0 != " " }, advance: 500)
+        font.hasOutlines = true
+        for scalar in characters.unicodeScalars { font.add(scalar) }
+        return font.bytes()
+    }
+
+    func testAPageGetsTheFileOfTheFamilyAndStyle() throws {
+        var files = ["system/fonts/plain.ttf": outlined("DejaVu Sans", "Book"), "system/fonts/heavy.ttf": outlined("DejaVu Sans", "Bold")]
+        files["system/fonts/leaning.ttf"] = outlined("DejaVu Sans", "Oblique")
+        files["system/fonts/mono.ttf"] = outlined("DejaVu Sans Mono", "Book")
+        files["system/fonts/other.ttf"] = outlined("Zed", "Regular", "a漢")
+        files["system/fonts/hollow.ttf"] = text("Liberation Sans")
+        let fonts = try fonts(files)
+        func name(_ font: PlatformPDFFont) -> String? { fonts.fontFile(for: font).map { ($0.path as NSString).lastPathComponent } }
+        XCTAssertEqual(name(PlatformPDFFont(size: 12)), "plain.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(name: "Helvetica", size: 12, isBold: true)), "heavy.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(size: 12, isItalic: true)), "leaning.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(size: 12, isMonospaced: true)), "mono.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(name: "Zed", size: 12)), "other.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(name: "Liberation Sans", size: 12)), "plain.ttf")
+        XCTAssertEqual(fonts.fontFile(containing: "漢", for: PlatformPDFFont(size: 12)).map { ($0.path as NSString).lastPathComponent }, "other.ttf")
+        XCTAssertNil(fonts.fontFile(containing: "б", for: PlatformPDFFont(size: 12)))
+        XCTAssertNil(fonts.fontFile(containing: "б", for: PlatformPDFFont(size: 12)))
+        XCTAssertNotNil(fonts.fontFile(containing: "漢", for: PlatformPDFFont(size: 12)))
+    }
+}
 #endif

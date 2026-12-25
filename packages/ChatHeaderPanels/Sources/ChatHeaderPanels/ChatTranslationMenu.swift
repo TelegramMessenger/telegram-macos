@@ -1,3 +1,4 @@
+import FeatureNavigation
 import LoomUI
 import ChatCore
 import ChatHistoryModel
@@ -41,7 +42,7 @@ private func translationItems(_ interaction: ChatInteraction, _ translate: ChatP
         case "toggle": interaction.toggleTranslate()
         case "hide": interaction.hideTranslation()
         case "ignore": if let from { interaction.doNotTranslate(from) }
-        case "about": ChatHistoryModelHooks.shared.showAboutCocoonModal(interaction.interactionContext)
+        case "about": interaction.interactionContext.openFeaturePage("cocoon")
         default: break
         }
     }

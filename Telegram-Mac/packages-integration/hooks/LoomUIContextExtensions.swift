@@ -29,7 +29,6 @@ import ImageDecodeXPC
 import LockdownDialogs
 import LockdownMode
 import LoomCore
-import Colors
 import LoomTelegram
 import LoomTelegramAPI
 import TelegramCallsCore
@@ -41,7 +40,6 @@ import Foundation
 import OnDeviceSpeech
 import PeerInfoUI
 import Postbox
-import SceneEffects
 import SettingsUI
 import StarsUI
 import StatisticsUI
@@ -99,7 +97,7 @@ extension AccountContext: LoomUIContextProviding, LoomWalletAccount {
     var loomMedia: LoomNativeControlFactory? {
         return { [weak self] element, _ in
             guard let self else { return nil }
-            return LoomMediaControl.make(element, context: self) ?? PremiumScene(element, environment: self.loomUI, account: self)
+            return LoomMediaControl.make(element, context: self) ?? self.premiumScene(element)
         }
     }
 
@@ -292,30 +290,9 @@ enum LoomAppDataInstall {
                 return ["assistantTab": assistantTab, "plugins": plugins, "loomDeveloper": DeveloperLoomTools.showsInGeneralSettings]
             },
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
-            proxy: .init(ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit,
-                          ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:)),
+            proxy: .init(ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit, ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:)),
             skins: (TelegramSkins.shared.observeCatalog, TelegramSkins.shared.choose, { TelegramSkins.shared.manage($1, id: $2, name: $3, context: account($0), window: AppCall.window($0)) }),
-            speech: SpeechModels.shared.settings() |> map { snapshot in
-                LoomAppSpeech(available: snapshot.available, autoDetect: snapshot.autoDetect, enabledLanguages: snapshot.enabledLanguages, variants: snapshot.variants,
-                              liveText: snapshot.liveText, localTranscriptionPremium: snapshot.localTranscriptionPremium, localTranscriptionFree: snapshot.localTranscriptionFree,
-                              languages: snapshot.languages.map { LoomAppSpeechLanguage(language: $0.language, bytes: $0.bytes, state: LoomAppSpeechLanguage.State($0.state),
-                                                                                          modelDownloading: $0.modelDownloading, downloadGivenUp: $0.downloadGivenUp, variants: $0.variants) },
-                              hasDownloads: snapshot.hasDownloads)
-            },
-            speechCommand: { command in
-                let models = SpeechModels.shared
-                switch command {
-                case .refresh: models.refresh()
-                case let .select(autoDetect, languages): models.setSelection(autoDetect: autoDetect, languages: languages)
-                case let .variant(language, code): models.setVariant(language: language, code: code)
-                case let .liveText(enabled): models.setTranscribesWhileRecording(enabled)
-                case let .localTranscription(onDevice, isPremium): models.setLocalTranscription(onDevice: onDevice, isPremium: isPremium)
-                case let .download(language): models.download(language: language)
-                case let .pause(language): models.pause(language: language)
-                case .deleteModels: models.deleteModels()
-                }
-            },
-            passlocked: appDelegate?.passlock ?? .single(false), lockdown: lockdownState(),
+            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: appDelegate?.passlock ?? .single(false), lockdown: lockdownState(),
             lockdownCommand: { command, call in
                 switch command {
                 case .enable:
@@ -395,12 +372,11 @@ extension AccountContext {
             let nav = self.bindings.rootNavigation(), holder = screen.hostObject("peers.createSupergroup") { MetaDisposable() }
             holder.set((createSupergroup(with: self, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
         }
-        hooks.restrictGiftResaleToStars = { StarsHooks.shared.restrictGiftResaleToStars }
         hooks.walletProtection = PasscodeCredentialHooks.shared.walletProtection() |> map { $0.map { (enabled: $0.enabled, biometricsEnabled: $0.biometricsEnabled) } }; hooks.passcodeForm = PasscodeLoomScreens.form
         hooks.toneTooLarge = { [weak self] size, _ in if let self { SettingsNotices.show("info", ["toneSize", .int(size)], context: self) } }
         hooks.notificationAuthorization = (AppActions.perform(.notificationAuthorizationStatus, self) ?? .single(.authorized)) |> map { String(describing: $0) }
         hooks.channelAdminHost = { [weak self] in self.map(ChannelAdminLoomScreens.host) }; hooks.foldersHost = { [weak self] in self.map(SidebarLoomScreens.host) }; hooks.wallpapersHost = { [weak self] in self.map(FeatureLoomScreens.wallpapersHost) }; hooks.giveawayHost = { [weak self] in self.map(BoostLoomScreens.giveawayHost) }; hooks.audioPlaylistHost = { [weak self] in self.map(FeatureLoomScreens.audioPlaylistHost) }
-        hooks.newsSettings = NewsLoomScreens.settingsBinding; hooks.newsFeed = NewsLoomScreens.feedBinding; hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, AIAssistantLoomScreens.shortcutsBinding, AIAssistantLoomScreens.profileBinding, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor, AIAssistantLoomScreens.sidebarBinding)
+        hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, AIAssistantLoomScreens.shortcutsBinding, AIAssistantLoomScreens.profileBinding, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor, AIAssistantLoomScreens.sidebarBinding)
         hooks.passkeys = (PasskeysLoomScreens.initial, PasskeysLoomScreens.authorize)
         hooks.privacyRule = (PrivacyRuleDraft.observe, PrivacyRuleDraft.select, PrivacyRuleDraft.exceptions, PrivacyRuleDraft.save)
         hooks.privacy = (AccountPrivacySession.observe, AccountPrivacySession.open, AccountPrivacySession.refresh, AccountPrivacySession.timeout)
@@ -445,31 +421,13 @@ extension AccountContext {
             { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
               return screen.hostObject(key + ".catalog") { create(source) } }
         }
-        let keywords: LoomEmojiWindow.Keywords = { [weak sharedContext, engine] query, complete in
-            sharedContext.map { $0.inputSource.searchEmoji(postbox: account.postbox, engine: engine, sharedContext: $0, query: query, completeMatch: complete, checkPrediction: false) } ?? .single([])
-        }
         hooks.attachments = AttachmentComposer.draft
-        hooks.artwork = media("shareArtwork") { [diceCache] (surface: QrCard.Session) in LoomShareArtwork(surface.artwork, diceCache.animatedEmojies) }
-        hooks.stickerBrowser = media("stickerGrid") { (picker: StickerGridMedia) in LoomStickerBrowser(picker.grid, picker.media, keywords) }
-        hooks.stickerSets = media("stickerMedia") { (picker: StickerSetMedia) in LoomStickerSets(picker.binding) }
-        hooks.emojiWindow = media("emojiWindow") { (picker: EmojiesLoomSession) in LoomEmojiWindow(picker.binding, keywords) }
-        hooks.emojiCatalog = media("emojiMedia") { (picker: EmojiMedia) in LoomEmojiCatalog(picker.inputs, picker.actions, keywords) }
-        hooks.gifMedia = binding("pickerMedia", \PickerMediaSession.binding)
         hooks.downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
         hooks.communityDialogs = binding("communityDialogs") { (d: CommunityDialogs) in (d.id, d.feed, d.previous, d.cache, d.message, d.peer, { d.admin }, d.remember, { ChatListRowItem.dialogClock }) }
-        hooks.starInvoice = binding("starInvoice") { (order: StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
-        hooks.premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
         hooks.chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
         hooks.moderation = binding("messages.moderation", \GroupMessageSelection.binding)
         hooks.composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
-        hooks.paidReaction = binding("paidReaction", \PaidReactionTarget.binding)
         hooks.deposit = binding("giftDeposit", \WalletGiftDeposit.binding)
-        hooks.crafting = binding("giftCraft", \GiftCraftMedia.binding)
-        hooks.giftCatalog = binding("giftCatalog", \GiftCatalogAssets.binding)
-        hooks.giftSale = binding("giftSale", \GiftSaleRequest.listing)
-        hooks.bid = binding("giftBid") { [weak self] (request: GiftBidRequest) in
-            (request.auction, request.gift, request.invoice, request.purchase, request.failure, { [weak self] in self?.starsContext.load(force: true) }, appearanceSignal |> map { [weak self] _ in self?.myPeer })
-        }
         hooks.createWallet = binding("walletKeyCreation", \WalletKeyCreation.authorize)
         hooks.walletIcons = binding("walletIcons", \WalletAppIcons.binding)
         hooks.walletCard = binding("walletCard", \WalletCardMedia.binding)
@@ -477,12 +435,6 @@ extension AccountContext {
         hooks.walletBalance = { [weak self] in
             guard #available(macOS 10.15, *), let wallet = self?.walletContext else { return .single(nil) }
             return refreshedWalletBalance(wallet)
-        }
-        hooks.shipping = binding("shipping", \CheckoutShippingRequest.binding)
-        hooks.tokenize = { card, call in
-            guard let provider: CheckoutCardProvider = call.ownerScreen?.hostObject("cardProvider") else { return call.fail("failed") }
-            let analytics = call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()
-            call.complete(analytics.preservingPresentation(provider.tokenize(card)), value: { $0 }, error: CheckoutCardProvider.failure)
         }
         hooks.discovery = discovery
         hooks.sharedFolder = binding("sharedFolder") { (scope: SharedFolderBinding) in
@@ -496,26 +448,6 @@ extension AccountContext {
         }
         hooks.folderLink = binding("folderLink") { (link: FolderLinkBinding) in
             (link.id, link.link, link.included, link.exposed, { ChatListUI.peerCanBeSharedInFolder($0) }, { (link.saved, link.deleted) = ($0, $0 == nil) })
-        }
-        hooks.giftCard = { [weak self] call in self.flatMap { GiftCardsLoom.profileCard(images: call.ownerScreen?.images, context: $0) } }
-        hooks.selectAuction = { auction, call in (call.ownerScreen?.hostObject("giftUpgrade") as GiftUpgradePreview?)?.select(auction) }
-        hooks.prepareUpgrade = { id, attributes, call in (call.ownerScreen?.hostObject("giftUpgrade") as GiftUpgradePreview?).map { $0.id == id && $0.prepare(attributes) } ?? false }
-        hooks.presentImages = { [account] images, call in
-            guard let screen = call.ownerScreen else { return }
-            let media = LoomMediaImages.attached(to: screen, current: screen.images, install: { screen.images = $0 })
-            media.update(images.webFiles.mapValues { photo in LoomMediaImages.Item(media: photo, dimensions: photo.dimensions?.size) { starsWebPhoto(account: account, photo: photo, scale: $0) } })
-            media.update(images.items.mapValues { reference in
-                var cacheMedia = reference.media
-                if cacheMedia.imageId == MediaId(namespace: 0, id: 0), let resource = cacheMedia.representations.first?.resource {
-                    let cacheId = MediaId(namespace: Namespaces.Media.LocalImage, id: Int64(bitPattern: resource.id.stringRepresentation.persistentHashValue))
-                    cacheMedia = TelegramMediaImage(imageId: cacheId, representations: cacheMedia.representations, immediateThumbnailData: cacheMedia.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
-                }
-                return LoomMediaImages.Item(media: cacheMedia, dimensions: nil, signal: { chatWebpageSnippetPhoto(account: account, imageReference: reference, scale: $0, small: true) })
-            })
-            if !images.photos.isEmpty { media.update(images.photos.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.representations.last?.dimensions.size) { chatMessagePhoto(account: account, imageReference: ref, scale: $0) } }) }
-            if !images.files.isEmpty { media.update(images.files.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.dimensions?.size) { chatMessageVideo(account: account, fileReference: ref, scale: $0) } }) }
-            if !images.secretItems.isEmpty { media.update(images.secretItems.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.representations.last?.dimensions.size) { chatSecretPhoto(account: account, imageReference: ref, scale: $0) } }) }
-            if !images.secretFiles.isEmpty { media.update(images.secretFiles.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.dimensions?.size ?? ref.media.previewRepresentations.last?.dimensions.size) { chatSecretMessageVideo(account: account, fileReference: ref, scale: $0) } }) }
         }
         hooks.pickPeerPhoto = { [weak self] peerId, call, progress, done, failed in
             guard let self else { return EmptyDisposable }; let d = MetaDisposable(), picked = call.ownerScreen.map { s -> LoomPickedImages in if let p = s.images as? LoomPickedImages { return p }; let p = LoomPickedImages(fallback: s.images); s.images = p; return p }
@@ -569,18 +501,6 @@ extension AccountContext {
                 })
             }
         })
-    }
-}
-
-private extension LoomAppSpeechLanguage.State {
-    init(_ state: SpeechModelState) {
-        switch state {
-        case .notDownloaded: self = .notDownloaded
-        case let .downloading(progress): self = .downloading(progress)
-        case let .paused(progress): self = .paused(progress)
-        case .downloaded: self = .downloaded
-        case .updateAvailable: self = .updateAvailable
-        }
     }
 }
 

@@ -11,6 +11,7 @@ let deps: [(String, String)] = [
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("AppAnalytics", "../AppAnalytics"),
+    ("InputTextView", "../InputTextView"),
 ]
 
 let package = Package(

@@ -211,6 +211,14 @@ public struct IsolatedHelper {
         self.operations = Dictionary(uniqueKeysWithValues: operations.map { ($0.id, $0) })
     }
 
+    public func files(in folder: URL) -> [URL] {
+        files.map { name in
+            let file = folder.appendingPathComponent(name), bundle = file.deletingPathExtension().appendingPathExtension("bundle")
+            let isRenamed = file.pathExtension == "resources" && !FileManager.default.fileExists(atPath: file.path) && FileManager.default.fileExists(atPath: bundle.path)
+            return isRenamed ? bundle : file
+        }
+    }
+
     func accepts(reply: IsolatedMessage, to request: IsolatedHelperRequest) -> Bool {
         operations[request.operation]?.accepts(reply: reply, to: request.message) == true
     }

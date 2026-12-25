@@ -1238,7 +1238,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
                         if status == .Local {
                             showInFinder(file, account: context.account)
                         } else {
-                            ChatHistoryUIHooks.shared.makeDownloadSearch(context)
+                            context.mainShell?.makeDownloadSearch()
                         }
                     })
                 })

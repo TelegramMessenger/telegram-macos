@@ -1,16 +1,36 @@
+import ChatCore
+import EntertainmentUI
+import Foundation
+import InputDataUI
+import MediaRecorder
+import NewsUI
 import PeerMediaPaging
 import PeerMediaUI
+import Postbox
+import PremiumUI
+import StarsUI
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 import TelegramEngineBackend
+import TelegramHelpers
 import TelegramMedia
+import TelegramScreenBackend
 
 public enum AppHooks {
-    public static func install() { PeerMediaUIHooks.install(peerMediaHooks { _, _ in }) }
+    public static func install() {
+        PeerMediaUIHooks.install(peerMediaHooks())
+        PeerPickerHooks.install(peerPickerHooks())
+        VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()
+        var stars = StarsHooks()
+        stars.premiumValueIsBusiness = { $0.isBusiness }
+        StarsHooks.install(stars)
+        AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
+    }
 }
 
-public func peerMediaHooks(showInlineAudioPlayer: @escaping (AnyObject, any AccountContextProtocol) -> Void) -> PeerMediaUIHooks {
-    var hooks = PeerMediaUIHooks(showInlineAudioPlayer: showInlineAudioPlayer)
+public func peerMediaHooks() -> PeerMediaUIHooks {
+    var hooks = PeerMediaUIHooks()
     hooks.sharedMedia = { context, input in
         guard let context = context as? any AppAccountContext else { return nil }
         return context.loomAppData.sharedMedia(settings: context.mediaContentSettings.get(), state: input.state, page: input.page, fetch: input.fetch, cancel: input.cancel, save: input.save)

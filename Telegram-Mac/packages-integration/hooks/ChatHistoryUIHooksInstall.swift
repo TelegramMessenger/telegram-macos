@@ -270,9 +270,6 @@ func installChatHistoryUIHooks() {
         }
         LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(toLang), "text": .string(text), "fromRevealed": .bool(!options.canBreak), "rich": .bool(options.rich), "dismissOnly": true],
                             native: ["entities": options.entities, "messageId": source.messageId as Any, "richMessagePage": options.page as Any, "onToneChanged": onToneChanged as Any, "translateEntireChat": translateEntireChat as Any, "analyticsContext": analyticsContext])
-    },
-    makeDownloadSearch: { context in
-        context.bindings.mainViewController?.makeDownloadSearch()
     }, makeForwardMessagesObject: { context, messages, album, getMessages, analyticsContext in
         return ForwardMessagesObject(context.concrete, messages: messages, album: album, getMessages: getMessages, analyticsContext: analyticsContext)
     },
@@ -293,10 +290,6 @@ func installChatHistoryUIHooks() {
         return { slot in
             if let source = ChatReactionSlot.source(for: slot) { window.show(source) }
         }
-    }, currentCountriesConfiguration: { context in
-        return (context as! AccountContext).currentCountriesConfiguration
-    }, reactionSettings: { context in
-        return (context as! AccountContext).reactionSettings
     }, wallet: makeChatHistoryWalletHooks())
     hooks.executeTrackedMessageLink = { value, report in
         executeTrackedFeedMessageLink(value, progress: LoomSpinnerBinding.current, report: report)

@@ -104,7 +104,7 @@ public final class StudioPluginPanel {
         "rollback": { $0.session.rollbackInstalled() },
     ]
 
-    public init(session: StudioDeveloperSession, frame: NSRect = NSRect(x: 0, y: 0, width: 820, height: 260)) {
+    public init(session: StudioDeveloperSession, frame: CGRect = CGRect(x: 0, y: 0, width: 820, height: 260)) {
         self.session = session
         let screen = StudioLoomScreen(document: StudioPanelDocuments.pluginPanel, localize: session.studio.environment.localize, frame: frame)
         self.screen = screen

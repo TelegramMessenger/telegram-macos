@@ -76,8 +76,13 @@ public final class QuickLookPreview {
             signal = .complete()
         }
         disposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] path in
-            guard let self, let path else { return }
-            if let file = self.media as? TelegramMediaFile {
+            guard let self else { return }
+            let file = self.media as? TelegramMediaFile
+            guard let path else {
+                if let file { QuickLookPreview.explainUnsaved(file, for: context.window) }
+                return
+            }
+            if let file {
                 if lockdownFileRule(file) == .never {
                     explainLockdownFileBlock(for: context.window)
                     return
@@ -157,6 +162,11 @@ public final class QuickLookPreview {
         }
     }
 
+    private static func explainUnsaved(_ file: TelegramMediaFile, for window: PlatformWindow) {
+        guard lockdownFileRule(file, scope: .extended) != .never else { return }
+        LoomAppUI.toast(L.unscoped.unknownError, for: window)
+    }
+
     static func refuseInLockdown(context: any AccountContextProtocol, file: TelegramMediaFile) {
         guard LockdownMode.effectiveRule(for: .riskyFiles) != .never else {
             explainLockdownFileBlock(for: context.window)
@@ -166,7 +176,8 @@ public final class QuickLookPreview {
         confirmLockdownCategory(for: context.window, category: .riskyFiles, title: L.quickLook.previewRiskyFileBlocked, information: L.quickLook.previewRiskyFileBlockedInfo(name), action: L.quickLook.previewShowInFinder, blockedInformation: L.lockdown.blockedRiskyFiles, useLoomCaption: true) { confirmed in
             if confirmed {
                 _ = (copyToDownloads(file, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in
-                    if let path, LockdownMode.effectiveRule(for: .riskyFiles) != .never {
+                    guard let path else { return explainUnsaved(file, for: context.window) }
+                    if LockdownMode.effectiveRule(for: .riskyFiles) != .never {
                         Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                     }
                 })

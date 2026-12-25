@@ -16,12 +16,17 @@ public enum LinuxServices {
         public var captureDevices: PlatformCaptureDevices?
         public var input: PlatformInput?
         public var codeSigning: PlatformCodeSigning?
+        public var callSound: PlatformCallSound?
+        public var timeZone: LinuxTimeZoneBus?
+        public var followsTimeZone: Bool
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
-                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil) {
+                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
+                    timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true) {
             (self.geocoder, self.transport, self.glass, self.sharing, self.hyprland) = (geocoder, transport, glass, sharing, hyprland)
-            (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning) = (network, passkeys, captureDevices, input, codeSigning)
+            (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
+            (self.timeZone, self.followsTimeZone) = (timeZone, followsTimeZone)
         }
     }
 
@@ -38,11 +43,24 @@ public enum LinuxServices {
             geocoder: options.geocoder.map { LinuxGeocoder(endpoint: $0, transport: options.transport) },
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
             glass: options.glass.map { LinuxGlassFactory(host: $0.host, capability: $0.capability) },
-            captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, codeSigning: options.codeSigning)
+            captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning,
+            screenSharing: LinuxX11ShareServer().map { LinuxX11ScreenSharing(system: $0) })
+    }
+
+    private static let followed = NSLock()
+    private static var zone: LinuxTimeZone?
+
+    private static func follow(_ options: Options) {
+        let started = options.followsTimeZone ? LinuxTimeZone.system(bus: options.timeZone) : nil
+        let previous = followed.withLock { () -> LinuxTimeZone? in
+            defer { zone = started }
+            return zone
+        }
+        previous?.stop()
     }
 
     public static func services(_ options: Options = Options()) -> (IsolatedBackend) -> PlatformServicing {
-        { base(isolatedHelpers: $0, options: options) }
+        { follow(options); return base(isolatedHelpers: $0, options: options) }
     }
 
     @discardableResult

@@ -41,18 +41,9 @@ public struct WindowsDisplayLayout: Equatable {
     }
 
     private func index(for window: WindowsRect) -> Int? {
-        guard !window.isEmpty else { return monitors.firstIndex { $0.bounds.contains(x: window.left, y: window.top) } }
-        var best: Int?
-        var bestArea = 0
-        for (index, monitor) in monitors.enumerated() {
-            let overlap = monitor.bounds.intersection(window)
-            let area = overlap.width * overlap.height
-            if area > bestArea {
-                best = index
-                bestArea = area
-            }
-        }
-        return best
+        let bounds = PlatformWindowBounds(left: Double(window.left), top: Double(window.top), right: Double(window.right), bottom: Double(window.bottom))
+        let screens = monitors.map { PlatformWindowBounds(left: Double($0.bounds.left), top: Double($0.bounds.top), right: Double($0.bounds.right), bottom: Double($0.bounds.bottom)) }
+        return PlatformWindowBounds.screenIndex(for: bounds, in: screens)
     }
 
     static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> WindowsMonitor) -> [Display] {

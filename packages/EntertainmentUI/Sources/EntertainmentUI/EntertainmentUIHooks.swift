@@ -26,23 +26,8 @@ public extension AppAction where Input == PeerId, Output == any ChatInteractionP
     static var entertainmentMakeChatInteraction: Self { .init("entertainment.makeChatInteraction") }
 }
 
-public extension AppAction where Input == Void, Output == (any ChatInteractionProtocol)? {
-    static var entertainmentCurrentChatInteraction: Self { .init("entertainment.currentChatInteraction") }
-}
-
 public extension AppAction where Input == (PlatformWindow, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Output == Void {
     static var entertainmentMakeStickerImage: Self { .init("entertainment.makeStickerImage") }
-}
-
-public enum EntertainmentDiceEmojiSource {
-    case statusSmall
-    case status
-    case reactionsSmall(Int)
-    case reactions(Int)
-}
-
-public extension AppAction where Input == EntertainmentDiceEmojiSource, Output == Signal<ItemCollectionsView, NoError> {
-    static var entertainmentDiceEmojies: Self { .init("entertainment.diceEmojies") }
 }
 
 enum EntertainmentAppActions {

@@ -63,6 +63,8 @@ final class LoomTooltipLifetimeTests: XCTestCase {
     func testTooltipGoesAwayWhenItsAnchorLeavesTheWindow() {
         LoomTooltip.show(at: .init(view: anchors[0], rect: anchors[0].bounds), text: "Copied", timeout: 30)
         XCTAssertEqual(tooltips.count, 1)
+        let tip = tooltips[0].frame, anchor = anchors[0].frame
+        XCTAssertTrue(window.contentView?.isFlipped == true ? tip.maxY <= anchor.minY : tip.minY >= anchor.maxY, "\(tip) is not above \(anchor)")
         anchors[0].removeFromSuperview()
         waitForDismissal()
     }

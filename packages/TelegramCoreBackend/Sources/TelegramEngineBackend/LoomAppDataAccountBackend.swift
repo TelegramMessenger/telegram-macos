@@ -1108,9 +1108,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return .int(0)
             })
         case .timeDifference: return .single(LoomAppDataUpdate(.int(Int(hooks.context?.timeDifference ?? 0))))
-        case .blocked(let limit):
-            guard let context = hooks.context?.blockedPeersContext else { return nil }
-            return blocked(context, limit: limit, records)
         case .top(let inputLimit):
             guard let limit = inputLimit else { return nil }
             let peers = engine.peers.recentPeers() |> map { recent -> [EnginePeer] in
@@ -1844,23 +1841,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return LoomAppDataUpdate(.list(shown.map { records.peer($0, presence: nil) }), native: shown.map { $0._asPeer() })
         }
     }
-    private func blocked(_ context: BlockedPeersContext, limit: Int, _ records: LoomAppDataRecords) -> AppDataSignal {
-        return Signal { [visibility = hooks.visibility] subscriber in
-            var requested: Int?
-            return (combineLatest(context.state, visibility) |> deliverOnMainQueue).start(next: { state, visibility in
-                let peers = state.peers.compactMap(\.peer).filter { visibility.isVisible($0.id) }
-                let shown = Array(peers.prefix(limit)), fetch = state.canLoadMore && !state.isLoadingMore && peers.count < limit && requested != state.peers.count
-                subscriber.putNext(LoomAppDataUpdate(.record(["ids": .list(shown.map { .peerKey($0.id) }),
-                    "peers": .list(shown.map { records.peer(EnginePeer($0), presence: nil) }), "loading": .bool(state.isLoadingMore || fetch),
-                    "more": .bool(limit < LoomAppData.maxPeerList && (state.canLoadMore || peers.count > limit)),
-                ]), native: shown))
-                if fetch {
-                    requested = state.peers.count
-                    context.loadMore()
-                }
-            })
-        }
-    }
     private func chat(_ id: PeerId) -> AppDataSignal {
         let facts = engine.data.subscribe( EngineItem.Peer.NotificationSettings(id: id), EngineItem.Messages.ChatListGroup(id: id), EngineItem.Messages.ChatListIndex(id: id),
             EngineItem.Messages.PeerReadCounters(id: id), EngineItem.Peer.IsContact(id: id))
@@ -2288,7 +2268,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .openPrivacy(let inputKind): hooks.privacy?.open(call, inputKind)
         case .refreshTwoStep: hooks.privacy?.refresh(call)
         case .setAccountTimeout(let inputSeconds): hooks.privacy?.timeout(call, engine.privacy.updateAccountRemovalTimeout(timeout: Int32(inputSeconds)))
-        case .setSensitiveContent(let inputOn): engine.setSensitiveContent(inputOn)
         case .setSecretPreview(let inputOn): FastSettings.setSecretChatWebPreviewAvailable(for: engine.account.id.int64, value: inputOn)
         case .setSuggestions(let enabled):
             _ = (engine.peers.updateRecentPeersEnabled(enabled: enabled) |> then(enabled ? (engine.peers.managedUpdatedRecentPeers() |> take(1)) : Signal<Void, NoError>.complete())).start()
@@ -2957,7 +2936,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .folderEditorSave: saveFolderEditor(call)
         case .foldersSidebarAllMuted(let inputId): checkFoldersSidebarAllMuted(inputId, call)
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")
-        case .toggleAntispam(let inputPeerId, _), .createBot(let inputPeerId, _, _, _), .unblock(let inputPeerId), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .prepareCalendarClear(let inputPeerId, _, _), .clearCalendarRange(let inputPeerId, _, _, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .linkCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .setCommunityCollapsed(let inputPeerId, _), .setCommunityLink(let inputPeerId, _, _), .saveCommunity(let inputPeerId, _, _), .deleteCommunity(let inputPeerId), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setDiscussionLink(let inputPeerId, _, _), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .createForumTopic(let inputPeerId, _, _, _), .editForumTopic(let inputPeerId, _, _, _, _), .setVisibility(let inputPeerId, _), .setBlocked(let inputPeerId, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .setPeerDirectMessages(let inputPeerId, _, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _), .setReactions(let inputPeerId, _):
+        case .toggleAntispam(let inputPeerId, _), .createBot(let inputPeerId, _, _, _), .unblock(let inputPeerId), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .prepareCalendarClear(let inputPeerId, _, _), .clearCalendarRange(let inputPeerId, _, _, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .linkCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .setCommunityCollapsed(let inputPeerId, _), .setCommunityLink(let inputPeerId, _, _), .saveCommunity(let inputPeerId, _, _), .deleteCommunity(let inputPeerId), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setDiscussionLink(let inputPeerId, _, _), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .createForumTopic(let inputPeerId, _, _, _), .editForumTopic(let inputPeerId, _, _, _, _), .setVisibility(let inputPeerId, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _), .setReactions(let inputPeerId, _):
             guard let id = peerId(inputPeerId) else { return call.fail("invalid") }
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("hidden") }) { [weak self] in self?.write(on: id, requestWrite, call) }
@@ -2978,9 +2957,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 case .generic: call.fail("failed")
                 }
             }).dispose)
-        case .unblock, .setBlocked:
+        case .unblock:
             guard let blocked = hooks.context?.blockedPeersContext else { return call.fail("unsupported") }
-            if case .setBlocked(_, true) = requestWrite.fields { complete(call, blocked.add(peerId: id)) } else { complete(call, blocked.remove(peerId: id)) }
+            complete(call, blocked.remove(peerId: id))
         case .addContact(_, let inputFirstName, let inputLastName, let inputPhone, let note, let inputSharePhone, let inputNoteEntities):
             complete(call, engine.contacts.addContactInteractively(peerId: id, firstName: inputFirstName, lastName: inputLastName, phoneNumber: inputPhone,
                                                                   noteText: note, noteEntities: hooks.textEntities(note, (inputNoteEntities.map(Value.list) ?? .null)), addToPrivacyExceptions: inputSharePhone))
@@ -3029,8 +3008,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 guard ordered.count == names.count, ordered.count == peer.usernames.count else { return .fail(.generic) }
                 return engine.peers.reorderAddressNames(domain: domain, names: ordered)
             })
-        case .setPeerDirectMessages(_, let inputEnabled, let stars):
-            complete(call, engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: inputEnabled))
         case .createCommunity(_, let inputTitle, let inputVisible):
             complete(call, engine.peers.createCommunity(title: inputTitle, about: nil, peerId: id, visible: inputVisible), value: { .peerKey($0) }, error: {
                 if case .adminRequired = $0 { return "adminRequired" }
@@ -3586,8 +3563,5 @@ private extension TelegramEngine {
             key.setInt64(0, value: id)
             return transaction.retrieveItemCacheEntry(id: ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, key: key))?.get(type)
         }
-    }
-    func setSensitiveContent(_ enabled: Bool) {
-        _ = updateRemoteContentSettingsConfiguration(postbox: account.postbox, network: account.network, sensitiveContentEnabled: enabled).startStandalone()
     }
 }

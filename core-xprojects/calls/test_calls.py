@@ -126,7 +126,7 @@ class CallsTests(unittest.TestCase):
                     calls.check("x64")
 
     def test_pipewire_is_called_through_pointers(self):
-        text = calls.pipewire_stubs(SIGNATURES)
+        text = calls.stubs("pipewire_stubs.cc", SIGNATURES)
         self.assertNotIn("@", text)
         self.assertEqual(text.count("load(library, "), 5)
         self.assertEqual(text.count(" &&\n"), 4)
@@ -135,6 +135,20 @@ class CallsTests(unittest.TestCase):
         self.assertIn("const char* pw_get_library_version() {\n    return pw_get_library_version_pointer();\n}\n", text)
         self.assertIn("    return pw_stream_connect_pointer(stream, direction, params);\n", text)
         self.assertIn('load(library, "pw_stream_connect", pw_stream_connect_pointer);', text)
+
+    def test_x11_is_loaded_when_a_display_is_opened(self):
+        text = calls.stubs("x11_stubs.cc", "// libX11.so.6\nint XFlush(Display *display);\n// libXfixes.so.3\nvoid XFixesDestroyRegion(Display *display, XserverRegion region);\n")
+        self.assertNotIn("@", text)
+        for library, soname in (("libX11", "libX11.so.6"), ("libXfixes", "libXfixes.so.3")):
+            self.assertIn(f'void *{library} = dlopen("{soname}", RTLD_LAZY | RTLD_GLOBAL);\n', text)
+        self.assertIn('load(libX11, "XFlush", XFlush_pointer) &&\n        load(libXfixes, "XFixesDestroyRegion", XFixesDestroyRegion_pointer);\n', text)
+        self.assertIn("void XFixesDestroyRegion(Display *display, XserverRegion region) {\n    return XFixesDestroyRegion_pointer(display, region);\n}\n", text)
+        self.assertIn("return started ? openDisplay(name) : nullptr;", text)
+
+    def test_every_x11_signature_becomes_a_stand_in(self):
+        signatures = (calls.HERE / "x11.sigs").read_text()
+        functions = [line for line in signatures.splitlines() if not line.startswith("//")]
+        self.assertEqual(calls.stubs("x11_stubs.cc", signatures).count("    return X"), len(functions))
 
     @unittest.skipIf(sys.platform == "win32", "links need a privilege on Windows")
     def test_a_finished_build_can_be_moved(self):

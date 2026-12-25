@@ -68,7 +68,7 @@ fn server() -> Result<Server, ProtocolError> {
     Ok(server)
 }
 
-fn is_served(addresses: &[PathBuf]) -> bool {
+pub(crate) fn is_served(addresses: &[PathBuf]) -> bool {
     addresses.iter().any(|path| mio::net::UnixStream::connect(path).map_or_else(|error| error.kind() == ErrorKind::WouldBlock, |_| true))
 }
 

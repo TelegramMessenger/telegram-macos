@@ -282,7 +282,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
             case let .accepted(url): self.sendOAuthResult(true, url: url)
             case .default: self.sendOAuthResult(false, url: nil)
             case let .request(domain, bot, clientData, flags, matchCodes, userIdHint):
-                AppActions.perform(.browserShowLoginWidget, self.context, (domain, bot, clientData, flags, matchCodes, userIdHint, url, origin, { [weak self] result in
+                self.context.confirmLogin(.init(domain: domain, bot: EnginePeer(bot), clientData: clientData, flags: flags, subject: .url(url: url, inAppOrigin: origin), matchCodes: matchCodes, userIdHint: userIdHint)) { [weak self] result in
                     guard let self else { return }
                     guard self.oauthOrigin == origin else {
                         self.send("oauthResult", [.bool(false), .null])
@@ -294,7 +294,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
                     } else {
                         self.sendOAuthResult(false, url: nil)
                     }
-                }))
+                }
             }
         })
     }
