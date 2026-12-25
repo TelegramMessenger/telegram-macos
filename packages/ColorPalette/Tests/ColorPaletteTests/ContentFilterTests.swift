@@ -165,4 +165,45 @@ final class ContentFilterTests: XCTestCase {
             }
         }
     }
+
+    func testTrailingBytesWithAlignedStrideMatchRoundedMatrixAndStayUntouched() {
+        let filters = [
+            ContentFilter.monochrome,
+            ContentFilter(saturation: 1.0, tint: 0xE0A060),
+            ContentFilter(saturation: 0.37, tint: 0x40C0FF)
+        ]
+        for filter in filters {
+            let weights = filter.matrix.map { row in row.map { Int(($0 * 1024).rounded()) } }
+            for extra in [1, 2, 3] {
+                let width = 36, height = 5, bpr = 152
+                let baseCount = (height - 1) * bpr + width * 4
+                var original = [UInt8](repeating: 0x5C, count: baseCount + extra)
+                for row in 0 ..< height {
+                    for col in 0 ..< width {
+                        let i = row * bpr + col * 4
+                        original[i] = UInt8(truncatingIfNeeded: row * 41 + col * 19 + extra)
+                        original[i + 1] = UInt8(truncatingIfNeeded: row * 67 + col * 23 + 5)
+                        original[i + 2] = UInt8(truncatingIfNeeded: row * 89 + col * 31 + 11)
+                        original[i + 3] = UInt8(truncatingIfNeeded: row * 17 + col * 13 + 7)
+                    }
+                }
+                for tail in 0 ..< extra {
+                    original[baseCount + tail] = UInt8(0xE1 + tail)
+                }
+                var pixels = original
+                filter.applyBGRA(&pixels, width: width, height: height, bytesPerRow: bpr)
+                for row in 0 ..< height {
+                    for col in 0 ..< width {
+                        let i = row * bpr + col * 4
+                        let src = [Int(original[i + 2]), Int(original[i + 1]), Int(original[i])]
+                        let exp = weights.map { r in UInt8(clamping: (r[0] * src[0] + r[1] * src[1] + r[2] * src[2] + 512) / 1024) }
+                        XCTAssertEqual([pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]], [exp[2], exp[1], exp[0], original[i + 3]], "extra=\(extra)")
+                    }
+                }
+                for tail in 0 ..< extra {
+                    XCTAssertEqual(pixels[baseCount + tail], UInt8(0xE1 + tail), "trailing byte \(tail) extra=\(extra)")
+                }
+            }
+        }
+    }
 }

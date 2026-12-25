@@ -126,7 +126,7 @@ public struct ContentFilter: Hashable, Codable {
         #if compiler(>=6.4) && _endian(little)
         if #available(macOS 26.0, *) {
             var span = pixels.mutableSpan
-            if bytesPerRow & 3 == 0 {
+            if bytesPerRow & 3 == 0 && span.count & 3 == 0 {
                 let isMono = wBB == wBG && wBG == wBR && wGB == wGG && wGG == wGR && wRB == wRG && wRG == wRR
                 let isDiag = !isMono && wBG == 0 && wBR == 0 && wGB == 0 && wGR == 0 && wRB == 0 && wRG == 0
                 var bytes = span.mutableBytes
