@@ -10,6 +10,20 @@ public extension NSString {
         return WordBoundaries.words(in: self, range)
         #endif
     }
+
+    func searchTokenRanges() -> [NSRange] {
+        #if canImport(Darwin)
+        let tokenizer = CFStringTokenizerCreate(kCFAllocatorDefault, self, CFRangeMake(0, length), UInt(kCFStringTokenizerUnitWord), CFLocaleCopyCurrent())
+        var tokens: [NSRange] = []
+        while CFStringTokenizerAdvanceToNextToken(tokenizer) != [] {
+            let token = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+            if token.location >= 0, token.length != 0 { tokens.append(NSRange(location: token.location, length: token.length)) }
+        }
+        return tokens
+        #else
+        return wordRanges(in: NSRange(location: 0, length: length)).flatMap { WordBoundaries.parts(of: self, $0) }
+        #endif
+    }
 }
 
 enum WordBoundaries {
@@ -21,6 +35,14 @@ enum WordBoundaries {
         return zip([0] + places, places + [units.length]).compactMap { start, end in
             guard start < end, isWord(units.substring(with: NSRange(location: start, length: end - start))) else { return nil }
             return NSRange(location: range.location + start, length: end - start)
+        }
+    }
+
+    static func parts(of text: NSString, _ word: NSRange) -> [NSRange] {
+        let written = text.substring(with: word)
+        guard written.contains(where: \.isLetter) else { return [word] }
+        return written.split { $0 == "." || $0 == "_" || $0 == ":" }.map { part in
+            NSRange(location: word.location + written.utf16.distance(from: written.startIndex, to: part.startIndex), length: part.utf16.count)
         }
     }
 

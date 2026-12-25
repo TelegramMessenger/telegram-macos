@@ -1,0 +1,50 @@
+import Foundation
+import XCTest
+@testable import TelegramEngineBackend
+
+final class LoomCalendarDaysTests: XCTestCase {
+    private func calendar(_ zone: String) throws -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
+        return calendar
+    }
+
+    private func dayStart(_ timestamp: Int32, _ calendar: Calendar, _ offset: Double) -> Int {
+        Int(calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(timestamp) - offset)).timeIntervalSince1970)
+    }
+
+    private func dayStarts(_ month: Int, _ calendar: Calendar) throws -> [Int] {
+        let first = try XCTUnwrap(calendar.date(from: calendar.dateComponents([.year, .month], from: Date(timeIntervalSince1970: TimeInterval(month)))))
+        let days = try XCTUnwrap(calendar.range(of: .day, in: .month, for: first))
+        return days.compactMap { calendar.date(bySetting: .day, value: $0, of: first) }.map { Int(calendar.startOfDay(for: $0).timeIntervalSince1970) }
+    }
+
+    func testDaysStayRightWhenTheZoneOrTheClockChanges() throws {
+        let calendars = try ["Europe/Berlin", "America/Sao_Paulo", "Asia/Kolkata", "Pacific/Apia"].map(calendar)
+        let clockChanges: [Int32] = [1_540_688_400, 1_541_300_400, 1_550_368_800, 1_585_443_600, 1_325_239_200]
+        let timestamps = clockChanges.flatMap { change in stride(from: change - 100_000, through: change + 100_000, by: 9_973) }
+        var days = LoomCalendarDays()
+        for calendar in calendars + calendars.reversed() {
+            for offset in [0, -7, 5_400] as [Double] {
+                days.use(calendar, offset: offset)
+                for _ in 0..<2 {
+                    for timestamp in timestamps {
+                        XCTAssertEqual(days.start(of: timestamp), dayStart(timestamp, calendar, offset), "\(calendar.timeZone.identifier) \(offset) \(timestamp)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testMonthsStayRightWhenTheZoneChanges() throws {
+        let calendars = try ["Europe/Berlin", "America/Sao_Paulo", "Asia/Kolkata", "Pacific/Apia"].map(calendar)
+        for month in [1_325_239_200, 1_541_300_400, 1_550_368_800, 1_582_934_400] {
+            var days = LoomCalendarMonth(month)
+            for calendar in calendars + calendars.reversed() {
+                let expected = try dayStarts(month, calendar)
+                XCTAssertEqual(days.dayStarts(in: calendar), expected)
+                XCTAssertEqual(days.dayStarts(in: calendar), expected)
+            }
+        }
+    }
+}

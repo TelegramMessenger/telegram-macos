@@ -98,6 +98,91 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
+    func testPicturesConvertToDisplayP3AndKeepTheDefaultBytes() throws {
+        let client = makeClient()
+        var p3 = ImageDecodeOptions(maxPixelSize: 64)
+        p3.displayColorSpace = .displayP3
+        let red = try XCTUnwrap(decode(client, try plainPNG(16, Self.red), p3).result?.raster)
+        XCTAssertEqual(red.width, 16)
+        XCTAssertEqual(red.height, 16)
+        XCTAssertEqual(red.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        let p3Red: [UInt8] = [234, 51, 35, 255]
+        for y in 0 ..< red.height {
+            for x in 0 ..< red.width {
+                let found = try pixel(red, x, y)
+                XCTAssertTrue(zip(found, p3Red).allSatisfy { abs(Int($0) - Int($1)) <= 3 }, "\(x), \(y): \(found)")
+            }
+        }
+
+        let plain = try XCTUnwrap(decode(client, PictureSample.png).result?.raster)
+        XCTAssertEqual(plain.pixels?.colorSpace, PlatformColorSpace.sRGB)
+        let expected = Data((0 ..< 32).flatMap { y in
+            (0 ..< 64).flatMap { x -> [UInt8] in
+                y < 16 ? (x < 32 ? Self.red : Self.green) : (x < 32 ? Self.blue : Self.white)
+            }
+        })
+        XCTAssertEqual(plain.pixels?.premultipliedRGBA, expected)
+        var srgb = ImageDecodeOptions(maxPixelSize: 64)
+        srgb.displayColorSpace = try XCTUnwrap(ImageDecodeColorSpace(iccData: try XCTUnwrap(PlatformColorSpace.sRGB.portableProfile)))
+        let tagged = try XCTUnwrap(decode(client, PictureSample.png, srgb).result?.raster)
+        XCTAssertEqual(tagged.pixels?.colorSpace, PlatformColorSpace.sRGB)
+        XCTAssertEqual(tagged.pixels?.premultipliedRGBA, expected)
+
+        let translucent = try XCTUnwrap(decode(client, PictureSample.alphaPNG, p3).result?.raster)
+        XCTAssertEqual(translucent.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        try assertCorners(translucent, "alpha in P3", [[117, 26, 18, 128], [59, 126, 38, 128], [0, 0, 123, 128], [128, 128, 128, 128]], within: 6)
+
+        let page = try XCTUnwrap(decode(client, PictureSample.tiffPages).result?.raster)
+        let converted = try XCTUnwrap(decode(client, PictureSample.tiffPages, p3).result?.raster)
+        XCTAssertEqual(converted.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        XCTAssertEqual(converted.pixels?.premultipliedRGBA, page.pixels?.converted(to: .displayP3)?.premultipliedRGBA)
+        XCTAssertNotEqual(converted.pixels?.premultipliedRGBA, page.pixels?.premultipliedRGBA)
+    }
+
+    func testStickerOutlineUsesTheRequestedDisplayColorSpace() throws {
+        let client = makeClient(), outline = Data([10, 138, 199, 50, 213, 50, 199, 10])
+        var options = ImageDecodeOptions(maxPixelSize: 64, format: .stickerThumbnail)
+        options.foregroundRGBA = [1, 0, 0, 1]
+        options.stickerSide = 64
+        options.displayColorSpace = .displayP3
+        let image = try XCTUnwrap(decode(client, outline, options).result?.raster)
+        XCTAssertEqual(image.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        let found = try pixel(image, 20, 20), p3Red: [UInt8] = [234, 51, 35, 255]
+        XCTAssertTrue(zip(found, p3Red).allSatisfy { abs(Int($0) - Int($1)) <= 3 }, "\(found)")
+        XCTAssertEqual(try pixel(image, 55, 20), [0, 0, 0, 0])
+    }
+
+    func testAnUnknownColorSpaceProfileIsRefusedByTheHelper() throws {
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        var options = ImageDecodeOptions(maxPixelSize: 64)
+        options.displayColorSpace = .displayP3
+        var request = ImageDecodeRequest(PictureSample.png, options: options)
+        let valid = try XCTUnwrap(request.profile)
+        request.profile = Data(valid.enumerated().map { $0.offset == valid.count / 2 ? $0.element ^ 1 : $0.element })
+        let refused = expectation(description: "refused"), accepted = expectation(description: "accepted")
+        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+            if case .failure(.rejected(.malformedInput)) = $0 { refused.fulfill() }
+        }
+        wait(for: [refused], timeout: 30)
+        request.profile = nil
+        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+            if case .success = $0 { accepted.fulfill() }
+        }
+        wait(for: [accepted], timeout: 30)
+    }
+
+    func testUnsupportedFormatsWithDisplayP3AreRefusedCleanly() throws {
+        let client = makeClient()
+        var options = ImageDecodeOptions(maxPixelSize: 64, format: .pluginPNG)
+        options.displayColorSpace = .displayP3
+        guard case .terminalFailure = decode(client, PictureSample.png, options) else { return XCTFail("plugin with profile") }
+        let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
+        options = ImageDecodeOptions(maxPixelSize: 64, format: .svg)
+        options.displayColorSpace = .displayP3
+        guard case .terminalFailure = decode(client, svg, options) else { return XCTFail("svg with profile") }
+        XCTAssertFalse(client.isPayloadPoisoned(svg))
+    }
+
     func testPicturesAreTurnedAndScaledAsAsked() throws {
         let client = makeClient(), (red, green, blue, white) = (Self.red, Self.green, Self.blue, Self.white)
         let turned = [[red, green, blue, white], [green, red, white, blue], [white, blue, green, red], [blue, white, red, green],

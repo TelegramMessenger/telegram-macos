@@ -13,6 +13,7 @@ state scale = 1
 state held = false
 state selecting = false
 state badge = ["status": "", "morph": 0, "glint": 0, "arrival": 0, "hidden": false, "fade": 0]
+state dismissal = 0
 state motion = ["kind": "", "serial": 0, "landing": 0, "power": 0]
 
 let ribbonSize = 54.8
@@ -27,6 +28,8 @@ func nextStatus(previous, resolved, hasOperation) =
     resolved != nil ? resolved :
     previous == "pending" || previous == "unavailable" ? "unavailable" :
     hasOperation ? "waiting" : "completed"
+
+on dismissFlight() { dismissal = dismissal + 1 }
 
 on status(previous, resolved, hasOperation) {
     output = nextStatus(previous, resolved, hasOperation)
@@ -250,4 +253,8 @@ if card != nil {
         .keyframes(scale: motion.landing > 0 ? walletLandingBump(motion.power) : nil, duration: 1, curve: "linear", restart: motion.landing)
     }.frame(width: size[0], height: size[1])
         .keyframes(scale: cardMotion.scale, y: cardMotion.y, duration: cardMotion.duration, curve: "linear", restart: motion.serial)
+} else if dismissal > 0 {
+    Spacer().frame(width: 0, height: 0)
+        .keyframes(opacity: [1, 0], duration: 0.15, curve: "easeOut", restart: dismissal)
+        .id("flight")
 }

@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+
+TOOL = "tools/lint-platform-gates"
+BASELINE = "tools/lint-platform-gates.baseline.json"
+ALLOWLIST = "tools/lint-platform-gates.allow.json"
+PLATFORM_PACKAGES = ("PlatformServices", "PlatformMac", "PlatformIsolation")
+SKIPPED = ("packages/Loom/", *(f"packages/{name}/" for name in PLATFORM_PACKAGES))
+POLICY = ("Owner rule (2026-12-25): no whole class and no whole file of a package stands behind #if canImport(<Apple framework>) or #if os(...). "
+          "A gate may hide a function. Whole platform classes belong to PlatformMac, PlatformLinux and PlatformWindows.")
+HINT = ("Write one type for every platform and gate the function that differs, or move the class behind PlatformServices. "
+        f"An exception needs a \"path\" or a \"type\" (\"Package/Name\") with a one-line reason in {ALLOWLIST}.")
+
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), os.path.join(os.path.dirname(os.path.realpath(__file__)), name))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+portable = load("lint-portable")
+FRAMEWORKS = sorted({*portable.FRAMEWORKS, *portable.DRAWING_FRAMEWORKS, "MetalEngine", "ObjectiveC"}, key=len, reverse=True)
+GATE = re.compile(r"#(?:if|elseif)\b.*(?:\bos\(\s*\w+\s*\)|\bcanImport\(\s*(?:" + "|".join(FRAMEWORKS) + r")\s*\))")
+TYPE = re.compile(r"(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|package|open|final|indirect)\s+)*(?:class|struct|enum|actor|protocol)\s+(\w+)")
+IMPORT = re.compile(portable.PREFIX + r"\S+")
+
+
+def package_of(path):
+    return path.split("/")[1]
+
+
+def inspect(masked):
+    stack, types, outside, gated = [], [], False, False
+    for line in masked.split("\n"):
+        text = line.strip()
+        if text.startswith("#if"):
+            stack.append(bool(GATE.match(text)))
+        elif text.startswith("#endif"):
+            if stack:
+                stack.pop()
+        elif text.startswith("#else"):
+            if stack and GATE.match(text):
+                stack[-1] = True
+        elif text and not IMPORT.match(line):
+            gated, outside = gated or any(stack), outside or not any(stack)
+            found = TYPE.match(line)
+            if found:
+                types.append((found.group(1), any(stack)))
+    return gated and not outside, types
+
+
+def scan(root):
+    listed = subprocess.run(["git", "-C", root, "-c", "core.quotePath=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "packages/*.swift"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if listed.returncode:
+        raise RuntimeError("git ls-files failed: " + listed.stderr.decode("utf-8", "replace").strip())
+    files, defined = [], {}
+    for path in sorted(set(listed.stdout.decode("utf-8", "replace").split("\0"))):
+        full = os.path.join(root, path)
+        if "/Sources/" not in path or path.startswith(SKIPPED) or not os.path.isfile(full):
+            continue
+        with open(full, encoding="utf-8-sig", errors="replace") as handle:
+            whole, types = inspect(portable.shared.masked_source(handle.read()))
+        if whole:
+            files.append(path)
+        for name, gated in types:
+            defined.setdefault(f"{package_of(path)}/{name}", []).append(gated)
+    return files, sorted(name for name, gates in defined.items() if len(gates) > 1 and any(gates))
+
+
+def load_json(root, path):
+    try:
+        with open(os.path.join(root, path), encoding="utf-8") as handle:
+            return json.load(handle)
+    except FileNotFoundError:
+        return None
+
+
+def load_allowlist(root):
+    data = load_json(root, ALLOWLIST) or {"allow": []}
+    entries = data.get("allow")
+    if not isinstance(entries, list):
+        raise ValueError(f"{ALLOWLIST}: expected {{\"allow\": [entries]}}")
+    allowed = {}
+    for index, entry in enumerate(entries, 1):
+        names = [entry[key] for key in ("path", "type") if isinstance(entry.get(key), str) and entry[key].strip()] if isinstance(entry, dict) else []
+        reason = entry.get("reason") if isinstance(entry, dict) else None
+        if len(names) != 1 or set(entry) - {"path", "type", "reason"}:
+            raise ValueError(f"{ALLOWLIST} entry {index}: needs one path or type and a reason")
+        if not isinstance(reason, str) or not reason.strip() or "\n" in reason or len(reason) > 200:
+            raise ValueError(f"{ALLOWLIST} entry {index}: needs a one-line reason (at most 200 characters)")
+        allowed[names[0]] = reason
+    return allowed
+
+
+def load_baseline(root):
+    data = load_json(root, BASELINE)
+    if data is None:
+        return None
+    files, types = data.get("files"), data.get("types")
+    if not isinstance(files, list) or not isinstance(types, list) or [data.get("files_total"), data.get("types_total")] != [len(files), len(types)]:
+        raise ValueError(f"{BASELINE}: the totals don't add up; change it only with --update-baseline")
+    return files, types
+
+
+def write_baseline(root, files, types):
+    with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
+        json.dump({"files_total": len(files), "types_total": len(types), "files": files, "types": types}, handle, indent=2)
+        handle.write("\n")
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog=TOOL, description="Whole files and classes behind a platform gate. " + POLICY)
+    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), help="repository root (default: this checkout)")
+    parser.add_argument("--ci", action="store_true", help="terse output; exit 1 when a file or type is new to the baseline")
+    parser.add_argument("--allowed", action="store_true", help="list what the allowlist keeps, with its reason")
+    parser.add_argument("--update-baseline", action="store_true", help="remove fixed entries from the baseline, never add any (creates it on the first run)")
+    args = parser.parse_args(argv)
+    root = os.path.abspath(args.root)
+    try:
+        found, allowed, recorded = scan(root), load_allowlist(root), load_baseline(root)
+        files, types = ([name for name in names if name not in allowed] for names in found)
+        if args.update_baseline:
+            keep = recorded or (files, types)
+            write_baseline(root, *([name for name in now if name in before] for now, before in zip((files, types), keep)))
+            recorded = load_baseline(root)
+        if recorded is None:
+            raise ValueError(f"{BASELINE} is missing; run python3 -B {TOOL} --update-baseline to create it")
+    except (RuntimeError, ValueError, OSError) as error:
+        print(f"error: {error}")
+        return 1
+    if not args.ci:
+        for name in sorted({*map(package_of, files), *(name.split("/")[0] for name in types)}):
+            print(f"  {name}")
+            for path in files:
+                if package_of(path) == name:
+                    print(f"    file {path}")
+            for item in types:
+                if item.split("/")[0] == name:
+                    print(f"    type {item} is defined more than once")
+    if args.allowed:
+        for name, reason in sorted(allowed.items()):
+            print(f"  {name}  ({reason})")
+    stale = sorted(name for name in allowed if name not in found[0] + found[1])
+    if stale:
+        print(f"allowlist entries that match nothing; delete them from {ALLOWLIST}: " + ", ".join(stale))
+    print(f"platform gates: {len(files)} whole files (ceiling {len(recorded[0])}), {len(types)} types defined twice (ceiling {len(recorded[1])}), {len(allowed)} allowed with a reason")
+    new = [f"{path} stands whole behind a platform gate" for path in files if path not in recorded[0]]
+    new += [f"{name} is defined twice behind a platform gate" for name in types if name not in recorded[1]]
+    if not new:
+        return 0
+    print("\n".join(["", *(f"  new: {line}" for line in new), "", POLICY, HINT]))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

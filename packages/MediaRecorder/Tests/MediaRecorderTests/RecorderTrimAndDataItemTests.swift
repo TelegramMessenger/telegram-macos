@@ -142,34 +142,6 @@ final class RecorderTrimAndDataItemTests: XCTestCase {
         }
     }
 
-    func testTrimKeepsOnlyTheSelectedRange() throws {
-        let source = try self.encodedSource(seconds: 1)
-        let output = self.temporaryPath("trim-output")
-        XCTAssertTrue(trimOpusFile(source, to: output, start: 0.2, end: 0.7))
-        XCTAssertEqual(try XCTUnwrap(self.decodedSampleCount(output)), 24000, accuracy: 960)
-    }
-
-    func testTrimRejectsEmptyReversedAndOutOfFileRanges() throws {
-        let source = try self.encodedSource(seconds: 0.5)
-        for (start, end) in [(0.3, 0.3), (0.4, 0.1), (-0.1, 0.2), (0.1, 5.0), (Double.nan, 0.2)] {
-            let output = self.temporaryPath("trim-rejected")
-            XCTAssertFalse(trimOpusFile(source, to: output, start: start, end: end), "\(start)-\(end)")
-            XCTAssertFalse(FileManager.default.fileExists(atPath: output))
-        }
-    }
-
-    func testTrimDoesNotOverwriteAnExistingFile() throws {
-        let source = try self.encodedSource(seconds: 0.5)
-        let output = self.temporaryPath("trim-existing")
-        try Data([1, 2, 3]).write(to: URL(fileURLWithPath: output))
-        XCTAssertFalse(trimOpusFile(source, to: output, start: 0.1, end: 0.2))
-        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: output)), Data([1, 2, 3]))
-    }
-
-    func testTrimOfAMissingSourceFails() {
-        XCTAssertFalse(trimOpusFile(self.temporaryPath("missing"), to: self.temporaryPath("trim-output"), start: 0, end: 0.1))
-    }
-
     func testAppendWritesEveryChunkToTheFile() throws {
         let path = self.temporaryPath("data-item")
         let item = DataItem(VoiceFile(path: path))

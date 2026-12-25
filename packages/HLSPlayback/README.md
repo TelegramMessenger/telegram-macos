@@ -36,7 +36,7 @@ telegram-ios `TelegramUniversalVideoContent/Sources/HLSNative/`:
 
 - `packages/TelegramMedia/HLSStreaming`: the environment over MediaBox, the playlist loader, the choice of the quality
   and the preload. It builds and runs its tests on Linux with the staged engine.
-- `packages/GalleryUI/Sources/GalleryUI/HLSNative`: the part store (the level's init plus one segment in a temp file,
+- `packages/GalleryUI/Sources/GalleryPlayer/HLSNative`: the part store (the level's init plus one segment in a temp file,
   timed from its MP4 boxes with an FFmpeg fallback) and the player source.
 - `HLSVideoNativeContentView`: the gallery's player (`SVideoController`). Its initializer fails when the video has no
   playable quality, and the gallery then plays the original file.
