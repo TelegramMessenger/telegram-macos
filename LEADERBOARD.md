@@ -60,9 +60,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 22 | [@Breakdownx](https://github.com/Breakdownx) | 1710 | Legend | 46 | 19 | 18 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 1673 | Legend | 31 | 18 | – |
-| 24 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
-| 25 | [@shttrkk](https://github.com/shttrkk) | 1588 | Legend | 45 | 16 | 21 |
-| 26 | [@amrual](https://github.com/amrual) | 1586 | Legend | 34 | 9 | 266 |
+| 24 | [@amrual](https://github.com/amrual) | 1661 | Legend | 35 | 10 | 266 |
+| 25 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
+| 26 | [@shttrkk](https://github.com/shttrkk) | 1588 | Legend | 45 | 16 | 21 |
 | 27 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 28 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 29 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
@@ -86,9 +86,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 48 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 49 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 50 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
-| 51 | [@TheStalin1](https://github.com/TheStalin1) | 697 | Legend | 63 | 3 | 48 |
-| 52 | [@KLFzx](https://github.com/KLFzx) | 686 | Legend | 15 | 6 | 3 |
+| 50 | [@KLFzx](https://github.com/KLFzx) | 724 | Legend | 16 | 6 | 3 |
+| 51 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
+| 52 | [@TheStalin1](https://github.com/TheStalin1) | 697 | Legend | 63 | 3 | 48 |
 | 53 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 54 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
 | 55 | [@govbss-spec](https://github.com/govbss-spec) | 657 | Legend | 16 | 7 | 6 |
