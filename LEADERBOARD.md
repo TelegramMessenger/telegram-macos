@@ -119,9 +119,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 80 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 81 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
 | 82 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 83 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 84 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 85 | [@howdeploy](https://github.com/howdeploy) | 370 | Core | 11 | 2 | – |
+| 83 | [@howdeploy](https://github.com/howdeploy) | 408 | Core | 12 | 2 | – |
+| 84 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
+| 85 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 86 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 87 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 88 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
