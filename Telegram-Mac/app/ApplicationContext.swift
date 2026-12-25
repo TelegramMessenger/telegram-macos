@@ -175,7 +175,6 @@ final class AuthorizedApplicationContext: NSObject {
         }
         window.maxSize = NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude)
         LoomWindowScale.shared.setMinimum(NSMakeSize(380, 550), for: window)
-        context.account.importableContacts.set(.single([:]))
         let layout = MainSplitLoomLayout.current
         splitLayout = layout
         rightController = LoomNavigationHost(emptyController, context.window) { ChatController.binding($0)?.isPrimaryChat == true }
