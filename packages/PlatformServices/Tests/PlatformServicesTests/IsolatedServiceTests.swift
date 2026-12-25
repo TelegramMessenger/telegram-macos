@@ -26,6 +26,16 @@ final class IsolatedServiceTests: XCTestCase {
         return outcomes.all.first
     }
 
+    func testAHelperFindsItsFilesUnderTheNamesOfBothBuildSystems() throws {
+        let files = FileManager.default, folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: folder) }
+        for name in ["Old.resources", "New.bundle", "Both.resources", "Both.bundle", "Fixed.bundle"] {
+            try files.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        let helper = IsolatedHelper(name: "files", operations: [], files: ["Old.resources", "New.resources", "Both.resources", "Absent.resources", "Fixed.dat"])
+        XCTAssertEqual(helper.files(in: folder).map(\.lastPathComponent), ["Old.resources", "New.bundle", "Both.resources", "Absent.resources", "Fixed.dat"])
+    }
+
     func testAPlatformWithoutHelpersFailsClosed() {
         let platforms = [Platform.current, Platform.headless()]
         for platform in platforms { XCTAssertEqual(outcome(platform.isolatedService(.fixture)), .failure(.unavailable)) }

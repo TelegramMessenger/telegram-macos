@@ -43,8 +43,8 @@ private final class RecordingBackend: IsolatedBackend {
 
 final class DocumentProcessTests: XCTestCase {
     #if os(Windows)
-    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }), files: resources)
-    private static let resources = Set(IsolatedHelper.documentHelpers.flatMap(\.files)).map { URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent($0) }
+    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }), files: Array(resources))
+    private static let resources = Set(IsolatedHelper.documentHelpers.flatMap { $0.files(in: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()) })
 
     override class func tearDown() { IsolatedHelperFolder.remove(programs) }
     #else
