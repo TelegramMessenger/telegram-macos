@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 10691 | Legend | 154 | 107 | 679 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9832 | Legend | 717 | 101 | 170 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9907 | Legend | 718 | 102 | 170 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7335 | Legend | 338 | 60 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
@@ -107,10 +107,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 68 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 69 | [@tkorsi](https://github.com/tkorsi) | 466 | Core | 7 | 6 | 3 |
 | 70 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 71 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 72 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 73 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 74 | [@prorok210](https://github.com/prorok210) | 388 | Core | 7 | 6 | – |
+| 71 | [@prorok210](https://github.com/prorok210) | 413 | Core | 8 | 6 | – |
+| 72 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
+| 73 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
+| 74 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 75 | [@vexi1es](https://github.com/vexi1es) | 386 | Core | 10 | 3 | – |
 | 76 | [@niikmynick](https://github.com/niikmynick) | 385 | Core | 12 | 3 | – |
 | 77 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
