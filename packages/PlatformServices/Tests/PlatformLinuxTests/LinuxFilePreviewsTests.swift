@@ -33,7 +33,52 @@ final class LinuxFilePreviewsTests: XCTestCase {
         bus.changeVisibility(true)
         bus.changeVisibility(false)
         bus.changeVisibility(false)
+        previews.hide()
+        XCTAssertEqual(bus.hides, 0)
         XCTAssertEqual(closed, ["a"])
+    }
+
+    func testHidingClosesTheNativePreviewWindowOnce() {
+        show(files[0], "a")
+        bus.changeVisibility(true)
+        previews.hide()
+        previews.hide()
+        XCTAssertEqual(bus.hides, 1)
+        XCTAssertEqual(closed, ["a"])
+    }
+
+    func testHidingAnInFlightPreviewClosesItBeforeALateReply() {
+        show(files[0], "a")
+        previews.hide()
+        bus.replies[0](false)
+        workspace.fileViewer.sync {}
+        XCTAssertEqual(bus.hides, 1)
+        XCTAssertEqual(bus.revealed, [])
+        XCTAssertEqual(closed, ["a"])
+    }
+
+    func testAnOldWindowClosingDoesNotEndTheNextPreview() {
+        show(files[0], "a")
+        bus.changeVisibility(true)
+        previews.hide()
+        show(files[1], "b")
+        bus.changeVisibility(false)
+        XCTAssertEqual(closed, ["a"])
+        XCTAssertEqual(bus.hides, 1)
+        bus.changeVisibility(true)
+        bus.changeVisibility(false)
+        XCTAssertEqual(closed, ["a", "b"])
+    }
+
+    func testOlderHostKeepsTrackingTheVisibleWindowAfterHide() {
+        bus.supportsHiding = false
+        show(files[0], "a")
+        bus.changeVisibility(true)
+        previews.hide()
+        show(files[1], "b")
+        bus.changeVisibility(false)
+        XCTAssertEqual(closed, ["a", "b"])
+        XCTAssertEqual(bus.hides, 0)
     }
 
     func testAnotherFileReplacesThePreviewInTheOpenWindow() {
@@ -45,6 +90,7 @@ final class LinuxFilePreviewsTests: XCTestCase {
         XCTAssertEqual(bus.revealed, [])
         bus.changeVisibility(false)
         XCTAssertEqual(closed, ["a", "b"])
+        XCTAssertEqual(bus.hides, 0)
     }
 
     func testWithoutAPreviewerTheFileIsShownInItsFolder() {
@@ -65,6 +111,13 @@ final class LinuxFilePreviewsTests: XCTestCase {
 }
 
 private final class PreviewerBus: LinuxPreviewerBus, PortalWorkspaceBus {
+    var hides = 0
+    var supportsHiding = true
+    func hidePreview() -> Bool {
+        guard supportsHiding else { return false }
+        hides += 1
+        return true
+    }
     var uris: [String] = []
     var replies: [(Bool) -> Void] = []
     var revealed: [[String]] = []
