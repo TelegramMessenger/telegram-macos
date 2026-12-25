@@ -35,9 +35,10 @@ let package = Package(
             .target(name: "PlatformWindowsCodeSigningNative", condition: .when(platforms: [.windows])),
         ]),
         .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),
-        .testTarget(name: "PlatformServicesTests", dependencies: ["IsolatedServiceFixtures", "PlatformServices"]),
-        .testTarget(name: "PlatformLinuxTests", dependencies: ["PlatformLinux", "PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")], exclude: ["Fixtures"]),
-        .testTarget(name: "PlatformWindowsTests", dependencies: ["PlatformServices", "PlatformWindows"]),
+        .target(name: "FontFixtures", path: "Tests/FontFixtures"),
+        .testTarget(name: "PlatformServicesTests", dependencies: ["FontFixtures", "IsolatedServiceFixtures", "PlatformServices"]),
+        .testTarget(name: "PlatformLinuxTests", dependencies: ["FontFixtures", "PlatformLinux", "PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")], exclude: ["Fixtures"]),
+        .testTarget(name: "PlatformWindowsTests", dependencies: ["FontFixtures", "PlatformServices", "PlatformWindows"]),
     ]
 )
 
