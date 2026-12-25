@@ -63,6 +63,20 @@ public final class PeerInfoSpawnEmojiPattern {
         didSet { updateLayout(size: size) }
     }
 
+    public private(set) var scrollPaths: [(layer: LoomHostLayer, path: LoomScrollPath)] = []
+    private var gathered: [Value] = []
+
+    public func gather(from start: CGFloat, over height: CGFloat) -> Bool {
+        let facts: [Value] = [.double(start), .double(height), .bool(darkensCover), alphaOverride.map { .double($0) } ?? .null, .double(ContainerLayout.metric("patternScale"))]
+        let placed = facts + [.double(size.width), .double(size.height), .double(Double(patternCenter?.x ?? 0)), .double(Double(patternCenter?.y ?? 0))]
+        guard gathered != placed || scrollPaths.count != avatarPatternContentLayers.count else { return false }
+        gathered = placed
+        fraction = start
+        let paths = Self.layout.with { $0.evaluate("gather", facts) }["paths"]?.asList ?? []
+        scrollPaths = zip(avatarPatternContentLayers, paths).compactMap { layer, path in LoomScrollPath(path).map { (layer, $0) } }
+        return true
+    }
+
     public func updateLayout(size: CGSize, animated: Bool = false) {
         self.size = size
         let center = patternCenter.map { Value.list([.double($0.x), .double($0.y)]) }

@@ -9,15 +9,6 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
         let makeWriter: (URL, PlatformMovieFormat) -> PlatformMovieWriter?
     }
 
-    private final class Mirror: PlatformVideoSurface {
-        private let layer: PlatformVideoSurface
-
-        init(_ layer: PlatformVideoSurface) { self.layer = layer }
-
-        func show(_ frame: PlatformVideoFrame) { frame.mirrored.map(layer.show) }
-        func clear() { layer.clear() }
-    }
-
     private final class Take {
         let url: URL
         let writer: PlatformMovieWriter
@@ -38,7 +29,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
     let side: Int
     var preview: AnyObject { source.layer }
     private let source: Source
-    private let mirror: Mirror
+    private let mirror: MirroredVideoSurface
     private let kilobits: (video: Int, audio: Int)
     private let queue: DispatchQueue
     private let decoration: () -> PlatformVideoMessageDecoration?
@@ -55,7 +46,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
     init(_ source: Source, side: Int = 300, kilobits: (video: Int, audio: Int), queue: DispatchQueue, now: @escaping () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
          decoration: @escaping () -> PlatformVideoMessageDecoration?, notify: @escaping (PlatformVideoMessageEvent) -> Void) {
         (self.source, self.side, self.kilobits, self.queue, self.decoration, self.notify) = (source, side, kilobits, queue, decoration, notify)
-        mirror = Mirror(source.layer)
+        mirror = MirroredVideoSurface(source.layer)
         feed = PortableCameraFeed(devices: source.devices, now: now)
     }
 

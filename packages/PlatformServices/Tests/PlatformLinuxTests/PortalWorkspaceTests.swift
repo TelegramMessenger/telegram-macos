@@ -237,3 +237,33 @@ private final class WorkspaceBus: LinuxBrowserBus {
     }
     func openDirectory(containing path: String) { fallback.append(path) }
 }
+
+final class PortalSettingsPagesTests: XCTestCase {
+    private func command(_ page: PlatformSettingsPage, _ desktops: String) -> LinuxSettingsCommand? {
+        LinuxSettingsCommand(page, desktops: LinuxSettingsCommand.desktops(["XDG_CURRENT_DESKTOP": desktops]))
+    }
+
+    func testEachDesktopHasItsOwnPages() {
+        XCTAssertEqual(PlatformSettingsPage.allCases.map { command($0, "ubuntu:GNOME")?.arguments }, [["notifications"], ["privacy", "microphone"], ["privacy", "camera"]])
+        XCTAssertEqual(PlatformSettingsPage.allCases.map { command($0, "KDE")?.arguments }, [["kcm_notifications"], ["kcm_pulseaudio"], nil])
+        for desktops in ["", "XFCE", "X-Cinnamon", "LXQt:gnomeish"] { XCTAssertEqual(PlatformSettingsPage.allCases.compactMap { command($0, desktops) }, []) }
+        XCTAssertEqual(LinuxSettingsCommand.desktops([:]), [])
+    }
+
+    func testThePageOpensInTheProgramThatIsInstalled() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), program = folder.appendingPathComponent("systemsettings5")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let workspace = PortalWorkspace(bus: WorkspaceBus(), base: Platform.current.workspace)
+        workspace.settingsDesktops = ["KDE"]
+        workspace.programFolders = ["relative", folder.path]
+        XCTAssertFalse(workspace.openSettingsPage(.microphone))
+        try Data("#!/bin/sh\nprintf '%s' \"$*\" > \"$0.part\" && mv \"$0.part\" \"$0.asked\"\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        XCTAssertTrue(workspace.openSettingsPage(.microphone))
+        let asked = URL(fileURLWithPath: program.path + ".asked"), deadline = Date(timeIntervalSinceNow: 10)
+        while !FileManager.default.fileExists(atPath: asked.path), Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+        XCTAssertEqual(try String(contentsOf: asked, encoding: .utf8), "kcm_pulseaudio")
+        XCTAssertFalse(workspace.openSettingsPage(.camera))
+    }
+}

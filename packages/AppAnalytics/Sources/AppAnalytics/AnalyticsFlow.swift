@@ -209,10 +209,20 @@ extension AnalyticsFlowJourney {
         flow?.finish(outcome)
     }
 
+    func finish(step: Spec.Step, _ outcome: AnalyticsFlowOutcome = .fail, set: (AnalyticsFlow<Spec>) -> Void = { _ in }) {
+        if let flow { set(flow) }
+        flow?.step(step)
+        finish(outcome)
+    }
+
     func endObservation() {
         scope?.policy.sync {
             revokeAnalytics()
             scope?.removeObserver(self)
         }
+    }
+
+    func retained(_ state: @autoclosure () -> [Bool]) -> Int {
+        scope?.policy.sync { (flow?.storedStepCount ?? 0) + state().filter { $0 }.count } ?? 0
     }
 }

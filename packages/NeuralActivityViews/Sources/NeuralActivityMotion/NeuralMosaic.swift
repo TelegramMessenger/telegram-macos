@@ -637,12 +637,10 @@ public final class NeuralMosaic {
         let piecesMinY = hasPieces ? fields.piecesMinY : height
         let piecesMaxY = hasPieces ? fields.piecesMaxY : 0
 
-        #if compiler(>=6.4) && _endian(little)
-        if #available(macOS 26.0, *) {
-            var dst = pixels.mutableSpan
-            let boltsS = bolts.span, bodyS = body.span, glowS = glow.span
-            let flyRS = flyR.span, flyGS = flyG.span, flyBS = flyB.span
-            let glowRS = glowR.span, glowGS = glowG.span, glowBS = glowB.span
+        @inline(__always)
+        func composite(boltAt: (Int) -> Float, bodyAt: (Int) -> Float, glowAt: (Int) -> Float,
+                       flyColor: (Int) -> (Float, Float, Float), glowColor: (Int) -> (Float, Float, Float),
+                       write: (Int, (UInt8, UInt8, UInt8, UInt8)) -> Void) {
             for y in 0 ..< height {
                 let rowHasBolts = hasBolts && y >= boltsMinY && y < boltsMaxY
                 let rowHasPieces = hasPieces && y >= piecesMinY && y < piecesMaxY
@@ -669,14 +667,11 @@ public final class NeuralMosaic {
                                     guard d2 < span.highSq else { continue }
                                     let p = (rowBase + xi) * 4
                                     if d2 <= span.lowSq {
-                                        dst[p] = span.solidB; dst[p + 1] = span.solidG; dst[p + 2] = span.solidR; dst[p + 3] = span.solidA
+                                        write(p, (span.solidB, span.solidG, span.solidR, span.solidA))
                                     } else {
                                         let flat = (1 - Self.smoothstep(span.low, span.high, d2.squareRoot())) * span.inside
                                         let alpha = min(1, max(0, flat))
-                                        dst[p] = Self.quantizeClamped(min(span.tintB * flat, alpha))
-                                        dst[p + 1] = Self.quantizeClamped(min(span.tintG * flat, alpha))
-                                        dst[p + 2] = Self.quantizeClamped(min(span.tintR * flat, alpha))
-                                        dst[p + 3] = Self.quantizeClamped(alpha)
+                                        write(p, (Self.quantizeClamped(min(span.tintB * flat, alpha)), Self.quantizeClamped(min(span.tintG * flat, alpha)), Self.quantizeClamped(min(span.tintR * flat, alpha)), Self.quantizeClamped(alpha)))
                                     }
                                 }
                             }
@@ -688,31 +683,35 @@ public final class NeuralMosaic {
                         var xi = x
                         while xi + 4 <= span.runEnd {
                             let b = rowBase + xi
-                            let anyB = rowHasBolts && (boltsS[b] != 0 || boltsS[b + 1] != 0 || boltsS[b + 2] != 0 || boltsS[b + 3] != 0)
-                            let anyP = rowHasPieces && (bodyS[b] != 0 || bodyS[b + 1] != 0 || bodyS[b + 2] != 0 || bodyS[b + 3] != 0 || glowS[b] != 0 || glowS[b + 1] != 0 || glowS[b + 2] != 0 || glowS[b + 3] != 0)
+                            let anyB = rowHasBolts && (boltAt(b) != 0 || boltAt(b + 1) != 0 || boltAt(b + 2) != 0 || boltAt(b + 3) != 0)
+                            let anyP = rowHasPieces && (bodyAt(b) != 0 || bodyAt(b + 1) != 0 || bodyAt(b + 2) != 0 || bodyAt(b + 3) != 0 || glowAt(b) != 0 || glowAt(b + 1) != 0 || glowAt(b + 2) != 0 || glowAt(b + 3) != 0)
                             if anyB || anyP {
                                 for k in 0 ..< 4 {
                                     let idx = b + k
-                                    let bolt: Float = rowHasBolts ? boltsS[idx] : 0
-                                    let fly: Float = rowHasPieces ? bodyS[idx] : 0
-                                    let shine: Float = rowHasPieces ? glowS[idx] : 0
+                                    let bolt: Float = rowHasBolts ? boltAt(idx) : 0
+                                    let fly: Float = rowHasPieces ? bodyAt(idx) : 0
+                                    let shine: Float = rowHasPieces ? glowAt(idx) : 0
                                     if bolt == 0 && fly == 0 && shine == 0 { continue }
-                                    let c = Self.mosaicBGRA(flat: 0, tintR: 0, tintG: 0, tintB: 0, bolt: bolt, fly: fly, shine: shine, fR: fly > 0 ? flyRS[idx] : 0, fG: fly > 0 ? flyGS[idx] : 0, fB: fly > 0 ? flyBS[idx] : 0, gR: shine > 0 ? glowRS[idx] : 0, gG: shine > 0 ? glowGS[idx] : 0, gB: shine > 0 ? glowBS[idx] : 0)
+                                    let f = fly > 0 ? flyColor(idx) : (0, 0, 0)
+                                    let g = shine > 0 ? glowColor(idx) : (0, 0, 0)
+                                    let c = Self.mosaicBGRA(flat: 0, tintR: 0, tintG: 0, tintB: 0, bolt: bolt, fly: fly, shine: shine, fR: f.0, fG: f.1, fB: f.2, gR: g.0, gG: g.1, gB: g.2)
                                     let p = idx * 4
-                                    dst[p] = c.0; dst[p + 1] = c.1; dst[p + 2] = c.2; dst[p + 3] = c.3
+                                    write(p, c)
                                 }
                             }
                             xi += 4
                         }
                         while xi < span.runEnd {
                             let idx = rowBase + xi
-                            let bolt: Float = rowHasBolts ? boltsS[idx] : 0
-                            let fly: Float = rowHasPieces ? bodyS[idx] : 0
-                            let shine: Float = rowHasPieces ? glowS[idx] : 0
+                            let bolt: Float = rowHasBolts ? boltAt(idx) : 0
+                            let fly: Float = rowHasPieces ? bodyAt(idx) : 0
+                            let shine: Float = rowHasPieces ? glowAt(idx) : 0
                             if bolt != 0 || fly != 0 || shine != 0 {
-                                let c = Self.mosaicBGRA(flat: 0, tintR: 0, tintG: 0, tintB: 0, bolt: bolt, fly: fly, shine: shine, fR: fly > 0 ? flyRS[idx] : 0, fG: fly > 0 ? flyGS[idx] : 0, fB: fly > 0 ? flyBS[idx] : 0, gR: shine > 0 ? glowRS[idx] : 0, gG: shine > 0 ? glowGS[idx] : 0, gB: shine > 0 ? glowBS[idx] : 0)
+                                let f = fly > 0 ? flyColor(idx) : (0, 0, 0)
+                                let g = shine > 0 ? glowColor(idx) : (0, 0, 0)
+                                let c = Self.mosaicBGRA(flat: 0, tintR: 0, tintG: 0, tintB: 0, bolt: bolt, fly: fly, shine: shine, fR: f.0, fG: f.1, fB: f.2, gR: g.0, gG: g.1, gB: g.2)
                                 let p = idx * 4
-                                dst[p] = c.0; dst[p + 1] = c.1; dst[p + 2] = c.2; dst[p + 3] = c.3
+                                write(p, c)
                             }
                             xi += 1
                         }
@@ -721,23 +720,20 @@ public final class NeuralMosaic {
                     }
                     for xi in x ..< span.runEnd {
                         let idx = rowBase + xi
-                        let bolt: Float = rowHasBolts ? boltsS[idx] : 0
-                        let fly: Float = rowHasPieces ? bodyS[idx] : 0
-                        let shine: Float = rowHasPieces ? glowS[idx] : 0
+                        let bolt: Float = rowHasBolts ? boltAt(idx) : 0
+                        let fly: Float = rowHasPieces ? bodyAt(idx) : 0
+                        let shine: Float = rowHasPieces ? glowAt(idx) : 0
                         let dx = (Float(xi) + 0.5) * px - span.posX
                         let d2 = dx * dx + span.dy2
                         if bolt == 0 && fly == 0 && shine == 0 {
                             guard d2 < span.highSq else { continue }
                             let p = idx * 4
                             if d2 <= span.lowSq {
-                                dst[p] = span.solidB; dst[p + 1] = span.solidG; dst[p + 2] = span.solidR; dst[p + 3] = span.solidA
+                                write(p, (span.solidB, span.solidG, span.solidR, span.solidA))
                             } else {
                                 let flat = (1 - Self.smoothstep(span.low, span.high, d2.squareRoot())) * span.inside
                                 let alpha = min(1, max(0, flat))
-                                dst[p] = Self.quantizeClamped(min(span.tintB * flat, alpha))
-                                dst[p + 1] = Self.quantizeClamped(min(span.tintG * flat, alpha))
-                                dst[p + 2] = Self.quantizeClamped(min(span.tintR * flat, alpha))
-                                dst[p + 3] = Self.quantizeClamped(alpha)
+                                write(p, (Self.quantizeClamped(min(span.tintB * flat, alpha)), Self.quantizeClamped(min(span.tintG * flat, alpha)), Self.quantizeClamped(min(span.tintR * flat, alpha)), Self.quantizeClamped(alpha)))
                             }
                             continue
                         }
@@ -745,124 +741,35 @@ public final class NeuralMosaic {
                         if d2 < span.highSq {
                             flat = (d2 <= span.lowSq ? 1 : 1 - Self.smoothstep(span.low, span.high, d2.squareRoot())) * span.inside
                         }
-                        let c = Self.mosaicBGRA(flat: flat, tintR: span.tintR, tintG: span.tintG, tintB: span.tintB, bolt: bolt, fly: fly, shine: shine, fR: fly > 0 ? flyRS[idx] : 0, fG: fly > 0 ? flyGS[idx] : 0, fB: fly > 0 ? flyBS[idx] : 0, gR: shine > 0 ? glowRS[idx] : 0, gG: shine > 0 ? glowGS[idx] : 0, gB: shine > 0 ? glowBS[idx] : 0)
+                        let f = fly > 0 ? flyColor(idx) : (0, 0, 0)
+                        let g = shine > 0 ? glowColor(idx) : (0, 0, 0)
+                        let c = Self.mosaicBGRA(flat: flat, tintR: span.tintR, tintG: span.tintG, tintB: span.tintB, bolt: bolt, fly: fly, shine: shine, fR: f.0, fG: f.1, fB: f.2, gR: g.0, gG: g.1, gB: g.2)
                         let p = idx * 4
-                        dst[p] = c.0; dst[p + 1] = c.1; dst[p + 2] = c.2; dst[p + 3] = c.3
+                        write(p, c)
                     }
                     x = span.runEnd
                 }
+            }
+        }
+
+        #if compiler(>=6.4) && _endian(little)
+        if #available(macOS 26.0, *) {
+            var dst = pixels.mutableSpan
+            let boltsS = bolts.span, bodyS = body.span, glowS = glow.span
+            let flyRS = flyR.span, flyGS = flyG.span, flyBS = flyB.span
+            let glowRS = glowR.span, glowGS = glowG.span, glowBS = glowB.span
+            composite(boltAt: { boltsS[$0] }, bodyAt: { bodyS[$0] }, glowAt: { glowS[$0] },
+                      flyColor: { (flyRS[$0], flyGS[$0], flyBS[$0]) },
+                      glowColor: { (glowRS[$0], glowGS[$0], glowBS[$0]) }) { p, c in
+                dst[p] = c.0; dst[p + 1] = c.1; dst[p + 2] = c.2; dst[p + 3] = c.3
             }
             return pixels
         }
         #endif
-        for y in 0 ..< height {
-            let rowHasBolts = hasBolts && y >= boltsMinY && y < boltsMaxY
-            let rowHasPieces = hasPieces && y >= piecesMinY && y < piecesMaxY
-            let py = (Float(y) + 0.5) * px
-            let row = floor((py - centerY) / cell)
-            let r = Int(row) - grid.rowMin
-            let rowValid = r >= 0 && r < grid.rows
-            guard rowValid || rowHasBolts || rowHasPieces else { continue }
-            let shift = rowValid ? fmod(abs(row), 2) * 0.5 : 0
-            let rowTileBase = r * grid.columns
-            let rowBase = y * width
-            var x = 0
-            while x < width {
-                let span = Self.nextTileSpan(x: x, width: width, rowValid: rowValid, rowTileBase: rowTileBase, py: py, s: s, px: px, pxAa: pxAa, centerX: centerX, cell: cell, shift: shift, columnMin: grid.columnMin, columns: grid.columns, tiles: tiles, vacancy: vacancy)
-                if !rowHasBolts && !rowHasPieces {
-                    if span.active {
-                        let rad = (span.highSq - span.dy2).squareRoot()
-                        let xLo = max(x, Int(floor((span.posX - rad) * s)) - 1)
-                        let xHi = min(span.runEnd, Int(ceil((span.posX + rad) * s)) + 1)
-                        if xLo < xHi {
-                            for xi in xLo ..< xHi {
-                                let dx = (Float(xi) + 0.5) * px - span.posX
-                                let d2 = dx * dx + span.dy2
-                                guard d2 < span.highSq else { continue }
-                                let p = (rowBase + xi) * 4
-                                if d2 <= span.lowSq {
-                                    pixels[p] = span.solidB; pixels[p + 1] = span.solidG; pixels[p + 2] = span.solidR; pixels[p + 3] = span.solidA
-                                } else {
-                                    let flat = (1 - Self.smoothstep(span.low, span.high, d2.squareRoot())) * span.inside
-                                    let alpha = min(1, max(0, flat))
-                                    pixels[p] = Self.quantizeClamped(min(span.tintB * flat, alpha))
-                                    pixels[p + 1] = Self.quantizeClamped(min(span.tintG * flat, alpha))
-                                    pixels[p + 2] = Self.quantizeClamped(min(span.tintR * flat, alpha))
-                                    pixels[p + 3] = Self.quantizeClamped(alpha)
-                                }
-                            }
-                        }
-                    }
-                    x = span.runEnd
-                    continue
-                }
-                if !span.active {
-                    var xi = x
-                    while xi + 4 <= span.runEnd {
-                        let b = rowBase + xi
-                        let anyB = rowHasBolts && (bolts[b] != 0 || bolts[b + 1] != 0 || bolts[b + 2] != 0 || bolts[b + 3] != 0)
-                        let anyP = rowHasPieces && (body[b] != 0 || body[b + 1] != 0 || body[b + 2] != 0 || body[b + 3] != 0 || glow[b] != 0 || glow[b + 1] != 0 || glow[b + 2] != 0 || glow[b + 3] != 0)
-                        if anyB || anyP {
-                            for k in 0 ..< 4 {
-                                let idx = b + k
-                                let bolt: Float = rowHasBolts ? bolts[idx] : 0
-                                let fly: Float = rowHasPieces ? body[idx] : 0
-                                let shine: Float = rowHasPieces ? glow[idx] : 0
-                                if bolt == 0 && fly == 0 && shine == 0 { continue }
-                                let c = Self.mosaicBGRA(flat: 0, tintR: 0, tintG: 0, tintB: 0, bolt: bolt, fly: fly, shine: shine, fR: fly > 0 ? flyR[idx] : 0, fG: fly > 0 ? flyG[idx] : 0, fB: fly > 0 ? flyB[idx] : 0, gR: shine > 0 ? glowR[idx] : 0, gG: shine > 0 ? glowG[idx] : 0, gB: shine > 0 ? glowB[idx] : 0)
-                                let p = idx * 4
-                                pixels[p] = c.0; pixels[p + 1] = c.1; pixels[p + 2] = c.2; pixels[p + 3] = c.3
-                            }
-                        }
-                        xi += 4
-                    }
-                    while xi < span.runEnd {
-                        let idx = rowBase + xi
-                        let bolt: Float = rowHasBolts ? bolts[idx] : 0
-                        let fly: Float = rowHasPieces ? body[idx] : 0
-                        let shine: Float = rowHasPieces ? glow[idx] : 0
-                        if bolt != 0 || fly != 0 || shine != 0 {
-                            let c = Self.mosaicBGRA(flat: 0, tintR: 0, tintG: 0, tintB: 0, bolt: bolt, fly: fly, shine: shine, fR: fly > 0 ? flyR[idx] : 0, fG: fly > 0 ? flyG[idx] : 0, fB: fly > 0 ? flyB[idx] : 0, gR: shine > 0 ? glowR[idx] : 0, gG: shine > 0 ? glowG[idx] : 0, gB: shine > 0 ? glowB[idx] : 0)
-                            let p = idx * 4
-                            pixels[p] = c.0; pixels[p + 1] = c.1; pixels[p + 2] = c.2; pixels[p + 3] = c.3
-                        }
-                        xi += 1
-                    }
-                    x = span.runEnd
-                    continue
-                }
-                for xi in x ..< span.runEnd {
-                    let idx = rowBase + xi
-                    let bolt: Float = rowHasBolts ? bolts[idx] : 0
-                    let fly: Float = rowHasPieces ? body[idx] : 0
-                    let shine: Float = rowHasPieces ? glow[idx] : 0
-                    let dx = (Float(xi) + 0.5) * px - span.posX
-                    let d2 = dx * dx + span.dy2
-                    if bolt == 0 && fly == 0 && shine == 0 {
-                        guard d2 < span.highSq else { continue }
-                        let p = idx * 4
-                        if d2 <= span.lowSq {
-                            pixels[p] = span.solidB; pixels[p + 1] = span.solidG; pixels[p + 2] = span.solidR; pixels[p + 3] = span.solidA
-                        } else {
-                            let flat = (1 - Self.smoothstep(span.low, span.high, d2.squareRoot())) * span.inside
-                            let alpha = min(1, max(0, flat))
-                            pixels[p] = Self.quantizeClamped(min(span.tintB * flat, alpha))
-                            pixels[p + 1] = Self.quantizeClamped(min(span.tintG * flat, alpha))
-                            pixels[p + 2] = Self.quantizeClamped(min(span.tintR * flat, alpha))
-                            pixels[p + 3] = Self.quantizeClamped(alpha)
-                        }
-                        continue
-                    }
-                    var flat: Float = 0
-                    if d2 < span.highSq {
-                        flat = (d2 <= span.lowSq ? 1 : 1 - Self.smoothstep(span.low, span.high, d2.squareRoot())) * span.inside
-                    }
-                    let c = Self.mosaicBGRA(flat: flat, tintR: span.tintR, tintG: span.tintG, tintB: span.tintB, bolt: bolt, fly: fly, shine: shine, fR: fly > 0 ? flyR[idx] : 0, fG: fly > 0 ? flyG[idx] : 0, fB: fly > 0 ? flyB[idx] : 0, gR: shine > 0 ? glowR[idx] : 0, gG: shine > 0 ? glowG[idx] : 0, gB: shine > 0 ? glowB[idx] : 0)
-                    let p = idx * 4
-                    pixels[p] = c.0; pixels[p + 1] = c.1; pixels[p + 2] = c.2; pixels[p + 3] = c.3
-                }
-                x = span.runEnd
-            }
+        composite(boltAt: { bolts[$0] }, bodyAt: { body[$0] }, glowAt: { glow[$0] },
+                  flyColor: { (flyR[$0], flyG[$0], flyB[$0]) },
+                  glowColor: { (glowR[$0], glowG[$0], glowB[$0]) }) { p, c in
+            pixels[p] = c.0; pixels[p + 1] = c.1; pixels[p + 2] = c.2; pixels[p + 3] = c.3
         }
         return pixels
     }

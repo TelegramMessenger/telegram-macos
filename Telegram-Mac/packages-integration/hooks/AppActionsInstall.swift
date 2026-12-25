@@ -17,7 +17,6 @@ import GroupCallScreenUI
 import CallsUI
 import StarsUI
 import PeerInfoUI
-import PreviewSenderUI
 import ChatListUI
 import ChatUI
 import AIAssistantUI
@@ -31,12 +30,8 @@ import EntertainmentUI
 import WebAppUI
 import StatisticsUI
 import LockdownDialogs
-import ImageCanvasUI
-import ModelPreviewUI
-import WalletUI
-import TelegramHelpers
-import QrStudioUI
 import AvatarEditorUI
+import WalletUI
 import HTMLBubbles
 import TelegramTheme
 import TelegramUtils
@@ -45,7 +40,6 @@ import ColorPalette
 import WalletContext
 import InputView
 
-extension StickerPremiumPreview: @retroactive AvatarEditorStickerPremiumPreview {}
 extension AIAssistantMediaResource: @retroactive LocalMediaBoxResource {}
 
 func pushController(_ controller: LoomScreenHost?, on context: any AccountContextProtocol) {
@@ -89,13 +83,13 @@ func refreshedWalletBalance(_ wallet: WalletContext) -> Signal<Int64?, NoError> 
 
 func installLoomScreens() {
     let screens: [() -> Void] = [
-        PremiumLoomScreens.register, ChatLoomScreens.register, CommunityLoomScreens.register, StarsLoomScreens.register,
+        ChatLoomScreens.register, CommunityLoomScreens.register,
         {
             var aiWidgetHooks = AIAssistantWidgetHooks()
             aiWidgetHooks.renderHTMLWidgetSnapshot = HTMLWidgetSnapshot.render
             AIAssistantWidgetHooks.install(aiWidgetHooks)
         },
-        InstantPageInlineViews.install, StoriesLoomScreens.register, WebAppLoomScreens.register, ModelPreviewLoomScreens.register, WalletLoomScreens.register,
+        InstantPageInlineViews.install, StoriesLoomScreens.register, WebAppLoomScreens.register, WalletLoomScreens.register,
     ]
     screens.forEach { $0() }
 }
@@ -140,18 +134,13 @@ func installAppActions() {
         UNUserNotifications.recurrentAuthorizationStatus(context as! AccountContext)
     }
     sweepExportStaging()
-    installQrStudioAppActions()
-    registerForAccount(.imageCanvasMakeStickerPicker, whenUnavailable: nil) { context, _ in ImageCanvasStickerPickerImpl(context: context) }
-    installPreviewSenderAppActions()
     installWalletAppActions()
-    AppActions.register(.avatarEditorMakeStickerPremiumPreview) { context, _ in StickerPremiumPreview(account: context.account) }
     installCallsAppActions()
     installGroupCallScreenAppActions()
     installPeerInfoAppActions()
     installSettingsAppActions()
     installCallsCoreAppActions()
     installBrowserAppActions()
-    AppActions.register(.entertainmentMakeStickerImage) { presentStickerImageEditor(context: $0, window: $1.0 as? HandlerWindow ?? $0.window, analyticsContext: $1.1, journey: $1.2, doneMenu: $1.3, completion: $1.4) }
     installStarsAppActions()
     installChatListAppActions()
 }
@@ -190,15 +179,6 @@ private func installStarsAppActions() {
             let gift = input.1
             return { WalletUI.walletMoveCollectibleToGifts(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: walletContext, collectible: nil, slug: gift.slug, name: "\(gift.title) #\(gift.number)", window: input.0) }
         }
-    } else {
-        AppActions.register(.starsCanManageOnchainGift) { _, _ in false }
-        AppActions.register(.starsCanMakeOnchainGiftOffer) { _, _ in false }
-        AppActions.register(.starsSendOnchainGiftOffer) { _, input in input.4?.finishPreparation() }
-        AppActions.register(.starsOpenMarketplaceWallet) { _, _ in }
-        AppActions.register(.starsDepositForOnchainGiftOffer) { _, _ in }
-        AppActions.register(.starsBuyCraftGift) { _, _ in }
-        AppActions.register(.starsPerformOnchainGiftAction) { _, _ in }
-        AppActions.register(.starsGiftMoveToGiftsAction) { _, _ in nil }
     }
 }
 
@@ -261,26 +241,6 @@ private func installSettingsAppActions() {
         } |> distinctUntilChanged
     }
     AppActions.register(.settingsDownloadAndApplyCloudTheme, AppActionHandlers.downloadAndApplyCloudTheme)
-    let preparedSettingsAvatarVideoImages: (Signal<VideoAvatarGeneratorState, NoError>) -> Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError> = { signal in
-        prepareAvatarVideoImages(signal, includeCompleted: true) |> map { state, image in
-            switch state {
-            case let .start(thumb): return (.start(thumb: thumb), image)
-            case let .progress(value): return (.progress(value), image)
-            case let .complete(thumb, video, keyFrame): return (.complete(thumb: thumb, video: video, keyFrame: keyFrame), image)
-            case .error: return (.error, image)
-            }
-        }
-    }
-    AppActions.register(.settingsSelectVideoAvatar) { context, input in
-        selectVideoAvatar(context: context, path: input.0, localize: input.1, signal: { input.2(preparedSettingsAvatarVideoImages($0)) })
-    }
-    AppActions.register(.settingsShowAvatarConstructor) { context, input in
-        presentAvatarConstructor(context: context, for: input.0) { object in
-            input.1(SettingsAvatarConstructorSelection { updatePhoto, updateVideo in
-                makeAvatarVideo(object, updatePhoto: updatePhoto, updateVideo: { updateVideo(preparedSettingsAvatarVideoImages($0)) })
-            })
-        }
-    }
 }
 
 private func installPeerInfoAppActions() {
@@ -293,44 +253,10 @@ private func installPeerInfoAppActions() {
         AppActions.register(.peerInfoPreloadPeerCard) { _, _ in }
         AppActions.register(.peerInfoShowPeerBalance) { _, _ in }
     }
-    var loadingFragments = Set<PeerId>()
-    registerForAccount(.peerInfoOpenFragment) { context, input in
-        let peerId = input.0
-        guard loadingFragments.insert(peerId).inserted else { return }
-        let fragmentSubject: FragmentItemInfoScreenSubject
-        switch input.1 {
-        case let .username(value, _): fragmentSubject = .username(value)
-        case let .phoneNumber(value): fragmentSubject = .phoneNumber(value)
-        }
-        let item = FragmentItemInitialData(context: context, peerId: peerId, subject: fragmentSubject)
-            |> deliverOnMainQueue
-            |> afterDisposed { loadingFragments.remove(peerId) }
-        let lookup = peerInfoActionWait()?(item) ?? pendingToast(item, for: context.window)
-        _ = lookup.startStandalone(next: { data in
-            switch input.1 {
-            case let .username(value, isMain):
-                if !isMain, let data {
-                    LoomScreens.present("wallet.collectible", context: context, state: data.screenState)
-                } else {
-                    let link = ShareLinkObject(context, link: "https://t.me/\(value)")
-                    LoomScreens.present("share.modal", context: link.context, state: ["collectible": data?.usernameDetails ?? .null], native: ["share": link], window: context.window)
-                }
-            case let .phoneNumber(value):
-                if let data {
-                    LoomScreens.present("fragment.collectible", context: context, state: data.screenState)
-                } else {
-                    input.2(formatPhoneNumber(context: context, number: value))
-                }
-            }
-        })
-    }
 }
 
 private func installGroupCallScreenAppActions() {
     AppActions.register(.groupCallIsExternalChatOpen) { context, _ in isExternalChatOpen(context.concrete) }
-    AppActions.register(.groupCallShowReactionsWindow) { context, input in
-        ReactionsWindowController(context.concrete, peerId: input.0, selectedItems: [], react: input.1, onClose: input.2, presentation: input.3, name: input.4, moveTop: true, parentWindow: input.5 as? HandlerWindow).show(input.6)
-    }
 }
 
 private func installCallsAppActions() {
@@ -406,24 +332,5 @@ private func installWalletAppActions() {
                 LoomScreens.present("stars.gift.nft", context: context, native: ["gift": StarGift.unique(result), "source": StarGiftNftSource.craftSuccess(result)], window: window)
             }
         }
-    }
-}
-
-private func installPreviewSenderAppActions() {
-    AppActions.register(.previewSenderMakeEmojies) { context, presentation in
-        let panel = EmojiesPanel()
-        guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, native: ["panel": panel, "presentation": presentation as Any]) as? LoomScreenController else { return nil }
-        return PreviewSenderEmojies(controller: emojis, update: { peerId, sendEmoji, sendAnimatedEmoji, chatInteraction in
-            let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
-            interactions.sendEmoji = sendEmoji
-            interactions.sendAnimatedEmoji = sendAnimatedEmoji
-            panel.update(with: interactions, chatInteraction: chatInteraction as! ChatInteraction)
-        })
-    }
-}
-
-private func installQrStudioAppActions() {
-    registerForAccount(.qrStudioShareImage) { context, input in
-        LoomScreens.present("share.modal", context: context, native: ["share": LoomShareObject(context, path: input.0, link: input.1)], window: input.2)
     }
 }

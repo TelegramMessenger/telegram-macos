@@ -15,7 +15,7 @@ func txtRawGlyphs(text, font, color, m) {
     return ["width": built.x, "height": m.height[font] ?? 15, "glyphs": built.glyphs]
 }
 
-func txtPrefixCount(prefix) = prefix == nil ? nil : count(filter(txtChars(prefix), c => c != " " && c != "\t" && c != "\n" && c != "\u{00A0}"))
+func txtPrefixCount(prefix) = prefix == nil ? nil : count(filter(txtChars(prefix), c => c != " " && c != "\t" && c != "\n" && c != fromCodepoints([160])))
 
 func txtGroup(i, c, firstDigit, lastDigit, decIdx, prefixCount, groupSep) =
     firstDigit < 0 ? (prefixCount != nil && i >= prefixCount ? "suffix" : "prefix")

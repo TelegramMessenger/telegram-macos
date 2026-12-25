@@ -45,6 +45,7 @@ final class LoomModelPreviewView: PlatformModelPreviewView {
 
     init(_ document: Document) {
         view = LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), models: assets, trust: .app)
+        view.backgroundToken = "clear"
         view.onFrameSizeChange = { [weak self] _, _ in self?.fit() }
         view.onHostPrimaryPointer = { [weak self] event, _ in event.platformEvent.map { self?.press($0) == true } == true }
         view.onHostSecondaryPointer = { [weak self] event, _ in
@@ -123,8 +124,9 @@ final class LoomModelPreviewView: PlatformModelPreviewView {
         tracking = Platform.current.input.monitorLocal([drag, end]) { [weak self] next in
             guard let self else { return next }
             if next.kind == end {
+                let click = clicks && !isDragged ? self.onClick : nil
                 self.endTracking()
-                if clicks, !isDragged { self.onClick?() }
+                click?()
                 return nil
             }
             let point = self.view.convert(next.locationInWindow, from: nil)

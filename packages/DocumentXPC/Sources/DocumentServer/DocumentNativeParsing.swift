@@ -11,8 +11,7 @@ enum DocumentNativeParser {
         case .contact:
             return parseContact(data).flatMap { DocumentWire.encode($0) }
         case .phone:
-            guard data.count <= 16384, let source = String(data: data, encoding: .utf8) else { return nil }
-            return formatPhone(source).flatMap { DocumentWire.encode($0) }
+            return DocumentPhone.answer(data) { formatPhone($0)?.formatted }
         case .favicon, .sizedImage, .wallpaper, .preparedSVG, .boundedImage:
             guard case let .bytes(reply) = DocumentParser.previews.reply(to: .native(kind), data: data) else { return nil }
             return reply

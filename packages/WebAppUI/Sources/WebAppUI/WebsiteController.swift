@@ -1,3 +1,4 @@
+import DocumentXPC
 import ImageDecodeXPC; import LoomCore
 import Foundation
 #if canImport(FoundationNetworking)
@@ -23,7 +24,7 @@ func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize
     |> `catch` { _ -> Signal<Data?, NoError> in .single(nil) }
     |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
     |> mapToSignal { data -> Signal<LoomPixelImage?, NoError> in
-        data.map { BrowserHooks.shared.importFavicon($0, size, System.backingScale, mapped.lowercased().contains(".svg")) } ?? .single(nil)
+        data.map { importFavicon($0, size: size, allowSVG: mapped.lowercased().contains(".svg")) } ?? .single(nil)
     }
     |> beforeNext { image in
         guard let image else { return }
@@ -31,6 +32,17 @@ func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize
             if faviconCache.count >= 256 { faviconCache.removeAll() }
             faviconCache[cacheKey] = image
         }
+    }
+}
+
+private func importFavicon(_ data: Data, size: CGSize, allowSVG: Bool) -> Signal<LoomPixelImage?, NoError> {
+    Signal { subscriber in
+        let importer = DocumentImageImport(faviconSize: size, scale: System.backingScale, allowSVG: allowSVG, client: .fast, preview: { $0.makeImage()?.cgImage })
+        importer.load(data) { image in
+            subscriber.putNext(image)
+            subscriber.putCompletion()
+        }
+        return ActionDisposable { importer.cancel() }
     }
 }
 

@@ -3,7 +3,7 @@ component PrivacyUpsellButton(subscribeTitle, animateShimmer) {
         ZStack {
             Label(text: subscribeTitle, role: .headline, tone: .onAccent).lineLimit(1).textAlign(.center).fillWidth()
             if animateShimmer {
-                Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
+                Rect().frame(height: 40).fillWidth().gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
                     .keyframes(x: [-310, 310, 310], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
             }
         }.frame(height: 40).fillWidth()

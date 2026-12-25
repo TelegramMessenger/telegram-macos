@@ -17,16 +17,14 @@ test "a sent offer closes the modal with the spinner kept" {
     expectCall("ui.info", count: 0)
 }
 
-test "a TON entry reads separators, zero prefixes and nine decimals" {
-    expect(tonAmountEntry("1.5") == 1500000000)
-    expect(tonAmountEntry(",25") == 250000000)
-    expect(tonAmountEntry("2.") == 2000000000)
-    expect(tonAmountEntry("") == 0)
-    expect(tonAmountEntry("0.") == 0)
-    expect(tonAmountEntry("0.0000000000") == nil)
-    expect(tonAmountEntry("1.0000000001") == nil)
-    expect(tonAmountEntry("1a") == nil)
-    expect(tonAmountEntry("1.2.3") == nil)
+test "a TON entry keeps the last text that is an amount" {
+    set(currency: "TON")
+    handle("input", args: ["amount", ",25"])
+    expect(amountText == ",25" && amount(amountText, currency) == 250000000)
+    handle("input", args: ["amount", ",25a"])
+    expect(amountText == ",25")
+    handle("input", args: ["amount", ""])
+    expect(amountText == "")
 }
 
 test "offer amounts read as Stars counts, TON amounts and a dollar estimate" {
@@ -46,8 +44,8 @@ test "TON fallback bounds are in nanotons so 1 TON is valid" {
     set(details: ["minOfferStars": 125], minTonConfig: nil, maxTonConfig: nil, currency: "TON")
     expect(minTon() == 10000000)
     expect(maxTon() == 1000000000000000)
-    expect(validAmount(tonAmountEntry("1")))
-    expect(!validAmount(tonAmountEntry("0.001")))
+    expect(validAmount(amount("1", "TON")))
+    expect(!validAmount(amount("0.001", "TON")))
 }
 
 test "switching the currency keeps an empty amount empty" {

@@ -16,6 +16,7 @@ import peers
 import text
 import ui
 
+import amounts from "telegram:amounts"
 import "./stars.amounts.loom"
 
 state currency = "XTR"
@@ -44,7 +45,7 @@ func minTon() = minTonConfig ?? 10000000
 func maxTon() = maxTonConfig ?? 1000000000000000
 func starBalance() = stars.balance ?? 0
 func tonBalance() = ton.balance ?? 0
-func amount(raw, code) = code == "TON" ? tonAmountEntry(raw) : text.number(raw)
+func amount(raw, code) = code == "TON" ? amounts.typedNanotons(raw) : text.number(raw)
 func validInput(raw, code) = code == "TON" ? amount(raw, code) != nil : utf16(raw) <= 18 && text.digits(raw) == raw
 func units(value, code) = code == "TON" ? value / 1000000000 : value
 func rate(code) = code == "TON" ? tonRateConfig ?? 3 : starRateConfig ?? 0.013

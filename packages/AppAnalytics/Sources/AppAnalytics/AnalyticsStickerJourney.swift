@@ -92,15 +92,6 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
         }
     }
 
-    public func preparedWithoutEditor() {
-        scope?.perform {
-            guard stage == .preparing else { return }
-            stage = .ready
-            flow?.set(imageMode: .wholeImage)
-            flow?.step(.prepared)
-        }
-    }
-
     public func existingStickerSelected() {
         scope?.perform {
             guard stage == .acquiringSticker else { return }
@@ -267,17 +258,14 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
             guard stage == .submitting, self.attempt == attempt, scope?.isValid == true else { return }
             switch result {
             case .accepted?:
-                flow?.step(.accepted)
-                finish(.success)
+                finish(step: .accepted, .success)
             case let .retryableFailure(reason)?:
                 stage = .ready
                 retryPending = true
                 flow?.set(lastBlocker: reason)
                 flow?.step(.rejected)
             case let .terminalFailure(reason)?:
-                flow?.set(lastBlocker: reason)
-                flow?.step(.rejected)
-                finish(.fail)
+                finish(step: .rejected) { $0.set(lastBlocker: reason) }
             case nil:
                 discard()
             }
@@ -294,8 +282,7 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
     public func cancel() {
         scope?.perform {
             guard stage != nil, stage != .submitting else { return }
-            flow?.step(.cancel)
-            finish(.cancelled)
+            finish(step: .cancel, .cancelled)
         }
     }
 
@@ -328,30 +315,7 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
         attempt = 0
     }
 
-    var retainedStateCount: Int {
-        return scope?.policy.sync { () -> Int in
-            var count: Int = flow?.storedStepCount ?? 0
-            if entry != nil {
-                count += 1
-            }
-            if stage != nil {
-                count += 1
-            }
-            if destination != nil {
-                count += 1
-            }
-            if retryPending {
-                count += 1
-            }
-            if retryCount != 0 {
-                count += 1
-            }
-            if attempt != 0 {
-                count += 1
-            }
-            return count
-        } ?? 0
-    }
+    var retainedStateCount: Int { retained([entry != nil, stage != nil, destination != nil, retryPending, retryCount != 0, attempt != 0]) }
 
     deinit {
         discard()

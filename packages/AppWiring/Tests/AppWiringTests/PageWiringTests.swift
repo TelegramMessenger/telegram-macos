@@ -1,18 +1,269 @@
 import AppWiring
+import ChatModeTypes
+import Colors
 import FeatureNavigation
+import FeatureScreensUI
+import Foundation
 import GroupCallScreenUI
+import InlineStickerLayer
+@testable import InlineStickers
+import InputDataUI
+import LocalAnimations
+import LockdownDialogs
+import LoomCore
+import LoomNavigation
 import LoomUI
-import PollResultsUI
+import LottiePlayer
+import PlatformServices
+import Postbox
+import SceneEffects
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
+import TelegramHelpers
+import TelegramMediaResources
 import XCTest
 
-final class PageWiringTests: XCTestCase {
-    func testPollsGroupCallsAndFeaturesAreConnectedForEveryApp() {
+final class PageWiringTests: WiringTestCase {
+    func testGroupCallsAndFeaturesAreConnectedForEveryApp() {
         AppHooks.install { nil }
-        XCTAssertNotNil(PollResultsHooks.shared.pollComposer)
-        XCTAssertNil(PollResultsHooks.shared.agentRewrite)
         XCTAssertNotNil(GroupCallScreenUIHooks.shared.callRoom)
         XCTAssertNotNil(GroupCallScreenUIHooks.shared.settingsSession)
         XCTAssertNil(GroupCallScreenUIHooks.shared.findRichInput(LoomHostView(frame: .zero), "missing"))
         XCTAssertFalse(FeatureNavigationHooks.shared.hasFeatureModal(.previewSender, nil))
     }
+
+    func testARowOfAMenuShowsItsIcon() {
+        AppHooks.install { nil }
+        XCTAssertTrue(LoomAppMenuHooks.hasIcon("menu_copy"))
+        XCTAssertFalse(LoomAppMenuHooks.hasIcon("menu_unknown"))
+        XCTAssertNotNil(LoomAppMenuHooks.media)
+        XCTAssertNotNil(LoomMediaControl.menu("lottie:menu_copy:menu"))
+    }
+
+    func testLockdownDialogsHooksAndAnimationSlotAreInstalled() {
+        let previousLockdown = LockdownDialogsHooks.shared
+        let previousRenderer = makeLottieRenderer
+        defer {
+            LockdownDialogsHooks.install(previousLockdown)
+            makeLottieRenderer = previousRenderer
+            LocalBundleResources.install(StubBundleResources([:]))
+        }
+        let lockBytes = Data([0x1f, 0x8b, 0x08, 0x01])
+        LocalBundleResources.install(StubBundleResources([LocalAnimatedSticker.menu_lock.rawValue: lockBytes]))
+
+        let bridge = RecordingLottieBridge()
+        var receivedData: Data?
+        makeLottieRenderer = { data, _, _ in
+            receivedData = data
+            return bridge
+        }
+
+        AppHooks.install { nil }
+
+        let slot = LoomNativeSlots.slot("lottie.once", ("lock", Data(), CGSize(width: 24, height: 24), true))
+        XCTAssertNotNil(slot)
+
+        let frames = LockdownDialogsHooks.shared.renderLockFrames(2)
+        XCTAssertEqual(receivedData, LocalAnimatedSticker.menu_lock.data)
+        XCTAssertEqual(frames.count, 11)
+        XCTAssertEqual(bridge.renderedFrames, Array(0...10).map(Int32.init))
+        XCTAssertEqual(bridge.coloredKeyPaths, ["**"])
+        XCTAssertEqual(bridge.colors, [.white])
+        XCTAssertTrue(frames.allSatisfy { $0?.width == 48 && $0?.height == 48 })
+
+        makeLottieRenderer = { _, _, _ in nil }
+        XCTAssertTrue(LockdownDialogsHooks.shared.renderLockFrames(2).isEmpty)
+
+        var finished = false
+        let host = LoomHostView(frame: .zero)
+        let cancel = LockdownDialogsHooks.shared.startRadialDust(host, host, host, .zero, host, {}, { finished = true })
+        XCTAssertTrue(finished)
+        cancel()
+    }
+
+    func testSceneEffectsHooksAreInstalled() throws {
+        defer { LocalBundleResources.install(StubBundleResources([:])) }
+        let fallbackBytes = Data([0x1f, 0x8b, 0x08, 0x02])
+        LocalBundleResources.install(StubBundleResources([LocalAnimatedSticker.custom_reaction.rawValue: fallbackBytes]))
+
+        AppHooks.install { nil }
+
+        let fallback = SceneEffectsHooks.shared.customReactionFallbackData()
+        XCTAssertNotNil(fallback)
+        XCTAssertEqual(fallback, LocalAnimatedSticker.custom_reaction.data)
+
+        let defaultPackFile = makeCustomEmojiFile(id: 1, alt: "⭐", pack: .id(id: 773947703670341676, accessHash: 0))
+        let secondDefaultPackFile = makeCustomEmojiFile(id: 2, alt: "⭐", pack: .id(id: 2964141614563343, accessHash: 0))
+        let iconStatusFile = makeCustomEmojiFile(id: 3, alt: "⭐", pack: .iconStatusEmoji)
+        let customPackFile = makeCustomEmojiFile(id: 4, alt: "⭐", pack: .id(id: 42, accessHash: 0))
+        let unpackedFile = makeCustomEmojiFile(id: 5, alt: "⭐", pack: nil)
+        XCTAssertTrue(SceneEffectsHooks.shared.isDefaultStatusesPack(defaultPackFile))
+        XCTAssertTrue(SceneEffectsHooks.shared.isDefaultStatusesPack(secondDefaultPackFile))
+        XCTAssertTrue(SceneEffectsHooks.shared.isDefaultStatusesPack(iconStatusFile))
+        XCTAssertFalse(SceneEffectsHooks.shared.isDefaultStatusesPack(customPackFile))
+        XCTAssertFalse(SceneEffectsHooks.shared.isDefaultStatusesPack(unpackedFile))
+
+        let emojiFile = makeCustomEmojiFile(id: 777, alt: "👍", pack: nil)
+        let offline = try OfflineAccount.open(at: folder().path, in: self)
+        let reactionContext = ReactionTestContext(offline, window: window, files: [777: emojiFile])
+        addTeardownBlock { reactionContext.cleanup() }
+
+        let content = SceneEffectsHooks.shared.inlineStickerContent(reactionContext, 777, emojiFile)
+        let layer = content.make?(CGSize(width: 32, height: 32)) as? InlineStickerItemLayer
+        XCTAssertNotNil(layer)
+        XCTAssertEqual(layer?.isPlayable, true)
+
+        func loadReaction(_ id: Int64) -> (TelegramMediaFile?, LottieAnimation?)? {
+            var loaded: (TelegramMediaFile?, LottieAnimation?)?
+            let done = expectation(description: "Load custom reaction \(id)")
+            let disposable = (SceneEffectsHooks.shared.loadCustomReactionFileAndAnimation(reactionContext, id, CGSize(width: 32, height: 32)) |> take(1) |> deliverOnMainQueue).start(next: { value in
+                loaded = value
+                done.fulfill()
+            })
+            wait(for: [done], timeout: 5)
+            disposable.dispose()
+            return loaded
+        }
+
+        let missing = loadReaction(999)
+        XCTAssertNil(missing?.0)
+        XCTAssertNil(missing?.1)
+
+        reactionContext.reactions.installAvailable(AvailableReactions(hash: 1, reactions: []))
+        let withoutAround = loadReaction(777)
+        XCTAssertEqual(withoutAround?.0?.fileId.id, 777)
+        XCTAssertNil(withoutAround?.1)
+
+        let aroundResource = LocalFileMediaResource(fileId: 778)
+        let aroundBytes = Data([0x1f, 0x8b, 0x08, 0x03])
+        reactionContext.account.postbox.mediaBox.storeResourceData(aroundResource.id, data: aroundBytes, synchronous: true)
+        let aroundFile = makeMediaFile(id: 778, resource: aroundResource)
+        let reaction = AvailableReactions.Reaction(
+            isEnabled: true, isPremium: false, value: .builtin("👍"), title: "👍",
+            staticIcon: aroundFile, appearAnimation: aroundFile, selectAnimation: aroundFile,
+            activateAnimation: aroundFile, effectAnimation: aroundFile,
+            aroundAnimation: aroundFile, centerAnimation: nil
+        )
+        reactionContext.reactions.installAvailable(AvailableReactions(hash: 2, reactions: [reaction]))
+
+        let withAround = loadReaction(777)
+        XCTAssertEqual(withAround?.0?.fileId.id, 777)
+        XCTAssertEqual(withAround?.1?.compressed, aroundBytes)
+        XCTAssertEqual(withAround?.1?.size, CGSize(width: 32, height: 32))
+        XCTAssertEqual(withAround?.1?.playPolicy, .onceEnd)
+        XCTAssertEqual(withAround?.1?.key.key, .bundle("_status_effect_778"))
+    }
+
+    func testAudioPlayerFocusSearchRoutesToAccountMainShellAndFallsBack() throws {
+        let previousAudio = AudioPlayerUIHooks.shared
+        defer { AudioPlayerUIHooks.install(previousAudio) }
+
+        let primary = try account()
+        let fallback = WiredAccount(try OfflineAccount.open(at: folder().path, in: self), window: window, environment: environment, navigation: navigation)
+        addTeardownBlock { fallback.cleanup() }
+
+        let primaryShell = RecordingMainShell(navigation: navigation)
+        let fallbackShell = RecordingMainShell(navigation: navigation)
+        let primaryHost = try LoomScreenController(.source("Rect()"), environment: environment)
+        let fallbackHost = try LoomScreenController(.source("Rect()"), environment: environment)
+        _ = primaryHost.hostObject("main.shell") { Weak<AnyObject>(primaryShell) }
+        _ = fallbackHost.hostObject("main.shell") { Weak<AnyObject>(fallbackShell) }
+        screens.append(contentsOf: [primaryHost, fallbackHost])
+
+        primary.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { primaryHost })
+        fallback.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { fallbackHost })
+
+        AppHooks.install { fallback }
+        AudioPlayerUIHooks.shared.focusSearch(primary, "Daft Punk")
+        XCTAssertEqual(primaryShell.searches.count, 1)
+        XCTAssertEqual(primaryShell.searches.first?.animated, true)
+        XCTAssertEqual(primaryShell.searches.first?.text, "Daft Punk")
+        XCTAssertTrue(fallbackShell.searches.isEmpty)
+
+        primary.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { LoomScreenHost() })
+        AudioPlayerUIHooks.shared.focusSearch(primary, "Boards of Canada")
+        XCTAssertEqual(fallbackShell.searches.count, 1)
+        XCTAssertEqual(fallbackShell.searches.first?.animated, true)
+        XCTAssertEqual(fallbackShell.searches.first?.text, "Boards of Canada")
+
+        AppHooks.install { nil }
+        AudioPlayerUIHooks.shared.focusSearch(primary, "Ignored")
+        XCTAssertEqual(primaryShell.searches.count, 1)
+        XCTAssertEqual(fallbackShell.searches.count, 1)
+    }
+
+    private func makeCustomEmojiFile(id: Int64, alt: String, pack: StickerPackReference?) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack)], alternativeRepresentations: [])
+    }
+
+    private func makeMediaFile(id: Int64, resource: TelegramMediaResource) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [], alternativeRepresentations: [])
+    }
+}
+
+private final class ReactionTestContext: AccountContextCore<WiredShared>, AccountContextProtocol, InlineStickersContextProviding, ReactionsContextProviding {
+    let debug = false
+    let inlinePacksContext: InlineStickersContext
+    let reactions: Reactions
+    lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
+
+    init(_ offline: OfflineAccount, window: PlatformWindow, files: [Int64: TelegramMediaFile]) {
+        let engine = TelegramEngine(account: offline.account)
+        inlinePacksContext = InlineStickersContext(unusedLimit: 8) { id in .single(files[id].map { [id: $0] } ?? [:]) }
+        reactions = Reactions(engine)
+        super.init(engine: engine, sharedContext: WiredShared(accountManager: offline.manager), window: window)
+    }
+}
+
+private final class StubBundleResources: LocalBundleRemoteSource {
+    private let values: [String: Data]
+    init(_ values: [String: Data]) { self.values = values }
+    func verifiedData(name: String, ext: String) -> Data? { ext == "tgs" ? values[name] : nil }
+    func availableData(name: String, ext: String) -> Signal<Data, NoError> { verifiedData(name: name, ext: ext).map(Signal.single) ?? .complete() }
+}
+
+private final class RecordingLottieBridge: LottieRendererBridge {
+    var hasTerminalFailure: Bool { false }
+    var terminalFailureCheck: () -> Bool { { false } }
+    private(set) var renderedFrames: [Int32] = []
+    private(set) var coloredKeyPaths: [String] = []
+    private(set) var colors: [PlatformColor] = []
+
+    func renderFrameIfPossible(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
+        renderFrameWaiting(with: index, pixels: &pixels, width: width, height: height, bytesPerRow: bytesPerRow, timeout: 0)
+    }
+
+    func renderFrameWaiting(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool {
+        renderedFrames.append(index)
+        if !pixels.isEmpty { pixels[0] = UInt8(truncatingIfNeeded: index + 1) }
+        return width > 0 && height > 0 && bytesPerRow >= width * 4
+    }
+
+    func startFrame() -> Int32 { 0 }
+    func endFrame() -> Int32 { 11 }
+    func fps() -> Int32 { 60 }
+
+    func setColor(_ color: PlatformColor, forKeyPath keyPath: String) {
+        coloredKeyPaths.append(keyPath)
+        colors.append(color)
+    }
+}
+
+private final class RecordingMainShell: MainShell {
+    let navigation: LoomNavigationHost
+    let settings = LoomScreenHost()
+    var searchField: PlatformHost? { nil }
+    private(set) var searches: [(animated: Bool, text: String?)] = []
+
+    init(navigation: LoomNavigationHost) { self.navigation = navigation }
+    func closeForum() {}
+    func focusSearch(animated: Bool, text: String?) { searches.append((animated, text)) }
+    func makeDownloadSearch() {}
+    func showCalls() {}
+    func showChatList() {}
+    func showPreferences() {}
+    func showComposeMenu() {}
+    func selectChatFilter(_ id: Int32?) {}
+    func newsChannelNavigationGuard() -> (() -> Bool)? { nil }
 }

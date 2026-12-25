@@ -17,7 +17,6 @@ import InputView
 @testable import ChatUI
 import LoomCompiler
 
-// Waits for the Loom change that lets a replaced document end the row leases of the old one (portable-reload-ends-row-leases), and for a surface that drops rows far from the viewport; moved here as it was.
 extension ChatLoomTextBubbleTests {
     func testIdleEvictionDocumentReplacementAndPublishedRowStaging() throws {
         let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))

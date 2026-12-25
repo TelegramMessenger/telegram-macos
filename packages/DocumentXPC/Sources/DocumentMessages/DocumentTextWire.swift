@@ -23,8 +23,7 @@ public enum DocumentTextWire {
             }
         }
         guard size <= DocumentLimits.maximumReplyBytes else { return nil }
-        var writer = DocumentWireWriter(data: Data(capacity: size))
-        writer.data.append(magic)
+        var writer = DocumentWireWriter(magic: magic, capacity: size)
         writer.string(value.text)
         writer.integer(value.runs.count)
         for run in value.runs {
@@ -56,22 +55,14 @@ public enum DocumentTextWire {
             if let attachment = run.attachment {
                 writer.string(attachment.filename)
                 writer.content(attachment.data)
-                if let preview = attachment.preview {
-                    writer.integer(preview.width)
-                    writer.integer(preview.height)
-                    writer.number(Double(preview.size.width))
-                    writer.number(Double(preview.size.height))
-                    writer.content(preview.data)
-                }
+                if let preview = attachment.preview { writer.preview(preview) }
             }
         }
         return writer.data
     }
 
     public static func decode(_ data: Data) -> DocumentAttributedText? {
-        guard data.count <= DocumentLimits.maximumReplyBytes, data.starts(with: magic) else { return nil }
-        do {
-            var reader = DocumentWireReader(data: data)
+        DocumentWireReader.decode(data, magic: magic, limit: DocumentLimits.maximumReplyBytes) { reader in
             let text = try reader.string(limit: DocumentLimits.maximumTextUnits * 4)
             let count = try reader.integer()
             guard count <= DocumentLimits.maximumRuns, count <= (data.count - reader.offset) / 12 else { throw DocumentWireError.invalid }
@@ -79,9 +70,7 @@ public enum DocumentTextWire {
             runs.reserveCapacity(count)
             var attachmentBytes = 0
             for _ in 0 ..< count {
-                let location = try reader.integer()
-                let length = try reader.integer()
-                let flags = try reader.integer()
+                let location = try reader.integer(), length = try reader.integer(), flags = try reader.integer()
                 guard flags <= 8191, flags & 2048 == 0 || flags & 1024 != 0 else { throw DocumentWireError.invalid }
                 var run = DocumentTextRun(location: location, length: length, bold: flags & 4 != 0, italic: flags & 8 != 0, monospaced: flags & 4096 != 0)
                 if flags & 1 != 0 { run.fontName = try reader.string(limit: 256) }
@@ -98,20 +87,16 @@ public enum DocumentTextWire {
                     attachmentBytes += content.count
                     var preview: DocumentImagePreview?
                     if flags & 2048 != 0 {
-                        let width = try reader.integer()
-                        let height = try reader.integer()
-                        let size = try CGSize(width: reader.number(), height: reader.number())
-                        let pixels = try reader.content(limit: DocumentTextAttachment.maximumBytes - attachmentBytes)
-                        attachmentBytes += pixels.count
-                        preview = DocumentImagePreview(data: pixels, width: width, height: height, size: size)
+                        let value = try reader.preview(limit: DocumentTextAttachment.maximumBytes - attachmentBytes)
+                        attachmentBytes += value.data.count
+                        preview = value
                     }
                     run.attachment = DocumentTextAttachment(data: content, filename: filename, preview: preview)
                 }
                 runs.append(run)
             }
             let value = DocumentAttributedText(text: text, runs: runs)
-            guard reader.offset == data.count, value.isValid else { throw DocumentWireError.invalid }
-            return value
-        } catch { return nil }
+            return value.isValid ? value : nil
+        }
     }
 }

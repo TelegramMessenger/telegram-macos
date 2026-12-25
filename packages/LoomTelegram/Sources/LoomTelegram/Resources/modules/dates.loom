@@ -1,5 +1,11 @@
 func pad2(n) = n >= 0 && n < 10 ? "0" + str(n) : str(n)
 
+func style(locale) {
+    let pattern = datePattern("MdY", locale)
+    let separator = contains(pattern, ".") ? "." : contains(pattern, "/") ? "/" : contains(pattern, "-") ? "-" : "."
+    return ["h12": uses12HourClock(locale), "monthFirst": contains(pattern, "M" + separator + "d"), "separator": separator]
+}
+
 func clock(p, s) = s.h12
     ? (p.hour < 12 ? str(p.hour == 0 ? 12 : p.hour) + ":" + pad2(p.minute) + " AM" : str(p.hour == 12 ? 12 : p.hour - 12) + ":" + pad2(p.minute) + " PM")
     : pad2(p.hour) + ":" + pad2(p.minute)
@@ -10,7 +16,7 @@ func numeric(p, s) = s.monthFirst
 
 func daysInYear(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365
 
-func dayDiff(p, q) = p.dayOfYear - q.dayOfYear - (p.year == q.year ? 0 : p.year + 1 == q.year ? daysInYear(p.year) : 1000)
+func dayDiff(p, q) = p.dayOfYear - q.dayOfYear + (p.year == q.year ? 0 : p.year + 1 == q.year ? -daysInYear(p.year) : p.year == q.year + 1 ? daysInYear(q.year) : (p.year - q.year) * 1000)
 
 func weekdayShort(p) = l10n(["Weekday.ShortSunday", "Weekday.ShortMonday", "Weekday.ShortTuesday", "Weekday.ShortWednesday", "Weekday.ShortThursday", "Weekday.ShortFriday", "Weekday.ShortSaturday"][p.weekday - 1])
 
@@ -19,27 +25,26 @@ func lastSeenParts(p, q, s) = dayDiff(p, q) != 0 && dayDiff(p, q) != -1 ? numeri
 
 func lastSeen(timestamp, now, s) = lastSeenParts(dateParts(timestamp), dateParts(now), s)
 
+func lastSeenIn(timestamp, now, locale, zone) = lastSeenParts(dateParts(timestamp, zone), dateParts(floor(now), zone), style(locale))
+
 func messageListParts(p, q, s) = dayDiff(p, q) == 0 ? clock(p, s)
     : dayDiff(p, q) < 0 && dayDiff(p, q) > -7 ? weekdayShort(p) : numeric(p, s)
 
 func messageListDate(timestamp, now, s) = messageListParts(dateParts(timestamp), dateParts(now), s)
 
+func messageListDateIn(timestamp, now, locale, zone) = messageListParts(dateParts(timestamp, zone), dateParts(floor(now), zone), style(locale))
+
 func sameDay(p, q) = p.year == q.year && p.month == q.month && p.day == q.day
 
-func localNoon(now) {
-    let p = dateParts(now)
-    return now - p.hour * 3600 - p.minute * 60 - p.second + 43200
-}
+func isTomorrow(timestamp, now) = dayDiff(dateParts(timestamp), dateParts(now)) == 1
 
-func isTomorrow(timestamp, now) = sameDay(dateParts(timestamp), dateParts(localNoon(now) + 86400))
+func mediumParts(p, q, past, s, locale) = past || dayDiff(p, q) == 0 ? lastSeenParts(p, q, s)
+    : dayDiff(p, q) == 1 ? l10n("Time.TomorrowAt", shortTime(p.hour, p.minute, locale))
+    : dateWithoutYearParts(p, locale)
 
-func mediumDate(timestamp, now, s) {
-    let p = dateParts(timestamp)
-    let q = dateParts(now)
-    return sameDay(p, q) || timestamp < now ? lastSeenParts(p, q, s)
-        : isTomorrow(timestamp, now) ? l10n("Time.TomorrowAt", shortTime(p.hour, p.minute))
-        : dateWithoutYearParts(p)
-}
+func mediumDate(timestamp, now, s) = mediumParts(dateParts(timestamp), dateParts(now), timestamp < now, s, nil)
+
+func mediumDateIn(timestamp, now, locale, zone) = mediumParts(dateParts(timestamp, zone), dateParts(floor(now), zone), timestamp < now, style(locale), locale)
 
 func relativeTimestampIn(timestamp, now, locale, zone) {
     let p = dateParts(timestamp, zone)
@@ -50,22 +55,21 @@ func relativeTimestampIn(timestamp, now, locale, zone) {
 
 func relativeTimestamp(timestamp, now) = relativeTimestampIn(timestamp, now, nil, nil)
 
-func dateWithoutYearParts(p) = l10n("Time.PreciseMediumDate_m" + str(p.month), str(p.day), shortTime(p.hour, p.minute))
+func dateWithoutYearParts(p, locale) = l10n("Time.PreciseMediumDate_m" + str(p.month), str(p.day), shortTime(p.hour, p.minute, locale))
 
-func dateWithoutYear(timestamp) = dateWithoutYearParts(dateParts(timestamp))
+func dateWithoutYear(timestamp) = dateWithoutYearParts(dateParts(timestamp), nil)
 
-func fullDate(timestamp) {
-    let p = dateParts(timestamp)
-    return l10n("Time.PreciseDate_m" + str(p.month), str(p.day), str(p.year), shortTime(p.hour, p.minute))
+func fullDateIn(timestamp, locale, zone) {
+    let p = dateParts(timestamp, zone)
+    return l10n("Time.PreciseDate_m" + str(p.month), str(p.day), str(p.year), shortTime(p.hour, p.minute, locale))
 }
 
-func presenceYesterday(p, q) = p.year == q.year ? p.dayOfYear + 1 == q.dayOfYear
-    : q.month == 1 && q.day == 1 && p.year + 1 == q.year && p.month == 12 && p.day == 31
+func fullDate(timestamp) = fullDateIn(timestamp, nil, nil)
 
 func presenceSeen(p, q, elapsed) = elapsed < 59 ? l10n("Peer.Status.justNow")
     : elapsed < 3600 ? l10n("Peer.Status.minAgo_other", max(floor(elapsed / 60), 1))
-    : p.year == q.year && p.dayOfYear == q.dayOfYear ? l10n("LastSeen.HoursAgo_other", floor(elapsed / 3600))
-    : presenceYesterday(p, q) ? l10n("Peer.Status.LastSeenAt", l10n("Peer.Status.Yesterday"), str(p.hour) + ":" + pad2(p.minute))
+    : dayDiff(p, q) == 0 ? l10n("LastSeen.HoursAgo_other", floor(elapsed / 3600))
+    : dayDiff(p, q) == -1 ? l10n("Peer.Status.LastSeenAt", l10n("Peer.Status.Yesterday"), str(p.hour) + ":" + pad2(p.minute))
     : l10n("Time.last_seen") + " " + str(p.day) + "." + pad2(p.month) + "." + pad2(p.year - 2000)
 
 func userOnline(presence, now, timeDifference) = presence != nil && (presence.status == "present" ? presence.timestamp - timeDifference > now

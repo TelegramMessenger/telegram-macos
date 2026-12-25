@@ -8,6 +8,7 @@ import format
 import navigate
 import peers
 import ui
+import "./affiliate.shared.loom"
 
 state peerId = ""
 state onlyDemo = false
@@ -19,11 +20,9 @@ state leaving = ""
 
 func sortTitle(key) = l10n(key == "date" ? "AffiliateProgram.SortSelectorDate" : key == "revenue" ? "AffiliateProgram.SortSelectorRevenue" : "AffiliateProgram.SortSelectorProfitability")
 func commission(value) = format.percent(value / 1000.0, value % 10 == 0 ? 0 : 1)
-func duration(months) = months == 2147483647 ? l10n("AffiliateProgram.DurationLifetime") : months < 12 ? l10n("Timer.Months_other", months) : l10n("Timer.Years_other", floor(months / 12))
 func linkId(url) = url == nil ? "" : "connected:" + url
-func botTitle(bot) = bot.title == "" ? l10n("Peer.DeletedUser") : bot.title
 func connectedURL(botId) = (first(source.connected, c => c.bot.id == botId) ?? ["url": nil]).url
-func programRow(p, url, id) = ["id": id, "peerId": p.bot.id, "title": botTitle(p.bot), "avatar": p.bot.avatar, "commission": p.commission, "bonus": 0, "months": p.months, "linkURL": url, "participants": p.participants ?? 0]
+func programRow(p, url, id) = ["id": id, "peerId": p.bot.id, "title": affiliateBotTitle(p.bot), "avatar": p.bot.avatar, "commission": p.commission, "bonus": 0, "months": p.months, "linkURL": url, "participants": p.participants ?? 0]
 func suggestedRows(list) = map(list ?? [], p => programRow(p, connectedURL(p.bot.id), p.bot.id))
 func derived() = ["connected": map(source.connected, c => programRow(c, c.url, linkId(c.url))),
     "suggested": ["date": suggestedRows(source.suggested.date), "profitability": suggestedRows(source.suggested.profitability), "revenue": suggestedRows(source.suggested.revenue)]]
@@ -85,7 +84,7 @@ on leaveConfirmed() {
 
 component ProgramRow(program, connected, border) {
     let fee = commission(program.commission)
-    let term = duration(program.months)
+    let term = affiliateDuration(program.months)
     let bonus = format.percent(program.bonus / 100.0)
     AffiliateProgramRow(title: program.title, avatar: program.avatar, fee: fee, term: term, bonus: program.bonus > 0 ? bonus : "", connected: connected, border: border)
         .id(program.id)
@@ -98,20 +97,12 @@ Screen {
     VStack(spacing: 0, alignment: .leading) {
         if !onlyDemo {
             SectionGap()
-            VStack(spacing: 10) {
-                ZStack { Media("scene:affiliateCoin").value(1).playback(["interactive": true, "replay": 5, "canvasScale": 2]).frame(height: 150).fillWidth().margin(v: -30) }.frame(height: 90).fillWidth().accessibility(role: "none")
-                VStack(spacing: 10) {
-                    Label(text: l10n("AffiliateSetup.TitleJoin"), role: .heading).textAlign(.center)
-                    Label(text: l10n("AffiliateSetup.TextJoin")).markdown("medium").textAlign(.center)
-                }.padding(h: headerInset, bottom: 20).fillWidth().frame(maxWidth: 640).alignSelf(.center).pixelCenter("round")
-            }.fillWidth()
-            Card(trailing: 0) {
-                OptionsList(options: [
-                    ["image": "theme:Icon_BotAffiliate_Shield:accent", "title": l10n("AffiliateSetup.IntroJoin.Title1"), "text": l10n("AffiliateSetup.IntroJoin.Text1")],
-                    ["image": "theme:Icon_BotAffiliate_Eye:accent", "title": l10n("AffiliateSetup.IntroJoin.Title2"), "text": l10n("AffiliateSetup.IntroJoin.Text2")],
-                    ["image": "theme:Icon_BotAffiliate_Thumb:accent", "title": l10n("AffiliateSetup.IntroJoin.Title3"), "text": l10n("AffiliateSetup.IntroJoin.Text3")]
-                ], spacing: 15).padding(h: rowInset, top: 15, bottom: 15)
-            }.frame(maxWidth: 640).alignSelf(.center)
+            AffiliateCoinHero(title: l10n("AffiliateSetup.TitleJoin"), subtitle: l10n("AffiliateSetup.TextJoin"), markdownSubtitle: true)
+            AffiliateIntroCard(options: [
+                ["image": "theme:Icon_BotAffiliate_Shield:accent", "title": l10n("AffiliateSetup.IntroJoin.Title1"), "text": l10n("AffiliateSetup.IntroJoin.Text1")],
+                ["image": "theme:Icon_BotAffiliate_Eye:accent", "title": l10n("AffiliateSetup.IntroJoin.Title2"), "text": l10n("AffiliateSetup.IntroJoin.Text2")],
+                ["image": "theme:Icon_BotAffiliate_Thumb:accent", "title": l10n("AffiliateSetup.IntroJoin.Title3"), "text": l10n("AffiliateSetup.IntroJoin.Text3")]
+            ]).frame(maxWidth: 640).alignSelf(.center)
             if count(programs.connected) > 0 {
                 SectionGap()
                 VStack(spacing: 0, alignment: .leading) {

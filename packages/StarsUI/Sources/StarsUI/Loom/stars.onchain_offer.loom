@@ -11,6 +11,7 @@ import account
 import app
 import payments
 import ui
+import amounts from "telegram:amounts"
 
 state giftTitle = ""
 state giftNumber = 0
@@ -38,13 +39,7 @@ func offerMinimum() {
 func filterAmountInput(text) = join(regexFindAll(text, "[0-9.,]+", 17), "")
 
 func offerAmount(text) {
-    let value = trim(text)
-    let parts = split(replace(value, ",", "."), ".")
-    let whole = parseInt(first(parts))
-    let fraction = parts[1] ?? ""
-    let valid = regexMatches(value, "^[0-9]+([.,][0-9]*)?$") == true &&
-        whole != nil && whole <= offerMaximum / nanotonsPerGram && count(fraction) <= 9
-    let amount = valid ? whole * nanotonsPerGram + parseInt(padEnd(fraction, 9, "0")) : nil
+    let amount = amounts.typedNanotons(text)
     return amount != nil && amount >= offerMinimum() && amount <= offerMaximum ? amount : nil
 }
 

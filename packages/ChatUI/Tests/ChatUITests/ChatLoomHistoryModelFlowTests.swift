@@ -272,8 +272,7 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         let (model, surface) = makeModel(rows: 40), count = surface.surfaceChanges
         surface.userScroll(toDistance: 10); XCTAssertEqual(model.twidgetViewport.minY, 10)
         var offsets: [CGFloat] = []
-        guard case let .changes(changes) = model.twidgetViewportSource else { return XCTFail() }
-        let obs = changes.start(next: { _ in offsets.append(model.twidgetViewport.minY) })
+        let obs = model.twidgetViewportChanges.start(next: { _ in offsets.append(model.twidgetViewport.minY) })
         surface.userScroll(toDistance: 30); obs.dispose()
         XCTAssertTrue(offsets == [30] && model.clipBounds.minY == 30 && surface.surfaceChanges == count)
         drainMainQueue(); XCTAssertEqual(surface.surfaceChanges, count + 1)

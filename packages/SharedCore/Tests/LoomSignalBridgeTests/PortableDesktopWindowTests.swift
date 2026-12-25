@@ -5,6 +5,7 @@ import LoomCore
 import LoomNavigation
 import LoomUI
 import PlatformServices
+import Strings
 @testable import LoomSignalBridge
 import XCTest
 
@@ -37,6 +38,30 @@ final class PortableDesktopWindowTests: XCTestCase {
         window.orderOut(nil)
         XCTAssertFalse(window.isVisible || window.isKeyWindow)
         XCTAssertEqual(shown, [false, true, false])
+    }
+
+    func testAWindowStopsBeingKeyWhenTheProgramLosesTheFocusAndIsKeyAgainWhenItComesBack() {
+        let window = PortableWindow(size: CGSize(width: 400, height: 300))
+        window.makeKeyAndOrderFront(nil)
+        var keys: [Bool] = []
+        let watching = window.keyWindowUpdater.start(next: { keys.append($0) })
+        defer { watching.dispose() }
+        let application = Platform.current.application
+        NotificationCenter.default.post(name: application.notification(.didResignActive), object: nil)
+        XCTAssertFalse(window.isKeyWindow)
+        NotificationCenter.default.post(name: application.notification(.didBecomeActive), object: nil)
+        XCTAssertTrue(window.isKeyWindow)
+        XCTAssertEqual(keys, [true, false, true])
+    }
+
+    func testAWindowThatWasNotKeyStaysSoWhenTheProgramComesBack() {
+        let window = PortableWindow(size: CGSize(width: 400, height: 300))
+        window.orderOut(nil)
+        XCTAssertFalse(window.isKeyWindow)
+        let application = Platform.current.application
+        NotificationCenter.default.post(name: application.notification(.didResignActive), object: nil)
+        NotificationCenter.default.post(name: application.notification(.didBecomeActive), object: nil)
+        XCTAssertFalse(window.isKeyWindow)
     }
 
     func testAGalleryWindowWithoutAScreenKeepsItsFrame() {
@@ -118,6 +143,75 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertTrue(view.focusField(id: "empty"))
         XCTAssertTrue(window.isEditingText)
         XCTAssertFalse(window.hasTypedText)
+    }
+
+    private final class PlainLines: PlatformTextLineRules {
+        func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
+        func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
+    }
+
+    private func focusedEditor(in window: PortableWindow) -> PortableTextEditor {
+        let editor = PortableTextEditor(size: CGSize(width: 200, height: 60), attributes: [:], rules: PlainLines())
+        window.root.addSubview(editor.view)
+        XCTAssertFalse(window.isEditingText || window.hasTextResponder || window.hasEditableTextResponder)
+        XCTAssertTrue(window.makeFirstResponder(editor.view))
+        return editor
+    }
+
+    @discardableResult
+    private func press(_ key: KeyboardKey, _ characters: String, _ modifiers: DesktopKeyModifiers = [], in window: PortableWindow) -> Bool {
+        let event = DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, characters: characters,
+                                      charactersIgnoringModifiers: characters, keyPress: key.rawValue, modifiers: modifiers, location: .zero)
+        return event.loomEvent.map(window.send) == true
+    }
+
+    func testAFocusedTextEditorIsTheEditedTextOfItsWindow() {
+        let window = PortableWindow(size: CGSize(width: 200, height: 100))
+        defer { window.close() }
+        let editor = focusedEditor(in: window), unmarked = NSRange(location: NSNotFound, length: 0)
+        XCTAssertTrue(window.isEditingText && window.hasTextResponder && window.hasEditableTextResponder)
+        XCTAssertFalse(window.hasTypedText)
+        editor.insertText("Hello", replacementRange: unmarked)
+        XCTAssertTrue(window.hasTypedText)
+        XCTAssertFalse(window.isComposingText)
+        editor.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: unmarked)
+        XCTAssertTrue(window.isComposingText)
+        editor.unmarkText()
+        XCTAssertFalse(window.isComposingText)
+        editor.isEditable = false
+        XCTAssertFalse(window.isEditingText || window.hasTextResponder || window.hasEditableTextResponder)
+        editor.isEditable = true
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        XCTAssertFalse(window.isEditingText || window.hasTypedText)
+    }
+
+    func testAKeyOfTheScreenLeavesTheSpaceToAFocusedTextEditor() {
+        let window = PortableWindow(size: CGSize(width: 200, height: 100))
+        defer { window.close() }
+        let editor = focusedEditor(in: window)
+        var plays = 0
+        window.set(.Space, nil, with: self, priority: .modal) { [weak window] _ in
+            if window?.hasEditableTextResponder == true { return .invokeNext }
+            plays += 1
+            return .invoked
+        }
+        XCTAssertFalse(press(.Space, " ", in: window))
+        XCTAssertEqual(plays, 0)
+        editor.isEditable = false
+        XCTAssertTrue(press(.Space, " ", in: window))
+        XCTAssertEqual(plays, 1)
+    }
+
+    func testCommandZInAFocusedTextEditorTakesBackItsTextAndNotTheHistoryOfTheWindow() {
+        let window = PortableWindow(size: CGSize(width: 200, height: 100)), history = UndoManager()
+        defer { window.close() }
+        let editor = focusedEditor(in: window)
+        window.undoHistory = history
+        history.registerUndo(withTarget: window) { _ in XCTFail("the history of the window was replayed") }
+        editor.insertText("Hello", replacementRange: NSRange(location: NSNotFound, length: 0))
+        press(.Z, "z", .meta, in: window)
+        XCTAssertEqual(editor.string, "")
+        XCTAssertTrue(history.canUndo)
     }
 
     func testAPlaybackWindowPassesTheKeysItDoesNotTakeToItsParent() {

@@ -4,16 +4,16 @@ import PackageDescription
 
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let packages = ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "FeatureNavigation", "HiddenChats", "InputDataUI", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PlatformIsolation", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
+let packages = ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "FeatureNavigation", "InputDataUI", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
 
-let shared = ["AvatarEditorUI", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "InstantPageRendering", "MediaRecorder", "SceneEffects"]
+let shared = ["AvatarEditorUI", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "InstantPageRendering", "MediaRecorder", "ModelPreviewUI"]
 
 #if os(Linux)
 let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI", "InviteLinksUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
 let link = ["-rpath=$ORIGIN", "-rpath=" + hostLibrary]
 let linuxStart: [Target.Dependency] = [.product(name: "LinuxServices", package: "LinuxServices")]
-let securityKeys: [Target.Dependency] = services + [.product(name: "SecurityKeyFixtures", package: "PlatformServices")]
+let securityKeys: [Target.Dependency] = [.product(name: "SecurityKeyFixtures", package: "PlatformServices")]
 #elseif os(macOS)
 let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI", "InviteLinksUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac")]
@@ -44,16 +44,40 @@ let linuxTests = ["LottieHooksTests.swift", "PictureHelperTests.swift"]
 let platformPackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
 let platform: [Target.Dependency] = services
 let ownFilms = ["StartFilms.swift"]
-let linuxTests = ["LottieHooksTests.swift", "PictureHelperTests.swift"]
+let linuxTests = ["AccountMediaTests.swift", "CallsTests.swift", "FilmLayerTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift"]
 #else
 let platformPackages: [Package.Dependency] = [.package(name: "LinuxServices", path: "../LinuxServices")]
-let platform: [Target.Dependency] = [.product(name: "LinuxServices", package: "LinuxServices")]
+let platform: [Target.Dependency] = services + [.product(name: "LinuxServices", package: "LinuxServices")]
 let ownFilms: [String] = []
 let linuxTests: [String] = []
 #endif
 
+#if os(macOS)
+let helperPackages: [String] = []
+let helperTests: [Target.Dependency] = []
+#else
+let helperPackages = ["HiddenChats", "PlatformIsolation"]
+let helperTests: [Target.Dependency] = [
+    .product(name: "ApiCredentials", package: "ApiCredentials"),
+    .product(name: "AvatarEditorUI", package: "AvatarEditorUI"),
+    .product(name: "ChatCore", package: "ChatCore"),
+    .product(name: "ChatListUI", package: "ChatListUI"),
+    .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+    .product(name: "ChatUI", package: "ChatUI"),
+    .product(name: "HiddenChats", package: "HiddenChats"),
+    .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+    .product(name: "MediaRecorder", package: "MediaRecorder"),
+    .product(name: "ModelPreviewGLTF", package: "ModelPreviewUI"),
+    .product(name: "SettingsUI", package: "SettingsUI"),
+    .product(name: "TelegramApi", package: "TelegramEngine"),
+    .product(name: "TelegramCallsCore", package: "TelegramCallsCore"),
+    .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
+    .product(name: "ThemeTestSupport", package: "TelegramTheme"),
+]
+#endif
+
 let dependencies: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramEngine", path: engine)]
-let features: [Package.Dependency] = (screens + packages).map { .package(name: $0, path: "../" + $0) }
+let features: [Package.Dependency] = (screens + packages + helperPackages).map { .package(name: $0, path: "../" + $0) }
 let linkerFlags: [String] = link.flatMap { ["-Xlinker", $0] }
 
 let package = Package(
@@ -84,6 +108,7 @@ let package = Package(
             .product(name: "LottiePlayer", package: "LottiePlayer"),
             .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
             .product(name: "MTProtoRustEngine", package: "TelegramEngine"),
+            .product(name: "NotificationsCore", package: "FeatureScreensUI"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "SettingsUI", package: "SettingsUI"),
             .product(name: "SharedCore", package: "SharedCore"),
@@ -110,30 +135,25 @@ let package = Package(
         ]),
         .testTarget(name: "TelegramTests", dependencies: [
             "TelegramStart",
-            .product(name: "ApiCredentials", package: "ApiCredentials"),
             .product(name: "AppWiring", package: "AppWiring"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
             .product(name: "FeatureScreensUI", package: "FeatureScreensUI"),
-            .product(name: "HiddenChats", package: "HiddenChats"),
             .product(name: "InputDataUI", package: "InputDataUI"),
-            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+            .product(name: "LocalAnimations", package: "LocalAnimations"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomNavigation", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "LottiePlayer", package: "LottiePlayer"),
-            .product(name: "MediaRecorder", package: "MediaRecorder"),
+            .product(name: "PeerInfoUI", package: "PeerInfoUI"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "TelegramApi", package: "TelegramEngine"),
-            .product(name: "TelegramCallsCore", package: "TelegramCallsCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramHelpers", package: "TelegramHelpers"),
             .product(name: "TelegramMedia", package: "TelegramMedia"),
-            .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
-        ] + platform + securityKeys, exclude: linuxTests),
+        ] + platform + securityKeys + helperTests, exclude: linuxTests),
     ]
 )

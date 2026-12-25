@@ -2,7 +2,7 @@ import Foundation
 import LoomGLTF
 import ModelPreviewMessages
 
-package enum ModelPreviewGLTF {
+public enum ModelPreviewGLTF {
     package enum Failure: Error {
         case unsupportedFormat
         case tooLarge

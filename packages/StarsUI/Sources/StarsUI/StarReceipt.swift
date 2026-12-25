@@ -6,6 +6,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
+import TelegramEngineBackend
 import InlineStickerLayer
 import TelegramUtils
 import InputDataUI
@@ -15,7 +16,9 @@ import AppAnalytics
 import LoomCore
 import LoomUI
 
-public final class StarReceipt: LoomBoundLibrary {
+extension Star_TransactionPurpose.GiftDetails: @retroactive LoomReceivedGift {}
+
+public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let images = UniqueGiftLoomImages(context: context, fallback: avatars)
         backdropImages = images

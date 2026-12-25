@@ -92,12 +92,12 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     public var volume: Float = 1 { didSet { sendVolume() } }
 
     public convenience init(surface: PlatformVideoSurface, open: @escaping PlatformMoviePlaybackOpener) {
-        self.init(surface: surface, queue: .main, open: open, schedule: Self.schedule)
+        self.init(surface: surface, queue: .main, open: open, schedule: PlatformTimer.onMain)
     }
 
     public convenience init(surface: PlatformVideoSurface, decoder: PlatformMediaDecoding, pictures: PlatformPictures = Platform.current.pictures,
                             open: @escaping PlatformDecodedPlaybackOpener = PortableMoviePlayback.init) {
-        self.init(surface: surface, queue: .main, decoder: decoder, pictures: pictures, open: open, schedule: Self.schedule)
+        self.init(surface: surface, queue: .main, decoder: decoder, pictures: pictures, open: open, schedule: PlatformTimer.onMain)
     }
 
     convenience init(surface: PlatformVideoSurface, queue: DispatchQueue, open: @escaping PlatformMoviePlaybackOpener, schedule: @escaping Schedule) {
@@ -116,14 +116,6 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     private init(surface: PlatformVideoSurface, queue: DispatchQueue, source: @escaping Opener, schedule: @escaping Schedule) {
         (self.surface, self.queue, open, self.schedule) = (surface, queue, source, schedule)
-    }
-
-    private static func schedule(_ delay: Double, _ work: @escaping () -> Void) -> PlatformObservation {
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.setEventHandler(handler: work)
-        timer.schedule(deadline: .now() + delay, leeway: .milliseconds(1))
-        timer.resume()
-        return PlatformBlockObservation { timer.cancel() }
     }
 
     deinit {

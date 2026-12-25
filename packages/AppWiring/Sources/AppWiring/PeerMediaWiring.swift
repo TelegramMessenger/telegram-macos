@@ -50,6 +50,7 @@ public func peerMediaHooks() -> PeerMediaUIHooks {
         }
     }
     hooks.makeChatRowsHost = { PeerMediaChatRowsHostAdapter(context: $0, chatLocation: $1, mode: $2, isPeerSavedMessages: $3, origin: $4) }
+    hooks.profileColors = peerMediaProfileColors
     hooks.executeLink = { ChatHistoryLink.execute(inapp: $0) }
     return hooks
 }

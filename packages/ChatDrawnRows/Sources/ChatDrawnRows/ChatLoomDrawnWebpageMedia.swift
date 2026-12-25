@@ -368,11 +368,6 @@ public enum ChatLoomDrawnWebpageMedia {
         return true
     }
 
-    public static func modelTop(_ parameters: ChatFileLayoutParameters, file: TelegramMediaFile, height: CGFloat) -> CGFloat {
-        guard parameters.hasModelPreview, ChatModelPreviewHooks.shared != nil else { return 0 }
-        return max(0, height - (file.previewRepresentations.isEmpty ? 40 : 70))
-    }
-
     public static func photoArguments(_ image: TelegramMediaImage, size: NSSize, parameters: ChatMediaLayoutParameters?, positionFlags: PlatformCorners?, grouped: Bool) -> TransformImageArguments {
         let corners = LoomImageOptions.chatMedia(positionFlags, bubble: parameters?.bubbleCorners(), inner: .cornerRadius)
         let dimensions = image.representationForDisplayAtSize(PixelDimensions(size))?.dimensions.size ?? size

@@ -1,10 +1,12 @@
 component ProfileLinkTile(initial, thumbnail) {
-    if thumbnail != "" {
-        RoundedPicture(name: thumbnail, radius: 4).frame(width: 51, height: 51)
-    } else {
-        let ink = "accent"
-        RoundedFill(color: ink, radius: 4) {
-            TintedLabel(text: initial, font: 26, ink: "white", weight: "medium").lineLimit(1)
-        }.frame(width: 51, height: 51)
+    ZStack {
+        if thumbnail != "" {
+            RoundedPicture(name: thumbnail, radius: 4).frame(width: 51, height: 51)
+        } else {
+            let ink = "accent"
+            RoundedFill(color: ink, radius: 4) {
+                TintedLabel(text: initial, font: 26, ink: "white", weight: "medium").lineLimit(1)
+            }.frame(width: 51, height: 51)
+        }
     }
 }

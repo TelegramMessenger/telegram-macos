@@ -71,3 +71,10 @@ test "The reveal keeps the delay of a flight and the full interval without one" 
     expect(spawn.wait == 0 && spawn.reveal == 0.65 && spawn.curve == "easeOut")
     expect(element("spawn.container").exists && !element("spawn.item.0").exists)
 }
+
+test "Every glyph has a path over the scroll, and the near ring gathers before the far one" {
+    handle("gather", args: [0.341, 218, false, nil, 1])
+    expect(count(plan.paths) == 32 && count(plan.paths[0].at) == 33 && plan.paths[0].at[0] == 0 && abs(plan.paths[0].at[32] - 218 * 0.659) < 0.0001)
+    expect(plan.paths[0].opacity[16] < 0.5 && plan.paths[31].opacity[16] > 0.35 && plan.paths[31].opacity[32] == 0)
+    expect(plan.paths[0].y[32] == -32)
+}

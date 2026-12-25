@@ -166,6 +166,8 @@ def add_menu_entry(tree, desktop, output):
 
 
 def load(script):
+    if str(script.parent) not in sys.path:
+        sys.path.append(str(script.parent))
     specification = importlib.util.spec_from_file_location(script.stem, script)
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)

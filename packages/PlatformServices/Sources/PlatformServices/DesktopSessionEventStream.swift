@@ -67,7 +67,12 @@ private struct DesktopSessionState {
     }
 }
 
-public final class DesktopSessionEventStream<Signal> {
+public protocol DesktopSessionSource: AnyObject {
+    var isScreenLocked: Bool? { get }
+    func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation
+}
+
+public final class DesktopSessionEventStream<Signal>: DesktopSessionSource {
     private struct Observer {
         let event: PlatformWorkspaceEvent
         let handler: () -> Void

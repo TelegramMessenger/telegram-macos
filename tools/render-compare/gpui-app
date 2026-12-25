@@ -1,6 +1,7 @@
 #!/usr/bin/env -S python3 -B
 import argparse
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,7 @@ IDENTIFIER = "org.telegram.gpui"
 NAME = "Telegram gpui"
 TELEGRAM = "ru.keepcoder.Telegram"
 ICON = "AppIcon.icns"
+DATABASE_KEY = "org.telegram.database.device-key.v1"
 QUIT = "ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier(%d).terminate"
 
 
@@ -20,11 +22,15 @@ def main():
     parser = argparse.ArgumentParser(description="Builds Telegram drawn by gpui, installs it as an app of its own and opens it. It signs in as a session of its own and never touches the data of the installed Telegram.")
     apps.add_build_options(parser)
     parser.add_argument("--back", action="store_true", help="quit it and open the installed Telegram again. Its data and its session stay for the next time")
+    parser.add_argument("--remove", action="store_true", help="quit it and delete the app and everything it keeps on this Mac: messages, settings, caches and the key of its database. Log out in the app first, or its session stays in your list of devices")
     parser.add_argument("--to", type=Path, default=Path.home() / "Applications", help="the folder it is installed to (default: ~/Applications)")
     parser.add_argument("--sign", default="-", metavar="IDENTITY", help="a signing identity of this Mac. With one, macOS doesn't ask again after an update whether the app may read its database key")
     parser.add_argument("--no-open", action="store_true", help="install it only")
     options = parser.parse_args()
     app = options.to.expanduser().resolve() / f"{NAME}.app"
+    if options.remove:
+        stop(app)
+        return remove(app)
     if options.back:
         stop(app)
         return subprocess.run(["open", "-b", TELEGRAM], check=True)
@@ -53,6 +59,29 @@ def prepare(built, icon, app, identity):
         apps.run("codesign", "--force", "--sign", identity, "--preserve-metadata=entitlements", service)
     apps.run("codesign", "--force", "--sign", identity, fresh)
     return fresh
+
+
+def kept():
+    temporary = Path(subprocess.check_output(["getconf", "DARWIN_USER_TEMP_DIR"], text=True).strip()).parent
+    own = [apps.LIBRARY / "Application Support" / NAME]
+    for place in ("Application Scripts", "Caches", "Containers", "HTTPStorages", "Preferences", "Saved Application State", "WebKit"):
+        own += (apps.LIBRARY / place).glob(f"{IDENTIFIER}*")
+    own += [path for place in ("C", "T") for path in (temporary / place).glob(f"{IDENTIFIER}*")]
+    return [path for path in own if path.exists() and re.fullmatch(re.escape(IDENTIFIER) + r"(\.\w+Service)?(\.(plist|savedState|binarycookies))?|" + NAME, path.name)]
+
+
+def remove(app):
+    account = apps.LIBRARY / "Application Support" / NAME / "device-key.id"
+    if account.exists():
+        subprocess.run(["security", "delete-generic-password", "-s", DATABASE_KEY, "-a", account.read_text().strip()], capture_output=True)
+    subprocess.run(["defaults", "delete", IDENTIFIER], capture_output=True)
+    left = []
+    for path in [app, *kept()]:
+        (shutil.rmtree if path.is_dir() else Path.unlink)(path, **({"onerror": lambda *_: left.append(path)} if path.is_dir() else {}))
+        if not path.exists():
+            print(f"deleted {path}")
+    for path in dict.fromkeys(left):
+        print(f"macOS doesn't let this program delete {path}, move it to the Trash in the Finder")
 
 
 def rename(path, **values):

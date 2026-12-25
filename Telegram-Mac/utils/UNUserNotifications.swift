@@ -11,13 +11,28 @@ import ChatUI
 import InputDataUI
 import SettingsUI
 
-final class UNUserNotifications : PlatformNotificationsDelegate {
+final class UNUserNotifications {
     
     private let manager: SharedNotificationManager, lock: AppLock
+    private var notifications: AppNotifications!
     private init(_ manager: SharedNotificationManager, _ lock: AppLock) {
         (self.manager, self.lock) = (manager, lock)
-        Platform.current.notifications.delegate = self
-        registerCategories()
+        var host = NotificationHost(account: { id in manager.activeAccounts.accounts.first { $0.0 == id }?.1 },
+                                    isKeyWindow: { appDelegate?.activeContext(for: $0)?.window.isKeyWindow },
+                                    requestsAttention: { manager.requestUserAttention },
+                                    open: { [weak self] userInfo in self?.whenUnlocked { self?.open(userInfo) } })
+        host.isLocked = { lock.state.isPasscodeLocked }
+        host.whenUnlocked = { [weak self] in self?.whenUnlocked($0) }
+        host.sound = { path in
+            guard let container = ApiEnvironment.legacyContainerURL?.path, path.hasPrefix(container) else {
+                return path.nsstring.lastPathComponent.nsstring.deletingPathExtension
+            }
+            appDelegate?.playSound(path)
+            return nil
+        }
+        host.rewrite = { peerId, text in ChatAgentHooks.shared.transform?(peerId, .send, text) }
+        host.sent = { peerId, text in ChatAgentHooks.shared.observe?(peerId, "", .messageSent(text: text)) }
+        notifications = AppNotifications(host)
     }
     
     private var bindings: SharedNotificationBindings {
@@ -25,8 +40,7 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
     }
     
     func registerCategories() {
-        let reply = PlatformNotificationReplyAction(identifier: "reply", title: L.notification.reply, buttonTitle: L.notification.titleReply, placeholder: L.notification.inputReply)
-        Platform.current.notifications.setCategories([PlatformNotificationCategory(identifier: "reply", reply: reply)])
+        notifications.registerCategories()
     }
     private(set) static var current: UNUserNotifications?
     static func initialize(manager: SharedNotificationManager, lock: AppLock) {
@@ -69,110 +83,35 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
         Platform.current.application.activate(ignoringOtherApps: true)
     }
 
-    private func activateNotification(userInfo:[String : Any], replyText: String? = nil) {
-        if lock.deferUntilUnlock({ [weak self] in self?.activateNotification(userInfo: userInfo, replyText: replyText) }) {
+    private func whenUnlocked(_ action: @escaping () -> Void) {
+        if lock.deferUntilUnlock({ [weak self] in self?.whenUnlocked(action) }) {
             focusWindow(nil)
-            return
+        } else {
+            action()
         }
+    }
+
+    private func open(_ userInfo: [String : Any]) {
         switch NotificationOpening(userInfo) {
         case let .assistant(accountId, conversation):
             Platform.current.application.activate(ignoringOtherApps: true)
             _ = AIAssistantChats.activateNotification(account: accountId, conversation: conversation)
-        case let .story(accountId, peerId):
-            guard manager.activeAccounts.accounts.contains(where: { $0.0 == accountId }) else { return }
-            bindings.navigate(accountId, .story(peerId))
-        case let .message(accountId, messageId, source, threadId):
-            guard let account = manager.activeAccounts.accounts.first(where: { $0.0 == accountId })?.1 else { return }
-            if let replyText {
-                reply(replyText, to: source ?? messageId, account: account)
-                return
-            }
+        case .story, .message:
+            guard let (accountId, action) = NotificationOpening.launch(userInfo), manager.activeAccounts.accounts.contains(where: { $0.0 == accountId }) else { return }
             LoomModals.closeAll()
-            if let threadId {
-                let threadData = (userInfo["thread_data"] as? Data).flatMap { CodableEntry(data: $0).get(MessageHistoryThreadData.self) }
-                bindings.navigate(accountId, .thread(threadId, source, threadData, necessary: true))
-            } else {
-                bindings.navigate(accountId, .chat(messageId.peerId, necessary: true))
-            }
+            bindings.navigate(accountId, action)
             focusWindow(accountId)
         case nil:
             focusWindow(nil)
         }
     }
 
-    private func reply(_ text: String, to target: MessageId, account: Account) {
-        let peerId = target.peerId
-        let enqueue: (String) -> Void = { text in
-            _ = (account.postbox.transaction { transaction in
-                notificationReplyDestination(for: target, peer: transaction.getPeer(peerId), threadId: transaction.getMessage(target)?.threadId)
-            } |> mapToSignal { destination in
-                enqueueMessages(account: account, peerId: peerId, messages: [EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: destination.threadId, replyToMessageId: destination.replyTo, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
-            }).start()
-            ChatAgentHooks.shared.observe?(peerId, "", .messageSent(text: text))
-        }
-        if let rewrite = ChatAgentHooks.shared.transform?(peerId, .send, text) {
-            _ = (rewrite |> take(1) |> deliverOnMainQueue).start(next: { enqueue($0) })
-        } else {
-            enqueue(text)
-        }
-    }
-
     func add(_ notification: PlatformNotificationRequest) -> Void {
-        guard let containerUrl = ApiEnvironment.legacyContainerURL?.path else {
-            return
-        }
-        let post: (PlatformNotificationRequest) -> Void = { Platform.current.notifications.post($0, completion: nil) }
-        guard let soundName = notification.soundName, soundName != PlatformNotificationRequest.defaultSoundName, Platform.current.notifications.isSupported else {
-            post(notification)
-            return
-        }
-        Platform.current.notifications.soundsEnabled { enabled in
-            var notification = notification
-            notification.soundName = nil
-            if enabled, soundName.hasPrefix(containerUrl) {
-                appDelegate?.playSound(soundName)
-            } else if enabled {
-                notification.soundName = soundName.nsstring.lastPathComponent.nsstring.deletingPathExtension
-            }
-            post(notification)
-        }
+        guard ApiEnvironment.legacyContainerURL != nil else { return }
+        notifications.post(notification)
     }
 
     func authorize(completion:@escaping(UNUserNotifications)->Void) {
-        Platform.current.notifications.requestAuthorization { [weak self] granted in
-            if granted, let self {
-                completion(self)
-            }
-        }
-    }
-
-    func platformNotificationDelivered(_ notification: PlatformDeliveredNotification) {
-        let accountId = (notification.userInfo["accountId"] as? Int64).map(AccountRecordId.init(rawValue:))
-        guard let window = appDelegate?.activeContext(for: accountId)?.window else {
-            return
-        }
-        if manager.requestUserAttention && !window.isKeyWindow {
-            Platform.current.application.requestUserAttention(.informational)
-        }
-    }
-
-    func platformNotification(_ notification: PlatformDeliveredNotification, didReceive response: PlatformNotificationResponse) {
-        let userInfo = notification.userInfo
-        switch response {
-        case .opened:
-            activateNotification(userInfo: userInfo)
-            if manager.requestUserAttention {
-                Platform.current.application.requestUserAttention(.informational)
-            }
-        case let .replied(text):
-            activateNotification(userInfo: userInfo, replyText: text)
-        case .dismissedWithButton:
-            guard !lock.state.isPasscodeLocked else {
-                return
-            }
-            if let target = notificationReadTarget(userInfo), let account = manager.activeAccounts.accounts.first(where: { $0.0 == target.accountId })?.1 {
-                _ = TelegramEngine(account: account).messages.applyMaxReadIndexInteractively(index: target.index).start()
-            }
-        }
+        notifications.authorize { [weak self] in self.map(completion) }
     }
 }

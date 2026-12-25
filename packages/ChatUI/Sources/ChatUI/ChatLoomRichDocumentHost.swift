@@ -21,27 +21,6 @@ protocol ChatLoomRichRevealHost: ChatDrawnRichDocumentRow {
     func loomFinishReveal()
 }
 
-enum ChatLoomRichShowMore {
-    private static var expanded: Set<MessageId> = []
-    private static let lock = NSLock()
-
-    static func isExpanded(_ messageId: MessageId) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return expanded.contains(messageId)
-    }
-
-    static func setExpanded(_ messageId: MessageId, _ value: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        if value {
-            expanded.insert(messageId)
-        } else {
-            expanded.remove(messageId)
-        }
-    }
-}
-
 extension ChatLoomDrawnRichText {
     private static let edgeTiles = ChatLoomDrawnCache<String, (image: LoomPixelImage, width: CGFloat)>(limit: 4)
 
@@ -111,21 +90,6 @@ extension ChatLoomDrawnRichText {
             }
         }
         return true
-    }
-
-    static func mediaControl(argument: String, item: HostedRowItem, size: NSSize) -> LoomNativeControl? {
-        guard let item = item as? ChatDrawnRichDocumentRow else { return nil }
-        let parts = argument.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 2, let index = Int(parts[1]) else { return nil }
-        switch parts[0] {
-        case "model":
-            guard let media = item.richDocumentLayout.allMedias().first(where: { $0.index == index }),
-                  let file = media.media as? TelegramMediaFile,
-                  let (parent, parameters) = mediaConfig(item)(file, size, index, true) else { return nil }
-            return ChatLoomDrawnRichMediaStatus.modelControl(file: file, message: parent, parameters: parameters, context: item.context)
-        default:
-            return nil
-        }
     }
 
     static func mapSnapshot(_ map: TelegramMediaMap, size: CGSize) -> MapSnapshotMediaResource {

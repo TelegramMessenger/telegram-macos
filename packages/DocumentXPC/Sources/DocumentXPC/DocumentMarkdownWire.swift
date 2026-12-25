@@ -20,8 +20,7 @@ enum DocumentMarkdownWire {
             }
         }
         guard size <= DocumentLimits.maximumReplyBytes else { return nil }
-        var writer = DocumentWireWriter(data: Data(capacity: size))
-        writer.data.append(magic)
+        var writer = DocumentWireWriter(magic: magic, capacity: size)
         writer.string(value.text)
         writer.integer(value.runs.count)
         for run in value.runs {
@@ -37,8 +36,7 @@ enum DocumentMarkdownWire {
                 writer.integer(component.identity)
                 writer.integer(component.kind)
                 writer.integer(component.value)
-                writer.integer(component.hint == nil ? 0 : 1)
-                if let hint = component.hint { writer.string(hint) }
+                writer.optionalString(component.hint)
                 writer.integer(component.columns.count)
                 for column in component.columns { writer.integer(column) }
             }
@@ -47,9 +45,7 @@ enum DocumentMarkdownWire {
     }
 
     static func decode(_ data: Data) -> DocumentMarkdownText? {
-        guard data.count <= DocumentLimits.maximumReplyBytes, data.starts(with: magic) else { return nil }
-        do {
-            var reader = DocumentWireReader(data: data)
+        DocumentWireReader.decode(data, magic: magic, limit: DocumentLimits.maximumReplyBytes) { reader in
             let text = try reader.string(limit: 1_600_000)
             let count = try reader.integer()
             guard count <= 20_000, count <= (data.count - reader.offset) / 16 else { throw DocumentWireError.invalid }
@@ -57,9 +53,7 @@ enum DocumentMarkdownWire {
             runs.reserveCapacity(count)
             var stringBytes = 0
             for _ in 0 ..< count {
-                let location = try reader.integer()
-                let length = try reader.integer()
-                let flags = try reader.integer()
+                let location = try reader.integer(), length = try reader.integer(), flags = try reader.integer()
                 guard flags <= 4095 else { throw DocumentWireError.invalid }
                 var strings: [String?] = []
                 for flag in [1, 2, 4] {
@@ -74,23 +68,17 @@ enum DocumentMarkdownWire {
                 var components: [DocumentMarkdownText.Component] = []
                 components.reserveCapacity(componentCount)
                 for _ in 0 ..< componentCount {
-                    let identity = try reader.integer()
-                    let kind = try reader.integer()
-                    let value = try reader.integer()
-                    let hasHint = try reader.integer()
-                    guard hasHint <= 1 else { throw DocumentWireError.invalid }
-                    let hint = hasHint == 1 ? try reader.string(limit: 32768) : nil
+                    let identity = try reader.integer(), kind = try reader.integer(), value = try reader.integer()
+                    let hint = try reader.optionalString(limit: 32768)
                     let columnCount = try reader.integer()
                     guard columnCount <= 32, columnCount <= (data.count - reader.offset) / 4 else { throw DocumentWireError.invalid }
-                    var columns: [Int] = []
-                    for _ in 0 ..< columnCount { columns.append(try reader.integer()) }
+                    let columns = try (0 ..< columnCount).map { _ in try reader.integer() }
                     components.append(.init(identity: identity, kind: kind, value: value, hint: hint, columns: columns))
                 }
                 runs.append(.init(location: location, length: length, components: components, inline: UInt(flags >> 3), link: strings[0], image: strings[1], alternate: strings[2]))
             }
             let result = DocumentMarkdownText(text: text, runs: runs)
-            guard reader.offset == data.count, result.isValid else { throw DocumentWireError.invalid }
-            return result
-        } catch { return nil }
+            return result.isValid ? result : nil
+        }
     }
 }

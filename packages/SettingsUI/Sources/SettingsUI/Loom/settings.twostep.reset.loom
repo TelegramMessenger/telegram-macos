@@ -12,7 +12,7 @@ requires account
 import ui
 import text
 import account
-import "./settings.date-format.loom"
+import dates from "telegram:dates"
 
 state pattern = ""
 state code = ""
@@ -61,7 +61,7 @@ on resetConfirmed() { account.twoStepReset("resetDone") }
 
 on resetDone(r) {
     if r.result == "done" || r.result == "waiting" { emit("reset") }
-    if r.result == "limit" { ui.toast(r.at > 0 ? l10n("TwoStepAuth.FloodError") + " (" + fullDate(r.at, nil, nil) + ")" : l10n("UnknownError")) }
+    if r.result == "limit" { ui.toast(r.at > 0 ? l10n("TwoStepAuth.FloodError") + " (" + dates.fullDate(r.at) + ")" : l10n("UnknownError")) }
     if r.result == "error" { ui.toast(l10n("UnknownError")) }
 }
 

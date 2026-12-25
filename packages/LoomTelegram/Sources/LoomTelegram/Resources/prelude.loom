@@ -2522,11 +2522,7 @@ component AvatarBadgeAI(ring) {
     }.frame(width: 18, height: 18).background(ring).cornerRadius(9)
 }
 component PressRow(kind = "highlight") {
-    if pressRowMasks[kind] == true {
-        ZStack { content }.pressColor(pressRowInks[kind] ?? "highlight").mask("row")
-    } else {
-        ZStack { content }.pressColor(pressRowInks[kind] ?? "highlight")
-    }
+    ZStack { content }.pressColor(pressRowInks[kind] ?? "highlight").mask(pressRowMasks[kind] == true ? "row" : nil)
 }
 component FieldFrame(counter = "", over = false) {
     ZStack(alignment: .bottomTrailing) {

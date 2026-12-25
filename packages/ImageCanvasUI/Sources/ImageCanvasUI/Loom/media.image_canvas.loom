@@ -13,6 +13,7 @@ meta height = 600
 meta sizeToWindow = "modalSize"
 
 import ui
+import shades from "telegram:colors"
 
 state embedded = false
 state alone = false
@@ -244,19 +245,7 @@ func spectrumPosition(c) {
     let hsv = hsvOf(c)
     return hsv[2] >= 0.999 ? [hsv[0], hsv[1] / 2] : [hsv[0], 0.5 + (1 - hsv[2]) / 1.8]
 }
-func hueKey(c) {
-    let hsv = hsvOf(c)
-    let deg = hsv[0] * 360
-    let gray = hsv[2] < 0.25 ? "VoiceOver.Color.Black" : (hsv[2] > 0.85 ? "VoiceOver.Color.White" : "VoiceOver.Color.Gray")
-    let hue = deg >= 15 && deg < 42 ? "VoiceOver.Color.Orange"
-        : deg >= 42 && deg < 70 ? "VoiceOver.Color.Yellow"
-        : deg >= 70 && deg < 165 ? "VoiceOver.Color.Green"
-        : deg >= 165 && deg < 195 ? "VoiceOver.Color.Cyan"
-        : deg >= 195 && deg < 250 ? "VoiceOver.Color.Blue"
-        : deg >= 250 && deg < 290 ? "VoiceOver.Color.Violet"
-        : deg >= 290 && deg < 345 ? "VoiceOver.Color.Pink" : "VoiceOver.Color.Red"
-    return hsv[1] < 0.15 ? gray : hue
-}
+func hueKey(c) = shades.nameKey(c)
 func gridIndex(x, y, w, h) = clamp(floor(y / (h / 10)), 0, 9) * 12 + clamp(floor(x / (w / 12)), 0, 11)
 func gridLabel(i) {
     let row = floor(i / 12)

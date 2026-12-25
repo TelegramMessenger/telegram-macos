@@ -91,7 +91,6 @@ enum L {
         static var unsupportedMessageTitle: String { Localization.translate(key: "Chat.Unsupported.MessageTitle", hash: 0x0dbaef7392f4dbea) }
         static var unsupportedUpdate: String { Localization.translate(key: "Chat.Unsupported.Update", hash: 0x12b5c985e0d3a88f) }
         static func videoProccessingMessageTime(_ p1: String) -> String { Localization.translate(key: "Chat.VideoProccessing.MessageTime", hash: 0x84168f3ca7b6ca16, [p1]) }
-        static var voiceTransribeError: String { Localization.translate(key: "Chat.Voice.Transribe.Error", hash: 0x8e9676d5a2f58301) }
     }
 
     enum chatHTML {

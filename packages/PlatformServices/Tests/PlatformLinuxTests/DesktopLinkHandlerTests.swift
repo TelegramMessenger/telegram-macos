@@ -20,7 +20,7 @@ final class DesktopLinkHandlerTests: XCTestCase {
 
     private func handler(_ executable: String = "/opt/Telegram/telegram", installed: String? = nil, icon: String? = nil) -> DesktopLinkHandler {
         var handler = DesktopLinkHandler(executable: executable, installedDesktopFile: installed, menuIcon: icon)
-        handler.environment = ["XDG_CONFIG_HOME": root + "/config", "XDG_DATA_HOME": root + "/data", "SNAP": ""]
+        handler.environment = ["XDG_CONFIG_HOME": root + "/config", "XDG_DATA_HOME": root + "/data", "XDG_DATA_DIRS": root + "/system", "SNAP": ""]
         handler.home = root + "/home"
         handler.flatpakInfo = root + "/flatpak-info"
         return handler
@@ -148,6 +148,62 @@ final class DesktopLinkHandlerTests: XCTestCase {
         handler(installed: "org.telegram.app.desktop").register(scheme: "tg")
         XCTAssertTrue(try read(list).contains("\(tg)=org.telegram.app.desktop;"))
         XCTAssertFalse(files.fileExists(atPath: root + "/data"))
+    }
+
+    private func install(_ name: String, in folder: String = "system", _ lines: String = "Exec=other %u\nMimeType=x-scheme-handler/tg;") throws {
+        try files.createDirectory(atPath: root + "/" + folder + "/applications", withIntermediateDirectories: true)
+        try write("[Desktop Entry]\nType=Application\n\(lines)\n", to: root + "/" + folder + "/applications/" + name)
+    }
+
+    private func start(_ executable: String = "/opt/Telegram/telegram") {
+        handler(executable).registerUnlessTaken(scheme: "tg", installedEntry: "telegram.desktop")
+    }
+
+    func testAFreeSchemeIsTakenOnce() throws {
+        try install("firefox.desktop", "Exec=firefox %u\nMimeType=text/html;x-scheme-handler/https;")
+        try install("gone.desktop", "Hidden=true\nMimeType=x-scheme-handler/tg;")
+        try write("[Default Applications]\n\(tg)=uninstalled.desktop\n", to: list)
+        start()
+        XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=\(id);uninstalled.desktop;\n\n[Added Associations]\n\(tg)=\(id);\n")
+        let written: (NSNumber, NSNumber) = try (attribute(.systemFileNumber, of: entry), attribute(.systemFileNumber, of: list))
+        start()
+        XCTAssertEqual(try attribute(.systemFileNumber, of: entry), written.0)
+        XCTAssertEqual(try attribute(.systemFileNumber, of: list), written.1)
+    }
+
+    func testAnotherProgramKeepsTheScheme() throws {
+        try install("org.telegram.desktop.desktop")
+        start()
+        XCTAssertFalse(files.fileExists(atPath: entry) || files.fileExists(atPath: list))
+        try files.removeItem(atPath: root + "/system")
+        try install("chosen.desktop", "Exec=chosen %u")
+        let chosen = "[Default Applications]\n\(tg)=chosen.desktop\n"
+        try write(chosen, to: list)
+        start()
+        XCTAssertEqual(try read(list), chosen)
+        XCTAssertFalse(files.fileExists(atPath: entry))
+    }
+
+    func testAMovedProgramKeepsItsEntryRightAfterAnotherOneAppeared() throws {
+        start()
+        let written = try read(list)
+        try install("org.telegram.desktop.desktop")
+        start("/home/me/telegram")
+        XCTAssertTrue(try read(entry).contains("\nExec=/home/me/telegram %u\n"))
+        XCTAssertEqual(try read(list), written)
+    }
+
+    func testTheEntryOfAPackageIsNamedInsteadOfASecondOne() throws {
+        for exec in [#"Exec="/opt/Telegram/telegram" %u"#, "Exec=/opt/Telegram/telegram %u"] {
+            try install("telegram.desktop", in: "data", exec)
+            start()
+            XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=telegram.desktop;\n\n[Added Associations]\n\(tg)=telegram.desktop;\n")
+            XCTAssertFalse(files.fileExists(atPath: entry))
+            try files.removeItem(atPath: list)
+        }
+        try install("telegram.desktop", in: "data", "Exec=/usr/bin/other %u")
+        start()
+        XCTAssertTrue(try read(list).contains("\(tg)=\(id);"))
     }
 
     func testNothingIsWrittenInASandbox() throws {

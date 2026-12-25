@@ -150,8 +150,8 @@
  "tools/engine": "Maintainer task 2026-12-24 (#3303): the replacements for Apple modules and the manifest of the engine package for Linux and Windows and the tests of them; Owner 2026-12-25: PR #3480, the passcode of the wallet's keys on Linux and Windows",
  "tools/robustness": "Community task #770 moves document messages into a portable target; the fuzz driver follows it",
  "packages/ChatHeaderPanels:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/FoundationUtils:sources": "Owner 2026-12-22: crash fixes from tmacos/crash-fixes may grow FoundationUtils",
- "packages/FoundationUtils:tests": "Owner 2026-12-22: crash fixes from tmacos/crash-fixes may grow FoundationUtils",
+ "packages/FoundationUtils:sources": "Owner 2026-12-22: crash fixes from tmacos/crash-fixes may grow FoundationUtils; #2845: the update feed rules of the Mac app move here and AppUpdates installs updates on Windows and Linux",
+ "packages/FoundationUtils:tests": "Owner 2026-12-22: crash fixes from tmacos/crash-fixes may grow FoundationUtils; #2845: the update feed rules of the Mac app move here and AppUpdates installs updates on Windows and Linux",
  "packages/PeerMediaUI:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatCompactRows:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/AuthUI:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
@@ -201,7 +201,6 @@
  "packages/HiddenChats:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/InlineStickerLayer:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/InlineStickerLayer:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/RingBuffer:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/NeuralActivityViews:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ThemeSettings:sources": "Community PR #2615 (cross-platform #2613): gradient wallpapers from tg://bg links are kept when a theme is coded and decoded",
  "packages/TelegramIconsTheme:sources": "Community PR #1301: the icon store keeps its display scale, so icons stay sharp after the scale changes, with tests",
@@ -219,5 +218,7 @@
  "packages/SharedCore:tests": "Cross-platform #3294: compares the matrix rain of the Premium page with frames of its Metal shader",
  "packages/PeerMediaUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/LinuxServices:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/LinuxServices:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
+ "packages/LinuxServices:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/WindowsServices:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/WindowsServices:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
 }

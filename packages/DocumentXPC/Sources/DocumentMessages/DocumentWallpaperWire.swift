@@ -7,67 +7,40 @@ public enum DocumentWallpaperWire {
 
     public static func encode(_ input: DocumentWallpaperInput) -> Data? {
         guard input.isValid else { return nil }
-        let pattern: Data
-        if let image = input.pattern {
-            guard let encoded = DocumentImageWire.encode(image) else { return nil }
-            pattern = encoded
-        } else { pattern = Data() }
-        var writer = DocumentWireWriter(data: Data(capacity: input.data.count + pattern.count + 36))
-        writer.data.append(inputMagic)
-        writer.number(Double(input.size.width))
-        writer.number(Double(input.size.height))
+        var writer = DocumentWireWriter(magic: inputMagic, capacity: input.data.count + (input.pattern?.data.count ?? 0) + 72)
+        writer.size(input.size)
         writer.number(Double(input.scale))
-        writer.integer(input.render ? 1 : 0)
+        writer.bool(input.render)
         writer.content(input.data)
-        writer.content(pattern)
-        return writer.data
+        return writer.optionalContent(input.pattern, encode: DocumentImageWire.encode) ? writer.data : nil
     }
 
     public static func decodeInput(_ data: Data) -> DocumentWallpaperInput? {
-        guard data.count <= DocumentLimits.maximumInputBytes, data.starts(with: inputMagic) else { return nil }
-        var reader = DocumentWireReader(data: data)
-        do {
-            let width = try reader.number(), height = try reader.number(), scale = try reader.number(), render = try reader.integer()
-            guard render <= 1 else { return nil }
-            let xml = try reader.content(limit: 8 * 1024 * 1024)
-            let pixels = try reader.content(limit: DocumentTextAttachment.maximumBytes + 128)
-            let pattern = pixels.isEmpty ? nil : DocumentImageWire.decodePreview(pixels)
-            guard reader.offset == data.count, pixels.isEmpty || pattern != nil else { return nil }
-            let input = DocumentWallpaperInput(data: xml, size: CGSize(width: width, height: height), pattern: pattern, render: render == 1, scale: CGFloat(scale))
+        DocumentWireReader.decode(data, magic: inputMagic, limit: DocumentLimits.maximumInputBytes) { reader in
+            let size = try reader.size(), scale = try reader.number(), render = try reader.bool()
+            let xml = try reader.content(limit: DocumentWallpaperInput.maximumDataBytes)
+            let pattern = try reader.optionalContent(limit: DocumentTextAttachment.maximumBytes + 128, decode: DocumentImageWire.decodePreview)
+            let input = DocumentWallpaperInput(data: xml, size: size, pattern: pattern, render: render, scale: CGFloat(scale))
             return input.isValid ? input : nil
-        } catch { return nil }
+        }
     }
 
     public static func encode(_ result: DocumentWallpaperResult) -> Data? {
         guard result.isValid else { return nil }
-        let image: Data
-        if let preview = result.image {
-            guard let encoded = DocumentImageWire.encode(preview) else { return nil }
-            image = encoded
-        } else { image = Data() }
-        let metadata: Data
-        if let slots = result.metadata {
-            guard let encoded = slots.jsonData(), encoded.count <= 2 * 1024 * 1024 else { return nil }
-            metadata = encoded
-        } else { metadata = Data() }
-        var writer = DocumentWireWriter(data: Data(capacity: image.count + metadata.count + 16))
-        writer.data.append(resultMagic)
-        writer.content(image)
-        writer.content(metadata)
+        var writer = DocumentWireWriter(magic: resultMagic, capacity: (result.image?.data.count ?? 0) + 64)
+        guard writer.optionalContent(result.image, encode: DocumentImageWire.encode),
+              writer.optionalContent(result.metadata, encode: { $0.jsonData().flatMap { $0.count <= DocumentWallpaperMetadata.maximumJSONBytes ? $0 : nil } }) else { return nil }
         return writer.data
     }
 
     public static func decodeResult(_ data: Data) -> DocumentWallpaperResult? {
-        guard data.count <= DocumentLimits.maximumReplyBytes, data.starts(with: resultMagic) else { return nil }
-        var reader = DocumentWireReader(data: data)
-        do {
-            let pixels = try reader.content(limit: DocumentTextAttachment.maximumBytes + 128)
-            let slots = try reader.content(limit: 2 * 1024 * 1024)
-            let image = pixels.isEmpty ? nil : DocumentImageWire.decodePreview(pixels)
-            let metadata = slots.isEmpty ? nil : try? JSONDecoder().decode(DocumentWallpaperMetadata.self, from: slots)
-            guard reader.offset == data.count, pixels.isEmpty || image != nil, slots.isEmpty || metadata != nil else { return nil }
+        DocumentWireReader.decode(data, magic: resultMagic, limit: DocumentLimits.maximumReplyBytes) { reader in
+            let image = try reader.optionalContent(limit: DocumentTextAttachment.maximumBytes + 128, decode: DocumentImageWire.decodePreview)
+            let metadata = try reader.optionalContent(limit: DocumentWallpaperMetadata.maximumJSONBytes) {
+                try? JSONDecoder().decode(DocumentWallpaperMetadata.self, from: $0)
+            }
             let result = DocumentWallpaperResult(image: image, metadata: metadata)
             return result.isValid ? result : nil
-        } catch { return nil }
+        }
     }
 }

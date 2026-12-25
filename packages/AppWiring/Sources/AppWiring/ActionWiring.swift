@@ -56,6 +56,7 @@ public enum AppHooks {
             guard let preview = AttachmentComposer.validated(modal, journey: journey, validate: validate) else { return }
             LoomScreens.present(preview, for: chatInteraction.context.window, source: .region(region))
         }
+        hooks.pushPeerInfo = { source, context, peerId, thread, stories, media, album, origin in pushProfile(context, peerId, from: source, thread: thread, stories: stories, media: media, album: album, origin: origin) }
         hooks.closeEntertainmentPopover = { context in (context.bindings.entertainment() as? LoomScreenHost)?.closePopover() }
         hooks.updateEntertainment = { context, chatInteraction in
             let panel = EntertainmentPanel.binding(context.bindings.entertainment())
@@ -126,7 +127,11 @@ public enum AppHooks {
     public static func install(account: @escaping () -> (any AppAccountContext)?) {
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
+        ShareUIHooks.install(shareHooks())
         installPages()
+        installModelPreviews()
+        installMenus(account: account)
+        AudioPlayerUIHooks.install(audioPlayer(account))
         StarsHooks.install(.init())
         installPaymentsHooks(.init(meUrlHost: { account()?.meUrlHost }))
         MediaRenderHooks.install(media(account))

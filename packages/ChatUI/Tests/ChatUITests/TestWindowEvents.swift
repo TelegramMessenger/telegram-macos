@@ -57,7 +57,6 @@ extension TestWindow {
 }
 
 extension LoomView {
-    /// The views of a LoomView that are not its own drawing: off the Mac the portable view keeps its layers in one `LoomLayerView` of its own.
     var nativeSubviews: [LoomPlatformView] { subviews.filter { String(describing: type(of: $0)) != "LoomLayerView" } }
 
     func pressForScreenReader(_ label: String? = nil, isFirst: Bool = false) throws {
@@ -67,14 +66,13 @@ extension LoomView {
         if isFirst { XCTAssertTrue(elements.first === button) }
         XCTAssertTrue(button.accessibilityPerformPress())
         #else
-        updateNow()  // the screen reader asks the document as it is, so a change still waiting is applied first
+        updateNow()
         var elements: [Element] = [runtime.root]
         runtime.root.forEachDescendant { elements.append($0) }
         func pressable(_ element: Element) -> Bool {
             (label == nil || element.style.accessibilityLabel == label) && !element.isInactiveAlternative
                 && !sequence(first: element, next: \.parent).contains { $0.style.hidden || $0.style.disabled }
         }
-        // as the screen reader's own rule: a named button, or else an element that takes a tap and has no other role
         let found = try XCTUnwrap(elements.first { $0.style.accessibilityRole == "button" && pressable($0) }
             ?? elements.first { $0.style.accessibilityRole.isEmpty && $0.style.onTap != nil && pressable($0) })
         if let press = found.style.onAccessibilityPress { runtime.perform(action: press, on: found, arguments: []); return }

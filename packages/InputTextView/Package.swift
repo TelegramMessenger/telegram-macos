@@ -22,6 +22,11 @@ let layoutTargets: [Target] = [
 let standalone = portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false
 let macPackages: [Package.Dependency] = portableOnly ? ["ColorPalette", "InAppSettings"].map { .package(name: $0, path: "../" + $0) } : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
 
+let macEditorTests = [
+    "CaptionBlocksInkTests.swift", "EditingSessionTextEffectTests.swift", "LoomInputControlLimitTests.swift", "LoomInputControlLinesTests.swift", "LoomInputControlPlaceholderTests.swift",
+    "LoomInputFieldScrollTests.swift", "LoomSecretInputAgentScreenTests.swift", "RichTextPasteParityTests.swift", "Strings+InputTextViewTests.swift",
+]
+
 let package: Package
 if !standalone {
 package = Package(
@@ -85,10 +90,9 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ] + (portableOnly ? [
-                .product(name: "ColorPalette", package: "ColorPalette"), .product(name: "InAppSettings", package: "InAppSettings"), .product(name: "LoomNavigation", package: "Loom"),
+                .product(name: "ColorPalette", package: "ColorPalette"), .product(name: "InAppSettings", package: "InAppSettings"), .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomSpelling", package: "Loom"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"),
             ] : []), exclude: portableOnly ? [] : ["MessageFieldTests.swift"]),
-    ] + (portableOnly ? [] : [
         .testTarget(
             name: "InputTextViewTests",
             dependencies: [
@@ -97,9 +101,12 @@ package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-            ]),
-    ])
+                .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InputView", package: "InputView"),
+            ] + (portableOnly ? [
+                .product(name: "ColorPalette", package: "ColorPalette"), .product(name: "InAppSettings", package: "InAppSettings"), .product(name: "LoomNavigation", package: "Loom"),
+                .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"),
+            ] : [.product(name: "LoomAppKit", package: "LoomAppKit")]), exclude: portableOnly ? macEditorTests : []),
+    ]
 )
 } else {
 package = Package(

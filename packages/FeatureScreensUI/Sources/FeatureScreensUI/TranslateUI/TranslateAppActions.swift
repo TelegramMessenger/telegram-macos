@@ -4,24 +4,9 @@ import InputDataUI
 import LoomUI
 import Postbox
 import RichTextEditorCore
-import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-
-public struct TranslateAIEditorSettings: Equatable {
-    public enum Kind: Int32 {
-        case translate = 0
-        case style = 1
-        case fix = 2
-    }
-
-    public let kind: Kind, language: String?, emojify: Bool, style: TelegramComposeAIMessageMode.CloudStyle.Reference?
-    public init(kind: Kind, language: String? = nil, emojify: Bool = false, style: TelegramComposeAIMessageMode.CloudStyle.Reference? = nil) {
-        (self.kind, self.language) = (kind, language)
-        (self.emojify, self.style) = (emojify, style)
-    }
-}
 
 public protocol TranslateRichLayout: AnyObject {
     var fullHeight: CGFloat { get }
@@ -35,9 +20,6 @@ public protocol TranslateRichPreviewSurface: AnyObject {
 }
 
 public struct TranslateHooks {
-    public var aiEditorCloudStyle: (TranslateAIEditorSettings) -> AiComposeChatStyle? = { _ in nil }
-    public var clearAIEditorSettings: (Postbox, PeerId) -> Void = { _, _ in }
-    public var observeAIEditorSettings: (TelegramEngine, PeerId) -> Signal<TranslateAIEditorSettings?, NoError> = { _, _ in .single(nil) }
     public var richTextInstantPageFromBlocks: ([Block]) -> InstantPage? = { _ in nil }
     public var richTextPlainPreview: (InstantPage) -> (String, [MessageTextEntity]) = { _ in ("", []) }
     public var richTextCoreBlocks: (InstantPage) -> [Block] = { _ in [] }

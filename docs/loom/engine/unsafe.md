@@ -169,7 +169,7 @@ Lines these helpers add (`.c`, `.m`, `.mm` and `.cpp`, headers excluded), as of 
 |---|---:|---|
 | `BoundedMemoryNative` (`packages/BoundedInflate`) | 355 | Board words and the crash marker on an IOSurface, IOSurface byte ranges, heap bytes handed to `NSData` without a copy, drawing into owned bytes, row copies out of `CGDataProvider` data, file reads, SHA-256, callback-context tokens |
 | `MediaDecodeTransport`, `MediaDecodeFFmpeg` | 353 | The IOSurface audio ring, plane offsets, CVPixelBuffer row copies and data providers, the NV12 thumbnail resample, the WebM vImage conversion, FFmpeg input sinks, decoded audio |
-| `DocumentNative` | 61 | A digest over `CFData`, one mask byte from a CVPixelBuffer, the sqlite blob bind, the UTType check, Objective-C exceptions |
+| `DocumentNative` | 37 | One mask byte from a CVPixelBuffer, the UTType check, Objective-C exceptions |
 | `PlatformImageMac` (`packages/PlatformMac`), `ImageDecodeTransportNative` | 139 | vImage conversion of a CGBitmapContext in place, CGPDF name and string out-parameters, the dictionary apply callback, the home-directory probe, read-only IOSurface bytes |
 | `AudioDecodeNative` (`packages/PlatformMac`), `TLottie` (`packages/TelegramXPC`) | 112 | AudioFile read callbacks over `CFData` and `AudioBufferList` planes, Lottie frames rendered into a checked IOSurface range |
 | `SpeechNative` (`packages/OnDeviceSpeech`) | 88 | Mapping speech model files for the duration of the load |

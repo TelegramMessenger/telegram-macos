@@ -2,6 +2,7 @@ import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
+import ChatMessageContent
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -70,16 +71,16 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
 
     public static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                      channelCommentButton: Bool? = nil) -> ChatCompactServiceCardItem? {
-        guard let media = ChatCompactRowsHooks.shared.serviceAction(entry), case .customText = media.action,
-              case let .MessageEntry(message, _, _, _, _, _, _) = entry,
+        guard case let .MessageEntry(message, _, _, _, _, _, _) = entry, message.media.count == 1,
+              let media = message.media.first as? TelegramMediaAction, case .customText = media.action,
               ChatCompactRowHelpers.admitsServiceCard(message),
               !message.attributes.contains(where: {
                   $0 is RichTextMessageAttribute || $0 is ReactionsMessageAttribute || $0 is SourceReferenceMessageAttribute
                       || $0 is InlineBotMessageAttribute || $0 is EphemeralOutgoingMessageAttribute || $0 is ReplyMarkupMessageAttribute
               }), !interaction.isLogInteraction, interaction.mode.customChatContents == nil else { return nil }
         let text = ChatTextComposer()
-        guard let content = ChatCompactRowsHooks.shared.makeServiceContent(message, media, interaction, interaction.interactionContext,
-                                                    entry, presentation, text),
+        guard let content = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: interaction.interactionContext,
+                                                    entry: entry, theme: presentation, text: text),
               let header = content.suggestPostHeader, text.length == 0, content.imageArguments == nil else { return nil }
         return ChatCompactServiceCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message,
                                           header: header, channelCommentButton: channelCommentButton)

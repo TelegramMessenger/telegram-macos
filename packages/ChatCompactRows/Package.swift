@@ -37,6 +37,7 @@ let deps: [(String, String)] = [
     ("ChatCore", "../ChatCore"),
     ("ChatDrawnRows", "../ChatDrawnRows"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
+    ("ChatMessageContent", "../ChatMessageContent"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HostedRows", "../HostedRows"),

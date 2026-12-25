@@ -1217,7 +1217,7 @@ final class ChatListLoomBody {
                 if spec.fileId != 0 {
                     next = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: spec.fileId, file: nil, emoji: ""), size: side, playPolicy: .framesCount(1), textColor: PlatformColor(ink))
                 } else {
-                    next = InlineStickerItemLayer(account: context.account, file: ForumUI.makeIconFile(title: spec.title, iconColor: spec.color, isGeneral: spec.general), size: side, playPolicy: .framesCount(1))
+                    next = InlineStickerItemLayer(account: context.account, file: TopicIcon.file(title: spec.title, iconColor: spec.color, isGeneral: spec.general), size: side, playPolicy: .framesCount(1))
                 }
                 next.superview = host
                 next.isPlayable = isSidebarTag ? plays : host != nil

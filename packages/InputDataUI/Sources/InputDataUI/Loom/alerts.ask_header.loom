@@ -3,19 +3,19 @@ state avatars = []
 state size = 60
 
 component AlertAvatar(image) {
-    if image == "badge:username" || image == "badge:wallet" || startsWith(image, "initial:") {
-        let ink = image == "badge:username" ? "purple" : "accent"
-        ZStack {
+    ZStack {
+        if image == "badge:username" || image == "badge:wallet" || startsWith(image, "initial:") {
+            let ink = image == "badge:username" ? "purple" : "accent"
             AvatarBackground(colors: [ink, ink], side: 45, radius: 22.5)
             if image == "badge:wallet" {
                 Icon(name: "icon.Wallet_TransactionCard.white", role: .onColor, size: 24)
             } else {
                 TintedLabel(text: image == "badge:username" ? "@" : substring(image, 8, 9), font: image == "badge:username" ? 28 : 20, ink: "white").textAlign(.center).frame(width: 45)
             }
-        }.frame(width: 45, height: 45)
-    } else {
-        Avatar(image: image, size: 45, shape: .circle)
-    }
+        } else {
+            Avatar(image: image, size: 45, shape: .circle)
+        }
+    }.frame(width: 45, height: 45)
 }
 
 if count(avatars) == 2 {

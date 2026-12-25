@@ -25,11 +25,12 @@ Both windows show the same made-up account, which talks to no server, on test pr
 ```sh
 tools/render-compare/gpui-app
 tools/render-compare/gpui-app --back
+tools/render-compare/gpui-app --remove
 ```
 
-The first command builds both apps like `open-both`, installs `Telegram gpui.app` to `~/Applications` and opens it. The second one quits it and opens the installed Telegram again. Without them nothing changes: the Mac app draws with Core Animation and has no gpui in it.
+The first command builds both apps like `open-both`, installs `Telegram gpui.app` to `~/Applications` and opens it. The second one quits it and opens the installed Telegram again. The third one deletes the app with everything it keeps on the Mac. Without them nothing changes: the Mac app draws with Core Animation and has no gpui in it.
 
-It signs in to a real account with a QR code or a number, as a session of its own that you see in Settings, Devices. Everything it keeps is in `~/Library/Application Support/Telegram gpui`, with the database key in the keychain under a name of its own, so the installed Telegram can run beside it. To get rid of it, log out in it, quit it, and delete the app and that folder.
+It signs in to a real account with a QR code or a number, as a session of its own that you see in Settings, Devices. Everything it keeps is in `~/Library/Application Support/Telegram gpui`, with the database key in the keychain under a name of its own, so the installed Telegram can run beside it. `tg:` links keep opening there. Before `--remove`, log out in the app: otherwise its session stays in your list of devices.
 
 `--sign <identity>` signs it with an identity of this Mac. Without one, macOS asks after each new build whether it may read its key.
 
@@ -41,19 +42,18 @@ Seen on the made-up account:
 
 | You notice | State |
 |---|---|
-| the app quits when you send a message | fixed in Loom, comes with its next pin |
-| Settings shows an empty list, and the tip beside the chat list is missing | the package of the settings isn't linked outside the Mac app yet, in work for all systems |
+| the tip beside the chat list has buttons but no text, and Settings shows an empty list at the side. The general settings beside it work | most of the settings package is left out outside the Mac app, in work for all systems |
 | a click on a photo or a film doesn't open it in full size | in work for all systems |
 | a click on the name above a chat doesn't open the profile | the profile isn't linked yet |
-| the call button does nothing | calls aren't linked yet |
-| ⌘? doesn't show the list of shortcuts | open |
 | the entries of menus have no icons | open |
-| no notifications of new messages | the next change brings them, at first without opening the chat on a click |
+| there is no menu bar with File, Edit and Window. ⌘Q, ⌘H, ⌘F, ⌘K, ⇧⌘F and ⌘/ work without it | open |
+| ⌘M hides the app instead of putting its window in the Dock | open |
+| a click on a notification brings the window forward but doesn't open the chat | in work for all systems |
 | the old colours don't dissolve when the theme changes | open |
 
 Not linked either: the wallet, the assistant, plugins and mini programs of Loom, and previews of 3D models. A PDF has no preview and an article shows no formulas. The app doesn't update itself, run `gpui-app` again for that.
 
-Nobody has tried these with a real account yet: signing in, scrolling to the end of the chat list, starting again without a new sign-in, sending a photo that arrives, opening links and notifications.
+Nobody has tried these with a real account yet: signing in, scrolling to the end of the chat list, starting again without a new sign-in, sending a photo that arrives, opening links and notifications, and calls. The call button asks for the microphone; no call has been made.
 
 ## Measure both
 
