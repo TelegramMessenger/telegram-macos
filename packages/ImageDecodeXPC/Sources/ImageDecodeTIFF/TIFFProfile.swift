@@ -5,6 +5,7 @@ public struct TIFFProfile {
     private let reds: [SIMD3<Float>]
     private let greens: [SIMD3<Float>]
     private let blues: [SIMD3<Float>]
+    private let table: TIFFColorTable?
     private let encoded = Self.encoded
     static let encoded = (0 ... 16384).map { index -> UInt8 in
         let value = Double(index) / 16384
@@ -18,7 +19,7 @@ public struct TIFFProfile {
 
     private init(curve: [Float], colors: [SIMD3<Float>]) {
         let lights = colors.map { color in Self.lights(curve, color) }
-        (channels, reds, greens, blues) = (3, lights[0], lights[1], lights[2])
+        (channels, reds, greens, blues, table) = (3, lights[0], lights[1], lights[2], nil)
     }
 
     private static func lights(_ curve: [Float], _ color: SIMD3<Float>) -> [SIMD3<Float>] {
@@ -27,23 +28,51 @@ public struct TIFFProfile {
     }
 
     public init?(_ bytes: ArraySlice<UInt8>, levels: Int, keepsStandard: Bool = false) {
+        guard (2 ... 65536).contains(levels) else { return nil }
         let reader = Reader(Array(bytes))
-        guard reader.text(36) == "acsp", reader.text(20) == "XYZ ", let count = reader.integer(128, 4), count <= 256 else { return nil }
-        var tags: [String: Int] = [:]
-        for entry in 0 ..< count {
-            guard let name = reader.text(132 + entry * 12), let offset = reader.integer(136 + entry * 12, 4) else { return nil }
-            tags[name] = offset
+        guard reader.text(36) == "acsp",
+              let space = reader.text(16), space == "GRAY" || space == "RGB ",
+              let pcs = reader.text(20), pcs == "XYZ " || pcs == "Lab ",
+              let size = reader.integer(0, 4), size >= 132, size <= bytes.count,
+              let count = reader.integer(128, 4), count <= 256, 132 + count * 12 <= size,
+              let intent = reader.integer(64, 4), intent <= 3 else { return nil }
+        let inputChannels = space == "GRAY" ? 1 : 3
+        if let tag = TIFFColorTable.selectTag(reader, count: count, intent: intent) {
+            if let parsed = TIFFColorTable(reader: reader, size: size, count: count, pcs: pcs, intent: intent, inputChannels: inputChannels, levels: levels, tag: tag) {
+                (channels, reds, greens, blues, table) = (inputChannels, [], [], [], parsed)
+                if inputChannels == 3, !keepsStandard, isStandard(levels: levels) { return nil }
+                return
+            }
+            guard TIFFColorTable.hasUnsupportedType(reader, tag: tag, size: size, count: count) else { return nil }
         }
-        switch reader.text(16) {
+        guard pcs == "XYZ " else { return nil }
+        let minOffset = 132 + count * 12
+        var tags: [String: (start: Int, length: Int)] = [:]
+        for entry in 0 ..< count {
+            let entryOffset = 132 + entry * 12
+            guard let name = reader.text(entryOffset),
+                  let start = reader.integer(entryOffset + 4, 4),
+                  let length = reader.integer(entryOffset + 8, 4) else { return nil }
+            tags[name] = (start, length)
+        }
+        func readCurve(_ name: String) -> [Float]? {
+            guard let tag = tags[name], tag.start >= minOffset, tag.start % 4 == 0, tag.length >= 12, tag.start <= size - tag.length else { return nil }
+            return reader.curveTable(tag.start, before: tag.start + tag.length, levels: levels)?.values
+        }
+        func readColor(_ name: String) -> SIMD3<Float>? {
+            guard let tag = tags[name], tag.start >= minOffset, tag.start % 4 == 0, tag.length >= 20, tag.start <= size - tag.length else { return nil }
+            return reader.color(tag.start)
+        }
+        switch space {
         case "GRAY":
-            guard let curve = tags["kTRC"].flatMap({ reader.curve($0, levels: levels) }) else { return nil }
-            (channels, reds, greens, blues) = (1, curve.map { SIMD3(repeating: $0) }, [], [])
+            guard let curve = readCurve("kTRC") else { return nil }
+            (channels, reds, greens, blues, table) = (1, curve.map { SIMD3(repeating: $0) }, [], [], nil)
         case "RGB ":
-            let curves = ["rTRC", "gTRC", "bTRC"].compactMap { tags[$0].flatMap { reader.curve($0, levels: levels) } }
-            let colors = ["rXYZ", "gXYZ", "bXYZ"].compactMap { tags[$0].flatMap(reader.color) }
+            let curves = ["rTRC", "gTRC", "bTRC"].compactMap(readCurve)
+            let colors = ["rXYZ", "gXYZ", "bXYZ"].compactMap(readColor)
             guard curves.count == 3, colors.count == 3 else { return nil }
             let lights = zip(curves, colors).map { Self.lights($0, $1) }
-            (channels, reds, greens, blues) = (3, lights[0], lights[1], lights[2])
+            (channels, reds, greens, blues, table) = (3, lights[0], lights[1], lights[2], nil)
             if !keepsStandard, isStandard(levels: levels) { return nil }
         default: return nil
         }
@@ -63,12 +92,15 @@ public struct TIFFProfile {
 
     @inline(__always)
     public func color(_ red: Int, _ green: Int, _ blue: Int) -> SIMD3<UInt8> {
+        if let table { return table.color(red, green, blue) }
         let mixed = (reds[red] + greens[green] + blues[blue]) * 16384
         return SIMD3(level(mixed.x), level(mixed.y), level(mixed.z))
     }
 
-    func gray(_ level: Int) -> UInt8 {
-        self.level(reds[level].x * 16384)
+    @inline(__always)
+    public func grayColor(_ level: Int) -> SIMD3<UInt8> {
+        if let table { return table.color(level, 0, 0) }
+        return SIMD3(repeating: self.level(reds[level].x * 16384))
     }
 
     @inline(__always)
@@ -102,10 +134,6 @@ public struct TIFFProfile {
         func color(_ offset: Int) -> SIMD3<Float>? {
             guard text(offset) == "XYZ ", let x = fixed(offset + 8), let y = fixed(offset + 12), let z = fixed(offset + 16) else { return nil }
             return SIMD3(Float(x), Float(y), Float(z))
-        }
-
-        func curve(_ offset: Int, levels: Int) -> [Float]? {
-            curveTable(offset, before: bytes.count, levels: levels)?.values
         }
 
         func curveTable(_ offset: Int, before end: Int, levels: Int?) -> (values: [Float], next: Int)? {
