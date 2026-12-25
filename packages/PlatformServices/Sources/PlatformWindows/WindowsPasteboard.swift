@@ -355,12 +355,13 @@ public final class WindowsPasteboard: PlatformPasteboard {
     }
 
     private static func imageEntries(from image: PlatformImage) -> [WindowsClipboardEntry] {
-        guard WindowsClipboardCodec.dibPixelByteCount(width: image.width, height: image.height) != nil,
+        let fitsBitmap = WindowsClipboardCodec.dibPixelByteCount(width: image.width, height: image.height) != nil
+        guard image.height > 0, image.width <= WindowsClipboardCodec.maxImagePixels / image.height,
               let pixels = image.pixels(width: image.width, height: image.height, colorSpace: .sRGB)
                 ?? image.pixels(width: image.width, height: image.height)
                 ?? image.pixels else { return [] }
         var entries: [WindowsClipboardEntry] = []
-        if let png = PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels, compressed: false),
+        if let png = PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels, compressed: !fitsBitmap),
            png.count <= WindowsClipboardCodec.maxPayloadBytes {
             entries.append(WindowsClipboardEntry(format: .png, data: png))
         }

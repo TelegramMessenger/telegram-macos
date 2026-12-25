@@ -381,7 +381,7 @@ final class WindowsPasteboardTests: XCTestCase {
         }
 
         let storage = Storage()
-        let image = PlatformImage(width: 4096, height: 4096, storage: storage)
+        let image = PlatformImage(width: 4096, height: 4097, storage: storage)
         XCTAssertTrue(pasteboard.copy("previous"))
         let count = pasteboard.changeCount
         XCTAssertFalse(pasteboard.copyImage(image))
@@ -394,6 +394,21 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertTrue(pasteboard.write(fileURLs: [file], images: [image]))
         XCTAssertEqual(transport.availableFormats(), [.dropFiles])
         XCTAssertEqual(storage.reads, 0)
+        XCTAssertFalse(pasteboard.copyImage(PlatformImage(width: 4096, height: 4096, storage: storage)))
+        XCTAssertGreaterThan(storage.reads, 0)
+    }
+
+    func testPicturesTooLargeForABitmapAreStillCopiedAsPNG() throws {
+        let file = try XCTUnwrap(URL(string: "file:///C:/example.png"))
+        for (width, height) in [(8193, 2), (2, 8193)] {
+            let pixels = PlatformPixels(premultipliedRGBA: Data(repeating: 255, count: width * height * 4))
+            let image = try XCTUnwrap(PlatformImage(width: width, height: height, pixels: pixels))
+            XCTAssertTrue(pasteboard.write(fileURLs: [file], images: [image]))
+            XCTAssertEqual(transport.availableFormats(), [.dropFiles, .png])
+            XCTAssertTrue(pasteboard.copyImage(image))
+            XCTAssertEqual(transport.availableFormats(), [.png])
+            XCTAssertEqual(pasteboard.data(forType: .png), PlatformPNG.encode(width: width, height: height, pixels: pixels))
+        }
     }
 
     func testDIBWritesBottomUpBGRAFromSlicedPixels() throws {
