@@ -100,6 +100,20 @@ final class ComposerCodeBlockTests: XCTestCase {
         assertRoundTrip(text, [.quote(0 ..< 24, true), .pre(7 ..< 24, nil)])
     }
 
+    func testEditingKeepsTheTextOfABlockWhoseLanguageAFenceCannotName() {
+        for language in ["Visual Basic", "C/C++", "a`b"] {
+            for code in ["x", "x\ny"] {
+                let text = "quoted\n" + code + "\nafter"
+                let pre = 7 ..< 7 + code.utf16.count
+                for quotes in [[], [ChatTextInputAttribute.quote(0 ..< text.utf16.count, false)]] {
+                    let saved = editAndSave(ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: quotes + [.pre(pre, language)]))
+                    XCTAssertEqual(saved.inputText, text)
+                    XCTAssertEqual(entities(saved), quotes.map { Entity(kind: "quote", range: $0.range, value: "") } + [Entity(kind: "pre", range: pre, value: "")])
+                }
+            }
+        }
+    }
+
     func testTypedFenceOnItsOwnLineSendsJustTheCode() {
         let state = send("text\n```\nlet a = 1\nlet b = 2\n```")
         XCTAssertEqual(state.inputText, "text\nlet a = 1\nlet b = 2")

@@ -30,7 +30,7 @@ private func concatAttributes(_ attributes: [ChatTextInputAttribute]) -> [ChatTe
     return mergedAttributes
 }
 
-private let codeLanguageCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "+#-._"))
+let codeLanguageCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "+#-._"))
 
 
 

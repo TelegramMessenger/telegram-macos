@@ -170,8 +170,9 @@ public struct Updated_ChatTextInputState: Equatable {
 
     public var fencingPreBlocks: Updated_ChatTextInputState {
         let pres = attributes.compactMap { attribute -> (range: Range<Int>, language: String)? in
-            if case let .pre(range, language) = attribute { return (range, language ?? "") }
-            return nil
+            guard case let .pre(range, language) = attribute else { return nil }
+            guard let language, language.rangeOfCharacter(from: codeLanguageCharacters.inverted) == nil else { return (range, "") }
+            return (range, language)
         }.sorted { $0.range.lowerBound < $1.range.lowerBound }
         var result = Updated_ChatTextInputState(string: string, attributes: attributes.filter { if case .pre = $0 { return false } else { return true } })
         var offset = 0
