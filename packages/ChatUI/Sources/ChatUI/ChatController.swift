@@ -1336,6 +1336,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         if !appliedInitialHistory {
             appliedInitialHistory = true
+            if let page { followRefusedEdits(page) }
             show(genericView.inputView.ready.get() |> filter { $0 } |> take(1)) { chat, _ in chat.page?.readyOnce() }
         }
     }
