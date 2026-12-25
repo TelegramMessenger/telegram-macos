@@ -71,26 +71,28 @@ final class PortableNetworkSessionTests: XCTestCase {
         XCTAssertNotNil(try load("offline").error)
     }
 
-    func testARefusedRedirectEndsTheLoadWithoutAnAnswer() throws {
-        let configuration = URLSessionConfiguration.ephemeral, url = try XCTUnwrap(URL(string: "https://example.org/302")), done = expectation(description: "end")
-        configuration.protocolClasses = [Silence.self]
-        var statuses: [Int?] = [], failure: Error?, handlers = PlatformSessionHandlers()
-        handlers.respond = {
-            statuses.append(($0 as? HTTPURLResponse)?.statusCode)
-            return true
+    func testARefusedRedirectIsTheAnswerItself() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.org/302")), response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: nil))
+        for isAccepted in [true, false] {
+            let configuration = URLSessionConfiguration.ephemeral, done = expectation(description: "end")
+            configuration.protocolClasses = [Silence.self]
+            var statuses: [Int?] = [], failure: Error?, handlers = PlatformSessionHandlers()
+            handlers.respond = {
+                statuses.append(($0 as? HTTPURLResponse)?.statusCode)
+                return isAccepted
+            }
+            handlers.complete = {
+                failure = $0
+                done.fulfill()
+            }
+            let session = try XCTUnwrap(PortableNetworkSession.make(configuration, handlers: handlers)), rules = try XCTUnwrap(session.delegate as? URLSessionTaskDelegate), task = session.dataTask(with: url)
+            task.resume()
+            rules.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: URLRequest(url: url)) { _ in XCTFail("answered") }
+            wait(for: [done], timeout: 10)
+            XCTAssertEqual(statuses, [302])
+            XCTAssertEqual((failure as? URLError)?.code, isAccepted ? nil : .cancelled)
+            session.invalidateAndCancel()
         }
-        handlers.complete = {
-            failure = $0
-            done.fulfill()
-        }
-        let session = try XCTUnwrap(PortableNetworkSession.make(configuration, handlers: handlers)), rules = try XCTUnwrap(session.delegate as? URLSessionTaskDelegate)
-        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: nil)), task = session.dataTask(with: url)
-        task.resume()
-        rules.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: URLRequest(url: url)) { _ in XCTFail("answered") }
-        wait(for: [done], timeout: 10)
-        XCTAssertEqual(statuses, [302])
-        XCTAssertNotNil(failure)
-        session.invalidateAndCancel()
     }
 
     func testRedirectsNeverLoseEncryptionOrLeaveTheWeb() throws {
