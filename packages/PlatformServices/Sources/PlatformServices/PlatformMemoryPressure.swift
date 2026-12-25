@@ -74,7 +74,11 @@ public final class PlatformMemoryShortages: PlatformObservation {
 }
 
 public extension PlatformBlockObservation {
-    static func repeating(every interval: TimeInterval, after delay: TimeInterval = 0, _ action: @escaping () -> Void) -> PlatformObservation {
+    static func repeating(every interval: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
+        repeating(every: interval, after: 0, action)
+    }
+
+    static func repeating(every interval: TimeInterval, after delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         timer.setEventHandler(handler: action)
         timer.schedule(deadline: .now() + delay, repeating: interval, leeway: .milliseconds(Int(interval * 100)))
