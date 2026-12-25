@@ -237,3 +237,82 @@ private final class WorkspaceBus: LinuxBrowserBus {
     }
     func openDirectory(containing path: String) { fallback.append(path) }
 }
+
+final class PortalSettingsPagesTests: XCTestCase {
+    private let programs = FakeProgramStarter()
+
+    private func workspace(_ desktops: [String]) -> PortalWorkspace {
+        PortalWorkspace(bus: SettingsBus(), base: Platform.current.workspace, programs: programs, desktops: desktops)
+    }
+
+    func testGnomeStartsItsControlCenterOnThePageAsked() {
+        let workspace = workspace(LinuxSettingsCommand.desktops(["XDG_CURRENT_DESKTOP": "ubuntu:GNOME"]))
+        programs.installed = ["gnome-control-center"]
+        for page in PlatformSettingsPage.allCases { XCTAssertTrue(workspace.openSettingsPage(page)) }
+        XCTAssertEqual(programs.started.map(\.program), Array(repeating: "gnome-control-center", count: 3))
+        XCTAssertEqual(programs.started.map(\.arguments), [["notifications"], ["privacy", "microphone"], ["privacy", "camera"]])
+    }
+
+    func testKdeFallsBackToTheOlderProgramAndHasNoCameraPage() {
+        let workspace = workspace(["KDE"])
+        programs.installed = ["systemsettings5"]
+        XCTAssertTrue(workspace.openSettingsPage(.notifications))
+        XCTAssertTrue(workspace.openSettingsPage(.microphone))
+        XCTAssertFalse(workspace.openSettingsPage(.camera))
+        XCTAssertEqual(programs.started.map(\.program), ["systemsettings5", "systemsettings5"])
+        XCTAssertEqual(programs.started.map(\.arguments), [["kcm_notifications"], ["kcm_pulseaudio"]])
+        XCTAssertEqual(programs.asked, ["systemsettings", "systemsettings5", "systemsettings", "systemsettings5"])
+    }
+
+    func testAnOtherDesktopOrAMissingProgramStartsNothing() {
+        programs.installed = ["gnome-control-center", "systemsettings", "xfce4-settings-manager"]
+        for desktops in [[], ["XFCE"], ["X-Cinnamon"], ["LXQt", "gnomeish"]] {
+            for page in PlatformSettingsPage.allCases { XCTAssertFalse(workspace(desktops).openSettingsPage(page)) }
+        }
+        programs.installed = []
+        XCTAssertFalse(workspace(["GNOME"]).openSettingsPage(.notifications))
+        XCTAssertTrue(programs.started.isEmpty)
+    }
+
+    func testCapturePrivacySettingsGoThroughTheSamePages() {
+        programs.installed = ["gnome-control-center"]
+        let workspace = workspace(["GNOME"])
+        XCTAssertTrue(workspace.openCapturePrivacySettings(for: .audio))
+        XCTAssertTrue(workspace.openCapturePrivacySettings(for: .video))
+        XCTAssertEqual(programs.started.map(\.arguments), [["privacy", "microphone"], ["privacy", "camera"]])
+    }
+
+    func testTheDesktopNamesComeFromTheEnvironmentList() {
+        XCTAssertEqual(LinuxSettingsCommand.desktops(["XDG_CURRENT_DESKTOP": "KDE"]), ["KDE"])
+        XCTAssertEqual(LinuxSettingsCommand.desktops(["XDG_CURRENT_DESKTOP": "ubuntu:GNOME"]), ["ubuntu", "GNOME"])
+        XCTAssertEqual(LinuxSettingsCommand.desktops([:]), [])
+    }
+
+    func testTheRealStarterNeedsAProgramInAFolderItWasGiven() {
+        XCTAssertFalse(LinuxProcessStarter(folders: ["/nonexistent-folder", "relative"]).start("true", arguments: []))
+        XCTAssertFalse(LinuxProcessStarter(folders: ["/usr/bin", "/bin"]).start("../bin/true", arguments: []))
+        #if os(Linux)
+        XCTAssertTrue(LinuxProcessStarter(folders: ["/usr/bin", "/bin"]).start("true", arguments: []))
+        #endif
+    }
+}
+
+private final class FakeProgramStarter: LinuxProgramStarter {
+    var installed: Set<String> = []
+    var asked: [String] = []
+    var started: [(program: String, arguments: [String])] = []
+
+    func start(_ program: String, arguments: [String]) -> Bool {
+        asked.append(program)
+        guard installed.contains(program) else { return false }
+        started.append((program, arguments))
+        return true
+    }
+}
+
+private final class SettingsBus: PortalWorkspaceBus {
+    func openURI(_ uri: String) -> Bool { false }
+    func openFile(_ path: String) -> Bool { false }
+    func showItems(_ uris: [String]) -> Bool { false }
+    func openDirectory(containing path: String) {}
+}

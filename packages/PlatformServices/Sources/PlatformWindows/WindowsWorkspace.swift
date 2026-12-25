@@ -59,8 +59,17 @@ public final class WindowsWorkspace: PlatformWorkspace {
     @discardableResult
     public func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool {
         switch device {
-        case .audio: return shell.openURI("ms-settings:privacy-microphone")
-        case .video: return shell.openURI("ms-settings:privacy-webcam")
+        case .audio: return openSettingsPage(.microphone)
+        case .video: return openSettingsPage(.camera)
+        }
+    }
+
+    @discardableResult
+    public func openSettingsPage(_ page: PlatformSettingsPage) -> Bool {
+        switch page {
+        case .notifications: return shell.openURI("ms-settings:notifications")
+        case .microphone: return shell.openURI("ms-settings:privacy-microphone")
+        case .camera: return shell.openURI("ms-settings:privacy-webcam")
         }
     }
 

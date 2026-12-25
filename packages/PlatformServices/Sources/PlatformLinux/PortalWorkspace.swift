@@ -20,6 +20,8 @@ public final class PortalWorkspace: PlatformWorkspace {
     private let processShell: LinuxProcessShell?
     private let sessionEvents: DesktopSessionEvents?
     private let thumbnails: LinuxFileThumbnails?
+    private let programs: LinuxProgramStarter
+    private let desktops: [String]
     #if os(Linux)
     private let trash: DesktopTrash
     private let trashQueue: DispatchQueue
@@ -28,15 +30,20 @@ public final class PortalWorkspace: PlatformWorkspace {
 
     public convenience init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil,
                             sessionEvents: DesktopSessionEvents? = nil,
-                            deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+                            deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
+                            programs: LinuxProgramStarter = LinuxProcessStarter(), desktops: [String] = LinuxSettingsCommand.desktops()) {
         let thumbnails = (bus as? LinuxThumbnailBus).map { LinuxFileThumbnails(bus: $0, deliver: deliver) }
-        self.init(bus: bus, base: base, processShell: processShell, sessionEvents: sessionEvents, thumbnails: thumbnails, deliver: deliver)
+        self.init(bus: bus, base: base, processShell: processShell, sessionEvents: sessionEvents, thumbnails: thumbnails, deliver: deliver,
+                  programs: programs, desktops: desktops)
     }
 
     init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil,
          sessionEvents: DesktopSessionEvents? = nil, thumbnails: LinuxFileThumbnails?,
          dataDirectory: String? = nil, trashQueue: DispatchQueue? = nil,
-         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
+         programs: LinuxProgramStarter = LinuxProcessStarter(), desktops: [String] = LinuxSettingsCommand.desktops()) {
+        self.programs = programs
+        self.desktops = desktops
         #if os(Linux)
         self.trash = dataDirectory.map { DesktopTrash(dataDirectory: $0, userID: UInt32(geteuid())) } ?? DesktopTrash()
         self.trashQueue = trashQueue ?? DispatchQueue(label: "org.telegram.trash", qos: .userInitiated)
@@ -60,6 +67,15 @@ public final class PortalWorkspace: PlatformWorkspace {
         default: return false
         }
         return bus.openURI(url.absoluteString)
+    }
+
+    @discardableResult public func openSettingsPage(_ page: PlatformSettingsPage) -> Bool {
+        guard let command = LinuxSettingsCommand.command(for: page, desktops: desktops) else { return false }
+        return command.programs.contains { programs.start($0, arguments: command.arguments) }
+    }
+
+    @discardableResult public func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool {
+        openSettingsPage(device == .audio ? .microphone : .camera)
     }
 
     public func open(_ urls: [URL], withApplicationAt application: URL) {

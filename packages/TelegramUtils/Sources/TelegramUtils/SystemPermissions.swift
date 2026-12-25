@@ -30,26 +30,29 @@ public enum SystemSettingsCategory : String {
     case none = ""
 }
 
-public func openSystemSettings(_ category: SystemSettingsCategory) {
+/// Opens the page of the system settings; false when this system has no such page or cannot show it, so a button can say so.
+@discardableResult
+public func openSystemSettings(_ category: SystemSettingsCategory) -> Bool {
+    let workspace = Platform.current.workspace
     switch category {
     case .microphone:
-        Platform.current.workspace.openCapturePrivacySettings(for: .audio)
+        return workspace.openSettingsPage(.microphone)
     case .camera:
-        Platform.current.workspace.openCapturePrivacySettings(for: .video)
+        return workspace.openSettingsPage(.camera)
     case .storage:
-        Platform.current.workspace.launchApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/System Information.app"), activates: true, addsToRecentItems: true)
+        workspace.launchApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/System Information.app"), activates: true, addsToRecentItems: true)
+        return true
     case .inputMonitoring:
         guard #available(macOS 10.15, *) else { return openSystemSettings(.accessibility) }
         fallthrough
     case .sharing, .speechRecognition, .accessibility:
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(category.rawValue)") {
-            Platform.current.workspace.open(url)
-        }
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(category.rawValue)") else { return false }
+        return workspace.open(url)
     case .notifications:
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
-            Platform.current.workspace.open(url)
-        }
+        if workspace.openSettingsPage(.notifications) { return true }
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") else { return false }
+        return workspace.open(url)
     default:
-        break
+        return false
     }
 }

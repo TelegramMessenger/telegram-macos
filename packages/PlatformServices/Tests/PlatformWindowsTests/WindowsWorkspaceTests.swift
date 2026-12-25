@@ -14,6 +14,16 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertTrue(shell.files.isEmpty)
     }
 
+    func testSettingsPagesOpenTheirWindowsPageThroughTheShell() {
+        let service: PlatformWorkspace = workspace
+        for page in PlatformSettingsPage.allCases { XCTAssertTrue(service.openSettingsPage(page)) }
+        XCTAssertEqual(shell.links, ["ms-settings:notifications", "ms-settings:privacy-microphone", "ms-settings:privacy-webcam"])
+        shell.accept = false
+        XCTAssertFalse(service.openSettingsPage(.notifications))
+        XCTAssertFalse(base.openSettingsPage(.notifications))
+        XCTAssertFalse(base.openSettingsPage(.microphone))
+    }
+
     func testCaptureSettingsReportShellFailureWithoutChangingOrdinaryLinkHandling() throws {
         shell.accept = false
         XCTAssertFalse(workspace.openCapturePrivacySettings(for: .audio))

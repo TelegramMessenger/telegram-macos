@@ -156,7 +156,7 @@ extension ChatController {
                             LoomAsk.present(for: context.window, spec: spec, appName: appName, images: nil) { answer in
                                 defer { analyticsPresentation.end() }
                                 if case let .record(result) = answer, result["button"] == .string("third") {
-                                    openSystemSettings(.none)
+                                    openSystemSettings(recordingMode == .video && Platform.current.capturePermissions.status(of: .video) == .denied ? .camera : .microphone)
                                 }
                             }
                         }
