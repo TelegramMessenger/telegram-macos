@@ -37,11 +37,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14366 | Legend | 198 | 120 | 2565 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14416 | Legend | 198 | 120 | 2615 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12248 | Legend | 741 | 113 | 1351 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
-| 5 | [@vedma1337](https://github.com/vedma1337) | 5959 | Legend | 153 | 39 | 1518 |
+| 5 | [@vedma1337](https://github.com/vedma1337) | 5974 | Legend | 153 | 39 | 1533 |
 | 6 | [@lincoln-study](https://github.com/lincoln-study) | 5811 | Legend | 107 | 66 | 138 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
@@ -64,8 +64,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
 | 26 | [@shttrkk](https://github.com/shttrkk) | 1656 | Legend | 49 | 16 | 21 |
 | 27 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
-| 28 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
-| 29 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1465 | Legend | 49 | 11 | 314 |
+| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1480 | Legend | 50 | 11 | 314 |
+| 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 30 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 31 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 32 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
