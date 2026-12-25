@@ -50,8 +50,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2684 | Legend | 161 | 41 | 452 |
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2636 | Legend | 61 | 24 | 57 |
 | 13 | [@amrual](https://github.com/amrual) | 2473 | Legend | 40 | 11 | 976 |
-| 14 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 15 | [@adirov](https://github.com/adirov) | 2294 | Legend | 35 | 21 | 228 |
+| 14 | [@adirov](https://github.com/adirov) | 2369 | Legend | 36 | 22 | 228 |
+| 15 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 16 | [@scarexx](https://github.com/scarexx) | 2198 | Legend | 76 | 23 | 154 |
 | 17 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
@@ -64,7 +64,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@shttrkk](https://github.com/shttrkk) | 1706 | Legend | 50 | 17 | 21 |
 | 26 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
 | 27 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
-| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1518 | Legend | 53 | 11 | 314 |
+| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1528 | Legend | 54 | 11 | 314 |
 | 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 30 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 31 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
