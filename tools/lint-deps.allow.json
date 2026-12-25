@@ -368,7 +368,6 @@
   "ModelPreviewMessages -> PlatformServices": "Reads bounded regular files and exchanges checked model pages over isolated service channels",
   "PlatformRasterMac -> BoundedMemory": "Rasters are drawn into the bounds-checked heap and surface memory of BoundedMemory (#966)",
   "PlatformWindows -> PlatformWindowsAudioNative": "WindowsAudio.swift imports it inside #if os(Windows), which the lint does not read",
-  "PlatformWindows -> PlatformWindowsBlockCipherNative": "AES-256-CBC of the system's cryptography (bcrypt), imported under #if os(Windows)",
   "PlatformWindows -> PlatformWindowsCodeSigningNative": "WindowsCodeSigning.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> PlatformWindowsTextNative": "WindowsSystemTextHost.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> CWinHTTP": "WindowsSystemProxy.swift imports it inside #if os(Windows), which the lint does not read",
