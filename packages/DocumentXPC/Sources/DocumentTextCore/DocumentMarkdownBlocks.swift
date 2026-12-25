@@ -25,11 +25,18 @@ struct DocumentMarkdownBlocks {
     private var open = [0]
     private(set) var fencedLines: Set<Int> = []
     private(set) var fencePrefixes: [Int: Int] = [:]
+    private(set) var linesAreValid = true
     private var collectFencedLines = false
     private var lineIndex = 0
     private var lineStart = 0
 
-    init(_ bytes: [UInt8], _ budget: inout DocumentMarkdownBudget, collectFencedLines: Bool = false, compact: Bool = true) throws {
+    init(
+        _ bytes: [UInt8],
+        _ budget: inout DocumentMarkdownBudget,
+        collectFencedLines: Bool = false,
+        compact: Bool = true,
+        validateLine: ((String, Int?) -> Bool)? = nil
+    ) throws {
         self.collectFencedLines = collectFencedLines
         references = DocumentMarkdownReferences(limit: bytes.count)
         var start = 0
@@ -39,6 +46,14 @@ struct DocumentMarkdownBlocks {
             lineStart = start
             var line = DocumentMarkdownLine(bytes, from: start, to: end)
             try read(&line, &budget)
+
+            if let validateLine {
+                let rawLine = String(decoding: bytes[start..<end], as: UTF8.self)
+                if !validateLine(rawLine, fencePrefixes[lineIndex]) {
+                    linesAreValid = false
+                }
+            }
+
             if collectFencedLines, compact, blocks.count > 4096 {
                 try budget.spend(open.count)
                 blocks = open.enumerated().map { position, index in

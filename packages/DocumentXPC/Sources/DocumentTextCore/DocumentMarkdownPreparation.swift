@@ -3,8 +3,7 @@ import Foundation
 public func markdownPreparedSource(data: Data) -> MarkdownPreparedSource? {
     guard data.count <= markdownSafetyLimits.maxFileSize,
           let source = markdownDecodedSourceText(data)?.replacingOccurrences(of: "\r\n", with: "\n"),
-          let fences = markdownFencedLines(in: source, limits: markdownSafetyLimits),
-          markdownPassesPreflight(text: source, limits: markdownSafetyLimits, fencePrefixes: fences.fencePrefixes) else { return nil }
+          let fences = markdownFencedLines(in: source, limits: markdownSafetyLimits) else { return nil }
     return markdownPreparedSource(text: source, limits: markdownSafetyLimits, fencedLines: fences.fencedLines)
 }
 
@@ -102,6 +101,7 @@ private func markdownFencedLines(in source: String, limits: MarkdownSafetyLimits
     var previous: UInt8 = 0
     var run = 0
     var hasFence = false
+
     for byte in source.utf8 {
         if byte == 0x60 || byte == 0x7e {
             run = byte == previous ? run + 1 : 1
@@ -114,19 +114,46 @@ private func markdownFencedLines(in source: String, limits: MarkdownSafetyLimits
         }
         previous = byte
     }
+
     guard hasFence else {
+        guard markdownPassesPreflight(text: source, limits: limits, fencePrefixes: [:]) else {
+            return nil
+        }
         return ([], [:])
     }
-    guard source.split(separator: "\n", omittingEmptySubsequences: false)
-        .allSatisfy({ $0.utf16.count <= limits.maxLineLength }) else {
-        return nil
-    }
+
+    var htmlTagCount = 0
+    var htmlDepth = 0
     let bytes = Array(source.utf8)
     var budget = DocumentMarkdownBudget(bytes: bytes.count)
-    guard let blocks = try? DocumentMarkdownBlocks(bytes, &budget, collectFencedLines: true) else { return nil }
+
+    guard let blocks = try? DocumentMarkdownBlocks(
+        bytes,
+        &budget,
+        collectFencedLines: true,
+        validateLine: { rawLine, prefix in
+            var line = rawLine
+
+            if let prefix {
+                line = String(decoding: line.utf8.prefix(prefix), as: UTF8.self)
+            }
+
+            return (rawLine as NSString).length <= limits.maxLineLength
+                && markdownBlockquoteDepth(in: line) <= limits.maxBlockquoteDepth
+                && markdownIndentWidth(in: line) <= limits.maxListIndent
+                && markdownScanRawHTMLTags(
+                    in: line,
+                    limits: limits,
+                    tagCount: &htmlTagCount,
+                    depth: &htmlDepth
+                )
+        }
+    ), blocks.linesAreValid else {
+        return nil
+    }
+
     return (blocks.fencedLines, blocks.fencePrefixes)
 }
-
 private func markdownBlockquoteDepth(in line: String) -> Int {
     var depth = 0
     var index = line.startIndex
