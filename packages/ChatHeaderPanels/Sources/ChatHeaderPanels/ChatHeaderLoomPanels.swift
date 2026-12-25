@@ -448,14 +448,13 @@ final class ChatRemovePaidLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.removepaid" }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        guard case let .removePaidMessages(peer, amount) = state.main else { return .null }
-        let monoforum = chatInteraction.presentation.removePaidMessageFeeData?.peer._asPeer()
+        guard case let .removePaidMessages(payer, amount, isDirectMessages) = state.main else { return .null }
         return .record([
-            "peerTitle": .string((monoforum ?? peer).compactDisplayTitle),
-            "title": .string((monoforum ?? peer).displayTitle),
-            "scopeId": (monoforum == nil ? chatInteraction.interactionContext.peerId : peer.id).loomValue,
-            "targetId": (monoforum?.id ?? peer.id).loomValue,
-            "monoforum": .bool(monoforum != nil),
+            "peerTitle": .string(payer._asPeer().compactDisplayTitle),
+            "title": .string(payer._asPeer().displayTitle),
+            "scopeId": (isDirectMessages ? chatInteraction.peerId : chatInteraction.interactionContext.peerId).loomValue,
+            "targetId": payer.id.loomValue,
+            "monoforum": .bool(isDirectMessages),
             "amount": .double(amount.totalValue),
         ])
     }
