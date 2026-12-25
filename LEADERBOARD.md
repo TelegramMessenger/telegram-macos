@@ -210,9 +210,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 171 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
 | 172 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
 | 173 | [@a95885805-ux](https://github.com/a95885805-ux) | 20 | Newcomer | 2 | 0 | – |
-| 174 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
-| 175 | [@cardanobuybot](https://github.com/cardanobuybot) | 16 | Newcomer | 2 | 0 | 3 |
-| 176 | [@quatr3ll](https://github.com/quatr3ll) | 16 | Newcomer | 3 | 0 | – |
+| 174 | [@quatr3ll](https://github.com/quatr3ll) | 19 | Newcomer | 4 | 0 | – |
+| 175 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
+| 176 | [@cardanobuybot](https://github.com/cardanobuybot) | 16 | Newcomer | 2 | 0 | 3 |
 | 177 | [@Ratiug-99](https://github.com/Ratiug-99) | 15 | Newcomer | 1 | 0 | – |
 | 178 | [@arblark](https://github.com/arblark) | 15 | Newcomer | 1 | 0 | – |
 | 179 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
