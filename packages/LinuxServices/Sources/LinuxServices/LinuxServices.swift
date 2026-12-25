@@ -14,10 +14,13 @@ public enum LinuxServices {
         public var network: PlatformNetwork?
         public var passkeys: PlatformPasskeys?
         public var captureDevices: PlatformCaptureDevices?
+        public var timeZone: LinuxTimeZoneBus?
+        public var followsTimeZone: Bool
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
-                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil) {
+                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil,
+                    timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true) {
             self.geocoder = geocoder
             self.transport = transport
             self.glass = glass
@@ -26,6 +29,8 @@ public enum LinuxServices {
             self.network = network
             self.passkeys = passkeys
             self.captureDevices = captureDevices
+            self.timeZone = timeZone
+            self.followsTimeZone = followsTimeZone
         }
     }
 
@@ -44,8 +49,20 @@ public enum LinuxServices {
             captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) })
     }
 
+    private static let followed = NSLock()
+    private static var zone: LinuxTimeZone?
+
+    private static func follow(_ options: Options) {
+        let started = options.followsTimeZone ? LinuxTimeZone.system(bus: options.timeZone) : nil
+        let previous = followed.withLock { () -> LinuxTimeZone? in
+            defer { zone = started }
+            return zone
+        }
+        previous?.stop()
+    }
+
     public static func services(_ options: Options = Options()) -> (IsolatedBackend) -> PlatformServicing {
-        { base(isolatedHelpers: $0, options: options) }
+        { follow(options); return base(isolatedHelpers: $0, options: options) }
     }
 
     @discardableResult
