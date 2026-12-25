@@ -1,4 +1,4 @@
-#if os(Windows) && MEDIA_RECORDER_OPUS_PACKETS
+#if MEDIA_RECORDER_OPUS_PACKETS
 import Foundation
 import OpusPackets
 import PlatformServices
@@ -7,7 +7,7 @@ import XCTest
 @testable import MediaRecorder
 @testable import VoiceRecording
 
-final class WindowsOpusRecordingTests: XCTestCase {
+final class NativeOpusRecordingTests: XCTestCase {
     private var paths: [String] = []
 
     override func tearDown() {

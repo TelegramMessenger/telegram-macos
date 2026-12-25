@@ -8,13 +8,23 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
-let folder = Context.environment["VOICE_OPUS_LIBRARY"] ?? ""
-#if os(Windows)
-let windowsOpus = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false && !folder.isEmpty
-#else
-let windowsOpus = false
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+var folder = Context.environment["VOICE_OPUS_LIBRARY"] ?? ""
+#if os(Linux)
+if hasEngine, folder.isEmpty, let calls = Context.environment["CLIENT_CALLS_LIBRARY"], !calls.isEmpty {
+    let root = URL(fileURLWithPath: calls).deletingLastPathComponent().path
+    if FileManager.default.fileExists(atPath: root + "/lib/libopus.a"),
+       FileManager.default.fileExists(atPath: root + "/include/third_party/opus/src/include/opus.h") {
+        folder = root
+    }
+}
 #endif
-let opus: [Target.Dependency] = windowsOpus ? ["OpusPackets"] : portableOnly ? [] : [.product(name: "OpusBinding", package: "OpusBinding", condition: .when(platforms: [.macOS]))]
+#if os(Windows) || os(Linux)
+let nativeOpus = hasEngine && !folder.isEmpty
+#else
+let nativeOpus = false
+#endif
+let opus: [Target.Dependency] = nativeOpus ? ["OpusPackets"] : portableOnly ? [] : [.product(name: "OpusBinding", package: "OpusBinding", condition: .when(platforms: [.macOS]))]
 let opusPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding")]
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
@@ -42,7 +52,7 @@ let package = Package(
         .target(
             name: "MediaRecorder",
             dependencies: ["VideoMessageRules", "VoiceRecording", .product(name: "LoomCore", package: "Loom")] + opus + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            swiftSettings: windowsOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
+            swiftSettings: nativeOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
         .target(name: "VideoMessageRules"),
         .testTarget(name: "VideoMessageRulesTests", dependencies: ["VideoMessageRules"]),
         .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
@@ -57,11 +67,11 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
             ] + opus,
             exclude: portableOnly ? ["RecorderTrimAndDataItemTests.swift"] : [],
-            swiftSettings: windowsOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
+            swiftSettings: nativeOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
     ]
 )
 
-if portableOnly && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty {
+if portableOnly && !hasEngine {
 package.products = []
 package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
 package.targets.removeAll { !["VideoMessageRules", "VideoMessageRulesTests", "VoiceFixtures", "VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
