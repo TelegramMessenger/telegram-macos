@@ -21,6 +21,7 @@ void isolated_process_close(isolated_process process);
 
 #if defined(__linux__) && !defined(__ANDROID__)
 int32_t isolated_process_status_value(const char *path, const char *name);
+int32_t isolated_process_end_status(isolated_process process, int32_t *signal);
 #endif
 
 #ifdef _WIN32

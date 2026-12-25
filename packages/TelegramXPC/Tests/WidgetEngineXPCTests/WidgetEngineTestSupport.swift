@@ -4,7 +4,6 @@ import WidgetEngineContract
 import WidgetRenderContract
 import WidgetSandbox
 import WidgetSandboxProtocol
-@testable import WidgetEngineServer
 @testable import WidgetEngineXPC
 
 func pumpMain(_ seconds: TimeInterval = 5, until condition: () -> Bool) {
@@ -42,11 +41,28 @@ final class WidgetEngineRig {
         helpers.handleChannels(WidgetServiceHelper.name) { WidgetServiceHelper.host(accept: accept) }
     }
 
-    convenience init(_ service: WidgetEngineService) {
-        self.init { $0 == .engine ? service.engine(on: $1) : service.validator(on: $1) }
-    }
-
     func crash() { helpers.crash(WidgetServiceHelper.name) }
+}
+
+func connectWidgetEngine(_ rig: WidgetEngineRig, recovery: WidgetEngineRecovery, openTimeout: TimeInterval = WidgetEngineXPCChannel.openTimeout) {
+    let channels = rig.channels
+    SandboxEngine.remoteChannelFactory = {
+        let channel = WidgetEngineXPCChannel(channels: channels, features: $0, backend: $1, recovery: recovery)
+        channel.openTimeout = openTimeout
+        return channel
+    }
+}
+
+func connectWidgetEngine(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void, recovery: WidgetEngineRecovery) {
+    connectWidgetEngine(WidgetEngineRig(answering: answer), recovery: recovery, openTimeout: 0.5)
+}
+
+extension WidgetEngineRig {
+    convenience init(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void) {
+        self.init { _, channel in
+            IsolatedChannel.Handlers(onMessage: { [weak channel] message in channel.map { answer($0, message) } }, onEnd: {})
+        }
+    }
 }
 
 final class StubWidgetEngine {

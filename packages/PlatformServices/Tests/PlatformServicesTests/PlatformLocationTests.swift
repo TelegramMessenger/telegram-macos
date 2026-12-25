@@ -16,6 +16,57 @@ final class PlatformLocationTests: XCTestCase {
         XCTAssertEqual(moscow.distance(to: moscow), 0, accuracy: 0.001)
     }
 
+    @available(macOS 13, *)
+    func testDistanceUnitsFollowTheRegionAndRoundAtTheMapBoundaries() {
+        func short(_ meters: Double, _ region: String) -> String {
+            PlatformDistance(meters: meters, locale: Locale(identifier: region))?.abbreviated ?? ""
+        }
+        XCTAssertEqual(short(3215, "ru_RU"), "3,2 km")
+        XCTAssertEqual(short(3215, "en_US"), "2 mi")
+        XCTAssertEqual(short(3215, "en_US@measure=metric"), "3.2 km")
+        XCTAssertEqual(short(10.668, "en_US"), "40 ft")
+        XCTAssertEqual(short(3.8, "en_CA"), "3 m")
+        XCTAssertEqual(short(7.6, "en_CA"), "10 m")
+        XCTAssertEqual(short(6, "en_GB"), "5 yd")
+        XCTAssertEqual(short(125, "en_CA"), "150 m")
+        XCTAssertEqual(short(1050, "en_CA"), "1.1 km")
+        XCTAssertEqual(short(950.nextDown, "en_CA"), "900 m")
+        XCTAssertEqual(short(950, "en_CA"), "1 km")
+        XCTAssertEqual(short(289.56.nextDown, "en_US"), "900 ft")
+        XCTAssertEqual(short(289.56, "en_US"), "0.2 mi")
+        XCTAssertEqual(short(304.8.nextDown, "en_GB"), "330 yd")
+        XCTAssertEqual(short(304.8, "en_GB"), "0.2 mi")
+        XCTAssertEqual(short(12345, "en_CA"), "12 km")
+        XCTAssertEqual(short(-0.0, "en_CA"), "0 m")
+        XCTAssertFalse(short(.greatestFiniteMagnitude, "en_US").isEmpty)
+        for meters in [-1, Double.nan, .infinity, -.infinity] {
+            XCTAssertNil(PlatformDistance(meters: meters, locale: Locale(identifier: "en_US")))
+        }
+    }
+
+    #if os(Linux) || os(Windows)
+    func testLocationDistanceUsesFullLocalUnits() {
+        func text(_ meters: Double, _ locale: String) -> String {
+            PlatformDistance(meters: meters, locale: Locale(identifier: locale))?.formatted ?? ""
+        }
+        XCTAssertEqual(text(3215, "en_US"), "2 miles")
+        XCTAssertEqual(text(3215, "en_GB"), "2 miles")
+        XCTAssertEqual(text(3215, "en_CA"), "3.2 kilometres")
+        XCTAssertEqual(text(3215, "en_US@measure=metric"), "3.2 kilometers")
+        XCTAssertEqual(text(100, "en_US"), "350 feet")
+        XCTAssertEqual(text(100, "en_GB"), "110 yards")
+        XCTAssertEqual(text(0, "ru_RU"), "0 метров")
+        XCTAssertEqual(text(1, "ru_RU"), "1 метр")
+        XCTAssertEqual(text(3215, "ru_RU"), "3,2 километра")
+        let platform = Platform.headless()
+        XCTAssertEqual(platform.distanceString(meters: 3215), PlatformDistance(meters: 3215, locale: SystemLanguage.formats)?.formatted)
+        XCTAssertFalse(platform.distanceString(meters: .greatestFiniteMagnitude).isEmpty)
+        for meters in [-1, Double.nan, .infinity, -.infinity] {
+            XCTAssertEqual(platform.distanceString(meters: meters), "")
+        }
+    }
+    #endif
+
     func testHeadlessGeocoderAnswersNothing() {
         let platform = Platform.headless()
         var place: PlatformPlace? = PlatformPlace(street: nil, city: "x", country: nil, countryCode: nil, state: nil)

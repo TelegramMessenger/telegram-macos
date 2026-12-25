@@ -131,6 +131,7 @@ public struct TIFFPicture {
         var scaler = TIFFScaler(from: (width, height), to: reduced)
         var line = [UInt8](repeating: 0, count: rowBytes), values = [UInt16](repeating: 0, count: cell.width * samples), row = [UInt8](repeating: 0, count: width * 4)
         let reversed = isReversed ? (0 ... 255).map { value in (0 ..< 8).reduce(UInt8(0)) { $0 << 1 | UInt8(value >> $1 & 1) } } : []
+        let isDirect = !isPlanar && (bits == 8 || bits < 8 && samples == 1)
         var isBlank = false
         for band in 0 ..< bands {
             var cells: [(bytes: [UInt8], range: Range<Int>)] = []
@@ -159,12 +160,20 @@ public struct TIFFPicture {
                     let start = column * cell.width, count = min(cell.width, width - start)
                     for plane in 0 ..< planes {
                         let (bytes, range) = cells[column * planes + plane], from = min(range.upperBound, range.lowerBound + y * rowBytes), length = min(rowBytes, range.upperBound - from)
+                        if isDirect, !isPredicted, length == rowBytes {
+                            painter.paint(bytes, from: from, bits: bits, count: count, into: &row, at: start * 4)
+                            continue
+                        }
                         line.replaceSubrange(0 ..< length, with: bytes[from ..< from + length])
                         for index in length ..< rowBytes { line[index] = 0 }
                         if isPredicted { undoPrediction(&line) }
-                        unpack(line, count: count, plane: plane, into: &values)
+                        if isDirect {
+                            painter.paint(line, from: 0, bits: bits, count: count, into: &row, at: start * 4)
+                        } else {
+                            unpack(line, count: count, plane: plane, into: &values)
+                        }
                     }
-                    painter.paint(values, count: count, into: &row, at: start * 4)
+                    if !isDirect { painter.paint(values, count: count, into: &row, at: start * 4) }
                 }
                 scaler.append(row)
             }
@@ -199,7 +208,13 @@ public struct TIFFPicture {
         let step = isPlanar ? 1 : samples
         if bits == 8 {
             guard step < line.count else { return }
-            for index in step ..< line.count { line[index] &+= line[index - step] }
+            for channel in 0 ..< step {
+                var sum: UInt8 = 0
+                for index in stride(from: channel, to: line.count, by: step) {
+                    sum &+= line[index]
+                    line[index] = sum
+                }
+            }
         } else {
             let low = file.isLittleEndian ? 0 : 1
             for index in stride(from: step * 2, to: line.count - 1, by: 2) {
