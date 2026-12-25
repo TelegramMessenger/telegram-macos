@@ -102,10 +102,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
 | 64 | [@larrymandes](https://github.com/larrymandes) | 573 | Core | 30 | 2 | 29 |
 | 65 | [@DemidPT](https://github.com/DemidPT) | 563 | Core | 10 | 7 | – |
-| 66 | [@SrlDnk](https://github.com/SrlDnk) | 547 | Core | 18 | 4 | – |
-| 67 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 68 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 69 | [@vexi1es](https://github.com/vexi1es) | 524 | Core | 13 | 4 | – |
+| 66 | [@vexi1es](https://github.com/vexi1es) | 562 | Core | 14 | 4 | – |
+| 67 | [@SrlDnk](https://github.com/SrlDnk) | 547 | Core | 18 | 4 | – |
+| 68 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 69 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 70 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 71 | [@gulldan](https://github.com/gulldan) | 489 | Core | 6 | 4 | 113 |
 | 72 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
