@@ -374,4 +374,38 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(try ids(of: "7770002").contains("profile-list"))
         XCTAssertFalse(try ids(of: "7770002", after: ["--tap", "navigation.back", "--wait", "3"], waits: [10]).contains("profile-list"))
     }
+
+    func testAChosenWallpaperIsKeptForTheNextStart() throws {
+        let picker = ["--sample", folder.path, "--day", "--open", "wallpaper.picker", "--wait", "10"]
+        let preview = ["--tap", "accent", "--wait", "3"]
+        func capture(_ steps: [String] = []) throws -> [[String: Any]] {
+            let tree = folder.appendingPathComponent("tree.json")
+            if FileManager.default.fileExists(atPath: tree.path) { try FileManager.default.removeItem(at: tree) }
+            let result = try run(picker + steps)
+            XCTAssertEqual(result.status, 0, result.log)
+            XCTAssertFalse(result.elements.isEmpty, result.log)
+            return result.elements
+        }
+        func accent(_ elements: [[String: Any]]) throws -> (label: String, selected: Bool) {
+            let index = try XCTUnwrap(elements.firstIndex { $0["id"] as? String == "accent" && $0["visible"] as? Bool == true })
+            let depth = try XCTUnwrap(elements[index]["depth"] as? Int)
+            let label = try XCTUnwrap(elements[index]["label"] as? String)
+            let descendants = elements.dropFirst(index + 1).prefix { ($0["depth"] as? Int ?? -1) > depth }
+            let selectionCheckmark = descendants.contains { $0["kind"] as? String == "image" && $0["visible"] as? Bool == true }
+            return (label, selectionCheckmark)
+        }
+        let before = try accent(capture())
+        XCTAssertFalse(before.selected)
+        XCTAssertFalse(before.label.isEmpty)
+
+        let opened = try capture(preview)
+        let ids = Set(opened.filter { $0["visible"] as? Bool == true }.compactMap { $0["id"] as? String })
+        XCTAssertTrue(ids.isSuperset(of: ["chat-preview", "apply"]), "\(ids)")
+
+        let applied = try capture(preview + ["--tap", "apply", "--wait", "3"])
+        XCTAssertFalse(applied.contains { $0["id"] as? String == "apply" && $0["visible"] as? Bool == true })
+        let after = try accent(capture())
+        XCTAssertEqual(after.label, before.label)
+        XCTAssertTrue(after.selected, "The chosen wallpaper must be selected after a new app process")
+    }
 }
