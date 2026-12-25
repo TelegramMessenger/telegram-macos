@@ -21,7 +21,7 @@ It connects through the SOCKS5 proxy of the system, unless the user chose a prox
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
 
-`Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` doesn't write one.
+`Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` writes it with the values of the Mac app: a debug build is `DEBUG`, a release build `STABLE`.
 
 ## Build and run
 

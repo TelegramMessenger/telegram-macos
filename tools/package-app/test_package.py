@@ -174,6 +174,62 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(self.app("Windows", CALLS_LIBRARY="C:/calls"), (["App.exe", "Helper.exe"], ["window.dll", "calls.dll"]))
 
 
+class InformationTests(unittest.TestCase):
+    def tree(self, debug="1.2.3", release="1.2.3", build="<string>77</string>", source="SOURCE = STABLE\n"):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name)
+        configurations = "".join(f"\t\t{one} /* {name} */ = {{\n\t\t\tbuildSettings = {{\n{f'MARKETING_VERSION = {version};' if version else ''}\n\t\t\t}};\n\t\t}};\n"
+                                 for one, name, version in (("AA", "Debug", debug), ("BB", "Release", release), ("CC", "Debug", "9.9")))
+        lists = "".join(f'\t\t{one} /* Build configuration list for PBXNativeTarget "{target}" */ = {{\n\t\t\tbuildConfigurations = (\n{listed}\t\t\t);\n\t\t}};\n'
+                        for one, target, listed in (("DD", "TelegramShare", "CC /* Debug */,\n"), ("EE", "Telegram", "AA /* Debug */,\nBB /* Release */,\n")))
+        key = f"<key>CFBundleVersion</key>{build}" if build else ""
+        contents = (f'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>{key}</dict></plist>', source,
+                    f'\t\t\tbuildConfigurationList = EE /* Build configuration list for PBXNativeTarget "Telegram" */;\n{configurations}{lists}')
+        for name, content in zip(package.INFORMATION, contents):
+            path = root / name.format("Release")
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(content, "utf-8")
+        return root
+
+    def refused(self, **options):
+        with self.assertRaises(SystemExit) as stopped:
+            package.app_information(self.tree(**options))
+        return str(stopped.exception)
+
+    def test_values_are_read_at_the_tree_or_above_it(self):
+        root = self.tree()
+        expected = {"CFBundleShortVersionString": "1.2.3", "CFBundleVersion": "77", "SOURCE": "STABLE"}
+        self.assertEqual(package.app_information(root), expected)
+        self.assertEqual(package.app_information(root / "packages/App"), expected)
+
+    def test_missing_and_differing_values_stop_the_packaging(self):
+        self.assertIn("MARKETING_VERSION for the Telegram target, and it gives '1.2.3', '1.3'", self.refused(release="1.3"))
+        self.assertIn("it gives no value, '1.2.3'", self.refused(release=""))
+        self.assertIn("MARKETING_VERSION", self.refused(debug="", release=""))
+        self.assertIn("CFBundleVersion, and it gives no value", self.refused(build=""))
+        self.assertIn("'$(CURRENT_PROJECT_VERSION)'", self.refused(build="<string>$(CURRENT_PROJECT_VERSION)</string>"))
+        self.assertIn("SOURCE, and it gives no value", self.refused(source="TYPE = -D'STABLE'\n"))
+        self.assertIn("it gives 'BETA', 'STABLE'", self.refused(source="SOURCE = STABLE\nSOURCE = BETA\n"))
+
+    def test_a_tree_without_the_files_is_named(self):
+        root = self.tree()
+        (root / package.INFORMATION[2]).unlink()
+        with self.assertRaisesRegex(SystemExit, "project.pbxproj, which is missing"):
+            package.app_information(root)
+        (root / package.INFORMATION[0]).unlink()
+        with self.assertRaisesRegex(SystemExit, "in no folder at or above"):
+            package.app_information(root)
+
+    def test_the_files_of_the_app_are_read(self):
+        app = Path(__file__).resolve().parents[2] / "packages/TelegramHost"
+        for build, source in (("Release", "STABLE"), ("Debug", "DEBUG")):
+            information = package.app_information(app, build)
+            self.assertRegex(information["CFBundleShortVersionString"], r"^\d+(\.\d+)+$")
+            self.assertRegex(information["CFBundleVersion"], r"^\d+$")
+            self.assertEqual(information["SOURCE"], source)
+
+
 class ToolTests(unittest.TestCase):
     def test_missing_tool_is_named(self):
         for missing in package.TOOLS:

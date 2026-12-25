@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import platform
+import plistlib
 import re
 import shutil
 import struct
@@ -28,6 +29,7 @@ ARCHITECTURES = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "
 VISUAL_CPP = re.compile(r"(?:vcruntime|msvcp|concrt|vccorlib)\d+\w*\.dll")
 WINDOWS_SET = re.compile(r"(?:api|ext)-ms-.*\.dll")
 SYSTEM_LIBRARIES = ("ld-linux", "libc.", "libm.", "libdl.", "libpthread.", "librt.", "libresolv.", "libgcc_s.", "libstdc++.", "libasound.")
+INFORMATION = ("Telegram-Mac/Info.plist", "Telegram-Mac/{}.xcconfig", "Telegram.xcodeproj/project.pbxproj")
 LAUNCHER = """#!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
 for folder in /lib /usr/lib /lib64 /usr/lib64 /lib/*-linux-gnu /usr/lib/*-linux-gnu; do
@@ -104,6 +106,36 @@ def check_paths(*paths):
     for path in paths:
         if SYSTEM == "Windows" and not str(path).isascii():
             sys.exit(f"Swift for Windows can't use {path}: choose a path without accents and non-Latin letters")
+
+
+def only(values, name, source):
+    found = sorted(set(values))
+    if len(found) != 1 or not found[0] or "$" in found[0]:
+        sys.exit(f"{source} must give one {name}, and it gives {', '.join(repr(value) if value else 'no value' for value in found) or 'no value'}")
+    return found[0]
+
+
+def app_information(tree, build="Release"):
+    root = next((folder for folder in (tree, *tree.parents) if (folder / INFORMATION[0]).is_file()), None)
+    if root is None:
+        sys.exit(f"the app's version is read from {INFORMATION[0]}, which is in no folder at or above {tree}")
+    plist, configuration, project = (root / name.format(build) for name in INFORMATION)
+    for path in (configuration, project):
+        if not path.is_file():
+            sys.exit(f"the app's version is read from {path}, which is missing")
+    text = project.read_text("utf-8")
+    listed = re.search(r'/\* Build configuration list for PBXNativeTarget "Telegram" \*/ = \{.*?buildConfigurations = \((.*?)\);', text, re.S)
+    versions = []
+    for one in re.findall(r"(\w+) /\*", listed.group(1) if listed else ""):
+        block = re.search(rf"^\t\t{one} /\*.*?^\t\t\}};", text, re.M | re.S)
+        found = re.search(r'\bMARKETING_VERSION = "?([^";\n]*)"?;', block.group() if block else "")
+        versions.append(found.group(1) if found else "")
+    number = plistlib.loads(plist.read_bytes()).get("CFBundleVersion")
+    return {
+        "CFBundleShortVersionString": only(versions, "MARKETING_VERSION for the Telegram target", project),
+        "CFBundleVersion": only([] if number is None else [str(number)], "CFBundleVersion", plist),
+        "SOURCE": only(re.findall(r"^SOURCE[ \t]*=[ \t]*([^\s/]*)", configuration.read_text("utf-8"), re.M), "SOURCE", configuration),
+    }
 
 
 def numbers(version):
@@ -336,6 +368,7 @@ def main():
     app = App(options.tree.resolve())
     check_assembler(app.assembled)
     check_paths(app.tree, tempfile.gettempdir())
+    information = app_information(app.tree)
     if SYSTEM == "Windows":
         architecture, swift_folders = swift_target()
         for folder in (*app.crates.values(), app.window["crate"]):
@@ -344,6 +377,7 @@ def main():
     output = options.output.resolve()
     output.mkdir(parents=True)
     app.collect(output, *app.build())
+    (output / "Info.plist").write_bytes(plistlib.dumps(information))
     if SYSTEM == "Windows":
         paths = [folder for folder in os.environ["PATH"].split(os.pathsep) if folder]
         collect_runtime(output, architecture, [*swift_folders, *paths], visual_cpp_folders(architecture), system_folder())
