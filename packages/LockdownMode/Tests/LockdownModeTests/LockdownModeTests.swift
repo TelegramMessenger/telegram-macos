@@ -13,12 +13,17 @@ final class LockdownModeTests: XCTestCase {
     private func withDefaults(_ test: (UserDefaults) -> Void) {
         let suite = "LockdownModeTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
+        let previous = LockdownMode.defaults
         LockdownMode.defaults = defaults
         defer {
             defaults.removePersistentDomain(forName: suite)
-            LockdownMode.defaults = .standard
+            LockdownMode.defaults = previous
         }
         test(defaults)
+    }
+
+    func testLockdownUsesTheSettingsThatAreSaved() {
+        XCTAssertTrue(LockdownMode.defaults === UserDefaults.settings)
     }
 
     func testRuleDefaultsPreserveExistingRestrictions() {
