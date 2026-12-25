@@ -8,36 +8,23 @@ import TelegramContext
 extension ServiceTextContext {
     func chatText(_ action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
         var text: String = ""
-        var entities: [MessageTextEntity] = []
         switch action {
-        case .channelMigratedFromGroup:
-            text = ""
+        case .channelMigratedFromGroup, .groupMigratedToChannel:
+            text = L.chat.serviceGroupMigratedToSupergroup
         case let .groupCreated(title: title):
             text = groupCreatedServiceText(title: title, authorName: authorName, isChannel: peer.isChannel)
-        case .groupMigratedToChannel:
-            text = ""
         case .historyCleared:
             text = ""
         case .historyScreenshot:
             text = L.chat.serviceGroupTookScreenshot(authorName)
-        case let .messageAutoremoveTimeoutUpdated(seconds, _):
-            if seconds > 0 {
-                text = L.chat.serviceSecretChatSetTimer1(authorName, autoremoveLocalized(Int(seconds)))
-            } else {
-                text = L.chat.serviceSecretChatDisabledTimer1(authorName)
-            }
+        case let .messageAutoremoveTimeoutUpdated(seconds, autoSourcePeerId):
+            guard let authorId else { break }
+            text = autoDeleteServiceText(seconds: seconds, authorName: authorName, authoredByAccount: authorId == accountPeerId,
+                                         isGroup: peer.isGroup || peer.isSupergroup, isChannel: peer.isChannel, forAllChats: autoSourcePeerId == authorId)
         case let .photoUpdated(image: image):
             text = groupPhotoServiceText(image, authorName: authorName, isChannel: peer.isChannel)
         case .pinnedMessageUpdated:
             if !isReplied {
-                var authorName:String = ""
-                if let displayTitle = message.author?.displayTitle {
-                    authorName = displayTitle
-                    if accountPeerId == message.author?.id {
-                        authorName = L.chat.serviceYou
-                    }
-                }
-                
                 var replyMessageText = ""
                 for attribute in message.attributes {
                     if let attribute = attribute as? ReplyMessageAttribute, let message = message.associatedMessages[attribute.messageId] {
@@ -64,27 +51,19 @@ extension ServiceTextContext {
                 text = L.notification.proximityReached1(message.peers[fromId]?.displayTitle ?? "", distanceString, message.peers[toId]?.displayTitle ?? "")
             }
         case let .setChatTheme(chatTheme):
-            let emoji: String
-            var file: TelegramMediaFile?
             switch chatTheme {
-            case let .emoticon(value):
-                emoji = value
+            case let .emoticon(emoji):
+                text = chatThemeServiceText(emoji: emoji, authorName: authorName, authoredByAccount: authorId == accountPeerId)
             case let .gift(gift, _):
-                for case let .model(_, model, _, _) in gift.unique?.attributes ?? [] {
-                    file = model
-                    break
-                }
-                emoji = file == nil ? "" : clown
-            }
-            text = chatThemeServiceText(emoji: emoji, authorName: authorName, authoredByAccount: authorId == accountPeerId)
-            let range = text.nsstring.range(of: clown)
-            if range.location != NSNotFound, let file {
-                entities.append(.init(range: range.lowerBound ..< range.upperBound, type: .CustomEmoji(stickerPack: nil, fileId: file.fileId.id)))
+                guard let gift = gift.unique else { break }
+                let title = "\(gift.title) #\(gift.number)"
+                text = authorId == accountPeerId ? L.chat.themeSelfSet(title) : L.chat.themeOtherSet(authorName, title)
             }
         case .suggestedProfilePhoto:
             text = suggestedPhotoServiceText(authorName: authorName, authoredByAccount: authorId == accountPeerId)
-        case .setChatWallpaper:
-            text = chatWallpaperServiceText(authorName: authorName, authoredByAccount: authorId == accountPeerId)
+        case let .setChatWallpaper(_, forBoth):
+            let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
+            text = chatWallpaperServiceText(authorName: authorName, authoredByAccount: authorId == accountPeerId, forBothPeerName: forBoth ? peerName : nil)
         case .setSameChatWallpaper:
             text = chatWallpaperServiceText(authorName: authorName, authoredByAccount: authorId == accountPeerId, sameWallpaper: true)
         case .suggestedBirthday(_):
@@ -117,7 +96,7 @@ extension ServiceTextContext {
         default:
             break
         }
-        return (text, entities)
+        return (text, [])
     }
 }
 
@@ -139,11 +118,27 @@ func groupTitleServiceText(title: String, authorName: String, isChannel: Bool) -
     return isChannel ? L.chat.serviceChannelUpdatedTitle(title) : L.chat.serviceGroupUpdatedTitle1(authorName, title)
 }
 
-func chatThemeServiceText(emoji: String, authorName: String, authoredByAccount: Bool, insert: (String) -> String = { $0 }) -> String {
+func chatThemeServiceText(emoji: String, authorName: String, authoredByAccount: Bool) -> String {
     if authoredByAccount {
-        return emoji.isEmpty ? L.chat.serviceDisabledThemeYou : L.chat.serviceUpdateThemeYou(insert(emoji))
+        return emoji.isEmpty ? L.chat.serviceDisabledThemeYou : L.chat.serviceUpdateThemeYou(emoji)
     }
-    return emoji.isEmpty ? L.chat.serviceDisabledTheme(insert(authorName)) : L.chat.serviceUpdateTheme(insert(authorName), insert(emoji))
+    return emoji.isEmpty ? L.chat.serviceDisabledTheme(authorName) : L.chat.serviceUpdateTheme(authorName, emoji)
+}
+
+func autoDeleteServiceText(seconds: Int32, authorName: String, authoredByAccount: Bool, isGroup: Bool, isChannel: Bool, forAllChats: Bool) -> String {
+    let duration = seconds > 0 ? autoremoveLocalized(Int(seconds)) : nil
+    if authoredByAccount {
+        guard let duration else { return L.chat.serviceSecretChatDisabledTimerSelf1 }
+        return forAllChats ? L.chat.autoremoveTimerSetUserGlobalYou(duration) : L.chat.serviceSecretChatSetTimerSelf1(duration)
+    }
+    if isGroup {
+        return duration.map { L.chat.serviceGroupSetTimer($0) } ?? L.chat.serviceGroupDisabledTimer
+    }
+    if isChannel {
+        return duration.map { L.chat.serviceChannelSetTimer($0) } ?? L.chat.serviceChannelDisabledTimer
+    }
+    guard let duration else { return L.chat.serviceSecretChatDisabledTimer1(authorName) }
+    return forAllChats ? L.chat.autoremoveTimerSetUserGlobal(authorName, duration) : L.chat.serviceSecretChatSetTimer1(authorName, duration)
 }
 
 func suggestedPhotoServiceText(authorName: String, authoredByAccount: Bool) -> String {

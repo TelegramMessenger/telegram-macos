@@ -6,6 +6,10 @@ import TelegramTheme
 import TelegramUtils
 
 extension ServiceTextContext {
+    private var currencyGiftSender: String {
+        authorId == servicePeerId ? L.chat.servicePremiumUnknown : authorName
+    }
+
     func paymentText(_ action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
         var text: String = ""
         var entities: [MessageTextEntity] = []
@@ -21,8 +25,8 @@ extension ServiceTextContext {
             } else {
                 text = L.chat.serviceGiftLink
             }
-        case .giveawayLaunched:
-            text = L.chat.serviceGiveawayStarted(authorName)
+        case let .giveawayLaunched(stars):
+            text = stars.map { L.chat.serviceGiveawayStartedStars(authorName, Int($0)) } ?? L.chat.serviceGiveawayStarted(authorName)
         case let .giveawayResults(winners, unclaimed, stars):
             text = giveawayResultsServiceText(winners: winners, unclaimed: unclaimed, stars: stars)
         case let .boostsApplied(boosts):
@@ -30,7 +34,7 @@ extension ServiceTextContext {
                                             sentByAccount: message.author?.id == accountPeerId)
         case let .giftStars(currency, amount, _, _, _, _):
             text = premiumGiftServiceText(amount: formatCurrencyAmount(amount, currency: currency),
-                                          sender: authorName, sentByAccount: authorId == accountPeerId)
+                                          sender: currencyGiftSender, sentByAccount: authorId == accountPeerId)
         case let .paymentRefunded(_, currency, totalAmount, _, _):
             let peerName = message.author?.compactDisplayTitle ?? ""
             text = L.chat.serviceRefundedBack(peerName, currency + TINY_SPACE, Int(totalAmount))
@@ -50,11 +54,13 @@ extension ServiceTextContext {
             }
         case let .giftTon(currency, amount, cryptoCurrency, cryptoAmount, _):
             let formatted = tonGiftServiceAmount(amount, currency: currency, cryptoAmount: cryptoAmount, cryptoCurrency: cryptoCurrency)
-            text = premiumGiftServiceText(amount: formatted, sender: authorName, sentByAccount: authorId == accountPeerId)
-        case let .gramTransfer(amount, _, _, _, _, _):
+            text = premiumGiftServiceText(amount: formatted, sender: currencyGiftSender, sentByAccount: authorId == accountPeerId)
+        case let .gramTransfer(amount, _, _, _, _, onrampProviderName):
             let amountText = formatGramsText(amount, maxDecimalPositions: 3)
             if authorId == accountPeerId {
                 text = L.chat.serviceGramTransferYou(peer.compactDisplayTitle, amountText)
+            } else if let onrampProviderName, !onrampProviderName.isEmpty {
+                text = L.chat.serviceItemBoughtViaProvider(amountText, onrampProviderName)
             } else if message.id.peerId == servicePeerId {
                 text = L.chat.serviceGramTransferUnknown(amountText)
             } else {

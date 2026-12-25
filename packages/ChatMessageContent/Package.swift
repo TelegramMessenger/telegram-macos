@@ -72,11 +72,13 @@ let package = Package(
         ),
         .testTarget(name: "ChatMessageContentTests", dependencies: [
             "ChatMessageContent",
+            .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "InstantPageRendering", package: "InstantPageRendering"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
         ], exclude: portableOnly ? ["InstantPageOverlayTests.swift"] : []),
     ])
 )
