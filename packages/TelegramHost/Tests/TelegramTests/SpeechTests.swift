@@ -52,6 +52,7 @@ extension AccountMediaTests {
     private func words(_ text: String) -> String { text.lowercased().split { !$0.isLetter }.joined(separator: " ") }
 
     func testSpeechIsReadyOnceAnAccountIsOpen() throws {
+        try needs("MediaDecodeService")
         XCTAssertTrue(Self.wait(10) { SpeechModels.shared.isAvailable })
         XCTAssertTrue(ChatVoiceTranscription.isLiveDictationSupported)
     }

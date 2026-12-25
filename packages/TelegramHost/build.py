@@ -13,13 +13,20 @@ WINDOW = ROOT / "packages/Loom/Devkit/gpui"
 CALLS = ROOT / "core-xprojects/calls/calls.py"
 CALL_ENGINE = ROOT / "core-xprojects/calls/build"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
-SPEECH = ROOT / "core-xprojects/speech-native"
 HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "TelegramXPC": ["LottieRenderService"]}
 NEWER_VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"]
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
     return subprocess.run([str(part) for part in command], cwd=cwd, env=os.environ | environment, check=True, stdout=output, encoding="utf-8").stdout
+
+
+def bash(script, *arguments):
+    program = "bash"
+    if platform.system() == "Windows":
+        folders = Path(shutil.which("git") or "").resolve().parents
+        program = next((folder / "bin/bash.exe" for folder in folders if (folder / "bin/bash.exe").is_file()), None) or sys.exit("Install Git for Windows, its bash runs the scripts of the libraries")
+    run(program, ROOT / "core-xprojects" / script, *arguments)
 
 
 def call_engine(system, jobs):
@@ -31,14 +38,18 @@ def call_engine(system, jobs):
     return next(CALL_ENGINE.glob(library)).parent
 
 
+def helper_packages():
+    if platform.system() != "Windows":
+        return list(HELPERS)
+    return ["LiveCaptions"] if platform.machine().lower() == "arm64" else ["LiveCaptions", "MediaDecodeXPC"]
+
+
 def build_helpers(output, jobs):
-    windows, packages = platform.system() == "Windows", list(HELPERS)
-    if windows:
-        packages = ["LiveCaptions"] if platform.machine().lower() == "arm64" else ["LiveCaptions", "MediaDecodeXPC"]
-    else:
-        run("bash", ROOT / "core-xprojects/loom-media/build.sh")
+    windows, packages = platform.system() == "Windows", helper_packages()
+    if not windows:
+        bash("loom-media/build.sh")
         run("sh", ROOT / "core-xprojects/tlottie/build.sh")
-    run("bash", ROOT / "core-xprojects/tinyasr/build.sh")
+    bash("tinyasr/build.sh")
     if "MediaDecodeXPC" in packages and not any(FFMPEG.glob("*/include/libavformat/avformat.h")):
         run(sys.executable, "-B", *([FFMPEG.with_name("ffmpeg_windows.py"), FFMPEG / "x64"] if windows else [CALLS, FFMPEG, "--ffmpeg"]), "--jobs", jobs)
     for package in packages:
@@ -68,8 +79,9 @@ def main():
     library = WINDOW / "target/release"
     calls = call_engine(system, options.jobs)
     folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": library.as_posix(), "CLIENT_CALLS_LIBRARY": calls.as_posix()}
-    flags = ["--configuration", options.configuration, "--jobs", options.jobs]
-    run("bash", SPEECH / "speech-native/build.sh", ROOT / "third-party/speech-native", SPEECH / "build")
+    flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs]
+    if "MediaDecodeXPC" in helper_packages():
+        bash("speech-native/speech-native/build.sh", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
     if system == "Windows":
         shutil.copyfile(library / "loom_gpui.dll.lib", library / "loom_gpui.lib")
         flags += NEWER_VISUAL_STUDIO
