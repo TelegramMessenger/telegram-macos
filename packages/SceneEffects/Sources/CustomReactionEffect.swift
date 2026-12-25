@@ -178,7 +178,7 @@ public final class CustomReactionEffect {
             guard let data = data ?? SceneEffectsHooks.shared.customReactionFallbackData() else {
                 return nil
             }
-            return LottieAnimation(compressed: data, key: .init(key: .bundle("custom_\(arc4random64())"), size: size, backingScale: Int(System.backingScale.rounded(.up)), fitzModifier: nil), cachePurpose: .none, playPolicy: .onceEnd)
+            return LottieAnimation(compressed: data, key: .init(key: .bundle("custom_\(arc4random64())"), size: size, backingScale: Int(System.backingScale), fitzModifier: nil), cachePurpose: .none, playPolicy: .onceEnd)
         } |> deliverOnMainQueue
 
         let fileSignal = SceneEffectsHooks.shared.loadCustomReactionFileAndAnimation(context, fileId, size)
