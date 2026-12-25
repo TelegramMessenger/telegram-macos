@@ -1,3 +1,11 @@
+func sortRevocableChannels(channels, linkPrefix) = map(sortBy(channels, c => -(c.created ?? 0)), c => [...c, "status": linkPrefix + (c.username ?? "unknown")])
+func hasPublicNameValidation(username, validation) = utf16(username) >= 5 && validation != nil && validation.username == username
+func createPhotoMenuItems() = [
+    ["id": "update", "title": l10n("Peer.CreatePeer.Context.UpdatePhoto"), "icon": "menu_shared_media"],
+    ["separator": true],
+    ["id": "remove", "title": l10n("Peer.CreatePeer.Context.RemovePhoto"), "icon": "menu_delete", "destructive": true]
+]
+
 component PublicUsernameStatus(validation) {
     let status = validation.availability ?? validation.format ?? validation.kind
     let text = status == "checking" ? l10n("ChannelVisibility.Checking")
@@ -10,6 +18,50 @@ component PublicUsernameStatus(validation) {
         : status == "purchaseAvailable" ? l10n("Channel.Username.UsernamePurchaseAvailable")
         : l10n("Error.Username.Invalid")
     let error = !(status == "checking" || status == "available" || status == "purchaseAvailable")
-    UsernameStatusText(text: text, error: error)
-        .padding(leading: 36, top: 9, bottom: 2, trailing: 20)
+    UsernameStatusText(text: text, error: error).padding(leading: 36, top: 9, bottom: 2, trailing: 20)
+}
+
+component CreatePhotoNameRow(photo, name, placeholder, showCounter = false) {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            Spacer().frame(width: 62)
+            TextFieldFrame(focused: focusedField == "name", error: showCounter && utf16(name) > 140, placeholder: placeholder, filled: name != "") {
+                slot input(fill, hint) { slot field(fill, hint) {} }
+            }
+        }.pixelCenter().padding(top: 11, bottom: 13, trailing: 20).frame(minHeight: 74).fillWidth()
+        if showCounter && utf16(name) >= 92 && utf16(name) != 140 {
+            ZStack(alignment: .bottomTrailing) { Label(text: str(140 - utf16(name)), role: .small, tone: utf16(name) > 140 ? "destructive" : "secondary") }.padding(bottom: 12).fillWidth().fillHeight()
+        }
+        ZStack(alignment: .topLeading) {
+            if photo == "" { ChannelPhotoPlaceholder() } else { Avatar(image: photo, size: 52, shape: .circle).transition("fade") }
+        }.frame(width: 52, height: 52).id("photo").onTap { emit("openPhoto") }
+            .accessibility(l10n("Peer.CreatePeer.Context.UpdatePhoto"), role: "button")
+            .accessibilityAction(l10n("Peer.CreatePeer.Context.UpdatePhoto")) { emit("photoMenu", "update") }
+            .accessibilityAction(photo != "" ? l10n("Peer.CreatePeer.Context.RemovePhoto") : "") { emit("photoMenu", "remove") }
+            .offset(y: 12)
+    }.padding(h: rowInset).fillWidth()
+}
+
+component RevokeChannelsSection(channels, revoking) {
+    Label(text: l10n("CreateChannel.TooManyError.Title"), role: .caption, tone: .destructive)
+        .padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
+    Card {
+        for peer, i in channels key peer.id {
+            if i > 0 { RowSeparator(inset: 80) }
+            PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: peer.status,
+                height: 42, photo: 32, enabled: peer.id != revoking, deleting: true).pixelCenter().padding(top: 1)
+        }
+    }
+}
+
+component PublicUsernameSection(linkPrefix, username, validation, hasValidation, placeholder = "") {
+    Card {
+        HStack(spacing: 0) {
+            Label(text: linkPrefix).lineLimit(1)
+            TextFieldFrame(focused: focusedField == "username", placeholder: placeholder, filled: username != "") {
+                slot input(fill, hint) { PlainTextInput(text: username, placeholder: hint, fill: fill).limit(30).id("username").fillWidth() }
+            }
+        }.pixelCenter().padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+    }
+    if hasValidation { PublicUsernameStatus(validation: validation) }
 }

@@ -170,3 +170,17 @@ test "the forum row shows for forums" {
     scenario("forum")
     expect(element("forum").exists)
 }
+
+test "revoking a link reveals the username field and photo menu removes a photo" {
+    scenario("revoke")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    expectCall("peers.revokePublicName", args: ["500"], count: 1)
+    handle("revokeFinished", args: [true])
+    expect(element("username").exists)
+    handle("pickedPhoto", args: ["photo.png"])
+    tap("photo")
+    expectCall("ui.menu", count: 1)
+    handle("photoMenu", args: ["remove"])
+    expect(state("photo") == "")
+}
