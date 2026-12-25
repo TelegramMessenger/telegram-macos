@@ -43,12 +43,38 @@ final class TIFFPictureTests: XCTestCase {
             check(2, [0b0001_1011], [0, 85, 170, 255])
             check(4, [0x01, 0x8f], [0, 17, 136, 255])
             check(8, [0, 10, 200], [255, 245, 55], photometric: 0)
+            check(12, [0x00, 0x80, 0x09, 0x80, 0x0f], [0, 1, 128])
+            check(12, [0x00, 0x0f, 0xff], [255, 0], photometric: 0)
             check(16, isLittleEndian ? [128, 0, 129, 0, 0xff, 0x7f, 0xff, 0xff] : [0, 128, 0, 129, 0x7f, 0xff, 0xff, 0xff], [0, 1, 127, 255])
         }
         XCTAssertEqual(reds(gray(8, [0x17], tags: [258: [1], 266: [2], 257: [1]]).file), nil)
         var reversed = TIFFWriter(8, 1, bits: 1, cells: [[0x17]])
         reversed.fields[266] = [2]
         XCTAssertEqual(reds(reversed.file), [255, 255, 255, 0, 255, 0, 0, 0])
+    }
+
+    func testTwelveBitRowsStartOnAByteBoundary() throws {
+        let rows = [[0, 4095, 0, 4095, 0, 2048, 1024, 3072, 0], [4095, 4095, 4095, 0, 0, 0, 0, 2048, 4095]]
+        let expected: [UInt8] = [0, 255, 0, 255, 255, 0, 128, 255, 64, 191, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 0, 128, 255, 255]
+        func bytes(_ values: [Int]) -> [UInt8] { packed(values.map { ($0, 12) }) }
+        let chunky = TIFFWriter(3, 2, bits: 12, samples: 3, photometric: 2, cells: [rows.flatMap(bytes)])
+        XCTAssertEqual(pixels(chunky.file), expected)
+        let planes = (0 ..< 3).map { c in rows.flatMap { bytes([$0[c], $0[c + 3], $0[c + 6]]) } }
+        var planar = TIFFWriter(3, 2, bits: 12, samples: 3, photometric: 2, cells: planes)
+        planar.fields[284] = [2]
+        XCTAssertEqual(pixels(planar.file), expected)
+        let picture = try XCTUnwrap(TIFFPicture(planar.file, page: 0))
+        XCTAssertNil(picture.premultipliedBGRA(width: 3, height: 2, isTurned: false, isCancelled: { true }, jpeg: { _, _, _ in nil }))
+    }
+
+    func testTwelveBitStripsAndUnsupportedCombinations() {
+        let strips = TIFFWriter(3, 2, bits: 12, compression: 32773, rows: 1, cells: [[2, 0xff, 0xf8, 0x00], [4, 0x40, 0x08, 0x00, 0xff, 0xf0]])
+        XCTAssertEqual(reds(strips.file), [255, 128, 0, 64, 128, 255])
+        for tags in [[259: [5], 317: [2]], [339: [2]], [262: [3]], [277: [2], 338: [1]], [259: [7]]] {
+            var writer = TIFFWriter(2, 1, bits: 12, cells: [[0, 0, 0]])
+            writer.fields.merge(tags) { $1 }
+            XCTAssertNil(TIFFPicture(writer.file, page: 0))
+        }
     }
 
     func testAPictureLooksTheSameHoweverItsSamplesAreStored() {
@@ -319,7 +345,7 @@ final class TIFFPictureTests: XCTestCase {
     func testUnsupportedAndOversizedFilesAreRefused() {
         let plain = gray(4, [UInt8](repeating: 9, count: 16))
         XCTAssertNotNil(pixels(plain.file))
-        let refused: [[Int: [Int]]] = [[256: [0]], [257: [65537]], [256: [65536], 257: [65536]], [258: [12]], [258: [24]], [258: [32], 339: [2]], [259: [2]], [259: [6]], [259: [50000]], [262: [8]], [262: [6]], [262: [4]], [262: [3]],
+        let refused: [[Int: [Int]]] = [[256: [0]], [257: [65537]], [256: [65536], 257: [65536]], [258: [10]], [258: [14]], [258: [24]], [258: [32], 339: [2]], [259: [2]], [259: [6]], [259: [50000]], [262: [8]], [262: [6]], [262: [4]], [262: [3]],
                                        [277: [0]], [277: [9]], [278: [0]], [284: [3]], [339: [3]], [259: [5], 317: [3]], [259: [5], 317: [2], 258: [4]], [259: [4]],
                                        [322: [15], 323: [16]], [322: [16]], [322: [65536], 323: [65536]], [322: [65536], 323: [16], 257: [65536]]]
         for tags in refused { XCTAssertNil(pixels(gray(4, [UInt8](repeating: 9, count: 16), tags: tags).file), "\(tags)") }

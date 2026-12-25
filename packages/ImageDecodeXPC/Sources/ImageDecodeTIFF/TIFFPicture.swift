@@ -61,7 +61,7 @@ public struct TIFFPicture: RowPicture {
         func value(_ tag: TIFFDirectory.Tag, _ standard: Int? = nil) -> Int? { directory.fields[tag] == nil ? standard : directory.value(tag, in: file) }
         guard let width = value(.width), let height = value(.height), ImageDecodeLimits.validSource(width: width, height: height),
               let model = value(.photometric).flatMap(Model.init), let samples = value(.samplesPerPixel, 1), (model.channels ... 8).contains(samples),
-              let depths = directory.values(.bitsPerSample, atMost: 8, in: file), let bits = (depths + [1]).first, [1, 2, 4, 8, 16, 32].contains(bits), depths.allSatisfy({ $0 == bits }),
+              let depths = directory.values(.bitsPerSample, atMost: 8, in: file), let bits = (depths + [1]).first, [1, 2, 4, 8, 12, 16, 32].contains(bits), depths.allSatisfy({ $0 == bits }),
               model != .palette || bits <= 8,
               let formats = directory.values(.sampleFormat, atMost: 8, in: file),
               let compression = value(.compression, 1).flatMap(TIFFCompression.init), let rawPredictor = value(.predictor, 1),
@@ -73,6 +73,9 @@ public struct TIFFPicture: RowPicture {
         if isFloat || bits == 32 {
             guard formats.allSatisfy({ isFloat ? $0 == 3 : ($0 == 1 || $0 == 4) }), bits == 16 || bits == 32,
                   model != .palette, model != .ycc, !model.isLab, compression != .jpeg, !compression.isFax else { return nil }
+        } else if bits == 12 {
+            guard model == .white || model == .black || model == .rgb, samples == model.channels,
+                  formats.allSatisfy({ $0 == 1 }), rawPredictor == 1 else { return nil }
         } else {
             guard formats.allSatisfy({ [1, 2, 4].contains($0) }) else { return nil }
         }
@@ -313,6 +316,12 @@ public struct TIFFPicture: RowPicture {
         switch bits {
         case 8:
             for index in 0 ..< total { values[plane + index * step] = UInt16(line[index]) }
+        case 12:
+            for index in 0 ..< total {
+                let offset = index * 3 / 2
+                let pair = UInt16(line[offset]) << 8 | UInt16(line[offset + 1])
+                values[plane + index * step] = index.isMultiple(of: 2) ? pair >> 4 : pair & 0x0fff
+            }
         case 16:
             let low = file.isLittleEndian ? 0 : 1
             for index in 0 ..< total {

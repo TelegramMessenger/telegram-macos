@@ -592,6 +592,19 @@ final class ImageDecodeProcessTests: XCTestCase {
         }
     }
 
+    func testTwelveBitTIFFThroughTheClient() throws {
+        let client = makeClient(), file = PictureSample.twelveBitTIFF
+        let full = try XCTUnwrap(decode(client, file, ImageDecodeOptions(thumbnail: false)).result?.raster)
+        XCTAssertEqual([full.width, full.height], [5, 2])
+        XCTAssertEqual(try pixel(full, 1, 0), [64, 191, 32, 255])
+        XCTAssertEqual(try pixel(full, 0, 1), [255, 0, 127, 255])
+        XCTAssertNil(decode(client, file.prefix(12)).result)
+        let small = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 3)).result?.raster)
+        XCTAssertEqual([small.width, small.height], [3, 1])
+        XCTAssertEqual(try pixel(small, 0, 0), [127, 127, 63, 255])
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testEveryPageOfATIFFComesThroughTheClient() throws {
         let client = makeClient(), half: [[UInt8]] = [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]]
         let plain = [Self.red, Self.green, Self.blue, Self.white], packed: [[UInt8]] = [[250, 2, 0, 255], [3, 254, 1, 255], [1, 0, 254, 255], [255, 255, 255, 255]]
