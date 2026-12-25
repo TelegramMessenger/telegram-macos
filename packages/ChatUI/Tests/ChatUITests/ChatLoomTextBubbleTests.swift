@@ -9,6 +9,9 @@ import Postbox
 import TelegramTheme
 import HostedRows
 import Colors; import FoundationUtils
+#if canImport(AppKit)
+import LoomAppKit
+#endif
 import InputView
 @testable import ChatDrawnRows
 @testable import ChatUI
@@ -215,7 +218,13 @@ final class ChatLoomTextBubbleTests: XCTestCase {
         var theme = LoomTheme.light; theme.images = { [weak images = scope.images] in images?.image($0) }
         let palette = theme.identity
         let view = try boundView(drawnDocument(), scope: scope, theme: theme, frame: CGRect(x: 0, y: 0, width: 240, height: 240)) { $0 == 1 ? .bubble(stable) : ($0 == 2 ? .bubble(initial) : .hosted) }
+        #if canImport(AppKit)
+        final class ScaleWindow: Window { override var backingScaleFactor: CGFloat { 1 } }
+        let window = ScaleWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        #else
         let window = UITestBootstrap.window(size: view.bounds.size)
+        #endif
         window.mount(view); defer { window.close() }
         view.structuralAnimation = 0
         publish([(1, 1), (2, 1), (3, 1)], in: view)
