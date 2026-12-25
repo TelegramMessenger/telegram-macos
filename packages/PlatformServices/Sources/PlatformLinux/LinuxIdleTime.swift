@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 
-public protocol LinuxIdleTimeHost: LinuxInputHost {
+public protocol LinuxIdleTimeHost: DesktopInputHost {
     var idle: LinuxIdleTime { get }
 }
 

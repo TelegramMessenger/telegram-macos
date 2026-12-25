@@ -52,7 +52,7 @@ public final class LinuxX11ScreenSharing: PlatformListedScreenSharing {
 
     public func currentSources() -> (screens: [PlatformShareSource], windows: [PlatformShareSource]) {
         let read = system.read()
-        let monitors = LinuxDisplayLayout.ordered(read.monitors.filter { !$0.monitor.geometry.isEmpty }, by: \.monitor)
+        let monitors = LinuxMonitor.ordered(read.monitors, by: \.monitor)
         return (PlatformShareSource.screens(monitors.map { (number: $0.number, width: Int($0.monitor.geometry.width), height: Int($0.monitor.geometry.height)) }),
                 read.windowsFromFrontToBack.compactMap { $0.source(ownProcess: ownProcess) })
     }

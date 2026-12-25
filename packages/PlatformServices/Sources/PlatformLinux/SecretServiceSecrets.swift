@@ -41,6 +41,13 @@ public final class SecretServiceSecrets: PlatformSecrets {
         self.bus = bus
     }
 
+    public func services(prefix: String) throws -> [String] {
+        try locked {
+            let services = try items([:]).compactMap { try bus.attributes(item: $0.path)["service"] }
+            return Set(services.filter { $0.utf8.starts(with: prefix.utf8) }).sorted()
+        }
+    }
+
     public func accounts(service: String) throws -> [String] {
         try locked {
             var accounts = Set<String>()
@@ -110,7 +117,8 @@ public final class SecretServiceSecrets: PlatformSecrets {
 
     private func unlockedItem(service: String, account: String) throws -> String? {
         let found = try items(["service": service, "account": account])
-        guard let item = found.first(where: { !$0.isLocked }) ?? found.first else { return nil }
+        guard found.count < 2 else { throw PlatformSecretsError.failed }
+        guard let item = found.first else { return nil }
         if item.isLocked { try finish(bus.unlock([item.path])) }
         return item.path
     }

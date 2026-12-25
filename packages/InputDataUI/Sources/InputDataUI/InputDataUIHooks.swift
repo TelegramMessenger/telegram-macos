@@ -33,7 +33,7 @@ public struct InputDataUIHooks {
     public static func install(_ hooks: InputDataUIHooks) {
         precondition(Thread.isMainThread)
         current = hooks
-        #if !os(macOS)
+        #if !os(macOS) || LOOM_PORTABLE
         PortableWindow.commands = { KeyboardShortcut(event: $0).map(Shortcuts.shared.commands) ?? [] }
         #endif
     }

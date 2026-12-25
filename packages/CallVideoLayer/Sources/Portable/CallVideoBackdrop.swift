@@ -17,55 +17,72 @@ enum CallVideoBackdrop {
         return toned(blurred(blurred(small, across: true), across: false))
     }
 
-    private static func sample(_ pixels: [UInt8], _ width: Int, _ height: Int, _ x: Double, _ y: Double, _ result: inout (Double, Double, Double), weight: Double) {
-        let left = (x - 0.5).rounded(.down), top = (y - 0.5).rounded(.down)
-        let across = x - 0.5 - left, down = y - 0.5 - top
-        func clamped(_ value: Double, _ length: Int) -> Int { min(length - 1, max(0, Int(value))) }
-        for (row, rowWeight) in [(clamped(top, height), 1 - down), (clamped(top + 1, height), down)] {
-            for (column, columnWeight) in [(clamped(left, width), 1 - across), (clamped(left + 1, width), across)] {
-                let at = (row * width + column) * 4
-                let share = rowWeight * columnWeight * weight
-                result.0 += Double(pixels[at]) * share
-                result.1 += Double(pixels[at + 1]) * share
-                result.2 += Double(pixels[at + 2]) * share
-            }
+    private struct Spot {
+        let first, second: Int
+        let near, far: Double
+
+        init(_ place: Double, _ length: Int) {
+            let start = (place - 0.5).rounded(.down)
+            func clamped(_ value: Double) -> Int { min(length - 1, max(0, Int(value))) }
+            (first, second, far) = (clamped(start), clamped(start + 1), place - 0.5 - start)
+            near = 1 - far
         }
     }
 
-    private static func byte(_ value: Double) -> UInt8 { UInt8(min(255, max(0, value.rounded()))) }
+    @inline(__always)
+    private static func sample(_ pixels: [UInt8], _ width: Int, _ x: Spot, _ y: Spot, _ result: inout SIMD4<Double>, weight: Double) {
+        func add(_ row: Int, _ column: Int, _ share: Double) {
+            let at = (row * width + column) * 4
+            result += SIMD4(Double(pixels[at]), Double(pixels[at + 1]), Double(pixels[at + 2]), 0) * (share * weight)
+        }
+        add(y.first, x.first, y.near * x.near)
+        add(y.first, x.second, y.near * x.far)
+        add(y.second, x.first, y.far * x.near)
+        add(y.second, x.second, y.far * x.far)
+    }
 
-    private static func each(_ make: (Int, Int) -> (Double, Double, Double)) -> [UInt8] {
+    @inline(__always)
+    private static func byte(_ value: Double) -> UInt8 {
+        guard value < 254.5 else { return 255 }
+        let whole = Int32(max(0, value))
+        return UInt8(truncatingIfNeeded: value - Double(whole) >= 0.5 ? whole + 1 : whole)
+    }
+
+    @inline(__always)
+    private static func each(_ make: (Int, Int) -> SIMD4<Double>) -> [UInt8] {
         var result = [UInt8](repeating: 255, count: side * side * 4)
         for y in 0 ..< side {
             for x in 0 ..< side {
-                let (red, green, blue) = make(x, y)
-                let at = (y * side + x) * 4
-                (result[at], result[at + 1], result[at + 2]) = (byte(red), byte(green), byte(blue))
+                let color = make(x, y), at = (y * side + x) * 4
+                result[at] = byte(color.x)
+                result[at + 1] = byte(color.y)
+                result[at + 2] = byte(color.z)
             }
         }
         return result
     }
 
     private static func downscaled(_ pixels: [UInt8], _ width: Int, _ height: Int) -> [UInt8] {
-        let weight = 1 / Double(taps * taps)
+        func spots(_ length: Int) -> [Spot] {
+            (0 ..< side * taps).map { Spot((Double($0 / taps) + (Double($0 % taps) + 0.5) / Double(taps)) / Double(side) * Double(length), length) }
+        }
+        let columns = spots(width), rows = spots(height), weight = 1 / Double(taps * taps)
         return each { x, y in
-            var sum = (0.0, 0.0, 0.0)
-            for row in 0 ..< taps {
-                for column in 0 ..< taps {
-                    let across = (Double(x) + (Double(column) + 0.5) / Double(taps)) / Double(side)
-                    let down = (Double(y) + (Double(row) + 0.5) / Double(taps)) / Double(side)
-                    sample(pixels, width, height, across * Double(width), down * Double(height), &sum, weight: weight)
-                }
+            var sum = SIMD4<Double>.zero
+            for row in y * taps ..< (y + 1) * taps {
+                for column in x * taps ..< (x + 1) * taps { sample(pixels, width, columns[column], rows[row], &sum, weight: weight) }
             }
             return sum
         }
     }
 
     private static func blurred(_ pixels: [UInt8], across: Bool) -> [UInt8] {
-        each { x, y in
-            var sum = (0.0, 0.0, 0.0)
-            for (offset, weight) in zip(offsets, weights) {
-                sample(pixels, side, side, Double(x) + (across ? offset : 0), Double(y) + (across ? 0 : offset), &sum, weight: weight * dimming)
+        let still = (0 ..< side).map { Spot(Double($0), side) }, count = offsets.count, weights = weights.map { $0 * dimming }
+        let moved = (0 ..< side * count).map { Spot(Double($0 / count) + offsets[$0 % count], side) }
+        return each { x, y in
+            var sum = SIMD4<Double>.zero
+            for tap in 0 ..< count {
+                sample(pixels, side, across ? moved[x * count + tap] : still[x], across ? still[y] : moved[y * count + tap], &sum, weight: weights[tap])
             }
             return sum
         }
@@ -82,7 +99,7 @@ enum CallVideoBackdrop {
                 let distance = high > low ? (high - component) / (high - low) : 0
                 return min(1, value * (1 - chroma * distance) + overlay) * 255
             }
-            return (channel(color.0), channel(color.1), channel(color.2))
+            return SIMD4(channel(color.0), channel(color.1), channel(color.2), 255)
         }
     }
 }

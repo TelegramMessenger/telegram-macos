@@ -6,10 +6,10 @@ import LoomCore
 import LoomUI
 
 public final class ChatInputRootGlassLoomHost {
-    public enum Slot: Int, CaseIterable {
+    public enum Slot: String, CaseIterable {
         case attach, text, voice, botMenu, keyboard
 
-        public var id: String { "glass.\(self)" }
+        public var id: String { "glass." + rawValue }
     }
 
     private weak var document: ChatInputDocumentHost?
@@ -47,7 +47,7 @@ public final class ChatInputRootGlassLoomHost {
     }
 
     private func isVisible(_ slot: Slot) -> Bool {
-        guard let list = document?.planningRuntime.value(of: "glassRoot")?.asList, list.indices.contains(slot.rawValue), case let .record(entry) = list[slot.rawValue] else { return false }
+        guard let list = document?.planningRuntime.value(of: "glassRoot")?.asList, let index = Slot.allCases.firstIndex(of: slot), list.indices.contains(index), case let .record(entry) = list[index] else { return false }
         return entry["on"] == .bool(true)
     }
 

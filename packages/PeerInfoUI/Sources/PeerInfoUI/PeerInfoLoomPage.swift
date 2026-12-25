@@ -1089,7 +1089,7 @@ extension PeerInfoLoomPage {
         guard case let .record(fields)? = cardRecords[key]?.record, let rows = fields["rows"]?.asList else { return nil }
         for row in rows {
             guard case let .record(values) = row, let id = values["id"]?.asString, let element = view.element(id: id),
-                  element.rendered else { continue }
+                  view.isRendered(element) else { continue }
             return frame.minY + view.absoluteFrame(element).minY - view.rect(of: element).minY
         }
         return nil
@@ -1492,7 +1492,7 @@ extension PeerInfoLoomPage {
         let found = elements(Set(names.map(\.0)), in: view)
         var offset: CGFloat?
         for (id, _) in names {
-            guard let element = found[id], element.rendered else { continue }
+            guard let element = found[id], view.isRendered(element) else { continue }
             offset = frame.minY + view.absoluteFrame(element).minY - view.rect(of: element).minY
             break
         }

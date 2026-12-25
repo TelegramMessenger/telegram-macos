@@ -1,17 +1,18 @@
-import AppKit
+import Foundation
 import XCTest
 @testable import LoomCore
 import LoomCompiler
 import LoomTelegram
-import LoomUI
+@_spi(LoomDesktop) import LoomUI
 @testable import FeatureScreensUI
 
 private final class PasscodeTestInput: LoomSecretInput {
-    let field = NSTextField()
+    private(set) var secretText = ""
+    let view: LoomPlatformView = LoomHostView()
+    var mountHost: LoomHost { view }
+    var responder: LoomPlatformResponder? { view }
     private let changed: (Value) -> Void
     var onSubmit: ((String) -> Void)?
-    var view: NSView { field }
-    var responder: NSResponder? { field }
 
     init(_ changed: @escaping (Value) -> Void) {
         self.changed = changed
@@ -21,13 +22,11 @@ private final class PasscodeTestInput: LoomSecretInput {
 
     func shake() {}
 
-    var secretText: String { field.stringValue }
-
-    func setSecretText(_ text: String) { field.stringValue = text }
-    func submitSecretText() { onSubmit?(field.stringValue) }
+    func setSecretText(_ text: String) { secretText = text }
+    func submitSecretText() { onSubmit?(secretText) }
 
     func type(_ text: String) {
-        field.stringValue = text
+        secretText = text
         changed(.string(text))
     }
 }
@@ -41,7 +40,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         private(set) var runtime: LoomRuntime!
         private(set) var loomView: LoomView!
         private(set) var input: PasscodeTestInput?
-        private var window: NSWindow?
+        private var window: FeatureTestWindow?
 
         init(coldStart: Bool = false) {
             self.model = ColdStartLockModel(coldStart: coldStart, clock: { 0 }, schedule: { _, action in action() })
@@ -56,16 +55,17 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
             var context = LoomUIContext(theme: .light, localize: { $0 })
             context.libraries = libraries
             context.nativeControls = [.textField]
+            #if os(macOS)
             context.makeNativeControl = { [unowned self] element, changed in
                 guard element.kind == .textField else { return nil }
                 let input = PasscodeTestInput(changed)
                 self.input = input
                 return input
             }
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            loomView = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 400), trust: .app)
-            window.contentView = loomView
+            #endif
+            let window = FeatureTestWindow(CGSize(width: 400, height: 400))
+            loomView = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 400, height: 400), trust: .app)
+            window.contentView?.addSubview(loomView)
             self.window = window
             runtime = loomView.runtime
             loomView.onEmit = { [unowned self] name, args in
@@ -78,8 +78,28 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
             }
             _ = loomView.handle("appear")
             loomView.updateNow()
+            #if !os(macOS)
+            try attachInput()
+            #endif
             _ = loomView.focusField(id: "passcode")
         }
+
+        #if !os(macOS)
+        private func attachInput() throws {
+            let element = try XCTUnwrap(find("passcode"))
+            let input = PasscodeTestInput { [unowned self] value in
+                guard let field = self.find("passcode"), let action = field.style.onChange else { return }
+                self.runtime.perform(action: action, on: field, arguments: [LoomSecretEdit.report(value)])
+            }
+            let secret = loomView.secretField(element.style.secretField)
+            input.onSubmit = { [unowned self, unowned secret] text in
+                secret.onSubmit?(text)
+                if let field = self.find("passcode"), let action = field.style.onTap { self.runtime.perform(action: action, on: field) }
+            }
+            secret.attach(input) { true }
+            self.input = input
+        }
+        #endif
 
         func close() {
             window?.close()

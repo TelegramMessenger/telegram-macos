@@ -799,7 +799,24 @@ public func mirrorEnglishCatalog(into directory: URL) {
     try? data.write(to: target, options: .atomic)
 }
 
-internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, primary: Language, secondary: Language?, returnNilIfMissing: Bool = false) -> String? {
+#if os(macOS)
+internal let systemNamesComputer = false
+#else
+internal let systemNamesComputer = true
+#endif
+
+private func computerText(_ key: String, asciiHash: UInt64?, primary: Language, secondary: Language?) -> String? {
+    let own = key + "_computer", english = resolveEnglish(own)
+    guard english != own else { return nil }
+    for language in [primary, secondary] {
+        if let text = language?.table[own, nil], !text.isEmpty { return text }
+        if let text = language?.table[key, asciiHash], !text.isEmpty { return text == resolveEnglish(key, asciiHash: asciiHash) ? english : nil }
+    }
+    return english
+}
+
+internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, primary: Language, secondary: Language?, returnNilIfMissing: Bool = false, namesComputer: Bool = systemNamesComputer) -> String? {
+    if namesComputer, let text = computerText(key, asciiHash: asciiHash, primary: primary, secondary: secondary) { return text }
     #if DEBUG
     if primary.languageCode == "en", let edited = _checkoutEnglishEdits.with({ $0 })?[key, asciiHash] {
         return edited

@@ -5,6 +5,7 @@ meta analytics = "peer_info.sticker_set"
 meta ready = "ready"
 meta acceptsFocus = false
 
+import groupPack from "./channel.grouppack.loom"
 import account
 import navigate
 import stickers
@@ -25,11 +26,6 @@ state initial = ["ready": false, "pack": nil] from stickers.groupPack(peerId)
 state resolution = nil from stickers.resolve(lookup)
 
 func urlPrefix() = meUrlPrefix ?? "https://t.me/"
-func urlDisplayPrefix() {
-    let p = urlPrefix()
-    let i = indexOf(p, "://")
-    return i >= 0 ? substring(p, i + 3) : p
-}
 func resolving() = lookup != "" && (resolution == nil || resolution.shortName != lookup || resolution.status == "fetching")
 func loaded() = picked != nil ? picked : (lookup != "" && !resolving() ? resolution.pack : nil)
 func failed() = lookup != "" && !resolving() && resolution.pack == nil
@@ -38,11 +34,7 @@ func selectedId() = loaded() != nil ? loaded().id : (!edited && initial.pack != 
 func savable() = !saving && (loaded() != nil || (edited && input == ""))
 func doneBar() = ["title": "Navigation.Done", "enabled": canSave || saving, "loading": saving]
 func stickerLink(prefix) = prefix == nil ? "" : prefix + "addstickers/"
-func packShortName(text, prefix) {
-    let parts = prefix == "" ? [text] : split(text, prefix)
-    let name = count(parts) > 1 ? join(slice(parts, 1), prefix) : text
-    return regexExtract(name, "[\\p{L}\\p{M}\\p{N}_/]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_/])?") ?? ""
-}
+func packShortName(text, prefix) = groupPack.shortName(text, prefix)
 func mentionLink(segment) {
     let name = regexExtract(segment, "^[A-Za-z0-9_]+")
     return name == nil || name == "" ? "@" + segment : "[@\(name)](\(name))" + substring(segment, count(name), count(segment))
@@ -64,7 +56,7 @@ on change(name) {
 }
 
 on input(id, text) {
-    if id == "packLink" { emit("editLink", packShortName(text, stickerLink(urlDisplayPrefix()))) }
+    if id == "packLink" { emit("editLink", packShortName(text, stickerLink(groupPack.displayPrefix(urlPrefix())))) }
 }
 
 on editLink(name) {
@@ -106,39 +98,13 @@ on done() {
 
 component PackRow(pack, id, checked = false, separator = false, grouped = false, roundTop = false, roundBottom = false) {
     GroupStickerPackRowFrame(grouped: grouped, roundTop: roundTop, roundBottom: roundBottom) {
-        Row(id: id, height: 50) {
-            HStack(spacing: 0) {
-                if (pack.thumbnail ?? "") != "" {
-                    Media(pack.thumbnail).frame(width: 35, height: 35)
-                } else {
-                    Spacer().frame(width: 35)
-                }
-                VStack(spacing: 0, alignment: .leading) {
-                    Label(text: pack.title, role: .row).lineLimit(1)
-                    Spacer()
-                    Label(text: l10n("Stickers.Set.Count1_other", pack.count), role: .secondary).lineLimit(1)
-                }.padding(leading: 15, top: 7, bottom: 7).frame(height: 50).fillWidth()
-                HStack(spacing: 0) {
-                    Spacer()
-                    if checked {
-                        Icon(name: "icon.generalSelect").accessibility(role: "radioButton", value: true)
-                    }
-                }.pixelCenter("round").frame(width: 30, height: 50)
-            }.pixelCenter("round").fillWidth()
-        }
+        groupPack.PackRow(pack: pack, id: id, checked: checked)
         if separator { RowSeparator(inset: 50) }
     }
 }
 
 component LinkNotFound() {
-    HStack(spacing: 0) {
-        Icon(name: "icon.groupStickerNotFound").frame(width: 40, alignment: .leading)
-        VStack(spacing: 0, alignment: .leading) {
-            Label(text: l10n("GroupStickers.EmptyHeader"), role: .headline, tone: .destructive).lineLimit(1)
-            Spacer()
-            Label(text: l10n("GroupStickers.EmptyDesc"), role: .secondary).lineLimit(1)
-        }.padding(v: 8).frame(height: 50).fillWidth()
-    }.pixelCenter("round").padding(h: rowInset).frame(height: 50).fillWidth().id("linkNotFound")
+    groupPack.LinkNotFound(headerKey: "GroupStickers.EmptyHeader", descKey: "GroupStickers.EmptyDesc")
 }
 
 FillScreen(bottom: 0) {

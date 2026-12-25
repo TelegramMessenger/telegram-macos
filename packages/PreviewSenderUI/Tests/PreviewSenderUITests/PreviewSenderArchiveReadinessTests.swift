@@ -199,7 +199,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         try Data("photo".utf8).write(to: photos.appendingPathComponent("1.jpg"))
         let links = [("folder", "../photos"), ("file", "../photos/1.jpg"), ("absolute", photos.path), ("broken", "../" + root.lastPathComponent)]
         for (name, target) in links { try manager.createSymbolicLink(atPath: picked.appendingPathComponent(name).path, withDestinationPath: target) }
-        let files = links.map { picked.appendingPathComponent($0.0) }, archive = previewArchive(id: arc4random(), files: files)
+        let files = links.map { picked.appendingPathComponent($0.0) }, archive = previewArchive(id: UInt32.random(in: .min ... .max), files: files)
         defer { for path in [root.path, archive.path] { try? manager.removeItem(atPath: path) } }
         var hooks = PreviewSenderChatHooks()
         hooks.archiveResourceReady = { _ in .single(.ready) }
@@ -220,12 +220,23 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
     func testSendChecksArchiveReadinessWhileTheArchiverReportsProgressOnItsOwnQueue() {
         let archiverQueue = Queue(name: "ArchiverContext")
         let finishedArchives = Atomic(value: 0)
+        let resources = (0 ..< 8).map { LocalFileArchiveMediaResource(randomId: Int64($0), path: "/tmp/archive-\($0)") }
+        let readiness = PreviewSenderArchiveReadiness()
+        let reads = Atomic(value: 0)
         var hooks = PreviewSenderChatHooks()
-        hooks.archiveResourceReady = { _ in
+        hooks.archiveResourceReady = { archive in
             Signal { subscriber in
                 archiverQueue.async {
+                    let last = finishedArchives.with { $0 == resources.count - 1 }
                     for tick in 0 ..< 20_000 {
-                        subscriber.putNext(tick % 2 == 1 ? .ready : .waiting)
+                        let state: PreviewSenderArchiveState = tick % 2 == 1 ? .ready : .waiting
+                        subscriber.putNext(state)
+                        if last && tick.isMultiple(of: 125) {
+                            DispatchQueue.main.async {
+                                XCTAssertEqual(readiness.state(archive.id), state)
+                                _ = reads.modify { $0 + 1 }
+                            }
+                        }
                     }
                     subscriber.putNext(.ready)
                     _ = finishedArchives.modify { $0 + 1 }
@@ -235,20 +246,16 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         }
         PreviewSenderChatHooks.install(hooks)
 
-        let resources = (0 ..< 8).map { LocalFileArchiveMediaResource(randomId: Int64($0), path: "/tmp/archive-\($0)") }
-        let readiness = PreviewSenderArchiveReadiness()
         readiness.observe(resources)
 
         let deadline = Date().addingTimeInterval(60)
-        var reads = 0
-        while finishedArchives.with({ $0 }) < resources.count || !resources.allSatisfy({ readiness.state($0.id) == .ready }), Date() < deadline {
+        while finishedArchives.with({ $0 }) < resources.count || reads.with({ $0 }) < 160 || !resources.allSatisfy({ readiness.state($0.id) == .ready }), Date() < deadline {
             _ = resources.map { readiness.state($0.id) }
-            reads += 1
             RunLoop.main.run(until: Date())
         }
         XCTAssertEqual(finishedArchives.with { $0 }, resources.count)
         XCTAssertTrue(resources.allSatisfy { readiness.state($0.id) == .ready })
-        XCTAssertGreaterThan(reads, 100)
+        XCTAssertEqual(reads.with { $0 }, 160)
         readiness.dispose()
     }
 }

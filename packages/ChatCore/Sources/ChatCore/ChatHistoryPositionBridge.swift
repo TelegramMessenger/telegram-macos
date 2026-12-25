@@ -922,9 +922,7 @@ public final class ChatHistoryPositionBridge {
 
     func inputBegan(_ kind: UserInputKind) {
         tracking = kind
-        if glide != nil {
-            stopGlide()
-        }
+        if glide != nil { stopGlide() }
         handle(.inputBegan(kind))
     }
 
@@ -935,9 +933,7 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func inputStep(_ kind: UserInputKind, settleAfter: Double) {
-        if glide != nil {
-            stopGlide()
-        }
+        if glide != nil { stopGlide() }
         handle(.inputStep(kind, settleAfter: settleAfter))
     }
 

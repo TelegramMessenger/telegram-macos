@@ -33,3 +33,43 @@ func withLockdownRule<T>(_ rule: LockdownMode.Rule?, body: () throws -> T) throw
     if let rule { LockdownMode.setRule(rule, for: .riskyFiles) }
     return try body()
 }
+
+func createDirectoryLink(atPath link: String, to destination: String) throws {
+    let manager = FileManager.default
+    do {
+        try manager.createSymbolicLink(atPath: link, withDestinationPath: destination)
+    } catch {
+        #if os(Windows)
+        let targetExisted = manager.fileExists(atPath: destination)
+        var createdRoot: URL?
+        if !targetExisted {
+            var current = URL(fileURLWithPath: destination)
+            while !manager.fileExists(atPath: current.path) {
+                let parent = current.deletingLastPathComponent()
+                if parent.path == current.path { break }
+                createdRoot = current
+                current = parent
+            }
+            try manager.createDirectory(atPath: destination, withIntermediateDirectories: true)
+        }
+        defer {
+            if let createdRoot { try? manager.removeItem(at: createdRoot) }
+        }
+        let systemRoot = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: systemRoot + "\\System32\\cmd.exe")
+        process.arguments = [
+            "/c", "mklink", "/J",
+            link.replacingOccurrences(of: "/", with: "\\"),
+            destination.replacingOccurrences(of: "/", with: "\\")
+        ]
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw error }
+        #else
+        throw error
+        #endif
+    }
+}

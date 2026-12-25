@@ -95,7 +95,6 @@ package = Package(
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
-                .product(name: "HiddenSpace", package: "HiddenChats"),
                 .product(name: "LoomDeveloperBridge", package: "LoomStore"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/SettingsUI",

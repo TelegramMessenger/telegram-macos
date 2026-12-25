@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public final class WindowsKeyboardLanguages {
     public struct Layout: Equatable {
@@ -10,25 +11,13 @@ public final class WindowsKeyboardLanguages {
             let id = UInt32(handle & 0xffff)
             if handle == 0 {
                 language = nil
-            } else if let tag = languageTag, let code = Self.languageCode(tag) {
+            } else if let tag = languageTag, let code = PlatformLanguageTag.languageCode(tag) {
                 language = code
             } else if id & 0x3ff != 0, let locale = NSLocale.localeIdentifier(fromWindowsLocaleCode: id) {
-                language = Self.languageCode(locale)
+                language = PlatformLanguageTag.languageCode(locale)
             } else {
                 language = nil
             }
-        }
-
-        private static func languageCode(_ tag: String) -> String? {
-            guard !tag.isEmpty, tag.utf8.count <= 85 else { return nil }
-            let parts = tag.split(omittingEmptySubsequences: false) { $0 == "-" || $0 == "_" }
-            guard let first = parts.first, (2...3).contains(first.count),
-                  first.allSatisfy({ $0.isASCII && $0.isLetter }),
-                  parts.dropFirst().allSatisfy({ part in
-                      (1...8).contains(part.count) && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-                  }), let code = Locale(identifier: tag).languageCode?.lowercased(),
-                  !["und", "mul", "mis", "zxx"].contains(code) else { return nil }
-            return code
         }
     }
 

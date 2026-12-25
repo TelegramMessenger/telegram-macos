@@ -18,9 +18,9 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/loom"))
 import layout_gate
-LOOM = ROOT / "tools/loom/loom"
 GOLDENS = ROOT / "skins/goldens"
 coverage = runpy.run_path(str(ROOT / "tools/lint-skin-coverage"))
+packer = runpy.run_path(str(ROOT / "skins/pack.py"))
 CONTRACTS = coverage["load_contracts"](str(ROOT))
 POLICY = (ROOT / "packages/LoomTelegram/Sources/LoomTelegram/Prelude.swift").read_text()
 PROTECTED = re.findall(r'"([a-z0-9_.]+)"', POLICY[POLICY.index("enum LoomSkinPolicy"):POLICY.index("public static func isProtected")])
@@ -227,7 +227,7 @@ def compose(skin):
     code, output = run([sys.executable, "-B", ROOT / "skins/pack.py", ROOT / "skins" / skin, "--check"])
     if code:
         problems.append(output.strip() or f"skins/pack.py {skin} --check failed")
-    code, output = run([LOOM, "skin-report", ROOT / "skins" / skin], environment("builtin", ""))
+    code, output = run(packer["loom_command"]("skin-report", str(ROOT / "skins" / skin)), environment("builtin", ""))
     try:
         report = json.loads(output[output.index("{"):])
     except ValueError:
@@ -264,17 +264,18 @@ def use_desktop_runner():
 
 def desktop_runner_path():
     configured = os.environ.get("LOOM_DESKTOP_BIN")
-    if configured:
-        candidate = Path(configured)
-        return candidate if candidate.is_file() and os.access(candidate, os.X_OK) else None
-    for candidate in (
-        ROOT / "packages/Loom/Devkit/desktop/.build/release/LoomDesktop",
-        ROOT / "packages/Loom/Devkit/desktop/.build/debug/LoomDesktop",
-    ):
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return candidate
-    found = shutil.which("LoomDesktop")
-    return Path(found) if found else None
+    builds = ROOT / "packages/Loom/Devkit/desktop/.build"
+    places = [configured] if configured else [builds / "release/LoomDesktop", builds / "debug/LoomDesktop", "LoomDesktop"]
+    return next((Path(found) for place in places if (found := shutil.which(str(place)))), None)
+
+
+def desktop_strings(folder, root=None):
+    source = (root or ROOT) / "Telegram-Mac/en.lproj/Localizable.strings"
+    if not source.is_file():
+        return []
+    strings = folder / source.name
+    strings.write_text(source.read_text(encoding="utf-16"), encoding="utf-8")
+    return ["--strings", strings]
 
 
 def desktop_prelude(file, profiles, root=None):
@@ -355,6 +356,7 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
     screen = file.stem
     env = desktop_environment(skin, screen)
     prelude = desktop_prelude(file, profiles, root)
+    strings = desktop_strings(folder, root)
     failures = []
     scenarios = mock_scenarios(file)
     for scenario in scenarios:
@@ -372,7 +374,7 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
             png = folder / f"{stem}.png"
             sidecar = png.with_suffix(".png.json")
             code, output = run(
-                [runner, file, "--shot", png, "--tree", sidecar, "--theme", desktop_theme_arg(theme, root), "--prelude", prelude, *scenario_args],
+                [runner, file, "--shot", png, "--tree", sidecar, "--theme", desktop_theme_arg(theme, root), "--prelude", prelude, *strings, *scenario_args],
                 env,
             )
             if code:
@@ -381,6 +383,8 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
             if not png.is_file() or png.stat().st_size == 0:
                 failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty image {png.name}")
                 continue
+            if not sidecar.is_file() or sidecar.stat().st_size == 0:
+                failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty tree {sidecar.name}")
             if issues is not None:
                 png.with_suffix(".png.layout").write_text(json.dumps(filter_theme_issues(issues, theme)))
     return failures
@@ -484,7 +488,7 @@ def check_shots(file, skin, out, profiles, reference=None):
                 keep = Path(out) / skin / screen
                 keep.mkdir(parents=True, exist_ok=True)
                 (keep / png.name).write_bytes(data)
-    return (failures if shots else [f"{screen}: loom shot produced no images"]), shots
+    return failures if shots or failures else [f"{screen}: loom shot produced no images"], shots
 
 
 def screen_checks(file):
@@ -498,10 +502,8 @@ def screen_checks(file):
 
 def prepare(skin, screens, scratch):
     if skin == "builtin":
-        problems = runpy.run_path(str(ROOT / "skins/pack.py"))["test_contracts"]()
+        problems = packer["test_contracts"]()
         return problems, {}, None if problems else {}
-    if use_desktop_runner() and not os.environ.get("LOOM_BIN"):
-        return [f"{skin}: named skins require LOOM_BIN profile export, which is not yet supported in LoomDesktop mode (use builtin skin)"], {}, None
     problems, report = compose(skin)
     if problems:
         return problems, report, None
@@ -525,6 +527,10 @@ def export_profiles(skin, screens, scratch, report, root=None):
         code, output = run([env["LOOM_BIN"], "export-profile", profile], env)
         if code:
             return [f"{skin}: cannot export {profile.name} profile\n{output.strip()[-800:]}"], report, None
+        if use_desktop_runner():
+            resources = ((root or ROOT) / coverage["PRELUDE"]).parent
+            shutil.copy(resources / "TelegramLibraries.json", profile)
+            shutil.copytree(resources / "modules", profile / "modules")
         profiles[protected] = profile
     return [], report, profiles
 
@@ -693,13 +699,16 @@ def main():
             only = {file.stem for file in reached}
             print(f"checking {len(reached)} core screens the change reaches: {', '.join(sorted(only))}")
     if use_desktop_runner():
-        if desktop_runner_path() is None:
+        runner = desktop_runner_path()
+        if runner is None:
             sys.exit("LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)")
-    elif not os.environ.get("LOOM_BIN"):
-        code, output = run([LOOM, "--print-bin-path"], environment("builtin", ""))
-        if code or not Path(output.strip()).is_file():
+        os.environ["LOOM_DESKTOP_BIN"] = str(runner)
+    if not os.environ.get("LOOM_BIN"):
+        code, output = run(packer["loom_command"]("--print-bin-path"), environment("builtin", ""))
+        binary = shutil.which(output.strip())
+        if code or not binary:
             sys.exit(output.strip() or "Cannot find the Loom compiler")
-        os.environ["LOOM_BIN"] = output.strip()
+        os.environ["LOOM_BIN"] = binary
     failed = False
     known = []
     for skin in skins:

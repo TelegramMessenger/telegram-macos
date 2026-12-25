@@ -7,7 +7,6 @@ import Postbox
 import SwiftSignalKit
 import InAppSettings
 import LockdownMode
-import PlatformServices
 import TelegramTheme
 
 private let downloadsCopyQueue = Queue(name: "org.telegram.DownloadsCopy", qos: .userInitiated)
@@ -67,16 +66,27 @@ private struct StagedDownload {
     }
 }
 
+private func pathNames(_ url: URL) -> [String] {
+    #if os(Windows)
+    return url.pathComponents.map { $0.lowercased() }
+    #else
+    return url.pathComponents
+    #endif
+}
+
 func restoreDownloadFolder(_ folder: String, standard: String = AutomaticMediaDownloadSettings.defaultSettings.downloadFolder, home: String) {
     let manager = FileManager.default
-    guard !manager.fileExists(atPath: folder) else { return }
+    guard !folder.isEmpty, !home.isEmpty, !manager.fileExists(atPath: folder) else { return }
+    let names = pathNames(URL(fileURLWithPath: folder))
+    guard !names.contains("..") else { return }
+    let isStandard = names == pathNames(URL(fileURLWithPath: standard))
     let parents = sequence(first: folder.nsstring.deletingLastPathComponent) { path in
         let parent = path.nsstring.deletingLastPathComponent
-        return folder == standard && parent != path ? parent : nil
+        return isStandard && parent != path ? parent : nil
     }
-    func components(_ path: String) -> [String] { URL(fileURLWithPath: path).resolvingSymlinksInPath().pathComponents }
+    func components(_ path: String) -> [String] { pathNames(URL(fileURLWithPath: path).followingLinks) }
     guard let parent = parents.first(where: { manager.fileExists(atPath: $0) }), components(parent).starts(with: components(home)) else { return }
-    try? manager.createDirectory(atPath: folder, withIntermediateDirectories: folder == standard)
+    try? manager.createDirectory(atPath: folder, withIntermediateDirectories: isStandard)
 }
 
 public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false, home: String = NSHomeDirectory()) -> Signal<String?, NoError>  {

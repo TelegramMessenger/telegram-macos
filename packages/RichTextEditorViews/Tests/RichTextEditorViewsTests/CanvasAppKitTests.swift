@@ -145,6 +145,9 @@ final class CanvasAppKitTests: AppKitTestCase {
         let canvas = twoParagraphCanvas()
         XCTAssertTrue(canvas.view.isAccessibilityElement())
         XCTAssertEqual(canvas.view.accessibilityRole(), .textArea)
+        XCTAssertEqual(canvas.view.accessibilityLabel(), "Text Editor")
+        canvas.view.setAccessibilityLabel("Article")
+        XCTAssertEqual(canvas.view.accessibilityLabel(), "Article")
     }
 
     func test_headingsUseTheSerifFace() {

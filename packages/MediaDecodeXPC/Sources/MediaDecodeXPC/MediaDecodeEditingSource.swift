@@ -1,4 +1,4 @@
-#if !canImport(MacVideoPixels)
+#if !canImport(MacVideoPixels) || LOOM_PORTABLE
 import Foundation
 import PlatformServices
 

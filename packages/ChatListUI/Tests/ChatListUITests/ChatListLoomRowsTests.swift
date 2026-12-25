@@ -17,7 +17,7 @@ final class ChatListLoomRowsTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        ChatListUIHooks.install(.placeholder)
+        installChatListActions()
         TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { _ in false }))
     }
 

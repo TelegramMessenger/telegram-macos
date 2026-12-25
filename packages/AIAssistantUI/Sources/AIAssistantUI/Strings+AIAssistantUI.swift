@@ -177,7 +177,6 @@ enum L {
         static func liveTranscriptLiveCallContext(_ p1: String, _ p2: String) -> String { Localization.translate(key: "AIAssistant.LiveTranscript.LiveCallContext", hash: 0x21ef2aca00462322, [p1, p2]) }
         static var liveTranscriptNothingSaidYet: String { Localization.translate(key: "AIAssistant.LiveTranscript.NothingSaidYet", hash: 0x7e445318948e8c87) }
         static var liveTranscriptNothingWasSaid: String { Localization.translate(key: "AIAssistant.LiveTranscript.NothingWasSaid", hash: 0xd977a69d62253a19) }
-        static func liveTranscriptSkippedSeconds(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.LiveTranscript.SkippedSeconds_other", pluralHashes: .init(zeroHolder: 0x5a6e6a8b9b727001, zero: 0x9c4c3893e8ceab1b, one: 0xc8a28d928356c363, two: 0xd5f976aa3f6b6c3f, few: 0x2b8d8302e5a54fce, many: 0x6717721bde3020f4, other: 0xa165b8a7d5b28af2), [p1]) }
         static var liveTranscriptSomeone: String { Localization.translate(key: "AIAssistant.LiveTranscript.Someone", hash: 0xfc9f2012eeab4191) }
         static var liveTranscriptStopTheLiveTranscript: String { Localization.translate(key: "AIAssistant.LiveTranscript.StopTheLiveTranscript", hash: 0xf543bb5d7a13aadb) }
         static var liveTranscriptStoppedTheLiveTranscript: String { Localization.translate(key: "AIAssistant.LiveTranscript.StoppedTheLiveTranscript", hash: 0x6e0931f77057e33f) }

@@ -1,7 +1,8 @@
-import AppKit
+import Colors
+import Foundation
 import InputDataUI
 import Localization
-import LoomAppKit; import Colors; import LoomUI
+import LoomUI
 import SwiftSignalKit
 import XCTest
 @testable import AppAnalytics
@@ -19,7 +20,7 @@ final class SharePickerConfirmationTests: XCTestCase {
 
     private func confirm() -> (values: () -> [Bool], completed: () -> Bool) {
         let context = Analytics(clock: { 0 }).captureContext(owner: owner, privacy: .ordinary)
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        let window = FeatureTestWindow(CGSize(width: 400, height: 300))
         var values: [Bool] = [], completed = false
         _ = sharePickerConfirmation(context: context, window: window, header: "Send to Group", information: "Send **2** messages?", ok: "Send").start(next: { values.append($0) }, completed: { completed = true })
         return ({ values }, { completed })

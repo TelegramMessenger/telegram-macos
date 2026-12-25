@@ -1,3 +1,5 @@
+import Foundation
+
 package enum PlatformLanguageTag {
     package static func normalized(_ raw: String) -> String? {
         guard !raw.isEmpty, raw.utf8.count <= 85,
@@ -31,6 +33,10 @@ package enum PlatformLanguageTag {
             }
         }
         return formatted.joined(separator: "-")
+    }
+
+    package static func languageCode(_ raw: String) -> String? {
+        normalized(raw).flatMap { Locale(identifier: $0).languageCode?.lowercased() }
     }
 
     private static func isASCIILetters(_ text: String) -> Bool {

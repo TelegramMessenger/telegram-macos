@@ -14,8 +14,6 @@ public struct DocumentContactSource {
         }
     }
 
-    public static let maximumItemsPerKind = DocumentContactLimits.maximumFieldsPerKind + 1
-
     public var givenName = ""
     public var familyName = ""
     public var middleName = ""

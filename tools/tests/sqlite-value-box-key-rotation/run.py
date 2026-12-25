@@ -24,7 +24,11 @@ with tempfile.TemporaryDirectory(prefix='sqlite-value-box-key-rotation-') as tem
     for name in args.app_tests:
         (tests / name).symlink_to(Path(__file__).resolve().with_name(name))
     if args.app_tests:
-        (tests / 'DatabaseKeyRotation.swift').symlink_to(root / 'Telegram-Mac/account/DatabaseKeyRotation.swift')
+        source = (root / 'Telegram-Mac/account/DatabaseKeyRotation.swift').read_text()
+        for name in ['let queue =', 'func attempt()']:
+            assert source.count('private ' + name) == 1, name
+            source = source.replace('private ' + name, name)
+        (tests / 'DatabaseKeyRotation.swift').write_text(source + 'extension DatabaseKeyRotationFinisher { func attemptNow() -> DatabaseKeyRotationAttempt { queue.sync { attempt() } } }\n')
     (directory / 'Package.swift').write_text('''// swift-tools-version:5.9
 import PackageDescription
 let package = Package(name: "PostboxKeyRotation", platforms: [.macOS(.v10_15)], dependencies: [.package(name: "Postbox", path: ''' + json.dumps(str(postbox)) + '''), .package(name: "SSignalKit", path: ''' + json.dumps(str(root / 'submodules/telegram-ios/submodules/SSignalKit')) + '''), .package(name: "sqlcipher", path: ''' + json.dumps(str(root / 'submodules/telegram-ios/submodules/sqlcipher')) + '''), .package(name: "BuildConfig", path: ''' + json.dumps(str(root / 'submodules/BuildConfig')) + ''')], targets: [.testTarget(name: "PostboxKeyRotationTests", dependencies: [.product(name: "Postbox", package: "Postbox"), .product(name: "SwiftSignalKit", package: "SSignalKit"), .product(name: "sqlcipher", package: "sqlcipher"), .product(name: "BuildConfig", package: "BuildConfig")], path: "Tests/PostboxKeyRotationTests")])

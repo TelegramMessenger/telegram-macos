@@ -111,13 +111,10 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
         proxy: String?,
         proxyBypass: String?
     ) -> SystemProxyResolution {
-        if shouldBypass(url: url, bypassList: proxyBypass) {
+        guard let target = SystemProxyTarget(url), !shouldBypass(target, bypassList: proxyBypass), let proxy else {
             return .direct
         }
-        guard let proxy else {
-            return .direct
-        }
-        return parseProxyString(proxy, scheme: url.scheme?.lowercased() ?? "https")
+        return parseProxyString(proxy, scheme: target.scheme)
     }
 
     public static func parseProxyString(_ raw: String, scheme: String = "https") -> SystemProxyResolution {
@@ -131,7 +128,7 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
             let directive = first.uppercased()
 
             if directive == "SOCKS5" || directive == "SOCKS" {
-                if tokens.count >= 2, let endpoint = parseEndpoint(tokens[1]) {
+                if tokens.count >= 2, let endpoint = SystemProxyEndpoint(socks: tokens[1]) {
                     return .socks5(endpoint)
                 }
                 skipsProxy = true
@@ -156,14 +153,14 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
                     let kind = token[..<equalsIndex].lowercased()
                     let value = String(token[token.index(after: equalsIndex)...])
                     let isSocks = kind == "socks" || kind == "socks5" || kind == "socks5h"
-                    if isSocks, let endpoint = parseEndpoint(value) {
+                    if isSocks, let endpoint = SystemProxyEndpoint(socks: value) {
                         return .socks5(endpoint)
                     }
                     skipsProxy = skipsProxy || isSocks || kind == scheme
                     continue
                 }
 
-                if token.contains("://"), let endpoint = parseEndpoint(token) {
+                if let endpoint = SystemProxyEndpoint(socks: token, needsScheme: true) {
                     return .socks5(endpoint)
                 }
                 skipsProxy = true
@@ -173,84 +170,17 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
         return skipsProxy ? .unavailable : .direct
     }
 
-    public static func parseEndpoint(_ raw: String) -> SystemProxyEndpoint? {
-        var authority = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !authority.isEmpty else { return nil }
-
-        if let schemeRange = authority.range(of: "://") {
-            let scheme = authority[..<schemeRange.lowerBound].lowercased()
-            guard scheme == "socks" || scheme == "socks5" || scheme == "socks5h" else {
-                return nil
-            }
-            authority = String(authority[schemeRange.upperBound...])
-            if let cutIndex = authority.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) {
-                authority = String(authority[..<cutIndex])
-            }
-            if let atIndex = authority.lastIndex(of: "@") {
-                authority = String(authority[authority.index(after: atIndex)...])
-            }
+    private static func shouldBypass(_ target: SystemProxyTarget, bypassList: String?) -> Bool {
+        let host = target.name
+        return (bypassList ?? "").split { $0 == ";" || $0.isWhitespace }.contains {
+            matchesBypassRule(String($0), host: host, scheme: target.scheme, port: target.port)
         }
-
-        guard !authority.isEmpty,
-              !authority.contains(where: \.isWhitespace),
-              !authority.contains("/"),
-              !authority.contains("?"),
-              !authority.contains("#") else {
-            return nil
-        }
-
-        if authority.hasPrefix("[") {
-            guard let closeBracket = authority.firstIndex(of: "]") else {
-                return nil
-            }
-            let host = String(authority[authority.index(after: authority.startIndex)..<closeBracket])
-            let remainder = authority[authority.index(after: closeBracket)...]
-            guard !host.isEmpty,
-                  remainder.hasPrefix(":"),
-                  let port = parsePort(String(remainder.dropFirst())) else {
-                return nil
-            }
-            return SystemProxyEndpoint(host: host, port: port)
-        }
-
-        guard let colonIndex = authority.firstIndex(of: ":"),
-              colonIndex == authority.lastIndex(of: ":") else {
-            return nil
-        }
-
-        let host = String(authority[..<colonIndex])
-        let portString = String(authority[authority.index(after: colonIndex)...])
-        guard !host.isEmpty, let port = parsePort(portString) else {
-            return nil
-        }
-        return SystemProxyEndpoint(host: host, port: port)
-    }
-
-    public static func shouldBypass(url: URL, bypassList: String?) -> Bool {
-        guard let bypassList = bypassList?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !bypassList.isEmpty,
-              let rawHost = url.host,
-              !rawHost.isEmpty else {
-            return false
-        }
-
-        let host = normalizeHost(rawHost)
-        let scheme = url.scheme?.lowercased()
-        let port = effectivePort(for: url)
-
-        let rules = bypassList.split { $0 == ";" || $0.isWhitespace }
-        for rawRule in rules {
-            if matchesBypassRule(String(rawRule), host: host, scheme: scheme, port: port) {
-                return true
-            }
-        }
-        return false
     }
 
     private static func matchesBypassRule(
         _ rawRule: String,
         host: String,
-        scheme: String?,
+        scheme: String,
         port: UInt16?
     ) -> Bool {
         var rule = rawRule.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -258,7 +188,7 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
 
         if rule == "<local>" {
             if host.contains(":") {
-                return isIPv6Loopback(host)
+                return IPAddressText.version6(host) == IPAddressText.version6("::1")
             }
             return !host.contains(".")
         }
@@ -282,15 +212,14 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
             let remainder = rule[rule.index(after: closeBracket)...]
             if !remainder.isEmpty {
                 guard remainder.hasPrefix(":"),
-                      let parsedPort = parsePort(String(remainder.dropFirst())) else {
+                      let parsedPort = UInt16(portText: remainder.dropFirst()) else {
                     return false
                 }
                 rulePort = parsedPort
             }
         } else if let colonIndex = rule.firstIndex(of: ":"),
                   colonIndex == rule.lastIndex(of: ":") {
-            let candidatePort = String(rule[rule.index(after: colonIndex)...])
-            if let parsedPort = parsePort(candidatePort) {
+            if let parsedPort = UInt16(portText: rule[colonIndex...].dropFirst()) {
                 ruleHost = String(rule[..<colonIndex])
                 rulePort = parsedPort
             }
@@ -314,47 +243,6 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
         }
 
         return host == ruleHost
-    }
-
-    private static func normalizeHost(_ rawHost: String) -> String {
-        var host = rawHost.lowercased()
-        if host.hasPrefix("[") && host.hasSuffix("]") {
-            host = String(host.dropFirst().dropLast())
-        }
-        if host.hasSuffix(".") {
-            host.removeLast()
-        }
-        return host
-    }
-
-    private static func effectivePort(for url: URL) -> UInt16? {
-        if let port = url.port {
-            return UInt16(exactly: port)
-        }
-        switch url.scheme?.lowercased() {
-        case "https":
-            return 443
-        case "http":
-            return 80
-        default:
-            return nil
-        }
-    }
-
-    private static func isIPv6Loopback(_ host: String) -> Bool {
-        host == "::1"
-            || host == "0:0:0:0:0:0:0:1"
-            || host == "0000:0000:0000:0000:0000:0000:0000:0001"
-    }
-
-    private static func parsePort(_ string: String) -> UInt16? {
-        guard !string.isEmpty,
-              string.allSatisfy({ $0.isASCII && $0.isNumber }),
-              let port = UInt16(string),
-              port > 0 else {
-            return nil
-        }
-        return port
     }
 
     private static func wildcardMatch(pattern: String, text: String) -> Bool {

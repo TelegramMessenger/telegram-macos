@@ -193,7 +193,9 @@ private extension Peer {
         if case .creator? = (self as? TelegramGroup)?.role { return true }
         return (self as? TelegramChannel)?.flags.contains(.isCreator) == true
     }
+}
 
+extension Peer {
     var isBroadcast: Bool {
         if case .broadcast? = (self as? TelegramChannel)?.info { return true }
         return false

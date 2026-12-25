@@ -17,7 +17,6 @@ import TelegramTheme
 import TelegramUtils
 
 private let installChatDrawnRowsHooksOnce: Void = {
-    ChatDrawnRowsBundle.overrideBundle = Bundle.module
     var hooks = ChatDrawnRowsHooks()
     hooks.isCompactMessageRow = ChatLoomHistoryList.isCompactMessageRow
     hooks.makeWidgetControl = ChatDrawnWidgetControl.make

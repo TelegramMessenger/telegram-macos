@@ -73,7 +73,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary {
                     "storeMonthlyAmount": monthly.map { .int(Int($0.priceCurrencyAndAmount.amount)) } ?? .null,
                     "boostsPerGift": .int(Int(boosts)),
                     "perks": .list(self.context.premiumOrder.premiumValues.map {
-                        ["id": .string($0.rawValue), "business": .bool(StarsHooks.shared.premiumValueIsBusiness($0))]
+                        ["id": .string($0.rawValue), "business": .bool($0.isBusiness)]
                     }),
                     "limits": ["channels": .int(limits.channels_limit_premium), "folders": .int(limits.dialog_filters_limit_premium),
                                "pins": .int(limits.dialog_pinned_limit_premium), "publicLinks": .int(limits.channels_public_limit_premium),
@@ -135,7 +135,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary {
         let prefix = "premium:perk:"
         guard let promo, element.style.image.hasPrefix(prefix),
               let perk = PremiumValue(rawValue: String(element.style.image.dropFirst(prefix.count))),
-              !StarsHooks.shared.premiumValueIsBusiness(perk), perk == .business || context.premiumOrder.premiumValues.contains(perk),
+              !perk.isBusiness, perk == .business || context.premiumOrder.premiumValues.contains(perk),
               let child = LoomScreens.controller("premium.features", context: context, state: ["feature": .string(perk.rawValue)], native: ["configuration": promo, "size": element.frame.size, "back": { [weak self] in self?.onBack?() } as () -> Void]) as? LoomScreenController else { return nil }
         retire()
         feature = child

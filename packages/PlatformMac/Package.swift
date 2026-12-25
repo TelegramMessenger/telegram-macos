@@ -148,5 +148,6 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-    package.targets.first { $0.name == "PlatformLoom" }?.dependencies = ["PlatformMac"]
+    package.targets.removeAll { ["PlatformLoom", "PlatformMacTests"].contains($0.name) }
+    package.products[0] = .library(name: "PlatformMac", targets: ["PlatformMac"])
 }

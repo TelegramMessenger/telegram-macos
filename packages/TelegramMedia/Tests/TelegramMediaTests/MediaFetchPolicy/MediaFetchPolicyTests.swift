@@ -134,7 +134,7 @@ final class MediaFetchPolicyTests: XCTestCase {
             var created = false
             Thread.detachNewThread {
                 started.signal()
-                usleep(UInt32(round % 100) * 10)
+                Thread.sleep(forTimeInterval: TimeInterval(round % 100) * 0.000_01)
                 created = (try? own.write(to: url, options: .withoutOverwriting)) != nil
                 finished.signal()
             }

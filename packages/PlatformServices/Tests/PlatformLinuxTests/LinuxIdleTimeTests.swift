@@ -1,5 +1,6 @@
 import Foundation
 import PlatformLinux
+import PlatformServices
 import XCTest
 
 final class LinuxIdleTimeTests: XCTestCase {
@@ -62,16 +63,16 @@ final class LinuxIdleTimeTests: XCTestCase {
     func testHostReportsIdleTimeThroughLinuxInput() {
         final class Host: LinuxIdleTimeHost {
             let idle: LinuxIdleTime
-            let currentEvent: LinuxInputEvent? = nil
+            let currentEvent: DesktopInputEvent? = nil
             let mouseLocation: CGPoint = .zero
             let pressedMouseButtons = 0
             let keyboardLanguages: [String] = []
             let keyboardLanguage: String? = nil
             let keyboardSelectionDidChange = Notification.Name("LinuxIdleTimeTests.keyboardSelectionDidChange")
             init(idle: LinuxIdleTime) { self.idle = idle }
-            func postEvent(_ event: LinuxInputEvent, atStart: Bool) {}
+            func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
         }
         mutter = 12_000
-        XCTAssertEqual(LinuxInput(host: Host(idle: makeIdle())).idleTime, 12)
+        XCTAssertEqual(DesktopInput(host: Host(idle: makeIdle())).idleTime, 12)
     }
 }

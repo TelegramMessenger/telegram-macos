@@ -168,9 +168,6 @@ public struct BrowserHooks {
     public var game: ((any AccountContextProtocol, MessageId, @escaping (TelegramMediaGame, Peer?) -> Void, @escaping (@escaping ([PeerId]) -> Void) -> Void) -> (key: String, close: () -> Void)?)?
     public var requestMediaPermission: (BrowserMediaPermission) -> Signal<Bool, NoError> = { _ in .single(false) }
     public var makeToolbarLottieHost: () -> (any BrowserToolbarLottieHost)? = { nil }
-    public var folderBotThumbFile: () -> TelegramMediaFile? = { nil }
-    public var urlWithoutScheme: (URL) -> (url: String, host: String)? = { _ in nil }
-    public var explicitUrl: (String) -> String = { $0 }
 
     public init(makeSharePreviewMessage: @escaping (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage,
                 makeInstantViewSession: @escaping (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)? = { _, _, _, _ in nil }) {

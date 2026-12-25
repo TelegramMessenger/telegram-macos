@@ -163,6 +163,10 @@ public final class ChatInteraction {
         }
     }
 
+    private func open(_ url: String, confirm: Bool = false) {
+        ChatHistoryLink.executeLink(ChatHistoryLink.inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, command: sendPlainText, applyProxy: applyProxy, confirm: confirm), nil)
+    }
+
     private func cancelMessageWaits() {
         let works = messageWaits.values
         messageWaits.removeAll()
@@ -173,7 +177,7 @@ public final class ChatInteraction {
         let destination = self.feedEventDestination?(messageId) ?? self.reportFeedEvent.map { report in
             { action in report(messageId, action) }
         }
-        if let destination, let execute = ChatHistoryUIHooks.shared.executeTrackedMessageLink {
+        if let destination, let execute = ChatHistoryLink.executeTrackedMessageLink {
             execute(link, destination)
         } else {
             LinkHooks.shared.openLink(link)
@@ -1384,10 +1388,6 @@ public final class ChatInteraction {
         messageButtonInteractions(with: message, flags: [.inline]).proccess(button, { _ in })
     }
 
-    private func openButtonLink(_ url: String, confirm: Bool) {
-        ChatHistoryLink.execute(inapp: ChatHistoryLink.inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, command: sendPlainText, applyProxy: applyProxy, confirm: confirm))
-    }
-
     private func messageButtonInteractions(with keyboardMessage: Message, flags: ReplyMarkupMessageFlags?) -> ReplyMarkupInteractions {
         if let flags, !isLogInteraction {
             
@@ -1402,7 +1402,9 @@ public final class ChatInteraction {
                 }
                 switch button.action {
                 case let .url(url):
-                    strongSelf.openButtonLink(url, confirm: true)
+
+                    strongSelf.open(url, confirm: true)
+
                 case .text:
                     let count = chatPaidMessageTextCount(ChatTextInputState(inputText: button.title))
                     confirmChatPaidMessages(strongSelf, count: count, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { [weak strongSelf] in
@@ -1446,10 +1448,10 @@ public final class ChatInteraction {
                         switch result {
                         case let .accepted(url):
                             if let url {
-                                strongSelf.openButtonLink(url, confirm: false)
+                                strongSelf.open(url)
                             }
                         case .default:
-                            strongSelf.openButtonLink(url, confirm: true)
+                            strongSelf.open(url, confirm: true)
                         case let .request(domain, bot, clientData, flags, matchCodes, userIdHint):
                             context.confirmLogin(.init(domain: domain, bot: EnginePeer(bot), clientData: clientData, flags: flags, subject: .message(id: callbackTargetMessageId, buttonId: buttonId), matchCodes: matchCodes, userIdHint: userIdHint))
                         }

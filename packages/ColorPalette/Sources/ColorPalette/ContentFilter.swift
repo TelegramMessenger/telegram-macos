@@ -37,7 +37,6 @@ public struct ContentFilter: Hashable, Codable {
         set { currentLock.lock(); currentValue = newValue; currentLock.unlock() }
     }
     public var isIdentity: Bool { saturation >= 1 && tint == nil }
-    private static let luma: [Double] = [0.299, 0.587, 0.114]
 
     @inline(__always)
     private func scalarMatrix() -> (Double, Double, Double, Double, Double, Double, Double, Double, Double) {

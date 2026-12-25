@@ -373,7 +373,7 @@
      switch kind {
 --- a/Sources/PasscodeCore/Passcode.swift
 +++ b/Sources/PasscodeCore/Passcode.swift
-@@ -44,7 +44,7 @@
+@@ -41,7 +41,7 @@
      public func configure(_ configuration: PasscodeConfiguration, privateAccessGroup: (() -> String?)? = nil) throws {
          self.mutex.lock()
          defer { self.mutex.unlock() }
@@ -382,7 +382,7 @@
          guard !configuration.appGroupIdentifier.isEmpty, configuration.appGroupIdentifier.contains(".") else {
              throw PasscodeError.unavailable
          }
-@@ -100,7 +100,7 @@
+@@ -97,7 +97,7 @@
          guard let group = self.resolvePrivateAccessGroup?(), !group.isEmpty else {
              throw PasscodeError.unavailable
          }
@@ -391,7 +391,7 @@
          guard !group.hasPrefix("group."),
                group.hasSuffix("." + configuration.appGroupIdentifier.dropFirst("group.".count)) else {
              throw PasscodeError.unavailable
-@@ -117,110 +117,6 @@
+@@ -114,110 +114,6 @@
      func remove(_ account: String) throws
  }
  
@@ -502,9 +502,47 @@
  public enum PasscodeKind: String, Codable, Sendable {
      case digits4, digits6, alphanumeric
  
-@@ -296,10 +192,7 @@
+@@ -248,7 +144,7 @@
  
-     init(storage: PasscodeStorage, iterations: @escaping () -> Int = PasscodeCrypto.iterations,
+ @available(macOS 10.15, *)
+ public final class PasscodeCredentialStore: @unchecked Sendable {
+-    public static let shared = PasscodeCredentialStore(storage: PasscodeKeychain())
++    public static let shared = PasscodeCredentialStore(storage: PasscodeKeychain(), requiresChoice: true)
+ 
+     public var changes: Signal<Void, NoError> {
+         return self.changesPipe.signal()
+@@ -263,6 +159,8 @@
+         var kind: PasscodeKind?
+         var salt: Data?
+         var iterations: Int?
++        var hash: PasscodeHash?
++        var hasChosen: Bool?
+         var wrappedKey: Data?
+         var unprotectedKey: Data?
+         var protectionEnabled = false
+@@ -271,7 +169,7 @@
+         var biometricCleanup: [String] = []
+ 
+         enum CodingKeys: String, CodingKey {
+-            case version, id, revision, managedPasscode, kind, salt, iterations, databaseTransactionId
++            case version, id, revision, managedPasscode, kind, salt, iterations, hash, hasChosen, databaseTransactionId
+             case wrappedKey, unprotectedKey, biometricAccount, pendingBiometricAccount, biometricCleanup
+             case protectionEnabled = "walletProtection"
+         }
+@@ -288,18 +186,21 @@
+     private let mutex = NSRecursiveLock()
+     private var lockPath: String?
+     private var expectsCredential = false
+-    private let iterationCount: () -> Int
++    private let hash: PasscodeHash
++    private let requiresChoice: Bool
++    private let sessionClock: () -> TimeInterval
++    private var retained: PasscodeSession?
+     private let clock: () -> (boot: Int64, uptime: TimeInterval)
+ 
+-    init(storage: PasscodeStorage, iterations: @escaping () -> Int = PasscodeCrypto.iterations,
++    init(storage: PasscodeStorage, hash: PasscodeHash = .standard, requiresChoice: Bool = false,
++         sessionClock: @escaping () -> TimeInterval = { TimeInterval(posix_clock_nanoseconds(POSIX_CLOCK_MONOTONIC)) / 1_000_000_000 },
           clock: @escaping () -> (Int64, TimeInterval) = {
 -             var time = posix_timeval()
 -             var size = MemoryLayout<posix_timeval>.size
@@ -513,8 +551,14 @@
 +             return (posix_boot_identity(), ProcessInfo.processInfo.systemUptime)
           }) {
          self.storage = storage
-         self.iterationCount = iterations
-@@ -367,7 +260,7 @@
+-        self.iterationCount = iterations
++        self.hash = hash
++        self.requiresChoice = requiresChoice
++        self.sessionClock = sessionClock
+         self.clock = clock
+     }
+ 
+@@ -364,7 +265,7 @@
          }
          var fd: Int32 = -1
          if let lockPath {
@@ -523,7 +567,190 @@
              guard fd >= 0 else {
                  throw PasscodeError.unavailable
              }
-@@ -682,38 +575,7 @@
+@@ -388,7 +289,7 @@
+         }
+         guard let value = try? JSONDecoder().decode(Record.self, from: data), value.version == 1, !value.id.isEmpty,
+               value.revision > 0,
+-              value.kind == nil || (value.salt?.count == 16 && value.iterations != nil && value.wrappedKey?.count == 60),
++              value.kind == nil || (value.salt?.count == 16 && (value.hash?.isAllowed ?? (value.iterations != nil)) && value.wrappedKey?.count == 60),
+               !value.protectionEnabled || (value.kind != nil && value.unprotectedKey == nil),
+               value.protectionEnabled || value.unprotectedKey?.count == 32 else {
+             throw PasscodeError.corrupted
+@@ -405,13 +306,13 @@
+         }
+     }
+ 
+-    private func existingOrCreate() throws -> Record {
++    private func existingOrCreate(saves: Bool = true) throws -> Record {
+         if let record = try self.load() { return record }
+         if try self.storage.read("device", context: nil) == nil {
+             try self.storage.write(PasscodeCrypto.random(32), account: "device", biometric: false)
+         }
+         let record = Record(id: UUID().uuidString, unprotectedKey: try PasscodeCrypto.random(32))
+-        try self.save(record, notify: false)
++        if saves { try self.save(record, notify: false) }
+         return record
+     }
+ 
+@@ -444,7 +345,7 @@
+ 
+     public func migrateLegacy(code: String, kind: PasscodeKind) throws -> PasscodeCredentialReference? {
+         try self.serialized {
+-            var record = try self.existingOrCreate()
++            var record = try self.existingOrCreate(saves: false)
+             if record.managedPasscode { return self.reference(record) }
+             guard let key = record.unprotectedKey else { throw PasscodeError.corrupted }
+             try self.wrap(code: code, kind: kind, key: key, record: &record)
+@@ -461,14 +362,14 @@
+         guard !code.isEmpty,
+               kind == .alphanumeric || (code.allSatisfy { $0.isASCII && $0.isNumber } && code.count == (kind == .digits6 ? 6 : 4)) else { throw PasscodeError.invalidCode }
+         let salt = try PasscodeCrypto.random(16)
+-        let iterations = self.iterationCount()
+-        var kek = try PasscodeCrypto.derive(code: code, deviceSecret: self.deviceSecret(), salt: salt, iterations: iterations)
++        var kek = try PasscodeCrypto.derive(code: code, deviceSecret: self.deviceSecret(), salt: salt, iterations: nil, hash: self.hash)
+         defer { kek.resetBytes(in: 0 ..< kek.count) }
+         let wrapped = try PasscodeCrypto.seal(key, key: kek, context: "credential.v1:\(record.id):\(kind.rawValue)")
+         guard try PasscodeCrypto.open(wrapped, key: kek, context: "credential.v1:\(record.id):\(kind.rawValue)") == key else { throw PasscodeError.corrupted }
+         record.kind = kind
+         record.salt = salt
+-        record.iterations = iterations
++        record.iterations = nil
++        record.hash = self.hash
+         record.wrappedKey = wrapped
+     }
+ 
+@@ -497,23 +398,30 @@
+         }
+         return try self.serialized {
+             guard let record = try self.load(), let kind = record.kind, let salt = record.salt,
+-                  let iterations = record.iterations, let wrapped = record.wrappedKey else { throw PasscodeError.authenticationRequired }
++                  let wrapped = record.wrappedKey else { throw PasscodeError.authenticationRequired }
+             if let reference, reference.id != record.id { throw PasscodeError.staleAuthorization }
++            let generation = PasscodeSession.currentGeneration
+             var attempts = try self.attempts()
+             let remaining = Int(max(0, min(60, ceil(attempts.deadline - self.clock().uptime))))
+             guard remaining == 0 else { throw PasscodeError.cooldown(remaining) }
+-            var kek = try PasscodeCrypto.derive(code: kind.normalize(code), deviceSecret: self.deviceSecret(), salt: salt, iterations: iterations)
++            var kek = try PasscodeCrypto.derive(code: kind.normalize(code), deviceSecret: self.deviceSecret(), salt: salt, iterations: record.iterations, hash: record.hash)
+             defer { kek.resetBytes(in: 0 ..< kek.count) }
+             let key: Data
+             do { key = try PasscodeCrypto.open(wrapped, key: kek, context: "credential.v1:\(record.id):\(kind.rawValue)") }
+             catch {
++                guard generation == PasscodeSession.currentGeneration else { throw PasscodeError.staleAuthorization }
+                 attempts.count = min(1_000_000, attempts.count + 1)
+                 attempts.deadline = attempts.count >= 6 ? self.clock().uptime + 60 : 0
+                 try self.storage.write(JSONEncoder().encode(attempts), account: "attempts", biometric: false)
+                 throw PasscodeError.invalidCode
+             }
+             try self.storage.remove("attempts")
+-            return PasscodeSession(credentialId: record.id, revision: record.revision, key: key, scope: scope, authentication: .passcode, lifetime: lifetime)
++            let session = PasscodeSession(credentialId: record.id, revision: record.revision, key: key, scope: scope, authentication: .passcode, lifetime: lifetime)
++            guard generation == PasscodeSession.currentGeneration else {
++                session.invalidate()
++                throw PasscodeError.staleAuthorization
++            }
++            return session
+         }
+     }
+ 
+@@ -539,6 +447,7 @@
+     public func unprotectedSession(namespace: String, lifetime: PasscodeSession.Lifetime = .standard) throws -> PasscodeSession {
+         guard !namespace.isEmpty else { throw PasscodeError.authenticationRequired }
+         return try self.serialized {
++            guard try !self.requiresChoice || self.load()?.hasChosen == true else { throw PasscodeError.authenticationRequired }
+             let record = try self.existingOrCreate()
+             guard !record.protectionEnabled, let key = record.unprotectedKey else { throw PasscodeError.authenticationRequired }
+             return PasscodeSession(credentialId: record.id, revision: record.revision, key: key, scope: .resource(namespace: namespace), lifetime: lifetime)
+@@ -569,7 +478,7 @@
+     private func updatePasscode(_ code: String, kind: PasscodeKind, access: PasscodeSession?, createSession: Bool, databaseTransactionId: String? = nil) throws -> (reference: PasscodeCredentialReference, session: PasscodeSession?) {
+         guard !Task.isCancelled else { throw PasscodeError.cancelled }
+         if let access { try self.requirePasscodeManagement(access) }
+-        var record = try self.existingOrCreate()
++        var record = try self.existingOrCreate(saves: false)
+         let isInitialSetup = record.kind == nil
+         var key: Data
+         if record.kind != nil {
+@@ -588,6 +497,7 @@
+         try self.wrap(code: code, kind: kind, key: key, record: &record)
+         if isInitialSetup {
+             record.protectionEnabled = true
++            record.hasChosen = true
+             record.unprotectedKey = nil
+         }
+         record.managedPasscode = true
+@@ -615,6 +525,7 @@
+             }
+             record.unprotectedKey = enabled ? nil : try session.withKey { $0 }
+             record.protectionEnabled = enabled
++            record.hasChosen = true
+             if !enabled, let account = record.biometricAccount {
+                 record.biometricCleanup.append(account)
+                 record.biometricAccount = nil
+@@ -633,6 +544,8 @@
+             record.kind = nil
+             record.salt = nil
+             record.iterations = nil
++            record.hash = nil
++            record.hasChosen = true
+             record.wrappedKey = nil
+             record.protectionEnabled = false
+             record.managedPasscode = true
+@@ -658,6 +571,54 @@
+         }
+     }
+ 
++    public func hasChosenProtection() throws -> Bool {
++        try self.serialized { try self.load()?.hasChosen == true }
++    }
++
++    public func continueWithoutPasscode() throws {
++        try self.serialized {
++            var record = try self.existingOrCreate()
++            guard record.kind == nil else { throw PasscodeError.authenticationRequired }
++            record.hasChosen = true
++            record.managedPasscode = true
++            try self.save(record)
++        }
++    }
++
++    public func retain(_ session: PasscodeSession) throws {
++        try self.serialized {
++            _ = try self.validatedRecord(session)
++            guard session.authentication == .passcode else { throw PasscodeError.authenticationRequired }
++            self.retained?.invalidate()
++            self.retained = try session.withKey {
++                PasscodeSession(credentialId: session.credentialId, revision: session.revision, key: $0, scope: .resource(namespace: "retained"),
++                                authentication: .passcode, expiresAt: self.sessionClock() + 15 * 60, uptime: self.sessionClock)
++            }
++        }
++    }
++
++    public func retainedSession(namespace: String) throws -> PasscodeSession? {
++        guard !namespace.isEmpty else { throw PasscodeError.authenticationRequired }
++        return try self.serialized {
++            guard let retained = self.retained else { return nil }
++            guard (try? self.validatedRecord(retained)) != nil else {
++                self.endRetention()
++                return nil
++            }
++            return try retained.withKey {
++                PasscodeSession(credentialId: retained.credentialId, revision: retained.revision, key: $0, scope: .resource(namespace: namespace),
++                                authentication: .passcode, expiresAt: retained.expiresAt, uptime: self.sessionClock)
++            }
++        }
++    }
++
++    public func endRetention() {
++        self.mutex.lock()
++        defer { self.mutex.unlock() }
++        self.retained?.invalidate()
++        self.retained = nil
++    }
++
+     public func resumeCleanup() throws {
+         try self.serialized {
+             guard var record = try self.load() else { return }
+@@ -679,38 +640,7 @@
  
      public func enableBiometrics(session: PasscodeSession, context: LAContext) throws {
          try session.require(scope: .settings, passcode: true)
@@ -565,7 +792,23 @@
      public func authenticateBiometrics(context: LAContext, scope: PasscodeSession.Scope, lifetime: PasscodeSession.Lifetime = .standard) throws -> PasscodeSession {
 --- a/Sources/PasscodeCore/PasscodeCrypto.swift
 +++ b/Sources/PasscodeCore/PasscodeCrypto.swift
-@@ -94,7 +94,7 @@
+@@ -34,11 +34,12 @@
+         return min(maximumIterations, max(minimumIterations, value))
+     }
+ 
+-    static func derive(code: String, deviceSecret: Data, salt: Data, iterations: Int) throws -> Data {
+-        guard deviceSecret.count == 32, salt.count == 16,
+-              (minimumIterations ... maximumIterations).contains(iterations) else { throw PasscodeError.corrupted }
++    static func derive(code: String, deviceSecret: Data, salt: Data, iterations: Int?, hash: PasscodeHash?) throws -> Data {
++        guard deviceSecret.count == 32, salt.count == 16 else { throw PasscodeError.corrupted }
+         var password = Data(HMAC<SHA256>.authenticationCode(for: Data(("telegram.passcode.v1\0" + code).utf8), using: SymmetricKey(data: deviceSecret)))
+         defer { password.resetBytes(in: 0 ..< password.count) }
++        if let hash { return try hash.key(password: password, salt: salt) }
++        guard let iterations, (minimumIterations ... maximumIterations).contains(iterations) else { throw PasscodeError.corrupted }
+         var key = Data(count: 32)
+         let status = password.withUnsafeBytes { passwordBytes in
+             salt.withUnsafeBytes { saltBytes in
+@@ -94,10 +95,16 @@
      }
  
      private static let registryLock = NSRecursiveLock()
@@ -574,7 +817,16 @@
      private static var revocationGeneration: UInt64 = 0
      private static var applicationAvailable = false
  
-@@ -156,7 +156,7 @@
++    static var currentGeneration: UInt64 {
++        self.registryLock.lock()
++        defer { self.registryLock.unlock() }
++        return self.revocationGeneration
++    }
++
+     public let id = UUID()
+     public let scope: Scope
+     public let lifetime: Lifetime
+@@ -156,7 +163,7 @@
          self.uptime = uptime
          Self.registryLock.lock()
          self.generation = Self.revocationGeneration
@@ -583,7 +835,7 @@
          Self.registryLock.unlock()
          if let expiresAt = self.expiresAt {
              DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + max(0, expiresAt - uptime())) { [weak self] in self?.invalidate() }
-@@ -198,7 +198,7 @@
+@@ -198,7 +205,7 @@
          return try self.withKey { accessKey in
              let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: accessKey),
                  salt: Data(namespace.utf8), info: Data(domain.utf8), outputByteCount: 32)
@@ -592,7 +844,7 @@
              defer { derivedKey.resetBytes(in: 0 ..< derivedKey.count) }
              return try body(derivedKey)
          }
-@@ -238,7 +238,7 @@
+@@ -238,7 +245,7 @@
          }
          guard self.applicationAvailable != available else { return }
          self.applicationAvailable = available
@@ -601,7 +853,7 @@
              if !available, session.lifetime == .standard {
                  session.invalidate()
              } else if available {
-@@ -285,7 +285,7 @@
+@@ -285,7 +292,7 @@
          let retainIsValid = retained?.isValidLocked == true
          Self.revocationGeneration &+= 1
          if retainIsValid { retained?.generation = Self.revocationGeneration }
@@ -610,6 +862,17 @@
              value.invalidate()
          }
      }
+--- a/Sources/PasscodeCoreTests/PasscodeDatabaseTransactionTests.swift
++++ b/Sources/PasscodeCoreTests/PasscodeDatabaseTransactionTests.swift
+@@ -40,7 +40,7 @@
+     }
+ 
+     private func store(_ storage: TransactionTestStorage) -> PasscodeCredentialStore {
+-        return PasscodeCredentialStore(storage: storage, iterations: { PasscodeCrypto.minimumIterations })
++        return PasscodeCredentialStore(storage: storage, hash: PasscodeHash(kind: "argon2id", memory: 8, passes: 1, lanes: 1))
+     }
+ 
+     func testOldCredentialWithoutTransactionFieldStillAuthenticates() throws {
 --- a/Sources/Postbox/IpcPipe.swift
 +++ b/Sources/Postbox/IpcPipe.swift
 @@ -1,6 +1,7 @@
@@ -920,6 +1183,46 @@
      }
      
      return tokens
+--- a/Sources/Postbox/TimeBasedCleanup.swift
++++ b/Sources/Postbox/TimeBasedCleanup.swift
+@@ -420,19 +420,21 @@
+                     }
+                     
+                     if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: totalSizeBasedPath), includingPropertiesForKeys: [.fileSizeKey, .fileResourceIdentifierKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
+-                        var fileIds = Set<Data>()
++                        var fileIds = Set<FileIdentity>()
+                         loop: for url in enumerator {
+                             guard let url = url as? URL else {
+                                 continue
+                             }
+-                            if let fileId = (try? url.resourceValues(forKeys: Set([.fileResourceIdentifierKey])))?.fileResourceIdentifier as? Data {
++                            var value = posix_stat()
++                            if posix_statPath(url.path, &value) == 0 {
++                                let fileId = FileIdentity(device: UInt64(UInt32(bitPattern: value.st_dev)), inode: UInt64(value.st_ino))
+                                 if fileIds.contains(fileId) {
+                                     continue loop
+                                 }
+                                 
+-                                if let value = (try? url.resourceValues(forKeys: Set([.fileSizeKey])))?.fileSize, value != 0 {
++                                if value.st_size != 0 {
+                                     fileIds.insert(fileId)
+-                                    totalApproximateSize += Int64(value)
++                                    totalApproximateSize += Int64(value.st_size)
+                                 }
+                             }
+                         }
+@@ -443,11 +445,6 @@
+                 if totalApproximateSize <= bytesLimit {
+                     performSizeMapping = false
+                 }
+-                #if DEBUG
+-                if "".isEmpty {
+-                    performSizeMapping = true
+-                }
+-                #endif
+                 
+                 print("TimeBasedCleanup: id: \(randomId) performSizeMapping: \(performSizeMapping)")
+                 
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
 @@ -49,7 +49,7 @@

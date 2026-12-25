@@ -40,7 +40,6 @@ public protocol WindowsCursorHost: AnyObject {
 public typealias WindowsHapticsHost = DesktopHapticsHost
 public typealias WindowsSoundPlayback = PlatformSound
 public typealias WindowsSoundHost = DesktopSoundHost
-public typealias WindowsSound = DesktopSound
 public typealias WindowsFeedback = DesktopFeedback<WindowsCursorResource>
 
 public extension DesktopFeedback where Cursor == WindowsCursorResource {

@@ -14,13 +14,25 @@ state nextKey = 0.0
 state legEnd = -1.0
 state ramped = -1.0
 state backdrop = [0, 0, 0, 1] from theme.components(.background)
-state drag = [0, 0]
+state drag = [0, 0, 0]
 state playback = [:]
 state values = ["width": 34, "speed": 0.241660973353061, "done": 0]
 state resting = false
+state grip = gramDiamondLoose
+state opened = false
+state shows = true
+state turning = false
+state flash = [0, -10]
 
 func transfer() = playback.mode == "transfer"
 func reference() = playback.mode == "reference"
+func field() = playback.mode == "field"
+func opening() = field() && playback.opening == true && !opened
+func fieldScale() = playback.width / 34
+func canvas() = field() && (opening() || grip.at >= 0 || grip.value != 0) ? 220 * fieldScale() : width
+func fieldMotion() = [...gramDiamondMotion(), "interrupted": true, "sway": 1, "speed": values.speed, "bursts": []]
+func fieldZoom() = min(2.4, max(0.05, playback.width * 1.52 / max(canvas(), 1) * (1 + 2.75 * grip.value) * (opening() ? values.scale ?? playback.openingScale : 1)))
+func fieldLens() = !field() || grip.value <= 0.001 || (playback.digit ?? "") == "" ? nil : gramDiamondLens(grip.value, canvas(), fieldZoom(), backdrop[0] + backdrop[1] + backdrop[2] > 1.5, [playback.dx - 32, playback.dy, 64, 64], true)
 func transferMotion(from) = [...from, "mode": nil, "interrupted": true, "release": 10, "sway": 2.4, "speed": values.speed, "impulse": false]
 func referenceMotion(impulse) = [...gramDiamondMotion(), "mode": "reference", "speed": gramDiamondSpeed, "bursts": [], "impulse": impulse, "pitchSpring": impulse ? -1 : 0]
 func referenceDone() = reference() && m.time >= gramDiamondReferenceEnd - 0.000001 && !(m.impulse ?? false)
@@ -31,9 +43,9 @@ func referenceStep(m, dt) {
     return [...held, "time": moved.time, "speed": m.speed]
 }
 func transferStars() = ["on": values.done == 1, "zoom": 0.55, "opacity": 1, "emission": 0.3, "fade": 0, "burst": 0.7, "steady": false]
-func stoneZoom() = transfer() || reference() ? min(2.4, max(0.05, (transfer() ? values.width : playback.width ?? 0) * 1.52 / max(transfer() ? values.canvas ?? width : width, 1))) : 0.72
-func moving() = gramDiamondBusy(m) || (ramped >= 0 && m.time - ramped < 0.1)
-func motionMode() = transfer() ? "continuous" : (reference() ? "reference" : "entrance")
+func stoneZoom() = field() ? fieldZoom() : transfer() || reference() ? min(2.4, max(0.05, (transfer() ? values.width : playback.width ?? 0) * 1.52 / max(transfer() ? values.canvas ?? width : width, 1))) : 0.72
+func moving() = gramDiamondBusy(m) || opening() || grip.at >= 0 || (ramped >= 0 && m.time - ramped < 0.1)
+func motionMode() = transfer() || field() ? "continuous" : (reference() ? "reference" : "entrance")
 
 on values(v) {
     let finishing = (v.done ?? 0) == 1 && values.done != 1
@@ -52,6 +64,8 @@ on playback(p) {
 }
 
 on keyEvent(name, velocity, decay) {
+    if name == "settled" { opened = true }
+    if name == "spin" && !shows { turning = true }
     if name == "spin" && !referenceDone() { m = gramDiamondSpin(m, velocity, decay) }
     if name == "rest" { resting = true }
     if name == "replay" && reference() && referenceDone() {
@@ -61,13 +75,31 @@ on keyEvent(name, velocity, decay) {
     }
 }
 
+on show(value) {
+    shows = !field() || value
+    if shows { turning = false }
+}
+
+func hold(holding) {
+    let now = env.reduceMotion ? m.time : g3d.time() - origin
+    let next = holding ? gramDiamondPress(gramDiamondNow(m, now), now) : gramDiamondRelease(m, now, env.reduceMotion ? 0 : drag[2], false)
+    m = holding || env.reduceMotion ? next : [...next, "pitchSpring": next.pitchSpring - 2.6]
+    drag = [0, 0, 0]
+    nextKey = now
+    grip = gramDiamondGripped(grip, holding, now, env.reduceMotion)
+    if holding { emit("held") }
+}
+
 on tick(dt) {
     if origin < 0 {
         origin = g3d.time() - dt
         if transfer() { m = transferMotion([...gramDiamondMotion(), "bursts": []]) }
         if reference() { m = referenceMotion(!env.reduceMotion) }
+        if field() { m = fieldMotion() }
     }
     let now = g3d.time() - origin
+    let before = m
+    if grip.at >= 0 { grip = [...grip, "value": gramDiamondGrip(grip, now), "at": grip.holding || gramDiamondGripping(grip, now) ? grip.at : -1] }
     if reference() {
         m = referenceStep(m, dt)
         shown = gramDiamondShown(m, m, 0)
@@ -82,11 +114,25 @@ on tick(dt) {
         legEnd = start + shown.ease
         nextKey = now + (gramDiamondFast(m) ? 0 : 0.05)
     }
+    if field() { flash = gramDiamondFlash(flash, before, m, m.time - before.time, m.time) }
 }
 
-ZStack { if !resting { GramDiamondView(m: m, shown: shown, width: width, height: height, origin: origin, reduced: env.reduceMotion, backdrop: backdrop, tickFps: moving() ? 0 : gramDiamondTickFps(m, legEnd),
-    zoom: stoneZoom(), stars: transfer() ? transferStars() : (reference() ? [...gramDiamondStars, "on": false] : gramDiamondStars), mode: motionMode(), paused: referenceDone()) } }.frame(width: width, height: height)
-    .onTap { if !env.reduceMotion { let now = g3d.time() - origin; m = gramDiamondTap(gramDiamondNow(m, now), x - width / 2); nextKey = now } }
+ZStack(alignment: .topLeading) {
+    if field() {
+        ZStack { ZStack(alignment: .top) { Text(playback.digit ?? "").font(size: 34, weight: "bold", design: "rounded").color("#FFFFFF") }.frame(width: 64, height: 64, alignment: .top).id("gramDiamondLens") }.opacity(0)
+    }
+    if !resting && (shows || turning) {
+        GramDiamondView(m: m, shown: shown, width: canvas(), height: field() ? canvas() : height, origin: origin, appearance: values.cool == 1 ? 2 : 0, reduced: env.reduceMotion, backdrop: backdrop, tickFps: moving() ? 0 : gramDiamondTickFps(m, legEnd),
+            zoom: stoneZoom(), stars: transfer() ? transferStars() : (reference() || field() ? [...gramDiamondStars, "on": false] : gramDiamondStars), mode: motionMode(), paused: referenceDone(), flash: field() ? flash[1] : nil, lens: fieldLens())
+            .offset(x: field() ? (width - canvas()) / 2 : 0, y: field() ? (height - canvas()) / 2 : 0)
+    }
+    if field() && shows {
+        HitArea(width: 64 * fieldScale(), height: 64 * fieldScale()).offset(x: (width - 64 * fieldScale()) / 2, y: (height - 64 * fieldScale()) / 2).pressOpacity(1).accessibility(role: "none")
+            .onPress { hold(pressed) }
+            .onDrag { m = gramDiamondMove(m, dx - drag[0], dy - drag[1], 220 * fieldScale(), env.reduceMotion ? m.time : g3d.time() - origin); drag = [dx, dy, vx] }.dragThreshold(0).id("grip")
+    }
+}.frame(width: width, height: height, alignment: .topLeading)
+    .onTap { if !env.reduceMotion && !field() { let now = g3d.time() - origin; m = gramDiamondTap(gramDiamondNow(m, now), x - width / 2); nextKey = now } }
     .onDrag { let now = g3d.time() - origin
         if began { m = gramDiamondPress(gramDiamondNow(m, now), now); drag = [0, 0]; nextKey = now }
         m = gramDiamondMove(m, dx - drag[0], dy - drag[1], min(width, height), now); drag = [dx, dy]

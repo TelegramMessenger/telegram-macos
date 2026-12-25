@@ -119,10 +119,6 @@ struct SvgDocument {
         case none, color, gradient(SvgText)
     }
 
-    private enum Unit {
-        case user, points, picas, millimeters, centimeters, inches, percent, em, ex
-    }
-
     private struct Style {
         var matrix = SvgMatrix.identity
         var fill = Paint.color, stroke = Paint.none

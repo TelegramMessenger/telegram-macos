@@ -82,8 +82,6 @@ public enum LoomAppSpeechCommand: Equatable {
 
 public typealias LoomAppLockdown = (enabled: Bool, categories: [(id: String, supported: [String], rule: String, defaultRule: String)])
 
-public enum LoomAppLockdownCommand: Equatable { case enable, disable(title: String, text: String, ok: String), setRule(category: String, rule: String) }
-
 public struct LoomAppDataAppHooks {
     public let theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: () -> LoomAppInfo
     public let copy: (String, String, LoomCall) -> Void, liteModeChanged: () -> Void, update: Signal<LoomAppUpdate, NoError>
@@ -108,7 +106,8 @@ public struct LoomAppDataAppHooks {
     public let skins: (catalog: SkinCatalog, choose: (String) -> Void, manage: (LoomCall, String, String, String) -> Void), shortcuts: Shortcuts
     public let speech: Signal<LoomAppSpeech, NoError>, speechCommand: (LoomAppSpeechCommand) -> Void
     public let passlocked: Signal<Bool, NoError>
-    public let lockdown: Signal<LoomAppLockdown, NoError>, lockdownCommand: (LoomAppLockdownCommand, LoomCall) -> Void
+    public typealias Lockdown = (state: Signal<LoomAppLockdown, NoError>, enable: () -> Void, disable: (LoomCall, String, String, String) -> Void, setRule: (String, String) -> Void)
+    public let lockdown: Lockdown
     public let confirmSlider: (dissolve: (LoomCall, String) -> Void, slide: (LoomCall, Double, Double, String) -> Void, interacting: (LoomCall, Bool) -> Void)
     public let passcodeMeasure: (LoomCall) -> Int
     public let modelViewer: (LoomCall, String) -> Void
@@ -119,7 +118,7 @@ public struct LoomAppDataAppHooks {
                 proxy: @autoclosure () -> Proxy? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
                 speech: Signal<LoomAppSpeech, NoError> = .never(), speechCommand: @escaping (LoomAppSpeechCommand) -> Void = { _ in },
                 passlocked: Signal<Bool, NoError> = .single(false),
-                lockdown: Signal<LoomAppLockdown, NoError> = .never(), lockdownCommand: @escaping (LoomAppLockdownCommand, LoomCall) -> Void = { _, _ in },
+                lockdown: Lockdown = (.never(), {}, { _, _, _, _ in }, { _, _ in }),
                 confirmSlider: (dissolve: (LoomCall, String) -> Void, slide: (LoomCall, Double, Double, String) -> Void, interacting: (LoomCall, Bool) -> Void) = ({ _, _ in }, { _, _, _, _ in }, { _, _ in }),
                 passcodeMeasure: @escaping (LoomCall) -> Int = { _ in 0 },
                 modelViewer: @escaping (LoomCall, String) -> Void = { _, _ in }) {
@@ -128,7 +127,7 @@ public struct LoomAppDataAppHooks {
         (self.features, self.sendKeyChanged, self.shortcuts) = (features, sendKeyChanged, shortcuts)
         (self.speech, self.speechCommand) = (speech, speechCommand)
         self.passlocked = passlocked
-        (self.proxy, self.skins, self.lockdown, self.lockdownCommand, self.confirmSlider, self.passcodeMeasure, self.modelViewer) = (proxy().map { $0 }, skins, lockdown, lockdownCommand, confirmSlider, passcodeMeasure, modelViewer)
+        (self.proxy, self.skins, self.lockdown, self.confirmSlider, self.passcodeMeasure, self.modelViewer) = (proxy().map { $0 }, skins, lockdown, confirmSlider, passcodeMeasure, modelViewer)
     }
 }
 
@@ -182,7 +181,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             let info = hooks.info()
             emit(LoomAppDataUpdate(LoomAppData.appInfo(name: info.name, version: info.version, build: info.build, channel: info.channel, liquidGlass: info.liquidGlass, arch: LoomAppDataAppBackend.arch)))
             return {}
-        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.mapValues(Value.bool))) }
+        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.hasForceTouch]) { $1 }.mapValues(Value.bool))) }
         case .callDevices, .callInputLevel: return callDevices.start(requestRead, emit)
         case .captureDefaults:
             func send() { emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: FastSettings.defaultVideoShare().map { "camera:" + $0 }, screen: FastSettings.defaultScreenShare().map { "desktop:" + $0 }))) }
@@ -194,7 +193,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             signal = shortcuts.changes |> deliverOnMainQueue |> map { _ in LoomAppDataAppBackend.shortcutsRecord(shortcuts.settings, shortcuts.commands) }
         case .speech: signal = hooks.speech |> map(Self.speechRecord)
         case .passlocked: signal = hooks.passlocked |> distinctUntilChanged |> map(Value.bool)
-        case .lockdown: signal = hooks.lockdown |> map(Self.lockdownRecord)
+        case .lockdown: signal = hooks.lockdown.state |> map(Self.lockdownRecord)
         case .update:
             signal = hooks.update |> distinctUntilChanged |> map { u in
                 LoomAppData.appUpdate(critical: u.critical, store: u.store, status: u.status, error: u.error, downloadedBytes: u.downloadedBytes, totalBytes: u.totalBytes, version: u.version, text: u.text)
@@ -288,9 +287,9 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .setCaptureMicrophone(let inputOn): FastSettings.updateVCShareMicro(inputOn)
         case _ where requestAction.operation.hostKey != nil:
             (hostObject(requestAction.operation.hostKey!, call) as? any LoomAppDataHost)?.perform(requestAction, call: call)
-        case .enableLockdown: hooks.lockdownCommand(.enable, call)
-        case .disableLockdown(let inputTitle, let inputText, let inputOk): hooks.lockdownCommand(.disable(title: inputTitle, text: inputText, ok: inputOk), call)
-        case .setLockdownRule(let inputCategory, let inputRule): hooks.lockdownCommand(.setRule(category: inputCategory, rule: inputRule), call)
+        case .enableLockdown: hooks.lockdown.enable()
+        case .disableLockdown(let inputTitle, let inputText, let inputOk): hooks.lockdown.disable(call, inputTitle, inputText, inputOk)
+        case .setLockdownRule(let inputCategory, let inputRule): hooks.lockdown.setRule(inputCategory, inputRule)
         case .confirmDissolve(let inputEvent): hooks.confirmSlider.dissolve(call, inputEvent)
         case .confirmSlide(let inputTarget, let inputDuration, let inputEvent): hooks.confirmSlider.slide(call, inputTarget, inputDuration, inputEvent)
         case .confirmInteracting(let inputActive): hooks.confirmSlider.interacting(call, inputActive)
@@ -346,6 +345,11 @@ extension LoomAppDataAppBackend {
 
 package enum LoomAppSettingsCatalog {
     static let liteKeys = LiteMode.allKeys.map(\.rawValue), sendKeys: [(String, SendingType)] = [("enter", .enter), ("cmd_enter", .cmdEnter)]
+    #if os(macOS)
+    static let hasForceTouch = true
+    #else
+    static let hasForceTouch = false
+    #endif
     static let forceTouch: [(String, ForceTouchAction)] = [("react", .react), ("reply", .reply), ("edit", .edit), ("forward", .forward), ("preview_media", .previewMedia)]
     package static func make(accountManager: AccountManager<TelegramAccountManagerTypes>, liteModeChanged: @escaping () -> Void, sendKeyChanged: @escaping (String) -> Void = { _ in }) -> [LoomAppSetting] {
         func observing(_ signal: Signal<Value, NoError>) -> (@escaping (Value) -> Void) -> () -> Void {

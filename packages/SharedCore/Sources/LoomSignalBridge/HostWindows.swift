@@ -27,6 +27,7 @@ public protocol HandlerWindow: PlatformWindow, LoomRoutedWindow {
     func place(_ frame: CGRect, below window: LoomHostWindow?)
     func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool
     func orderFront(_ sender: Any?)
+    func deminiaturize(_ sender: Any?)
     func performClose(_ sender: Any?)
     func orderOut(_ sender: Any?)
     @discardableResult func makeFirstResponder(_ target: LoomFocusTarget?) -> Bool
@@ -134,7 +135,7 @@ public protocol LoomWindowFlight: AnyObject {
 
 public protocol WindowSource: AnyObject {}
 
-#if os(macOS)
+#if os(macOS) && !LOOM_PORTABLE
 public typealias GlassTransform = LoomPluginTransform
 public extension LoomPlatformView {
     var slotName: String? {

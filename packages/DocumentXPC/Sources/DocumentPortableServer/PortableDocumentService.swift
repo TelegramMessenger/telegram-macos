@@ -91,7 +91,7 @@ public enum PortableDocumentService {
                 let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
                 return icon.preview(fitting: size, pixelLimit: limit / 4)
             }
-            guard PortableDocumentPicture.isMarkup(input.data) else {
+            guard isSVGMarkup(input.data) else {
                 failure = .unsupportedInput
                 return nil
             }

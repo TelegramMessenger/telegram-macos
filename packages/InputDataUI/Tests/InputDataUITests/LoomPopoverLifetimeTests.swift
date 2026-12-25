@@ -13,7 +13,7 @@ final class LoomPopoverLifetimeTests: XCTestCase {
             UITestBootstrap.window(400, 300, x: $0, titled: true)
         }
         anchor = LoomView(document: Document(nodes: [Node(kind: .spacer)]), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
-                          frame: NSRect(x: 100, y: 100, width: 40, height: 20), trust: .app)
+                          frame: NSRect(x: 100, y: 140, width: 40, height: 20), trust: .app)
         windows[0].contentView?.addSubview(anchor)
     }
 
@@ -47,6 +47,29 @@ final class LoomPopoverLifetimeTests: XCTestCase {
         let closed = try open()
         windows[0].close()
         XCTAssertFalse(closed.isActive)
+    }
+
+    func testPopoverStandsAboveOrBelowItsAnchorInEitherDirectionOfTheContent() throws {
+        for replaced in [false, true] {
+            #if os(macOS)
+            if replaced {
+                windows[0].contentView = LoomHostView(frame: windows[0].contentView?.bounds ?? .zero)
+                windows[0].contentView?.addSubview(anchor)
+                XCTAssertEqual(windows[0].contentView?.isFlipped, true)
+            }
+            #endif
+            let content = try XCTUnwrap(windows[0].contentView)
+            for (edge, up) in [(NSRectEdge.maxX, CGFloat(10)), (.maxY, -15)] {
+                let panel = LoomScreenHost(frame: NSRect(x: 0, y: 0, width: 120, height: 80))
+                panel.readyOnce()
+                let handle = try XCTUnwrap(LoomPopovers.show(panel, in: anchor, rect: { NSRect(x: 0, y: 0, width: 40, height: 20) }, edge: edge, inset: NSPoint(x: 0, y: up), isStatic: true))
+                XCTAssertTrue(handle.isShown)
+                let frame = panel.view.convert(panel.view.bounds, to: content)
+                let top = content.isFlipped ? anchor.frame.minY - frame.minY : frame.maxY - anchor.frame.maxY
+                XCTAssertEqual(top, up + 7 + (edge == .maxX ? 80 : 0), "\(edge) \(replaced)")
+                handle.close(animated: false)
+            }
+        }
     }
 
     func testClosedPopoverIsReleased() throws {
