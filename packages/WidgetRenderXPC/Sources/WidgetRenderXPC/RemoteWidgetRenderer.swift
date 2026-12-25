@@ -919,7 +919,7 @@ final class Receiver: WidgetRenderClientXPC {
         lock.unlock()
     }
 
-    func reset() {
+    private func enqueueVisual(_ body: () -> Void) {
         guard !orphaned else {
             return
         }
@@ -928,13 +928,19 @@ final class Receiver: WidgetRenderClientXPC {
             lock.unlock()
             return
         }
-        pendingReset = true
-        pendingSurfacesBySlot.removeAll()
-        pendingFrame = nil
+        body()
         let schedule = claimVisual()
         lock.unlock()
         if schedule {
             scheduleVisual()
+        }
+    }
+
+    func reset() {
+        enqueueVisual {
+            pendingReset = true
+            pendingSurfacesBySlot.removeAll()
+            pendingFrame = nil
         }
     }
 
@@ -946,78 +952,24 @@ final class Receiver: WidgetRenderClientXPC {
             overload()
             return
         }
-        guard !orphaned else {
-            return
-        }
-        lock.lock()
-        guard owner != nil else {
-            lock.unlock()
-            return
-        }
-        let generation = (surfaceGeneration[slot] ?? 0) + 1
-        surfaceGeneration[slot] = generation
-        pendingSurfacesBySlot[slot] = (allocation, generation)
-        let schedule = claimVisual()
-        lock.unlock()
-        if schedule {
-            scheduleVisual()
+        enqueueVisual {
+            let generation = (surfaceGeneration[slot] ?? 0) + 1
+            surfaceGeneration[slot] = generation
+            pendingSurfacesBySlot[slot] = (allocation, generation)
         }
     }
 
     func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {
-        guard !orphaned else {
-            return
-        }
-        lock.lock()
-        guard owner != nil else {
-            lock.unlock()
-            return
-        }
-        pendingFrame = (number, slot, width, height, top, sizes, surfaceGeneration[slot] ?? 0)
-        let schedule = claimVisual()
-        lock.unlock()
-        if schedule {
-            scheduleVisual()
+        enqueueVisual {
+            pendingFrame = (number, slot, width, height, top, sizes, surfaceGeneration[slot] ?? 0)
         }
     }
 
     private let decodeQueue = DispatchQueue(label: "widget.render.decode", qos: .userInitiated)
     private var pendingState: Data?
 
-    func state(_ data: Data) {
-        guard !orphaned, !budget.isTripped, admitRate(data.count) else {
-            return
-        }
-        guard data.count <= WidgetRenderXPCInterface.maxStateBytes else {
-            return
-        }
-        lock.lock()
-        let idle = pendingState == nil
-        pendingState = data
-        lock.unlock()
-        guard idle else {
-            return
-        }
-        decodeQueue.async { [weak self] in
-            guard let self = self else {
-                return
-            }
-            self.lock.lock()
-            let latest = self.pendingState
-            self.pendingState = nil
-            self.lock.unlock()
-            guard let latest = latest, let decoded = WidgetRenderXPCInterface.decodeReply(WidgetRenderState.self, from: latest)?.bounded else {
-                return
-            }
-            self.onMain { $0.received(state: decoded) }
-        }
-    }
-
-    func surfaces(_ data: Data) {
-        guard !orphaned, !budget.isTripped, admitRate(data.count) else {
-            return
-        }
-        guard data.count <= WidgetRenderXPCInterface.maxMessageBytes else {
+    private func enqueueLatest<T>(_ data: Data, maxBytes: Int, into slot: ReferenceWritableKeyPath<Receiver, Data?>, decode: @escaping (Data) -> T?, apply: @escaping (RemoteWidgetRenderer, T) -> Void) {
+        guard !orphaned, !budget.isTripped, admitRate(data.count), data.count <= maxBytes else {
             return
         }
         lock.lock()
@@ -1025,8 +977,8 @@ final class Receiver: WidgetRenderClientXPC {
             lock.unlock()
             return
         }
-        let idle = pendingSurfaces == nil
-        pendingSurfaces = data
+        let idle = self[keyPath: slot] == nil
+        self[keyPath: slot] = data
         lock.unlock()
         guard idle else {
             return
@@ -1036,15 +988,26 @@ final class Receiver: WidgetRenderClientXPC {
                 return
             }
             self.lock.lock()
-            let latest = self.pendingSurfaces
-            self.pendingSurfaces = nil
+            let latest = self[keyPath: slot]
+            self[keyPath: slot] = nil
             self.lock.unlock()
-            guard let latest = latest, let decoded = WidgetRenderXPCInterface.decodeReply([WidgetRemoteSurface].self, from: latest) else {
+            guard let latest = latest, let decoded = decode(latest) else {
                 return
             }
-            let bounded = Array(decoded.prefix(WidgetRenderXPCInterface.maxSurfaces))
-            self.onMain { $0.received(surfaces: bounded) }
+            self.onMain { apply($0, decoded) }
         }
+    }
+
+    func state(_ data: Data) {
+        enqueueLatest(data, maxBytes: WidgetRenderXPCInterface.maxStateBytes, into: \.pendingState, decode: {
+            WidgetRenderXPCInterface.decodeReply(WidgetRenderState.self, from: $0)?.bounded
+        }, apply: { $0.received(state: $1) })
+    }
+
+    func surfaces(_ data: Data) {
+        enqueueLatest(data, maxBytes: WidgetRenderXPCInterface.maxMessageBytes, into: \.pendingSurfaces, decode: {
+            WidgetRenderXPCInterface.decodeReply([WidgetRemoteSurface].self, from: $0).map { Array($0.prefix(WidgetRenderXPCInterface.maxSurfaces)) }
+        }, apply: { $0.received(surfaces: $1) })
     }
 
     func died(_ reason: String) {
