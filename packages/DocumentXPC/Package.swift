@@ -94,6 +94,7 @@ package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies 
 #endif
 #if os(Windows)
 package.targets.append(.target(name: "DocumentWindowsPDFNative", linkerSettings: ["ole32", "runtimeobject"].map { .linkedLibrary($0) }))
+package.products.append(.library(name: "DocumentWindowsPDFNative", targets: ["DocumentWindowsPDFNative"]))
 package.targets.first { $0.name == "DocumentPortableServer" }?.dependencies += ["DocumentWindowsPDFNative"]
 #endif
 package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += [platform, windows]

@@ -12,6 +12,10 @@ enum PortableImageDecodeService {
     private static let pool = ImageDecodeSessionPool(memory: ImageDecodeWorkingSet.sharedBudget, maximumBytes: 384 * 1024 * 1024, expiryQueue: DispatchQueue(label: "ImageDecode.session-expiry", qos: .utility))
     private static let sessions = ImageDecodeSourceSessions { ImageDecodeSourceSession<AnimatedPicture, ImageDecodeOptions>(pool: pool, clock: { ProcessInfo.processInfo.systemUptime }) { data, _ in try AnimatedPicture(data) } }
 
+    static func prepare() {
+        PortablePDFPicture.prepare()
+    }
+
     static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
         if ImageDecodeOperation(request.operation) == .warmUp { return .success(Data()) }
         let workingSet = ImageDecodeWorkingSet()
@@ -54,6 +58,9 @@ enum PortableImageDecodeService {
             }
             if WindowsBitmap.matches(request.source) { return try bitmap(request, workingSet: workingSet, isCancelled: isCancelled) }
             if PhotoshopPicture.matches(request.source) { return try photoshop(request, workingSet: workingSet, isCancelled: isCancelled) }
+            if request.source.starts(with: [0x25, 0x50, 0x44, 0x46, 0x2d]) {
+                return try PortablePDFPicture.decode(request, workingSet: workingSet, isCancelled: isCancelled)
+            }
             if NetpbmPicture.hasHeader(request.source) {
                 return try netpbm(request, workingSet: workingSet, isCancelled: isCancelled)
             }
