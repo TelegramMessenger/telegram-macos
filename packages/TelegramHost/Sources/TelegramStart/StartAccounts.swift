@@ -17,7 +17,7 @@ enum StartAccounts {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let (lock, listener) = try StartLinks.hold(folder, links: links, openLinks: openLinks, warn: warn)
         let temporary = folder.appendingPathComponent("temporary-media")
-        try? FileManager.default.removeItem(at: temporary)
+        do { try FileManager.default.removeItem(at: temporary) } catch CocoaError.fileNoSuchFile {} catch { warn("temporary-media could not be emptied: \(error)") }
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         temporaryMediaFolder = temporary.path + "/"
         let (key, encryption) = try DatabaseKey.open(in: folder, secrets: Platform.current.secrets, warn: warn), root = folder.path, logger = Logger(rootPath: root, basePath: root + "/logs")

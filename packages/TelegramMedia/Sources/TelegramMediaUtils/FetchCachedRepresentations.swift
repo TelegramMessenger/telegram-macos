@@ -216,10 +216,6 @@ private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaRe
     } |> runOn(Queue.concurrentDefaultQueue())
 }
 
-private func accountRecordIdPathName(_ id: AccountRecordId) -> String {
-    return "account-\(UInt64(bitPattern: id.int64))"
-}
-
 private enum FetchVideoFirstFrameError {
     case generic
 }

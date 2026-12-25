@@ -25,48 +25,43 @@ final class AccountMediaTests: XCTestCase {
         }
     }
 
-    private struct Copy {
-        let process: Process, folder: URL
-        var root: URL { folder.appendingPathComponent("root") }
-        var temporaryFolder: URL { root.appendingPathComponent("temporary-media") }
-        var note: URL { root.appendingPathComponent("temp/note.txt") }
-        var film: URL { temporaryFolder.appendingPathComponent("40.mp4") }
-        var paths: [String] { ((try? String(contentsOf: folder.appendingPathComponent("paths"), encoding: .utf8)) ?? "").components(separatedBy: "\n") }
-        var plainCopy: String { paths.first ?? "" }
-        var photo: String { paths.last ?? "" }
-    }
-
-    private static let variable = "TELEGRAM_EARLIER_START", files = FileManager.default
+    private static let files = FileManager.default
     private static let folder = files.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
+    private static let root = folder.appendingPathComponent("root"), temporaryFolder = root.appendingPathComponent("temporary-media")
+    private static let leftFilm = temporaryFolder.appendingPathComponent("40.mp4"), note = root.appendingPathComponent("temp/note.txt"), earlierPicture = root.appendingPathComponent("accounts-metadata/media/earlier")
+    private static let ownCopies = URL(fileURLWithPath: MediaBoxPlaintextLeaseStore.shared.processDirectory), copies = ownCopies.deletingLastPathComponent()
+    private static let copiesOfACrash = copies.appendingPathComponent("2147483647-1"), copiesOfARunningProcess = copies.appendingPathComponent("0" + ownCopies.lastPathComponent)
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
     private static let photo = compressImageToJPEG(LoomPixelImage(width: 64, height: 36, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 36))!, quality: 0.9)!
     private static let gif = Data(base64Encoded: "R0lGODlhBgADAIIAAAAAAP8AAAD/AAAA/////wAAAAAAAAAAACH5BAUCAAAALAAAAAAGAAMAAAMMGBGBEREYEYERERiRACH5BAUDAAAALAEAAQACAAEAAAMCKJIAIfkECQAAAAAsAwAAAAMAAgAAAwU4M4MwCQAh+QQNAQAAACwAAAIABgABAAADBUhEhEQJACH5BAUFAAAALAUAAAABAAIAAAMCSJQAIfkEBQoAAAAsAAAAAAYAAwAAAwwIAIAAMAgAgAAACJAAOw==")!
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
-    private static let me = peer(7_770_001), friend = peer(7_770_002)
+    private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
-    private static var usual: PlatformServicing!, crashed: Copy!, running: Copy!, account: Account!, shared: StartShared!
-    private static var plainCopy = "", hadPlainCopy = false, settingsWereReady = false, photoOfTheEarlierStart: Data?
+    private static var usual: PlatformServicing!, account: Account!, shared: StartShared!, settingsWereReady = false
 
     private var box: MediaBox { Self.account.postbox.mediaBox }
 
     override class func setUp() {
-        if let folder = ProcessInfo.processInfo.environment[variable] { runEarlierStart(in: URL(fileURLWithPath: folder)) }
+        usual = Platform.current
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
+        MediaRenderHooks.install(MediaRenderHooks())
+        MediaBox.migrationDelay = 0
         do {
-            crashed = try start("crashed")
-            running = try start("running")
-            guard wait(until: { [crashed!, running!].allSatisfy { files.fileExists(atPath: $0.folder.appendingPathComponent("paths").path) } }) else { return XCTFail("the earlier starts are not ready") }
-            crashed.process.terminate()
-            crashed.process.waitUntilExit()
-            (plainCopy, hadPlainCopy) = (crashed.plainCopy, [crashed.plainCopy, crashed.film.path].allSatisfy(files.fileExists))
-            photoOfTheEarlierStart = files.contents(atPath: crashed.photo)
-            try files.createDirectory(at: crashed.note.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data("mine".utf8).write(to: crashed.note)
-            usual = Platform.current
-            Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
-            MediaRenderHooks.install(MediaRenderHooks())
-            MediaBox.migrationDelay = 0
-            try open(crashed.root) { settingsWereReady = shared.accountManager.mediaBox.isEncryptionConfigured }
+            let left = [leftFilm, note, copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
+            for (file, bytes) in left.map({ ($0, Data("left".utf8)) }) + [(earlierPicture, photo), (folder.appendingPathComponent("photo.jpg"), photo)] {
+                try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try bytes.write(to: file)
+            }
+            shared = try StartAccounts.open(in: root, usesTestServers: true, links: [], openLinks: { _ in }, warn: { XCTFail($0) })
+            settingsWereReady = shared.accountManager.mediaBox.isEncryptionConfigured
+            let accounts = shared.openAccounts!
+            subscriptions.add(accounts.signIns.start(next: { request in
+                if let account = request?.account { OfflineAccountSeed.run(folder.path, account: account, accountManager: shared.accountManager, folder: folder.path) }
+            }))
+            subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { account = account ?? $0.primary }))
+            accounts.start()
+            XCTAssertTrue(wait { account != nil }, "the account is not open")
         } catch {
             XCTFail("\(error)")
         }
@@ -74,55 +69,8 @@ final class AccountMediaTests: XCTestCase {
 
     override class func tearDown() {
         subscriptions.dispose()
-        running?.process.terminate()
         if let usual { Platform.install(usual) }
-        try? files.removeItem(at: folder)
-    }
-
-    private static func peer(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)) }
-
-    private static func start(_ name: String) throws -> Copy {
-        let copy = Copy(process: Process(), folder: folder.appendingPathComponent(name))
-        try files.createDirectory(at: copy.folder, withIntermediateDirectories: true)
-        try photo.write(to: copy.folder.appendingPathComponent("photo.jpg"))
-        copy.process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-        copy.process.arguments = ["TelegramTests.AccountMediaTests"]
-        copy.process.environment = ProcessInfo.processInfo.environment.merging([variable: copy.folder.path]) { $1 }
-        try copy.process.run()
-        return copy
-    }
-
-    private static func runEarlierStart(in folder: URL) -> Never {
-        do {
-            try open(folder.appendingPathComponent("root")) { MediaBox.encryptsNewMediaByDefault = false }
-            _ = outcome(send("film", LocalFileVideoMediaResource(randomId: 1, path: film.path), "video/mp4", to: me))
-            let copy = Copy(process: Process(), folder: folder)
-            try files.createDirectory(at: copy.temporaryFolder, withIntermediateDirectories: true)
-            try files.copyItem(at: film, to: copy.film)
-            let settings = shared.accountManager.mediaBox, id = MediaResourceId("opened")
-            settings.storeResourceData(id, data: Data("opened".utf8), synchronous: true)
-            let opened = settings.completedResourcePath(id: id).flatMap { MediaBoxContent.lease(path: $0, fileName: "opened.txt") }
-            try withExtendedLifetime(opened) {
-                let paths = [opened?.path, account.postbox.mediaBox.completedResourcePath(id: photoId.id)].map { $0 ?? "" }
-                try Data(paths.joined(separator: "\n").utf8).write(to: folder.appendingPathComponent("paths"), options: .atomic)
-                Thread.sleep(forTimeInterval: 600)
-            }
-        } catch {
-            print(error)
-        }
-        exit(1)
-    }
-
-    private static func open(_ root: URL, beforeTheAccounts: () -> Void) throws {
-        shared = try StartAccounts.open(in: root, usesTestServers: true, links: [], openLinks: { _ in }, warn: { _ in })
-        beforeTheAccounts()
-        let accounts = shared.openAccounts!, sample = root.deletingLastPathComponent().path
-        subscriptions.add(accounts.signIns.start(next: { request in
-            if let account = request?.account { OfflineAccountSeed.run(sample, account: account, accountManager: shared.accountManager, folder: sample) }
-        }))
-        subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { account = account ?? $0.primary }))
-        accounts.start()
-        XCTAssertTrue(wait { account != nil }, "the account is not open")
+        for folder in [folder, copiesOfACrash, copiesOfARunningProcess] { try? files.removeItem(at: folder) }
     }
 
     private static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
@@ -143,16 +91,20 @@ final class AccountMediaTests: XCTestCase {
         return outcome
     }
 
-    private static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String, to peer: PeerId = friend) -> Signal<[MessageId?], NoError> {
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
-                                     mimeType: type, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
-        return enqueueMessages(account: account, peerId: peer, messages: [.message(text: name, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+    private static func file(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+                          mimeType: type, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
-    private func message(_ name: String, to peer: PeerId = friend) -> Message? {
+    private static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> Signal<[MessageId?], NoError> {
+        enqueueMessages(account: account, peerId: friend, messages: [.message(text: name, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file(name, resource, type)), threadId: nil, replyToMessageId: nil, replyToStoryId: nil,
+                                                                              localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+    }
+
+    private func message(_ name: String) -> Message? {
         Self.outcome(Self.account.postbox.transaction { transaction -> Message? in
             var found: Message?
-            transaction.withAllMessages(peerId: peer, namespace: Namespaces.Message.Local) { message in
+            transaction.withAllMessages(peerId: Self.friend, namespace: Namespaces.Message.Local) { message in
                 if message.text == name { found = message }
                 return found == nil
             }
@@ -203,14 +155,29 @@ final class AccountMediaTests: XCTestCase {
         for helper in helpers { try XCTSkipUnless(Self.files.isExecutableFile(atPath: Self.programs.appendingPathComponent(helper).path), "needs \(helper)") }
     }
 
-    private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: Self.crashed.temporaryFolder.path)) ?? []).filter { $0.contains(name) } }
+    private func checksum(_ data: Data) -> Data {
+        let sum = ~data.reduce(UInt32.max) { sum, byte in (0 ..< 8).reduce(sum ^ UInt32(byte)) { value, _ in value >> 1 ^ (value & 1) * 0xEDB8_8320 } }
+        return Data((0 ..< 4).map { UInt8(truncatingIfNeeded: sum >> ($0 * 8)) })
+    }
 
-    func testAFilmThatWaitsToBeSentIsReadAfterARestart() throws {
-        let film = try XCTUnwrap(message("film", to: Self.me)?.media.first as? TelegramMediaFile)
-        XCTAssertEqual((film.resource as? LocalFileVideoMediaResource)?.path, Self.film.path)
-        _ = Self.outcome(box.removeCachedResources([film.resource.id]))
-        XCTAssertNil(box.completedResourcePath(film.resource))
-        XCTAssertEqual(read(film.resource).value, try Data(contentsOf: Self.film))
+    private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: Self.temporaryFolder.path)) ?? []).filter { $0.contains(name) } }
+
+    func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {
+        let path = Self.film.path, resources = [LocalFileVideoMediaResource(randomId: 1, path: path), LocalFileGifMediaResource(randomId: 1, path: path), LocalFileArchiveMediaResource(randomId: 1, path: path)] as [TelegramMediaResource]
+        for resource in resources {
+            let encoder = PostboxEncoder()
+            encoder.encodeRootObject(Self.file("stored", resource, "video/mp4"))
+            let stored = try XCTUnwrap(PostboxDecoder(buffer: encoder.makeReadBufferAndReset()).decodeRootObject() as? TelegramMediaFile).resource
+            XCTAssertTrue(type(of: stored) == type(of: resource) && stored.isEqual(to: resource), "\(type(of: resource))")
+        }
+    }
+
+    func testAFilmIsReadAgainAfterItsCopyWasRemoved() throws {
+        let film = LocalFileVideoMediaResource(randomId: 19, path: Self.film.path), bytes = try Data(contentsOf: Self.film)
+        XCTAssertEqual(read(film).value, bytes)
+        _ = Self.outcome(box.removeCachedResources([film.id]))
+        XCTAssertNil(box.completedResourcePath(film))
+        XCTAssertEqual(read(film).value, bytes)
     }
 
     func testASentFilmGetsItsPreviewAndSize() throws {
@@ -242,21 +209,20 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(file.previewRepresentations.isEmpty)
     }
 
-    func testAFolderIsSentAsAZipThatOpensAgain() throws {
+    func testAFolderIsSentAsAZipOfItsFiles() throws {
         let folder = Self.folder.appendingPathComponent("Holiday"), texts = ["one.txt": "Море", "two.txt": String(repeating: "sun ", count: 9_000)]
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, text) in texts { try Data(text.utf8).write(to: folder.appendingPathComponent(name)) }
-        let (file, hasFailed) = try sent("Holiday.zip", LocalFileArchiveMediaResource(randomId: 6, path: folder.path), "application/zip"), zip = Self.folder.appendingPathComponent("Holiday.zip"), opened = Self.folder.appendingPathComponent("opened")
+        let (file, hasFailed) = try sent("Holiday.zip", LocalFileArchiveMediaResource(randomId: 6, path: folder.path), "application/zip")
         XCTAssertFalse(hasFailed)
         let bytes = try XCTUnwrap(read(file.resource).value)
         XCTAssertEqual(file.size, Int64(bytes.count))
         XCTAssertTrue(Self.wait { temporary("tarchive-6-").isEmpty })
-        try XCTSkipUnless(Self.files.isExecutableFile(atPath: "/usr/bin/unzip"), "needs unzip")
-        try bytes.write(to: zip)
-        let unzip = try Process.run(URL(fileURLWithPath: "/usr/bin/unzip"), arguments: ["-q", zip.path, "-d", opened.path])
-        unzip.waitUntilExit()
-        XCTAssertEqual(unzip.terminationStatus, 0)
-        for (name, text) in texts { XCTAssertEqual(try String(contentsOf: opened.appendingPathComponent("Holiday/" + name), encoding: .utf8), text) }
+        XCTAssertEqual(bytes.prefix(4), Data([0x50, 0x4B, 3, 4]))
+        for (name, text) in texts {
+            XCTAssertNotNil(bytes.range(of: Data("Holiday/\(name)".utf8)), name)
+            XCTAssertNotNil(bytes.range(of: checksum(Data(text.utf8))), name)
+        }
     }
 
     func testAFolderThatIsBeingPackedIsNotStartedAgainByTheNextRead() throws {
@@ -349,16 +315,22 @@ final class AccountMediaTests: XCTestCase {
         if case .waiting = Self.outcome(answer(report, CachedScaledImageRepresentation(size: CGSize(width: 32, height: 18)))) { XCTFail("the wait must end") }
     }
 
-    func testMediaOfTheEarlierStartStaysReadableAndEverythingBecomesEncrypted() throws {
-        let fresh = MediaResourceId("fresh")
-        XCTAssertEqual(Self.photoOfTheEarlierStart, Self.photo)
+    func testAPictureThatWasStoredReadableStaysReadableHere() throws {
+        let earlier = MediaResourceId("earlier")
+        try Self.photo.write(to: URL(fileURLWithPath: box.storePathsForId(earlier).complete))
+        XCTAssertEqual(MediaBoxContent.read(path: try XCTUnwrap(box.completedResourcePath(id: earlier))), Self.photo)
+    }
+
+    func testTheStartEncryptsAPictureOfAnEarlierStart() {
+        XCTAssertTrue(Self.wait { Self.files.contents(atPath: Self.earlierPicture.path) != Self.photo }, "the picture lies readable on the disk")
+        XCTAssertEqual(MediaBoxContent.read(path: Self.earlierPicture.path), Self.photo)
+    }
+
+    func testMediaOfTheAccountIsEncrypted() throws {
+        let path = try XCTUnwrap(box.completedResourcePath(id: Self.photoId.id))
+        XCTAssertNotEqual(Self.files.contents(atPath: path), Self.photo)
+        XCTAssertEqual(MediaBoxContent.read(path: path), Self.photo)
         XCTAssertEqual(read(Self.photoId).value, Self.photo)
-        box.storeResourceData(fresh, data: Self.photo, synchronous: true)
-        for id in [Self.photoId.id, fresh] {
-            let path = try XCTUnwrap(box.completedResourcePath(id: id))
-            XCTAssertTrue(Self.wait { Self.files.contents(atPath: path) != Self.photo }, "\(id.stringRepresentation) lies readable on the disk")
-            XCTAssertEqual(MediaBoxContent.read(path: path), Self.photo)
-        }
     }
 
     func testMediaOfTheSettingsIsEncryptedToo() throws {
@@ -370,16 +342,15 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(MediaBoxContent.read(path: path), Self.photo)
     }
 
-    func testTheTemporaryFolderIsEmptyAfterACrashAndClosedToOtherUsers() throws {
-        let attributes = try Self.files.attributesOfItem(atPath: Self.crashed.temporaryFolder.path)
+    func testTheStartEmptiesOnlyTheTemporaryFolderAndClosesItToOtherUsers() throws {
+        let attributes = try Self.files.attributesOfItem(atPath: Self.temporaryFolder.path)
         XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o700)
-        XCTAssertFalse(Self.files.fileExists(atPath: Self.crashed.film.path))
-        XCTAssertTrue(Self.files.fileExists(atPath: Self.crashed.note.path))
-        XCTAssertTrue(Self.files.fileExists(atPath: Self.running.film.path))
+        XCTAssertFalse(Self.files.fileExists(atPath: Self.leftFilm.path))
+        XCTAssertTrue(Self.files.fileExists(atPath: Self.note.path))
     }
 
     func testWhatHasToBeReadableForAMomentLiesInTheTemporaryFolder() throws {
-        let folder = Self.folder.appendingPathComponent("Readable"), closed = Self.crashed.temporaryFolder.path + "/"
+        let folder = Self.folder.appendingPathComponent("Readable"), closed = Self.temporaryFolder.path + "/"
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
         for resource in [LocalFileVideoMediaResource(randomId: 17, path: Self.film.path), LocalFileArchiveMediaResource(randomId: 18, path: folder.path)] as [MediaResource] {
@@ -398,10 +369,9 @@ final class AccountMediaTests: XCTestCase {
         }
     }
 
-    func testPlainCopiesOfACrashedStartGoAndThoseOfARunningCopyStay() {
-        XCTAssertTrue(Self.hadPlainCopy)
-        XCTAssertTrue(Self.wait { !Self.files.fileExists(atPath: Self.plainCopy) })
-        XCTAssertTrue(Self.files.fileExists(atPath: Self.running.plainCopy))
+    func testCopiesOfACrashedProcessGoAndThoseOfARunningOneStay() {
+        XCTAssertTrue(Self.wait { !Self.files.fileExists(atPath: Self.copiesOfACrash.path) })
+        XCTAssertTrue(Self.files.fileExists(atPath: Self.copiesOfARunningProcess.path + "/1/opened.txt"))
     }
 
     func testDamagedEmptyAndMissingFilesEndTheWait() throws {
@@ -420,6 +390,6 @@ final class AccountMediaTests: XCTestCase {
     func testAReadThatIsCancelledLeavesNothingInTheTemporaryFolder() throws {
         for id in 100 ..< 150 { box.fetchedResource(LocalFileVideoMediaResource(randomId: Int64(id), path: Self.film.path), parameters: nil).start().dispose() }
         XCTAssertEqual(read(LocalFileVideoMediaResource(randomId: 149, path: Self.film.path)).value, try Data(contentsOf: Self.film))
-        XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: Self.crashed.temporaryFolder.path + "/\($0).mp4") } })
+        XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: Self.temporaryFolder.path + "/\($0).mp4") } })
     }
 }

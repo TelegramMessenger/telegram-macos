@@ -76,6 +76,6 @@ for (owner, helpers, libraries) in [
     ("MediaDecodeXPC", ["MediaDecodeService"], ["arm64", "x64"].map { "ffmpeg/build/\($0)/include/libavformat/avformat.h" }),
 ] where libraries.contains(where: { FileManager.default.fileExists(atPath: native + $0) }) {
     package.dependencies.append(.package(name: owner, path: "../" + owner))
-    package.targets.first { $0.name == "TelegramLinux" }?.dependencies += helpers.map { .product(name: $0, package: owner) }
+    package.targets.first { $0.name == "TelegramLinux" }!.dependencies += helpers.map { .product(name: $0, package: owner) }
 }
 #endif

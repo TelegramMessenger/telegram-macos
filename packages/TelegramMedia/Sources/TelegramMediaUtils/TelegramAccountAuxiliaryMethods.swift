@@ -1,5 +1,6 @@
 import Foundation
 import ImageDecodeXPC
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -9,9 +10,12 @@ import TelegramMediaResources
 public func prepareAccountMedia() {
     registerTelegramMediaResources()
     MediaBox.encryptsNewMediaByDefault = true
-    Queue.concurrentBackgroundQueue().async {
-        MediaBoxPlaintextLeaseStore.shared.removeAbandonedProcessDirectories()
-    }
+    Queue.concurrentBackgroundQueue().async { removeAbandonedCopies(in: .shared) }
+}
+
+func removeAbandonedCopies(in store: MediaBoxPlaintextLeaseStore) {
+    guard Platform.current.regularFiles.isOwnedDirectory(store.rootPath) else { return }
+    store.removeAbandonedProcessDirectories()
 }
 
 public let telegramAccountAuxiliaryMethods: AccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResource: { postbox, resource, range, tag in
