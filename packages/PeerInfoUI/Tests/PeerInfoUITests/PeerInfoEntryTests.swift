@@ -255,8 +255,8 @@ final class PeerInfoEntryTests: XCTestCase {
                     actions = peerInfoHeaderActions(arguments: args, peerView: view, peer: broadcast, threadId: nil, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
                 }
                 let buttons = actions.buttons + actions.buttons.flatMap { ($0["subItems"]?.asList ?? []).compactMap { if case let .record(item) = $0 { return item } else { return nil } } }
-                let animations = buttons.compactMap { $0["animation"]?.asString }.filter { $0 == "menu_mute" || $0 == "menu_unmuted" }
-                return animations.first.map { $0 == "menu_unmuted" }
+                guard let button = buttons.first(where: { $0["action"]?.asString == "mute" }), let label = button["label"]?.asString else { return nil }
+                return label == "PeerInfo.Action.Unmute"
             }
             XCTAssertEqual(try shownAsMuted(chat: .default, topic: nil, byDefault: true), true)
             XCTAssertEqual(try shownAsMuted(chat: .default, topic: nil, byDefault: false), false)
