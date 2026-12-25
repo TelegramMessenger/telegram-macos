@@ -44,6 +44,7 @@ public final class TelegramStart {
         LoomScreenController.defaultLayers = .init(claims: LocalAnimationLayers.claims, make: { element, _ in LocalAnimationLayers.make(element) })
         window = PortableWindow(size: size)
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
+        navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared.accountManager, window: window)
         WindowChrome.install()
         NavigationBarStyle.makeContext = { [unowned self] in environment.refreshTheme() }

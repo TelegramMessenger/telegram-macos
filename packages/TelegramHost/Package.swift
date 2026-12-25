@@ -56,6 +56,7 @@ let package = Package(
             .product(name: "LottieRemoteHooks", package: "LottiePlayer"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
         ]),
     ]
 )
