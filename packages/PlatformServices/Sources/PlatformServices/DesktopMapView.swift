@@ -17,11 +17,34 @@ public protocol DesktopMapSurface: AnyObject {
     var host: PlatformHost { get }
     var scale: CGFloat { get }
     var onInput: ((_ event: PlatformInputEvent, _ point: CGPoint) -> Void)? { get set }
+    var onMagnify: ((_ change: CGFloat, _ point: CGPoint) -> Void)? { get set }
     var onPressPin: (() -> Void)? { get set }
+    var onScaleChange: (() -> Void)? { get set }
     func show(_ scene: DesktopMapScene)
     func setAccessibilityLabel(_ label: String)
     func setAppearance(isDark: Bool)
     func roundCorners(_ radius: CGFloat)
+}
+
+public extension Platform {
+    static var mapSurface: (() -> DesktopMapSurface)?
+    static var mapTiles: DesktopMapView.Tiles = { _, _ in nil }
+}
+
+public extension PlatformServicing {
+    private var desktopMap: DesktopMapView? { Platform.mapSurface.map { DesktopMapView($0(), location: Platform.current.location, tiles: Platform.mapTiles) } }
+
+    func makeMapView(accessibilityLabel: String) -> PlatformMapView? {
+        let map = desktopMap
+        map?.setAccessibilityLabel(accessibilityLabel)
+        return map
+    }
+
+    func makePreviewMap(showsPitchControl: Bool, showsBuildings: Bool) -> PlatformPreviewMap? {
+        let map = desktopMap
+        map?.showsUserLocation = true
+        return map
+    }
 }
 
 public final class DesktopMapView: PlatformPreviewMap {
@@ -32,7 +55,7 @@ public final class DesktopMapView: PlatformPreviewMap {
 
     private let surface: DesktopMapSurface, location: PlatformLocation, source: Tiles, timing: DesktopMapTiming
     private var tiles: DesktopMapTiles?, camera = DesktopMapCamera(), size = CGSize()
-    private var pin: (pin: PlatformMapPin, coordinate: PlatformCoordinate)?, avatar: PlatformImage?, avatarRequest: PlatformObservation?, pinNumber = 0
+    private var pin: (pin: PlatformMapPin, coordinate: PlatformCoordinate)?, avatar: PlatformImage?, avatarRequest: PlatformObservation?, avatarScale: CGFloat = 0, pinNumber = 0
     private var user: PlatformLocationFix?, userRequest: PlatformObservation?, focusesUser: (span: Double, animated: Bool)?
     private var gesture: Gesture?, isHandling = false, isChanging = false, isDark = false
     private var motion: (from: DesktopMapCamera, to: DesktopMapCamera, start: Double)?, timer: PlatformObservation?, layout: PlatformObservation?
@@ -55,7 +78,9 @@ public final class DesktopMapView: PlatformPreviewMap {
         (self.surface, self.location, self.timing, source) = (surface, location, timing, tiles)
         reload()
         surface.onInput = { [weak self] in self?.handle($0, self?.flipped($1) ?? $1) }
+        surface.onMagnify = { [weak self] in self?.magnify($0, self?.flipped($1) ?? $1) }
         surface.onPressPin = { [weak self] in self?.pin?.pin.press?() }
+        surface.onScaleChange = { [weak self] in self?.rescale() }
         layout = surface.host.observeLayout { [weak self] in self?.resize() }
         resize()
     }
@@ -92,17 +117,29 @@ public final class DesktopMapView: PlatformPreviewMap {
     }
 
     public func setPin(_ pin: PlatformMapPin, at coordinate: PlatformCoordinate) {
-        avatarRequest?.cancel()
         let isSamePerson = self.pin.map { $0.coordinate != coordinate } ?? false
-        (self.pin, avatarRequest, pinNumber) = ((pin, coordinate), nil, pinNumber + 1)
-        if case let .avatar(load?) = pin.artwork {
-            if !isSamePerson { avatar = nil }
-            avatarRequest = load(surface.scale) { [weak self, pinNumber] image in
-                guard let self, self.pinNumber == pinNumber else { return }
-                self.avatar = image
-                self.show()
-            }
-        } else { avatar = nil }
+        if !isSamePerson { avatar = nil }
+        self.pin = (pin, coordinate)
+        loadAvatar()
+        show()
+    }
+
+    private func loadAvatar() {
+        avatarRequest?.cancel()
+        (avatarRequest, avatarScale, pinNumber) = (nil, surface.scale, pinNumber + 1)
+        guard case let .avatar(load?)? = pin?.pin.artwork else {
+            avatar = nil
+            return
+        }
+        avatarRequest = load(avatarScale) { [weak self, pinNumber] image in
+            guard let self, self.pinNumber == pinNumber else { return }
+            self.avatar = image
+            self.show()
+        }
+    }
+
+    private func rescale() {
+        if surface.scale != avatarScale { loadAvatar() }
         show()
     }
 
@@ -175,7 +212,7 @@ public final class DesktopMapView: PlatformPreviewMap {
         defer { isHandling = false }
         switch event.kind {
         case .mouseDown:
-            if motion != nil || gesture != nil { stopMotion(); end() }
+            if motion != nil || gesture != nil { stopMotion(); show(); end() }
             let onPin = isOnPin(point) && pin?.pin.press != nil
             gesture = .press(at: point, last: point, onPin: onPin)
             if event.clickCount == 2, !onPin { zoom(around: point) }
@@ -223,17 +260,36 @@ public final class DesktopMapView: PlatformPreviewMap {
         let (dx, dy) = (event.scrollingDeltaX, event.scrollingDeltaY), pans = event.hasPreciseScrollingDeltas && event.modifiers.isDisjoint(with: [.control, .command])
         switch gesture { case .press?, .drag?: return; default: break }
         if dx != 0 || dy != 0 {
-            if motion != nil { stopMotion(); end() }
-            if gesture == nil {
-                gesture = .scroll
-                begin()
-            }
-            if pans { pan(CGPoint(x: dx, y: dy)) } else {
-                focusesUser = nil
-                camera = camera.zoomed(by: Double(dy) * (event.hasPreciseScrollingDeltas ? 0.01 : 0.5), around: point, in: size)
-                show()
-            }
+            startScroll()
+            if pans { pan(CGPoint(x: dx, y: dy)) } else { zoom(by: event.hasPreciseScrollingDeltas ? Double(dy) * 0.01 : max(-1, min(1, Double(dy) * 0.5)), at: point) }
         }
+        settleScroll()
+    }
+
+    private func magnify(_ change: CGFloat, _ point: CGPoint) {
+        switch gesture { case .press?, .drag?: return; default: break }
+        guard change.isFinite, change > -1, change != 0 else { return }
+        isHandling = true
+        defer { isHandling = false }
+        startScroll()
+        zoom(by: log2(1 + Double(change)), at: point)
+        settleScroll()
+    }
+
+    private func zoom(by change: Double, at point: CGPoint) {
+        focusesUser = nil
+        camera = camera.zoomed(by: change, around: point, in: size)
+        show()
+    }
+
+    private func startScroll() {
+        if motion != nil { stopMotion(); end() }
+        guard gesture == nil else { return }
+        gesture = .scroll
+        begin()
+    }
+
+    private func settleScroll() {
         guard case .scroll? = gesture else { return }
         timer?.cancel()
         timer = timing.after(Self.settle) { [weak self] in
@@ -275,7 +331,7 @@ public final class DesktopMapView: PlatformPreviewMap {
     private func show() {
         guard size.width > 0, size.height > 0 else { return }
         let visible = camera.tiles(in: size)
-        tiles?.request(visible.map(\.tile))
+        tiles?.request((motion?.to ?? camera).tiles(in: size).map(\.tile))
         let place = pinFrame.flatMap { frame -> DesktopMapScene.Pin? in
             guard let pin else { return nil }
             if case let .icon(image) = pin.pin.artwork { return .icon(image, frame) }

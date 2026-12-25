@@ -73,10 +73,12 @@ final class DesktopMapViewTests: XCTestCase {
     private final class Surface: DesktopMapSurface {
         let content: Host
         var host: PlatformHost { content }
-        let scale: CGFloat = 2
         var onInput: ((PlatformInputEvent, CGPoint) -> Void)?
-        var onPressPin: (() -> Void)?
-        var scene: DesktopMapScene?, label: String?, isDark = false, radius: CGFloat = 0
+        var onMagnify: ((CGFloat, CGPoint) -> Void)?
+        var onPressPin: (() -> Void)?, onScaleChange: (() -> Void)?
+        var scale: CGFloat = 2 { didSet { onScaleChange?() } }
+        var scene: DesktopMapScene? { didSet { shows += 1 } }
+        var label: String?, isDark = false, radius: CGFloat = 0, shows = 0
         init(_ size: CGSize, isFlipped: Bool = true) { content = Host(size, isFlipped: isFlipped) }
         func show(_ scene: DesktopMapScene) { self.scene = scene }
         func setAccessibilityLabel(_ label: String) { self.label = label }
@@ -193,6 +195,40 @@ final class DesktopMapViewTests: XCTestCase {
         assertNear(map.coordinate(at: CGPoint(x: 330, y: 160)), center)
         surface.send(.scroll, 300, 200, scroll: CGPoint(x: 0, y: 100), precise: true, modifiers: .control)
         XCTAssertNotEqual(map.coordinate(at: CGPoint(x: 330, y: 160)), center)
+        let left = try XCTUnwrap(map.coordinate(at: place)).longitude, wide = try XCTUnwrap(map.coordinate(at: CGPoint(x: 190, y: 310))).longitude - left
+        for lines in [3.0, 9] { surface.send(.scroll, place.x, place.y, scroll: CGPoint(x: 0, y: lines)) }
+        XCTAssertEqual(try XCTUnwrap(map.coordinate(at: CGPoint(x: 190, y: 310))).longitude - left, wide / 4, accuracy: 1e-9)
+    }
+
+    func testAScreenWithAnotherScaleGetsTheMapAgain() {
+        let surface = Surface(CGSize(width: 300, height: 200)), map = map(surface)
+        map.focus(dubai, span: 0.05, animated: false)
+        var scales: [CGFloat] = []
+        map.setPin(PlatformMapPin(.avatar { scale, _ in scales.append(scale); return PlatformBlockObservation {} }), at: dubai)
+        for scale in [1.25, 1.25] {
+            let before = surface.shows
+            surface.scale = scale
+            XCTAssertEqual(surface.shows, before + 1)
+        }
+        XCTAssertEqual(scales, [2, 1.25])
+    }
+
+    func testAPinchZoomsAroundThePointerAndSettles() throws {
+        let surface = Surface(CGSize(width: 400, height: 300)), map = map(surface), point = CGPoint(x: 90, y: 210)
+        map.focus(dubai, span: 0.05, animated: false)
+        events = []
+        let place = try XCTUnwrap(map.coordinate(at: point)), beside = CGPoint(x: 190, y: 210)
+        let before = try XCTUnwrap(map.coordinate(at: beside)).longitude - place.longitude
+        for _ in 0 ..< 2 { surface.onMagnify?(0.25, point) }
+        assertNear(map.coordinate(at: point), place)
+        XCTAssertEqual(try XCTUnwrap(map.coordinate(at: beside)).longitude - place.longitude, before / (1.25 * 1.25), accuracy: 1e-9)
+        for change in [0, -1, -2, CGFloat.nan] { surface.onMagnify?(change, point) }
+        XCTAssertEqual(events, ["will by hand"])
+        clock.run(1)
+        XCTAssertEqual(events, ["will by hand", "did"])
+        surface.send(.mouseDown, 10, 10)
+        surface.onMagnify?(0.5, point)
+        assertNear(map.coordinate(at: point), place)
     }
 
     func testAnAnimatedFocusArrivesAndAPressStopsIt() throws {
@@ -356,6 +392,24 @@ final class DesktopMapViewTests: XCTestCase {
         XCTAssertTrue(before.isDisjoint(with: tiles.waiting.keys))
     }
 
+    func testAFlightAsksOnlyForTheTilesOfItsEnd() throws {
+        let surface = Surface(CGSize(width: 360, height: 300)), map = map(surface)
+        map.focus(dubai, span: 90, animated: false)
+        (tiles.answers, tiles.asked) = (false, [])
+        map.focus(dubai, span: 0.005, animated: true)
+        clock.run(0.15)
+        XCTAssertFalse(tiles.asked.isEmpty)
+        clock.run(1)
+        XCTAssertEqual(tiles.cancelled, [])
+        XCTAssertEqual(Set(tiles.asked), Set(DesktopMapCamera(dubai, span: 0.005, in: surface.content.bounds.size).tiles(in: surface.content.bounds.size).map(\.tile)))
+        (tiles.answers, tiles.asked) = (true, [])
+        map.focus(dubai, span: 90, animated: true)
+        clock.run(0.15)
+        tiles.asked = []
+        surface.send(.mouseDown, 10, 10)
+        XCTAssertFalse(tiles.asked.isEmpty)
+    }
+
     func testAFailedTileIsAskedAgainLater() throws {
         tiles.answers = false
         let surface = Surface(CGSize(width: 200, height: 200)), map = map(surface)
@@ -447,6 +501,29 @@ final class DesktopMapViewTests: XCTestCase {
         XCTAssertEqual(surface.isDark, true)
         XCTAssertEqual(surface.label, "Map")
         XCTAssertEqual(surface.radius, 12)
+    }
+
+    func testThePlatformMakesAMapOnTheSurfaceOfItsWindows() throws {
+        let platform = Platform.headless(), surface = Surface(CGSize(width: 200, height: 100)), asked = tiles
+        XCTAssertNil(platform.makeMapView(accessibilityLabel: "Map"))
+        let previous = (Platform.mapSurface, Platform.mapTiles, Platform.current), whole = Platform.headless()
+        defer {
+            (Platform.mapSurface, Platform.mapTiles) = (previous.0, previous.1)
+            Platform.install(previous.2)
+        }
+        (Platform.mapSurface, Platform.mapTiles) = ({ surface }, { _, _ in asked })
+        Platform.install(whole)
+        try XCTUnwrap(whole.location as? HeadlessLocation).result = .success(try XCTUnwrap(PlatformLocationFix(latitude: 25.2, longitude: 55.27, accuracy: 10, date: Date())))
+        let picker = try XCTUnwrap(platform.makeMapView(accessibilityLabel: "Map"))
+        XCTAssertEqual(surface.label, "Map")
+        XCTAssertFalse(picker.showsUserLocation)
+        XCTAssertFalse(asked.asked.isEmpty)
+        let preview = try XCTUnwrap(platform.makePreviewMap(showsPitchControl: true, showsBuildings: true))
+        XCTAssertTrue(preview.showsUserLocation)
+        XCTAssertTrue(preview.host === surface.content)
+        let found = expectation(description: "position")
+        preview.onEvent = { if case .userLocation = $0 { found.fulfill() } }
+        wait(for: [found], timeout: 5)
     }
 
     func testAResizedMapKeepsItsCenterAndAReleasedOneStops() {

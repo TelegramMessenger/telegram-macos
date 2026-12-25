@@ -117,10 +117,8 @@ public extension PlatformServicing {
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
-    func makeMapView(accessibilityLabel: String) -> PlatformMapView? { nil }
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? { nil }
     func makeRemoteWidgetHost(width: CGFloat) -> PlatformRemoteWidgetHost? { nil }
-    func makePreviewMap(showsPitchControl: Bool, showsBuildings: Bool) -> PlatformPreviewMap? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { nil }
     var videoMedia: PlatformVideoMedia? { nil }

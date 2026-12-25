@@ -599,6 +599,7 @@ final class PortableHosts: HostProvider {
         #if !os(macOS)
         Platform.hostTextStyles = PortableTextStyles()
         #endif
+        Platform.mapSurface = MapSurface.init
     }()
 
     static func installBridge() { _ = bridge }
