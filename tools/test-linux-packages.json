@@ -30,10 +30,12 @@
   "engine": [
     "AppAnalytics",
     "AuthUI",
+    "CallVideoLayer",
     "ChatExportUI",
     "ChatHistoryModel",
     "ChatModeTypes",
     "DataUsageUI",
+    "HostedRows",
     "InAppSettings",
     "InlineStickerLayer",
     "InputDataUI",
