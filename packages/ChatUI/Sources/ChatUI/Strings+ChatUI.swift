@@ -94,6 +94,10 @@ enum L {
         static var voiceTransribeError: String { Localization.translate(key: "Chat.Voice.Transribe.Error", hash: 0x8e9676d5a2f58301) }
     }
 
+    enum chatExport {
+        static var menuTitle: String { Localization.translate(key: "ChatExport.MenuTitle", hash: 0x58cf351eb677733e) }
+    }
+
     enum chatHTML {
         static var rowItemNetworkWarning: String { Localization.translate(key: "ChatHTML.RowItem.NetworkWarning", hash: 0x9a11646750f4843a) }
     }
