@@ -107,10 +107,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 68 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 69 | [@vexi1es](https://github.com/vexi1es) | 524 | Core | 13 | 4 | – |
 | 70 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 71 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
-| 72 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
-| 73 | [@niikmynick](https://github.com/niikmynick) | 460 | Core | 13 | 4 | – |
-| 74 | [@gulldan](https://github.com/gulldan) | 451 | Core | 5 | 4 | 113 |
+| 71 | [@gulldan](https://github.com/gulldan) | 489 | Core | 6 | 4 | 113 |
+| 72 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
+| 73 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
+| 74 | [@niikmynick](https://github.com/niikmynick) | 460 | Core | 13 | 4 | – |
 | 75 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 76 | [@jettsba](https://github.com/jettsba) | 430 | Core | 15 | 1 | – |
 | 77 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
