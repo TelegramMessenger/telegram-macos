@@ -16,7 +16,6 @@
     "LoomTelegramAPITests": ["LoomCore"],
     "MediaDecodeXPCTests": ["MediaDecodeFFmpeg"],
     "PeerInfoUITests": ["LoomTelegram", "TelegramLinks"],
-    "PeerModerationUITests": ["TelegramTheme"],
     "PrivateCallScreenTests": ["TelegramTheme"],
     "SettingsUIAccountResetTests": ["TelegramUtils"],
     "StarsUITests": ["UniqueGiftBackground"],
