@@ -67,9 +67,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
 | 29 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 30 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
-| 31 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
-| 32 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 33 | [@vezmenov](https://github.com/vezmenov) | 1421 | Legend | 42 | 7 | 63 |
+| 31 | [@vezmenov](https://github.com/vezmenov) | 1459 | Legend | 43 | 7 | 63 |
+| 32 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
+| 33 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1391 | Legend | 32 | 12 | 31 |
 | 35 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
 | 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1294 | Legend | 20 | 10 | 319 |
