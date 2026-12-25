@@ -181,10 +181,4 @@ final class FilePanelsTests: XCTestCase {
         panels.silent = true
         XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: Window(), appearance: .light, completion: $0) }, [nil])
     }
-
-    func testWithoutAPictureTakerNoPictureIsGivenAtOnce() {
-        var answers: [Bool] = []
-        FeatureFilePanelsHooks.pickImage(for: Window(), analyticsContext: nil) { answers.append($0 == nil) }
-        XCTAssertEqual(answers, [true])
-    }
 }

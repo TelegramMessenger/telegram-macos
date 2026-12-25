@@ -10,9 +10,18 @@ public struct SystemProxyEndpoint: Hashable, Sendable {
     }
 
     package init?(socks text: String, needsScheme: Bool = false) {
+        self.init(text, schemes: ["socks", "socks5", "socks5h"], port: 1080, needsScheme: needsScheme)
+    }
+
+    package init?(http text: String, needsScheme: Bool = false) {
+        guard Self.strippingUserInfo(text) == text else { return nil }
+        self.init(text, schemes: ["http"], port: 80, needsScheme: needsScheme)
+    }
+
+    private init?(_ text: String, schemes: [String], port usual: UInt16, needsScheme: Bool) {
         let mark = text.range(of: "://")
         if let mark {
-            guard ["socks", "socks5", "socks5h"].contains(text[..<mark.lowerBound].lowercased()) else { return nil }
+            guard schemes.contains(text[..<mark.lowerBound].lowercased()) else { return nil }
         } else if needsScheme {
             return nil
         }
@@ -34,7 +43,7 @@ public struct SystemProxyEndpoint: Hashable, Sendable {
             guard !host.isEmpty, !host.contains("["), !host.contains("]") else { return nil }
         }
         if tail.isEmpty {
-            self.init(host: String(host), port: 1080)
+            self.init(host: String(host), port: usual)
         } else {
             guard tail.hasPrefix(":"), let port = UInt16(portText: tail.dropFirst()) else { return nil }
             self.init(host: String(host), port: port)
@@ -148,7 +157,12 @@ package extension StringProtocol {
 public enum SystemProxyResolution: Equatable, Hashable, Sendable {
     case direct
     case socks5(SystemProxyEndpoint)
+    case http(SystemProxyEndpoint)
     case unavailable
+
+    package init(http: SystemProxyEndpoint?, skipsProxy: Bool) {
+        self = http.map(Self.http) ?? (skipsProxy ? .unavailable : .direct)
+    }
 }
 
 public struct SystemProxySettings: Equatable, Sendable {

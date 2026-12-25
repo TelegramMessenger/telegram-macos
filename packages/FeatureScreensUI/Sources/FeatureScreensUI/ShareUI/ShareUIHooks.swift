@@ -35,14 +35,14 @@ public struct ShareUIHooks {
     public var inheritChatAnalyticsContext: (LoomScreenHost, AnalyticsContext) -> Void = { _, _ in }
     public var canForwardMessageToPeer: (Message, Peer) -> Bool = { _, _ in false }
     public init() {}
-    private static var _shared: ShareUIHooks?
+    private(set) static var installed: ShareUIHooks?
     public static var shared: ShareUIHooks {
-        guard let value = _shared else { preconditionFailure("ShareUIHooks.install must be called before share screens are used") }
+        guard let value = installed else { preconditionFailure("ShareUIHooks.install must be called before share screens are used") }
         return value
     }
 
     public static func install(_ hooks: ShareUIHooks) {
         assert(Thread.isMainThread, "ShareUIHooks.install must be called on the main thread")
-        _shared = hooks
+        installed = hooks
     }
 }

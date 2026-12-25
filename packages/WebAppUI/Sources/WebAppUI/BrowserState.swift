@@ -117,6 +117,12 @@ public final class BrowserStateContext {
         }
     }
 
+    public static func hideAll() -> () -> Void {
+        let shown = accountHolder.with { $0.values.filter { $0.browser?.isHidden == false } }
+        shown.forEach { $0.hide(close: false) }
+        return { shown.forEach { holder in holder.browser.map(holder.show) } }
+    }
+
     public static func checkActive(_ active: [AccountRecordId]) {
         for key in accountHolder.with({ $0.keys }) where !active.contains(key) {
             cleanup(key)

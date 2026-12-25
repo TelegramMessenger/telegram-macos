@@ -1,4 +1,6 @@
 import Foundation
+import InAppSettings
+import LoomNavigation
 import LoomUI
 import LottiePlayer
 import PlatformServices
@@ -15,15 +17,13 @@ final class StartScaleTests: XCTestCase {
 
     func testTheAppTakesTheScaleOfItsScreenAndFollowsItsWindow() throws {
         guard ProcessInfo.processInfo.environment["TELEGRAM_TEST_ALONE"] != nil else { return try runAlone("testTheAppTakesTheScaleOfItsScreenAndFollowsItsWindow") }
-        let usual = Platform.current, usualScale = System.backingScale
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
+        let usual = Platform.current, usualScale = System.backingScale, folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
         defer {
             Platform.install(usual)
             System.updateScaleFactor(usualScale)
             try? FileManager.default.removeItem(at: folder)
         }
-        let area = CGRect(x: 0, y: 0, width: 1920, height: 1080)
-        let screens = [PlatformScreen(displayID: 1, frame: area, visibleFrame: area, backingScaleFactor: 1)]
+        let area = CGRect(x: 0, y: 0, width: 1920, height: 1080), screens = [PlatformScreen(displayID: 1, frame: area, visibleFrame: area, backingScaleFactor: 1)]
         Platform.install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
         System.updateScaleFactor(2)
 
@@ -41,8 +41,24 @@ final class StartScaleTests: XCTestCase {
             XCTAssertEqual(System.backingScale, scale)
             XCTAssertEqual(changes.count, number + 1)
             XCTAssertEqual(LottieAnimationEntryKey(key: .bundle("sticker"), size: .zero).backingScale, Int(scale.rounded(.up)))
-            XCTAssertTrue(wait { theme.scaleFactor == scale }, "the theme is still drawn for \(theme.scaleFactor)")
+            XCTAssertTrue(Self.wait { theme.scaleFactor == scale }, "the theme is still drawn for \(theme.scaleFactor)")
         }
+    }
+
+    func testTheWindowFollowsTheInterfaceScale() {
+        let scale = FastSettings.interfaceScale
+        defer {
+            FastSettings.interfaceScale = scale
+            LoomWindowScale.shared.setPercent(100)
+        }
+        withExtendedLifetime(StartScale(frame: .zero)) {
+            for percent in [125, 150] {
+                FastSettings.interfaceScale = percent
+                XCTAssertEqual(LoomWindowScale.shared.percent, percent)
+            }
+        }
+        FastSettings.interfaceScale = 175
+        XCTAssertEqual(LoomWindowScale.shared.percent, 150)
     }
 }
 
@@ -55,14 +71,5 @@ extension XCTestCase {
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0, "the app failed in its own process")
-    }
-
-    func wait(until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: 30)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
-        return true
     }
 }

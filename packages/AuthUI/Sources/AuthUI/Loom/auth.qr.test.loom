@@ -59,3 +59,30 @@ test "loading cycles and elapsed reveal delay update from token transitions" {
     tap("cancel")
     expectCall("auth.cancelQr", count: 1)
 }
+
+test "a short viewport scrolls from the full QR code to both sign-in actions" {
+    scenario("short")
+    expect(element("qr").frame.y >= 0)
+    expect(element("qr").frame.y + element("qr").frame.height <= element("qr-scroll").frame.height)
+    expect(element("passkey").frame.y + element("passkey").frame.height > element("qr-scroll").frame.height)
+
+    scroll(to: 600, id: "qr-scroll")
+    expect(element("qr-scroll").scrollOffset > 0)
+    expect(element("cancel").frame.y >= 0)
+    expect(element("passkey").frame.y + element("passkey").frame.height <= element("qr-scroll").frame.height)
+    tap("cancel")
+    expectCall("auth.cancelQr", count: 1)
+    tap("passkey")
+    expectCall("auth.passkey", count: 1)
+}
+
+test "a tall viewport keeps the sign-in column centered without scrolling" {
+    scenario("nopasskey")
+    expect(element("passkey").disabled && !element("passkey").visible)
+    expect(abs(element("qr").frame.y - (element("qr-scroll").frame.height - element("passkey").frame.y - element("passkey").frame.height)) <= 1)
+    scroll(to: 600, id: "qr-scroll")
+    expect(element("qr-scroll").scrollOffset == 0)
+    tap("cancel")
+    expectCall("auth.cancelQr", count: 1)
+    expectCall("auth.passkey", count: 0)
+}

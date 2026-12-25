@@ -57,3 +57,13 @@ test "opening inactive channels on upgrade limit passes the upgrade reason" {
     handle("transferUpgraded", args: ["convert.tooManyChannels", nil])
     expectCall("ui.open", args: ["channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal"], count: 2)
 }
+
+test "a bot processes the join requests only after the question is answered" {
+    set(peerId: "100", adminId: "77", info: ["kind": "supergroup", "guardBot": false, "admin": ["id": "77", "title": "Helper", "bot": true, "guardBot": true]])
+    handle("toggle", args: ["joinRequests"])
+    handle("toggle", args: ["joinRequests"])
+    expectCall("ui.confirm", count: 2)
+    expect(!joinRequestsOn())
+    handle("approveMembers")
+    expect(joinRequestsOn())
+}

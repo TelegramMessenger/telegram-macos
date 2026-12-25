@@ -11,6 +11,7 @@ meta priority = "medium"
 
 import account
 import app
+import typedName from "telegram:typedName"
 import ui
 import navigate
 import peers
@@ -61,7 +62,7 @@ func emojiId() = icon.kind == "emoji" ? icon.fileId : ""
 func infoEdited() = purpose == "create" || name != originalName || (!general && emojiId() != originalIcon)
 func hiddenEdited() = purpose != "create" && hidden != originalHidden
 func edited() = infoEdited() || hiddenEdited()
-func savable() = name != "" && utf16(name) <= 128 && edited()
+func savable() = typedName.title(name) != "" && edited()
 func doneBar() = ["title": purpose == "create" ? "ForumTopic.Done.New" : "ForumTopic.Done.Edit", "enabled": savable(), "loading": saving]
 func iconSpec() = icon.kind == "emoji" ? "emoji:" + icon.fileId : icon.kind == "general" ? "general" : "letter:" + str(icon.color) + ":" + icon.title
 func originalIconRecord() = general ? ["kind": "general", "fileId": "", "color": 0, "title": ""]
@@ -158,12 +159,12 @@ on done() {
             bar = doneBar()
             try {
                 if purpose == "create" {
-                    let thread = await peers.createForumTopic(peer, name, emojiId(), icon.kind == "letter" ? icon.color : nil)
+                    let thread = await peers.createForumTopic(peer, typedName.title(name), emojiId(), icon.kind == "letter" ? icon.color : nil)
                     saving = false
                     bar = doneBar()
                     navigate.openTopic(peer, thread)
                 } else {
-                    await peers.editForumTopic(peer, threadId, infoEdited() ? name : nil, general ? "" : emojiId(), hiddenEdited() ? hidden : nil)
+                    await peers.editForumTopic(peer, threadId, infoEdited() ? typedName.title(name) : nil, general ? "" : emojiId(), hiddenEdited() ? hidden : nil)
                     saving = false
                     bar = doneBar()
                     navigate.back()
@@ -186,7 +187,7 @@ ZStack(alignment: .topLeading) {
         Card {
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 0) {
-                    InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: 128, counter: true)
+                    InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: typedName.titleLimit(), counter: true)
                 }.padding(leading: 32).fillWidth()
                 ZStack {
                     if previousIcon != nil {

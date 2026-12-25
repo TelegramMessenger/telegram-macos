@@ -1,3 +1,4 @@
+import PeerDisplayName
 import Postbox
 import TelegramCore
 
@@ -7,7 +8,7 @@ package struct LoomTelegramReadHooks {
         (self.peerDisplayTitle, self.peerDisplayLetters) = (peerDisplayTitle, peerDisplayLetters)
     }
 
-    package static private(set) var current = LoomTelegramReadHooks(peerDisplayTitle: loomPeerDisplayName, peerDisplayLetters: { $0.displayLetters })
+    package static private(set) var current = LoomTelegramReadHooks(peerDisplayTitle: { PeerDisplayRule.named($0) }, peerDisplayLetters: { $0.displayLetters })
     package static func install(_ hooks: LoomTelegramReadHooks) { current = hooks }
 }
 extension Peer { var displayTitle: String { LoomTelegramReadHooks.current.peerDisplayTitle(self) } }

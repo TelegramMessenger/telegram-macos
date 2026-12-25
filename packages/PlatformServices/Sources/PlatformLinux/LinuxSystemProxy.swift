@@ -66,21 +66,22 @@ public final class LinuxSystemProxy: PlatformSystemProxy, Sendable {
 
 private extension LinuxSystemProxy {
     static func resolvePortal(_ entries: [String]) -> SystemProxyResolution {
-        var sawUnusable = false
+        var http: SystemProxyEndpoint?, sawUnusable = false
         for entry in entries.prefix(64) {
             if entry.count <= 2048 {
-                if entry.lowercased() == "direct://" { return sawUnusable ? .unavailable : .direct }
+                if entry.lowercased() == "direct://" { return SystemProxyResolution(http: http, skipsProxy: sawUnusable) }
                 if let endpoint = SystemProxyEndpoint(socks: entry, needsScheme: true) { return .socks5(endpoint) }
+                http = http ?? SystemProxyEndpoint(http: entry, needsScheme: true)
             }
             sawUnusable = true
         }
-        return .unavailable
+        return SystemProxyResolution(http: http, skipsProxy: true)
     }
 
     static func resolveEnvironment(_ target: SystemProxyTarget, _ values: [String: String]) -> SystemProxyResolution {
         if SystemProxyBypass.matches(target, list: noProxyValue(in: values), style: .environment) { return .direct }
         guard let value = proxyValue(for: target.scheme, in: values) else { return .direct }
-        return SystemProxyEndpoint(socks: value, needsScheme: true).map(SystemProxyResolution.socks5) ?? .unavailable
+        return SystemProxyEndpoint(socks: value, needsScheme: true).map(SystemProxyResolution.socks5) ?? SystemProxyResolution(http: SystemProxyEndpoint(http: value), skipsProxy: true)
     }
 
     static func proxyValue(for scheme: String, in values: [String: String]) -> String? {

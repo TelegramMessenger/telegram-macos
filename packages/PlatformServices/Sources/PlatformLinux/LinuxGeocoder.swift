@@ -2,9 +2,6 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-#if os(Linux)
-import Synchronization
-#endif
 import PlatformServices
 
 public final class LinuxGeocoder: PlatformGeocoder {
@@ -189,67 +186,11 @@ public enum LinuxGeocoderHelper {
 #if os(Linux)
 public extension LinuxGeocoder {
     static func http(_ request: URLRequest, completion: @escaping (Data?) -> Void) -> PlatformObservation {
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.httpCookieStorage = nil
-        config.httpShouldSetCookies = false
-        config.urlCredentialStorage = nil
-        config.timeoutIntervalForResource = timeout
-        let transfer = GeocoderTransfer(completion)
-        let session = URLSession(configuration: config, delegate: transfer, delegateQueue: nil)
-        session.dataTask(with: request).resume()
-        return PlatformBlockObservation {
-            transfer.cancel()
-            session.invalidateAndCancel()
+        guard let download = BoundedDownload(limit: maximumResponseBytes, timeout: timeout, open: PortableNetworkSession.make) else {
+            completion(nil)
+            return PlatformBlockObservation {}
         }
-    }
-}
-
-private final class GeocoderTransfer: URLSessionDataDelegate {
-    private let state: Mutex<(body: Data?, completion: ((Data?) -> Void)?)>
-
-    init(_ completion: @escaping (Data?) -> Void) { state = Mutex((nil, completion)) }
-    func isEqual(_ object: Any?) -> Bool { self === object as AnyObject? }
-    var hash: Int { ObjectIdentifier(self).hashValue }
-    func `self`() -> Self { self }
-    func isProxy() -> Bool { false }
-    var description: String { "LinuxGeocoder" }
-
-    func cancel() { state.withLock { $0.completion = nil } }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        guard (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength <= maximumResponseBytes else {
-            return completionHandler(.cancel)
-        }
-        state.withLock { $0.body = Data() }
-        completionHandler(.allow)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        let accepted = state.withLock { state in
-            guard let count = state.body?.count, data.count <= maximumResponseBytes - count else {
-                state.body = nil
-                return false
-            }
-            state.body?.append(data)
-            return true
-        }
-        if !accepted { dataTask.cancel() }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let (body, completion) = state.withLock { value in
-            defer { value = (nil, nil) }
-            return value
-        }
-        session.finishTasksAndInvalidate()
-        completion?(error == nil ? body : nil)
+        return download.load(request, completion)
     }
 }
 #endif

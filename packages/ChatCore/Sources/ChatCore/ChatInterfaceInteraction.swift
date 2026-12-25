@@ -16,6 +16,7 @@ import ChatHistoryModel
 import TelegramMedia
 import AppAnalytics
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LoomCore
 import DraftSaves
@@ -77,6 +78,13 @@ public final class ChatInteraction {
     public var hidesCustomHeaderActions = false
     public var assistantLayout = false
     public var hiddenChatsFloor: Int32?
+
+    public var visibleAttachItems: [AttachMenuBot] {
+        let items = presentation.attachItems
+        guard !items.isEmpty else { return [] }
+        let hiddenChats = HiddenChatsContext.context(for: context.account).current
+        return items.filter { hiddenChats.allowsActivity(from: $0.peer.id) }
+    }
 
     public var recordingMode: RecordingStateSettings {
         return assistantLayout ? .voice : FastSettings.recordingState
@@ -741,8 +749,8 @@ public final class ChatInteraction {
     public var markAdAction:(Data, Bool)->Void = { _, _ in }
     public var contextHolder:()->Atomic<ChatLocationContextHolder?> = { Atomic(value: nil) }
 
-    public var voiceSendFlightStorage: AnyObject?
-    public var voiceTranscriptionStorage: AnyObject?
+    public var voiceSendFlight: ChatVoiceSendFlight?
+    public var voiceTranscriptionStorage: (any ChatVoiceDictation)?
     public var mediaSendFlightStorage: AnyObject?
     public var walletTransferAnimationStorage: AnyObject?
     
@@ -853,7 +861,6 @@ public final class ChatInteraction {
     public var monoforumMenuItems: (EngineChatList.Item?) -> [ContextMenuItem] = { _ in [] }
 
     public var sendGift: ((() -> ModalMorphRegion?)?) -> Void = { _ in }
-    public var editPostSuggestion:(ChatInterfaceState.ChannelSuggestPost)->Void = { _ in }
     public var diceRoll:()->Void = { }
     public var sendDiceWithStake:(Int64)->Void = { _ in }
 
@@ -876,8 +883,30 @@ public final class ChatInteraction {
             }
         })
         if let data = self.presentation.interfaceState.suggestPost {
-            ChatCoreHooks.shared.openEditPostSuggestion(self, data)
+            editPostSuggestion(data)
         }
+    }
+
+    public func editPostSuggestion(_ data: ChatInterfaceState.ChannelSuggestPost) {
+        let mode: String
+        switch data.mode {
+        case .new: mode = "new"
+        case .edit: mode = "edit"
+        case .suggest: mode = "suggest"
+        }
+        LoomScreens.open("chat.edit_post_suggestion", context: interactionContext, state: [
+            "peerId": .string(String(peerId.toInt64())), "mode": .string(mode),
+            "date": data.date.map { .int(Int($0)) } ?? .null,
+            "opening": data.amount.map { .record(["currency": .string($0.currency.stringValue), "amount": .int(Int($0.amount.value)), "nanos": .int(Int($0.amount.nanos))]) } ?? .null,
+        ], presentation: .modal, onResult: { [weak self] result in
+            guard case let .record(fields) = result, let amount = fields["amount"]?.asInt,
+                  let nanos = fields["nanos"]?.asInt.flatMap(Int32.init(exactly:)), let currency = fields["currency"]?.asString else { return }
+            let post = ChatInterfaceState.ChannelSuggestPost(
+                amount: .init(amount: .init(value: Int64(amount), nanos: nanos), currency: .init(currency)),
+                date: fields["date"]?.asInt.flatMap(Int32.init(exactly:)), mode: data.mode
+            )
+            self?.update { $0.updatedInterfaceState { $0.withUpdatedSuggestPost(post) } }
+        })
     }
     
     public var unarchive: ()->Void = { }
@@ -998,8 +1027,7 @@ public final class ChatInteraction {
         guard let page else { return composer.storeComposerDocument(nil, media: []) }
         guard let data = ChatRichTextDraftEntry.assistantDocument(page) else { return false }
         if composer.composerDocument == data { return true }
-        let media = ChatCoreHooks.shared.richTextOutgoingMedia(page)
-        return composer.storeComposerDocument(data, media: media)
+        return composer.storeComposerDocument(data, media: page.blocks.flatMap(page.attachedMedia))
     }
 
     private func storePersistentRichTextDraft(_ page: InstantPage?, threadId: Int64?) {
@@ -1663,10 +1691,8 @@ public final class ChatInteraction {
         update({ _ in
             return ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode)
         })
-        if let transcription = voiceTranscriptionStorage {
-            ChatCoreHooks.shared.dismissVoiceTranscription(transcription)
-            voiceTranscriptionStorage = nil
-        }
+        voiceTranscriptionStorage?.dismiss(animated: false, keepsRecording: false)
+        voiceTranscriptionStorage = nil
     }
 
     public func endEmbeddedSession() {

@@ -244,6 +244,9 @@ test "story rings use raw counters and keep forum and close-friends suffixes" {
     expect(storyRing(["story": ["total": 5, "unseen": 2, "own": true, "live": true]]) == "")
     expect(storyRing(["topicIcon": "general", "story": ["total": 5, "unseen": 2, "forum": true]]) == "")
     expect(storyRing(["story": ["total": 0, "live": true]]) == "")
+    expect(archiveRing([]) == "")
+    expect(archiveRing([["unseenCount": 2], ["unseenCount": 0]]) == "chatlist-ring:2:1:0")
+    expect(archiveRing([["unseenCount": 2, "closeFriends": true], ["unseenCount": 1, "hasLiveItems": true]]) == "chatlist-ring:2:2:1l")
 }
 
 test "live badges suppress activity and presence even with no ordinary stories" {

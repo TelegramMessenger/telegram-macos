@@ -86,6 +86,7 @@ struct ColdStartStrings: Codable, Equatable {
         "Passcode.Lost.Description",
         "Passcode.Or",
         "Passcode.UseTouchId",
+        "Passcode.UseTouchId_computer",
         "Passcode.LockController.CheckingPasscode",
         "Passlock.EnterYourPasscode",
         "VoiceOver.Common.Unlock",

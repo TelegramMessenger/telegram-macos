@@ -75,10 +75,6 @@ extension ChatController {
             })
         }
 
-        chatInteraction.editPostSuggestion = { [weak chatInteraction] data in
-            if let chatInteraction { openEditPostSuggestion(chatInteraction, data) }
-        }
-
         chatInteraction.toggleMonoforumState = { [weak self] in
             guard let self else {
                 return

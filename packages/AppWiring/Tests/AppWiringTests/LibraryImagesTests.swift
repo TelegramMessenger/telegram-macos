@@ -1,5 +1,7 @@
 import AppWiring
+import FeatureNavigation
 import Foundation
+import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -81,6 +83,30 @@ final class LibraryImagesTests: WiringTestCase {
         XCTAssertEqual(file.pathExtension, "png")
         XCTAssertEqual(Data(data.prefix(8)), png)
         XCTAssertEqual(Array(data[16 ..< 24]), [0, 0, 0, 3, 0, 0, 0, 2])
+    }
+
+    func testSharingWaitsForAPictureAndGivesThePickerItsPNGAndLinkWithoutWritingAFile() throws {
+        watch("share.modal")
+        let context = try accountWithPictures(), before = temporaryPictures(), link = "https://t.me/+sample"
+        func share(_ text: String) throws {
+            libraries.callAction("app.shareImage", [.string("test:qr"), .int(768), .int(768), .string(text)], try call(from: context))
+        }
+        try share(String(repeating: "é", count: 2049))
+        XCTAssertTrue(source.asked.isEmpty)
+        try share(link)
+        source.deliver(nil, final: true)
+        try share(link)
+        source.deliver(nil, final: false)
+        XCTAssertTrue(OpenedScreen.opened.isEmpty)
+        let picture = try picture()
+        source.deliver(picture, final: true)
+        waitUntil("The picker opens") { !OpenedScreen.opened.isEmpty }
+        let picker = try XCTUnwrap(OpenedScreen.opened.first)
+        XCTAssertTrue(picker.account === context)
+        let share: ShareImage = try XCTUnwrap(picker.native("image"))
+        XCTAssertEqual(share.data, Platform.current.pngData(picture))
+        XCTAssertEqual(share.link, link)
+        XCTAssertEqual(temporaryPictures().subtracting(before), [])
     }
 
     func testCopyingAPictureAnswersWhetherItReachedThePasteboard() throws {

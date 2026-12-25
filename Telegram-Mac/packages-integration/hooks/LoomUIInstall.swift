@@ -1,3 +1,4 @@
+import AppWiring
 import Postbox
 import TelegramUtils
 import TelegramMedia
@@ -21,7 +22,6 @@ import InputTextView
 import InputView
 import AIAssistantUI
 import ChatListUI
-import HiddenChats
 import PasscodeCore
 import WalletUI
 
@@ -90,12 +90,7 @@ func installLoomEngines() {
     LoomImageNames.named = TelegramVectorIcons.bundledNamed
     LoomSkinHost.bundledIcons = bundledIconsContext
     PremiumStatusControl.prefetch()
-    TelegramPeerAvatars.resolver = { account, peerIds in
-        combineLatest(TelegramEngine(account: account).data.subscribe(EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) })), HiddenChatsContext.context(for: account).visibility)
-        |> map { peers, visibility in peerIds.compactMap { id in id == account.peerId || visibility.allowsActivity(from: id) ? peers[id]??._asPeer() : nil } }
-    }
-    TelegramPeerAvatars.install()
-    LoomPeerAvatars.inlineAvatarProvider = { TelegramInlinePeerAvatar(account: $0, peer: $1, side: $2) }
+    AppHooks.installAvatars()
     LoomScreenController.defaultLayers = .init(claims: { $0.style.image.hasPrefix(LoomEmojiStatusLayer.prefix) }, make: { element, screen in
         guard let context = screen.account as? AccountContext else { return nil }
         return LoomEmojiStatusLayer.make(element, avatars: screen.images as? LoomPeerLookup, context: context)
@@ -282,25 +277,3 @@ func installModalChrome() {
     }
 }
 func installLoomSandboxNatives() { LoomSandboxNatives.installed = LoomSandboxNatives(makeGlass: { Platform.current.glass.loomSurface($0, palette: { presentation.colors }) }, makeGlassGroup: { Platform.current.glass.loomGroup(spacing: $0) }) }
-
-final class TelegramInlinePeerAvatar: LoomInlineMedia {
-    private final class Placement: NSObject, CALayerDelegate {
-        let avatar = CALayer(), side: CGFloat
-        init(side: CGFloat) { self.side = side }
-        func layoutSublayers(of layer: CALayer) {
-            withoutLayerActions { avatar.frame = CGRect(x: 0, y: layer.contentsAreFlipped() ? 3 : layer.bounds.height - 3 - side, width: side, height: side) }
-        }
-    }
-    private let holder = CALayer(), placement: Placement, disposable: Disposable
-    var layer: CALayer { holder }
-    init(account: Account, peer: Peer, side: CGFloat) {
-        placement = Placement(side: side); holder.delegate = placement; holder.addSublayer(placement.avatar)
-        placement.avatar.contentsGravity = .resize
-        let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
-        let avatar = placement.avatar
-        disposable = (peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: System.backingScale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> deliverOnMainQueue).start(next: { img, _ in avatar.contents = img })
-        holder.setNeedsLayout()
-    }
-    deinit { disposable.dispose() }
-    func setPlayable(_ playable: Bool) {}
-}

@@ -5,6 +5,8 @@ final class PlatformUserVerificationTests: XCTestCase {
     func testWithoutAProviderNobodyIsVerified() {
         let verification = HeadlessUserVerification(), answered = expectation(description: "answered")
         XCTAssertEqual(verification.biometry, .none)
+        XCTAssertFalse(verification.isAvailable)
+        XCTAssertTrue(HeadlessUserVerification(biometry: PlatformBiometry(kind: .fingerprint, isAvailable: true)).isAvailable)
         answered.expectedFulfillmentCount = 2
         let requests = [PlatformUserVerificationMethod.biometrics, .deviceOwner].map {
             verification.verify($0, reason: "unlock") { result in

@@ -39,8 +39,8 @@ extension ChatHistoryMediaModeTests {
         func makeStrip(count: Int, hint: Bool = false, add: @escaping (MessageReaction.Reaction, NSRect?) -> Void = { _, _ in }, reveal: @escaping () -> Void = {}) -> (TestWindow, LoomView) {
             let width = ContextAddReactionsListView.width(for: count, maxCount: 7) + 20
             let text = hint ? ContextAddReactionsListView.premiumHint("Add an animation effect", width: width, openPremium: {}) : nil
-            let rect = NSMakeRect(0, 0, width, 60 + (text.map { $0.frame.height + 4 } ?? 0))
-            let list: [ContextReaction] = (0 ..< count).map { .custom(value: .custom(Int64(8000 + $0)), fileId: Int64(8000 + $0), nil, isSelected: $0 == 1) }
+            let above: CGFloat = text.map { $0.frame.height + 4 } ?? 0; let rect = NSMakeRect(0, 0, width, 60 + above)
+            let list: [ContextReaction] = (0 ..< count).map { (index: Int) -> ContextReaction in let id = Int64(8000 + index); return ContextReaction.custom(value: .custom(id), fileId: id, nil, isSelected: index == 1) }
             let strip = ContextAddReactionsListView.make(frame: rect, context: context, list: list, add: { v, _, r in add(v, r) }, revealReactions: { _ in reveal() }, aboveText: text)
             let window = UITestBootstrap.window(size: rect.size, deferred: false), content = LoomHostView(frame: rect)
             window.setFrameOrigin(CGPoint(x: 300, y: 300))

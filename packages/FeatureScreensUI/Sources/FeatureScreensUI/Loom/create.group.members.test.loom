@@ -50,3 +50,11 @@ test "new group reads limits from account.limits and initial peers from peers.li
     handle("removeToken", args: [10])
     expect(count(selected) == 0 && !isSelected("10") && contains(state("headerTitle"), "0/"))
 }
+
+test "a pasted link searches for the person in it" {
+    handle("searchChanged", args: ["https://t.me/ada"])
+    expect(query == "https://t.me/ada")
+    expectCall("ui.request", args: [["search", "@ada"]], count: 1)
+    handle("searchChanged", args: ["Ada L"])
+    expectCall("ui.request", args: [["search", "Ada L"]], count: 1)
+}

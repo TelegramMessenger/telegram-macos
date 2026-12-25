@@ -147,6 +147,10 @@ enum L {
         static var invoiceNotExists: String { Localization.translate(key: "Payments.Invoice.NotExists", hash: 0x796b6db5285deb01) }
     }
 
+    enum peer {
+        static var savedMessages: String { Localization.translate(key: "Peer.SavedMessages", hash: 0xeb9eb149f3bc1707) }
+    }
+
     enum peerInfo {
         static var blockHeader: String { Localization.translate(key: "PeerInfo.Block.Header", hash: 0x398c1bf8b1741add) }
         static var blockOK: String { Localization.translate(key: "PeerInfo.Block.OK", hash: 0xa7d7e7ce8a2f84c0) }

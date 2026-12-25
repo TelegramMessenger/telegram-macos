@@ -12,6 +12,7 @@ public protocol PlatformMapView: AnyObject {
     func focus(_ coordinate: PlatformCoordinate?, span: Double, animated: Bool)
     func zoom(by factor: Double)
     func coordinate(at point: CGPoint) -> PlatformCoordinate?
+    func setAppearance(isDark: Bool)
 }
 
 public struct PlatformMapPin {
@@ -27,7 +28,6 @@ public struct PlatformMapPin {
 public protocol PlatformPreviewMap: PlatformMapView {
     var movesUnderPointer: Bool { get }
     func setAccessibilityLabel(_ label: String)
-    func setAppearance(isDark: Bool)
     func roundCorners(_ radius: CGFloat)
     func setPin(_ pin: PlatformMapPin, at coordinate: PlatformCoordinate)
 }

@@ -1,10 +1,11 @@
 import TelegramMediaImages
+import TelegramMediaResources
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-func resolveChatMessageFileStatus(messageId: MessageId, file: TelegramMediaFile, useVideoThumb: Bool, fetchStatus: (MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError>) -> Signal<MediaResourceStatus, NoError> {
+func resolveChatMessageFileStatus(messageId: MessageId, file: TelegramMediaFile, useVideoThumb: Bool, fetchStatus: (FetchManagerCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError>) -> Signal<MediaResourceStatus, NoError> {
     if let _ = file.resource as? LocalFileReferenceMediaResource {
         return .single(.Local)
     }
@@ -24,6 +25,6 @@ func resolveChatMessageFileStatus(messageId: MessageId, file: TelegramMediaFile,
 
 public func chatMessageFileStatus(context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, approximateSynchronousValue _: Bool = false, useVideoThumb: Bool = false) -> Signal<MediaResourceStatus, NoError> {
     return resolveChatMessageFileStatus(messageId: message.id, file: file, useVideoThumb: useVideoThumb) { category, messageId, resource in
-        MediaFetchPolicyHooks.shared.fetchStatus(context, category, messageId, resource)
+        fetchStatus(context: context, category: category, messageId: messageId, resource: resource)
     }
 }

@@ -107,6 +107,34 @@ final class GroupAccessTests: XCTestCase {
         XCTAssertFalse(supergroup.withUpdatedFlags([.hasGeo]).canClearHistory)
     }
 
+    func testInviteLinksFollowTheInviteRightOfEveryKindOfAdmin() {
+        func channel(_ flags: TelegramChannelFlags, _ rights: TelegramChatAdminRightsFlags?) -> TelegramChannel {
+            TelegramChannel(
+                id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(34)), accessHash: nil,
+                title: "Channel", username: nil, photo: [], creationDate: 0, version: 0,
+                participationStatus: .member, info: .broadcast(.init(flags: [])), flags: flags, restrictionInfo: nil,
+                adminRights: rights.map { .init(rights: $0) }, bannedRights: nil, defaultBannedRights: nil, usernames: [],
+                storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
+                emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil,
+                sendPaidMessageStars: nil, linkedMonoforumId: nil
+            )
+        }
+        func group(_ role: TelegramGroupRole) -> TelegramGroup {
+            TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(35)), title: "Group", photo: [],
+                          participantCount: 3, role: role, membership: .Member, flags: [], defaultBannedRights: nil,
+                          migrationReference: nil, creationDate: 0, version: 0)
+        }
+        XCTAssertTrue(channel([.isCreator], nil).groupAccess.canCreateInviteLink)
+        XCTAssertTrue(channel([.isCreator], nil).groupAccess.canAddMembers)
+        XCTAssertTrue(channel([], [.canInviteUsers]).groupAccess.canCreateInviteLink)
+        XCTAssertFalse(channel([], [.canPostMessages]).groupAccess.canCreateInviteLink)
+        XCTAssertFalse(channel([], nil).groupAccess.canCreateInviteLink)
+        XCTAssertTrue(group(.admin(.init(rights: [.canInviteUsers]), rank: nil)).groupAccess.canCreateInviteLink)
+        XCTAssertFalse(group(.admin(.init(rights: [.canPinMessages]), rank: nil)).groupAccess.canCreateInviteLink)
+        XCTAssertTrue(group(.creator(rank: nil)).groupAccess.canCreateInviteLink)
+        XCTAssertFalse(group(.member).groupAccess.canCreateInviteLink)
+    }
+
     func testDirectMessagesOpenTopicsOnlyForManagers() {
         func channel(_ flags: TelegramChannelFlags, _ rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
             TelegramChannel(

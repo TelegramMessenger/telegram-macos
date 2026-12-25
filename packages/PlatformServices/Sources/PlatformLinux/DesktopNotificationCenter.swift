@@ -72,7 +72,7 @@ public final class DesktopNotificationCenter: DesktopNotifications {
     public override func deliveredItems() -> [PlatformDeliveredNotification] { store.delivered }
 
     public override func pendingItems() -> [PlatformDeliveredNotification] {
-        store.pending + queued.map { PlatformDeliveredNotification(identifier: $0.request.identifier, userInfo: $0.request.userInfo) }
+        store.pending + queued.map { PlatformDeliveredNotification($0.request) }
     }
 
     public override func removeDelivered(identifiers: [String]) {
@@ -88,10 +88,6 @@ public final class DesktopNotificationCenter: DesktopNotifications {
             for id in removed.banners.values { center.bus.close(id: id) }
             (removedSent + removedQueued).forEach { center.finish($0, .cancelled) }
         }
-    }
-
-    private func onQueue(ifReleased fallback: (() -> Void)? = nil, _ body: @escaping (DesktopNotificationCenter) -> Void) {
-        run(ifReleased: fallback) { ($0 as? DesktopNotificationCenter).map(body) }
     }
 
     private func whenConnected(_ body: @escaping (DesktopNotificationCapabilities?) -> Void) {

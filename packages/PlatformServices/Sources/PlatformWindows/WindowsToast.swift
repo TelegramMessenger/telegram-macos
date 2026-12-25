@@ -8,13 +8,9 @@ enum WindowsToastAction: String {
 
     func response(_ input: String?) -> PlatformNotificationResponse? {
         switch self {
-        case .open:
-            return .opened
-        case .dismiss:
-            return .dismissedWithButton
-        case .reply:
-            let text = input ?? ""
-            return text.contains { !$0.isWhitespace } ? .replied(text) : nil
+        case .open: return .opened
+        case .dismiss: return .dismissedWithButton
+        case .reply: return DesktopNotifications.replyResponse(input)
         }
     }
 }

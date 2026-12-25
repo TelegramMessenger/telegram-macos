@@ -1,3 +1,4 @@
+import text
 import "./chat.menu.shared.loom"
 
 state items = []
@@ -33,6 +34,10 @@ on tableMenu(m) {
 
 on attachMenu(m) {
     items = attachItems(m)
+}
+
+on quoteTransform(m) {
+    items = m.phase == "before" ? prepareQuote(m) : completeQuote(m)
 }
 
 func glyphEntry(title, glyph, id) = ["title": title, "glyph": glyph, "id": id]
@@ -104,7 +109,8 @@ func heading(m, level) {
     let size = [16, 15, 14, 13, 13, 12][level - 1]
     let weight = level <= 3 ? "bold" : level == 4 ? "semibold" : "medium"
     return ["title": title, "glyph": "menu_heading_" + str(level), "id": id, "checked": m.style == id, "lock": !m.premium,
-        "spans": [["text": title, "size": size, "weight": weight, "color": "text"]], "height": max(26, ceil(size * 1.2) + 8), "spansTop": 0]
+        "spans": [["text": title, "size": size, "weight": weight, "color": "text"]],
+        "height": max(26, text.measure(title, ["size": size, "weight": weight], 0, 1)[1] + 8)]
 }
 
 export func formatItems(m) = [
@@ -135,8 +141,18 @@ export func listItems(m) = [
     glyphEntry(l10n("RichTextEditor.DecreaseIndent"), "menu_outdent", "outdent")
 ]
 
+func prepareQuote(facts) =
+    facts.command == "blockQuote" ? (facts.inCodeBlock ? "codeBlock" : (facts.inPullQuote ? "pullQuote" : nil)) :
+    facts.command == "pullQuote" && facts.inCodeBlock ? "codeBlock" :
+    facts.command == "codeBlock" && facts.inPullQuote ? "pullQuote" : nil
+
+func completeQuote(facts) =
+    facts.command == "blockQuote" ? "blockQuote" :
+    facts.command == "pullQuote" ? "pullQuote" :
+    facts.command == "codeBlock" && !facts.inCodeBlock ? "codeBlock" : nil
+
 export func quoteItems(m) = [
-    [...glyphEntry(l10n("TextView.Transform.Quote"), "menu_quote", "quote"), "enabled": !m.inTable],
+    [...glyphEntry(l10n("TextView.Transform.Quote"), "menu_quote", "blockQuote"), "enabled": !m.inTable],
     [...glyphEntry(l10n("RichTextEditorWindow.PullQuote"), "menu_pullquote", "pullQuote"), "enabled": !m.inTable],
     [...glyphEntry(l10n("RichTextEditorWindow.CodeBlock"), "menu_code", "codeBlock"), "enabled": !m.inTable]
 ]

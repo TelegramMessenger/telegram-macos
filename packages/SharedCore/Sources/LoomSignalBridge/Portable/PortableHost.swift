@@ -423,6 +423,7 @@ private final class PortableOverlay: PortableWindow, OverlayWindow {
         (self.host, self.margin) = (host, margin)
         super.init(size: host.frame.size)
         (_canBecomeKey, isVisible, isKeyWindow) = (false, false, false)
+        pointerHost = host as? LoomViewWindow
         followHost()
     }
 
@@ -622,6 +623,7 @@ final class PortableHosts: HostProvider {
         ControllerSignals.install()
         Platform.textEditors = PortableTextEditors()
         Platform.hostTextStyles = PortableTextStyles()
+        Platform.mapSurface = MapSurface.init
     }()
 
     static func installBridge() { _ = bridge }

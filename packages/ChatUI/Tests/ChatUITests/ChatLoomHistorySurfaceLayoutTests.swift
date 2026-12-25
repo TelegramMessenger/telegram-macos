@@ -18,20 +18,26 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func history(width: CGFloat = 460, height: CGFloat, count: Int) throws -> (TestWindow, ChatLoomHistoryListHost) {
+        let (window, host, _) = try growingHistory(width: width, height: height, count: count)
+        return (window, host)
+    }
+
+    private func growingHistory(width: CGFloat = 460, height: CGFloat, count: Int) throws -> (TestWindow, ChatLoomHistoryListHost, (Int) throws -> ChatCompactTextItem) {
         applyMacEnglishStrings()
         let frame = NSMakeRect(0, 0, width, height)
         let window = UITestBootstrap.window(size: frame.size, deferred: false)
         let group = try resizeConversation(id: 772, title: "History")
         let host = try historyHost(in: window, interaction: group.interaction)
         let presentation = theme.new()
-        let rows = try (1 ... count).reversed().map { id in
+        func row(_ id: Int) throws -> ChatCompactTextItem {
             let message = group.message(Int32(id), incoming: id % 3 != 0, text: "History message \(id) with text that wraps in a narrow window")
             let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: cardEntry(message), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
             _ = item.makeSize(frame.width)
             return item
         }
+        let rows = try (1 ... count).reversed().map(row)
         host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
-        return (window, host)
+        return (window, host, row)
     }
 
     func testReplyClickFocusesOriginalMessage() throws {
@@ -107,6 +113,32 @@ extension ChatHistoryMediaModeTests {
         let passes = view.renderPasses
         host.surfaceLayout(frame: view.frame, insets: model.contentInsets)
         XCTAssertEqual(view.renderPasses, passes)
+    }
+
+    func testMessagesThatFollowEachOtherQuicklyKeepTheHistoryAtItsEnd() throws {
+        let (window, host, row) = try growingHistory(height: 300, count: 30)
+        defer { window.close() }
+        let model = host.model, view = try XCTUnwrap(host.list.loomView), scroll = try XCTUnwrap(host.list.scrollElement)
+        func pass(_ interval: Double) {
+            #if !canImport(AppKit)
+            Thread.sleep(forTimeInterval: interval)
+            view.advanceScrolling()
+            #endif
+        }
+        XCTAssertTrue(model.positionBridge.isPinned)
+        for id in 31 ... 33 {
+            let before = scroll.maxScrollOffset
+            model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, try row(id))], updated: [], animated: true, state: .none(liveUpdate: true)))
+            XCTAssertGreaterThan(scroll.maxScrollOffset, before)
+            for _ in 0 ..< 2 { pass(0.01) }
+            XCTAssertEqual(host.surfaceDistance ?? -1, 0, accuracy: 0.01)
+            XCTAssertTrue(model.positionBridge.isPinned)
+            XCTAssertNil(model.positionBridge.tracking)
+        }
+        XCTAssertTrue(host.hasActiveScrollGlide)
+        pass(0.3)
+        XCTAssertEqual(view.restingScrollOffset(of: scroll), scroll.maxScrollOffset, accuracy: 0.01)
+        XCTAssertEqual(scroll.scrollOffset.y, scroll.maxScrollOffset, accuracy: 0.01)
     }
 
     func testServiceItemResizeStaysInSyncWithoutStalling() throws {

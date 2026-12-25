@@ -80,3 +80,13 @@ test "the sensitive content switch asks the age gate before it turns on" {
     expectCall("dataStorage.setSensitive", args: [true, false], count: 1)
     expect(!sensitiveOn())
 }
+
+test "frequent contacts stay on until the question is answered" {
+    set(data: ["loaded": true, "suggestions": true])
+    handle("toggle", args: ["topPeers"])
+    handle("toggle", args: ["topPeers"])
+    expectCall("ui.confirm", count: 2)
+    expectCall("account.setSuggestions", count: 0)
+    handle("suggestionsOff")
+    expectCall("account.setSuggestions", args: [false], count: 1)
+}

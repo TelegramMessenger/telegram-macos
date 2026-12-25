@@ -272,7 +272,6 @@ $(SRCROOT)/skins/desktop-base/components/ChatEdgeFill.loom
 $(SRCROOT)/skins/desktop-base/components/ChatFocusPulseFill.loom
 $(SRCROOT)/skins/desktop-base/components/ChatHeaderAvatarContent.loom
 $(SRCROOT)/skins/desktop-base/components/ChatHeaderPanelIcon.loom
-$(SRCROOT)/skins/desktop-base/components/ChatHeaderStoryRing.loom
 $(SRCROOT)/skins/desktop-base/components/ChatInputBotMenuPartBody.loom
 $(SRCROOT)/skins/desktop-base/components/ChatInputChip.loom
 $(SRCROOT)/skins/desktop-base/components/ChatInputDictationEnhanceBand.loom
@@ -338,7 +337,6 @@ $(SRCROOT)/skins/desktop-base/components/ChatListScrollUpButton.loom
 $(SRCROOT)/skins/desktop-base/components/ChatListStateArt.loom
 $(SRCROOT)/skins/desktop-base/components/ChatListStateButton.loom
 $(SRCROOT)/skins/desktop-base/components/ChatListStatusIcon.loom
-$(SRCROOT)/skins/desktop-base/components/ChatListStoryRing.loom
 $(SRCROOT)/skins/desktop-base/components/ChatListTag.loom
 $(SRCROOT)/skins/desktop-base/components/ChatListText.loom
 $(SRCROOT)/skins/desktop-base/components/ChatListTimerBadge.loom

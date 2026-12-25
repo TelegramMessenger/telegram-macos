@@ -19,6 +19,8 @@ meta ready = "ready"
 import share
 import ui
 import navigate
+import names from "telegram:names"
+import usernames from "telegram:usernames"
 import actions from "./sidebar.folder.actions.loom"
 
 state collectible = nil
@@ -66,7 +68,7 @@ state foldersData = ["ready": false, "folders": []] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
 state paneMotion = "forward"
 state shownFolder = 0
-state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(query, searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection)
+state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(usernames.searched(query), searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection)
 
 func showCaption() = multipleSelection && !blockCaptionView
 func timerText(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
@@ -117,7 +119,7 @@ func groupedRows(rows) {
             + (count(top) > 0 ? [sectionHeader("popular", 1)] + sectionRows(top, true) : [])
             + (count(recent) > 0 ? [sectionHeader("recent", count(top) > 0 ? 2 : 1)] + sectionRows(recent, false) : [])
 }
-func listRows() = filtersByTitle() ? filter(items.rows, r => contains(lower(r.title), lower(query))) : groupedRows(items.rows)
+func listRows() = filtersByTitle() ? names.matching(items.rows, "title", query) : groupedRows(items.rows)
 func shareCells() = map(listRows(), r => ["id": r.id, "kind": r.kind, "avatar": recipientAvatar(r), "title": r.kind == "separator" ? "" : recipientTitle(r, r.title), "picked": isPicked(r), "row": r])
 func tokenItems() = map(tokens, t => ["id": t.id, "title": t.title])
 func headerHeight() = 50 + (showFolders() ? 30 : 0)

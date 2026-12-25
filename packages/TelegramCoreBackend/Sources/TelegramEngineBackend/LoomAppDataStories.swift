@@ -162,7 +162,7 @@ extension LoomAppDataAccountBackend {
                 guard case let .peers(peers) = recent else { return [] }
                 return peers
             }
-        } else { source = engine.contacts.searchLocalPeers(query: query.lowercased()) |> map { $0.compactMap { $0.peer?._asPeer() } } }
+        } else { source = engine.contacts.searchTypedPeers(query) |> map { $0.compactMap { $0.peer?._asPeer() } } }
         return combineLatest(source, hooks.visibility) |> deliverOnMainQueue |> map { peers, visibility in
             let visible = peers.filter { visibility.isVisible($0.id) }
             editor.peers(visible)

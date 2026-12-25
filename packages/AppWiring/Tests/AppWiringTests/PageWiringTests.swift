@@ -30,6 +30,7 @@ import XCTest
 final class PageWiringTests: WiringTestCase {
     func testGroupCallsAndFeaturesAreConnectedForEveryApp() {
         AppHooks.install { nil }
+        XCTAssertTrue(AppActions.isRegistered(.featureShowSavedToDownloads))
         XCTAssertNotNil(GroupCallScreenUIHooks.shared.callRoom)
         XCTAssertNotNil(GroupCallScreenUIHooks.shared.settingsSession)
         XCTAssertNil(GroupCallScreenUIHooks.shared.findRichInput(LoomHostView(frame: .zero), "missing"))

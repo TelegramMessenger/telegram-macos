@@ -28,6 +28,11 @@ class LocationPickerMap: NSObject, PlatformMapView, MKMapViewDelegate {
         let coordinate = map.convert(point, toCoordinateFrom: map)
         return PlatformCoordinate(latitude: coordinate.latitude, longitude: coordinate.longitude)
     }
+    func setAppearance(isDark: Bool) {
+        let name: NSAppearance.Name
+        if #available(macOS 10.14, *) { name = isDark ? .darkAqua : .aqua } else { name = isDark ? .vibrantDark : .aqua }
+        if map.appearance?.name != name { map.appearance = NSAppearance(named: name) }
+    }
 
     func mapView(_: MKMapView, didUpdate userLocation: MKUserLocation) { userLocation.location.flatMap(PlatformLocationFix.init).map { onEvent?(.userLocation($0)) } }
     func mapView(_: MKMapView, regionWillChangeAnimated _: Bool) { onEvent?(.regionWillChange) }
@@ -144,11 +149,6 @@ final class LocationPreviewMap: LocationPickerMap, PlatformPreviewMap {
         return [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .scrollWheel, .magnify, .rotate, .gesture, .swipe].contains(event.type)
     }
     func setAccessibilityLabel(_ label: String) { map.setAccessibilityLabel(label) }
-    func setAppearance(isDark: Bool) {
-        let name: NSAppearance.Name
-        if #available(macOS 10.14, *) { name = isDark ? .darkAqua : .aqua } else { name = isDark ? .vibrantDark : .aqua }
-        if map.appearance?.name != name { map.appearance = NSAppearance(named: name) }
-    }
     func roundCorners(_ radius: CGFloat) {
         let mask = map.layer?.mask as? CAShapeLayer ?? CAShapeLayer()
         CATransaction.begin()

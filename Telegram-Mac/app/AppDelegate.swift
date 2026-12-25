@@ -631,7 +631,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if let rootPath = containerUrl {
             HiddenChatsCoordinator.shared.install(rootPath: rootPath, accountManager: accountManager, isPasscodeLocked: self.isPasscodeLocked, context: { [weak self] in self?.currentApplicationContext?.context },
                                                   showEmptyPage: { [weak self] in self?.currentApplicationContext?.updateHiddenChatsMode($0) },
-                                                  closeWindows: { [weak self] in self?.supportAccountContextValue?.close(peerIds: $0, accountId: $1) })
+                                                  closeWindows: { [weak self] in self?.supportAccountContextValue?.chats.close(peerIds: $0, accountId: $1) })
         }
         clearUserDefaultsObject(forKeyPrefix: "dice_")
         self.appEncryption = appEncryption
@@ -1289,7 +1289,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             chat.saveState(until: deadline)
         }
         enumerateAccountContexts(save)
-        supportAccountContextValue?.enumerateExternalChatContext(save)
+        supportAccountContextValue?.chats.contexts.forEach(save)
         #if !APP_STORE
         if updateAppIfNeeded(completion: { sender.reply(toApplicationShouldTerminate: true) }) {
             return .terminateLater
@@ -1315,7 +1315,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(sender)
     }
     @IBAction func preferencesAction(_ sender: Any) {
-        if let context = currentApplicationContext?.context {
+        if lock?.state.isLocked != true, let context = currentApplicationContext?.context {
             if Platform.current.input.nativeEvent?.type == .keyDown {
                 Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .settings))
             }
@@ -1324,6 +1324,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(sender)
     }
     @IBAction func globalSearch(_ sender: Any) {
+        if lock?.state.isLocked == true { return }
         if (NSApp.keyWindow as? Window)?.perform(shortcut: "global_search", event: Platform.current.input.nativeEvent) == .invoked {
             return
         }
@@ -1369,11 +1370,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @IBAction func showQuickSwitcher(_ sender: Any) {
+        if lock?.state.isLocked == true { return }
         let event = Platform.current.input.nativeEvent
         if (NSApp.keyWindow as? Window)?.perform(shortcut: "quick_search", event: event) == .invoked { return }
         guard authContextValue == nil else { return }
-        _ = sharedContextOnce.start(next: { applicationContext in
-            guard !applicationContext.sharedContext.lock.state.isLocked else { return }
+        _ = sharedContextOnce.start(next: { _ in
             self.enumerateApplicationContexts { applicationContext in
                 let window = applicationContext.context.window
                 guard window.isKeyWindow else { return }

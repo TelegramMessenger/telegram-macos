@@ -23,37 +23,18 @@ final class FprintUserVerificationTests: XCTestCase {
 
         func enrolledFingers(device: String, reply: @escaping ([String]) -> Void) { reply(fingers) }
 
-        func claim(device: String, reply: @escaping (Bool) -> Void) {
-            calls.append("claim \(device)")
-            claims.append(reply)
-        }
-
-        func startVerification(device: String, reply: @escaping (Bool) -> Void) {
-            calls.append("start")
-            starts.append(reply)
-        }
-
-        func stopVerification(device: String, reply: @escaping () -> Void) {
-            calls.append("stop")
-            stops.append(reply)
-        }
-
-        func release(device: String, reply: @escaping () -> Void) {
-            calls.append("release")
-            releases.append(reply)
-        }
+        func claim(device: String, reply: @escaping (Bool) -> Void) { calls.append("claim \(device)"); claims.append(reply) }
+        func startVerification(device: String, reply: @escaping (Bool) -> Void) { calls.append("start"); starts.append(reply) }
+        func stopVerification(device: String, reply: @escaping () -> Void) { calls.append("stop"); stops.append(reply) }
+        func release(device: String, reply: @escaping () -> Void) { calls.append("release"); releases.append(reply) }
 
         func onStatus(device: String, _ handler: @escaping (String, Bool) -> Void) -> PlatformObservation {
-            lastObserver += 1
-            let id = lastObserver
-            statuses[id] = handler
+            lastObserver += 1; let id = lastObserver; statuses[id] = handler
             return PlatformBlockObservation { [weak self] in self?.statuses[id] = nil }
         }
 
         func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation {
-            lastObserver += 1
-            let id = lastObserver
-            losses[id] = handler
+            lastObserver += 1; let id = lastObserver; losses[id] = handler
             return PlatformBlockObservation { [weak self] in self?.losses[id] = nil }
         }
 
@@ -330,13 +311,32 @@ final class FprintUserVerificationTests: XCTestCase {
 
     func testBiometryFollowsTheReaderAndEnrolledFingers() {
         XCTAssertEqual(verification.biometry, PlatformBiometry(kind: .fingerprint, isAvailable: true))
+        XCTAssertTrue(verification.isAvailable)
         bus.fingers = []
         XCTAssertEqual(verification.biometry, PlatformBiometry(kind: .fingerprint, isAvailable: false))
+        XCTAssertFalse(verification.isAvailable)
         bus.device = nil
         XCTAssertEqual(verification.biometry, .none)
         bus.holdsDevice = true
         XCTAssertEqual(verification.biometry, .none)
         _ = verification.biometry
         XCTAssertEqual(bus.deviceReplies.count, 1)
+    }
+
+    func testCancellingReleasesCompletionOutsideTheLock() {
+        final class Reentrant {
+            let onDeinit: () -> Void
+            init(_ onDeinit: @escaping () -> Void) { self.onDeinit = onDeinit }
+            deinit { onDeinit() }
+        }
+        var request: PlatformObservation?, reentered = false
+        do {
+            let token = Reentrant { reentered = true; request?.cancel() }
+            request = verification.verify(.biometrics, reason: "unlock") { _ in _ = token }
+        }
+        request?.cancel()
+        XCTAssertTrue(reentered)
+        bus.claims.removeFirst()(true)
+        assertIdle([], calls: ["claim reader", "release"])
     }
 }

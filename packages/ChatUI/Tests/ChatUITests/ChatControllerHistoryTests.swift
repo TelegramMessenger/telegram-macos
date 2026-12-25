@@ -88,6 +88,12 @@ final class OpenChat {
     }
 
     func open(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history) {
+        push(peer, topic: topic, mode: mode)
+        XCTAssertTrue(reach { page?.didSetReady == true && !history.isEmpty })
+        settle()
+    }
+
+    func push(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history) {
         let location = topic.map { id in
             ChatLocation.thread(ChatReplyThreadMessage(peerId: peer.id, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil,
                                                        maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: .init(), initialAnchor: .automatic, isNotAvailable: false))
@@ -95,8 +101,6 @@ final class OpenChat {
         let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, native: ["location": location, "mode": mode]) as! LoomScreenController
         self.page = page
         navigation.push(page, false)
-        XCTAssertTrue(reach { page.didSetReady && !self.history.isEmpty })
-        settle()
     }
 
     func close() {
@@ -183,7 +187,6 @@ extension ChatHistoryMediaModeTests {
         installPreviewHooks()
         TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         ChatUIHooks.install(.placeholder)
-        MediaFetchPolicyHooks.install(.init())
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let chat = OpenChat(try openAccount(at: root.path))

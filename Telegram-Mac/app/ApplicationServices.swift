@@ -79,7 +79,7 @@ final class ApplicationServices {
             let commit = {
                 if app.currentApplicationContext == nil { return apply(window) }
                 app.enumerateApplicationContexts { apply($0.context.window); $0.applyNewTheme() }
-                app.supportAccountContextValue?.enumerateExternalChatContext { apply($0.window) }
+                app.supportAccountContextValue?.chats.contexts.forEach { apply($0.window) }
             }
             if animated { LoomView.replaceAppearance(commit) } else { commit() }
         }

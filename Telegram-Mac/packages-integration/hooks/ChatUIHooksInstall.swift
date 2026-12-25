@@ -55,12 +55,10 @@ func installChatUIHooks() {
     }
     hooks.createVoiceChat = { context, peerId, canBeScheduled in createVoiceChat(context: context.concrete, peerId: peerId, canBeScheduled: canBeScheduled) }
     hooks.getGroupCallPanelData = { context, peerId in getGroupCallPanelData(context: context.concrete, peerId: peerId) }
-    hooks.appIsLocked = { appDelegate.map { $0.lock.map { $0.states |> map(\.isScreenLocked) |> distinctUntilChanged } ?? .single(false) } }
-    hooks.appIsLockedValue = { appDelegate.map { $0.lock?.state.isLocked ?? false } }
     hooks.showSingleStory = { StoryModalController.ShowSingleStory(context: $0.concrete, storyId: $1, initialId: $2, emptyCallback: $3, analyticsContext: $4, waiting: ambientInlineWait($0.window)) }
     hooks.updateForumSidebarPane = { context, owner, controller, open in
         if context.isExternal {
-            appDelegate?.supportAccountContextValue?.setForumSidebar(context: context.concrete, owner: owner, controller: controller, open: open)
+            appDelegate?.supportAccountContextValue?.chats.setForumSidebar(context: context.concrete, owner: owner, controller: controller, open: open)
             return
         }
         appDelegate?.enumerateApplicationContexts { applicationContext in

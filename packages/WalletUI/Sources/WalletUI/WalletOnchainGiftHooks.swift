@@ -35,7 +35,6 @@ public struct WalletGiftOfferFundingForm {
 }
 
 public struct WalletOnchainGiftHooks {
-    let restrictsCollectibleTrading: () -> Bool
     let offerCard: (Message) -> WalletGiftOfferCard?
     let offerRequestErrorMessage: (TonApiRequestError) -> String?
     let withdrawalPasswordError: (WithdrawTonRevenueToWalletError) -> String
@@ -43,14 +42,12 @@ public struct WalletOnchainGiftHooks {
     let reviewHeader: (StarGift.UniqueGift, any AccountContextProtocol, (() -> Void)?) -> WalletGiftReviewHeaderRegion
 
     public init(
-        restrictsCollectibleTrading: @escaping () -> Bool,
         offerCard: @escaping (Message) -> WalletGiftOfferCard?,
         offerRequestErrorMessage: @escaping (TonApiRequestError) -> String?,
         withdrawalPasswordError: @escaping (WithdrawTonRevenueToWalletError) -> String,
         platformFee: @escaping (Int64, Int32) -> Int64,
         reviewHeader: @escaping (StarGift.UniqueGift, any AccountContextProtocol, (() -> Void)?) -> WalletGiftReviewHeaderRegion
     ) {
-        self.restrictsCollectibleTrading = restrictsCollectibleTrading
         self.offerCard = offerCard
         self.offerRequestErrorMessage = offerRequestErrorMessage
         self.withdrawalPasswordError = withdrawalPasswordError

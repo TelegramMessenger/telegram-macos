@@ -44,6 +44,8 @@ extension StartShared: PhoneCallScreenHost {}
 
 final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBackendContext {
     private(set) static weak var current: StartContext?
+    static func current(for id: AccountRecordId) -> StartContext? { current.flatMap { $0.account.id == id ? $0 : nil } }
+    static func panes(in window: PlatformWindow?) -> MainPanes<StartContext>? { current.flatMap { $0.hostWindow === window ? $0.panes : nil } }
     let loomUI: LoomUIEnvironment
     private(set) lazy var loomImages = pageImages()
     let debug = false
@@ -54,10 +56,11 @@ final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBacken
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }()
 
-    init(_ account: Account, shared: StartShared, window: PlatformWindow, environment: LoomUIEnvironment) {
+    init(_ account: Account, shared: StartShared, window: PlatformWindow, environment: LoomUIEnvironment, isExternal: Bool = false, initialData: AccountContextInitialData? = nil) {
         loomUI = environment
-        super.init(engine: TelegramEngine(account: account), sharedContext: shared, window: window)
+        super.init(engine: TelegramEngine(account: account), sharedContext: shared, window: window, isExternal: isExternal, initialData: initialData)
         observePremiumProducts(.single([]))
+        guard !isExternal else { return }
         Self.current = self
         follow(in: window)
         subscriptions.add(showLimitedAccountNotices(self))

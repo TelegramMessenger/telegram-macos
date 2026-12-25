@@ -557,12 +557,10 @@ extension LoomCompilerXPCTests {
             colors[key] = LoomTheme.rgb(UInt32(index * 0x0A0B0C))
         }
         colors["secondary"] = LoomTheme.rgb(0x708499)
-        LoomSkinThemeKeys.complete(&colors, dark: true)
+        LoomSkinThemeKeys.cascade(&colors)
         for (key, base) in LoomSkinThemeKeys.derived {
             XCTAssertEqual(colors[key], colors[base], key)
         }
-        XCTAssertEqual(colors["storyRead"], LoomTheme.rgb(0x708499, 0.5))
-        XCTAssertNotNil(colors["storyUnreadStart"])
         #endif
     }
 

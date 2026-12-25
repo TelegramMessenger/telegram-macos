@@ -72,8 +72,8 @@ final class StartThemeTests: XCTestCase {
         let start = try TelegramStart(folder: folder, size: TelegramStart.size, warn: { _ in }), covers = { start.window.root.layer?.sublayers?.count ?? 0 }
         Self.started = start
         start.start(sample: folder.path)
-        XCTAssertTrue(wait { covers() == 1 })
-        XCTAssertTrue(wait { StartContext.current != nil })
+        XCTAssertTrue(Self.wait { covers() == 1 })
+        XCTAssertTrue(Self.wait { StartContext.current != nil })
         let shown = expectation(description: "The account is shown")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: shown.fulfill)
         wait(for: [shown], timeout: 30)

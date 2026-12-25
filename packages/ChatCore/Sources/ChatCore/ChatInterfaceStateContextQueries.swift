@@ -14,6 +14,14 @@ import TelegramUtils
 import TextDetection
 import HiddenChats
 
+public extension AccountContextProtocol {
+    func inlineResults(bot: PeerId, chat: PeerId, query: String, offset: String = "") -> Signal<ChatContextResultCollection?, NoError> {
+        engine.messages.requestChatContextResults(botId: bot, peerId: chat, query: query, offset: offset)
+            |> map { $0?.results }
+            |> `catch` { _ in .complete() }
+    }
+}
+
 public struct ChatInputCommand: Equatable {
     public let peer: EnginePeer, command: BotCommand
     public init(peer: EnginePeer, command: BotCommand) { self.peer = peer; self.command = command }
@@ -256,7 +264,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
             }
             |> mapToSignal { peer -> Signal<ChatContextQueryUpdate, NoError> in
                 if let user = peer as? TelegramUser, let botInfo = user.botInfo, botInfo.inlinePlaceholder != nil {
-                    let contextResults = ChatCoreHooks.inlineResults(context, user.id, chatPeer.id, query, "")
+                    let contextResults = context.inlineResults(bot: user.id, chat: chatPeer.id, query: query)
                         |> map { results -> ChatContextQueryUpdate in { _ in .contextRequestResult(user, results) } }
                     let botResult: Signal<ChatContextQueryUpdate, NoError> = .single({ previousResult in
                         if case let .contextRequestResult(previousUser, previousResults)? = previousResult, previousUser.id == user.id {
