@@ -123,7 +123,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 84 | [@VolokhMike](https://github.com/VolokhMike) | 323 | Core | 6 | 4 | – |
 | 85 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 86 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 87 | [@expl9dE](https://github.com/expl9dE) | 275 | Regular | 18 | 0 | 3 |
+| 87 | [@expl9dE](https://github.com/expl9dE) | 290 | Regular | 19 | 0 | 3 |
 | 88 | [@Zebatuq](https://github.com/Zebatuq) | 273 | Regular | 10 | 0 | – |
 | 89 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 90 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
