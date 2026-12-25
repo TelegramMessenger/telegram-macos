@@ -1,12 +1,13 @@
 #if !canImport(AppKit)
 import Foundation
 import MediaDecodeXPC
+import MediaPlayerAudio
 import PlatformServices
 
 final class PortableSample {
-    static let sampleRate: Int32 = 44100
-    static let channels = 2
-    static let bytesPerFrame = 4
+    static let sampleRate = Int32(PCMAudioChunk.sampleRate)
+    static let channels = PCMAudioChunk.channels
+    static let bytesPerFrame = PCMAudioChunk.bytesPerFrame
 
     let buffer: MediaDecodeSampleBuffer
     let display: PlatformSampleDisplay

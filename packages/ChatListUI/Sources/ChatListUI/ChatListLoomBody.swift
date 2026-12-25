@@ -915,10 +915,8 @@ final class ChatListLoomBody {
             bannerTargets.contains($0.style.id) || $0.style.id.hasPrefix("topic-preview-") || $0.style.id.hasPrefix("mini-app-")
         }
         loomView.usesWindowPointerForPressTarget = loomView.requiresTopmostPressTarget
-        loomView.usesAccessibilityRowProxy = { element in
-            element.style.id == graceId || element.style.id == sessionId || element.style.id == birthdayId ||
-                element.style.id == textActionKey
-        }
+        let proxied = [graceId, sessionId, birthdayId, textActionKey]
+        loomView.usesAccessibilityRowProxy = { proxied.contains($0.style.id) }
         loomView.accessibilityRowProxyPolicy = { [weak self, weak loomView] in
             guard let self, let loomView, let item = self.legacy[sessionId] else { return (sessionId, false, nil) }
             let includes = Self.isInsideAccessibilityRowWindow(id: sessionId, order: self.order, in: loomView) {
@@ -951,7 +949,7 @@ final class ChatListLoomBody {
         }
         loomView.scrollerInsets = NSEdgeInsets(top: spaceHeight, left: 0, bottom: 0, right: 0)
         loomView.requiresHorizontalRevealStart = true
-        loomView.onClaimedRevealScroll = { [weak self] event in _ = self?.onScrollEvent?(event) }
+        loomView.onClaimedRevealScroll = { [weak self] event in if let event = event.platformEvent { _ = self?.onScrollEvent?(event) } }
         loomView.revealScrollInverted = { System.isScrollInverted }
         loomView.makeRevealIcon = ChatListLoomRevealIcon.make
         loomView.onRevealChange = { [weak self] id in

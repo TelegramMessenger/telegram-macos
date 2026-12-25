@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import LoomCore
 import ImageDecodeXPC
 import PlatformServices
 import Postbox
@@ -43,7 +44,7 @@ final class StickerImageTests: XCTestCase {
             chatMessageSticker(postbox: postbox, file: reference, small: true, scale: 1.25, fetched: false),
             chatMessageAnimatedSticker(postbox: postbox, file: reference, small: true, scale: 1.25, size: size, thumbAtFrame: 2, isVideo: true),
         ]
-        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: CGSize(width: 43, height: 39), emptyColor: .fill(NSColor.red.cgColor), mirror: true)
+        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: CGSize(width: 43, height: 39), emptyColor: .fill(.init(red: 1, green: 0, blue: 0, alpha: 1)), mirror: true)
         for (index, signal) in signals.enumerated() {
             let rendered = expectation(description: "Rendered variant \(index)")
             let disposable = (signal |> deliverOnMainQueue).start(next: { transformation in
@@ -52,8 +53,7 @@ final class StickerImageTests: XCTestCase {
                 XCTAssertEqual(transformation.data.fullSizeData, Data([UInt8(index + 1)]))
                 XCTAssertTrue(transformation.data.fullSizeIdentity?.contains(representations[index].uniqueId) == true)
                 let image = transformation.execute(arguments, transformation.data)?.makeImage()
-                XCTAssertEqual(image?.width, 53)
-                XCTAssertEqual(image?.height, 48)
+                XCTAssertEqual([image?.width, image?.height], [53, 48])
                 rendered.fulfill()
             })
             wait(for: [rendered], timeout: 8)
@@ -76,18 +76,16 @@ final class StickerImageTests: XCTestCase {
             let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: { transformation in
                 XCTAssertFalse(transformation.data.fullSizeComplete)
                 XCTAssertEqual(transformation.data.thumbnailData, Data([UInt8(index + 3)]))
-                if let image = transformation.execute(arguments, transformation.data)?.makeImage(),
-                   let center = NSBitmapImageRep(cgImage: image).colorAt(x: 26, y: 24)?.usingColorSpace(.sRGB) {
-                    XCTAssertGreaterThan(center.alphaComponent, 0.7)
-                    if index == 0 {
-                        XCTAssertGreaterThan(center.greenComponent, 0.7)
-                    } else {
-                        XCTAssertLessThan(center.greenComponent, 0.2)
-                    }
-                } else {
-                    XCTFail("Expected a rendered thumbnail")
-                }
-                rendered.fulfill()
+                defer { rendered.fulfill() }
+                guard let image = transformation.execute(arguments, transformation.data)?.makeImage(),
+                      let pixels = LoomImage(image, size: arguments.boundingSize).pixels,
+                      pixels.width > 26, pixels.height > 24 else { return XCTFail("Expected a rendered thumbnail") }
+                let center = (24 * pixels.width + 26) * 4
+                let alpha = Int(pixels.premultipliedRGBA[center + 3])
+                let green = Int(pixels.premultipliedRGBA[center + 1])
+                XCTAssertGreaterThan(alpha * 10, 7 * 255)
+                if index == 0 { XCTAssertGreaterThan(green * 10, 7 * alpha) }
+                else { XCTAssertLessThan(green * 5, alpha) }
             })
             wait(for: [rendered], timeout: 8)
             disposable.dispose()

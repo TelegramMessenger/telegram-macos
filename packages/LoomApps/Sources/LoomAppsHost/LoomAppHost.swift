@@ -2,16 +2,15 @@ import Foundation
 import LoomAppsCore
 import LoomCore
 @_spi(LoomTools) import LoomUI
-import PlatformMac
 import PlatformServices
 
 public final class LoomAppHost {
     private let channel: LoomAppChannel
-    private let headless: Bool
+    let headless: Bool
     private let bridge: LoomAppHostBridge
-    private let surface = MacLoomAppHostSurface()
+    let surface: LoomAppHostSurface
     private var appID = ""
-    private var title = ""
+    private(set) var title = ""
     private var size = CGSize(width: LoomAppManifest.defaultWidth, height: LoomAppManifest.defaultHeight)
     private var grants: Set<String> = []
     private var dark = false
@@ -21,55 +20,30 @@ public final class LoomAppHost {
     private var noticeText = ""
     private var libraries: LoomLibraries?
     private var documents = 0
-    private var inheritedFiles = 0
+    private let inheritedFiles: Int
 
-    init(channel: LoomAppChannel, headless: Bool) {
+    init(channel: LoomAppChannel, headless: Bool, surface: LoomAppHostSurface, inheritedFiles: Int = 0) {
+        self.surface = surface
+        self.inheritedFiles = inheritedFiles
         self.channel = channel
         self.headless = headless
         self.bridge = LoomAppHostBridge(channel: channel)
-        surface.onFinishLaunching = { [weak self] in
-            self?.didFinishLaunching()
-        }
-        surface.shouldTerminateAfterLastWindowClosed = { [weak self] in
-            !(self?.headless ?? false)
-        }
-        surface.onWillTerminate = { [weak self] in
-            self?.willTerminate()
-        }
-        surface.onWindowWillClose = { [weak self] in
-            self?.windowWillClose()
-        }
+        surface.attach(self)
     }
 
-    public static func main(arguments: [String] = CommandLine.arguments) {
-        let (channel, inherited) = Platform.makeStandardIOChannel(orExitWith: 70) { input, output in
-            LoomAppChannel(duplicatingRead: input, write: output, label: "loomapps.host")
-        }
-        let headless = arguments.contains("--headless")
-        let host = LoomAppHost(channel: channel, headless: headless)
-        host.inheritedFiles = inherited
-        MacPlatform.install()
-        let application = Platform.current.application
-        application.setActivationPolicy(headless ? .prohibited : .regular)
-        application.delegate = host.surface
-        withExtendedLifetime(host) {
-            application.run()
-        }
-    }
-
-    private func didFinishLaunching() {
+    func didFinishLaunching() {
         channel.onFrame = { [weak self] frame in self?.handle(frame) }
-        channel.onEnd = { _ in Platform.current.application.terminate() }
+        channel.onEnd = { [weak self] _ in self?.surface.terminate() }
         channel.start()
         channel.send(LoomAppFrame(.ready, ["pid": .int(Int(ProcessInfo.processInfo.processIdentifier))]))
     }
 
-    private func willTerminate() {
+    func willTerminate() {
         view?.runtime.stopSources()
         channel.close()
     }
 
-    private func windowWillClose() {
+    func windowWillClose() {
         view?.runtime.stopSources()
     }
 
@@ -90,7 +64,7 @@ public final class LoomAppHost {
         case .tap:
             tap(frame.string("id") ?? "")
         case .quit:
-            Platform.current.application.terminate()
+            surface.terminate()
         case .ready, .subscribe, .unsubscribe, .call, .cancel, .probeResult, .log:
             break
         }
@@ -101,7 +75,7 @@ public final class LoomAppHost {
               let title = frame.string("title"), LoomAppManifest.validTitle(title),
               let width = frame.int("width"), LoomAppManifest.widths.contains(width),
               let height = frame.int("height"), LoomAppManifest.heights.contains(height) else {
-            Platform.current.application.terminate()
+            surface.terminate()
             return
         }
         greeted = true
@@ -147,10 +121,10 @@ public final class LoomAppHost {
             return
         }
         #endif
-        let view = LoomView(document: document, context: context, frame: NSRect(origin: .zero, size: surface.contentBoundsSize ?? size), trust: .user)
+        let view = LoomView(document: document, context: context, frame: CGRect(origin: .zero, size: surface.contentBoundsSize ?? size), trust: .user)
         view.autoresizingMask = [.width, .height]
         self.view = view
-        surface.window?.contentView = view
+        surface.show(view)
         hideNotice()
     }
 
@@ -179,14 +153,12 @@ public final class LoomAppHost {
         let field = LoomView(
             document: document,
             context: context,
-            frame: NSRect(x: 12, y: 12, width: size.width - 24, height: 64),
+            frame: CGRect(x: 12, y: 12, width: size.width - 24, height: 64),
             trust: .app
         )
         field.autoresizingMask = [.width]
         noticeView = field
-        if let content = surface.window?.contentView {
-            content.addSubview(field)
-        }
+        surface.showNotice(field)
     }
 
     private func hideNotice() {
@@ -213,7 +185,7 @@ public final class LoomAppHost {
             "subscriptions": .int(bridge.activeSubscriptions),
             "icon": .bool(Platform.current.application.icon?.size.width == 512),
             "inheritedFiles": .int(inheritedFiles),
-            "sandboxed": .bool(ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil),
+            "sandboxed": .bool(surface.isContained),
         ]))
     }
 
@@ -221,13 +193,5 @@ public final class LoomAppHost {
         settle()
         guard !id.isEmpty, let view, let element = view.elements(where: { $0.style.id == id }, limit: 1).first else { return }
         _ = view.automationTap(element)
-    }
-
-    func makeMenu() -> AnyObject {
-        surface.makeMenu(title: title)
-    }
-
-    var shouldTerminateAfterLastWindowClosed: Bool {
-        surface.shouldTerminateAfterLastWindowClosed?() ?? false
     }
 }

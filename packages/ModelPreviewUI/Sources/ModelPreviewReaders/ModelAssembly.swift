@@ -76,6 +76,11 @@ struct ModelMeshSource {
     var skin: ModelSkinWeights?
 
     var vertexCount: Int { positions.count / 3 }
+
+    @inline(__always)
+    func point(_ index: Int) -> SIMD3<Float> {
+        SIMD3(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2])
+    }
 }
 
 struct ModelCorner: Hashable {
@@ -87,13 +92,13 @@ struct ModelCorner: Hashable {
 }
 
 struct ModelAssembly {
-    private struct VertexKey: Hashable {
-        let position: UInt32
-        var nx: UInt32 = 0
-        var ny: UInt32 = 0
-        var nz: UInt32 = 0
-        var u: UInt32 = 0
-        var v: UInt32 = 0
+    private struct VertexKey: Equatable {
+        var place = SIMD4<UInt32>.zero
+        var texcoord = SIMD2<UInt32>.zero
+
+        func hash(_ seed: UInt64) -> UInt32 {
+            IndexTable.hash(seed, UInt64(place.x) << 32 | UInt64(place.y), UInt64(place.z) << 32 | UInt64(place.w), UInt64(texcoord.x) << 32 | UInt64(texcoord.y))
+        }
     }
 
     let limits: ModelPreviewLimits
@@ -164,9 +169,9 @@ struct ModelAssembly {
         var shared = true
         var triangle = 0
         while triangle + 3 <= corners.count {
-            for corner in corners[triangle ..< triangle + 3] {
-                withNormals = withNormals && corner.normal < normalBound
-                withTexcoords = withTexcoords && corner.texcoord < texcoordBound
+            for index in triangle ..< triangle + 3 {
+                withNormals = withNormals && corners[index].normal < normalBound
+                withTexcoords = withTexcoords && corners[index].texcoord < texcoordBound
             }
             triangle += 3
         }
@@ -183,7 +188,8 @@ struct ModelAssembly {
         mesh.indices.reserveCapacity(corners.count)
         let dense = shared && vertexCount <= corners.count * 4
         var remap = [Int32](repeating: -1, count: dense ? vertexCount : 0)
-        var keys: [VertexKey: Int32] = [:]
+        var table = IndexTable()
+        var keys: [VertexKey] = []
         var used: Int32 = 0
 
         triangle = 0
@@ -192,8 +198,8 @@ struct ModelAssembly {
             triangle += 3
             let a = corners[first].position, b = corners[first + 1].position, c = corners[first + 2].position
             guard a < positionBound, b < positionBound, c < positionBound, a != b, b != c, a != c else { continue }
-            for offset in mirrored ? [first, first + 2, first + 1] : [first, first + 1, first + 2] {
-                let corner = corners[offset]
+            for step in 0 ..< 3 {
+                let corner = corners[first + (mirrored ? (3 - step) % 3 : step)]
                 let index: Int32
                 if dense {
                     let position = Int(corner.position)
@@ -202,24 +208,21 @@ struct ModelAssembly {
                     }
                     index = remap[position]
                 } else {
-                    var key = VertexKey(position: corner.position)
+                    var key = VertexKey()
+                    key.place.x = corner.position
                     if withNormals {
                         let at = Int(corner.normal) * 3
-                        key.nx = source.normals[at].bitPattern
-                        key.ny = source.normals[at + 1].bitPattern
-                        key.nz = source.normals[at + 2].bitPattern
+                        key.place.y = source.normals[at].bitPattern
+                        key.place.z = source.normals[at + 1].bitPattern
+                        key.place.w = source.normals[at + 2].bitPattern
                     }
                     if withTexcoords {
                         let at = Int(corner.texcoord) * 2
-                        key.u = source.texcoords[at].bitPattern
-                        key.v = source.texcoords[at + 1].bitPattern
+                        key.texcoord = SIMD2(source.texcoords[at].bitPattern, source.texcoords[at + 1].bitPattern)
                     }
-                    if let found = keys[key] {
-                        index = found
-                    } else {
-                        keys[key] = used
-                        index = used
-                    }
+                    let found = table.index(key.hash(table.seed), next: keys.count) { keys[$0] == key }
+                    if found == keys.count { keys.append(key) }
+                    index = Int32(found)
                 }
                 if index == used {
                     used += 1

@@ -75,6 +75,9 @@ public struct LiteMode : Codable, Equatable {
         return self.keys.contains(key)
     }
 
+    public func isLite(_ key: LiteModeKey, batteryLevel: Double) -> Bool {
+        enabled || lowBatteryPercent != 100 && batteryLevel <= Double(lowBatteryPercent) || !isEnabled(key: key)
+    }
 }
 
 public class BaseApplicationSettings: Codable, ValueEquatable {

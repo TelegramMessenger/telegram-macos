@@ -24,19 +24,28 @@ test "matching recent files come first and duplicate files keep their first elig
 test "popup centers on the glyph and clamps the notch at both edges" {
     handle("place", args: [100, 80, 300, true, true, true,
         [["id": "1", "media": "swapClue:1:r", "alt": "🙂"], ["id": "2", "media": "swapClue:2:r", "stickerText": "🙂"], ["id": "3", "media": "swapClue:3:r"]]])
-    expectEvent("placement", args: [["x": 35, "y": 25, "w": 130, "h": 55, "visible": true, "move": false]])
+    expect(spot == ["x": 35, "y": 25, "w": 130, "visible": true, "move": false])
     expect(bubble.width == 120 && bubble.notch == 50 && !bubble.animated && appearing && appearRun == 1)
     expect(element("swap.popup").exists && element("swap.bubble").exists && element("swap.3").exists)
     tap("swap.2")
     expectEvent("select", args: ["2"])
 
     handle("place", args: [2, 80, 300, true, true, false, nil])
-    expectEvent("placement", args: [["x": 10, "y": 25, "w": 130, "h": 55, "visible": true, "move": true]])
+    expect(spot == ["x": 10, "y": 25, "w": 130, "visible": true, "move": true])
     expect(bubble.notch == 10 && bubble.animated && appearRun == 1)
 
     handle("place", args: [298, 80, 300, false, false, false, nil])
-    expectEvent("placement", args: [["x": 160, "y": 25, "w": 130, "h": 55, "visible": false, "move": false]])
+    expect(spot == ["x": 160, "y": 25, "w": 130, "visible": false, "move": false])
     expect(bubble.notch == 91 && !bubble.animated)
+}
+
+test "closing fades the popup where it is and reports the end once" {
+    handle("place", args: [100, 80, 300, true, false, true, [["id": "1"]]])
+    handle("close")
+    expect(element("swap.stage").exists)
+    expectEvent("left", count: 0)
+    advance(200)
+    expectEvent("left", count: 1)
 }
 
 test "long suggestion strips retain the horizontal scroll viewport" {

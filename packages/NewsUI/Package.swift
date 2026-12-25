@@ -42,7 +42,7 @@ let deps: [(String, String)] = [
 ]
 
 let rules: [Target] = [
-    .target(name: "NewsRules"),
+    .target(name: "NewsRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "NewsRulesTests", dependencies: ["NewsRules"]),
 ]
 
@@ -52,7 +52,8 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let package = portableOnly ? Package(name: "NewsUI", targets: rules) : Package(
+let platformServices = Package.Dependency.package(name: "PlatformServices", path: "../PlatformServices")
+let package = portableOnly ? Package(name: "NewsUI", platforms: [.macOS(.v10_13)], dependencies: [platformServices], targets: rules) : Package(
     name: "NewsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -60,7 +61,7 @@ let package = portableOnly ? Package(name: "NewsUI", targets: rules) : Package(
     ],
     dependencies: [
         .package(name: "LockdownMode", path: "../LockdownMode"),
-        .package(name: "PlatformServices", path: "../PlatformServices"),
+        platformServices,
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },

@@ -56,5 +56,5 @@ if portableOnly {
             return true
         } + [.product(name: "LoomSignalBridge", package: "SharedCore")]
     }
-    package.targets[1].exclude = ["LoomAppMenuInputTests.swift", "LoomEmbeddedCheckoutTests.swift", "LoomKeyRecordingTests.swift", "LoomTooltipTests.swift"]
+    package.targets[1].exclude = ["LoomEmbeddedCheckoutTests.swift", "LoomTooltipTests.swift"]
 }

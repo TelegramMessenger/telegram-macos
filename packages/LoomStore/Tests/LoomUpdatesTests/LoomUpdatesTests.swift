@@ -403,6 +403,23 @@ final class LoomUpdatesTests: XCTestCase {
         XCTAssertEqual(afterTamper.installedRevision, 0); XCTAssertNil(afterTamper.binary(id: "chat.row"))
     }
 
+    func testCleanupKeepsARevisionThatIsBeingInstalled() throws {
+        let screen = try changedScreen, store = fixture.store()
+        let stop = DispatchSemaphore(value: 0), stopped = expectation(description: "cleanup stopped")
+        DispatchQueue.global().async {
+            while stop.wait(timeout: .now()) == .timedOut { store.removeOtherBuilds() }
+            stopped.fulfill()
+        }
+        defer { stop.signal() }
+        for revision in Int64(1) ... 40 {
+            try fixture.install(store, revision: revision, files: ["chat.row": screen])
+            XCTAssertEqual(store.binary(id: "chat.row"), screen, "revision \(revision)")
+        }
+        stop.signal()
+        wait(for: [stopped], timeout: 5)
+        XCTAssertEqual(fixture.store().installedRevision, 40)
+    }
+
     func testSlowActivationNonBlockingReadsAndDowngradeGuards() throws {
         let screen = try changedScreen
         try fixture.install(fixture.store(), revision: 10, files: ["chat.info": screen])

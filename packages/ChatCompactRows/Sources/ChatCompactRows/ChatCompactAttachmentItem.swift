@@ -163,7 +163,6 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         }
         guard !file.isMusic, !file.isVideo, !file.isAnimated, !ChatCompactChrome.showsSticker(file, in: message),
               !(file.resource is LocalFileArchiveMediaResource),
-              HTMLDocumentBubbles.document(in: message) == nil,
               file.fileName?.isEmpty != true else { return nil }
         return .file
     }

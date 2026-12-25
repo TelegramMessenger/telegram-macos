@@ -38,58 +38,9 @@ final class DropTestDraggingInfo: NSObject, NSDraggingInfo {
     func resetSpringLoading() {}
 }
 
-final class DropTests: WindowTestCase {
-    private func makeView(_ source: String, size: NSSize = NSSize(width: 300, height: 200), trust: LoomTrust = .app) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(origin: .zero, size: size), trust: trust)
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
-    }
-
+extension DropTests {
     private func info(_ view: LoomView, _ p: CGPoint, files: [String] = ["/tmp/a.jpg", "/tmp/b.txt"], text: String? = nil, image: Bool = false) -> DropTestDraggingInfo {
         DropTestDraggingInfo(files: files, text: text, image: image, location: view.convert(p, to: nil), window: view.window)
-    }
-
-    private let zones = """
-    state dragging = false
-    state over = -1
-    state outer = 0
-    state card = 0
-    state gotKinds = []
-    state gotFiles = []
-    state dropped = -1
-    state droppedFiles = []
-    state board = ""
-    ZStack(alignment: .topLeading) {
-        if dragging {
-            DropZones {
-                DropCard(title: "Drop files here", desc: "to send them without compression", targeted: over == 0).onDropHover { card += 1; if hovering { over = 0 } else { if over == 0 { over = -1 } } }.onDrop { dropped = 0; droppedFiles = files; board = pasteboard }
-                DropCard(title: "Drop files here", desc: "to send them in a quick way", targeted: over == 1).onDropHover { card += 1; if hovering { over = 1 } else { if over == 1 { over = -1 } } }.onDrop { dropped = 1; droppedFiles = files; board = pasteboard }
-            }
-        }
-    }.frame(width: 300, height: 200).dropKinds("files,image").onDropHover { outer += 1; dragging = hovering; gotKinds = kinds; gotFiles = files }
-    """
-
-    private let top = CGPoint(x: 150, y: 40)
-    private let bottom = CGPoint(x: 150, y: 160)
-    private let margin = CGPoint(x: 3, y: 100)
-
-    func testDropPropsSurviveTheBinaryRoundTrip() throws {
-        let doc = try LoomCompiler.compile("Rect().dropKinds(\"text\").onDropHover { emit(\"h\", hovering, kinds, files, text) }.onDrop { emit(\"d\", kinds, files, text, pasteboard) }")
-        let decoded = try Document(data: doc.encoded())
-        let keys = Set(decoded.nodes.flatMap { $0.props.map(\.key) })
-        XCTAssertTrue(keys.isSuperset(of: [.dropKinds, .onDropHover, .onDrop]))
-    }
-
-    func testDropKindsParse() {
-        XCTAssertEqual(DropKinds.parse(.string("files,image")), DropKinds.files | DropKinds.image)
-        XCTAssertEqual(DropKinds.parse(.list([.string("text")])), DropKinds.text)
-        XCTAssertEqual(DropKinds.parse(.string("nonsense")), DropKinds.all)
-        XCTAssertEqual(DropKinds.list(DropKinds.files | DropKinds.text), .list([.string("files"), .string("text")]))
     }
 
     func testOnlyDocumentsWithADropViewRegisterForDrags() throws {
@@ -216,18 +167,6 @@ final class DropTests: WindowTestCase {
         let view = try makeView("state hits = 0\nRect().frame(width: 300, height: 200).disabled(true).onDropHover { hits += 1 }")
         XCTAssertEqual(view.draggingEntered(info(view, top)), [])
         XCTAssertEqual(view.runtime.value(of: "hits"), .int(0))
-    }
-
-    func testCeilSharesGivesEveryFlexibleChildTheRoundedUpShare() throws {
-        let view = try makeView("VStack(spacing: 8) { Rect().grow(); Rect().grow(); Rect().grow() }.ceilShares().frame(width: 100, height: 285)", size: NSSize(width: 100, height: 285))
-        var rects: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.kind == .rect { rects.append($0) } }
-        XCTAssertEqual(rects.map(\.frame.height), [90, 90, 90])
-        XCTAssertEqual(rects.map(\.frame.minY), [0, 98, 196])
-        let plain = try makeView("VStack(spacing: 8) { Rect().grow(); Rect().grow(); Rect().grow() }.frame(width: 100, height: 285)", size: NSSize(width: 100, height: 285))
-        var floors: [Element] = []
-        plain.runtime.root.forEachDescendant { if $0.kind == .rect { floors.append($0) } }
-        XCTAssertEqual(floors.map(\.frame.height), [89, 90, 90])
     }
 
     func testAFadeWithItsOwnCurveFadesInAndOutWithIt() throws {

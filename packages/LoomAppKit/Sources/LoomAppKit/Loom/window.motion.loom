@@ -1,0 +1,17 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state uncovers = 0
+
+on uncover() { uncovers = uncovers + 1 }
+
+ZStack {
+    if uncovers > 0 {
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(opacity: [1, 0], duration: 0.2, curve: "easeOut", restart: uncovers)
+            .id("cover")
+    }
+}
+.hitThrough()
+.accessibility("", role: "none")

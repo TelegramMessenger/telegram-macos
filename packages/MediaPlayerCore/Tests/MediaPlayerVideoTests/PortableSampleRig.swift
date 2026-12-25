@@ -114,9 +114,41 @@ final class SampleDevice {
     }
 }
 
+final class SampleAudio: PlatformAudio {
+    private let base: HeadlessAudio
+    private var observers: [Int: () -> Void] = [:]
+    private var nextObserver = 0
+
+    init(now: @escaping () -> Double) {
+        base = HeadlessAudio(now: now)
+    }
+
+    var outputs: [HeadlessPCMOutput] { base.outputs }
+    var opens: Bool { get { base.opens } set { base.opens = newValue } }
+    var starts: Bool { get { base.starts } set { base.starts = newValue } }
+
+    func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
+        base.makeOutput(format, speed: speed, gain: gain, source: source)
+    }
+
+    func makeOutputClock() -> PlatformMediaClock { base.makeOutputClock() }
+    func makeHostClock() -> PlatformMediaClock { base.makeHostClock() }
+
+    func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {
+        nextObserver += 1
+        let id = nextObserver
+        observers[id] = changed
+        return PlatformBlockObservation { [weak self] in self?.observers[id] = nil }
+    }
+
+    func changeDefaultOutput() {
+        for observer in observers.values { observer() }
+    }
+}
+
 final class SampleRig {
     let time = SampleTime()
-    let audio: HeadlessAudio
+    let audio: SampleAudio
     let display = LoomEffects.videoLayer()
     let data = DispatchQueue(label: "sample.rig.data")
     let pictures = SampleFeed()
@@ -138,7 +170,7 @@ final class SampleRig {
 
     init(audio: ((SampleTime) -> PlatformAudio)? = nil) {
         let time = time
-        let headless = HeadlessAudio(now: { time.now })
+        let headless = SampleAudio(now: { time.now })
         self.audio = headless
         sound = PortableSoundClock(audio: audio?(time) ?? headless, queue: speaker, interval: nil, now: { time.now })
         player = PortableSampleSynchronizer(videoDisplay: display, sound: sound) { [weak self] wait, block in

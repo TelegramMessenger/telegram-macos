@@ -98,13 +98,6 @@ extension XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    func makeTempPoisonFile(prefix: String = "document-test") throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("\(prefix)-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory.appendingPathComponent("poison.bin")
-    }
-
     func withExclusiveSQLiteLock(file: URL, mode: String = "IMMEDIATE", _ body: (_ release: () -> Void) throws -> Void) throws {
         var database: OpaquePointer?
         XCTAssertEqual(sqlite3_open(file.appendingPathExtension("sqlite3").path, &database), SQLITE_OK)

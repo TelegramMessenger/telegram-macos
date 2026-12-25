@@ -109,7 +109,7 @@ private final class PictureInPictureSession {
 
     func hide(animated: Bool = true) {
         if animated {
-            stage.view._change(opacity: 0, animated: true, duration: 0.1, timingFunction: .linear)
+            LoomHostMotion.host.play("fade", [1, 0, 0.1, "linear"], [.hold("fade", on: stage.view.layer)])
             let frame = panel.frame
             panel.glide(to: CGRect(x: frame.midX, y: frame.midY, width: 0, height: 0))
         }

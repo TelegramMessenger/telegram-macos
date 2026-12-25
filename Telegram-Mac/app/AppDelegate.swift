@@ -1052,28 +1052,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func makeUnauthorizedContextSignal(window: Window) -> Signal<UnauthorizedApplicationContext?, NoError> {
-        typealias Phone = (String, AccountRecordId, Bool)
-        typealias Login = (UnauthorizedAccount, (Phone?, [Phone]))
-        return sharedContextPromise.get() |> deliverOnMainQueue |> mapToSignal { application in
-            let accounts = application.sharedContext.activeAccounts |> map { primary, accounts, auth in
-                auth.map { ($0, primary?.id, accounts.map { $0.1 }) }
-            } |> distinctUntilChanged(isEqual: { $0?.0 === $1?.0 })
-            let login = accounts |> mapToSignal { selection -> Signal<Login?, NoError> in
-                guard let (auth, primaryId, accounts) = selection else { return .single(nil) }
-                let phones = accounts.map { account in
-                    account.postbox.transaction { transaction -> Phone? in
-                        guard let phone = (transaction.getPeer(account.peerId) as? TelegramUser)?.phone else { return nil }
-                        return (phone, account.id, account.testingEnvironment)
-                    }
-                }
-                return combineLatest(phones) |> deliverOnMainQueue |> map { entries in
-                    let numbers = entries.compactMap { $0 }
-                    return (auth, (numbers.first { $0.1 == primaryId }, numbers))
-                }
-            }
-            return login |> deliverOnMainQueue |> map { login -> UnauthorizedApplicationContext? in
-                guard let (account, phones) = login else { return nil }
-                return UnauthorizedApplicationContext(window: window, sharedContext: application.sharedContext, account: account, otherAccountPhoneNumbers: phones)
+        sharedContextPromise.get() |> deliverOnMainQueue |> mapToSignal { application in
+            application.sharedContext.openAccounts.signIns |> map { request in
+                request.flatMap { UnauthorizedApplicationContext(window: window, sharedContext: application.sharedContext, request: $0) }
             }
         }
     }
@@ -1562,7 +1543,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applyExternalLoginCode(_ code: String) {
-        self.authContextValue?.applyExternalLoginCode(code)
+        authContextValue?.signIn.applyExternalLoginCode(code)
     }
 }
 

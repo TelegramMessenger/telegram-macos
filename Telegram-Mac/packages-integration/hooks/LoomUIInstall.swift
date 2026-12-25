@@ -412,8 +412,7 @@ func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Boo
            let edited = formatLoomCheckoutString(key, args.map { $0.localizedArgument }, localized: LoomDebugEditor.checkoutLocalization) { return edited }
         #endif
         if loomDownloadedString(key) != nil { return nil }
-        let text = translate(key: key, args.map { $0.localizedArgument })
-        return text == "UndefinedKey" ? nil : text
+        return Value.localized(key, args)
     }
     context.makeNativeControl = { element, changed in
         switch element.kind {
@@ -970,17 +969,6 @@ private final class LoomPeerStatusMedia: LoomNativeControl {
             parent = current.superview
         }
         return nil
-    }
-}
-
-private extension Value {
-    var localizedArgument: CVarArg {
-        switch self {
-        case let .int(value): return value
-        case let .double(value): return value
-        case let .bool(value): return value ? 1 : 0
-        default: return text
-        }
     }
 }
 

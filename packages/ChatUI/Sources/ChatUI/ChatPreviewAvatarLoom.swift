@@ -148,7 +148,9 @@ final class ChatLoomAvatar {
         view = LoomView(document: document, context: context, frame: .zero, trust: .app, rendersInitially: false)
         view.acceptsFocus = false
         view.backgroundToken = "clear"
+        #if os(macOS)
         view.scalesHostLayerOnPress = true
+        #endif
         view.hostedLayerFilter = { element in
             element.style.image == "preview:avatar" || element.style.image.hasPrefix("preview:avatar-video:")
         }
@@ -182,7 +184,7 @@ final class ChatLoomAvatar {
                     item.chatInteraction.openChatPeerStories(messageId, peer.id) { [weak self] in self?.showStoryProgress($0) }
                 }
             case "avatarMenu":
-                if let event = self.view.menuEvent, event.clickCount == 1, let menu = self.menu?() {
+                if let event = self.view.menuInput, event.clickCount == 1, let menu = self.menu?() {
                     self.view.showMenu(menu, event: event)
                 }
             case "avatarHold":

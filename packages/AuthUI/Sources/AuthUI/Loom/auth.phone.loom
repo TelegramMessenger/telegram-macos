@@ -118,7 +118,12 @@ func editCode(value) {
 
 func editNumber(value) {
     edited = true
-    if value + " " == shownNumber {
+    if startsWith(value, "+") && count(digits(value)) > 4 {
+        setNumber("")
+        code = "+" + digits(value)
+        typed = true
+        processCode()
+    } else if value + " " == shownNumber {
         setNumber(value)
     } else if country == nil {
         setNumber("")
@@ -141,7 +146,10 @@ func useCountries() {
     dialingEntries = entriesOf(data.countries)
     if country != nil {
         let refreshed = first(data.countries, item => item.id == country.id)
-        if refreshed != nil { select(refreshed, dialing == nil ? nil : codeOf(refreshed, dialing.code)) }
+        if refreshed != nil {
+            select(refreshed, dialing == nil ? nil : codeOf(refreshed, dialing.code))
+            if number != "" { setNumber(formatted(digits(number), dialing)) }
+        }
     } else if count(data.countries) > 0 && !edited {
         select(first(data.countries, item => item.id == data.region), nil)
         code = dialing == nil ? "+" : "+" + dialing.code
@@ -210,6 +218,7 @@ on countryPicked(id) {
         select(picked, nil)
         code = dialing == nil ? "+" : "+" + dialing.code
         if dialing != nil { preferred[dialing.code] = picked.id }
+        ui.focus("phoneNumber")
     }
 }
 

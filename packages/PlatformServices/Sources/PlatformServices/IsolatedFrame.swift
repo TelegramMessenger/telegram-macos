@@ -61,6 +61,16 @@ public struct IsolatedFrame: Equatable {
     }
 
     var encoded: Data {
+        let head = encodedHead
+        var bytes = Data(capacity: head.count + payload.count)
+        bytes.append(contentsOf: head)
+        bytes.append(payload)
+        return bytes
+    }
+
+    var encodedMessage: IsolatedMessage { IsolatedMessage(encoded, attachments: attachments) }
+
+    var encodedHead: [UInt8] {
         var head: [UInt8] = []
         head.reserveCapacity(Self.lengthBytes + Self.headerBytes)
         head.append(bigEndian: UInt32(Self.headerBytes + payload.count))
@@ -72,10 +82,7 @@ public struct IsolatedFrame: Equatable {
         head.append(bigEndian: header.requestID)
         head.append(bigEndian: header.operation.rawValue)
         head.append(bigEndian: header.detail)
-        var bytes = Data(capacity: head.count + payload.count)
-        bytes.append(contentsOf: head)
-        bytes.append(payload)
-        return bytes
+        return head
     }
 
     static func milliseconds(_ interval: TimeInterval) -> UInt32 {
@@ -137,7 +144,9 @@ struct IsolatedFrameDecoder {
         try admit(header)
         let start = position + IsolatedFrame.lengthBytes + IsolatedFrame.headerBytes
         position = min(start + header.payloadBytes, buffer.count)
-        var payload = buffer.subdata(in: start..<position)
+        let isWhole = position - start == header.payloadBytes
+        var payload = isWhole ? buffer.subdata(in: start..<position) : Data(capacity: header.payloadBytes)
+        if !isWhole { payload.append(buffer[start..<position]) }
         if available == 0 {
             buffer = Data()
             position = 0
@@ -145,8 +154,7 @@ struct IsolatedFrameDecoder {
             buffer = buffer.subdata(in: position..<buffer.count)
             position = 0
         }
-        guard payload.count < header.payloadBytes else { return IsolatedFrame(header, payload: payload) }
-        payload.reserveCapacity(header.payloadBytes)
+        if isWhole { return IsolatedFrame(header, payload: payload) }
         arriving = (header, payload)
         return nil
     }

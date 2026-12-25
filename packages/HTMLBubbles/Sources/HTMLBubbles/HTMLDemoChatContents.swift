@@ -1,4 +1,5 @@
 import Foundation
+import HTMLBubblePolicy
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -398,7 +399,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     }
 
     private func handleLink(_ url: String, from state: HTMLBubbleState) {
-        if let (command, params) = HTMLBubbleState.parseChatLink(url) {
+        if let (command, params) = HTMLBubbleLinks.parseChatLink(url) {
             switch command {
             case "run":
                 runAction(params["id"], conversationId: state.conversationId)

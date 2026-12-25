@@ -55,17 +55,17 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                 resources.set(.complete())
             }
         }, dissolve: { origin, id, excluded in
-            guard !TelegramUtilsHooks.shared.isLite(.animations), let view = origin as? LoomView, let window = view.window,
+            guard !TelegramUtilsHooks.shared.isLite(.animations), let view = origin as? LoomView, let window = view.hostWindow,
                   let media = view.element(withId: id) else { return }
             let rect = view.rect(of: media).intersection(view.bounds)
             guard !rect.isEmpty else { return }
             let button = view.element(withId: excluded)?.renderObject as? LoomHostLayer
-            let hidden = button?.isHidden ?? false
+            let hidden = button?.isHidden ?? false, videoHidden = video?.surface.isHidden ?? false
             let image = Platform.current.compositor.batch(animated: false) {
                 button?.isHidden = true
-                video?.surface.removeFromSuperlayer()
-                defer { button?.isHidden = hidden; video.flatMap { $0.surface.appKitLayer.map($0.layer.layer.addSublayer) } }
-                return view.snapshotBitmap(in: rect)?.cgImage
+                video?.surface.isHidden = true
+                defer { button?.isHidden = hidden; video?.surface.isHidden = videoHidden }
+                return view.snapshotPicture(in: rect)
             }
             if let image { _ = ApplyDustAnimation(in: window, frame: view.convert(rect, to: nil), image: image) }
         })
