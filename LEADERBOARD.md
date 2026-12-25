@@ -112,9 +112,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 73 | [@niikmynick](https://github.com/niikmynick) | 460 | Core | 13 | 4 | – |
 | 74 | [@gulldan](https://github.com/gulldan) | 451 | Core | 5 | 4 | 113 |
 | 75 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 76 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 77 | [@ballisarium](https://github.com/ballisarium) | 408 | Core | 16 | 1 | – |
-| 78 | [@jettsba](https://github.com/jettsba) | 405 | Core | 14 | 1 | – |
+| 76 | [@jettsba](https://github.com/jettsba) | 430 | Core | 15 | 1 | – |
+| 77 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
+| 78 | [@ballisarium](https://github.com/ballisarium) | 408 | Core | 16 | 1 | – |
 | 79 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 80 | [@VolokhMike](https://github.com/VolokhMike) | 398 | Core | 7 | 5 | – |
 | 81 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
