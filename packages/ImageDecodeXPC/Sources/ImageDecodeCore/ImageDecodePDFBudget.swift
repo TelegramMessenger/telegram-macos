@@ -116,7 +116,13 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
         if image {
             guard let width = integer(dictionary, "Width", alternate: "W"), let height = integer(dictionary, "Height", alternate: "H"),
                   (1 ... 65536).contains(width), (1 ... 65536).contains(height) else { throw ImageDecodeWorkingSet.Failure.limit }
-            let depth = integer(dictionary, "BitsPerComponent", alternate: "BPC") ?? 8
+            let depth: Int
+            if let value = pair(dictionary, "BitsPerComponent", alternate: "BPC") {
+                guard case let .integer(number) = value else { throw ImageDecodeWorkingSet.Failure.limit }
+                depth = number
+            } else {
+                depth = 8
+            }
             guard (1 ... 32).contains(depth) else { throw ImageDecodeWorkingSet.Failure.limit }
             rasterBytes = ImageDecodeWorkingSet.rasterBytes(width: width, height: height, webP: false, bitsPerComponent: depth)
             try workingSet.reserve(rasterBytes)
@@ -164,8 +170,12 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
         }
     }
 
+    private func pair(_ dictionary: Reader.Dictionary, _ key: String, alternate: String) -> Reader.Value? {
+        reader.value(dictionary, key) ?? reader.value(dictionary, alternate)
+    }
+
     private func decodeParameters(_ dictionary: Reader.Dictionary, index: Int) throws -> Reader.Dictionary? {
-        guard let value = reader.value(dictionary, "DecodeParms") ?? reader.value(dictionary, "DP") else { return nil }
+        guard let value = pair(dictionary, "DecodeParms", alternate: "DP") else { return nil }
         switch value {
         case .null, .missing: return nil
         case let .dictionary(parameters) where index == 0: return parameters
@@ -191,7 +201,8 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
     }
 
     private func integer(_ dictionary: Reader.Dictionary, _ key: String, alternate: String) -> Int? {
-        return reader.integer(dictionary, key) ?? reader.integer(dictionary, alternate)
+        guard case let .integer(value)? = pair(dictionary, key, alternate: alternate) else { return nil }
+        return value
     }
 
     private func name(_ value: Reader.Value?) -> String? {
@@ -200,10 +211,9 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
     }
 
     private func filters(_ dictionary: Reader.Dictionary) throws -> [String] {
-        let value = reader.value(dictionary, "Filter"), short = reader.value(dictionary, "F")
-        if let name = name(value) ?? name(short) { return [name] }
-        guard let list = value ?? short else { return [] }
-        guard case let .array(names) = list, reader.count(names) <= 8 else { throw ImageDecodeWorkingSet.Failure.limit }
+        guard let value = pair(dictionary, "Filter", alternate: "F") else { return [] }
+        if let name = name(value) { return [name] }
+        guard case let .array(names) = value, reader.count(names) <= 8 else { throw ImageDecodeWorkingSet.Failure.limit }
         return try (0 ..< reader.count(names)).map { index in
             guard let name = name(reader.value(names, index)) else { throw ImageDecodeWorkingSet.Failure.limit }
             return name
