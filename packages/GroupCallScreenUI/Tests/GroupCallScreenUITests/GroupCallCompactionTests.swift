@@ -8,6 +8,7 @@ import InAppSettings
 import InputDataUI
 import Colors
 import LoomCore
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import FoundationUtils
@@ -23,15 +24,15 @@ final class GroupCallCompactionTests: XCTestCase {
 #if canImport(AppKit)
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-#endif
         System.updateScaleFactor(2)
-        let pixel = LoomRaster.image(in: CGRect(x: 0, y: 0, width: 4, height: 4), scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
-        let img = LoomImage(pixel, size: CGSize(width: 4, height: 4))
-#if canImport(AppKit)
+        let pixel = LoomRaster.image(in: NSSize(width: 4, height: 4).bounds, scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
+        let img = LoomImage(NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4)))
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand"] where NSImage(named: name) == nil {
             let named = NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4))
             named.setName(name)
         }
+#else
+        let img = LoomImage(size: CGSize(width: 4, height: 4))
 #endif
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in img },
