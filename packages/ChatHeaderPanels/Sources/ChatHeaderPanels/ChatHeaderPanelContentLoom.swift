@@ -215,7 +215,7 @@ final class ChatTopicTabs: ChatMediaPanel {
         return .record(data.records(chatInteraction) { item, id in
             if let info = item.threadData?.info {
                 let icon = info.icon ?? 0
-                let file = icon == 0 ? TelegramUtilsHooks.shared.topicFile?(info.title, info.iconColor, id == 1) : nil
+                let file = icon == 0 ? TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: id == 1) : nil
                 return images.topic(id: id, file: file, icon: icon, context: context)
             }
             guard let peer = item.renderedPeer.chatMainPeer else { return nil }

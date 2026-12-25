@@ -130,10 +130,6 @@ extension ChatHistoryMediaModeTests {
                 transaction.setMessageHistoryThreadInfo(peerId: forum.id, threadId: Int64(thread), info: self.stored(self.topicData(title: title, icon: nil, messageId: 20 + thread)))
             }
         }
-        let hooks = TelegramUtilsHooks.shared
-        let icon = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 91210), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/topic", size: nil, attributes: [], alternativeRepresentations: [])
-        TelegramUtilsHooks.install(.init(isLite: hooks.isLite, topicFile: { _, _, _ in icon }))
-        defer { TelegramUtilsHooks.install(hooks) }
         var forwarded: [Int64?] = []
         let forward = ChatPeerMenuItem.Forward(perform: { peerId, thread in XCTAssertEqual(peerId, forum.id); forwarded.append(thread) }, allows: { _ in true })
         let item = ChatPeerMenuItem(forum, context: context, selfSaved: true, message: nil, forward: forward) { forwarded.append(nil) }
