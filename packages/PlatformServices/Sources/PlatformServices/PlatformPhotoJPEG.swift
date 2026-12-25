@@ -19,14 +19,27 @@ public enum PlatformPhotoJPEG {
         var blue = PhotoJPEGPlane(columns: across, rows: down, table: tables.chrominance)
         var red = PhotoJPEGPlane(columns: across, rows: down, table: tables.chrominance)
         var strip = PhotoJPEGStrip(width: width, across: across, layout: layout)
+        var buffer = PhotoJPEGScan.buffer(columns: luma.columns)
+        var low = PhotoJPEGScan(), high = low, second = low, third = low
+        var blueFirst = low, blueSecond = low, redFirst = low, redSecond = low
         for row in 0 ..< down {
             let lines = row * 16 ..< min(row * 16 + 16, height)
             let bytes = rows(lines)
             guard bytes.count == lines.count * width * 4 else { return nil }
             strip.read(bytes, lines: lines.count)
-            for column in 0 ..< across {
-                strip.write(column: column, row: row, luma: &luma, blue: &blue, red: &red)
+            for part in 0 ... (lines.count - 1) / 8 {
+                luma.transform(strip.luma, stride: across * 2, start: part * across * 16, lines: lines.count - part * 8, row: row * 2 + part)
+                low.addCoefficients(of: luma, from: 1, through: 5, shift: 2, buffer: &buffer)
+                high.addCoefficients(of: luma, from: 6, through: 63, shift: 2, buffer: &buffer)
+                second.refineCoefficients(of: luma, from: 1, through: 63, shift: 1, buffer: &buffer)
+                third.refineCoefficients(of: luma, from: 1, through: 63, shift: 0, buffer: &buffer)
             }
+            blue.transform(strip.blue, stride: across, start: 0, lines: (lines.count + 1) / 2, row: row)
+            blueFirst.addCoefficients(of: blue, from: 1, through: 63, shift: 1, buffer: &buffer)
+            blueSecond.refineCoefficients(of: blue, from: 1, through: 63, shift: 0, buffer: &buffer)
+            red.transform(strip.red, stride: across, start: 0, lines: (lines.count + 1) / 2, row: row)
+            redFirst.addCoefficients(of: red, from: 1, through: 63, shift: 1, buffer: &buffer)
+            redSecond.refineCoefficients(of: red, from: 1, through: 63, shift: 0, buffer: &buffer)
         }
 
         var file = Data([0xff, 0xd8])
@@ -34,37 +47,27 @@ public enum PlatformPhotoJPEG {
         segment(0xdb, [0] + tables.luminance, in: &file)
         segment(0xdb, [1] + tables.chrominance, in: &file)
         segment(0xc2, [8] + imageWord(height) + imageWord(width) + [3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1], in: &file)
-        var scan = PhotoJPEGScan()
-        func finish(_ header: [UInt8], tables: [(source: Int, id: UInt8)]) {
+        func write(_ scan: inout PhotoJPEGScan, _ header: [UInt8], tables: [(source: Int, id: UInt8)]) {
+            scan.flushRun()
             let codes = tables.map { scan.table($0.source, id: $0.id) }
             for code in codes { segment(0xc4, code.definition, in: &file) }
             segment(0xda, header, in: &file)
             scan.write(codes, to: &file)
         }
-        func lines(_ plane: PhotoJPEGPlane, component: UInt8, _ first: UInt8, _ last: UInt8, high: UInt8 = 0, low: UInt8) {
-            for block in 0 ..< plane.present.count {
-                if high == 0 {
-                    scan.addCoefficients(of: plane, block: block, from: Int(first), through: Int(last), shift: Int(low))
-                } else {
-                    scan.refineCoefficients(of: plane, block: block, from: Int(first), through: Int(last), shift: Int(low))
-                }
-            }
-            scan.flushRun()
-            let table: UInt8 = component == 1 ? 0 : 1
-            finish([1, component, table, first, last, high << 4 | low], tables: [(0, 0x10 | table)])
-        }
-        scan.addAverages(luma: luma, blue: blue, red: red)
-        finish([3, 1, 0, 2, 0x10, 3, 0x10, 0, 0, 1], tables: [(0, 0), (1, 1)])
-        lines(luma, component: 1, 1, 5, low: 2)
-        lines(red, component: 3, 1, 63, low: 1)
-        lines(blue, component: 2, 1, 63, low: 1)
-        lines(luma, component: 1, 6, 63, low: 2)
-        lines(luma, component: 1, 1, 63, high: 2, low: 1)
-        scan.refineAverages(luma: luma, blue: blue, red: red)
-        finish([3, 1, 0, 2, 0, 3, 0, 0, 0, 0x10], tables: [])
-        lines(red, component: 3, 1, 63, high: 1, low: 0)
-        lines(blue, component: 2, 1, 63, high: 1, low: 0)
-        lines(luma, component: 1, 1, 63, high: 1, low: 0)
+        var averages = PhotoJPEGScan()
+        averages.addAverages(luma: luma, blue: blue, red: red, buffer: &buffer)
+        write(&averages, [3, 1, 0, 2, 0x10, 3, 0x10, 0, 0, 1], tables: [(0, 0), (1, 1)])
+        write(&low, [1, 1, 0, 1, 5, 2], tables: [(0, 0x10)])
+        write(&redFirst, [1, 3, 1, 1, 63, 1], tables: [(0, 0x11)])
+        write(&blueFirst, [1, 2, 1, 1, 63, 1], tables: [(0, 0x11)])
+        write(&high, [1, 1, 0, 6, 63, 2], tables: [(0, 0x10)])
+        write(&second, [1, 1, 0, 1, 63, 0x21], tables: [(0, 0x10)])
+        averages = PhotoJPEGScan()
+        averages.refineAverages(luma: luma, blue: blue, red: red, buffer: &buffer)
+        write(&averages, [3, 1, 0, 2, 0, 3, 0, 0, 0, 0x10], tables: [])
+        write(&redSecond, [1, 3, 1, 1, 63, 0x10], tables: [(0, 0x11)])
+        write(&blueSecond, [1, 2, 1, 1, 63, 0x10], tables: [(0, 0x11)])
+        write(&third, [1, 1, 0, 1, 63, 0x10], tables: [(0, 0x10)])
         file.append(contentsOf: [0xff, 0xd9])
         return file
     }
