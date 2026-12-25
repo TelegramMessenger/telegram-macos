@@ -16,22 +16,19 @@ public enum LockdownDialogsLoomScreens {
     public typealias State = (enabled: Bool, categories: [(id: String, supported: [String], rule: String, defaultRule: String)])
     public typealias Settings = (state: Signal<State, NoError>, enable: () -> Void, disable: (LoomCall, String, String, String) -> Void, setRule: (String, String) -> Void)
 
-    public static func settings(window: @escaping (LoomCall) -> PlatformWindow?) -> Settings {
-        restrictImageFormats()
+    public static func settings(restrict: @escaping () -> Void = { if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() } },
+                                window: @escaping (LoomCall) -> PlatformWindow?) -> Settings {
+        restrict()
         return (state, {
             LockdownMode.isEnabled = true
-            restrictImageFormats()
+            restrict()
         }, { call, title, text, ok in
             if let window = window(call) { disableLockdownMode(for: window, title: title, information: text, action: ok) }
         }, { id, ruleName in
             guard let category = LockdownMode.Category(rawValue: id), let rule = LockdownMode.Rule(rawValue: ruleName) else { return }
             LockdownMode.setRule(rule, for: category)
-            restrictImageFormats()
+            restrict()
         })
-    }
-
-    private static func restrictImageFormats() {
-        if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }
     }
 
     private static var state: Signal<State, NoError> {

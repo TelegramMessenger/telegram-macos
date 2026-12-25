@@ -1,5 +1,4 @@
 import Foundation
-import ImageDecodeXPC
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -27,7 +26,8 @@ final class LockdownSettingsTests: XCTestCase {
     #else
     private lazy var window: HandlerWindow = PortableWindow(size: CGSize(width: 800, height: 600))
     #endif
-    private lazy var settings = LockdownDialogsLoomScreens.settings { [unowned self] _ in window }
+    private var restricted: [LockdownMode.Rule] = []
+    private lazy var settings = LockdownDialogsLoomScreens.settings(restrict: { [unowned self] in restricted.append(LockdownMode.effectiveRule(for: .rareImageFormats)) }) { [unowned self] _ in window }
 
     override func setUpWithError() throws {
         AlertsTestTheme.installIfNeeded()
@@ -101,48 +101,22 @@ final class LockdownSettingsTests: XCTestCase {
         XCTAssertTrue(LockdownMode.isEnabled)
     }
 
-    private func alone(_ test: String = #function, _ body: () -> Void) throws {
-        guard #available(macOS 14.2, *) else { throw XCTSkip("needs macOS 14.2") }
-        let key = "LOCKDOWN_SETTINGS_TEST", name = "LockdownDialogsTests.LockdownSettingsTests/" + test.replacingOccurrences(of: "()", with: "")
-        XCTAssertFalse(ImageDecodeImageIOPolicy.formatsRestricted)
-        guard ProcessInfo.processInfo.environment[key] == nil else { return body() }
-        let process = Process()
-        #if os(macOS)
-        process.arguments = ["-XCTest", name, Bundle(for: Self.self).bundlePath]
-        #else
-        process.arguments = [name]
-        #endif
-        process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.arguments[0])
-        process.environment = ProcessInfo.processInfo.environment.merging([key: "1"]) { $1 }
-        try process.run()
-        process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0)
+    func testThePictureServiceFollowsTheRuleFromTheStart() {
+        LockdownMode.isEnabled = true
+        LockdownMode.setRule(.never, for: .rareImageFormats)
+        _ = settings
+        XCTAssertEqual(restricted, [.never])
     }
 
-    func testThePictureServiceFollowsTheRuleFromTheStart() throws {
-        try alone {
-            LockdownMode.isEnabled = true
-            LockdownMode.setRule(.never, for: .rareImageFormats)
-            _ = settings
-            XCTAssertTrue(ImageDecodeImageIOPolicy.formatsRestricted)
-        }
+    func testThePictureServiceFollowsTheRuleWhenTheModeIsTurnedOn() {
+        LockdownMode.setRule(.never, for: .rareImageFormats)
+        settings.enable()
+        XCTAssertEqual(restricted, [.allow, .never])
     }
 
-    func testThePictureServiceFollowsTheRuleWhenTheModeIsTurnedOn() throws {
-        try alone {
-            settings.setRule("rareImageFormats", "never")
-            XCTAssertFalse(ImageDecodeImageIOPolicy.formatsRestricted)
-            settings.enable()
-            XCTAssertTrue(ImageDecodeImageIOPolicy.formatsRestricted)
-        }
-    }
-
-    func testThePictureServiceFollowsAChangedRule() throws {
-        try alone {
-            settings.enable()
-            XCTAssertFalse(ImageDecodeImageIOPolicy.formatsRestricted)
-            settings.setRule("rareImageFormats", "never")
-            XCTAssertTrue(ImageDecodeImageIOPolicy.formatsRestricted)
-        }
+    func testThePictureServiceFollowsAChangedRule() {
+        settings.enable()
+        settings.setRule("rareImageFormats", "never")
+        XCTAssertEqual(restricted, [.allow, .allow, .never])
     }
 }
