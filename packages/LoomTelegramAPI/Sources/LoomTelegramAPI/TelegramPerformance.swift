@@ -1,6 +1,42 @@
 import Foundation
 import LoomCore
 
+extension NSLocking {
+    @discardableResult
+    func sync<T>(_ body: () throws -> T) rethrows -> T {
+        lock()
+        defer { unlock() }
+        return try body()
+    }
+}
+
+struct TelegramTokenBucket {
+    var credits: Double
+    var lastRefill: TimeInterval
+
+    init(burst: Int, now: TimeInterval) {
+        credits = Double(burst)
+        lastRefill = now
+    }
+
+    @discardableResult
+    mutating func refill(now: TimeInterval, burst: Int, rate: Double) -> Double {
+        credits = min(Double(burst), credits + max(0, now - lastRefill) * rate)
+        lastRefill = now
+        return credits
+    }
+
+    mutating func consume(now: TimeInterval, burst: Int, rate: Double) -> Bool {
+        guard refill(now: now, burst: burst, rate: rate) >= 1 else { return false }
+        credits -= 1
+        return true
+    }
+
+    func retryDelay(rate: Double) -> TimeInterval {
+        max(0.001, (1.0 - min(credits, 0.999)) / rate)
+    }
+}
+
 enum TelegramValueSizer {
     static func estimateBytes(_ value: Value, limit: Int) -> Int? {
         var remaining = limit
@@ -77,30 +113,30 @@ public final class TelegramPluginMemoryTracker {
     }
 
     public func release(slotId: UUID) {
-        lock.lock()
-        if let removed = slotBytes.removeValue(forKey: slotId) {
-            retainedBytes = max(0, retainedBytes - removed)
+        lock.sync {
+            if let removed = slotBytes.removeValue(forKey: slotId) {
+                retainedBytes = max(0, retainedBytes - removed)
+            }
         }
-        lock.unlock()
     }
 
     var stats: TelegramMemoryStats {
-        lock.lock()
-        defer { lock.unlock() }
-        return TelegramMemoryStats(
-            retainedBytes: retainedBytes,
-            peakBytes: peakBytes,
-            maxRetainedBytes: maxRetainedBytes,
-            maxPayloadBytes: maxPayloadBytes,
-            rejections: rejections
-        )
+        lock.sync {
+            TelegramMemoryStats(
+                retainedBytes: retainedBytes,
+                peakBytes: peakBytes,
+                maxRetainedBytes: maxRetainedBytes,
+                maxPayloadBytes: maxPayloadBytes,
+                rejections: rejections
+            )
+        }
     }
 
     private func reject(operation: String?, detail: String) -> Bool {
-        lock.lock()
-        rejections += 1
-        let cb = onExceeded
-        lock.unlock()
+        let cb: ((TelegramAPIError) -> Void)? = lock.sync {
+            rejections += 1
+            return onExceeded
+        }
         cb?(TelegramAPIError(.memoryCapExceeded, message: detail, operation: operation))
         return false
     }
@@ -191,17 +227,16 @@ public final class TelegramSharedSubscriptionHub {
     }
 
     var metrics: TelegramSharedHubMetrics {
-        lock.lock()
-        defer { lock.unlock() }
-        let subscriberCount = upstreams.values.reduce(0) { $0 + $1.subscribers.count }
-        return TelegramSharedHubMetrics(
-            activeUpstreamCount: upstreams.count,
-            activeSubscriberCount: subscriberCount,
-            totalSubscribes: totalSubscribes,
-            dedupeHits: dedupeHits,
-            incrementalOpsDelivered: incrementalOpsDelivered,
-            fullSnapshotsDelivered: fullSnapshotsDelivered
-        )
+        lock.sync {
+            TelegramSharedHubMetrics(
+                activeUpstreamCount: upstreams.count,
+                activeSubscriberCount: upstreams.values.reduce(0) { $0 + $1.subscribers.count },
+                totalSubscribes: totalSubscribes,
+                dedupeHits: dedupeHits,
+                incrementalOpsDelivered: incrementalOpsDelivered,
+                fullSnapshotsDelivered: fullSnapshotsDelivered
+            )
+        }
     }
 
     public func subscribe(
@@ -380,18 +415,12 @@ public final class TelegramSharedSubscriptionHub {
 
     private func deliver(_ targets: some Sequence<Int>, on upstream: Upstream, operations: Int? = nil, send: (Subscriber) -> Void) {
         for id in targets {
-            lock.lock()
-            guard let subscriber = upstream.subscribers[id] else {
-                lock.unlock()
-                continue
+            let subscriber: Subscriber? = lock.sync {
+                guard let subscriber = upstream.subscribers[id] else { return nil }
+                if let operations { incrementalOpsDelivered += operations } else { fullSnapshotsDelivered += 1 }
+                return subscriber
             }
-            if let operations {
-                incrementalOpsDelivered += operations
-            } else {
-                fullSnapshotsDelivered += 1
-            }
-            lock.unlock()
-            send(subscriber)
+            if let subscriber { send(subscriber) }
         }
     }
 
@@ -418,39 +447,31 @@ public final class TelegramSharedSubscriptionHub {
     }
 
     private func completeUpstream(_ upstream: Upstream) {
-        lock.lock()
-        guard upstreams[upstream.key] === upstream else {
-            lock.unlock()
-            return
+        let removed: (subs: [Subscriber], cancel: (() -> Void)?)? = lock.sync {
+            guard upstreams[upstream.key] === upstream else { return nil }
+            let subs = Array(upstream.subscribers.values)
+            upstream.subscribers = [:]
+            let cancel = upstream.cancelUpstream
+            upstream.cancelUpstream = nil
+            upstreams.removeValue(forKey: upstream.key)
+            return (subs, cancel)
         }
-        let subs = upstream.subscribers.values
-        upstream.subscribers = [:]
-        let cancel = upstream.cancelUpstream
-        upstream.cancelUpstream = nil
-        upstreams.removeValue(forKey: upstream.key)
-        lock.unlock()
-        cancel?()
-        for sub in subs {
-            sub.onComplete()
-        }
+        guard let removed else { return }
+        removed.cancel?()
+        for sub in removed.subs { sub.onComplete() }
     }
 
     private func makeCancel(key: UpstreamKey, subscriberId: Int) -> () -> Void {
-        return { [weak self] in
+        { [weak self] in
             guard let self else { return }
-            self.lock.lock()
-            guard let upstream = self.upstreams[key] else {
-                self.lock.unlock()
-                return
-            }
-            upstream.subscribers.removeValue(forKey: subscriberId)
-            var cancelAction: (() -> Void)?
-            if upstream.subscribers.isEmpty {
+            let cancelAction: (() -> Void)? = self.lock.sync {
+                guard let upstream = self.upstreams[key] else { return nil }
+                upstream.subscribers.removeValue(forKey: subscriberId)
+                guard upstream.subscribers.isEmpty else { return nil }
                 self.upstreams.removeValue(forKey: key)
-                cancelAction = upstream.cancelUpstream
-                upstream.cancelUpstream = nil
+                defer { upstream.cancelUpstream = nil }
+                return upstream.cancelUpstream
             }
-            self.lock.unlock()
             cancelAction?()
         }
     }

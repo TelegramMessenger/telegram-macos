@@ -57,6 +57,21 @@ public struct TelegramFunctionMetadata: Equatable, Encodable {
 }
 
 public enum TelegramAPICatalog {
+    private static func eventSchema(
+        _ name: String, kind: String, summary: String, peerSummary: String? = "Chat peer ID.",
+        coalesced: String = "Merged event count.", _ extra: [TelegramFieldSchema]
+    ) -> TelegramRecordSchema {
+        var fields: [TelegramFieldSchema] = [
+            .init("kind", "String", "Constant \"\(kind)\"."),
+            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
+            .init("timestamp", "Int", "Event Unix timestamp."),
+        ]
+        if let peerSummary { fields.append(.init("peerId", "PeerID", peerSummary)) }
+        fields.append(contentsOf: extra)
+        fields.append(.init("coalescedCount", "Int", coalesced))
+        return TelegramRecordSchema(name: name, summary: summary, fields: fields)
+    }
+
     public static let records: [TelegramRecordSchema] = [
         TelegramRecordSchema(name: "Peer", summary: "Public identity of a user, bot, group, channel, or community.", fields: [
             .init("id", "PeerID", "Opaque peer identifier peer:<ns>:<id>."),
@@ -138,11 +153,8 @@ public enum TelegramAPICatalog {
             .init("unreadPollVoteCount", "Int", "Unseen poll votes."),
             .init("cursor", "ChatCursor", optional: true, "Cursor token for pagination."),
         ]),
-        TelegramRecordSchema(name: "NewMessageEvent", summary: "Event emitted when a matching message arrives.", fields: [
-            .init("kind", "String", "Constant \"newMessage\"."),
-            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
-            .init("timestamp", "Int", "Event Unix timestamp."),
-            .init("peerId", "PeerID", "Chat peer ID."),
+        eventSchema("NewMessageEvent", kind: "newMessage", summary: "Event emitted when a matching message arrives.",
+                    coalesced: "Count of burst events merged into this emission.", [
             .init("messageId", "MessageID", "New message ID."),
             .init("message", "Message", "Message payload."),
             .init("threadId", "Int64String", optional: true, "Thread or topic ID."),
@@ -150,75 +162,41 @@ public enum TelegramAPICatalog {
             .init("isMention", "Bool", "True if message mentions current user."),
             .init("isReply", "Bool", "True if message replies to another message."),
             .init("hasMedia", "Bool", "True if message contains media."),
-            .init("coalescedCount", "Int", "Count of burst events merged into this emission."),
         ]),
-        TelegramRecordSchema(name: "EditEvent", summary: "Event emitted when a visible message is edited.", fields: [
-            .init("kind", "String", "Constant \"edit\"."),
-            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
-            .init("timestamp", "Int", "Event Unix timestamp."),
-            .init("peerId", "PeerID", "Chat peer ID."),
+        eventSchema("EditEvent", kind: "edit", summary: "Event emitted when a visible message is edited.", [
             .init("messageId", "MessageID", "Edited message ID."),
             .init("message", "Message", "Updated message record."),
             .init("previousText", "String", optional: true, "Previous text when cached."),
             .init("editedAt", "Int", "Server edit timestamp."),
-            .init("coalescedCount", "Int", "Merged event count."),
         ]),
-        TelegramRecordSchema(name: "DeleteEvent", summary: "Event emitted when visible messages are deleted.", fields: [
-            .init("kind", "String", "Constant \"delete\"."),
-            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
-            .init("timestamp", "Int", "Event Unix timestamp."),
-            .init("peerId", "PeerID", "Chat peer ID."),
+        eventSchema("DeleteEvent", kind: "delete", summary: "Event emitted when visible messages are deleted.", [
             .init("messageIds", "[MessageID]", "Deleted message IDs (coalesced up to 200)."),
             .init("isLocal", "Bool", "True when deleted locally."),
-            .init("coalescedCount", "Int", "Merged event count."),
         ]),
-        TelegramRecordSchema(name: "ReactionEvent", summary: "Event emitted when reactions on a message change.", fields: [
-            .init("kind", "String", "Constant \"reaction\"."),
-            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
-            .init("timestamp", "Int", "Event Unix timestamp."),
-            .init("peerId", "PeerID", "Chat peer ID."),
+        eventSchema("ReactionEvent", kind: "reaction", summary: "Event emitted when reactions on a message change.", [
             .init("messageId", "MessageID", "Target message ID."),
             .init("reactions", "[ReactionCount]", "Updated reaction counts."),
             .init("added", "[Reaction]", "Newly added reactions."),
             .init("removed", "[Reaction]", "Removed reactions."),
             .init("actorPeerId", "PeerID", optional: true, "Reactor peer when visible."),
-            .init("coalescedCount", "Int", "Merged event count."),
         ]),
-        TelegramRecordSchema(name: "ReadStateEvent", summary: "Event emitted when chat read watermarks or unread counters change.", fields: [
-            .init("kind", "String", "Constant \"readState\"."),
-            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
-            .init("timestamp", "Int", "Event Unix timestamp."),
-            .init("peerId", "PeerID", "Chat peer ID."),
+        eventSchema("ReadStateEvent", kind: "readState", summary: "Event emitted when chat read watermarks or unread counters change.", [
             .init("maxIncomingReadId", "Int", "Highest read incoming message ID."),
             .init("maxOutgoingReadId", "Int", "Highest read outgoing message ID."),
             .init("unreadCount", "Int", "Current unread message count."),
             .init("isMarkedUnread", "Bool", "Manual unread mark state."),
-            .init("coalescedCount", "Int", "Merged event count."),
         ]),
-        TelegramRecordSchema(name: "TypingEvent", summary: "Event emitted when participants start or stop typing/recording.", fields: [
-            .init("kind", "String", "Constant \"typing\"."),
-            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
-            .init("timestamp", "Int", "Event Unix timestamp."),
-            .init("peerId", "PeerID", "Chat peer ID."),
+        eventSchema("TypingEvent", kind: "typing", summary: "Event emitted when participants start or stop typing/recording.", [
             .init("activities", "[TypingActivity]", "Active typing/uploading states."),
             .init("activeCount", "Int", "Number of active participants."),
-            .init("coalescedCount", "Int", "Merged event count."),
         ]),
-        TelegramRecordSchema(name: "ChatListChangeEvent", summary: "Event emitted when chat list order, membership, or badges change.", fields: [
-            .init("kind", "String", "Constant \"chatListChange\"."),
-            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
-            .init("timestamp", "Int", "Event Unix timestamp."),
+        eventSchema("ChatListChangeEvent", kind: "chatListChange", summary: "Event emitted when chat list order, membership, or badges change.", peerSummary: nil, [
             .init("folder", "String", "root or archive."),
             .init("changeKind", "String", "inserted, updated, removed, or reordered."),
             .init("peerIds", "[PeerID]", "Affected visible chat peer IDs."),
             .init("unreadSummary", "UnreadSummary", optional: true, "Global unread summary when no chats are hidden."),
-            .init("coalescedCount", "Int", "Merged event count."),
         ]),
-        TelegramRecordSchema(name: "CallEvent", summary: "Event emitted on call state transitions.", fields: [
-            .init("kind", "String", "Constant \"call\"."),
-            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
-            .init("timestamp", "Int", "Event Unix timestamp."),
-            .init("peerId", "PeerID", "Peer or group call chat ID."),
+        eventSchema("CallEvent", kind: "call", summary: "Event emitted on call state transitions.", peerSummary: "Peer or group call chat ID.", [
             .init("callId", "String", "Opaque call identifier."),
             .init("state", "String", "ringing, active, ended, missed, busy, or declined."),
             .init("isIncoming", "Bool", "True if incoming."),
@@ -226,19 +204,13 @@ public enum TelegramAPICatalog {
             .init("isGroup", "Bool", "True for group calls/streams."),
             .init("duration", "Int", optional: true, "Call duration in seconds."),
             .init("participantCount", "Int", optional: true, "Active group call participants."),
-            .init("coalescedCount", "Int", "Merged event count."),
         ]),
-        TelegramRecordSchema(name: "StoryPostedEvent", summary: "Event emitted when a visible peer posts a story.", fields: [
-            .init("kind", "String", "Constant \"storyPosted\"."),
-            .init("seq", "Int", "Per-subscriber monotonic sequence number."),
-            .init("timestamp", "Int", "Event Unix timestamp."),
-            .init("peerId", "PeerID", "Author peer ID."),
+        eventSchema("StoryPostedEvent", kind: "storyPosted", summary: "Event emitted when a visible peer posts a story.", peerSummary: "Author peer ID.", [
             .init("peer", "Peer", optional: true, "Author peer metadata."),
             .init("storyId", "Int", "Story numeric ID."),
             .init("story", "Story", "Story payload."),
             .init("isCloseFriends", "Bool", "True for close-friends story."),
             .init("isPinned", "Bool", "True if pinned."),
-            .init("coalescedCount", "Int", "Merged event count."),
         ]),
         TelegramRecordSchema(name: "WriteResult", summary: "Outcome of an app-confirmed write or undo operation.", fields: [
             .init("ok", "Bool", "True if confirmed and executed."),
@@ -387,12 +359,13 @@ public enum TelegramAPICatalog {
     public static let functions: [TelegramFunctionMetadata] = {
         var list: [TelegramFunctionMetadata] = []
         list.reserveCapacity(TelegramReadSource.allCases.count + TelegramWriteOperation.allCases.count)
+        let eventErrors: [TelegramAPIErrorCode] = [
+            .permissionDenied, .invalidArguments, .hiddenPeer, .secretChatForbidden,
+            .privateSpaceSuspended, .rateLimited, .budgetExceeded, .memoryCapExceeded,
+        ]
         for source in TelegramReadSource.allCases {
             let isEvent = TelegramEventKind(source: source) != nil
-            let params = parameterMetadata(source.parameters)
-            let errors: [String] = isEvent
-                ? [TelegramAPIErrorCode.permissionDenied, .invalidArguments, .hiddenPeer, .secretChatForbidden, .privateSpaceSuspended, .rateLimited, .budgetExceeded, .memoryCapExceeded].map(\.rawValue)
-                : [TelegramAPIErrorCode.permissionDenied, .invalidArguments, .hiddenPeer, .secretChatForbidden, .privateSpaceSuspended, .rateLimited, .budgetExceeded, .memoryCapExceeded, .featureUnavailable, .notFound].map(\.rawValue)
+            let errors = (isEvent ? eventErrors : eventErrors + [.featureUnavailable, .notFound]).map(\.rawValue)
             list.append(TelegramFunctionMetadata(
                 name: source.rawValue,
                 kind: "source",
@@ -400,7 +373,7 @@ public enum TelegramAPICatalog {
                 delivery: isEvent ? "event" : source.delivery.rawValue,
                 requiresConfirmation: false,
                 summary: source.summary,
-                params: params,
+                params: parameterMetadata(source.parameters),
                 returnType: source.resultType,
                 examples: [exampleSnippet(source)],
                 errorCodes: errors

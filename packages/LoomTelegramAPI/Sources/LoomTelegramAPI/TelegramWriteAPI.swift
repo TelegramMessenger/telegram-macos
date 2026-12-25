@@ -299,8 +299,7 @@ public struct TelegramWriteJournalEntry: Equatable {
 
 public final class TelegramWriteJournal {
     private struct WriteQuota {
-        var credits: Double
-        var lastRefill: TimeInterval
+        var bucket: TelegramTokenBucket
         var pending = 0
         var lastCancel: TimeInterval = -.infinity
     }
@@ -329,17 +328,15 @@ public final class TelegramWriteJournal {
     }
 
     public func entries(for pluginId: String) -> [TelegramWriteJournalEntry] {
-        lock.lock()
-        defer { lock.unlock() }
-        return entries.filter { $0.pluginId == pluginId }
+        lock.sync { entries.filter { $0.pluginId == pluginId } }
     }
 
     public func removePlugin(_ pluginId: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        entries.removeAll { $0.pluginId == pluginId }
-        undoRecords = undoRecords.filter { $0.value.pluginId != pluginId }
-        writeQuotas[pluginId] = nil
+        lock.sync {
+            entries.removeAll { $0.pluginId == pluginId }
+            undoRecords = undoRecords.filter { $0.value.pluginId != pluginId }
+            writeQuotas[pluginId] = nil
+        }
     }
 
     func record(
@@ -353,48 +350,33 @@ public final class TelegramWriteJournal {
         undoWindow: TimeInterval = 300,
         errorCode: TelegramAPIErrorCode? = nil
     ) -> TelegramWriteJournalEntry {
-        lock.lock()
-        sequence += 1
-        let id = "wj:\(sequence)"
-        var undoToken: String?
-        if decision == .executed, operation.isUndoable, let undoPayload {
-            let token = "undo:\(sequence):\(UUID().uuidString.prefix(8))"
-            undoToken = token
-            undoRecords[token] = UndoRecord(
-                token: token,
-                pluginId: pluginId,
-                operation: operation,
-                permission: permission,
-                targetPeerId: targetPeerId,
-                payload: undoPayload,
-                expiresAt: timestamp + undoWindow,
-                used: false
-            )
-            let expired = undoRecords.values.filter { $0.used || $0.expiresAt <= timestamp }.map(\.token)
-            for key in expired { undoRecords.removeValue(forKey: key) }
-            if undoRecords.count > maxEntries,
-               let oldest = undoRecords.values.min(by: { $0.expiresAt < $1.expiresAt }) {
-                undoRecords.removeValue(forKey: oldest.token)
+        let (entry, observer): (TelegramWriteJournalEntry, ((TelegramWriteJournalEntry) -> Void)?) = lock.sync {
+            sequence += 1
+            let id = "wj:\(sequence)"
+            var undoToken: String?
+            if decision == .executed, operation.isUndoable, let undoPayload {
+                let token = "undo:\(sequence):\(UUID().uuidString.prefix(8))"
+                undoToken = token
+                undoRecords[token] = UndoRecord(
+                    token: token, pluginId: pluginId, operation: operation, permission: permission,
+                    targetPeerId: targetPeerId, payload: undoPayload, expiresAt: timestamp + undoWindow, used: false
+                )
+                for key in undoRecords.values.filter({ $0.used || $0.expiresAt <= timestamp }).map(\.token) {
+                    undoRecords.removeValue(forKey: key)
+                }
+                if undoRecords.count > maxEntries,
+                   let oldest = undoRecords.values.min(by: { $0.expiresAt < $1.expiresAt }) {
+                    undoRecords.removeValue(forKey: oldest.token)
+                }
             }
+            let entry = TelegramWriteJournalEntry(
+                id: id, pluginId: pluginId, operation: operation, permission: permission, decision: decision,
+                timestamp: timestamp, targetPeerId: targetPeerId, undoable: undoToken != nil, undoToken: undoToken, errorCode: errorCode
+            )
+            entries.append(entry)
+            if entries.count > maxEntries { entries.removeFirst(entries.count - maxEntries) }
+            return (entry, onEntry)
         }
-        let entry = TelegramWriteJournalEntry(
-            id: id,
-            pluginId: pluginId,
-            operation: operation,
-            permission: permission,
-            decision: decision,
-            timestamp: timestamp,
-            targetPeerId: targetPeerId,
-            undoable: undoToken != nil,
-            undoToken: undoToken,
-            errorCode: errorCode
-        )
-        entries.append(entry)
-        if entries.count > maxEntries {
-            entries.removeFirst(entries.count - maxEntries)
-        }
-        let observer = onEntry
-        lock.unlock()
         observer?(entry)
         return entry
     }
@@ -408,47 +390,45 @@ public final class TelegramWriteJournal {
     }
 
     fileprivate func acquireWriteSlot(pluginId: String, time: TimeInterval, limits: TelegramWriteLimits) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        var quota = writeQuotas[pluginId] ?? WriteQuota(credits: Double(limits.burst), lastRefill: time)
-        guard quota.pending < limits.maxPendingConfirmations,
-              time - quota.lastCancel >= limits.minCooldownAfterCancel else { return false }
-        quota.credits = min(Double(limits.burst), quota.credits + max(0, time - quota.lastRefill) * limits.writesPerSecond)
-        guard quota.credits >= 1 else { return false }
-        quota.lastRefill = time
-        quota.credits -= 1
-        quota.pending += 1
-        writeQuotas[pluginId] = quota
-        return true
+        lock.sync {
+            var quota = writeQuotas[pluginId] ?? WriteQuota(bucket: TelegramTokenBucket(burst: limits.burst, now: time))
+            guard quota.pending < limits.maxPendingConfirmations,
+                  time - quota.lastCancel >= limits.minCooldownAfterCancel,
+                  quota.bucket.consume(now: time, burst: limits.burst, rate: limits.writesPerSecond) else { return false }
+            quota.pending += 1
+            writeQuotas[pluginId] = quota
+            return true
+        }
     }
 
     fileprivate func releaseWriteSlot(pluginId: String, cancelledAt: TimeInterval?) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard var quota = writeQuotas[pluginId] else { return }
-        quota.pending -= 1
-        if let cancelledAt { quota.lastCancel = cancelledAt }
-        writeQuotas[pluginId] = quota
+        lock.sync {
+            guard var quota = writeQuotas[pluginId] else { return }
+            quota.pending -= 1
+            if let cancelledAt { quota.lastCancel = cancelledAt }
+            writeQuotas[pluginId] = quota
+        }
     }
 
     func lookupUndo(token: String, pluginId: String, now: TimeInterval) -> (operation: TelegramWriteOperation, permission: TelegramReadPermission, targetPeerId: String?, payload: Value)? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let rec = undoRecords[token], rec.pluginId == pluginId, !rec.used, rec.expiresAt > now else {
-            return nil
-        }
-        return (rec.operation, rec.permission, rec.targetPeerId, rec.payload)
+        findUndo(token: token, pluginId: pluginId, now: now, consume: false)
     }
 
     func consumeUndo(token: String, pluginId: String, now: TimeInterval) -> (operation: TelegramWriteOperation, permission: TelegramReadPermission, targetPeerId: String?, payload: Value)? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard var rec = undoRecords[token], rec.pluginId == pluginId, !rec.used, rec.expiresAt > now else {
-            return nil
+        findUndo(token: token, pluginId: pluginId, now: now, consume: true)
+    }
+
+    private func findUndo(token: String, pluginId: String, now: TimeInterval, consume: Bool) -> (operation: TelegramWriteOperation, permission: TelegramReadPermission, targetPeerId: String?, payload: Value)? {
+        lock.sync {
+            guard var rec = undoRecords[token], rec.pluginId == pluginId, !rec.used, rec.expiresAt > now else {
+                return nil
+            }
+            if consume {
+                rec.used = true
+                undoRecords[token] = rec
+            }
+            return (rec.operation, rec.permission, rec.targetPeerId, rec.payload)
         }
-        rec.used = true
-        undoRecords[token] = rec
-        return (rec.operation, rec.permission, rec.targetPeerId, rec.payload)
     }
 }
 
@@ -457,11 +437,11 @@ private final class TelegramWriteConfirmationGate {
     private var resolved = false
 
     func claim() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !resolved else { return false }
-        resolved = true
-        return true
+        lock.sync {
+            guard !resolved else { return false }
+            resolved = true
+            return true
+        }
     }
 }
 
@@ -641,27 +621,19 @@ public final class TelegramWriteBroker {
         call: LoomCall,
         currentGrants: (() -> Set<TelegramReadPermission>)?
     ) {
+        let undoOp = TelegramWriteOperation.undo.rawValue
+        func failUndo(_ code: TelegramAPIErrorCode) { call.fail(TelegramAPIError(code, operation: undoOp).value) }
+
         guard let token = arguments.string(0),
               let original = journal.lookupUndo(token: token, pluginId: pluginId, now: timestamp) else {
-            return reject(call, TelegramAPIError(.undoUnavailable, operation: TelegramWriteOperation.undo.rawValue), .undo, TelegramWritePermission.messagesWrite, .failed, timestamp, target: nil)
+            return reject(call, TelegramAPIError(.undoUnavailable, operation: undoOp), .undo, TelegramWritePermission.messagesWrite, .failed, timestamp, target: nil)
         }
         guard trust == .app || original.operation.isAuthorized(by: grants) else {
-            return reject(call, TelegramAPIError(.permissionDenied, operation: TelegramWriteOperation.undo.rawValue), .undo, original.permission, .denied, timestamp, target: original.targetPeerId)
+            return reject(call, TelegramAPIError(.permissionDenied, operation: undoOp), .undo, original.permission, .denied, timestamp, target: original.targetPeerId)
         }
-        if let error = undoVisibilityError(peerId: original.targetPeerId) {
-            call.fail(error.value)
-            return
-        }
-        guard !isBackground, let confirmer, confirmer.isAvailable, let backend else {
-            let err = TelegramAPIError(.confirmationUnavailable, operation: TelegramWriteOperation.undo.rawValue)
-            call.fail(err.value)
-            return
-        }
-        guard journal.acquireWriteSlot(pluginId: pluginId, time: timestamp, limits: limits) else {
-            let err = TelegramAPIError(.rateLimited, operation: TelegramWriteOperation.undo.rawValue)
-            call.fail(err.value)
-            return
-        }
+        if let error = undoVisibilityError(peerId: original.targetPeerId) { call.fail(error.value); return }
+        guard !isBackground, let confirmer, confirmer.isAvailable, let backend else { failUndo(.confirmationUnavailable); return }
+        guard journal.acquireWriteSlot(pluginId: pluginId, time: timestamp, limits: limits) else { failUndo(.rateLimited); return }
         let targetTitle = original.targetPeerId.flatMap(TelegramReadPeerID.init).flatMap { backend.resolvePeerTitle($0) } ?? (original.targetPeerId ?? "Chat")
         let proposal = TelegramWriteProposal(
             pluginId: pluginId,
@@ -682,22 +654,10 @@ public final class TelegramWriteBroker {
         )
         requestConfirmation(proposal, confirmer: confirmer, call: call) { [weak self] in
             guard let self else { return }
-            guard self.now() - timestamp < 45 else {
-                call.fail(TelegramAPIError(.confirmationExpired, operation: TelegramWriteOperation.undo.rawValue).value)
-                return
-            }
-            guard trust == .app || original.operation.isAuthorized(by: currentGrants?() ?? grants) else {
-                call.fail(TelegramAPIError(.permissionDenied, operation: TelegramWriteOperation.undo.rawValue).value)
-                return
-            }
-            if let error = self.undoVisibilityError(peerId: original.targetPeerId) {
-                call.fail(error.value)
-                return
-            }
-            guard let consumed = self.journal.consumeUndo(token: token, pluginId: self.pluginId, now: self.now()) else {
-                call.fail(TelegramAPIError(.undoUnavailable, operation: TelegramWriteOperation.undo.rawValue).value)
-                return
-            }
+            guard self.now() - timestamp < 45 else { failUndo(.confirmationExpired); return }
+            guard trust == .app || original.operation.isAuthorized(by: currentGrants?() ?? grants) else { failUndo(.permissionDenied); return }
+            if let error = self.undoVisibilityError(peerId: original.targetPeerId) { call.fail(error.value); return }
+            guard let consumed = self.journal.consumeUndo(token: token, pluginId: self.pluginId, now: self.now()) else { failUndo(.undoUnavailable); return }
             backend.executeUndo(originalOperation: consumed.operation, undoPayload: consumed.payload) { result in
                 guard !call.isCancelled else { return }
                 switch result {
@@ -835,31 +795,15 @@ public final class TelegramWriteBroker {
         arguments: TelegramReadArguments,
         visibility: TelegramReadVisibility
     ) -> TelegramAPIError? {
-        var peerIds: [TelegramReadPeerID] = []
-        for (index, param) in operation.parameters.enumerated() {
-            switch param.kind {
-            case .peerId:
-                if let p = arguments.peerId(index) { peerIds.append(p) }
-            case .messageId:
-                if let m = arguments.messageId(index) {
-                    if m.namespace == 2 { return TelegramAPIError(.secretChatForbidden, operation: operation.rawValue) }
-                    peerIds.append(m.peer)
-                }
-            case .nonemptyMessageIds, .messageIds:
-                if let list = arguments.messageIds(index) {
-                    for m in list {
-                        if m.namespace == 2 { return TelegramAPIError(.secretChatForbidden, operation: operation.rawValue) }
-                        peerIds.append(m.peer)
-                    }
-                }
-            default:
-                break
-            }
+        var peerIds = operation.parameters.enumerated().compactMap { index, param in
+            param.kind == .peerId ? arguments.peerId(index) : nil
+        }
+        for message in messages(of: operation, arguments) {
+            if message.namespace == 2 { return TelegramAPIError(.secretChatForbidden, operation: operation.rawValue) }
+            peerIds.append(message.peer)
         }
         for peer in peerIds {
-            if peer.namespace == 3 {
-                return TelegramAPIError(.secretChatForbidden, operation: operation.rawValue)
-            }
+            if peer.namespace == 3 { return TelegramAPIError(.secretChatForbidden, operation: operation.rawValue) }
             if visibility.hidesPeer(peer.string) || isPeerVisible?(peer) == false {
                 return TelegramAPIError(.hiddenPeer, operation: operation.rawValue)
             }
@@ -998,14 +942,10 @@ public final class TelegramWriteBroker {
         }
 
         switch operation {
-        case .sendText:
-            preview = arguments.string(1)
-            showMessage("Reply to", at: 2)
-            showThread(at: 3)
-            showDelivery(at: 4)
-        case .reply:
-            preview = arguments.string(2)
-            showMessage("Reply to", at: 1)
+        case .sendText, .reply:
+            let isReply = operation == .reply
+            preview = arguments.string(isReply ? 2 : 1)
+            showMessage("Reply to", at: isReply ? 1 : 2)
             showThread(at: 3)
             showDelivery(at: 4)
         case .forward:
@@ -1036,16 +976,14 @@ public final class TelegramWriteBroker {
             fields.append(.init(label: "Draft", value: text.isEmpty ? "Clear" : "Update"))
             showMessage("Reply to", at: 2)
             showThread(at: 3)
-        case .pin:
+        case .pin, .unpin:
             let msgId = arguments.messageId(1)?.string ?? ""
             fields.append(.init(label: "Message", value: msgId))
-            showDelivery(at: 2)
-            fields.append(.init(label: "Scope", value: arguments.bool(3) == false ? "This side where supported" : "Both sides"))
-            preview = "Pin message \(msgId) in \(targetTitle)"
-        case .unpin:
-            let msgId = arguments.messageId(1)?.string ?? ""
-            fields.append(.init(label: "Message", value: msgId))
-            preview = "Unpin message \(msgId) in \(targetTitle)"
+            if operation == .pin {
+                showDelivery(at: 2)
+                fields.append(.init(label: "Scope", value: arguments.bool(3) == false ? "This side where supported" : "Both sides"))
+            }
+            preview = "\(operation == .pin ? "Pin" : "Unpin") message \(msgId) in \(targetTitle)"
         case .addToFolder:
             let folderId = arguments.int32(0) ?? 0
             fields.append(.init(label: "Folder ID", value: "\(folderId)"))

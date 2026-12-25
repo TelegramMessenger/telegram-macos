@@ -252,24 +252,24 @@ public struct TelegramEventLimits: Equatable {
 }
 
 public enum TelegramEventRecords {
+    private static func event(_ kind: String, seq: Int, timestamp: Int, peerId: String? = nil, coalescedCount: Int, _ extra: [String: Value]) -> Value {
+        var fields = extra
+        fields["kind"] = .string(kind)
+        fields["seq"] = .int(seq)
+        fields["timestamp"] = .int(timestamp)
+        if let peerId { fields["peerId"] = .string(peerId) }
+        fields["coalescedCount"] = .int(coalescedCount)
+        return .record(fields)
+    }
+
     public static func newMessage(
         seq: Int = 0, timestamp: Int, peerId: String, messageId: String, message: Value,
         threadId: Value = .null, isIncoming: Bool = true, isMention: Bool = false,
         isReply: Bool = false, hasMedia: Bool = false, coalescedCount: Int = 1
     ) -> Value {
-        .record([
-            "kind": .string("newMessage"),
-            "seq": .int(seq),
-            "timestamp": .int(timestamp),
-            "peerId": .string(peerId),
-            "messageId": .string(messageId),
-            "message": message,
-            "threadId": threadId,
-            "isIncoming": .bool(isIncoming),
-            "isMention": .bool(isMention),
-            "isReply": .bool(isReply),
-            "hasMedia": .bool(hasMedia),
-            "coalescedCount": .int(coalescedCount),
+        event("newMessage", seq: seq, timestamp: timestamp, peerId: peerId, coalescedCount: coalescedCount, [
+            "messageId": .string(messageId), "message": message, "threadId": threadId,
+            "isIncoming": .bool(isIncoming), "isMention": .bool(isMention), "isReply": .bool(isReply), "hasMedia": .bool(hasMedia),
         ])
     }
 
@@ -277,16 +277,8 @@ public enum TelegramEventRecords {
         seq: Int = 0, timestamp: Int, peerId: String, messageId: String, message: Value,
         previousText: String? = nil, editedAt: Int, coalescedCount: Int = 1
     ) -> Value {
-        .record([
-            "kind": .string("edit"),
-            "seq": .int(seq),
-            "timestamp": .int(timestamp),
-            "peerId": .string(peerId),
-            "messageId": .string(messageId),
-            "message": message,
-            "previousText": previousText.map(Value.string) ?? .null,
-            "editedAt": .int(editedAt),
-            "coalescedCount": .int(coalescedCount),
+        event("edit", seq: seq, timestamp: timestamp, peerId: peerId, coalescedCount: coalescedCount, [
+            "messageId": .string(messageId), "message": message, "previousText": previousText.map(Value.string) ?? .null, "editedAt": .int(editedAt),
         ])
     }
 
@@ -294,14 +286,8 @@ public enum TelegramEventRecords {
         seq: Int = 0, timestamp: Int, peerId: String, messageIds: [String],
         isLocal: Bool = false, coalescedCount: Int = 1
     ) -> Value {
-        .record([
-            "kind": .string("delete"),
-            "seq": .int(seq),
-            "timestamp": .int(timestamp),
-            "peerId": .string(peerId),
-            "messageIds": .list(messageIds.prefix(200).map(Value.string)),
-            "isLocal": .bool(isLocal),
-            "coalescedCount": .int(coalescedCount),
+        event("delete", seq: seq, timestamp: timestamp, peerId: peerId, coalescedCount: coalescedCount, [
+            "messageIds": .list(messageIds.prefix(200).map(Value.string)), "isLocal": .bool(isLocal),
         ])
     }
 
@@ -310,17 +296,9 @@ public enum TelegramEventRecords {
         added: Value = .list([]), removed: Value = .list([]), actorPeerId: String? = nil,
         coalescedCount: Int = 1
     ) -> Value {
-        .record([
-            "kind": .string("reaction"),
-            "seq": .int(seq),
-            "timestamp": .int(timestamp),
-            "peerId": .string(peerId),
-            "messageId": .string(messageId),
-            "reactions": reactions,
-            "added": added,
-            "removed": removed,
+        event("reaction", seq: seq, timestamp: timestamp, peerId: peerId, coalescedCount: coalescedCount, [
+            "messageId": .string(messageId), "reactions": reactions, "added": added, "removed": removed,
             "actorPeerId": actorPeerId.map(Value.string) ?? .null,
-            "coalescedCount": .int(coalescedCount),
         ])
     }
 
@@ -328,39 +306,21 @@ public enum TelegramEventRecords {
         seq: Int = 0, timestamp: Int, peerId: String, maxIncomingReadId: Int, maxOutgoingReadId: Int,
         unreadCount: Int, isMarkedUnread: Bool = false, coalescedCount: Int = 1
     ) -> Value {
-        .record([
-            "kind": .string("readState"),
-            "seq": .int(seq),
-            "timestamp": .int(timestamp),
-            "peerId": .string(peerId),
-            "maxIncomingReadId": .int(maxIncomingReadId),
-            "maxOutgoingReadId": .int(maxOutgoingReadId),
-            "unreadCount": .int(unreadCount),
-            "isMarkedUnread": .bool(isMarkedUnread),
-            "coalescedCount": .int(coalescedCount),
+        event("readState", seq: seq, timestamp: timestamp, peerId: peerId, coalescedCount: coalescedCount, [
+            "maxIncomingReadId": .int(maxIncomingReadId), "maxOutgoingReadId": .int(maxOutgoingReadId),
+            "unreadCount": .int(unreadCount), "isMarkedUnread": .bool(isMarkedUnread),
         ])
     }
 
     public static func typingActivity(peerId: String, peer: Value = .null, activity: String, progress: Int? = nil) -> Value {
-        .record([
-            "peerId": .string(peerId),
-            "peer": peer,
-            "activity": .string(activity),
-            "progress": progress.map(Value.int) ?? .null,
-        ])
+        .record(["peerId": .string(peerId), "peer": peer, "activity": .string(activity), "progress": progress.map(Value.int) ?? .null])
     }
 
     public static func typing(
         seq: Int = 0, timestamp: Int, peerId: String, activities: [Value], coalescedCount: Int = 1
     ) -> Value {
-        .record([
-            "kind": .string("typing"),
-            "seq": .int(seq),
-            "timestamp": .int(timestamp),
-            "peerId": .string(peerId),
-            "activities": .list(Array(activities.prefix(50))),
-            "activeCount": .int(min(activities.count, 50)),
-            "coalescedCount": .int(coalescedCount),
+        event("typing", seq: seq, timestamp: timestamp, peerId: peerId, coalescedCount: coalescedCount, [
+            "activities": .list(Array(activities.prefix(50))), "activeCount": .int(min(activities.count, 50)),
         ])
     }
 
@@ -368,15 +328,9 @@ public enum TelegramEventRecords {
         seq: Int = 0, timestamp: Int, folder: String, changeKind: String, peerIds: [String],
         unreadSummary: Value = .null, coalescedCount: Int = 1
     ) -> Value {
-        .record([
-            "kind": .string("chatListChange"),
-            "seq": .int(seq),
-            "timestamp": .int(timestamp),
-            "folder": .string(folder),
-            "changeKind": .string(changeKind),
-            "peerIds": .list(peerIds.prefix(200).map(Value.string)),
-            "unreadSummary": unreadSummary,
-            "coalescedCount": .int(coalescedCount),
+        event("chatListChange", seq: seq, timestamp: timestamp, coalescedCount: coalescedCount, [
+            "folder": .string(folder), "changeKind": .string(changeKind),
+            "peerIds": .list(peerIds.prefix(200).map(Value.string)), "unreadSummary": unreadSummary,
         ])
     }
 
@@ -385,19 +339,10 @@ public enum TelegramEventRecords {
         isIncoming: Bool, isVideo: Bool, isGroup: Bool = false, duration: Int? = nil,
         participantCount: Int? = nil, coalescedCount: Int = 1
     ) -> Value {
-        .record([
-            "kind": .string("call"),
-            "seq": .int(seq),
-            "timestamp": .int(timestamp),
-            "peerId": .string(peerId),
-            "callId": .string(callId),
-            "state": .string(state),
-            "isIncoming": .bool(isIncoming),
-            "isVideo": .bool(isVideo),
-            "isGroup": .bool(isGroup),
-            "duration": duration.map(Value.int) ?? .null,
+        event("call", seq: seq, timestamp: timestamp, peerId: peerId, coalescedCount: coalescedCount, [
+            "callId": .string(callId), "state": .string(state), "isIncoming": .bool(isIncoming),
+            "isVideo": .bool(isVideo), "isGroup": .bool(isGroup), "duration": duration.map(Value.int) ?? .null,
             "participantCount": participantCount.map(Value.int) ?? .null,
-            "coalescedCount": .int(coalescedCount),
         ])
     }
 
@@ -405,17 +350,9 @@ public enum TelegramEventRecords {
         seq: Int = 0, timestamp: Int, peerId: String, peer: Value = .null, storyId: Int,
         story: Value, isCloseFriends: Bool = false, isPinned: Bool = false, coalescedCount: Int = 1
     ) -> Value {
-        .record([
-            "kind": .string("storyPosted"),
-            "seq": .int(seq),
-            "timestamp": .int(timestamp),
-            "peerId": .string(peerId),
-            "peer": peer,
-            "storyId": .int(storyId),
-            "story": story,
-            "isCloseFriends": .bool(isCloseFriends),
-            "isPinned": .bool(isPinned),
-            "coalescedCount": .int(coalescedCount),
+        event("storyPosted", seq: seq, timestamp: timestamp, peerId: peerId, coalescedCount: coalescedCount, [
+            "peer": peer, "storyId": .int(storyId), "story": story,
+            "isCloseFriends": .bool(isCloseFriends), "isPinned": .bool(isPinned),
         ])
     }
 }
@@ -435,14 +372,12 @@ public final class TelegramEventBus {
     private final class PluginQuota {
         let limits: TelegramEventLimits
         var activeStreams = 0
-        var credits: Double
-        var lastRefill: TimeInterval
+        var bucket: TelegramTokenBucket
         var minuteTimestamps: [TimeInterval] = []
 
         init(limits: TelegramEventLimits, now: TimeInterval) {
             self.limits = limits
-            self.credits = Double(limits.burst)
-            self.lastRefill = now
+            bucket = TelegramTokenBucket(burst: limits.burst, now: now)
         }
 
         func consumeToken(now: TimeInterval) -> (allowed: Bool, budgetExceeded: Bool, retryDelay: TimeInterval) {
@@ -450,15 +385,11 @@ public final class TelegramEventBus {
             if minuteTimestamps.count >= limits.maxEventsPerMinute {
                 return (false, true, 60 - (now - (minuteTimestamps.first ?? now)))
             }
-            credits = min(Double(limits.burst), credits + max(0, now - lastRefill) * limits.eventsPerSecond)
-            lastRefill = now
-            if credits >= 1 {
-                credits -= 1
+            if bucket.consume(now: now, burst: limits.burst, rate: limits.eventsPerSecond) {
                 minuteTimestamps.append(now)
                 return (true, false, 0)
             }
-            let delay = max(0.001, (1.0 - min(credits, 0.999)) / limits.eventsPerSecond)
-            return (false, false, delay)
+            return (false, false, bucket.retryDelay(rate: limits.eventsPerSecond))
         }
     }
 
@@ -518,47 +449,38 @@ public final class TelegramEventBus {
     }
 
     public func updateVisibility(_ visibility: TelegramReadVisibility) {
-        lock.lock()
-        guard visibility != self.visibility else {
-            lock.unlock()
-            return
+        let notify: (revision: UInt64, subs: [Subscription])? = lock.sync {
+            guard visibility != self.visibility else { return nil }
+            let becamePrivate = visibility.isPrivate && !self.visibility.isPrivate
+            self.visibility = visibility
+            visibilityRevision &+= 1
+            let subs = Array(subscriptions.values)
+            for sub in subs { discardPending(sub) }
+            return becamePrivate ? (visibilityRevision, subs) : nil
         }
-        let becamePrivate = visibility.isPrivate && !self.visibility.isPrivate
-        self.visibility = visibility
-        visibilityRevision &+= 1
-        let revision = visibilityRevision
-        let subs = subscriptions.values
-        for sub in subs { discardPending(sub) }
-        lock.unlock()
-        if becamePrivate {
-            for sub in subs {
-                lock.lock()
-                let suspend = sub.active && revision == visibilityRevision
-                lock.unlock()
-                if suspend { sub.emit(TelegramReadVisibility.suspended) }
-            }
+        guard let notify else { return }
+        for sub in notify.subs where lock.sync({ sub.active && notify.revision == visibilityRevision }) {
+            sub.emit(TelegramReadVisibility.suspended)
         }
     }
 
     var stats: TelegramEventBusStats {
-        lock.lock()
-        defer { lock.unlock() }
-        return TelegramEventBusStats(
-            publishedCount: publishedCount,
-            deliveredCount: deliveredCount,
-            coalescedCount: coalescedCount,
-            droppedHiddenCount: droppedHiddenCount,
-            droppedRateLimitCount: droppedRateLimitCount,
-            droppedBudgetCount: droppedBudgetCount,
-            droppedMemoryCapCount: droppedMemoryCapCount,
-            activeStreams: subscriptions.count
-        )
+        lock.sync {
+            TelegramEventBusStats(
+                publishedCount: publishedCount,
+                deliveredCount: deliveredCount,
+                coalescedCount: coalescedCount,
+                droppedHiddenCount: droppedHiddenCount,
+                droppedRateLimitCount: droppedRateLimitCount,
+                droppedBudgetCount: droppedBudgetCount,
+                droppedMemoryCapCount: droppedMemoryCapCount,
+                activeStreams: subscriptions.count
+            )
+        }
     }
 
     public func removeQuota(for pluginId: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        if quotas[pluginId]?.activeStreams == 0 { quotas[pluginId] = nil }
+        lock.sync { if quotas[pluginId]?.activeStreams == 0 { quotas[pluginId] = nil } }
     }
 
     public func subscribe(
@@ -602,16 +524,15 @@ public final class TelegramEventBus {
 
         return { [weak self] in
             guard let self else { return }
-            self.lock.lock()
-            let existing = self.subscriptions.removeValue(forKey: id)
-            if let existing {
+            let existing: Subscription? = self.lock.sync {
+                guard let existing = self.subscriptions.removeValue(forKey: id) else { return nil }
                 existing.active = false
                 self.discardPending(existing)
                 if let quota = self.quotas[existing.pluginId] {
                     quota.activeStreams = max(0, quota.activeStreams - 1)
                 }
+                return existing
             }
-            self.lock.unlock()
             existing?.stopUpstream?()
         }
     }
@@ -709,47 +630,31 @@ public final class TelegramEventBus {
     }
 
     func flushPendingForTesting() {
-        lock.lock()
-        let ids = Array(subscriptions.keys)
-        lock.unlock()
-        for id in ids {
+        for id in lock.sync({ Array(subscriptions.keys) }) {
             flushCoalesced(id: id, generation: nil)
         }
     }
 
     private func flushCoalesced(id: UUID, generation: UInt64?) {
-        lock.lock()
-        guard let sub = subscriptions[id], sub.active,
-              generation == nil || sub.generation == generation,
-              let payload = sub.pendingPayload else {
-            lock.unlock()
-            return
+        let ready: (emit: (Value) -> Void, value: Value)? = lock.sync {
+            guard let sub = subscriptions[id], sub.active,
+                  generation == nil || sub.generation == generation,
+                  let payload = sub.pendingPayload else { return nil }
+            let count = max(1, sub.pendingCount)
+            discardPending(sub)
+            guard !visibility.isPrivate, let quota = quotas[sub.pluginId] else { return nil }
+            let decision = quota.consumeToken(now: now())
+            guard decision.allowed else {
+                if decision.budgetExceeded { droppedBudgetCount += 1 }
+                else { droppedRateLimitCount += 1 }
+                return nil
+            }
+            let seq = sub.nextSeq
+            sub.nextSeq += 1
+            deliveredCount += 1
+            return (sub.emit, Self.stamp(payload, seq: seq, coalescedCount: count))
         }
-        let count = max(1, sub.pendingCount)
-        discardPending(sub)
-        guard !visibility.isPrivate else {
-            lock.unlock()
-            return
-        }
-        let time = now()
-        guard let quota = quotas[sub.pluginId] else {
-            lock.unlock()
-            return
-        }
-        let decision = quota.consumeToken(now: time)
-        if !decision.allowed {
-            if decision.budgetExceeded { droppedBudgetCount += 1 }
-            else { droppedRateLimitCount += 1 }
-            lock.unlock()
-            return
-        }
-        let seq = sub.nextSeq
-        sub.nextSeq += 1
-        let stamped = Self.stamp(payload, seq: seq, coalescedCount: count)
-        let emit = sub.emit
-        deliveredCount += 1
-        lock.unlock()
-        emit(stamped)
+        if let ready { ready.emit(ready.value) }
     }
 
     private func discardPending(_ sub: Subscription) {
@@ -770,33 +675,17 @@ public final class TelegramEventBus {
         guard let existing, case let .record(old) = existing, case var .record(next) = incoming else {
             return incoming
         }
-        switch kind {
-        case .delete:
-            if case let .list(oldIds) = old["messageIds"], case let .list(newIds) = next["messageIds"] {
-                var seen = Set<String>()
-                var merged: [Value] = []
-                for item in oldIds + newIds {
-                    if let s = item.asString, seen.insert(s).inserted, merged.count < 200 {
-                        merged.append(.string(s))
-                    }
+        let key: String? = kind == .delete ? "messageIds" : (kind == .chatListChange ? "peerIds" : nil)
+        if let key, case let .list(oldIds) = old[key], case let .list(newIds) = next[key] {
+            var seen = Set<String>()
+            var merged: [Value] = []
+            for item in oldIds + newIds {
+                if let s = item.asString, seen.insert(s).inserted, merged.count < 200 {
+                    merged.append(.string(s))
                 }
-                next["messageIds"] = .list(merged)
             }
-            return .record(next)
-        case .chatListChange:
-            if case let .list(oldPeers) = old["peerIds"], case let .list(newPeers) = next["peerIds"] {
-                var seen = Set<String>()
-                var merged: [Value] = []
-                for item in oldPeers + newPeers {
-                    if let s = item.asString, seen.insert(s).inserted, merged.count < 200 {
-                        merged.append(.string(s))
-                    }
-                }
-                next["peerIds"] = .list(merged)
-            }
-            return .record(next)
-        default:
-            return .record(next)
+            next[key] = .list(merged)
         }
+        return .record(next)
     }
 }

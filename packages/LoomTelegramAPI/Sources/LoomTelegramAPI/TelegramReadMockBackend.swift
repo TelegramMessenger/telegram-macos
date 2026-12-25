@@ -22,16 +22,12 @@ public final class TelegramReadMockBackend: TelegramReadBackend {
     }
 
     public var requests: [RecordedRequest] {
-        lock.lock()
-        defer { lock.unlock() }
-        return _requests
+        lock.sync { _requests }
     }
 
     public func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
                       emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        lock.lock()
-        _requests.append(RecordedRequest(source: source))
-        lock.unlock()
+        lock.sync { _requests.append(RecordedRequest(source: source)) }
 
         switch mode {
         case .loading:
