@@ -8,11 +8,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-#if os(Linux)
-let hasPages = !engine.isEmpty
-#else
-let hasPages = !portableOnly
-#endif
+let hasPages = !portableOnly || !engine.isEmpty
 
 let values: [Target.Dependency] = [
     .product(name: "InstantPageCore", package: "InstantPageRendering"),
