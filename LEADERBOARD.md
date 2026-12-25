@@ -133,10 +133,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 94 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 95 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 96 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
-| 97 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 229 | Regular | 8 | 1 | – |
-| 98 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 99 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 100 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 202 | Regular | 6 | 1 | 3 |
+| 97 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 240 | Regular | 7 | 1 | 3 |
+| 98 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 229 | Regular | 8 | 1 | – |
+| 99 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 100 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 101 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 102 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 103 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
