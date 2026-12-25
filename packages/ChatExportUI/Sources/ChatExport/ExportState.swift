@@ -32,6 +32,26 @@ package struct ExportFailedChat: Equatable {
     package init(peerId: Int64, reason: ExportFailure) { (self.peerId, self.reason) = (peerId, reason) }
 }
 
+package struct ExportFailures {
+    package private(set) var chats: [ExportFailedChat] = []
+    package private(set) var fatal: ExportFailure?
+
+    package init() {}
+
+    package mutating func add(_ reason: ExportFailure, peerId: Int64) {
+        if reason.kind == .files || reason.kind == .folder {
+            fatal = fatal ?? reason
+        } else {
+            chats.append(ExportFailedChat(peerId: peerId, reason: reason))
+        }
+    }
+
+    package func result(_ url: URL, writeError: Error?) -> ExportUpdate {
+        if let failure = writeError.map({ ExportFailure(.files, detail: $0.localizedDescription) }) ?? fatal { return .failed(failure) }
+        return .completed(url, failedChats: chats, encrypted: false)
+    }
+}
+
 package struct ExportProgress: Equatable {
     package enum Stage: String {
         case personalInfo, contacts, stories, sessions, other, chats
