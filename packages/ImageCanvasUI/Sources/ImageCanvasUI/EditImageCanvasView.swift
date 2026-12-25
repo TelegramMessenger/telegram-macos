@@ -404,6 +404,7 @@ final class EditImageCanvasArea {
     }
 
     private func startEditor(entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text) {
+        guard Platform.textEditors != nil else { return }
         let editor = EditImageCanvasTextEditor()
         editor.onChange = { [weak self] string in
             self?.session?.updateEditorText(string)

@@ -365,6 +365,7 @@ final class PortableHosts: HostProvider {
         }
     }
 
+    func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
     func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin { PortablePointerPlugin(handler) }
     func pointerHandler(of view: LoomView) -> PointerHandler? { view.plugin(PortablePointerPlugin.self)?.handler }

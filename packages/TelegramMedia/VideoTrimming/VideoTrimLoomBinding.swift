@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 import LoomCore
 import LoomUI
@@ -127,4 +126,3 @@ public final class VideoTrimLoomBinding: LoomImageSource {
         return timelines[id]
     }
 }
-#endif

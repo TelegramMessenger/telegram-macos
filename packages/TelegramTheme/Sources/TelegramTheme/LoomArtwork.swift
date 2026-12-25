@@ -49,18 +49,6 @@ public enum LoomArtwork {
         return value
     }
 
-    #if !canImport(QuartzCore)
-    public static func host(_ id: String, document: Document, state: [String: Value], size: CGSize, scale: CGFloat, images: LoomImageSource? = nil, rendersInitially: Bool = true, colors: [String: LoomColor] = [:]) -> LoomLayerHost {
-        let value = resolve(id, document)
-        lock.lock()
-        let dark = isDark
-        lock.unlock()
-        var theme = dark() ? value.night : value.day
-        theme.colors.merge(colors) { _, next in next }
-        return LoomLayerHost(document: value.document, context: LoomUIContext(theme: theme, localize: { $0 }), initialState: state, size: size, images: images, trust: value.trust,
-                             scale: scale, startsSources: false, rendersInitially: rendersInitially)
-    }
-    #else
     public static func host(_ id: String, document: Document, state: [String: Value], size: CGSize, scale: CGFloat, images: LoomImageSource? = nil, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, colors: [String: LoomColor] = [:]) -> LoomLayerHost {
         let value = resolve(id, document)
         lock.lock()
@@ -71,7 +59,6 @@ public enum LoomArtwork {
         let context = LoomUIContext(theme: theme, localize: { $0 })
         return LoomLayerHost(document: value.document, context: context, initialState: state, size: size, images: images, trust: value.trust, scale: scale, startsSources: false, rendersInitially: rendersInitially, hostTextRegistry: hostTextRegistry)
     }
-    #endif
 
     private static let documents = NSCache<NSString, DocumentBox>()
     private final class DocumentBox {

@@ -251,6 +251,7 @@ final class VideoTrimTimelineTests: XCTestCase {
 
     #if os(macOS)
     override class func setUp() { MacPlatform.install() }
+    #endif
 
     private func image(_ side: Int = 2, height: Int? = nil) -> LoomPixelImage {
         let rows = height ?? side
@@ -357,7 +358,6 @@ final class VideoTrimTimelineTests: XCTestCase {
         XCTAssertEqual(delivered.count, 1)
         XCTAssertNil(delivered[0])
     }
-    #endif
 
     func testPlayingStatusStartsTheRunFromThePlayerTime() {
         let timeline = makeTimeline()

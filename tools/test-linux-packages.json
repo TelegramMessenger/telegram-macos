@@ -29,6 +29,7 @@
   "engine": [
     "AuthUI",
     "DataUsageUI",
+    "ImageCanvasUI",
     "InAppSettings",
     "InputDataUI",
     "Localization",

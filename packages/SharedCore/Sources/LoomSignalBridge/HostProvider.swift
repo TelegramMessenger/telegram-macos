@@ -61,6 +61,7 @@ public protocol HostProvider: AnyObject {
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject?
     func acceptDrops(_ handler: PlatformDropHandler, on view: LoomView) -> AnyObject?
     func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer?
+    func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)]
     #if os(macOS)
     func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow
     func openMenuFrames(in window: PlatformWindow) -> [CGRect]
@@ -72,7 +73,6 @@ public protocol HostProvider: AnyObject {
     func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool
     func picture(_ image: LoomImage) -> PlatformImage
     func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect?
-    func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)]
     func mountFilling(_ layer: LoomHostLayer, in slot: LoomHostLayer) -> SimpleLayer
     func layerMount(_ layer: LoomHostLayer, frame: CGRect) -> LayerMount
     #endif
