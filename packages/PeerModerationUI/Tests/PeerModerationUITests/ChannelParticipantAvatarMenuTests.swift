@@ -10,11 +10,13 @@ import SwiftSignalKit
 @testable import PeerModerationUI
 
 final class ChannelParticipantAvatarMenuTests: ParticipantModerationTestCase {
+    private final class Token {}
+
     func testLateAuthorizationPreservesAvatarSemanticBindingGuards() throws {
         for sameContext in [true, false] {
             let binding = ChatAvatarMenuBinding()
-            let account = NSObject()
-            let interaction = NSObject()
+            let account = Token()
+            let interaction = Token()
             func context(_ row: Int) -> ChatAvatarContextMenu.MenuContext {
                 return .init(account: ObjectIdentifier(account), interaction: ObjectIdentifier(interaction), chatPeerId: channel().id, threadId: nil, mode: .history, rowId: AnyHashable(row), messageId: nil, peer: peer(), chatPeer: .init(channel()), hasStories: false)
             }
