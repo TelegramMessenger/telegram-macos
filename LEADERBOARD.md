@@ -104,10 +104,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 56 | [@larrymandes](https://github.com/larrymandes) | 739 | Legend | 37 | 2 | 29 |
 | 57 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 734 | Legend | 18 | 6 | 199 |
-| 58 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
-| 59 | [@govbss-spec](https://github.com/govbss-spec) | 705 | Legend | 18 | 7 | 6 |
-| 60 | [@VolokhMike](https://github.com/VolokhMike) | 667 | Legend | 8 | 5 | 231 |
-| 61 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
+| 58 | [@lickovan2](https://github.com/lickovan2) | 733 | Legend | 16 | 9 | – |
+| 59 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
+| 60 | [@govbss-spec](https://github.com/govbss-spec) | 705 | Legend | 18 | 7 | 6 |
+| 61 | [@VolokhMike](https://github.com/VolokhMike) | 667 | Legend | 8 | 5 | 231 |
 | 62 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 652 | Legend | 17 | 3 | 53 |
 | 63 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 64 | [@Zebatuq](https://github.com/Zebatuq) | 636 | Legend | 22 | 1 | 10 |
