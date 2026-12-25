@@ -36,6 +36,7 @@ public extension AppHooks {
         }, animatedEmojies: { context, emojis in
             return context.diceCache.animatedEmojies(for: emojis)
         }))
+        PremiumLoomScreens.register()
         PremiumAppActions.installLimit()
         DateSelectorAppActions.install()
         InactiveChannelsAppActions.install()

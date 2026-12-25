@@ -33,7 +33,6 @@ import OnDeviceSpeech
 import PeerInfoUI
 import Postbox
 import SettingsUI
-import StarsUI
 import StatisticsUI
 import SwiftSignalKit
 import TelegramContext
@@ -62,7 +61,6 @@ extension AccountContext: AgentSettingsProviding {
 
 @available(macOS 10.15, *)
 extension WalletApproval: @retroactive LoomWalletApproval {}
-extension GiftResaleAssets: @retroactive LoomResaleAssets {}
 @available(macOS 10.15, *)
 extension WalletCollectibleAssets: @retroactive LoomCollectibleSlot {}
 @available(macOS 10.15, *)
@@ -75,13 +73,6 @@ extension WalletHomeLoomSession: @retroactive LoomWalletDashboard {}
 @available(macOS 10.15, *) extension WalletPhraseInput: @retroactive LoomWalletRecovery {}
 @available(macOS 10.15, *)
 extension WalletDestination: @retroactive LoomWalletDestination {}
-extension GiftPresentation: @retroactive LoomGiftDetails {}
-extension StarsScreenContext: @retroactive LoomBillingHost {}
-extension Star_TransactionPurpose.GiftDetails: @retroactive LoomReceivedGift {}
-extension StarReceipt: @retroactive LoomStarReceipt {}
-extension GiftAlbumAssets: @retroactive LoomGiftAlbumHost {}
-extension GiftOrder: @retroactive LoomGiftOrder {}
-extension PaymentSheet: @retroactive LoomPaymentHost {}
 
 extension AccountContext: LoomUIContextProviding, LoomWalletAccount {
     var loomUI: LoomUIEnvironment { telegramLoomUI }

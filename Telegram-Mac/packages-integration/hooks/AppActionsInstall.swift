@@ -10,7 +10,6 @@ import ChatMessageContent
 import ChatModeTypes
 import InputTextView
 import SettingsUI
-import PremiumUI
 import FeatureScreensUI
 import ChatExportUI
 import GroupCallScreenUI
@@ -89,7 +88,7 @@ func refreshedWalletBalance(_ wallet: WalletContext) -> Signal<Int64?, NoError> 
 
 func installLoomScreens() {
     let screens: [() -> Void] = [
-        PremiumLoomScreens.register, ChatLoomScreens.register, CommunityLoomScreens.register, StarsLoomScreens.register,
+        ChatLoomScreens.register, CommunityLoomScreens.register,
         {
             var aiWidgetHooks = AIAssistantWidgetHooks()
             aiWidgetHooks.renderHTMLWidgetSnapshot = HTMLWidgetSnapshot.render
@@ -190,15 +189,6 @@ private func installStarsAppActions() {
             let gift = input.1
             return { WalletUI.walletMoveCollectibleToGifts(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: walletContext, collectible: nil, slug: gift.slug, name: "\(gift.title) #\(gift.number)", window: input.0) }
         }
-    } else {
-        AppActions.register(.starsCanManageOnchainGift) { _, _ in false }
-        AppActions.register(.starsCanMakeOnchainGiftOffer) { _, _ in false }
-        AppActions.register(.starsSendOnchainGiftOffer) { _, input in input.4?.finishPreparation() }
-        AppActions.register(.starsOpenMarketplaceWallet) { _, _ in }
-        AppActions.register(.starsDepositForOnchainGiftOffer) { _, _ in }
-        AppActions.register(.starsBuyCraftGift) { _, _ in }
-        AppActions.register(.starsPerformOnchainGiftAction) { _, _ in }
-        AppActions.register(.starsGiftMoveToGiftsAction) { _, _ in nil }
     }
 }
 

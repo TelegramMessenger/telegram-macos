@@ -127,7 +127,7 @@ public enum AppHooks {
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
         installPages()
-        StarsHooks.install(.init())
+        installStars()
         installPaymentsHooks(.init(meUrlHost: { account()?.meUrlHost }))
         MediaRenderHooks.install(media(account))
         VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()

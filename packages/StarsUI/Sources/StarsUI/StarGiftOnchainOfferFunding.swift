@@ -10,6 +10,13 @@ public struct StarGiftOnchainOfferFundingForm {
     public let isCurrent: () -> Bool
     public let finishPreparation: () -> Void
 
+    public init(close: @escaping () -> Void = {}, reopen: @escaping () -> Void = {}, isCurrent: @escaping () -> Bool = { false }, finishPreparation: @escaping () -> Void) {
+        self.close = close
+        self.reopen = reopen
+        self.isCurrent = isCurrent
+        self.finishPreparation = finishPreparation
+    }
+
     static func present(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ gift: StarGift.UniqueGift, text: String = "", duration: Int32 = 172800) {
         guard let modal = LoomScreens.modal("stars.onchain_offer", context: context, state: [
             "giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),
