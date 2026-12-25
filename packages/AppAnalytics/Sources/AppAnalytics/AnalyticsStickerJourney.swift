@@ -267,17 +267,14 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
             guard stage == .submitting, self.attempt == attempt, scope?.isValid == true else { return }
             switch result {
             case .accepted?:
-                flow?.step(.accepted)
-                finish(.success)
+                finish(step: .accepted, .success)
             case let .retryableFailure(reason)?:
                 stage = .ready
                 retryPending = true
                 flow?.set(lastBlocker: reason)
                 flow?.step(.rejected)
             case let .terminalFailure(reason)?:
-                flow?.set(lastBlocker: reason)
-                flow?.step(.rejected)
-                finish(.fail)
+                finish(step: .rejected) { $0.set(lastBlocker: reason) }
             case nil:
                 discard()
             }
@@ -294,8 +291,7 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
     public func cancel() {
         scope?.perform {
             guard stage != nil, stage != .submitting else { return }
-            flow?.step(.cancel)
-            finish(.cancelled)
+            finish(step: .cancel, .cancelled)
         }
     }
 

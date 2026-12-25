@@ -209,6 +209,12 @@ extension AnalyticsFlowJourney {
         flow?.finish(outcome)
     }
 
+    func finish(step: Spec.Step, _ outcome: AnalyticsFlowOutcome = .fail, set: (AnalyticsFlow<Spec>) -> Void = { _ in }) {
+        if let flow { set(flow) }
+        flow?.step(step)
+        finish(outcome)
+    }
+
     func endObservation() {
         scope?.policy.sync {
             revokeAnalytics()

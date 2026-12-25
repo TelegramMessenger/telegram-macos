@@ -49,9 +49,7 @@ public final class AnalyticsShareJourney: AnalyticsFlowJourney {
     public func sourceUnavailable() {
         scope?.perform {
             guard stage == .loading else { return }
-            flow?.set(result: .sourceUnavailable)
-            flow?.step(.sourceUnavailable)
-            finish(.fail)
+            finish(step: .sourceUnavailable) { $0.set(result: .sourceUnavailable) }
         }
     }
 
@@ -126,22 +124,10 @@ public final class AnalyticsShareJourney: AnalyticsFlowJourney {
         scope?.perform {
             guard stage == .submitting else { return }
             switch result {
-            case .accepted:
-                flow?.set(result: .accepted)
-                flow?.step(.accepted)
-                finish(.success)
-            case .partiallyAccepted:
-                flow?.set(result: .partiallyAccepted)
-                flow?.step(.partiallyAccepted)
-                finish(.fail)
-            case .rejected:
-                flow?.set(result: .rejected)
-                flow?.step(.rejected)
-                finish(.fail)
-            case .unknown:
-                flow?.set(result: .acceptanceUnknown)
-                flow?.step(.acceptanceUnknown)
-                finish(.fail)
+            case .accepted: finish(step: .accepted, .success) { $0.set(result: .accepted) }
+            case .partiallyAccepted: finish(step: .partiallyAccepted) { $0.set(result: .partiallyAccepted) }
+            case .rejected: finish(step: .rejected) { $0.set(result: .rejected) }
+            case .unknown: finish(step: .acceptanceUnknown) { $0.set(result: .acceptanceUnknown) }
             }
         }
     }
@@ -149,8 +135,7 @@ public final class AnalyticsShareJourney: AnalyticsFlowJourney {
     public func cancel() {
         scope?.perform {
             guard stage == .picker || stage == .submitting else { return }
-            flow?.step(.cancel)
-            finish(.cancelled)
+            finish(step: .cancel, .cancelled)
         }
     }
 
