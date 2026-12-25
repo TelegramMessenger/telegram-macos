@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 9239 | Legend | 710 | 97 | 70 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 8835 | Legend | 128 | 94 | 18 |
+| 2 🥈 | [@lexeler](https://github.com/lexeler) | 8910 | Legend | 129 | 95 | 18 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7732 | Legend | 370 | 88 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7233 | Legend | 332 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
@@ -98,10 +98,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 59 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
 | 60 | [@lickovan2](https://github.com/lickovan2) | 507 | Core | 12 | 7 | – |
 | 61 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 62 | [@waitmyhomie](https://github.com/waitmyhomie) | 450 | Core | 16 | 1 | 34 |
-| 63 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 64 | [@DemidPT](https://github.com/DemidPT) | 440 | Core | 7 | 6 | – |
-| 65 | [@vitalikgpt](https://github.com/vitalikgpt) | 431 | Core | 14 | 3 | – |
+| 62 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
+| 63 | [@waitmyhomie](https://github.com/waitmyhomie) | 450 | Core | 16 | 1 | 34 |
+| 64 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 65 | [@DemidPT](https://github.com/DemidPT) | 440 | Core | 7 | 6 | – |
 | 66 | [@tkorsi](https://github.com/tkorsi) | 428 | Core | 6 | 6 | 3 |
 | 67 | [@larrymandes](https://github.com/larrymandes) | 415 | Core | 25 | 1 | 29 |
 | 68 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
