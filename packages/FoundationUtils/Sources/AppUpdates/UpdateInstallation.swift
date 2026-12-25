@@ -1,0 +1,142 @@
+import Foundation
+import PlatformServices
+
+public final class UpdateInstallation {
+    struct Journal: Codable, Equatable {
+        enum Phase: String, Codable { case replacing, starting }
+
+        var phase: Phase
+        let build: String, root: String, files: [String], leftovers: [String]
+    }
+
+    static let workName = ".telegram-update"
+    public let folder: URL, program: String
+    let work: URL
+    private let manager = FileManager.default
+    private var prepared: Journal?
+    private var lock: PlatformFileLock?
+
+    public init(folder: URL, program: String) {
+        (self.folder, self.program) = (folder, program)
+        work = folder.appendingPathComponent(Self.workName, isDirectory: true)
+    }
+
+    private var kept: URL { work.appendingPathComponent("old", isDirectory: true) }
+    var unpacked: URL { work.appendingPathComponent("new", isDirectory: true) }
+    var archive: URL { work.appendingPathComponent("archive") }
+    private var journalFile: URL { work.appendingPathComponent("journal.json") }
+    private var installedFile: URL { work.appendingPathComponent("installed.json") }
+    private var startedFile: URL { work.appendingPathComponent("started") }
+    private var refusedFile: URL { work.appendingPathComponent("refused.json") }
+
+    private func read<T: Decodable>(_ type: T.Type, _ url: URL) -> T? { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(type, from: $0) } }
+    private func write<T: Encodable>(_ value: T, _ url: URL) throws { try JSONEncoder().encode(value).write(to: url, options: .atomic) }
+
+    public var refused: Set<String> { read(Set<String>.self, refusedFile) ?? [] }
+    var journal: Journal? { read(Journal.self, journalFile) }
+
+    public var isWritable: Bool {
+        let probe = folder.appendingPathComponent(Self.workName + "-" + UUID().uuidString)
+        defer { try? manager.removeItem(at: probe) }
+        return (try? Data([0]).write(to: probe)) != nil
+    }
+
+    public func claim() -> Bool {
+        try? manager.createDirectory(at: work, withIntermediateDirectories: true)
+        lock = try? PlatformFileLock.hold(work.appendingPathComponent("lock").path)
+        return lock != nil
+    }
+
+    public func recover() -> Bool {
+        let journal = journal
+        guard journal?.phase != .starting else { return false }
+        if let journal { restore(journal) }
+        try? manager.removeItem(at: unpacked)
+        try? manager.removeItem(at: kept)
+        return journal != nil
+    }
+
+    public func confirmStart(build: String) {
+        guard let journal, journal.phase == .starting, journal.build == build else { return }
+        try? write(journal.files, installedFile)
+        try? manager.removeItem(at: journalFile)
+        try? Data(build.utf8).write(to: startedFile, options: .atomic)
+    }
+
+    func prepare(build: String, root: URL, files: [String]) {
+        let current = Set(files), installed = read([String].self, installedFile) ?? []
+        prepared = Journal(phase: .replacing, build: build, root: root.lastPathComponent, files: files.filter { $0 != program } + [program], leftovers: installed.filter { !current.contains($0) })
+    }
+
+    private func move(_ source: URL, to target: URL) throws {
+        try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try manager.moveItem(at: source, to: target)
+    }
+
+    func replace() throws {
+        guard let journal = prepared else { throw UpdateFailure.unexpectedContents }
+        let root = unpacked.appendingPathComponent(journal.root)
+        try? manager.removeItem(at: startedFile)
+        try? manager.removeItem(at: kept)
+        try write(journal, journalFile)
+        do {
+            for file in journal.leftovers + journal.files {
+                let live = folder.appendingPathComponent(file)
+                if manager.fileExists(atPath: live.path) { try move(live, to: kept.appendingPathComponent(file)) }
+                if !journal.leftovers.contains(file) { try move(root.appendingPathComponent(file), to: live) }
+            }
+            var journal = journal
+            journal.phase = .starting
+            try write(journal, journalFile)
+        } catch {
+            restore(journal)
+            throw error
+        }
+    }
+
+    private func restore(_ journal: Journal) {
+        let root = unpacked.appendingPathComponent(journal.root)
+        for file in journal.files + journal.leftovers {
+            let live = folder.appendingPathComponent(file), old = kept.appendingPathComponent(file), new = root.appendingPathComponent(file)
+            let isNew = !manager.fileExists(atPath: new.path) && !journal.leftovers.contains(file)
+            if isNew, manager.fileExists(atPath: live.path) { try? move(live, to: new) }
+            if manager.fileExists(atPath: old.path) { try? move(old, to: live) }
+        }
+        try? manager.removeItem(at: journalFile)
+    }
+
+    private func start(_ arguments: [String]) throws -> Process {
+        let process = Process()
+        process.executableURL = folder.appendingPathComponent(program)
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        return process
+    }
+
+    public func replaceAndRestart(_ arguments: [String], timeout: TimeInterval = 60) throws {
+        guard let build = prepared?.build else { throw UpdateFailure.unexpectedContents }
+        do { try replace() } catch {
+            lock = nil
+            _ = try start(arguments)
+            throw error
+        }
+        lock = nil
+        let process = try? start(arguments), limit = Date(timeIntervalSinceNow: timeout)
+        while let process, process.isRunning, Date() < limit {
+            if hasStarted(build) { return }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        if hasStarted(build) { return }
+        if let process, process.isRunning {
+            process.terminate()
+            process.waitUntilExit()
+        }
+        if let journal { restore(journal) }
+        try? write(refused.union([build]), refusedFile)
+        _ = try start(arguments)
+        throw UpdateFailure.notReplaced
+    }
+
+    private func hasStarted(_ build: String) -> Bool { (try? Data(contentsOf: startedFile)) == Data(build.utf8) }
+}

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import PlatformServices
 
 public struct WindowsConnectivity: OptionSet, Equatable {
@@ -60,3 +63,9 @@ public final class WindowsNetwork: PlatformNetwork {
         return watch
     }
 }
+
+#if canImport(FoundationNetworking)
+public extension WindowsNetwork {
+    func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? { PlatformSession.make(configuration, handlers: handlers) }
+}
+#endif

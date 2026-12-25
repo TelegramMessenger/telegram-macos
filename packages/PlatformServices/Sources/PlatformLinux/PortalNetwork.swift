@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import PlatformServices
 
 public struct PortalNetworkStatus: Equatable {
@@ -69,3 +72,9 @@ public final class PortalNetwork: PlatformNetwork {
         func isLast(_ round: Int) -> Bool { lock.withLock { round == last } }
     }
 }
+
+#if canImport(FoundationNetworking)
+public extension PortalNetwork {
+    func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? { PlatformSession.make(configuration, handlers: handlers) }
+}
+#endif

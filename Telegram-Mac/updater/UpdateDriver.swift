@@ -183,7 +183,7 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
     fileprivate var archVariants: [String: String] = [:]
     private var phase = Phase.idle
     private var sparkleUpdater: SPUUpdater?
-    private var feedTask: UpdateFeedDownload?
+    private var feedTask: UpdateDownload?
     private var workDirectory: URL?
     private var localFeed: URL?
     private var localArchive: URL?
@@ -337,7 +337,7 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         }
         if url.isFileURL {
             DispatchQueue.global(qos: .utility).async {
-                let result = Result { try UpdateFeedDownload.read(url) }
+                let result = Result { try UpdateFeed.read(url) }
                 DispatchQueue.main.async {
                     deliver(result)
                 }
@@ -345,7 +345,7 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         } else {
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
             request.setValue("application/rss+xml,*/*;q=0.1", forHTTPHeaderField: "Accept")
-            feedTask = UpdateFeedDownload(request: request, completion: deliver)
+            feedTask = .feed(request, completion: deliver)
         }
     }
 

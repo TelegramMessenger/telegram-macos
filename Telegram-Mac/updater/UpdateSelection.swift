@@ -1,5 +1,6 @@
 #if !APP_STORE
 import Foundation
+import FoundationUtils
 import Sparkle
 
 @objc private protocol UpdateAppcastFactory {
@@ -83,7 +84,7 @@ extension SUAppcastItem {
     }
 
     var updateText: String {
-        return plainUpdateText(itemDescription ?? "")
+        return UpdateFeed.plainText(itemDescription ?? "")
     }
 
     var versionTitle: String {
@@ -91,140 +92,9 @@ extension SUAppcastItem {
     }
 }
 
-func plainUpdateText(_ description: String) -> String {
-    var text = description.replacingOccurrences(of: "<br\\s*/?>|</p>|</li>|</div>", with: "\n", options: [.regularExpression, .caseInsensitive])
-    text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-    let entities: [(String, String)] = [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&nbsp;", " "), ("&amp;", "&")]
-    for (entity, value) in entities {
-        text = text.replacingOccurrences(of: entity, with: value)
-    }
-    while let range = text.range(of: "   ") {
-        text = text.replacingOccurrences(of: "   ", with: "  ", options: [], range: range)
-    }
-    text = text.replacingOccurrences(of: "•", with: "\n•")
-    while text.first == "\n" {
-        text.removeFirst()
-    }
-    return text.replacingOccurrences(of: "\t", with: "  ")
-}
-
-final class UpdateFeedDownload: NSObject, URLSessionDataDelegate {
-    private let lock = NSLock()
-    private var data = Data()
-    private var session: URLSession?
-    private var completion: ((Result<Data, Error>) -> Void)?
-
-    private static var sizeError: NSError {
-        return UpdateAppcast.failure(.downloadError, "The update feed exceeds the 8 MiB size limit")
-    }
-
-    static func read(_ url: URL) throws -> Data {
-        let limit = SignedUpdateFeed.maximumSize
-        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-        guard descriptor >= 0 else {
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
-        }
-        defer {
-            close(descriptor)
-        }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
-            throw UpdateAppcast.failure(.downloadError, "The update feed is not a regular file")
-        }
-        guard info.st_size <= limit else {
-            throw sizeError
-        }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 64 << 10)
-        while true {
-            let count = Darwin.read(descriptor, &buffer, min(buffer.count, limit - data.count + 1))
-            if count == 0 {
-                return data
-            }
-            if count < 0 && errno == EINTR {
-                continue
-            }
-            guard count >= 0 else {
-                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
-            }
-            guard count <= limit - data.count else {
-                throw sizeError
-            }
-            data.append(contentsOf: buffer.prefix(count))
-        }
-    }
-
-    init(request: URLRequest, completion: @escaping (Result<Data, Error>) -> Void) {
-        self.completion = completion
-        super.init()
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        let queue = OperationQueue()
-        queue.maxConcurrentOperationCount = 1
-        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
-        self.session = session
-        session.dataTask(with: request).resume()
-    }
-
-    func cancel() {
-        lock.lock()
-        completion = nil
-        data = Data()
-        let session = self.session
-        self.session = nil
-        lock.unlock()
-        session?.invalidateAndCancel()
-    }
-
-    private func finish(_ error: Error?) {
-        lock.lock()
-        let completion = self.completion
-        self.completion = nil
-        let result: Result<Data, Error> = error.map { .failure($0) } ?? .success(data)
-        data = Data()
-        let session = self.session
-        self.session = nil
-        lock.unlock()
-        session?.invalidateAndCancel()
-        if let completion {
-            DispatchQueue.main.async {
-                completion(result)
-            }
-        }
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            completionHandler(.cancel)
-            finish(UpdateAppcast.failure(.downloadError, "Downloading the update feed failed"))
-            return
-        }
-        guard response.expectedContentLength <= SignedUpdateFeed.maximumSize else {
-            completionHandler(.cancel)
-            finish(Self.sizeError)
-            return
-        }
-        completionHandler(.allow)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        lock.lock()
-        guard completion != nil else {
-            lock.unlock()
-            return
-        }
-        guard data.count <= SignedUpdateFeed.maximumSize - self.data.count else {
-            lock.unlock()
-            finish(Self.sizeError)
-            return
-        }
-        self.data.append(data)
-        lock.unlock()
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        finish(error)
+extension SignedUpdateFeed {
+    static func content(_ data: Data, publicKey: String) -> Data? {
+        return UpdateFeed.signedContent(data).flatMap { verify($0.content, signature: $0.signature, publicKey: publicKey) ? $0.content : nil }
     }
 }
 
