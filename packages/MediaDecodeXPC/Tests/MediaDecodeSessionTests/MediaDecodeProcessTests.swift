@@ -43,7 +43,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(frame?.pixels.native?.bytes, reference.luma + reference.chroma, line: line)
     }
 
-    private static func movie(_ matrix: [Double], corner: Int32 = 1 << 30, pixels: [Int32]) -> Data {
+    static func movie(_ matrix: [Double], corner: Int32 = 1 << 30, pixels: [Int32]) -> Data {
         var data = movie
         func write(_ values: [Int32], _ offset: Int, after name: String) {
             let start = data.range(of: Data(name.utf8))!.upperBound + offset
