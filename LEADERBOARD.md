@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 17 | [@fizicore](https://github.com/fizicore) | 1797 | Legend | 35 | 19 | 51 |
 | 18 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 19 | [@Breakdownx](https://github.com/Breakdownx) | 1600 | Legend | 40 | 19 | 18 |
+| 19 | [@Breakdownx](https://github.com/Breakdownx) | 1610 | Legend | 41 | 19 | 18 |
 | 20 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
 | 21 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
 | 22 | [@scarexx](https://github.com/scarexx) | 1480 | Legend | 55 | 17 | 154 |
