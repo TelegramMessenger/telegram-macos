@@ -1,0 +1,111 @@
+#if !os(macOS)
+import Foundation
+import LoomCompiler
+import LoomCore
+import LoomNavigation
+import LoomUI
+import PlatformServices
+@testable import LoomSignalBridge
+import XCTest
+
+final class PortableLayerHostsTests: XCTestCase {
+    private final class Event: LoomInputEvent {
+        let eventKind: LoomEventKind
+        let eventWindow: LoomHostWindow?
+        let locationInWindow: CGPoint
+        var eventPhase: LoomEventPhase { [] }
+        var eventMomentum: LoomEventPhase { [] }
+        var eventModifiers: LoomModifierFlags { [] }
+        var rawScrollDelta: (x: Double, y: Double, count: Int) { (0, 0, 0) }
+        var timestamp: TimeInterval { 0 }
+        var eventNumber: Int { 0 }
+        var clickCount: Int { 0 }
+        var deltaX: CGFloat { 0 }
+        var deltaY: CGFloat { 0 }
+        var scrollingDeltaX: CGFloat { 0 }
+        var scrollingDeltaY: CGFloat { 0 }
+        var hasPreciseScrollingDeltas: Bool { false }
+        var isDirectionInvertedFromDevice: Bool { false }
+        var magnification: CGFloat { 0 }
+        var rotation: Float { 0 }
+        var keyCode: UInt16 { 0 }
+        var isARepeat: Bool { false }
+        var characters: String? { nil }
+        var charactersIgnoringModifiers: String? { nil }
+
+        init(_ kind: LoomEventKind, _ x: CGFloat, _ y: CGFloat, in window: LoomViewWindow) { (eventKind, locationInWindow, eventWindow) = (kind, CGPoint(x: x, y: y), window) }
+    }
+
+    private func makeWindow() -> PortableWindow {
+        let window = PortableWindow(size: CGSize(width: 200, height: 100))
+        window.origin = CGPoint(x: 30, y: 40)
+        return window
+    }
+
+    private func image(_ width: Int, _ height: Int) -> LoomPixelImage {
+        LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: (0 ..< width * height * 4).map { UInt8($0 % 4 == 3 ? 255 : $0 & 127) })!
+    }
+
+    func testAMountedLayerFillsItsSlot() throws {
+        let slot = SimpleLayer(frame: CGRect(x: 7, y: 9, width: 60, height: 30)), layer = SimpleLayer(frame: CGRect(x: 3, y: 4, width: 20, height: 20))
+        layer.anchorPoint = CGPoint(x: 0, y: 1)
+        let old = SimpleLayer()
+        old.addSublayer(layer)
+        let container = Hosts.current.mountFilling(layer, in: slot)
+        XCTAssertTrue(container.superlayer === slot && layer.superlayer === container)
+        XCTAssertEqual(container.frame, CGRect(x: 0, y: 0, width: 60, height: 30))
+        XCTAssertEqual(layer.bounds.size, CGSize(width: 20, height: 20))
+        XCTAssertEqual(layer.shownFrame, CGRect(x: 0, y: 0, width: 60, height: 30))
+
+        let empty = SimpleLayer()
+        XCTAssertTrue(Hosts.current.mountFilling(empty, in: slot).superlayer === slot)
+        XCTAssertTrue(empty.affineTransform.isIdentity)
+    }
+
+    func testAFrameOnTheScreenFollowsEveryLayerAbove() throws {
+        let window = makeWindow(), host = LoomHostView(frame: CGRect(x: 10, y: 5, width: 150, height: 90))
+        window.root.addSubview(host)
+        let top = SimpleLayer(frame: CGRect(x: 0, y: 0, width: 100, height: 50)), middle = SimpleLayer(frame: CGRect(x: 20, y: 10, width: 40, height: 20)), layer = SimpleLayer(frame: CGRect(x: 4, y: 6, width: 10, height: 8))
+        top.addSublayer(middle)
+        middle.addSublayer(layer)
+        XCTAssertNil(Hosts.current.frameOnScreen(layer, in: host))
+        let view = LoomLayerView(top)
+        view.frame.origin = CGPoint(x: 3, y: 2)
+        host.addSubview(view)
+        XCTAssertEqual(Hosts.current.frameOnScreen(layer, in: host), CGRect(x: 30 + 10 + 3 + 20 + 4, y: 40 + 5 + 2 + 10 + 6, width: 10, height: 8))
+        middle.anchorPoint = .zero
+        middle.frame = CGRect(x: 20, y: 10, width: 40, height: 20)
+        middle.setAffineTransform(LoomTransform(a: 2, b: 0, c: 0, d: 0.5, tx: 0, ty: 0))
+        XCTAssertEqual(Hosts.current.frameOnScreen(layer, in: host), CGRect(x: 30 + 10 + 3 + 20 + 8, y: 40 + 5 + 2 + 10 + 3, width: 20, height: 4))
+        let other = LoomHostView(frame: CGRect(x: 0, y: 0, width: 9, height: 9))
+        XCTAssertNil(Hosts.current.frameOnScreen(layer, in: other))
+        let second = makeWindow()
+        second.root.addSubview(other)
+        XCTAssertNil(Hosts.current.frameOnScreen(layer, in: other))
+    }
+
+    func testAPictureKeepsItsPixelsAndItsSize() throws {
+        let pixels = image(6, 4), picture = PlatformImage(LoomImage(pixels, size: CGSize(width: 3, height: 2)))
+        XCTAssertTrue(picture.width == 6 && picture.height == 4 && picture.scale == 2)
+        XCTAssertEqual(picture.cgImage.map { Array($0.pixels) }, Array(pixels.pixels))
+        XCTAssertEqual(PlatformImage(LoomImage(size: CGSize(width: 5, height: 5))), .empty)
+        XCTAssertEqual(PlatformImage(LoomImage(pixels, size: .zero)), .empty)
+    }
+
+    func testOpenMenusReportTheirScreenFrames() throws {
+        let window = makeWindow()
+        XCTAssertEqual(window.openMenuFrames, [])
+        let owner = LoomHostView(frame: CGRect(x: 5, y: 5, width: 40, height: 20)), document = try LoomCompiler.compile("Rect().frame(width: 60, height: 28)")
+        window.root.addSubview(owner)
+        let menu = LoomMenuPresenter(entries: [LoomMenuEntry(title: "One")], style: .init(backdrop: .veil, dark: false, fill: .white)) { _ in
+            LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), trust: .app, rendersInitially: false)
+        }
+        menu.show(event: Event(.secondaryDown, 10, 10, in: window), from: owner)
+        let frames = window.openMenuFrames
+        XCTAssertEqual(frames.count, 1)
+        let hosts = window.root.subviews.flatMap(\.subviews).filter { $0.subviews.first is LoomMenuPanel }
+        XCTAssertEqual(hosts.map { $0.convert($0.bounds, to: nil).offsetBy(dx: 30, dy: 40) }, frames)
+        LoomMenuPresenter.closeAll()
+    }
+}
+#endif

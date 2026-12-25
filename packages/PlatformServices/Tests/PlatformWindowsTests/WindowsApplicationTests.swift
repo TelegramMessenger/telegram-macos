@@ -517,4 +517,76 @@ final class WindowsApplicationTests: XCTestCase {
         XCTAssertEqual(appearances, 1)
         XCTAssertNil(host.appearanceChanged)
     }
+
+    func testRelaunchIsIdempotentAndRestartsAfterWatcherExit() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("windows-restart-\(UUID().uuidString)")
+        XCTAssertTrue(FileManager.default.createFile(atPath: root.path, contents: Data()))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = WindowsApplication(host: Host())
+        app.program = root.path
+        var waiting = true
+        var launches = 0
+        app.start = { _ in
+            launches += 1
+            return WindowsRestart { waiting }
+        }
+        try app.relaunchAfterExit()
+        try app.relaunchAfterExit()
+        XCTAssertEqual(launches, 1)
+        waiting = false
+        try app.relaunchAfterExit()
+        XCTAssertEqual(launches, 2)
+    }
+
+    func testRelaunchCanRetryAfterStartFailure() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("windows-restart-\(UUID().uuidString)")
+        XCTAssertTrue(FileManager.default.createFile(atPath: root.path, contents: Data()))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = WindowsApplication(host: Host())
+        app.program = root.path
+        var launches = 0
+        app.start = { _ in
+            launches += 1
+            if launches == 1 { throw CocoaError(.fileReadNoPermission) }
+            return WindowsRestart { true }
+        }
+        XCTAssertThrowsError(try app.relaunchAfterExit())
+        XCTAssertNil(app.restart)
+        try app.relaunchAfterExit()
+        XCTAssertEqual(launches, 2)
+    }
+
+    func testRelaunchRejectsMissingAndDirectoryPathsWithoutStarting() throws {
+        let app = WindowsApplication(host: Host())
+        var launches = 0
+        app.start = { _ in
+            launches += 1
+            return WindowsRestart { true }
+        }
+        for path in [nil, "", FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path] {
+            app.program = path
+            XCTAssertThrowsError(try app.relaunchAfterExit()) { error in
+                XCTAssertEqual((error as? CocoaError)?.code, .executableNotLoadable)
+            }
+        }
+        app.program = FileManager.default.temporaryDirectory.path
+        XCTAssertThrowsError(try app.relaunchAfterExit())
+        XCTAssertEqual(launches, 0)
+    }
+
+
+    func testRelaunchCommandRoundTripsSpecialProgramPath() throws {
+        let path = "C:\\Program Files\\Telegram & 'quote' \"unicode\" \("🦄")"
+        let command = WindowsRestart.command(program: path, systemDirectory: "C:\\Windows")
+        XCTAssertEqual(command.shell, "C:\\Windows\\WindowsPowerShell\\v1.0\\powershell.exe")
+        let encoded = try XCTUnwrap(command.arguments.split(separator: " ").last)
+        let scriptData = try XCTUnwrap(Data(base64Encoded: String(encoded)))
+        let codeUnits = stride(from: 0, to: scriptData.count, by: 2).map { UInt16(scriptData[$0]) | UInt16(scriptData[$0 + 1]) << 8 }
+        let script = String(decoding: codeUnits, as: UTF16.self)
+        let prefix = "[Console]::In.ReadToEnd() | Out-Null; Start-Process -FilePath ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"
+        XCTAssertTrue(script.hasPrefix(prefix))
+        XCTAssertTrue(script.hasSuffix("')))"))
+        XCTAssertTrue(script.contains(Data(path.utf8).base64EncodedString()))
+    }
+
 }
