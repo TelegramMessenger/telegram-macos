@@ -1,4 +1,3 @@
-#if !canImport(AppKit)
 import Foundation
 import MediaDecodeXPC
 import PlatformServices
@@ -62,4 +61,3 @@ final class PortableSampleAudio: PlatformAudioSampleQueue {
         requests.ask(while: { sound.hasRoom })
     }
 }
-#endif

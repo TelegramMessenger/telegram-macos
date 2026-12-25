@@ -1,4 +1,3 @@
-#if !canImport(AppKit)
 import Foundation
 import MediaDecodeXPC
 import MediaPlayerAudio
@@ -114,4 +113,3 @@ final class PortableSampleBuffers: PlatformSampleBuffers {
         PortableAudioSampleNormalizer()
     }
 }
-#endif

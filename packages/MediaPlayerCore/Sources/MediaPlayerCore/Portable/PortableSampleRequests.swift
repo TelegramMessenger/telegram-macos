@@ -1,4 +1,3 @@
-#if !canImport(AppKit)
 import Foundation
 
 final class PortableSampleRequests {
@@ -65,4 +64,3 @@ final class PortableSampleRequests {
         lock.withLock { running[thread] = nil }
     }
 }
-#endif

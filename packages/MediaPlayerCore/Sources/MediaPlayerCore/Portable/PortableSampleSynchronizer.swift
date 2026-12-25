@@ -1,4 +1,3 @@
-#if !canImport(AppKit)
 import Foundation
 import LoomUI
 import PlatformServices
@@ -75,4 +74,3 @@ final class PortableSampleSynchronizer: PlatformSampleSynchronizer {
         video.close()
     }
 }
-#endif

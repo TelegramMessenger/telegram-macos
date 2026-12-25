@@ -1,4 +1,3 @@
-#if !canImport(AppKit)
 import Foundation
 import LoomUI
 import MediaDecodeXPC
@@ -141,4 +140,3 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
         if Thread.isMainThread { body() } else { DispatchQueue.main.async(execute: body) }
     }
 }
-#endif
