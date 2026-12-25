@@ -68,9 +68,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@bozzhik](https://github.com/bozzhik) | 1167 | Legend | 22 | 11 | 103 |
 | 30 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
 | 31 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 32 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 33 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 34 | [@shttrkk](https://github.com/shttrkk) | 1009 | Legend | 33 | 10 | 21 |
+| 32 | [@shttrkk](https://github.com/shttrkk) | 1034 | Legend | 34 | 10 | 21 |
+| 33 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 34 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 35 | [@ZHURIk29](https://github.com/ZHURIk29) | 997 | Legend | 21 | 10 | 31 |
 | 36 | [@egoritak](https://github.com/egoritak) | 987 | Legend | 21 | 10 | – |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 847 | Legend | 16 | 9 | – |
