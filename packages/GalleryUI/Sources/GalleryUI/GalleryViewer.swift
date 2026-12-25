@@ -4,6 +4,7 @@ import LockdownDialogs
 import SwiftSignalKit
 import Colors
 import TelegramCore
+import TelegramMediaResources
 import TelegramMedia
 import InAppSettings
 import Postbox
@@ -221,9 +222,8 @@ public class GalleryViewer {
     private var controls: GalleryControls!
     private var controlsController: LoomScreenHost?
     public let pager: GalleryPageController
-    private let chrome = GalleryChrome()
+    private let chrome: GalleryChrome
     private var direct: Bool { chrome.fields["direct"]?.isTruthy == true }
-    private let backdrop = SimpleLayer()
     private let ready = Promise<Bool>()
     private var presentationGeneration = 0
     fileprivate var feedViewingSession: (index: Int, started: TimeInterval, onEnd: (Int32) -> Void)?
@@ -268,8 +268,7 @@ public class GalleryViewer {
         let screen = Platform.current.screens.main
         let bounds = NSRect(origin: .zero, size: screen?.frame.size ?? context.hostWindow.contentHost?.bounds.size ?? .zero)
         self.window = Hosts.current.galleryWindow(bounds, title: L.voiceOver.galleryTitle, on: screen)
-        backdrop.backgroundColor = PlatformColor(white: chrome.white, alpha: chrome.alpha).cgColor
-        backdrop.frame = bounds
+        chrome = GalleryChrome(size: bounds.size, scale: screen?.backingScaleFactor ?? 1)
         var topInset: CGFloat = 0
         if #available(macOS 12.0, *) { topInset = screen?.safeAreaInsets.top ?? 0 }
         self.pager = GalleryPageController(frame: bounds, contentInset: PlatformEdgeInsets(top: topInset, left: 0, bottom: chrome.bottom, right: 0), interactions: interactions, window: window, reversed: reversed)
@@ -360,7 +359,7 @@ public class GalleryViewer {
         if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
 
-        pager.view.layer?.insertSublayer(backdrop, at: 0)
+        if let backdrop = chrome.backdrop { pager.view.layer?.insertSublayer(backdrop.layer, at: 0) }
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)
         if let controlsView = self.controlsController?.view {
             self.window.contentHost?.attachSlot(controlsView, below: nil)
@@ -920,7 +919,7 @@ public class GalleryViewer {
                 let translation = galleryTranslationAvailability(for: text, context: context)
                 if translation.isAllowed {
                     actions["translateText"] = {
-                        AppActions.perform(.galleryShowTranslate, context, (translation.language, appAppearance.languageCode, text, window))
+                        LoomScreens.present("translate.modal", context: context, state: ["from": .string(translation.language ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(text), "standalone": true], window: window)
                     }
                 }
             }
@@ -1020,7 +1019,7 @@ public class GalleryViewer {
     public func showSharedMedia() {
         close()
         if let message = pager.selectedItem?.entry.message {
-            AppActions.perform(.galleryOpenSharedMedia, context, message.id.peerId)
+            LoomScreens.open("peerinfo.media", context: context, state: ["peerId": .int(Int(message.id.peerId.toInt64()))], presentation: .push)
         }
     }
 
@@ -1112,14 +1111,12 @@ public class GalleryViewer {
         readyDispose.set(loaded.start(next: { [weak self] ready in
             guard let self, viewer === self else { return }
             guard ready, self.pager.canPresent, self.controlsController?.view.window === self.window,
-                  self.chrome.height > 0, self.chrome.alpha > 0, self.backdrop.superlayer != nil else { return self.close() }
+                  self.chrome.height > 0, self.chrome.alpha > 0, self.chrome.backdrop?.layer.superlayer != nil else { return self.close() }
             if let startTime = self.contentInteractions?.timeCodeInitializer { (self.pager.selectedItem as? MGalleryVideoItem)?.startTime = startTime }
             self.updateCaptureExclusion()
             self.observeKeyWindow()
-            self.backdrop.removeAnimation(forKey: "opacity")
-            self.backdrop.opacity = 0
             self.controls.animateIn()
-            ContainedViewLayoutTransition.animated(duration: self.chrome.fade, curve: .easeOut).updateAlpha(layer: self.backdrop, alpha: 1)
+            self.chrome.backdrop?.handle("show", [.bool(true)])
             self.window.ignoresMouseEvents = false
             self.window.makeKeyAndOrderFront(nil)
             self.pager.animateIn(direct: self.direct) { [weak self] in self?.interactionSourceAnchor(for: $0, ignore: ignoreStableId, animateIn: false) }
@@ -1147,7 +1144,7 @@ public class GalleryViewer {
         }
         if animated && !direct && window.isVisible && !pager.lockedTransition {
             let presentationGeneration = self.presentationGeneration
-            ContainedViewLayoutTransition.animated(duration: chrome.fade, curve: .easeOut).updateAlpha(layer: backdrop, alpha: 0)
+            chrome.backdrop?.handle("show", [.bool(false)])
             controls.animateOut()
             pager.animateOut(to: { [weak self] stableId in
                 self?.interactionSourceAnchor(for: stableId, animateIn: true)
@@ -1164,6 +1161,8 @@ public class GalleryViewer {
             })
         } else {
             window.orderOut(nil)
+            chrome.backdrop?.handle("reset")
+            chrome.backdrop?.updateNow()
             analyticsOrigin.end()
             removeCaptureExclusion()
             if viewer === self {

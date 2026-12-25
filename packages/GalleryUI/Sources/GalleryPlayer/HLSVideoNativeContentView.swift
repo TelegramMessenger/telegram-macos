@@ -1,0 +1,400 @@
+import MediaPlayerCore
+import TelegramMedia
+import Foundation
+import SwiftSignalKit
+import TelegramCore
+#if canImport(AVFoundation)
+import TelegramMediaPlayer
+#endif
+import RangeSet
+import LoomUI
+import HLSPlayback
+import LottiePlayer
+
+final class HLSVideoNativeContentView: UniversalVideoContentView {
+    private let engine: TelegramEngine
+    private let qualityResourceIds: [String]
+    private let fileReference: FileMediaReference
+    private let approximateDuration: Double
+
+    private var requestedBaseRate: Double
+    private var volume: Float
+
+
+    private var reportedDuration: Double?
+    private var seekId: Int = 0
+    private let _status = ValuePromise<MediaPlayerStatus>()
+    var status: Signal<MediaPlayerStatus, NoError> {
+        return self._status.get()
+    }
+
+    private let _bufferingStatus = Promise<(RangeSet<Int64>, Int64)?>()
+    var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
+        return self._bufferingStatus.get()
+    }
+
+    private let player: ChunkMediaPlayerV2
+    let view = MediaPlayerView()
+
+    private let levels: [HLSLevel]
+    private let preloadLevel: Int
+    private let partStore: HLSNativePartStore
+    private let environment: HLSNativeEnvironment
+    private let playlistLoader: HLSNativePlaylistLoader
+    private let controller: HLSPlaybackController
+    private let playerSource: HLSNativePlayerSource
+
+    private var preferredVideoQuality: UniversalVideoContentVideoQuality = .auto
+    private var lastPosition: Double = 0.0
+
+    private var playerStatusDisposable: Disposable?
+    private var connectionStatusDisposable: Disposable?
+    private var networkTypeDisposable: Disposable?
+
+    private let startInitTime = Date.timeIntervalSinceReferenceDate
+    private let controllerInitTime = ProcessInfo.processInfo.systemUptime
+    private var startPlayTime: Double?
+    private var didNoteFirstFrame = false
+    private let stats = HLSPlaybackStats()
+    private var isEffectivelyPlaying = false
+    private var isPlayRequested = false
+    private var downloadPriorityDisposables: [Disposable]?
+    private var networkClass = "unknown"
+
+    init?(engine: TelegramEngine, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, baseRate: Double, volume: Float, initialQuality: UniversalVideoContentVideoQuality, preventsCapture: Bool = false, readTiming: @escaping HLSPartTimingReader = { isolatedMediaTiming(path: $0, fragment: true, completion: $1) }) {
+        guard let qualities = hlsNativeQualities(file: fileReference) else {
+            return nil
+        }
+        let levels = qualities.levels
+        self.engine = engine
+        self.qualityResourceIds = qualities.files.map { EngineMediaResource($0.file.media.resource).id.stringRepresentation }
+        self.fileReference = fileReference
+        self.approximateDuration = fileReference.media.duration ?? 0.0
+        self.requestedBaseRate = baseRate
+        self.volume = volume
+        self.levels = levels
+
+        var manualLevel: Int?
+        if case let .quality(quality) = initialQuality, let key = HLSVideoContent.qualityKey(keys: levels.map(\.key), initialQuality: .quality(quality)) {
+            manualLevel = levels.firstIndex(where: { $0.key == key })
+        }
+        if let manualLevel {
+            self.preloadLevel = manualLevel
+            self.preferredVideoQuality = .quality(levels[manualLevel].key)
+        } else {
+            self.preloadLevel = HLSLevels.preloadQualityKey(keys: levels.map(\.key)).flatMap({ key in levels.firstIndex(where: { $0.key == key }) }) ?? 0
+        }
+
+        self.partStore = HLSNativePartStore(engine: engine, files: qualities.files, readTiming: readTiming)
+        self.environment = HLSNativeEnvironment(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: qualities.files, partStore: self.partStore)
+        self.playlistLoader = HLSNativePlaylistLoader(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: qualities.files, startLevel: self.preloadLevel)
+        self.controller = HLSPlaybackController(levels: levels, preloadLevel: self.preloadLevel, environment: self.environment)
+        self.playerSource = HLSNativePlayerSource()
+
+        self.view.preventsCapture = preventsCapture
+        self.player = ChunkMediaPlayerV2(
+            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true, appliesContentFilter: false),
+            source: .custom(self.playerSource),
+            video: true,
+            enableSound: true,
+            baseRate: baseRate,
+            volume: volume,
+            playerNode: self.view
+        )
+
+        self.view.hasSentFramesToDisplay = { [weak self] in
+            self?.noteFirstFrameIfNeeded()
+        }
+
+        self._bufferingStatus.set(.single(nil))
+
+        self.playerStatusDisposable = (self.player.status
+        |> deliverOnMainQueue).startStrict(next: { [weak self] status in
+            guard let self else {
+                return
+            }
+            self.reportedDuration = status.duration
+            self._status.set(status)
+            self.noteStatus(status.status)
+        })
+
+        let fileId = fileReference.media.fileId.id
+        self.controller.onLog = { line in
+            Logger.shared.log("HLSNative", "\(fileId): \(line)")
+        }
+        self.controller.onBufferChanged = { [weak self] parts, duration in
+            self?.bufferChanged(parts: parts, duration: duration)
+        }
+        self.playlistLoader.onLog = { line in
+            Logger.shared.log("HLSNative", "\(fileId): \(line)")
+        }
+        self.playlistLoader.onPlaylist = { [weak self] level, playlist in
+            self?.controller.setPlaylist(playlist, level: level)
+        }
+        self.playlistLoader.onPlaylistUnavailable = { [weak self] level in
+            self?.controller.setPlaylistUnavailable(level: level)
+        }
+        self.playlistLoader.onPlaylistRejected = { [weak self] level in
+            self?.controller.setPlaylistRejected(level: level)
+        }
+        self.playerSource.onSeek = { [weak self] position in
+            guard let self else {
+                return
+            }
+            self.lastPosition = position
+            self.controller.seek(to: position)
+        }
+        self.playerSource.onPlaybackState = { [weak self] position, isPlaying in
+            guard let self else {
+                return
+            }
+            self.lastPosition = position
+            self.controller.updatePlayback(position: position, isPlaying: isPlaying, rate: self.requestedBaseRate)
+            self.stats.notePlayhead(level: self.controller.level(at: position), isPlaying: self.isEffectivelyPlaying, now: ProcessInfo.processInfo.systemUptime)
+            self.updateDownloadPriority()
+        }
+        self.environment.onDiskStateKnown = { [weak self] in
+            guard let self else {
+                return
+            }
+            Logger.shared.log("HLSNative", "\(fileId): disk state known ms=\(Int((Date.timeIntervalSinceReferenceDate - self.startInitTime) * 1000.0))")
+            self.controller.start()
+        }
+        self.networkTypeDisposable = (engine.account.networkType
+        |> deliverOnMainQueue).startStrict(next: { [weak self] networkType in
+            guard let self else {
+                return
+            }
+            let networkClass = HLSVideoNativeContentView.networkClass(networkType)
+            self.networkClass = networkClass.rawValue
+            if networkType != .none, let estimate = self.engine.resources.downloadThroughputEstimate(isWifi: networkType == .wifi) {
+                _ = HLSBandwidthStore.shared.seedPrior(bitsPerSecond: estimate, networkClass: networkClass)
+            }
+            self.controller.setNetworkClass(networkClass)
+        })
+        self.connectionStatusDisposable = (engine.account.network.connectionStatus
+        |> deliverOnMainQueue).startStrict(next: { [weak self] status in
+            switch status {
+            case .online, .updating:
+                self?.controller.setNetworkAvailable(true)
+            case .waitingForNetwork, .connecting:
+                self?.controller.setNetworkAvailable(false)
+            }
+        })
+
+        if let manualLevel {
+            self.controller.setManualLevel(manualLevel)
+        }
+        self.playlistLoader.start()
+        if self.environment.isDiskStateKnown {
+            self.controller.start()
+        }
+    }
+
+    deinit {
+        self.logSession()
+        self.controller.stop()
+        self.playlistLoader.cancel()
+        self.partStore.removeAll()
+        self.playerStatusDisposable?.dispose()
+        self.connectionStatusDisposable?.dispose()
+        self.networkTypeDisposable?.dispose()
+        self.downloadPriorityDisposables?.forEach { $0.dispose() }
+    }
+
+    private func bufferChanged(parts: [HLSBufferedPart], duration: Double?) {
+        let playerParts = self.partStore.parts(for: parts)
+        self.playerSource.partsPromise.set(.single(ChunkMediaPlayerPartsState(duration: duration, content: .parts(playerParts), startNotBefore: self.controller.startNotBefore)))
+        self._bufferingStatus.set(.single(hlsBufferingStatus(parts: parts, duration: duration)))
+        self.updateDownloadPriority()
+    }
+
+    private func updateDownloadPriority() {
+        let isOn: Bool
+        if !self.isPlayRequested {
+            isOn = false
+        } else if self.downloadPriorityDisposables != nil {
+            isOn = self.controller.forwardBufferLength < 20.0
+        } else {
+            isOn = self.controller.forwardBufferLength < 10.0
+        }
+        if isOn == (self.downloadPriorityDisposables != nil) {
+            return
+        }
+        if isOn {
+            self.downloadPriorityDisposables = self.qualityResourceIds.map { resourceId in
+                self.engine.resources.pushPriorityDownload(resourceId: resourceId, priority: 2)
+            }
+        } else {
+            self.downloadPriorityDisposables?.forEach { $0.dispose() }
+            self.downloadPriorityDisposables = nil
+        }
+    }
+
+    private static func networkClass(_ networkType: NetworkType) -> HLSNetworkClass {
+        switch networkType {
+        case .none:
+            return HLSNetworkClass("none")
+        case .wifi:
+            return HLSNetworkClass("wifi")
+        }
+    }
+
+    private func noteStatus(_ status: MediaPlayerPlaybackStatus) {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch status {
+        case let .buffering(_, whilePlaying):
+            self.isEffectivelyPlaying = false
+            self.isPlayRequested = whilePlaying
+            self.stats.noteStatus(isBuffering: true, isPlayRequested: whilePlaying, now: now)
+        case .playing:
+            self.isEffectivelyPlaying = true
+            self.isPlayRequested = true
+            self.noteFirstFrameIfNeeded()
+            self.stats.noteStatus(isBuffering: false, isPlayRequested: true, now: now)
+        case .paused:
+            self.isEffectivelyPlaying = false
+            self.isPlayRequested = false
+            self.stats.noteStatus(isBuffering: false, isPlayRequested: false, now: now)
+        }
+        self.stats.notePlayhead(level: self.controller.level(at: self.lastPosition), isPlaying: self.isEffectivelyPlaying, now: now)
+        self.updateDownloadPriority()
+    }
+
+    private func sinceInitMs(_ time: Double?) -> Int {
+        return time.map { Int(($0 - self.controllerInitTime) * 1000.0) } ?? -1
+    }
+
+    private func logSession() {
+        let summary = self.stats.summary
+        let levels = summary.secondsPerLevel.sorted(by: { $0.key < $1.key }).compactMap { level, seconds -> String? in
+            guard level >= 0 && level < self.levels.count else {
+                return nil
+            }
+            return "\(self.levels[level].key):\(String(format: "%.1f", seconds))"
+        }.joined(separator: ",")
+        let estimate = self.controller.estimate.map { "\(Int($0))" } ?? "none"
+        let line = "HLSSession file=\(self.fileReference.media.fileId.id) network=\(self.networkClass) stalls=\(summary.stallCount) stallMs=\(Int(summary.stallTime * 1000.0)) seekWaits=\(summary.seekWaitCount) seekWaitMs=\(Int(summary.seekWaitTime * 1000.0)) playedMs=\(Int(summary.playedTime * 1000.0)) levels=\(levels.isEmpty ? "none" : levels) switches=\(summary.levelSwitches) networkBytes=\(self.controller.networkBytesLoaded) diskBytes=\(self.controller.diskBytesAppended) abandons=\(self.controller.abandonCount) estimate=\(estimate)"
+        Logger.shared.log("HLSSession", line)
+        #if DEBUG
+        NSLog("%@", line)
+        #endif
+    }
+
+    private func notePlayRequested() {
+        self.isPlayRequested = true
+        self.updateDownloadPriority()
+        if self.startPlayTime == nil {
+            self.startPlayTime = Date.timeIntervalSinceReferenceDate
+        }
+    }
+
+    private func noteFirstFrameIfNeeded() {
+        if self.didNoteFirstFrame {
+            return
+        }
+        self.didNoteFirstFrame = true
+        self.stats.noteFirstFrame(now: ProcessInfo.processInfo.systemUptime)
+
+        let firstFrameTime = Date.timeIntervalSinceReferenceDate
+        let initToPlayMs = self.startPlayTime.map { Int(($0 - self.startInitTime) * 1000.0) } ?? -1
+        let playToFirstFrameMs = self.startPlayTime.map { Int((firstFrameTime - $0) * 1000.0) } ?? -1
+        let initToFirstFrameMs = Int((firstFrameTime - self.startInitTime) * 1000.0)
+        let startQuality = self.controller.firstSegmentLevel.map { "\(self.levels[$0].key)" } ?? "unknown"
+        let firstSegment: String
+        switch self.controller.firstSegmentSource {
+        case .disk:
+            firstSegment = "disk"
+        case .network:
+            firstSegment = "network"
+        case .none:
+            firstSegment = "unknown"
+        }
+        let timeline = self.controller.timeline
+        let line = "HLSStart file=\(self.fileReference.media.fileId.id) engine=native initToPlayMs=\(initToPlayMs) playToFirstFrameMs=\(playToFirstFrameMs) initToFirstFrameMs=\(initToFirstFrameMs) startQuality=\(startQuality) firstSegment=\(firstSegment) startedMs=\(self.sinceInitMs(timeline.started)) firstLoadMs=\(self.sinceInitMs(timeline.firstLoadIssued)) firstLoadDoneMs=\(self.sinceInitMs(timeline.firstLoadCompleted)) firstAppendMs=\(self.sinceInitMs(timeline.firstAppendRequested)) firstAppendDoneMs=\(self.sinceInitMs(timeline.firstAppendCompleted))"
+        Logger.shared.log("HLSStart", line)
+        #if DEBUG
+        NSLog("%@", line)
+        #endif
+    }
+
+    var duration: Double {
+        if let reportedDuration, reportedDuration > 0.0 {
+            return reportedDuration
+        }
+        return self.approximateDuration
+    }
+
+    func play() {
+        self.notePlayRequested()
+        if self.reportedDuration == nil {
+            self._status.set(MediaPlayerStatus(generationTimestamp: 0.0, duration: self.approximateDuration, dimensions: CGSize(), timestamp: 0.0, baseRate: self.requestedBaseRate, volume: self.volume, seekId: self.seekId, status: .buffering(initial: true, whilePlaying: true)))
+        }
+        self.player.play()
+    }
+
+    func pause() {
+        self.isPlayRequested = false
+        self.updateDownloadPriority()
+        self.player.pause()
+    }
+
+    func togglePlayPause() {
+        self.player.togglePlayPause(faded: false)
+    }
+
+    func setVolume(_ value: Float) {
+        self.volume = value
+        self.player.setVolume(volume: value)
+    }
+
+    func seek(_ timestamp: Double) {
+        self.stats.noteSeek(now: ProcessInfo.processInfo.systemUptime)
+        self.seekId += 1
+        self.player.seek(timestamp: timestamp, play: nil)
+    }
+
+    func seek(_ timestamp: Double, play: Bool) {
+        if play {
+            self.notePlayRequested()
+        }
+        self.stats.noteSeek(now: ProcessInfo.processInfo.systemUptime)
+        self.seekId += 1
+        self.player.seek(timestamp: timestamp, play: play)
+    }
+
+    func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
+        player.actionAtEnd = value.chunkAction
+    }
+
+    func setBaseRate(_ baseRate: Double) {
+        self.requestedBaseRate = baseRate
+        self.player.setBaseRate(baseRate)
+    }
+
+    func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {
+        switch videoQuality {
+        case .auto:
+            self.preferredVideoQuality = .auto
+            self.controller.setManualLevel(nil)
+        case let .quality(quality):
+            if let index = self.levels.firstIndex(where: { $0.key == quality }) {
+                self.preferredVideoQuality = .quality(quality)
+                self.controller.setManualLevel(index)
+            }
+        }
+    }
+
+    func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? {
+        if self.levels.isEmpty {
+            return nil
+        }
+        let currentLevel = self.controller.level(at: self.lastPosition) ?? self.controller.startLevel ?? self.preloadLevel
+        var keys = self.levels.indices.filter({ !self.controller.isPlaylistRejected(level: $0) }).map({ self.levels[$0].key })
+        if keys.isEmpty {
+            keys = self.levels.map(\.key)
+        }
+        let available = Array(Set(keys)).sorted(by: { $0 > $1 })
+        return (self.levels[currentLevel].key, self.preferredVideoQuality, available)
+    }
+}

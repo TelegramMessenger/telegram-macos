@@ -25,7 +25,7 @@ extension ChatControllerView {
     private func moveFloatingColumn(_ args: [Value]) {
         guard args.count == 3, let duration = args[1].asFiniteDouble, let curve = args[2].asString else { return }
         let anchor = args[0].asFiniteDouble.map { view.convert(NSPoint(x: 0, y: $0), to: nil) }
-        inputView.updateFloatingColumnAnchor(anchor, transition: duration > 0 ? .named(curve, duration: duration) : .immediate)
+        inputView.updateFloatingColumnAnchor(anchor, motion: duration > 0 ? ["duration": .double(duration), "curve": .string(curve)] : .null)
     }
 
     func show(unread: ChatUnreadCounts) {
@@ -143,13 +143,6 @@ public final class ChatControllerView: ChatInputDelegate {
 
         bubblesView = ChatHeaderBubblesView(frame: initial?.rect("bar") ?? .zero, chatInteraction: chatInteraction, scene: host.header)
         inputView = ChatInputView(frame: initial?.rect("input") ?? .zero, chatInteraction: chatInteraction, scene: host.composer)
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.acceptsTouchEvents = true
-        view.autoresizesSubviews = false
-        if #available(macOS 14.0, *) { view.clipsToBounds = false }
-        view.layer?.masksToBounds = false
-        view.hostAccessibilityParent = { Platform.accessibilityTreeEnabled ? $0() : nil }
 
         let sharedContext = chatInteraction.interactionContext.sharedContext
         host.watchSecurity(serviceChat: chatInteraction.peerId == PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777000)), activeCall: { sharedContext.hasActiveCall }, back: { [weak self] in
@@ -168,7 +161,6 @@ public final class ChatControllerView: ChatInputDelegate {
             self?.updateLayout(transition: transition)
         }
         inputView.delegate = self
-        history.view.autoresizingMask = []
         screenHost.onEvent = { [weak self, weak chatInteraction] name, args in
             guard name == "tap" else {
                 switch name {
@@ -239,7 +231,7 @@ public final class ChatControllerView: ChatInputDelegate {
         updateHeaderInsets(screen)
         mountHeader(screen, transition: transition)
         loomHistoryList.holdContent(transition) { screenHost.flush() }
-        mountComposer(screen, transition: transition)
+        mountComposer(screen)
         if isCopyProtectionEnabled { protectHistory() }
         self.textInputSuggestionsView?.updateRect(transition: transition)
     }
@@ -252,7 +244,7 @@ public final class ChatControllerView: ChatInputDelegate {
         for child in view.subviews where !screenHost.slots.contains(ObjectIdentifier(child)) {
             (child as? AppearanceViewProtocol)?.updateLocalizationAndTheme(theme: theme)
         }
-        inputView.updateLocalizationAndTheme(theme: theme)
+        inputView.applyAppearance(theme as! TelegramPresentationTheme)
 
         let chatTheme = self.chatTheme ?? theme as! TelegramPresentationTheme
         appliedChatTheme = chatTheme

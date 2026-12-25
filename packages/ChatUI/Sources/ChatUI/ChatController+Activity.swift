@@ -31,6 +31,8 @@ extension ChatController {
     func followActivity() {
         show(connection) { $0.genericView.bubblesView.connectionStatus = $1 }
         if chatInteraction.peerId != context.peerId, mode.customChatContents == nil { show(typing) { $0.show(typing: $1) } }
+        let peerId = chatInteraction.peerId
+        show(context.account.pendingMessageManager.pendingMessageCount |> map { $0[peerId] != nil } |> distinctUntilChanged) { $0.chatInteraction.setSending($1) }
         switch mode {
         case .history, .thread: show(unread) { $0.genericView.show(unread: $1) }
         default: break

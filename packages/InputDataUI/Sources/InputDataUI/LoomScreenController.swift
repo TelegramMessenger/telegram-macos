@@ -693,7 +693,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     var searchBand: LoomSearchBand?
     public var searchIsLoading = false { didSet { if oldValue != searchIsLoading { searchBand?.field.isLoading = searchIsLoading } } }
     var searchShown = false
-    var searchAnimationGeneration = 0
     var reportedQuery = ""
     var barButtons: [LoomBarButtonSpec]?
     public var barButtonMenu: ((String) -> Bool)?
@@ -876,7 +875,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
             guard let self, !self.isModalScreen, self.hostModal == nil, self.appliedAppearance != appearance else { return }
             self.appliedAppearance = appearance
-            self.updateLocalizationAndTheme(theme: appearance.presentation)
+            self.applyAppearance(appearance.presentation)
         }))
         view.onEmit = { [weak self] in self?.onEvent?($0, $1) }
         view.onUpdate = { [weak self] metrics in
@@ -1186,7 +1185,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var isEmbeddedPage = false { didSet { if isEmbeddedPage { barHeight = 0 } } }
     open override func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
         super.updateContainerContentInsets(insets, transition: transition)
-        sections?.updateInsets(sectionsContainerInsets, transition: transition)
+        sections?.updateInsets(sectionsContainerInsets)
         if contentSectionsBar != nil, isLoaded() {
             sections?.pager.view.frame = sectionsFrame(view.bounds.size)
             layoutContentSectionsBar(view.bounds.size)

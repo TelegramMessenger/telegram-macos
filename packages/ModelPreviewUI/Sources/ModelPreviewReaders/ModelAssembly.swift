@@ -27,11 +27,9 @@ struct ModelSkinWeights {
         for vertex in 0 ..< vertexCount {
             pairs.removeAll(keepingCapacity: true)
             for component in 0 ..< components {
-                if let pair = influence(vertex, component) {
-                    pairs.append(pair)
-                }
+                if let (joint, weight) = influence(vertex, component) { merge(joint, weight, into: &pairs) }
             }
-            let (indices, weights) = normalize(pairs)
+            let (indices, weights) = strongest(&pairs)
             for slot in 0 ..< 4 {
                 result.indices[vertex * 4 + slot] = indices[slot]
                 result.weights[vertex * 4 + slot] = weights[slot]
@@ -42,30 +40,34 @@ struct ModelSkinWeights {
 
     static func normalize(_ pairs: [(UInt16, Float)]) -> ([UInt16], [Float]) {
         var merged: [(UInt16, Float)] = []
-        merged.reserveCapacity(pairs.count)
-        for (joint, weight) in pairs {
-            guard weight.isFinite, weight > 0 else { continue }
-            if let existing = merged.firstIndex(where: { $0.0 == joint }) {
-                merged[existing].1 += weight
-            } else {
-                merged.append((joint, weight))
-            }
+        for (joint, weight) in pairs { merge(joint, weight, into: &merged) }
+        let (indices, weights) = strongest(&merged)
+        return (indices.indices.map { indices[$0] }, weights.indices.map { weights[$0] })
+    }
+
+    @inline(__always)
+    private static func merge(_ joint: UInt16, _ weight: Float, into pairs: inout [(UInt16, Float)]) {
+        guard weight.isFinite, weight > 0 else { return }
+        for index in pairs.indices where pairs[index].0 == joint {
+            pairs[index].1 += weight
+            return
         }
-        if merged.count > 4 {
-            merged.sort { $0.1 > $1.1 }
-            merged = Array(merged.prefix(4))
+        pairs.append((joint, weight))
+    }
+
+    @inline(__always)
+    private static func strongest(_ pairs: inout [(UInt16, Float)]) -> (SIMD4<UInt16>, SIMD4<Float>) {
+        if pairs.count > 4 {
+            pairs.sort { $0.1 > $1.1 }
+            pairs.removeLast(pairs.count - 4)
         }
-        let sum = merged.reduce(Float(0)) { $0 + $1.1 }
-        guard sum.isFinite, sum > 1e-6 else {
-            return ([0, 0, 0, 0], [1, 0, 0, 0])
+        var indices = SIMD4<UInt16>.zero, weights = SIMD4<Float>.zero, sum: Float = 0
+        for (slot, pair) in pairs.enumerated() {
+            (indices[slot], weights[slot]) = pair
+            sum += pair.1
         }
-        var indices: [UInt16] = [0, 0, 0, 0]
-        var weights: [Float] = [0, 0, 0, 0]
-        for (slot, pair) in merged.enumerated() {
-            indices[slot] = pair.0
-            weights[slot] = pair.1 / sum
-        }
-        return (indices, weights)
+        guard sum.isFinite, sum > 1e-6 else { return (.zero, SIMD4(1, 0, 0, 0)) }
+        return (indices, weights / sum)
     }
 }
 
@@ -76,6 +78,11 @@ struct ModelMeshSource {
     var skin: ModelSkinWeights?
 
     var vertexCount: Int { positions.count / 3 }
+
+    @inline(__always)
+    func point(_ index: Int) -> SIMD3<Float> {
+        SIMD3(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2])
+    }
 }
 
 struct ModelCorner: Hashable {
@@ -87,13 +94,13 @@ struct ModelCorner: Hashable {
 }
 
 struct ModelAssembly {
-    private struct VertexKey: Hashable {
-        let position: UInt32
-        var nx: UInt32 = 0
-        var ny: UInt32 = 0
-        var nz: UInt32 = 0
-        var u: UInt32 = 0
-        var v: UInt32 = 0
+    private struct VertexKey: Equatable {
+        var place = SIMD4<UInt32>.zero
+        var texcoord = SIMD2<UInt32>.zero
+
+        func hash(_ seed: UInt64) -> UInt32 {
+            IndexTable.hash(seed, UInt64(place.x) << 32 | UInt64(place.y), UInt64(place.z) << 32 | UInt64(place.w), UInt64(texcoord.x) << 32 | UInt64(texcoord.y))
+        }
     }
 
     let limits: ModelPreviewLimits
@@ -164,9 +171,9 @@ struct ModelAssembly {
         var shared = true
         var triangle = 0
         while triangle + 3 <= corners.count {
-            for corner in corners[triangle ..< triangle + 3] {
-                withNormals = withNormals && corner.normal < normalBound
-                withTexcoords = withTexcoords && corner.texcoord < texcoordBound
+            for index in triangle ..< triangle + 3 {
+                withNormals = withNormals && corners[index].normal < normalBound
+                withTexcoords = withTexcoords && corners[index].texcoord < texcoordBound
             }
             triangle += 3
         }
@@ -183,7 +190,8 @@ struct ModelAssembly {
         mesh.indices.reserveCapacity(corners.count)
         let dense = shared && vertexCount <= corners.count * 4
         var remap = [Int32](repeating: -1, count: dense ? vertexCount : 0)
-        var keys: [VertexKey: Int32] = [:]
+        var table = IndexTable()
+        var keys: [VertexKey] = []
         var used: Int32 = 0
 
         triangle = 0
@@ -192,8 +200,8 @@ struct ModelAssembly {
             triangle += 3
             let a = corners[first].position, b = corners[first + 1].position, c = corners[first + 2].position
             guard a < positionBound, b < positionBound, c < positionBound, a != b, b != c, a != c else { continue }
-            for offset in mirrored ? [first, first + 2, first + 1] : [first, first + 1, first + 2] {
-                let corner = corners[offset]
+            for step in 0 ..< 3 {
+                let corner = corners[first + (mirrored ? (3 - step) % 3 : step)]
                 let index: Int32
                 if dense {
                     let position = Int(corner.position)
@@ -202,24 +210,21 @@ struct ModelAssembly {
                     }
                     index = remap[position]
                 } else {
-                    var key = VertexKey(position: corner.position)
+                    var key = VertexKey()
+                    key.place.x = corner.position
                     if withNormals {
                         let at = Int(corner.normal) * 3
-                        key.nx = source.normals[at].bitPattern
-                        key.ny = source.normals[at + 1].bitPattern
-                        key.nz = source.normals[at + 2].bitPattern
+                        key.place.y = source.normals[at].bitPattern
+                        key.place.z = source.normals[at + 1].bitPattern
+                        key.place.w = source.normals[at + 2].bitPattern
                     }
                     if withTexcoords {
                         let at = Int(corner.texcoord) * 2
-                        key.u = source.texcoords[at].bitPattern
-                        key.v = source.texcoords[at + 1].bitPattern
+                        key.texcoord = SIMD2(source.texcoords[at].bitPattern, source.texcoords[at + 1].bitPattern)
                     }
-                    if let found = keys[key] {
-                        index = found
-                    } else {
-                        keys[key] = used
-                        index = used
-                    }
+                    let found = table.index(key.hash(table.seed), next: keys.count) { keys[$0] == key }
+                    if found == keys.count { keys.append(key) }
+                    index = Int32(found)
                 }
                 if index == used {
                     used += 1

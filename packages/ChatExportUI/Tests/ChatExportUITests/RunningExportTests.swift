@@ -4,6 +4,9 @@ import XCTest
 @testable import ChatExportUI
 
 private final class Session {}
+#if !canImport(Darwin)
+private func autoreleasepool(invoking body: () -> Void) { body() }
+#endif
 
 final class RunningExportTests: XCTestCase {
     func testSecondExportIsRefusedWhileOneRuns() {

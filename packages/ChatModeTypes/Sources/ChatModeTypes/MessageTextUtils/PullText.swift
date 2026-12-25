@@ -38,7 +38,7 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
             return (text: "", justSpoiled: "")
         }
         if let rich = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
-            messageText = instantPagePreviewText(rich.instantPage)
+            messageText = instantPagePreviewText(rich.instantPage, concealSpoilers: !showsSpoilers)
         }
     }
 

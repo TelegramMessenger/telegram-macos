@@ -1,27 +1,40 @@
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta keepsTimers = true
 
 state avatar = ""
 
-MediaPlate(kind: "strong", radius: 15) {
-    HStack(spacing: 0, alignment: .center) {
-        Avatar(image: avatar, size: 20).margin(leading: 5)
-            .accessibility("", role: "none")
-            .id("publicPhotoAvatar")
-        Label(text: l10n("Gallery.PublicPhoto"), role: "text", tone: "onColor")
-            .lineLimit(1).margin(leading: 10, trailing: 15)
-            .accessibility("", role: "none")
-            .id("publicPhotoTitle")
-    }
-    .justify(.center)
-    .fillWidth()
-    .frame(height: 30)
-    .pixelCenter("round")
+state leaving = false
+
+on leave() {
+    leaving = true
+    after(0.2) { emit("left") }
 }
-.pressScale(1.03)
-.pressOpacity(1)
-.onTap { emit("open") }
-.keyframes(opacity: [0, 1], duration: 0.2, curve: "easeOut")
-.accessibility(l10n("Gallery.PublicPhoto"), role: "button")
-.id("publicPhotoBadge")
+
+ZStack(alignment: .topLeading) {
+    MediaPlate(kind: "strong", radius: 15) {
+        HStack(spacing: 0, alignment: .center) {
+            Avatar(image: avatar, size: 20).margin(leading: 5)
+                .accessibility("", role: "none")
+                .id("publicPhotoAvatar")
+            Label(text: l10n("Gallery.PublicPhoto"), role: "text", tone: "onColor")
+                .lineLimit(1).margin(leading: 10, trailing: 15)
+                .accessibility("", role: "none")
+                .id("publicPhotoTitle")
+        }
+        .justify(.center)
+        .fillWidth()
+        .frame(height: 30)
+        .pixelCenter("round")
+    }
+    .pressScale(1.03)
+    .pressOpacity(1)
+    .onTap { emit("open") }
+    .keyframes(opacity: [0, 1], duration: 0.2, curve: "easeOut")
+    .accessibility(l10n("Gallery.PublicPhoto"), role: "button")
+    .id("publicPhotoBadge")
+}
+.opacity(leaving ? 0 : 1)
+.animation(duration: leaving ? 0.2 : 0, curve: "easeOut")
+.id("badge")

@@ -44,7 +44,7 @@ public final class DustLayer {
         images[key] = image
         let y = content?.isFlipped != false ? frame.minY : host.size.height - frame.maxY
         let arguments: [Value] = [.string(key), .double(Double(frame.minX)), .double(Double(y)), .double(Double(frame.width)), .double(Double(frame.height)),
-                                  .double(ProcessInfo.processInfo.systemUptime)]
+                                  .double(PlatformClock.now)]
         guard host.handle("add", arguments) else {
             images[key] = nil
             return false

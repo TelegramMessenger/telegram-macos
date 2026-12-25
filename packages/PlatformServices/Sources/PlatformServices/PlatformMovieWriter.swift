@@ -8,10 +8,11 @@ public struct PlatformMovieFormat: Equatable {
     public let videoKilobits: Int?
     public let audioKilobits: Int?
     public let soundChannels: Int
+    public let expectedSeconds: Double?
 
-    public init(width: Int, height: Int, look: PlatformVideoFrame.Look, soundRate: Int? = nil, videoKilobits: Int? = nil, audioKilobits: Int? = nil, soundChannels: Int = 1) {
+    public init(width: Int, height: Int, look: PlatformVideoFrame.Look, soundRate: Int? = nil, videoKilobits: Int? = nil, audioKilobits: Int? = nil, soundChannels: Int = 1, expectedSeconds: Double? = nil) {
         (self.width, self.height, self.look, self.soundRate) = (width, height, look, soundRate)
-        (self.videoKilobits, self.audioKilobits, self.soundChannels) = (videoKilobits, audioKilobits, soundChannels)
+        (self.videoKilobits, self.audioKilobits, self.soundChannels, self.expectedSeconds) = (videoKilobits, audioKilobits, soundChannels, expectedSeconds)
     }
 
     public init(_ frame: PlatformVideoFrame, soundRate: Int? = nil) {

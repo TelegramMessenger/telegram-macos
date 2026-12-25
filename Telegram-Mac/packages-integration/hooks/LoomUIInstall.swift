@@ -412,8 +412,7 @@ func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Boo
            let edited = formatLoomCheckoutString(key, args.map { $0.localizedArgument }, localized: LoomDebugEditor.checkoutLocalization) { return edited }
         #endif
         if loomDownloadedString(key) != nil { return nil }
-        let text = translate(key: key, args.map { $0.localizedArgument })
-        return text == "UndefinedKey" ? nil : text
+        return Value.localized(key, args)
     }
     context.makeNativeControl = { element, changed in
         switch element.kind {
@@ -973,17 +972,6 @@ private final class LoomPeerStatusMedia: LoomNativeControl {
     }
 }
 
-private extension Value {
-    var localizedArgument: CVarArg {
-        switch self {
-        case let .int(value): return value
-        case let .double(value): return value
-        case let .bool(value): return value ? 1 : 0
-        default: return text
-        }
-    }
-}
-
 final class LoomAudioObserver: NSObject, APDelegate {
     private let update: (Value) -> Void
     private weak var controller: APController?
@@ -1067,12 +1055,8 @@ enum LoomPeerRecords {
         return (.string(badge), .string(mark), .int(width), .string(left), .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""))
     }
     static func avatars(_ call: LoomCall, _ context: AccountContext) -> (any LoomPeerAvatarSource)? {
-        guard let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) else { return nil }
-        if screen.media == nil { screen.media = context.loomMedia }
-        if let avatars = screen.images as? any LoomPeerAvatarSource { return avatars }
-        let avatars = LoomPeerAvatars.make(account: context.account, fallback: screen.images)
-        screen.images = avatars
-        return avatars
+        if let screen = call.ownerScreen, screen.media == nil { screen.media = context.loomMedia }
+        return LoomPeerAvatars.source(call, account: context.account)
     }
 
     static func record(_ view: PeerView, _ context: AccountContext) -> Value? {

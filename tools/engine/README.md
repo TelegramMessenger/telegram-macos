@@ -4,7 +4,7 @@
 
 ## Stage
 
-`stage.py` needs Git, Swift 6.2 and Python 3.10 or newer and runs the same way on Linux, Windows and macOS. The submodules need their history, so don't fetch them with `--depth`.
+`stage.py` needs Git, Swift 6.2 and Python 3.10 or newer and runs the same way on Linux, Windows and macOS. On Windows install Swift 6.4.4 without its assertions, which stop the compiler while it builds TelegramCoreBackend in debug mode: `swift-6.4.4-RELEASE-windows10-arm64.exe OptionsInstallAssertsToolchain=0 OptionsInstallNoAssertsToolchain=1`. The submodules need their history, so don't fetch them with `--depth`.
 
 ```sh
 git submodule update --init -- submodules/telegram-ios
@@ -54,6 +54,7 @@ Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Window
 | `Package.swift` | The manifest of the staged package |
 | `Patches/engine.patch` | Edits to telegram-ios sources that Linux and Windows need |
 | `Shims/` | Portable replacements for Apple and Objective-C modules |
+| `Tests/` | `EngineTests`: file calls, network state, proxy logs and the release of a database. `swift test` in the staged folder runs them once `native/` is built |
 | `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, gzip, big numbers, sound output and, on Linux and Windows, the microphone. `cargo test --manifest-path native/Cargo.toml` in the staged folder runs every kind of proxy against servers on the same machine |
 
 ## Change a patched file

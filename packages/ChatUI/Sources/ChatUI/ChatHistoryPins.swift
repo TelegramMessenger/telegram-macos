@@ -44,7 +44,7 @@ final class ChatHistoryPins {
         view.pinRows(to: list.root)
         view.onUnconsumedScrollWheel = { [weak list] event in
             guard let list, let scroll = list.scrollElement, list.view.bounds.contains(list.view.convert(event.locationInWindow, from: nil)) else { return false }
-            list.root.scrollWheel(with: event, scrolling: scroll)
+            event.platformEvent.map { list.root.scroll($0, in: scroll) }
             return true
         }
         update()
@@ -61,10 +61,10 @@ final class ChatHistoryPins {
         view?.holdRowPins()
     }
 
-    func release(_ policy: LoomRowMotion.Policy?) {
+    func release(_ policy: LoomRowMotionPolicy?) {
         isHeld = false
         animatesChange = false
-        view?.releaseRowPins(duration: policy?.duration ?? 0, timing: (policy ?? .chatHistory).timing)
+        view?.releaseRowPins(policy)
     }
 
     func move(animated: Bool, _ change: () -> Void) {

@@ -144,6 +144,24 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(unknown.filters, [])
     }
 
+    func testMediaFiltersIncludeAliasesOnlyInTheirOwnFamily() throws {
+        func patterns(_ types: [String], extensions: [String]? = nil) throws -> [Substring] {
+            let request = PlatformOpenPanelRequest(allowedFileExtensions: extensions, allowedContentTypeIdentifiers: types)
+            return try XCTUnwrap(WindowsFileDialogRequest(open: request, host: .modal).filters.first).pattern.split(separator: ";")
+        }
+
+        let images = try patterns(["public.image"])
+        let movies = try patterns(["public.movie"])
+        for pattern: Substring in ["*.heif", "*.heic", "*.ico", "*.svg"] {
+            XCTAssertTrue(images.contains(pattern), String(pattern))
+            XCTAssertFalse(movies.contains(pattern))
+        }
+        XCTAssertTrue(movies.contains("*.qt"))
+        XCTAssertFalse(images.contains("*.qt"))
+        XCTAssertEqual(try patterns(["public.image", "public.movie", "public.image"]), images + movies)
+        XCTAssertEqual(try patterns(["public.image"], extensions: ["png"]), ["*.png"])
+    }
+
     func testExtensionStartingWithCombiningMarkKeepsOneSeparator() {
         let extensions = [".\u{301}txt", "\u{301}txt"]
         let save = WindowsFileDialogRequest(save: PlatformSavePanelRequest(

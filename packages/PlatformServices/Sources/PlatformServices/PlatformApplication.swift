@@ -291,7 +291,7 @@ public extension PlatformInput {
     var interactionIdleTime: TimeInterval { idleTime }
     var hardwareClickOrKeyIdleTime: TimeInterval { .infinity }
     var keyboardLocale: String {
-        keyboardLanguage.map { language in Locale.current.regionCode.map { language + "-" + $0 } ?? language } ?? "Unknown"
+        keyboardLanguage.map { language in SystemLanguage.formats.regionCode.map { language + "-" + $0 } ?? language } ?? "Unknown"
     }
 }
 

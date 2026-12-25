@@ -69,24 +69,12 @@ public extension AppAction where Input == (Message, MessageTextEntityType, Strin
     static var galleryCaptionLink: Self { .init("gallery.captionLink") }
 }
 
-public extension AppAction where Input == PlatformWindow, Output == Void {
-    static var galleryShowAdAbout: Self { .init("gallery.showAdAbout") }
-}
-
-public extension AppAction where Input == (String?, String, String, PlatformWindow), Output == Void {
-    static var galleryShowTranslate: Self { .init("gallery.showTranslate") }
-}
-
 public extension AppAction where Input == Message, Output == Bool {
     static var galleryCanSendHere: Self { .init("gallery.canSendHere") }
 }
 
 public extension AppAction where Input == String, Output == Void {
     static var gallerySendHere: Self { .init("gallery.sendHere") }
-}
-
-public extension AppAction where Input == PeerId, Output == Void {
-    static var galleryOpenSharedMedia: Self { .init("gallery.openSharedMedia") }
 }
 
 public extension AppAction where Input == Void, Output == Void {

@@ -84,10 +84,6 @@ public extension AppAction where Input == (String, Peer, String?, PlatformWindow
     static var browserUploadStory: Self { .init("browser.uploadStory") }
 }
 
-public extension AppAction where Input == (ReplyMarkupButtonRequestPeerType, PeerId, String, Int32, Int32, PlatformWindow, (Bool) -> Void), Output == Void {
-    static var browserSelectPeerForWebView: Self { .init("browser.selectPeerForWebView") }
-}
-
 
 enum BrowserAppActions {
     static func openChatObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
@@ -199,8 +195,6 @@ public struct BrowserHooks {
     public var prepareWebApp: ((any AccountContextProtocol, BrowserTabData.Data, Bool, [String: Any]) -> (String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>)?)?
     public var linkAuthorization: ((any AccountContextProtocol, @escaping LoginRequest) -> (key: String, cancel: () -> Void, close: () -> Void)?)?
     public var game: ((any AccountContextProtocol, MessageId, @escaping (TelegramMediaGame, Peer?) -> Void, @escaping (@escaping ([PeerId]) -> Void) -> Void) -> (key: String, close: () -> Void)?)?
-    public var presentBotInvitePicker: (any AccountContextProtocol, PlatformWindow, TelegramUser) -> Void = { _, _, _ in }
-    public var saveFilePanel: (String, String, PlatformWindow, @escaping (String) -> Void) -> Void = { _, _, _, _ in }
     public var requestMediaPermission: (BrowserMediaPermission) -> Signal<Bool, NoError> = { _ in .single(false) }
     public var makeToolbarLottieHost: () -> (any BrowserToolbarLottieHost)? = { nil }
     public var folderBotThumbFile: () -> TelegramMediaFile? = { nil }

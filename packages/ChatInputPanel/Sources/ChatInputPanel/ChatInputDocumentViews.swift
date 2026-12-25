@@ -56,10 +56,12 @@ final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
         super.init(surface)
         surface.passesThroughUnpainted = true
         surface.keepsLayoutOnResize = true
+        #if os(macOS)
         surface.bypassesLoomParentResponder = true
+        #endif
         surface.layer?.masksToBounds = true
         surface.onWindowWillChange = { [weak self] _ in
-            guard let self, self.surface.window?.hasFocus(in: self.surface) == true else { return }
+            guard let self, self.surface.hostWindow?.hasFocus(in: self.surface) == true else { return }
             self.restoresFocus = true
         }
         surface.onWindowChange = { [weak self] change in
@@ -73,8 +75,9 @@ final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
 
     override func frame(for rect: CGRect) -> CGRect { surface.frame.isEmpty ? rect : surface.frame }
 
-    func updateEditor(frame: NSRect, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
-        editor.updateLayout(frame: frame, textHeight: textHeight, transition: transition)
+    func updateEditor(frame: NSRect, textHeight: CGFloat, motion: Value) {
+        let plan: LoomRecord = if case let .record(plan) = motion { plan } else { [:] }
+        editor.updateLayout(frame: frame, textHeight: textHeight, transition: .named(plan["curve"]?.asString ?? "", duration: plan["duration"]?.asDouble))
         set("editorSize", [loomD(frame.width), loomD(frame.height)])
     }
 

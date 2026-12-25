@@ -1,4 +1,4 @@
-export func info(key) = ["title": l10n(key), "wrap": 240, "tail": false, "enabled": false]
+export func info(key) = ["title": keyLabel(l10n(key)), "wrap": 240, "tail": false, "enabled": false]
 
 export func separator() = ["separator": true]
 
@@ -9,7 +9,7 @@ export func shortcutTitle(option) = option == "record" ? l10n("ChatVoice.Transcr
     : automatic()
 
 export func shortcutItem(current) = [
-    "title": "⌘R: " + shortcutTitle(current),
+    "title": keyLabel("⌘R: ") + shortcutTitle(current),
     "items": [info("ChatVoice.Transcription.ShortcutInfo"), separator()]
         + map(["automatic", "record", "dictate"], option => ["title": shortcutTitle(option), "id": "shortcut." + option, "checked": option == current])
 ]

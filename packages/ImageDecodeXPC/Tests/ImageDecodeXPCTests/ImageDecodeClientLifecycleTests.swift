@@ -315,6 +315,17 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
         }
     }
 
+    func testAPictureThatFoundTheHelperBusyIsAlwaysAskedForAgain() {
+        var answers = 0
+        for round in 0 ..< 40 where answers == round {
+            Thread.sleep(forTimeInterval: Double(round % 8) * 0.002)
+            fixture(.busy(2)) { client, service in
+                if decodeSync(client, Data([1]), timeout: 2)?.image != nil, service.callCount == 3 { answers += 1 }
+            }
+        }
+        XCTAssertEqual(answers, 40)
+    }
+
     func testCapacityWaitersCacheMissSpeedTimersDeinitAndUndispatchedCancellation() {
         fixture(.delayed(0.3)) { client, _ in
             let prefetched = expectation(description: "prefetch fills")

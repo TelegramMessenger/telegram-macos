@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -72,11 +73,16 @@ class CopyTests(FolderTests):
         self.assertEqual((self.root / "to/a.h").read_bytes(), b"header")
         self.assertEqual((self.root / "to/all/a.h").read_bytes(), b"header")
 
+    def test_windows_import_does_not_need_the_ios_checkout(self):
+        with patch.object(sys, "platform", "win32"), patch.object(files, "links") as links:
+            runpy.run_path(stage.__file__)
+            links.assert_not_called()
+
     def test_staging_follows_its_links_and_exclusions(self):
         link = self.put("part/a.h", b"../shared/a.h")
         for name in ("shared/a.h", "part/b.h", "part/left out"):
             self.put(name, name.encode())
-        with patch.object(stage, "LINKED", {link}), patch.dict(stage.EXCLUDED, {"part": ("left out",)}):
+        with patch.object(stage, "linked_paths", return_value={link}), patch.dict(stage.EXCLUDED, {"part": ("left out",)}):
             stage.copy(self.root / "part", self.root / "to")
         self.assertEqual({name: (self.root / "to" / name).read_bytes() for name in files.listed(self.root / "to")}, {"a.h": b"shared/a.h", "b.h": b"part/b.h"})
 
@@ -272,7 +278,7 @@ class SaveTests(FolderTests):
 
 
 class EngineTests(FolderTests):
-    NAMES = (".cargo/config.toml", "Sources/TelegramCore/a.swift", "engine/crates/a.rs", "native/src/lib.rs")
+    NAMES = (".cargo/config.toml", "Sources/TelegramCore/a.swift", "Tests/EngineTests/a.swift", "engine/crates/a.rs", "native/src/lib.rs")
 
     def stage(self, *names, arguments=(), recorded=b""):
         def build(base, cache):

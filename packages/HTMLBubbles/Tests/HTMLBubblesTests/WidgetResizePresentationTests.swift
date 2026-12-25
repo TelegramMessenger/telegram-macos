@@ -47,7 +47,7 @@ final class WidgetResizePresentationTests: NovaTestCase {
             guard let view = view, abs(size.height - targetHeight) > 0.5 else { return }
             targetHeight = size.height
             view.update(state: state, appearance: appearance, maxWidth: 420)
-            ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeOut).updateFrame(view: view.view, frame: CGRect(origin: .zero, size: size))
+            LoomViewSlot(view.view).move(to: CGRect(origin: .zero, size: size), curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
         }
         WidgetFeed.shared.update()
         pump { host.diagnostics.loaded && host.diagnostics.rendered && targetHeight > 300 }
@@ -96,7 +96,7 @@ final class WidgetResizePresentationTests: NovaTestCase {
                 guard let view, abs(targetHeight - size.height) > 0.5 else { return }
                 targetHeight = size.height
                 view.update(state: state, appearance: appearance, maxWidth: 420)
-                ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeOut).updateFrame(view: view.view, frame: CGRect(origin: .zero, size: size))
+                LoomViewSlot(view.view).move(to: CGRect(origin: .zero, size: size), curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
             }
             view.update(state: state, appearance: appearance, maxWidth: 420)
             return view

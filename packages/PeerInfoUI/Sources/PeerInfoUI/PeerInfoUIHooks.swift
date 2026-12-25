@@ -14,28 +14,6 @@ import ChatModeTypes
 import HostedRows
 import TelegramMedia
 
-public struct PeerInfoMediaColors {
-    public let backgroundColor: PlatformColor
-    public let textColor: PlatformColor
-    public let accentColor: PlatformColor
-    public let borderColor: PlatformColor
-    public let grayForeground: PlatformColor
-    public let grayTextColor: PlatformColor
-    public let selectedImage: LoomPixelImage
-    public let unselectedImage: LoomPixelImage
-
-    public init(backgroundColor: PlatformColor, textColor: PlatformColor, accentColor: PlatformColor, borderColor: PlatformColor, grayForeground: PlatformColor, grayTextColor: PlatformColor, selectedImage: LoomPixelImage, unselectedImage: LoomPixelImage) {
-        self.backgroundColor = backgroundColor
-        self.textColor = textColor
-        self.accentColor = accentColor
-        self.borderColor = borderColor
-        self.grayForeground = grayForeground
-        self.grayTextColor = grayTextColor
-        self.selectedImage = selectedImage
-        self.unselectedImage = unselectedImage
-    }
-}
-
 public protocol PeerInfoMediaPhotosSearchable: PeerMediaSearchable {
     var onTheTop: Bool { get }
 }
@@ -125,11 +103,6 @@ public struct PeerInfoUIHooks {
     public var showInlineAudioPlayerInChat: (LoomNavigationHost, AnyObject) -> Bool = { _, _ in false }
     public var selectionRestriction: (ChatPresentationInterfaceState) -> String = { _ in "" }
     public var makeBotProfileWidgetRow: (NSSize, AnyHashable, any AccountContextProtocol, TelegramUser, BotProfileWidget, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> HostedRowItem? = { _, _, _, _, _, _ in nil }
-    public var selectSearchMember: (any AccountContextProtocol, PeerId, String) -> Signal<[PeerId], NoError> = { _, _, _ in .complete() }
-    public var selectAddMembers: (any AccountContextProtocol, String, [PeerId], Int32, @escaping ([PeerId]) -> Signal<Bool, NoError>, ((Int) -> Void)?) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _ in .complete() }
-    public var selectVerifyAccount: (any AccountContextProtocol, String, PeerId, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _ in .complete() }
-    public var selectGroupOrChannel: (any AccountContextProtocol, String) -> Signal<[PeerId], NoError> = { _, _ in .complete() }
-    public var presentBotInvitePicker: (any AccountContextProtocol, PlatformWindow, TelegramUser) -> Void = { _, _, _ in }
     public var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> Any? = { _, _, _ in nil }
     public var removeCaptureExclusion: (any AccountContextProtocol, Any, PlatformWindow) -> Void = { _, _, _ in }
     public var diceAnimationEffect: (any AccountContextProtocol, String) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .single([]) }

@@ -13,6 +13,18 @@ public struct TextInputTextUrlAttribute: Hashable {
 
 package struct TextInputTextDateAttribute: Hashable {
     let date: Int32
+    var format: MessageTextEntityType.DateTimeFormat? = .dateAndTime
+
+    package func hash(into hasher: inout Hasher) { hasher.combine(date) }
+}
+
+public extension MessageTextEntityType.DateTimeFormat {
+    static let dateAndTime: Self = .full(timeFormat: .short, dateFormat: .short, dayOfWeek: false)
+
+    init?(stored value: Int32) {
+        guard value != 0 else { return nil }
+        self.init(rawValue: value)
+    }
 }
 
 public final class TextInputTextQuoteAttribute: Hashable {

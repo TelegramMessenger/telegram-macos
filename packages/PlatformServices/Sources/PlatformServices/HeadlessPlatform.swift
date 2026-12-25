@@ -13,7 +13,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let sounds: PlatformSounds = HeadlessFeedback()
     let notifications: PlatformNotifications
     let filePanels: PlatformFilePanels
-    let sharing: PlatformSharing = HeadlessFilePanels()
+    let sharing: PlatformSharing
     let mediaControls: PlatformMediaControls
     let capturePermissions: PlatformCapturePermissions
     let captureDevices: PlatformCaptureDevices
@@ -24,10 +24,12 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let input: PlatformInput
     let network: PlatformNetwork
     let passkeys: PlatformPasskeys
-    let glass: PlatformGlassFactory = HeadlessGlass()
+    let glass: PlatformGlassFactory
+    let geocoder: PlatformGeocoder
+    let captureProtection: PlatformCaptureProtection
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
-    let audio: PlatformAudio
+    var audio: PlatformAudio
     let videoMedia: PlatformVideoMedia?
     let webViews: PlatformWebViews?
     private let lock = NSLock()
@@ -35,6 +37,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     private let isolatedHelpers: IsolatedBackend
     private var isolatedServices: [String: [Set<IsolatedOperationID>: IsolatedService]] = [:]
     private let videoSamples: PlatformVideoSamples?
+    private let videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)?
 
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
@@ -42,7 +45,10 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
-         mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil) {
+         mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
+         videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
+         geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
+         captureProtection: PlatformCaptureProtection? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -55,11 +61,16 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.cameraSession = cameraSession
         self.videoSamples = videoSamples
         self.mediaControls = mediaControls
+        self.videoEncoder = videoEncoder
         self.speech = speech
         self.audio = audio ?? UnavailableAudio()
         self.videoMedia = videoMedia
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
+        self.geocoder = geocoder ?? UnavailableGeocoder()
+        self.sharing = sharing ?? HeadlessFilePanels()
+        self.glass = glass ?? HeadlessGlass()
+        self.captureProtection = captureProtection ?? UnavailableCaptureProtection()
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = input ?? application
@@ -68,6 +79,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     }
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
+
+    func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { videoEncoder?(configuration) }
 
     func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime) -> PlatformMediaSample? {
         videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)

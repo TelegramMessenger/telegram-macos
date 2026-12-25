@@ -23,18 +23,30 @@ struct DocumentMarkdownBlocks {
     private(set) var blocks = [DocumentMarkdownBlock(kind: .document, parent: 0)]
     private(set) var references: DocumentMarkdownReferences
     private var open = [0]
+    private var fencedStart: Int?
+
+    init(limit: Int) { references = DocumentMarkdownReferences(limit: limit) }
 
     init(_ bytes: [UInt8], _ budget: inout DocumentMarkdownBudget) throws {
-        references = DocumentMarkdownReferences(limit: bytes.count)
+        self.init(limit: bytes.count)
+        let count = bytes.count
         var start = 0
-        while start < bytes.count {
-            let end = bytes[start...].firstIndex(of: 0x0a) ?? bytes.count
-            try budget.spend(end - start + open.count)
-            var line = DocumentMarkdownLine(bytes, from: start, to: end)
-            try read(&line, &budget)
+        while start < count {
+            var end = start
+            while end < count, bytes[end] != 0x0a { end += 1 }
+            _ = try addLine(bytes, start ..< end, &budget)
             start = end + 1
         }
         try close(to: 1, &budget)
+    }
+
+    mutating func addLine(_ bytes: [UInt8], _ range: Range<Int>, _ budget: inout DocumentMarkdownBudget) throws -> Int? {
+        try budget.spend(range.count + open.count)
+        var line = DocumentMarkdownLine(bytes, from: range.lowerBound, to: range.upperBound)
+        fencedStart = nil
+        try read(&line, &budget)
+        if case .fencedCode = blocks[tip].kind { fencedStart = line.offset }
+        return fencedStart
     }
 
     private var tip: Int { open[open.count - 1] }
@@ -47,7 +59,10 @@ struct DocumentMarkdownBlocks {
     private mutating func read(_ line: inout DocumentMarkdownLine, _ budget: inout DocumentMarkdownBudget) throws {
         var depth = 1
         while depth < open.count, let isOpen = continues(open[depth], &line) {
-            guard isOpen else { return try close(to: depth, &budget) }
+            guard isOpen else {
+                fencedStart = line.offset
+                return try close(to: depth, &budget)
+            }
             depth += 1
         }
         let canContinueParagraph = isParagraph(tip)

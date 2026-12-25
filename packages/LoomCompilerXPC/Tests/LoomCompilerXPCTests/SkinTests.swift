@@ -1575,7 +1575,7 @@ extension LoomCompilerXPCTests {
 extension LoomCompilerXPCTests {
     func testEveryOfficialSkinKeepsTheBoxAndNavigationChromeContracts() throws {
         let libraries = LoomTelegramLibraries.registry()
-        let paths = ["modal.chrome": "InputDataUI/Sources/InputDataUI/Loom/modal.chrome.loom", "navigation.bar": "LoomAppKit/Sources/LoomAppKit/Loom/navigation.bar.loom",
+        let paths = ["modal.chrome": "InputDataUI/Sources/InputDataUI/Loom/modal.chrome.loom", "navigation.bar": "LoomAppKit/Sources/WindowChrome/Loom/navigation.bar.loom",
                      "chatlist.search-field": "ChatListUI/Sources/ChatListUI/Loom/chatlist.search-field.loom"]
         var sources = [String: String]()
         var bundled = [String: Document]()

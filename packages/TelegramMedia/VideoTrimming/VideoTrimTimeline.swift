@@ -361,7 +361,7 @@ public final class VideoTrimTimeline {
         crossingFrame = adjoiningTrackFrame
         crossingTimers.forEach { $0.invalidate() }
         crossingTimers = adjoiningCrossingDelays.map { delay in
-            let timer = Foundation.Timer(timeInterval: delay + 0.02, repeats: false, block: { [weak self] _ in
+            let timer = Foundation.Timer(fire: Date(timeIntervalSinceNow: delay + 0.02), interval: delay + 0.02, repeats: false, block: { [weak self] _ in
                 self?.publish()
             })
             RunLoop.main.add(timer, forMode: .common)

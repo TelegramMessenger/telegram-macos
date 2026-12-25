@@ -36,8 +36,8 @@ on toggle(id) {
 on disabled(id) { }
 
 SettingsPage(ready: data.ready, sections: [
-    ["hidden": data.hasPasscode, "tight": true, "rows": [["kind": "action", "id": "turnOn", "title": l10n("Passcode.TurnOn")]], "footer": l10n("PasscodeController.Text")],
-    ["hidden": !data.hasPasscode, "tight": true, "footer": l10n("PasscodeController.Text"), "rows": [
+    ["hidden": data.hasPasscode, "tight": true, "rows": [["kind": "action", "id": "turnOn", "title": l10n("Passcode.TurnOn")]], "footer": keyLabel(l10n("PasscodeController.Text"))],
+    ["hidden": !data.hasPasscode, "tight": true, "footer": keyLabel(l10n("PasscodeController.Text")), "rows": [
         ["kind": "action", "id": "turnOff", "title": l10n("Passcode.TurnOff")],
         ["kind": "action", "id": "change", "title": l10n("Passcode.Change")]]],
     ["hidden": !data.hasPasscode, "tight": true, "header": l10n("Passcode.SettingsViewController.LockTelegram"), "rows": [

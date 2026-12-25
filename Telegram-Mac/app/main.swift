@@ -1,4 +1,5 @@
 import InputDataUI
+import FeatureNavigation
 import ImageDecodeXPC
 import Cocoa
 import LoomAssetHelper
@@ -18,10 +19,8 @@ import SettingsUI
 import AccountResetSupport
 #endif
 import PlatformMac
-import Mozjpeg
 
 MacPlatform.install()
-MacPlatform.compressJPEG = compressJPEGData
 
 #if !APP_STORE
 LoomDeveloperMCPLaunch.runIfRequested()
@@ -93,7 +92,7 @@ let hookInstallers: [() -> Void] = [
     installLocalAgentHooks,
     installPasscodeUIHooks,
     installNotificationListenerHooks,
-    installFilePanelsHooks,
+    { FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) } },
     installTelegramLinksHooks,
     installInstantPageRenderHooks,
     installMediaRenderHooks,
@@ -120,7 +119,6 @@ let hookInstallers: [() -> Void] = [
     installDataUsageUIHooks,
     installStoriesUIHooks,
     installPhoneCallUIHooks,
-    installBoostUIHooks,
     installChatHistoryModelHooks,
     installSelectPeersUIHooks,
     installChatInterfaceUIHooks,

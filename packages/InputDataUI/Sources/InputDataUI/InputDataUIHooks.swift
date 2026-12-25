@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import PlatformServices; import Colors
 import TelegramTheme
 import TelegramUtils
@@ -36,6 +37,9 @@ public struct InputDataUIHooks {
     public static func install(_ hooks: InputDataUIHooks) {
         precondition(Thread.isMainThread)
         installed = hooks
+        #if !os(macOS)
+        PortableWindow.commands = { KeyboardShortcut(event: $0).map(Shortcuts.shared.commands) ?? [] }
+        #endif
     }
 }
 

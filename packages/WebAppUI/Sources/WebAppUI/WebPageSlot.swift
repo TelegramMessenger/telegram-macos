@@ -9,7 +9,7 @@ final class WebPageSlot: LoomHostedControl {
     init?(_ view: PlatformWebView, updated: @escaping (Element, LoomTheme, Bool) -> Void) {
         guard let host = view.host as? LoomHost else { return nil }
         self.updated = updated
-        super.init(host)
+        super.init(host, opacity: true)
     }
 
     override func update(_ element: Element, theme: LoomTheme, animated: Bool) { updated(element, theme, animated) }

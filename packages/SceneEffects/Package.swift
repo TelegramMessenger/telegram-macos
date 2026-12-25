@@ -18,9 +18,9 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let package: Package
-if !portableOnly {
-package = Package(
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+
+let package = Package(
     name: "SceneEffects",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -71,17 +71,14 @@ package = Package(
             path: "Tests/SceneEffectsTests"),
     ]
 )
-} else {
-package = Package(
-    name: "SceneEffects",
-    products: [.library(name: "SceneEffects", targets: ["SceneEffects"])],
-    dependencies: [.package(name: "Loom", path: "../Loom")],
-    targets: simulations + [
-        .target(name: "SceneEffects", dependencies: models, path: "Sources", exclude: excluded + [
-            "Confetti.swift", "CustomReactionEffect.swift", "EmojiAnimationEffect.swift",
-            "PremiumScene.swift", "RadialDustExports.swift", "SceneEffectsHooks.swift",
-            "DustLayer/DustLayer.swift", "DustLayer/ThemeDissolve.swift", "DustLayer/SceneOverlay.swift",
-        ]),
-    ]
-)
+
+if portableOnly && hasEngine {
+    package.products.removeAll { $0.name == "InteractiveDiamond" }
+    package.dependencies.removeAll { ["PlatformMac", "MetalEngine", "LoomAppKit"].contains($0.name ?? "") }
+    package.targets.removeAll { ["InteractiveDiamond", "SceneEffectsTests"].contains($0.name) }
+    package.targets.first { $0.name == "SceneEffects" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
+} else if portableOnly {
+    package.products = []
+    package.dependencies = [.package(name: "Loom", path: "../Loom")]
+    package.targets = simulations
 }

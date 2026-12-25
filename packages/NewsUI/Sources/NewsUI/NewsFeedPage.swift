@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import NewsRules
 
@@ -174,7 +175,7 @@ final class NewsFeedPage {
             fadeCount += 1
             let id = fadeCount
             let skeleton = NewsShimmerMetrics().skeleton(width: frame.width, height: frame.height)
-            fades.append(Fade(id: id, documentY: Double(frame.minY), at: ProcessInfo.processInfo.systemUptime, skeleton: skeleton))
+            fades.append(Fade(id: id, documentY: Double(frame.minY), at: PlatformClock.now, skeleton: skeleton))
             publishChrome()
             fadeTimers[id] = newsAfter(Self.fadeDuration) { [weak self] in
                 guard let self else {

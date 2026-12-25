@@ -54,7 +54,7 @@ struct MTBreakableElement {
     // MARK: Relationship tracking
 
     /// Elements with same groupId must stay together
-    let groupId: UUID?
+    let groupId: Int?
 
     // MARK: Source tracking
 

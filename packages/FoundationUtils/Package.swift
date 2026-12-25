@@ -15,14 +15,15 @@ if portableOnly {
 package = Package(
     name: "FoundationUtils",
     products: [.library(name: "FastBlur", targets: ["FastBlur"]), .library(name: "FoundationUtils", targets: ["FoundationUtils"])],
-    dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")] + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]),
     targets: [
         .target(name: "FastBlur"),
         .target(
             name: "FoundationUtils",
-            dependencies: engine.isEmpty ? [] : [.product(name: "SwiftSignalKit", package: "TelegramEngine")],
+            dependencies: [.product(name: "PlatformServices", package: "PlatformServices")] + (engine.isEmpty ? [] : [.product(name: "SwiftSignalKit", package: "TelegramEngine")]),
             exclude: engine.isEmpty ? ["FileDownloadSignal.swift", "ResourcesQueue.swift"] : []),
-        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils"]),
+        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "FastBlurTests", dependencies: ["FastBlur"]),
     ]
 )
 } else {
@@ -39,6 +40,7 @@ package = Package(
             targets: ["ObjcUtils"]),
     ],
     dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
     ],
     targets: [
@@ -46,6 +48,7 @@ package = Package(
         .target(
             name: "FoundationUtils",
             dependencies: [
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
             ]),
         .target(
@@ -56,7 +59,7 @@ package = Package(
             cSettings: [.unsafeFlags(["-O2"], .when(configuration: .release))]),
         .testTarget(
             name: "FoundationUtilsTests",
-            dependencies: ["FoundationUtils"],
+            dependencies: ["FoundationUtils", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/FoundationUtilsTests"),
         .testTarget(
             name: "FastBlurTests",

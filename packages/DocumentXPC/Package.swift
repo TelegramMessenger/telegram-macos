@@ -57,14 +57,14 @@ let process = Target.Dependency.product(name: "IsolatedProcess", package: "Platf
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
 #if os(Linux)
-let wallpaperDependencies: [Target.Dependency] = [.product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "Svg", package: "Svg")]
-package.dependencies.removeAll { ["PlatformMac", "libphonenumber"].contains($0.name) }
+let wallpaperDependencies: [Target.Dependency] = [.product(name: "BoundedInflateNative", package: "BoundedInflate")]
 #else
 let wallpaperDependencies: [Target.Dependency] = []
-package.dependencies.removeAll { ["PlatformMac", "Svg", "libphonenumber"].contains($0.name) }
 #endif
+package.dependencies.removeAll { ["PlatformMac", "libphonenumber"].contains($0.name) }
 package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+package.dependencies.append(.package(name: "Strings", path: "../Strings"))
 package.targets.removeAll { macOnly.contains($0.name) }
 for target in package.targets where target.name == "DocumentXPC" {
     target.linkerSettings = nil
@@ -77,11 +77,16 @@ for target in package.targets where target.name == "DocumentXPC" {
     }
 }
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
-    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom")
+    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "Svg", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "PhoneNumbers", package: "Strings")
 ] + wallpaperDependencies))
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }
 package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process]) }
+package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentRecords"], sources: ["DocumentPoisonFileTests.swift"]))
+#if os(Linux)
+package.targets.append(.target(name: "CLinuxOCR", linkerSettings: [.linkedLibrary("dl")]))
+package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += ["CLinuxOCR", "DocumentImportCore", platform]
+#endif
 package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }))
 #else
 #if os(macOS)

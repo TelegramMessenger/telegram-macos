@@ -15,6 +15,11 @@ public protocol DesktopSoundHost: AnyObject {
     func makeSound(named name: String) -> PlatformSound?
     func makeSound(fileURL: URL, byReference: Bool) -> PlatformSound?
     func makeSound(data: Data) -> PlatformSound?
+    func makeRepeatingSound(fileURL: URL, repeats: Int) -> PlatformSound?
+}
+
+public extension DesktopSoundHost {
+    func makeRepeatingSound(fileURL: URL, repeats: Int) -> PlatformSound? { nil }
 }
 
 public final class DesktopFeedback<Cursor: DesktopCursor>: PlatformCursor, PlatformHaptics, PlatformSounds {
@@ -113,14 +118,27 @@ public final class DesktopFeedback<Cursor: DesktopCursor>: PlatformCursor, Platf
         guard !data.isEmpty, data.count <= maxSoundDataBytes else { return nil }
         return soundHost.makeSound(data: data).map(DesktopSound.init)
     }
+
+    public func repeatingSound(contentsOf url: URL, repeats: Int) -> PlatformSound? {
+        guard accepts(url) else { return nil }
+        return soundHost.makeRepeatingSound(fileURL: url, repeats: max(-1, repeats)).map { DesktopSound($0, stopsWhenReleased: true) }
+    }
 }
 
 public final class DesktopSound: PlatformSound {
     private let playback: PlatformSound
+    private let stopsWhenReleased: Bool
 
-    public init(_ playback: PlatformSound) {
+    public convenience init(_ playback: PlatformSound) { self.init(playback, stopsWhenReleased: false) }
+
+    init(_ playback: PlatformSound, stopsWhenReleased: Bool) {
         self.playback = playback
+        self.stopsWhenReleased = stopsWhenReleased
         self.volume = playback.volume
+    }
+
+    deinit {
+        if stopsWhenReleased { playback.stop() }
     }
 
     public var volume: Float {

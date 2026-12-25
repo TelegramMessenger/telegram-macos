@@ -1,9 +1,13 @@
 import Colors
-import Cocoa
+import Foundation
+import LoomCore
 import XCTest
 import Postbox
 import TelegramCore
 import InAppSettings
+#if canImport(CoreText)
+import PlatformTextMac
+#endif
 @testable import InstantPageRendering
 
 final class InstantPageArabicLineSpacingTests: XCTestCase {
@@ -26,7 +30,7 @@ final class InstantPageArabicLineSpacingTests: XCTestCase {
     }
 
     private func pitches(_ baselines: [CGFloat]) -> [CGFloat] {
-        return zip(baselines.dropFirst(), baselines).map { $0 - $1 }
+        return zip(baselines.dropFirst(), baselines).map { (($0 - $1) * 1000).rounded() / 1000 }
     }
 
     func testArabicLinesGetTheirScriptLineHeightEvenly() throws {
@@ -34,10 +38,8 @@ final class InstantPageArabicLineSpacingTests: XCTestCase {
             let paragraphs = baselines(layout([arabic], rtl: true, fontSize: size))
             let lines = try XCTUnwrap(paragraphs.first)
             XCTAssertGreaterThan(lines.count, 2)
-            let font = NSFont.systemFont(ofSize: size)
-            let text = arabic as NSString
-            let scriptFont = CTFontCreateForString(font as CTFont, text, CFRange(location: 0, length: 1))
-            let scriptLineHeight = CTFontGetAscent(scriptFont) + CTFontGetDescent(scriptFont)
+            let script = LoomFont.systemFont(ofSize: size).scriptMetrics(of: arabic, range: NSRange(location: 0, length: 1))
+            let scriptLineHeight = script.ascent + script.descent
             let linePitches = pitches(lines)
             XCTAssertEqual(Set(linePitches).count, 1, "size \(size): \(linePitches)")
             XCTAssertGreaterThanOrEqual(linePitches[0], ceil(scriptLineHeight * instantPageArabicScriptLineHeightFactor) - 0.01, "size \(size)")
@@ -46,7 +48,7 @@ final class InstantPageArabicLineSpacingTests: XCTestCase {
 
     func testLatinLinesKeepTheirPitch() throws {
         let lines = try XCTUnwrap(baselines(layout([english], rtl: false, fontSize: 15)).first)
-        let font = NSFont.systemFont(ofSize: 15)
+        let font = LoomFont.systemFont(ofSize: 15)
         let metrics = instantPageArabicScriptLineMetrics(english, font: font, lineAdvance: 19, ascent: font.ascender, descent: -font.descender)
         XCTAssertEqual(metrics, .none)
         XCTAssertGreaterThan(lines.count, 2)

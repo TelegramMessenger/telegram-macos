@@ -42,7 +42,7 @@ let deps: [(String, String)] = [
 ]
 
 let rules: [Target] = [
-    .target(name: "NewsRules"),
+    .target(name: "NewsRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "NewsRulesTests", dependencies: ["NewsRules"]),
 ]
 
@@ -52,7 +52,9 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let package = portableOnly ? Package(name: "NewsUI", targets: rules) : Package(
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+
+let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.macOS(.v10_13)], dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: rules) : Package(
     name: "NewsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -103,3 +105,11 @@ let package = portableOnly ? Package(name: "NewsUI", targets: rules) : Package(
             ]),
     ]
 )
+
+if portableOnly && hasEngine {
+    package.targets.filter { $0.name.hasPrefix("NewsUI") }.forEach { target in
+        target.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
+        target.linkerSettings = nil
+    }
+    package.targets.first { $0.name == "NewsUITests" }?.exclude = ["NewsFeedListMergeHoldTests.swift", "NewsFeedListTouchStopTests.swift", "NewsFeedReader.swift"]
+}

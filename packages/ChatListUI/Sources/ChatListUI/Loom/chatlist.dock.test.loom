@@ -172,7 +172,7 @@ test "countdown and toast replacement" {
 test "stacked controls have separate actions and remove their hit regions with the dock" {
     handle("update", args: [["mode": "active", "count": 1, "loaded": 1024, "total": 4096], 2, true])
     handle("toast", args: ["Chat deleted", "accent", 105, 5, 100])
-    handle("place", args: [["showDownloads": true, "showUndo": true, "downloads": [20, 208, 280, 30], "downloadsExit": [20, 300, 280, 30], "undo": [12, 152, 296, 44], "undoExit": [12, 300, 296, 44]], 0.2])
+    handle("place", args: [["showDownloads": true, "showUndo": true, "downloads": [20, 208, 280, 30], "downloadsExit": [20, 300, 280, 30], "undo": [12, 152, 296, 44], "undoExit": [12, 300, 296, 44]], "settle"])
     expect(element("downloads").frame.x == 20 && element("downloads").frame.y == 208)
     expect(element("undo-panel").frame.x == 12 && element("undo-panel").frame.y == 152)
     tap("undo")
@@ -180,9 +180,9 @@ test "stacked controls have separate actions and remove their hit regions with t
     expectEvent("open", count: 0)
     tap("downloads")
     expectEvent("open", count: 1)
-    handle("place", args: [["showDownloads": false, "showUndo": true, "undo": [12, 194, 296, 44], "undoExit": [12, 300, 296, 44]], 0.2])
+    handle("place", args: [["showDownloads": false, "showUndo": true, "undo": [12, 194, 296, 44], "undoExit": [12, 300, 296, 44]], "settle"])
     expect(!element("downloads").exists && element("undo-panel").frame.y == 194)
-    handle("place", args: [["showDownloads": false, "showUndo": false], 0])
+    handle("place", args: [["showDownloads": false, "showUndo": false], ""])
     expect(!element("undo").exists && state("seconds") == 0 && state("previousSeconds") == 0)
 }
 
@@ -194,9 +194,18 @@ test "countdown reads the clock at digit boundaries and cancels when removed" {
     expectEvent("countdownClock", count: 1)
     handle("tick", args: [100.75])
     expect(seconds == 4)
-    handle("place", args: [["showUndo": false], 0.2])
+    handle("place", args: [["showUndo": false], "settle"])
     advance(1000)
     expectEvent("countdownClock", count: 1)
     handle("tick", args: [102])
     expect(seconds == 0)
+}
+
+test "the dock moves for as long as the list header does" {
+    handle("place", args: [["showDownloads": false, "showUndo": false], "appear"])
+    expect(movement == 0.4 && curve == "spring")
+    handle("place", args: [["showDownloads": false, "showUndo": false], "dock"])
+    expect(movement == 0.2 && curve == "easeInOut")
+    handle("place", args: [["showDownloads": false, "showUndo": false], ""])
+    expect(movement == 0)
 }

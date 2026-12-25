@@ -4,7 +4,15 @@ import PlatformServices
 
 public struct ImageDecodeColorSpace: Hashable {
     public let profile: Data
-    public var space: PlatformColorSpace { .profile(profile) }
+    public var space: PlatformColorSpace {
+        #if canImport(CoreGraphics)
+        return .profile(profile)
+        #else
+        if profile == PlatformColorSpace.sRGB.portableProfile { return .sRGB }
+        if profile == PlatformColorSpace.displayP3.portableProfile { return .displayP3 }
+        return .profile(profile)
+        #endif
+    }
 
     public init?(iccData: Data) {
         guard !iccData.isEmpty, iccData.count <= ImageDecodeLimits.maximumColorSpaceBytes, ImageDecodeLimits.acceptsProfile(iccData) else { return nil }
@@ -87,6 +95,8 @@ public struct ImageDecodeOptions: Hashable {
     }
 
     public var expectsPixels: Bool { !probeOnly && format != .svgSlots }
+    public var outputSize: CGSize { size ?? CGSize(width: maxPixelSize, height: maxPixelSize) }
+    public var slotBytes: Int { svgSlots.reduce(0) { $0 + $1.pixels.count } }
 }
 
 public struct ImageDecodeResult {
@@ -182,13 +192,13 @@ extension ImageDecodeLimits {
     public static func thumbnailMaximum(width: Int, height: Int, requested: Int, bytesPerPixel: Int = 4) -> Int? {
         guard bytesPerPixel == 4 || bytesPerPixel == 8, validSource(width: width, height: height), requested > 0, requested <= maximumSide else { return nil }
         let larger = max(width, height)
-        let areaScale = min(1, sqrt(Double(maximumOutputBytes / bytesPerPixel) / Double(width * height)))
+        let areaScale = min(1, sqrt(Double(maximumCarriedBytes / bytesPerPixel) / Double(width * height)))
         var maximum = max(1, min(requested, Int(Double(larger) * areaScale)))
         while true {
             let outputWidth = max(1, (width * maximum + larger - 1) / larger)
             let outputHeight = max(1, (height * maximum + larger - 1) / larger)
-            if bytesPerRow(width: outputWidth, bytesPerPixel: bytesPerPixel) * outputHeight <= maximumOutputBytes,
-               bytesPerRow(width: outputHeight, bytesPerPixel: bytesPerPixel) * outputWidth <= maximumOutputBytes { break }
+            if bytesPerRow(width: outputWidth, bytesPerPixel: bytesPerPixel) * outputHeight <= maximumCarriedBytes,
+               bytesPerRow(width: outputHeight, bytesPerPixel: bytesPerPixel) * outputWidth <= maximumCarriedBytes { break }
             maximum -= 1
         }
         return maximum

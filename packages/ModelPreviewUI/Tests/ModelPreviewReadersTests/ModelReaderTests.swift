@@ -216,6 +216,73 @@ final class ModelReaderTests: XCTestCase {
         }
     }
 
+    func testNumbersAreReadLikeSwiftReadsThem() {
+        var words = ["0", "-0", "-0.0", "7", "+1.5", ".5", "5.", "1e5", "1E+05", "2.5e-07", "1e-45", "1e+100", "16777217", "9007199254740993", "1.0000000596046448",
+                     "1.00000017881393432617", "3.4028236e+38", "00012.50", "0x1p3", "nan", "inf", "1_0", "abc", "-", "1.2.3", "1e", "1e+5x"]
+        for index in 1 ..< 400 {
+            let value = 1 / Float(index) - 0.3
+            words += ["\(value)", String(format: "%.6f", Double(value)), String(format: "%.9e", Double(value) * 1e-9), String(format: "%.17g", Double(value))]
+        }
+        for word in words {
+            let bytes = Array(" \(word) x".utf8)
+            var floats = ByteCursor(bytes), doubles = floats
+            XCTAssertEqual(floats.float(in: bytes.count)?.bitPattern, Float(word)?.bitPattern, word)
+            XCTAssertEqual(doubles.double(in: bytes.count)?.bitPattern, Double(word)?.bitPattern, word)
+            XCTAssertEqual(floats.offset, word.utf8.count + 1, word)
+            XCTAssertEqual(doubles.offset, word.utf8.count + 1, word)
+        }
+        for word in ["0", "12", "-7", "+3", "-", "", "1/2", "999999999999999999", "9223372036854775807", "9223372036854775808"] {
+            XCTAssertEqual(ByteCursor(Array(word.utf8)).integer(0 ..< word.utf8.count), Int(word), word)
+        }
+    }
+
+    func testNumbersOfTextUSDAreReadLikeSwiftReadsThem() throws {
+        let words = ["0", "-0", "1.5", "-2.25e-3", "1E+05", "0.1", ".5", "5.", "+7", "1e400", "nan", "-inf", "0x1p3", "00012.50", "9007199254740993", "123456789012345678901", "1e-45"]
+        func values(_ text: String) throws -> USDValue? {
+            try USDAParser.layer(Array("#usda 1.0\ndef \"A\" {\nfloat3[] x = \(text)\n}\n".utf8)).prims[1].properties["x"]?.value
+        }
+        func check(_ value: USDValue?, _ expected: [String], width: Int, line: UInt = #line) {
+            guard case let .numbers(numbers, found)? = value else { return XCTFail("no numbers", line: line) }
+            XCTAssertEqual(numbers.map(\.bitPattern), expected.compactMap { Double($0)?.bitPattern }, line: line)
+            XCTAssertEqual(found, width, line: line)
+        }
+        check(try values("[" + words.joined(separator: ", ") + "]"), words, width: 1)
+        check(try values("[" + words.map { "(1, \($0) ,-3)" }.joined(separator: ",\n") + ",]"), words.flatMap { ["1", $0, "-3"] }, width: 3)
+        check(try values("[(1,2,3,), # one\n(4 /* two */, 5, true)]"), ["1", "2", "3", "4", "5", "1"], width: 3)
+        check(try values("(1, 2)"), ["1", "2"], width: 2)
+        check(try values("((1, 2), (3, 4))"), ["1", "2", "3", "4"], width: 2)
+        check(try values("[(), ()]"), [], width: 1)
+        check(try values("[(1, 2), (3, \"a\")]"), ["1", "2"], width: 2)
+        XCTAssertEqual(try values("[1, (2, 3), \"a\"]")?.names, ["a"])
+        for broken in ["[1, 1:2]", "[(1, 2)", "[(1 2)]", "[(1, 2)) ]"] { XCTAssertThrowsError(try values(broken), broken) }
+    }
+
+    func testLinesOfAnyKindAreReadTheSame() throws {
+        let plain = try read("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1 4//1\n", "obj")
+        for text in ["v 0 0 0\r\nv 1 0 0\r\nv 1 1 0\r\nv 0 1 0\r\nvn 0 0 1\r\nf 1//1 2//1 3//1 4//1",
+                     "# a\n  v 0 0 0 # b\nv\t1 0 0#c\rv 1 1 0\n\n\0v 5 5 5\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 \\\n3//1 4//1 # d\n",
+                     "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvn 0 0 1\nf -4//-1 -3//-1 -2//-1 -1//-1\n"] {
+            XCTAssertEqual(try read(text, "obj"), plain, text)
+        }
+        XCTAssertEqual(plain.meshes[0].vertexCount, 4)
+    }
+
+    func testEqualCornersShareOneVertex() throws {
+        let side = 40
+        var text = "vn 0 0 1\nvn 0 0 1\nvn 0 1 0\n"
+        for row in 0 ... side { for column in 0 ... side { text += "v \(column) \(row) 0\n" } }
+        for row in 0 ..< side {
+            for column in 0 ..< side {
+                let first = row * (side + 1) + column + 1, normal = row == 0 ? 3 : 1 + column % 2
+                text += "f " + [first, first + 1, first + side + 2, first + side + 1].map { "\($0)//\(normal)" }.joined(separator: " ") + "\n"
+            }
+        }
+        let mesh = try read(text, "obj").meshes[0]
+        XCTAssertEqual(mesh.triangleCount, side * side * 2)
+        XCTAssertEqual(mesh.vertexCount, (side + 1) * (side + 2))
+        XCTAssertEqual(Set(mesh.indices).count, mesh.vertexCount)
+    }
+
     func testTextureOutsideTheModelDirectoryIsNotRead() throws {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ModelReaderTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }

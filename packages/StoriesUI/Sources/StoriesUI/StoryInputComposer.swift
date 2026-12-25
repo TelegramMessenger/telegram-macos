@@ -31,6 +31,7 @@ final class StoryInputComposer {
     let field = StoryInputField()
     let contextContainer = LoomHostView()
     let contextRelative = LoomHostView()
+    private(set) lazy var contextHolder = LoomHostedControl(contextContainer, motion: true)
     private let richTextImportDisposable: any StoryDocumentPasteCoordinator = StoriesHooks.shared.makeStoryDocumentPasteCoordinator()
     private let rtfAttachmentsDisposable = MetaDisposable()
     private let effectDisposable = MetaDisposable()
@@ -64,9 +65,7 @@ final class StoryInputComposer {
         field.textView.interactions.responderDidUpdate = { [weak self] in
             self?.responderDidUpdate()
         }
-        bar.view.addSubview(contextContainer)
         contextContainer.addSubview(contextRelative)
-        contextContainer.isHidden = isLive
         contextContainer.isEventLess = true
     }
 
@@ -158,7 +157,7 @@ final class StoryInputComposer {
                     }
                     let attachmentAction = chatSession.captureDeferredSendAction()
                     if !attachments.isEmpty {
-                        self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.compactMap(\.fileWrapper)) |> deliverOnMainQueue).start(next: { [weak chatSession] urls in
+                        self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.map { ($0.data, $0.filename) }) |> deliverOnMainQueue).start(next: { [weak chatSession] urls in
                             if !urls.isEmpty, attachmentAction.takeIfCurrent() {
                                 chatSession?.showPreviewSender(urls, asMedia: true, caption: paste.state, analyticsContext: nil, journey: nil)
                             }
@@ -208,7 +207,9 @@ final class StoryInputComposer {
         let messages = state.mediaCall?.messages
         let sendAs = sendAsHost?.view.frame.size
         let storySize = StoryLayoutView.size
+        let stageX = Double(bar.stageX), pageWidth = Double(bar.view.superview?.frame.width ?? size.width)
         let facts: Value = .record([
+            "animated": .bool(animated), "stageX": .double(stageX), "pageWidth": .double(pageWidth),
             "live": .bool(isLive), "windowWidth": .double(size.width), "windowHeight": .double(size.height),
             "storyWidth": .double(storySize.width), "storyHeight": .double(storySize.height),
             "wide": .bool(state.wideInput), "recording": .bool(state.inputRecording != nil),
@@ -242,11 +243,7 @@ final class StoryInputComposer {
         bar.frame = host
         bar.activeRect = active
         field.textHeight = height
-        if !isLive, let context = StoryStagePlacement.rect(layout["context"]), let relative = StoryStagePlacement.rect(layout["relative"]) {
-            let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
-            transition.updateFrame(view: contextContainer, frame: context)
-            transition.updateFrame(view: contextRelative, frame: relative)
-        }
+        if let relative = StoryStagePlacement.rect(layout["relative"]) { contextRelative.frame = relative }
         bar.publish(value)
     }
 
@@ -403,7 +400,7 @@ final class StoryInputComposer {
         bar.view.addSubview(player)
         animation.triggerOn = (LottiePlayerTriggerFrame.last, { [weak self, weak player] in
             if let player {
-                performSubviewRemoval(player, animated: false)
+                player.removeFromSuperview()
                 if self?.effectView == player {
                     self?.effectView = nil
                 }

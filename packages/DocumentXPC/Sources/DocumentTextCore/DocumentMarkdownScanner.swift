@@ -12,7 +12,13 @@ public enum DocumentMarkdownScanner {
     }
 
     public static func replacingFormulas(in text: String, maximumLength: Int, accept: (String) -> String?) -> String {
-        replacingFormulas(text, maximumLength: maximumLength, accept: accept) ?? text
+        guard markdownContainsFormulaTrigger(text) else { return text }
+        return replacingFormulas(text, maximumLength: maximumLength, accept: accept) ?? text
+    }
+
+    static func markdownContainsFormulaTrigger(_ text: String) -> Bool {
+        for byte in text.utf8 where byte == 0x24 || byte == 0x5c { return true }
+        return false
     }
 
     static func rawTags<Units: RandomAccessCollection>(_ units: Units) -> [RawTag] where Units.Element == UInt16, Units.Index == Int {
@@ -176,14 +182,24 @@ public struct DocumentMarkdownBlockFormulas<Lines: RandomAccessCollection> where
     private typealias Closer = (line: Int, body: String, following: [Int: Int])
 
     private let lines: Lines
+    private let isFenced: [Bool]
     private var closers: [String: Closer] = [:]
 
-    public init(_ lines: Lines) {
+    public init(_ lines: Lines, isFenced: [Bool] = []) {
         self.lines = lines
+        self.isFenced = isFenced
     }
 
     public mutating func match(at start: Int, maximumLength: Int) -> Match? {
-        let (content, ending) = DocumentMarkdownScanner.content(of: lines[start])
+        let rawLine = lines[start]
+        var hasBlockPrefix = false
+        for byte in rawLine.utf8 {
+            if byte == 0x20 || byte == 0x09 { continue }
+            hasBlockPrefix = byte == 0x24 || byte == 0x5c
+            break
+        }
+        guard hasBlockPrefix else { return nil }
+        let (content, ending) = DocumentMarkdownScanner.content(of: rawLine)
         let indentation = content.prefix { $0 == " " || $0 == "\t" }
         let text = content[indentation.endIndex...]
         guard text.hasPrefix("$$") || text.hasPrefix("\\[") else { return nil }
@@ -202,6 +218,7 @@ public struct DocumentMarkdownBlockFormulas<Lines: RandomAccessCollection> where
 
     private func closer(_ mark: String, after start: Int, maximumLength: Int) -> Closer {
         for line in lines.indices[(start + 1)...] {
+            if line < isFenced.count, isFenced[line] { return (line, "", [:]) }
             let content = DocumentMarkdownScanner.content(of: lines[line]).content
             guard let close = content.firstUnescaped(mark, from: content.startIndex) else { continue }
             guard Self.isBlank(content[close.upperBound...]) else { return (line, "", [:]) }

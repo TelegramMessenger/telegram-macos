@@ -84,9 +84,9 @@ public final class ChatInputPartScreen {
     public var standaloneView: LoomView? { embedded?.view }
     public var theme: LoomTheme? { embedded?.view.theme ?? document?.view.theme }
 
-    public func updateStandaloneFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition = .immediate) {
+    public func updateStandaloneFrame(_ frame: NSRect) {
         standaloneFrame = frame
-        if let standaloneView, standaloneView.frame != frame { transition.updateFrame(view: standaloneView, frame: frame) }
+        standaloneView?.frame = frame
     }
 
     @discardableResult
@@ -116,7 +116,7 @@ public final class ChatInputPartScreen {
 
     public func value(of name: String) -> Value? { embedded?.view.runtime.value(of: name) ?? state[name] }
     public var menuView: LoomView? { embedded?.view ?? document?.view }
-    public var menuEvent: PlatformInputEvent? { menuView?.menuEvent }
+    public var menuEvent: PlatformInputEvent? { menuView?.menuEvent?.platformEvent }
     public func attach(to document: ChatInputDocumentHost, role: String, frame: NSRect? = nil, animated: Bool = false) {
         guard canAttach else { return }
         if let standaloneView {
@@ -211,7 +211,7 @@ public final class ChatInputDocumentHost {
     public private(set) var syncScheduled = false
     private var syncEnqueued = false, syncing = false, rendered = false
     private var batchDepth = 0, syncAfterBatch = false
-    private var pendingMotion: ChatInputDocumentMotion?
+    private var pendingMotion = Value.null
     var enhance: (() -> Value)?
     var onBoost: ((Int32) -> Void)?
     var onEffectMenu: ((String, Bool) -> Void)?
@@ -277,7 +277,7 @@ public final class ChatInputDocumentHost {
             } else if name == "effectEnded" {
                 self?.onEffectEnd?()
             } else if name == "composerStaged" {
-                self?.place(transition: args.first == .bool(true) ? .immediate : nil)
+                self?.place(motion: args.first == .bool(true) ? Value.null : nil)
             } else {
                 forward?(name, args)
             }
@@ -289,14 +289,14 @@ public final class ChatInputDocumentHost {
 
     deinit { if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) } }
 
-    public func updateTextEditor(frame: NSRect, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
-        fieldControl.updateEditor(frame: frame, textHeight: textHeight, transition: transition)
+    public func updateTextEditor(frame: NSRect, textHeight: CGFloat, motion: Value) {
+        fieldControl.updateEditor(frame: frame, textHeight: textHeight, motion: motion)
     }
 
-    func place(transition: ContainedViewLayoutTransition? = nil) {
+    func place(motion: Value? = nil) {
         let next = planningRuntime.value(of: "placements"), changed = next != lastPlacements
         lastPlacements = next
-        guard let transition else {
+        guard let motion else {
             if changed { scheduleSync() }
             return
         }
@@ -307,11 +307,11 @@ public final class ChatInputDocumentHost {
             }
             let target = physical(field.inputFrame("frame").offsetBy(dx: 0, dy: composerFrame.minY))
             if fieldView.frame != target {
-                if fieldView.frame == .zero || !transition.isAnimated { fieldView.frame = target } else { transition.updateFrame(view: fieldView, frame: target) }
+                LoomViewSlot(fieldView).move(to: target, curve: fieldView.frame == .zero ? nil : LoomCurve.parse(motion).1)
                 Hosts.current.dropStaleMoves(fieldView)
             }
         }
-        sync(transition: transition)
+        sync(motion: motion)
     }
 
     public func attach(_ part: ChatInputPartScreen, animated: Bool) {
@@ -356,7 +356,7 @@ public final class ChatInputDocumentHost {
             guard let self else { return }
             self.syncEnqueued = false
             guard self.syncScheduled else { return }
-            self.sync(motion: nil)
+            self.sync()
         }
     }
 
@@ -368,7 +368,7 @@ public final class ChatInputDocumentHost {
         guard syncAfterBatch else { return enqueueSync() }
         let motion = pendingMotion
         syncAfterBatch = false
-        pendingMotion = nil
+        pendingMotion = .null
         sync(motion: motion)
     }
 
@@ -390,12 +390,10 @@ public final class ChatInputDocumentHost {
         }
     }
 
-    public func sync(transition: ContainedViewLayoutTransition) { sync(motion: transition.isAnimated ? ChatInputDocumentMotion(transition) : nil) }
-
-    public func sync(motion: ChatInputDocumentMotion?) {
+    public func sync(motion: Value = .null) {
         if batchDepth > 0 {
             syncAfterBatch = true
-            pendingMotion = motion ?? pendingMotion
+            if motion != .null { pendingMotion = motion }
             return
         }
         guard !syncing else { return }
@@ -404,7 +402,7 @@ public final class ChatInputDocumentHost {
         defer { syncing = false; enqueueSync() }
         rendered = true
         let input = canvas.merging([
-            "motion": motion?.record ?? .null, "exits": .record(LoomRecord(exits.mapValues(Value.double))),
+            "motion": motion, "exits": .record(LoomRecord(exits.mapValues(Value.double))),
             "parts": .list(registered.map { part in
                 ["key": .string(part.key), "kind": .string(part.kind), "role": part.role.map(Value.string) ?? .null, "st": part.value,
                  "frame": part.roleFrame.map(ChatInputRootPlanner.rectValue) ?? .null, "appears": .bool(part.appears)]

@@ -1,4 +1,5 @@
 import argparse
+import functools
 import os
 import re
 import shutil
@@ -47,10 +48,9 @@ FILES = {
     "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
 }
 
-PARTS = (".cargo", "Sources", "engine", "native")
+PARTS = (".cargo", "Sources", "Tests", "engine", "native")
 EDITED = ("Sources", "engine")
 SERVICES_PACKAGE = 'let servicesPackage = "'
-LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 
 EXCLUDED = {
     "mtproto-engine": ["bench", "docs", "fuzz", "security", "scripts"],
@@ -96,8 +96,13 @@ def run(*command, cwd=None, **options):
     return subprocess.run([str(part) for part in command], cwd=cwd, check=True, **options)
 
 
+@functools.cache
+def linked_paths():
+    return files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
+
+
 def copy(source, target):
-    files.copy(source, target, EXCLUDED.get(source.name, ()), LINKED)
+    files.copy(source, target, EXCLUDED.get(source.name, ()), linked_paths())
 
 
 def reduced_lean_io(source):
@@ -167,7 +172,7 @@ def copy_generated(base, cache):
 
 
 def build_engine(base, cache):
-    for name in (".cargo", "native"):
+    for name in (".cargo", "Tests", "native"):
         copy(HERE / name, base / name)
     for name, source in SWIFT_SOURCES.items():
         copy(source, base / "Sources" / name)

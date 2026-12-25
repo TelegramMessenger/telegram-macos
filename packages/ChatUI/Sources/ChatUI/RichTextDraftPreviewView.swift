@@ -48,13 +48,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
 
         let scrollView = ScrollView(frame: .zero)
-        scrollView.drawsBackground = false
-        scrollView.contentView.drawsBackground = false
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
-        scrollView.verticalScrollElasticity = .allowed
-        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.adoptOverlayScroller()
         scrollView.documentView = document.view
         document.view.usesAppKitAccessibility = true
         document.view.claimsHitBeforeSubviews = { _ in true }

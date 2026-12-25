@@ -133,9 +133,9 @@ public final class ScreenSections {
 
     deinit { readiness.dispose() }
 
-    public func updateInsets(_ value: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
+    public func updateInsets(_ value: NSEdgeInsets) {
         insets = value
-        pages.forEach { $0.updateContainerContentInsets(value, transition: transition) }
+        pages.forEach { $0.updateContainerContentInsets(value, transition: .immediate) }
     }
 
     public func send(_ event: String, _ index: Int? = nil, _ animated: Bool = false) {
@@ -239,7 +239,7 @@ extension LoomScreenController {
     private func syncSectionsFrame() {
         guard let state = sections else { return }
         let frame = sectionsFrame(view.bounds.size)
-        if state.pager.view.frame != frame { ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInEaseOut).updateFrame(view: state.pager.view, frame: frame) }
+        if state.pager.view.frame != frame { LoomViewSlot(state.pager.view).move(to: frame, curve: LoomCurve(kind: .timing("easeInEaseOut"), duration: 0.2, delay: 0)) }
     }
 
     private func sectionItems(_ spec: LoomSectionsSpec) -> [LoomScreenHost]? {
@@ -257,7 +257,7 @@ extension LoomScreenController {
         }
         state.ids = spec.ids
         sections = state
-        state.updateInsets(sectionsContainerInsets, transition: .immediate)
+        state.updateInsets(sectionsContainerInsets)
         let container = state.pager
         container.view.update(context: environment.context)
         container.view.backgroundToken = "background"
@@ -358,10 +358,10 @@ extension LoomScreenController {
 
     func insetSectionsForSearch(_ shown: Bool, animated: Bool = true) {
         guard let state = sections else { return }
-        if let bar = contentSectionsBar { Hosts.current.fade(bar.view, to: shown ? 0 : 1, animated: animated); return }
+        if let bar = contentSectionsBar { bar.view.handle("search", [.bool(shown), .bool(animated)]); return }
         var insets = containerContentInsets
         if shown { insets.top += searchBand?.height ?? 0 }
-        state.updateInsets(insets, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+        state.updateInsets(insets)
     }
 
     public var selectedSectionId: String? {

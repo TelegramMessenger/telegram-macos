@@ -135,6 +135,118 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertFalse(files.fileExists(atPath: rejected.path))
     }
 
+    func testInitialPostsKeepOnlyTheLastAcceptedRevisionInAnyReplyOrder() throws {
+        daemon.holdsReplies = true
+        for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            for mask in 0..<8 {
+                let start = daemon.calls.count
+                let events = delegate.log.count
+                let accepted = (0..<3).filter { mask & (1 << $0) != 0 }
+                let pictures = try (0..<3).map { revision in
+                    daemon.rejects = !accepted.contains(revision)
+                    return try postPicture("story", title: String(revision))
+                }
+                XCTAssertTrue(pictures.allSatisfy { files.fileExists(atPath: $0.path) })
+                let winner = accepted.last.map(String.init)
+                XCTAssertEqual(daemon.shown.count, accepted.count)
+                order.forEach { daemon.answer(start + $0) }
+                XCTAssertTrue(pending().isEmpty)
+                XCTAssertEqual(Array(results.dropFirst(start)), order.map { accepted.contains($0) ? "story ok" : "story rejected" })
+                XCTAssertEqual(daemon.shown.count, winner == nil ? 0 : 1)
+                XCTAssertEqual(delegate.log.count, events + (winner == nil ? 0 : 1))
+                center.delivered { XCTAssertEqual($0.map { $0.userInfo["revision"] as? String }, accepted.suffix(1).map(String.init)) }
+                for (index, file) in pictures.enumerated() {
+                    XCTAssertEqual(files.fileExists(atPath: file.path), String(index) == winner)
+                }
+                if let winner {
+                    let id = try XCTUnwrap(daemon.shown.keys.first)
+                    XCTAssertEqual(daemon.shown[id], winner)
+                    daemon.emit(.invoked(id, action: "default"))
+                    XCTAssertEqual(delegate.log.last, "opened story/1")
+                    XCTAssertEqual(delegate.lastResponseRevision, winner)
+                }
+                XCTAssertTrue(daemon.shown.isEmpty)
+                XCTAssertTrue(pictures.allSatisfy { !files.fileExists(atPath: $0.path) })
+            }
+        }
+    }
+
+    func testNewerSuccessReleasesThePictureOfAnUnansweredPostImmediately() throws {
+        daemon.holdsReplies = true
+        var image = PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([1, 2, 3, 255])))
+        let hasImage = { [weak storage = image?.storage] in storage != nil }
+        post("m", image: image)
+        image = nil
+        XCTAssertTrue(hasImage())
+        let second = try postPicture("m", title: "second")
+        daemon.rejects = true
+        post("m", title: "third")
+        daemon.answer(1)
+        XCTAssertFalse(hasImage())
+        XCTAssertTrue(files.fileExists(atPath: second.path))
+        daemon.close(id: 2)
+        XCTAssertFalse(files.fileExists(atPath: second.path))
+        daemon.answer(2)
+        daemon.answer(0)
+        XCTAssertTrue(daemon.shown.isEmpty)
+        XCTAssertTrue(delivered().isEmpty)
+        XCTAssertEqual(results, ["m ok", "m rejected", "m ok"])
+        XCTAssertEqual(delegate.log, ["delivered m/1"])
+    }
+
+    func testEarlyReplyToFirstPostSurvivesRejectedUpdateAndClose() {
+        let reply = PlatformNotificationReplyAction(identifier: "reply", title: "Reply", buttonTitle: "Send", placeholder: "Message")
+        center.setCategories([PlatformNotificationCategory(identifier: "reply", reply: reply)])
+        daemon.holdsReplies = true
+        post("m", title: "first", category: "reply")
+        post("m", account: 2)
+        daemon.rejects = true
+        post("m", title: "second")
+        daemon.answer(0)
+        daemon.emit(.replied(1, text: "yes"))
+        daemon.close(id: 1)
+        XCTAssertTrue(delegate.log.isEmpty)
+        daemon.answer(2)
+        daemon.answer(1)
+        XCTAssertEqual(delegate.log, ["delivered m/1", "replied yes m/1", "delivered m/2"])
+        XCTAssertEqual(delegate.lastResponseRevision, "first")
+        XCTAssertEqual(delivered(), ["m/2"])
+        XCTAssertEqual(daemon.shown, [2: "m"])
+    }
+
+    func testCancellingAnInitialBurstDiscardsItsAcceptedBannerAndEarlyAction() throws {
+        daemon.holdsReplies = true
+        let first = try postPicture("m", title: "first")
+        post("m", title: "second")
+        daemon.emit(.invoked(1, action: "default"))
+        daemon.answer(0)
+        center.removePending(identifiers: ["m"])
+        XCTAssertFalse(files.fileExists(atPath: first.path))
+        XCTAssertEqual(daemon.shown, [2: "second"])
+        post("m", title: "repost")
+        daemon.answer(2)
+        daemon.answer(1)
+        XCTAssertEqual(daemon.shown, [3: "repost"])
+        XCTAssertEqual(delegate.log, ["delivered m/1"])
+        XCTAssertEqual(results, ["m ok", "m cancelled", "m ok"])
+    }
+
+    func testRestartRetriesOnlyTheLastUnansweredPostOfABurst() throws {
+        daemon.holdsReplies = true
+        let first = try postPicture("m", title: "first")
+        let second = try postPicture("m", title: "second")
+        post("m", title: "third")
+        daemon.answer(0)
+        daemon.holdsReplies = false
+        daemon.restart()
+        daemon.answer(1)
+        XCTAssertFalse(files.fileExists(atPath: first.path))
+        XCTAssertFalse(files.fileExists(atPath: second.path))
+        XCTAssertEqual(daemon.shown, [1: "third"])
+        XCTAssertEqual(results, ["m ok", "m cancelled", "m ok"])
+        XCTAssertEqual(delegate.log, ["delivered m/1"])
+    }
+
     func testRejectedEditKeepsLastAcceptedReplacementInEitherReplyOrder() throws {
         for (index, order) in [[0, 1], [3, 2]].enumerated() {
             let id = UInt32(index + 1)
@@ -456,10 +568,12 @@ private func label(_ notification: PlatformDeliveredNotification) -> String {
 
 private final class Delegate: PlatformNotificationsDelegate {
     private(set) var log: [String] = []
+    private(set) var lastResponseRevision: String?
 
     func platformNotificationDelivered(_ notification: PlatformDeliveredNotification) { log.append("delivered " + label(notification)) }
 
     func platformNotification(_ notification: PlatformDeliveredNotification, didReceive response: PlatformNotificationResponse) {
+        lastResponseRevision = notification.userInfo["revision"] as? String
         switch response {
         case .opened: log.append("opened " + label(notification))
         case let .replied(text): log.append("replied \(text) " + label(notification))

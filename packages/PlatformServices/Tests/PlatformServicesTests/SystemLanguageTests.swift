@@ -1,5 +1,8 @@
 import PlatformServices
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 
 final class SystemLanguageTests: XCTestCase {
     private func identifier(_ environment: [String: String]) -> String { SystemLanguage(environment: environment).identifier }
@@ -16,6 +19,14 @@ final class SystemLanguageTests: XCTestCase {
     func testTheLanguageListComesFirst() {
         XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LANGUAGE": "gsw:de"]), "gsw")
         XCTAssertEqual(identifier(["LANG": "C.UTF-8", "LANGUAGE": "de"]), "en")
+    }
+
+    func testAllLanguagesKeepTheirOrder() {
+        func languages(_ environment: [String: String]) -> [String] { SystemLanguage(environment: environment).languages }
+        XCTAssertEqual(languages(["LANG": "de_DE.UTF-8", "LANGUAGE": "gsw:de:gsw"]), ["gsw", "de", "de-DE"])
+        XCTAssertEqual(languages(["LANG": "ru_RU.UTF-8"]), ["ru-RU"])
+        XCTAssertEqual(languages(["LANG": "C.UTF-8", "LANGUAGE": "de"]), ["en"])
+        XCTAssertEqual(SystemLanguage(preferred: ["uk-UA", "../x", "en-US", "uk-UA"]).languages, ["uk-UA", "en-US"])
     }
 
     func testUnknownNamesFallBackToEnglish() {
@@ -60,7 +71,33 @@ final class SystemLanguageTests: XCTestCase {
         XCTAssertEqual(formats(["LANG": "en_US.UTF-8", "LC_TIME": "C.UTF-8"]), "en-US")
     }
 
+    func testTheClockReachesTheLocaleOnly() {
+        let formatter = DateFormatter()
+        for (hours, expected) in [("h23", false), ("h12", true)] {
+            let language = SystemLanguage(preferred: ["en-US"], formats: "en-US", hours: hours)
+            XCTAssertEqual(language.formatsIdentifier, "en-US")
+            XCTAssertEqual(language.locale.regionCode, "US")
+            (formatter.locale, formatter.dateStyle, formatter.timeStyle) = (language.locale, .none, .short)
+            let time = formatter.string(from: Date())
+            XCTAssertEqual(time.contains("AM") || time.contains("PM"), expected, time)
+        }
+    }
+
+    #if os(Windows) || os(Linux)
+    func testTheFormatsAreThoseOfTheSystem() {
+        XCTAssertEqual(SystemLanguage.formats, SystemLanguage.current.locale)
+        XCTAssertNotEqual(SystemLanguage.formats.regionCode, "001")
+    }
+    #endif
+
     #if os(Windows)
+    func testTheClockIsThatOfWindows() {
+        var text = [WCHAR](repeating: 0, count: 80)
+        XCTAssertGreaterThan(GetLocaleInfoEx(nil, LCTYPE(LOCALE_SSHORTTIME), &text, 80), 0)
+        let time = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: SystemLanguage.formats)
+        XCTAssertEqual(time?.contains("H"), String(decoding: text, as: UTF16.self).contains("H"))
+    }
+
     func testWindowsNamesARegion() {
         XCTAssertNotNil(SystemLanguage.current.locale.regionCode)
         XCTAssertNotEqual(SystemLanguage.current.locale.regionCode, "001")

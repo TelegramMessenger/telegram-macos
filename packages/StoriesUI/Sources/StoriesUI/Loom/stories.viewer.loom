@@ -42,6 +42,7 @@ state storyMenuRows = []
 state avatarMenuRows = nil
 state swipeX = 0
 state swipeY = 0
+state stageY = 0
 state reactionPopRun = 0
 state pageAppearRun = 0
 state page = 1
@@ -537,13 +538,13 @@ on stageScroll(dx, dy, phase) {
                 }
             }
             if swipeY != 0 && data.ready {
-                ui.publish(["dragStage", scrollResistance(swipeY), false])
+                stageY = scrollResistance(swipeY)
             }
         }
     } else if (phase == "ended" || phase == "cancelled") && (swipeX != 0 || swipeY != 0) {
         let released = phase == "ended"
         if data.ready {
-            ui.publish(["dragStage", 0, true])
+            if stageY != 0 { withAnimation(0.2) { stageY = 0 } }
             if released { releaseStage(swipeY) }
         }
         if swipeY != 0 { ui.publish(["transition", false]) }
@@ -829,7 +830,7 @@ StoryViewerCanvas(width: vw(), height: vh()) {
 
     ZStack(alignment: .topLeading) {
         for id in slice(stagePages(), 0, 2) key id {
-            Media(pageName(id)).frame(width: vw(), height: vh()).backface(false).id("stage." + str(id))
+            Media(pageName(id)).frame(width: vw(), height: vh()).offset(y: stageY).backface(false).id("stage." + str(id))
         }
     }.frame(width: vw(), height: vh()).cube(stageCube()).id("stageCube")
 

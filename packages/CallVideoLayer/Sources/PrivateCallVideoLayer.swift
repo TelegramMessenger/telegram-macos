@@ -1,3 +1,4 @@
+#if canImport(Darwin)
 import Foundation
 import Metal
 import MetalEngine
@@ -241,3 +242,4 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         })
     }
 }
+#endif

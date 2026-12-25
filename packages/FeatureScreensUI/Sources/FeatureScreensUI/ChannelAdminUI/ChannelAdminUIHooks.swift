@@ -16,7 +16,3 @@ public extension AppAction where Input == (TelegramChannel, Peer, ChannelPartici
 public extension AppAction where Input == APController, Output == Void {
     static var channelAdminPlayAudio: Self { .init("channelAdmin.playAudio") }
 }
-
-public extension AppAction where Input == (PeerId, String), Output == Signal<(PeerId, ChannelParticipant?)?, NoError> {
-    static var channelAdminCandidate: Self { .init("channelAdmin.candidate") }
-}

@@ -42,6 +42,11 @@ struct P256Field: Equatable {
         }
     }
 
+    var isZeroMask: UInt64 {
+        let any = limb0 | limb1 | limb2 | limb3
+        return 0 &- (((any | (0 &- any)) &>> 63) ^ 1)
+    }
+
     var inverse: P256Field {
         let ones2 = squared * self, ones3 = ones2.squared * self, ones6 = ones3.squared(3) * ones3
         let ones12 = ones6.squared(6) * ones6, ones15 = ones12.squared(3) * ones3
@@ -56,13 +61,27 @@ struct P256Field: Equatable {
         return result
     }
 
+    @inline(__always)
     func masked(_ mask: UInt64) -> P256Field {
         P256Field(limb0 & mask, limb1 & mask, limb2 & mask, limb3 & mask)
     }
 
+    @inline(__always)
+    func selecting(_ other: P256Field, when mask: UInt64) -> P256Field {
+        P256Field(limb0 ^ ((limb0 ^ other.limb0) & mask), limb1 ^ ((limb1 ^ other.limb1) & mask),
+                  limb2 ^ ((limb2 ^ other.limb2) & mask), limb3 ^ ((limb3 ^ other.limb3) & mask))
+    }
+
+    @inline(__always)
     static func | (left: P256Field, right: P256Field) -> P256Field {
         P256Field(left.limb0 | right.limb0, left.limb1 | right.limb1, left.limb2 | right.limb2, left.limb3 | right.limb3)
     }
+
+    var doubled: P256Field {
+        P256Field(reducing: limb0 &<< 1, limb1 &<< 1 | limb0 &>> 63, limb2 &<< 1 | limb1 &>> 63, limb3 &<< 1 | limb2 &>> 63, carry: limb3 &>> 63)
+    }
+
+    var negated: P256Field { .zero - self }
 
     static func + (left: P256Field, right: P256Field) -> P256Field {
         var carry: UInt64 = 0
@@ -170,6 +189,11 @@ struct P256Field: Equatable {
     }
 }
 
+private struct P256Affine {
+    static let zero = P256Affine(x: .zero, y: .zero)
+    let x, y: P256Field
+}
+
 struct P256Point {
     static let identity = P256Point(x: .zero, y: .one, z: .zero)
     static let base = P256Point(x: [
@@ -182,6 +206,33 @@ struct P256Point {
         0x5a, 0xc6, 0x35, 0xd8, 0xaa, 0x3a, 0x93, 0xe7, 0xb3, 0xeb, 0xbd, 0x55, 0x76, 0x98, 0x86, 0xbc, 0x65, 0x1d, 0x06, 0xb0, 0xcc, 0x53, 0xb0, 0xf6, 0x3b, 0xce, 0x3c, 0x3e, 0x27, 0xd2, 0x60, 0x4b,
     ])!
 
+    private static let baseTables: [[P256Affine]] = {
+        var jacobians: [P256Point] = []
+        jacobians.reserveCapacity(16)
+        var step = P256Point.base
+        for _ in 0 ..< 16 {
+            jacobians.append(step)
+            for _ in 0 ..< 16 { step = step.doubled }
+        }
+        let bases = batchToAffine(jacobians)
+        var allJac: [P256Point] = []
+        allJac.reserveCapacity(16 * 15)
+        for chunk in 0 ..< 16 {
+            let b = bases[chunk]
+            let start = chunk * 15
+            allJac.append(P256Point(x: b.x, y: b.y, z: .one))
+            for index in 1 ..< 15 {
+                if index & 1 == 1 {
+                    allJac.append(allJac[start + (index >> 1)].doubled)
+                } else {
+                    allJac.append(allJac[start + index - 1].addingDisjoint(b, isIdentity: 0))
+                }
+            }
+        }
+        let allAffine = batchToAffine(allJac)
+        return (0 ..< 16).map { chunk in Array(allAffine[chunk * 15 ..< chunk * 15 + 15]) }
+    }()
+
     private let x, y, z: P256Field
 
     private init(x: P256Field, y: P256Field, z: P256Field) {
@@ -190,64 +241,156 @@ struct P256Point {
 
     init?(x: [UInt8], y: [UInt8]) {
         guard let x = P256Field(bytes: x), let y = P256Field(bytes: y) else { return nil }
-        let threeX = x + x + x
-        guard y * y == x * x * x - threeX + Self.coefficient else { return nil }
+        let threeX = x.doubled + x
+        guard y.squared == x.squared * x - threeX + Self.coefficient else { return nil }
         self.init(x: x, y: y, z: .one)
     }
 
     var coordinates: (x: [UInt8], y: [UInt8])? {
         guard z != .zero else { return nil }
-        let inverse = z.inverse
-        return ((x * inverse).bytes, (y * inverse).bytes)
+        let zInv = z.inverse
+        let zInv2 = zInv.squared
+        return ((x * zInv2).bytes, (y * zInv2 * zInv).bytes)
     }
 
-    static func + (left: P256Point, right: P256Point) -> P256Point {
-        let xx = left.x * right.x, yy = left.y * right.y, zz = left.z * right.z
-        let xy = (left.x + left.y) * (right.x + right.y) - xx - yy
-        let yz = (left.y + left.z) * (right.y + right.z) - yy - zz
-        let xz = (left.x + left.z) * (right.x + right.z) - xx - zz
-        let threeZZ = zz + zz + zz
-        let slope = xz - coefficient * zz, offset = coefficient * xz - threeZZ - xx
-        let threeSlopes = slope + slope + slope, threeOffsets = offset + offset + offset
-        let sum = yy + threeSlopes, difference = yy - threeSlopes
-        let spread = xx + xx + xx - threeZZ
-        return P256Point(x: xy * sum - yz * threeOffsets, y: sum * difference + spread * threeOffsets, z: yz * difference + xy * spread)
+    @inline(__always)
+    private func selecting(_ other: P256Point, when mask: UInt64) -> P256Point {
+        P256Point(x: x.selecting(other.x, when: mask), y: y.selecting(other.y, when: mask), z: z.selecting(other.z, when: mask))
     }
 
     var doubled: P256Point {
-        let xx = x.squared, yy = y.squared, zz = z.squared, xy = x * y, yz = y * z, xz = x * z
-        let twoXY = xy + xy, twoYZ = yz + yz, twoXZ = xz + xz
-        let threeZZ = zz + zz + zz
-        let slope = Self.coefficient * zz - twoXZ, offset = Self.coefficient * twoXZ - threeZZ - xx
-        let threeSlopes = slope + slope + slope, threeOffsets = offset + offset + offset
-        let sum = yy + threeSlopes, difference = yy - threeSlopes
-        let spread = xx + xx + xx - threeZZ
-        let twoZ = twoYZ * yy, fourZ = twoZ + twoZ
-        return P256Point(x: twoXY * difference - twoYZ * threeOffsets, y: sum * difference + spread * threeOffsets, z: fourZ + fourZ)
+        let delta = z.squared
+        let gamma = y.squared
+        let beta = x * gamma
+        let alpha = (x - delta) * (x + delta)
+        let alpha3 = alpha.doubled + alpha
+        let beta4 = beta.doubled.doubled
+        let x3 = alpha3.squared - beta4.doubled
+        let z3 = (y + z).squared - gamma - delta
+        let y3 = alpha3 * (beta4 - x3) - gamma.doubled.squared.doubled
+        return P256Point(x: x3, y: y3, z: z3)
     }
 
-    func multiplied(bySecret scalar: [UInt8]) -> P256Point {
-        var multiples = [Self.identity, self]
-        for index in 2 ..< 16 {
-            multiples.append(index % 2 == 0 ? multiples[index / 2].doubled : multiples[index - 1] + self)
+    private func addingDisjoint(_ q: P256Affine, isIdentity qZero: UInt64) -> P256Point {
+        let z1z1 = z.squared
+        let u2 = q.x * z1z1
+        let s2 = q.y * z * z1z1
+        let h = u2 - x
+        let hh = h.squared
+        let i4 = hh.doubled.doubled
+        let j = h * i4
+        let r = (s2 - y).doubled
+        let v = x * i4
+        let x3 = r.squared - j - v.doubled
+        let y3 = r * (v - x3) - (y * j).doubled
+        let z3 = (z + h).squared - z1z1 - hh
+        let sum = P256Point(x: x3, y: y3, z: z3)
+        let pZero = z.isZeroMask
+        let fromQ = sum.selecting(P256Point(x: q.x, y: q.y, z: .one), when: pZero)
+        return fromQ.selecting(self, when: qZero)
+    }
+
+    private static func batchToAffine(_ points: [P256Point]) -> [P256Affine] {
+        let count = points.count
+        var products = [P256Field](repeating: .one, count: count)
+        products[0] = points[0].z
+        for index in 1 ..< count {
+            products[index] = products[index - 1] * points[index].z
         }
+        var inverse = products[count - 1].inverse
+        var affine = [P256Affine](repeating: .zero, count: count)
+        for index in stride(from: count - 1, through: 1, by: -1) {
+            let zInv = inverse * products[index - 1]
+            inverse = inverse * points[index].z
+            let zInv2 = zInv.squared
+            affine[index] = P256Affine(x: points[index].x * zInv2, y: points[index].y * zInv2 * zInv)
+        }
+        let zInv0 = inverse
+        let zInv02 = zInv0.squared
+        affine[0] = P256Affine(x: points[0].x * zInv02, y: points[0].y * zInv02 * zInv0)
+        return affine
+    }
+
+    private static func affineMultiples(of base: P256Affine, count: Int) -> [P256Affine] {
+        var jac: [P256Point] = []
+        jac.reserveCapacity(count)
+        jac.append(P256Point(x: base.x, y: base.y, z: .one))
+        for index in 1 ..< count {
+            if index & 1 == 1 {
+                jac.append(jac[index >> 1].doubled)
+            } else {
+                jac.append(jac[index - 1].addingDisjoint(base, isIdentity: 0))
+            }
+        }
+        return batchToAffine(jac)
+    }
+
+    static func multipliedBase(bySecret scalar: [UInt8]) -> P256Point {
+        let tables = Self.baseTables
         var sum = Self.identity
-        for byte in scalar {
-            sum = sum.doubled.doubled.doubled.doubled + Self.entry(byte >> 4, of: multiples)
-            sum = sum.doubled.doubled.doubled.doubled + Self.entry(byte & 15, of: multiples)
+        for step in 0 ..< 4 {
+            if step > 0 {
+                sum = sum.doubled.doubled.doubled.doubled
+            }
+            let byteOffset = step >> 1
+            let highNibble = step & 1 == 0
+            for chunk in 0 ..< 16 {
+                let byte = scalar[(15 - chunk) * 2 + byteOffset]
+                let digit = highNibble ? (byte >> 4) : (byte & 15)
+                let (point, isZero) = entry(UInt64(digit), of: tables[chunk])
+                sum = sum.addingDisjoint(point, isIdentity: isZero)
+            }
         }
         return sum
     }
 
-    private static func entry(_ digit: UInt8, of points: [P256Point]) -> P256Point {
-        var x = P256Field.zero, y = P256Field.zero, z = P256Field.zero
-        for index in points.indices {
-            let mask = 0 &- ((UInt64(index) ^ UInt64(digit)) &- 1) &>> 63
-            let point = points[index]
-            x = x | point.x.masked(mask)
-            y = y | point.y.masked(mask)
-            z = z | point.z.masked(mask)
+    func multiplied(bySecret scalar: [UInt8]) -> P256Point {
+        let multiples = Self.affineMultiples(of: P256Affine(x: x, y: y), count: 16)
+        @inline(__always) func readBE(_ start: Int) -> UInt64 {
+            UInt64(scalar[start]) << 56 | UInt64(scalar[start + 1]) << 48 | UInt64(scalar[start + 2]) << 40 | UInt64(scalar[start + 3]) << 32
+                | UInt64(scalar[start + 4]) << 24 | UInt64(scalar[start + 5]) << 16 | UInt64(scalar[start + 6]) << 8 | UInt64(scalar[start + 7])
         }
-        return P256Point(x: x, y: y, z: z)
+        let w0 = readBE(24), w1 = readBE(16), w2 = readBE(8), w3 = readBE(0)
+        @inline(__always) func window(_ bitPos: Int) -> UInt64 {
+            if bitPos < 0 { return (w0 &<< 1) & 63 }
+            let wordIndex = bitPos >> 6
+            let bitOffset = bitPos & 63
+            let low: UInt64
+            let high: UInt64
+            switch wordIndex {
+            case 0: low = w0; high = w1
+            case 1: low = w1; high = w2
+            case 2: low = w2; high = w3
+            default: low = w3; high = 0
+            }
+            let raw = bitOffset == 0 ? low : (low &>> bitOffset) | (high &<< (64 - bitOffset))
+            return raw & 63
+        }
+        let topDigit = ((w3 &>> 62) &+ 1) &>> 1
+        let (topPoint, topZero) = Self.entry(topDigit, of: multiples)
+        var sum = P256Point(x: topPoint.x, y: topPoint.y, z: .one).selecting(Self.identity, when: topZero)
+        for index in stride(from: 50, through: 0, by: -1) {
+            sum = sum.doubled.doubled.doubled.doubled.doubled
+            let raw = window(index * 5 - 1)
+            let signMask = 0 &- (raw &>> 5)
+            let absDigit = ((raw ^ (signMask & 63)) &+ 1) &>> 1
+            let (basePoint, isZero) = Self.entry(absDigit, of: multiples)
+            let signedPoint = P256Affine(x: basePoint.x, y: basePoint.y.selecting(basePoint.y.negated, when: signMask))
+            sum = sum.addingDisjoint(signedPoint, isIdentity: isZero)
+        }
+        return sum
+    }
+
+    private static func entry(_ digit: UInt64, of points: [P256Affine]) -> (point: P256Affine, isZero: UInt64) {
+        var rx = P256Field.zero, ry = P256Field.zero
+        for index in 0 ..< points.count {
+            let diff = UInt64(index + 1) ^ digit
+            let mask = 0 &- (((diff | (0 &- diff)) &>> 63) ^ 1)
+            let point = points[index]
+            rx = rx | point.x.masked(mask)
+            ry = ry | point.y.masked(mask)
+        }
+        let isZero = 0 &- (((digit | (0 &- digit)) &>> 63) ^ 1)
+        return (P256Affine(x: rx, y: ry), isZero)
     }
 }

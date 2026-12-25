@@ -55,6 +55,7 @@ private struct DocumentRTFReader {
         var fallback = 1
         var fieldLink = -1
         var ownsDestination = false
+        var namesPicture = false
     }
 
     private struct Run {
@@ -71,7 +72,9 @@ private struct DocumentRTFReader {
     private var index = 0
     private var state = State()
     private var stack: [State] = []
-    private var text: [UInt16] = []
+    private var text: [UInt8] = []
+    private var textUnits = 0
+    private var pendingHighSurrogate: UInt16 = 0
     private var runs: [Run] = []
     private var paragraphRun = 0
     private var startsRun = true
@@ -98,18 +101,56 @@ private struct DocumentRTFReader {
         self.sanitized = sanitized
         textLimit = sanitized ? DocumentTextPolicy.maximumTextUnits : DocumentLimits.maximumTextUnits
         runLimit = min(DocumentTextPolicy.maximumRuns, DocumentLimits.maximumRuns)
+        text.reserveCapacity(min(bytes.count, 4096))
+        stack.reserveCapacity(16)
     }
 
     mutating func read() -> DocumentAttributedText? {
-        guard bytes.starts(with: Array("{\\rtf".utf8)) else { return nil }
-        while index < bytes.count, !failed {
+        let count = bytes.count
+        guard count >= 5, bytes[0] == 0x7b, bytes[1] == 0x5c, bytes[2] == 0x72, bytes[3] == 0x74, bytes[4] == 0x66 else { return nil }
+        while index < count, !failed {
+            if state.destination == .skipped {
+                let runStart = index
+                while index < count {
+                    let b = bytes[index]
+                    if b == 0x7b || b == 0x7d || b == 0x5c { break }
+                    index += 1
+                }
+                if index > runStart {
+                    work += index - runStart
+                    if index >= count { break }
+                }
+            } else if state.destination == .text, skipping == 0, !pairOpen, pending.isEmpty {
+                let first = bytes[index]
+                if first >= 0x20, first < 0x7b, first != 0x5c {
+                    let remaining = textLimit - textUnits
+                    if remaining > 0 {
+                        if startsRun { openRun() }
+                        if pendingHighSurrogate != 0 { closeSurrogate() }
+                        let limit = min(count, index + remaining)
+                        let runStart = index
+                        index += 1
+                        while index < limit {
+                            let b = bytes[index]
+                            if b < 0x20 || b >= 0x7b || b == 0x5c { break }
+                            index += 1
+                        }
+                        let runLen = index - runStart
+                        text.append(contentsOf: bytes[runStart ..< index])
+                        textUnits += runLen
+                        work += runLen
+                        if index >= count { break }
+                        continue
+                    }
+                }
+            }
             work += 1
             let byte = bytes[index]
             index += 1
             switch byte {
             case 0x7b: open()
             case 0x7d:
-                if stack.count > 1 { close() } else { index = bytes.count }
+                if stack.count > 1 { close() } else { index = count }
             case 0x5c: control()
             case 0x0a, 0x0d, 0x00: break
             default: character(byte)
@@ -119,6 +160,15 @@ private struct DocumentRTFReader {
         endParagraph()
         guard !failed else { return nil }
         return output()
+    }
+
+    private mutating func openRun() {
+        startsRun = false
+        if runs.count == paragraphRun || runs.last?.style != state.style {
+            closeSurrogate()
+            runs.append(Run(start: textUnits, style: linked(state.style)))
+            if runs.count > runLimit + 1 { failed = true }
+        }
     }
 
     private mutating func open() {
@@ -146,6 +196,7 @@ private struct DocumentRTFReader {
             state.fieldLink = link(DocumentRTFField.address(instruction))
             instruction = []
         }
+        if inner.namesPicture, inner.ownsDestination { skipping = 1 }
     }
 
     private mutating func link(_ address: String?) -> Int {
@@ -156,7 +207,8 @@ private struct DocumentRTFReader {
     }
 
     private mutating func control() {
-        guard index < bytes.count else { return }
+        let count = bytes.count
+        guard index < count else { return }
         let first = bytes[index]
         guard Self.isLetter(first) else {
             index += 1
@@ -165,15 +217,26 @@ private struct DocumentRTFReader {
         }
         flush()
         let start = index
-        while index < bytes.count, Self.isLetter(bytes[index]) { index += 1 }
+        var a: UInt64 = 0
+        var b: UInt64 = 0
+        while index < count, Self.isLetter(bytes[index]) {
+            let offset = index - start
+            if offset < 8 {
+                a = a << 8 | UInt64(bytes[index])
+            } else if offset < 16 {
+                b = b << 8 | UInt64(bytes[index])
+            }
+            index += 1
+        }
         let length = index - start
-        let name = length <= 24 ? String(decoding: bytes[start ..< index], as: UTF8.self) : ""
         var value: Int?
         var cursor = index
-        let negative = cursor < bytes.count && bytes[cursor] == 0x2d
+        let negative = cursor < count && bytes[cursor] == 0x2d
         if negative { cursor += 1 }
-        while cursor < bytes.count, (0x30 ... 0x39).contains(bytes[cursor]) {
-            value = min(Int(Int32.max), (value ?? 0) * 10 + Int(bytes[cursor] - 0x30))
+        while cursor < count {
+            let d = bytes[cursor] &- 0x30
+            if d >= 10 { break }
+            value = min(Int(Int32.max), (value ?? 0) * 10 + Int(d))
             cursor += 1
         }
         if value != nil {
@@ -181,17 +244,27 @@ private struct DocumentRTFReader {
             if negative { value = value.map { -$0 } }
         }
         work += index - start
-        if index < bytes.count, bytes[index] == 0x20 { index += 1 }
+        if index < count, bytes[index] == 0x20 { index += 1 }
         let marked = optional
         optional = false
-        if name == "bin" {
-            index += min(max(0, value ?? 0), bytes.count - index)
+        if length == 3, a == Self.binWord {
+            index += min(max(0, value ?? 0), count - index)
             skipping = 0
             return
         }
         guard state.destination != .skipped else { return }
         skipping = 0
-        guard let word = Self.words[name] else {
+        let word: DocumentRTFWord?
+        if length == 1 {
+            word = Self.singleLetterWords[Int(a) - 0x41]
+        } else if length <= 8 {
+            word = Self.shortWords[a]
+        } else if length <= 16 {
+            word = Self.longWords[WordKey(a, b)]
+        } else {
+            word = nil
+        }
+        guard let word else {
             if marked { enter(.skipped) }
             return
         }
@@ -270,22 +343,39 @@ private struct DocumentRTFReader {
             if unit == 0x3b { finishFont() } else if (font?.value.name.count ?? 256) < 128 { font?.value.name.append(unit) }
         case .text:
             guard unit != 0, !sanitized || unit != 0xfffc else { return }
-            guard text.count < textLimit else {
+            guard textUnits < textLimit else {
                 failed = true
                 return
             }
-            if startsRun {
-                startsRun = false
-                if runs.count == paragraphRun || runs.last?.style != state.style {
-                    closeSurrogate()
-                    runs.append(Run(start: text.count, style: linked(state.style)))
-                    if runs.count > runLimit + 1 { failed = true }
-                }
+            if startsRun { openRun() }
+            if unit < 0x80 {
+                if pendingHighSurrogate != 0 { closeSurrogate() }
+                text.append(UInt8(unit))
+            } else if unit < 0x800 {
+                if pendingHighSurrogate != 0 { closeSurrogate() }
+                text.append(UInt8(0xc0 | (unit >> 6)))
+                text.append(UInt8(0x80 | (unit & 0x3f)))
+            } else if unit < 0xd800 || unit > 0xdfff {
+                if pendingHighSurrogate != 0 { closeSurrogate() }
+                text.append(UInt8(0xe0 | (unit >> 12)))
+                text.append(UInt8(0x80 | ((unit >> 6) & 0x3f)))
+                text.append(UInt8(0x80 | (unit & 0x3f)))
+            } else if unit < 0xdc00 {
+                if pendingHighSurrogate != 0 { closeSurrogate() }
+                pendingHighSurrogate = unit
+            } else if pendingHighSurrogate != 0 {
+                let scalar = 0x10000 + (UInt32(pendingHighSurrogate - 0xd800) << 10) + UInt32(unit - 0xdc00)
+                pendingHighSurrogate = 0
+                text.append(UInt8(0xf0 | (scalar >> 18)))
+                text.append(UInt8(0x80 | ((scalar >> 12) & 0x3f)))
+                text.append(UInt8(0x80 | ((scalar >> 6) & 0x3f)))
+                text.append(UInt8(0x80 | (scalar & 0x3f)))
+            } else {
+                text.append(0xef)
+                text.append(0xbf)
+                text.append(0xbd)
             }
-            let isLow = (0xdc00 ... 0xdfff).contains(unit)
-            let followsHigh = text.last.map { (0xd800 ... 0xdbff).contains($0) } == true
-            if followsHigh, !isLow { closeSurrogate() }
-            text.append(isLow && !followsHigh ? 0xfffd : unit)
+            textUnits += 1
         }
     }
 
@@ -303,7 +393,12 @@ private struct DocumentRTFReader {
     }
 
     private mutating func closeSurrogate() {
-        if let last = text.last, (0xd800 ... 0xdbff).contains(last) { text[text.count - 1] = 0xfffd }
+        if pendingHighSurrogate != 0 {
+            text.append(0xef)
+            text.append(0xbf)
+            text.append(0xbd)
+            pendingHighSurrogate = 0
+        }
     }
 
     private mutating func newline() {
@@ -337,12 +432,20 @@ private struct DocumentRTFReader {
                 append(UInt16(truncatingIfNeeded: value))
                 skipping = state.fallback
             }
-        case .fallback: state.fallback = min(max(0, value ?? 1), 255)
-        case let .character(unit): append(unit)
+            return
+        case .fallback:
+            state.fallback = min(max(0, value ?? 1), 255)
+            return
+        case let .character(unit):
+            append(unit)
+            return
         case .paragraph: newline()
         case .section: endParagraph()
         case .skipped: enter(.skipped)
-        case .ignored: break
+        case .pictureName:
+            enter(.skipped)
+            state.namesPicture = true
+        case .ignored: return
         case .codePage: documentPage = DocumentRTFCodePage(value ?? 1252)
         case let .page(number): documentPage = DocumentRTFCodePage(number)
         case .fonts: enter(.fonts)
@@ -424,41 +527,76 @@ private struct DocumentRTFReader {
     }
 
     private func output() -> DocumentAttributedText {
-        var names: [Int: String] = [:]
+        var names: [Int: String?] = [:]
         var result: [DocumentTextRun] = []
         result.reserveCapacity(runs.count)
+        var lastFontNumber = Int.min
+        var lastFont: DocumentRTFFont?
+        var lastFontName: String?
         for (position, run) in runs.enumerated() {
-            let end = position + 1 < runs.count ? runs[position + 1].start : text.count
+            let end = position + 1 < runs.count ? runs[position + 1].start : textUnits
             let style = run.style
-            let font = fonts[style.font]
-            if names[style.font] == nil, let font { names[style.font] = String(decoding: font.name, as: UTF16.self) }
+            if style.font != lastFontNumber {
+                lastFontNumber = style.font
+                lastFont = fonts[style.font]
+                if let cached = names[style.font] {
+                    lastFontName = cached
+                } else if let font = lastFont {
+                    let decoded = String(decoding: font.name, as: UTF16.self)
+                    let valid = decoded.isEmpty || decoded.utf8.count > 256 ? nil : decoded
+                    names[style.font] = valid
+                    lastFontName = valid
+                } else {
+                    lastFontName = nil
+                }
+            }
             let size = Double(style.halfPoints) / 2
-            let name = names[style.font].flatMap { $0.isEmpty || $0.utf8.count > 256 ? nil : $0 }
-            let isBold = style.bold || font?.isBold == true
-            let isItalic = style.italic || font?.isItalic == true
+            let isBold = style.bold || lastFont?.isBold == true
+            let isItalic = style.italic || lastFont?.isItalic == true
             let underline = style.underline == 0 ? nil : style.underline
             let strikethrough = style.strikethrough == 0 ? nil : style.strikethrough
             let link = style.link < 0 ? nil : links[style.link]
             let alignment = run.alignment < 0 ? nil : run.alignment
             result.append(DocumentTextRun(
-                location: run.start, length: end - run.start, fontName: name, fontSize: (1 ... 512).contains(size) ? size : nil,
-                bold: isBold, italic: isItalic, monospaced: font?.isFixed == true, underline: underline, strikethrough: strikethrough,
+                location: run.start, length: end - run.start, fontName: lastFontName, fontSize: (1 ... 512).contains(size) ? size : nil,
+                bold: isBold, italic: isItalic, monospaced: lastFont?.isFixed == true, underline: underline, strikethrough: strikethrough,
                 foreground: color(style.foreground, unless: 0), background: color(style.background, unless: 1),
                 link: link, alignment: alignment
             ))
         }
-        return DocumentAttributedText(text: String(decoding: text, as: UTF16.self), runs: result)
+        return DocumentAttributedText(text: String(decoding: text, as: UTF8.self), runs: result)
     }
 
     private func color(_ number: Int, unless plain: Double) -> [Double]? {
         guard number > 0, number < colors.count else { return nil }
         if number < exactColors.count, let exact = exactColors[number] { return exact }
-        guard let value = colors[number], value != [plain, plain, plain, 1] else { return nil }
+        guard let value = colors[number] else { return nil }
+        if value.count == 4, value[0] == plain, value[1] == plain, value[2] == plain, value[3] == 1 { return nil }
         return value
     }
 
-    private static func isLetter(_ byte: UInt8) -> Bool {
-        (0x61 ... 0x7a).contains(byte) || (0x41 ... 0x5a).contains(byte)
+    private struct WordKey: Hashable {
+        let a: UInt64
+        let b: UInt64
+
+        init(_ a: UInt64, _ b: UInt64) {
+            self.a = a
+            self.b = b
+        }
+
+        init(_ name: String) {
+            var a: UInt64 = 0
+            var b: UInt64 = 0
+            for (offset, byte) in name.utf8.enumerated() {
+                if offset < 8 { a = a << 8 | UInt64(byte) } else { b = b << 8 | UInt64(byte) }
+            }
+            self.a = a
+            self.b = b
+        }
+    }
+
+    @inline(__always) private static func isLetter(_ byte: UInt8) -> Bool {
+        (byte | 0x20) &- 0x61 < 26
     }
 
     private static func hex(_ byte: UInt8) -> UInt8? {
@@ -471,12 +609,34 @@ private struct DocumentRTFReader {
     }
 
     private static let fixedFamilies = ["andale mono", "cascadia", "consolas", "courier", "dejavu sans mono", "jetbrains mono", "liberation mono", "lucida console", "menlo", "monaco", "sf mono", "sfmono"]
-
-    private static let words = DocumentRTFWord.table
+    private static let binWord = WordKey("bin").a
+    private static let singleLetterWords: [DocumentRTFWord?] = {
+        var result = [DocumentRTFWord?](repeating: nil, count: 0x7b - 0x41)
+        for (name, word) in DocumentRTFWord.table where name.utf8.count == 1 {
+            let code = Int(name.utf8[name.utf8.startIndex])
+            if code >= 0x41, code < 0x7b { result[code - 0x41] = word }
+        }
+        return result
+    }()
+    private static let shortWords: [UInt64: DocumentRTFWord] = {
+        var result: [UInt64: DocumentRTFWord] = [:]
+        result.reserveCapacity(DocumentRTFWord.table.count)
+        for (name, word) in DocumentRTFWord.table where name.utf8.count > 1 && name.utf8.count <= 8 {
+            result[WordKey(name).a] = word
+        }
+        return result
+    }()
+    private static let longWords: [WordKey: DocumentRTFWord] = {
+        var result: [WordKey: DocumentRTFWord] = [:]
+        for (name, word) in DocumentRTFWord.table where name.utf8.count > 8 {
+            result[WordKey(name)] = word
+        }
+        return result
+    }()
 }
 
 private enum DocumentRTFWord {
-    case unicode, fallback, character(UInt16), paragraph, section, skipped, ignored
+    case unicode, fallback, character(UInt16), paragraph, section, skipped, pictureName, ignored
     case codePage, page(Int), fonts, colors, exactColors, field, instruction, result
     case defaultFont, font, fixed, pitch, charset, fontPage, component(Int)
     case screenColor, otherColor, exactComponent
@@ -492,7 +652,7 @@ private enum DocumentRTFWord {
             "emspace": .character(0x2003), "enspace": .character(0x2002),
             "zwj": .character(0x200d), "zwnj": .character(0x200c),
             "ansicpg": .codePage, "ansi": .page(1252), "mac": .page(10_000), "pc": .page(437), "pca": .page(850),
-            "fonttbl": .fonts, "colortbl": .colors, "field": .field, "cs": .ignored, "fldinst": .instruction, "fldrslt": .result,
+            "fonttbl": .fonts, "colortbl": .colors, "field": .field, "cs": .ignored, "NeXTGraphic": .pictureName, "fldinst": .instruction, "fldrslt": .result,
             "deff": .defaultFont, "f": .font, "fmodern": .fixed, "fprq": .pitch, "fcharset": .charset, "cpg": .fontPage,
             "red": .component(0), "green": .component(1), "blue": .component(2),
             "expandedcolortbl": .exactColors, "cssrgb": .screenColor, "csgenericrgb": .screenColor, "cspthree": .otherColor, "csgray": .otherColor, "c": .exactComponent,

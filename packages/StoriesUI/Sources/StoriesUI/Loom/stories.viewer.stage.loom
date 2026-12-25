@@ -2,7 +2,7 @@ meta background = "clear"
 meta acceptsFocus = false
 
 state contentPlacement = nil
-state reactionPlacement = nil
+state reactions = []
 state areaMenuPlacement = nil
 
 state inputKind = ""
@@ -34,9 +34,14 @@ on placeContent(v) {
     ]
 }
 
-on placeReaction(width, height) {
-    let side = 300
-    reactionPlacement = ["x": round((width - side) / 2), "y": round((height - side) / 2) - 50, "w": side, "h": side]
+let reactionSide = 300
+
+on showReaction(id, width, height) {
+    reactions = reactions + [["id": id, "x": round((width - reactionSide) / 2), "y": round((height - reactionSide) / 2) - 50]]
+}
+
+on hideReaction(id) {
+    withAnimation(0.2) { reactions = filter(reactions, reaction => reaction.id != id) }
 }
 
 on placeAreaMenu(width, height, x, y, areaHeight) {
@@ -44,7 +49,14 @@ on placeAreaMenu(width, height, x, y, areaHeight) {
     areaMenuPlacement = ["x": x / 100 * width - side / 2, "y": (y - areaHeight / 2) / 100 * height - side, "w": side, "h": side]
 }
 
-Group {}
+ZStack(alignment: .topLeading) {
+    for reaction in slice(reactions, 0, 32) key reaction.id {
+        Media(reaction.id).frame(width: reactionSide, height: reactionSide)
+            .offset(x: reaction.x, y: reaction.y)
+            .transition("|shrink@0.01")
+            .id(reaction.id)
+    }
+}.fillWidth().fillHeight()
 
 state previousPeers = []
 state unseenOnly = nil
