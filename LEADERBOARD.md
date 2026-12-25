@@ -59,9 +59,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 1664 | Legend | 74 | 5 | 106 |
 | 21 | [@Breakdownx](https://github.com/Breakdownx) | 1660 | Legend | 43 | 19 | 18 |
 | 22 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
-| 23 | [@scarexx](https://github.com/scarexx) | 1555 | Legend | 57 | 18 | 154 |
-| 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
-| 25 | [@shttrkk](https://github.com/shttrkk) | 1513 | Legend | 44 | 15 | 21 |
+| 23 | [@shttrkk](https://github.com/shttrkk) | 1588 | Legend | 45 | 16 | 21 |
+| 24 | [@scarexx](https://github.com/scarexx) | 1555 | Legend | 57 | 18 | 154 |
+| 25 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
 | 26 | [@TinyFrontier](https://github.com/TinyFrontier) | 1481 | Legend | 22 | 15 | – |
 | 27 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 28 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
