@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import PlatformServices
 #if os(Windows)
 import CRT
 import WinSDK
@@ -26,7 +27,7 @@ public final class WindowsTimeZone {
     }
 
     public static func zone(keyName: String?, secondsFromGMT: Int?, ignoresDaylightTime: Bool, at date: Date = Date()) -> TimeZone? {
-        let named = keyName.flatMap { WindowsTimeZoneNames.identifiers[$0] }.flatMap { TimeZone(identifier: $0) }
+        let named = keyName.flatMap { WindowsTimeZoneNames.identifiers[$0] }.flatMap { FoundationTimeZone.zone(identifier: $0) }
         if let named, !ignoresDaylightTime, secondsFromGMT == nil || named.secondsFromGMT(for: date) == secondsFromGMT { return named }
         return secondsFromGMT.flatMap { TimeZone(secondsFromGMT: $0) } ?? named
     }
@@ -61,6 +62,15 @@ public extension WindowsTimeZone {
 
     static func start() {
         _ = system
+    }
+
+    /// Puts a name that Foundation can't format with (`FoundationTimeZone`) in place of the zone of the process, for a start that
+    /// got its zone from elsewhere, such as LoomDesktop's. Gives true if it changed the zone.
+    @discardableResult static func repairCurrent() -> Bool {
+        let current = TimeZone.current, usable = FoundationTimeZone.usable(current)
+        guard usable.identifier != current.identifier else { return false }
+        SystemWindowsTimeZoneSource.apply(usable)
+        return true
     }
 }
 

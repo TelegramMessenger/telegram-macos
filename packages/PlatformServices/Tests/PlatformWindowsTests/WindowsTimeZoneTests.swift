@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 @testable import PlatformWindows
 import XCTest
 
@@ -21,6 +22,16 @@ private final class FakeTimeZoneSource: WindowsTimeZoneSource {
 }
 
 final class WindowsTimeZoneTests: XCTestCase {
+    func testNoZoneOfWindowsHasAnameThatStopsAFormatter() throws {
+        for (key, identifier) in WindowsTimeZoneNames.identifiers {
+            let zone = try XCTUnwrap(WindowsTimeZone.zone(keyName: key, secondsFromGMT: nil, ignoresDaylightTime: false), key)
+            XCTAssertNil(FoundationTimeZone.replacements[zone.identifier], key)
+            XCTAssertEqual(zone.identifier, FoundationTimeZone.usableIdentifier(identifier), key)
+        }
+        XCTAssertEqual(WindowsTimeZone.zone(keyName: "UTC", secondsFromGMT: 0, ignoresDaylightTime: false)?.identifier, "GMT")
+        XCTAssertEqual(WindowsTimeZone.zone(keyName: "India Standard Time", secondsFromGMT: 19_800, ignoresDaylightTime: false)?.identifier, "Asia/Calcutta")
+    }
+
     func testEveryNameOfWindowsIsAKnownZone() {
         XCTAssertEqual(WindowsTimeZoneNames.identifiers.count, 139)
         for (key, identifier) in WindowsTimeZoneNames.identifiers {
