@@ -100,6 +100,14 @@ final class IsolatedProcessTests: XCTestCase {
         assertReleased(from: before)
     }
 
+    func testAHelperSurvivesTheTicksOfLibdispatchAfterChannelsEnd() {
+        let before = warmedUp()
+        let ending = checks()
+        ending.channelsThatEnd()
+        XCTAssertEqual(ending.failures, [])
+        assertReleased(from: before)
+    }
+
     func testRepliesAroundTheSizeOfOneTransferArriveWhole() throws {
         let service = checks().makeService()
         let part = 256 << 10

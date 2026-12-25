@@ -213,6 +213,8 @@ final class IsolatedChannelTable {
     private var channels: [UInt64: IsolatedChannel] = [:]
     private var hasEnded = false
     var onRemove: () -> Void = {}
+    /// Set by the helper's host: the table lives in a locked-down program.
+    var servesFromHelper = false
 
     init(epoch: UInt64, maximumMessageBytes: Int, send: @escaping (IsolatedMessage) -> Void) {
         self.epoch = epoch
@@ -266,7 +268,15 @@ final class IsolatedChannelTable {
         let isClosing = envelope.event == .close
         if isClosing { channel.end() }
         guard isClosing || !channel.receive(envelope, attachments) else { return }
-        DispatchQueue.global(qos: .userInitiated).async { [self] in isClosing ? remove(channel) : channel.close() }
+        let tidy = { [self] in isClosing ? remove(channel) : channel.close() }
+        if servesFromHelper {
+            // Not a global queue in a helper: libdispatch watches the threads of those by opening `/proc/<thread>/stat` once a second,
+            // the lock-down refuses it, and libdispatch then ends the whole helper. A queue with a label is not watched; each tidy-up gets
+            // one of its own, because a shared serial one would hold every later one up behind one that waits.
+            DispatchQueue(label: "org.telegram.IsolatedChannelTable.upkeep", qos: .userInitiated).async(execute: tidy)
+        } else {
+            DispatchQueue.global(qos: .userInitiated).async(execute: tidy)
+        }
     }
 }
 
@@ -409,6 +419,7 @@ public final class IsolatedChannelHost {
             let previous = self.table
             if let previous, epoch <= previous.epoch { return (nil, epoch == previous.epoch ? previous : nil) }
             let next = IsolatedChannelTable(epoch: epoch, maximumMessageBytes: limits.maximumChannelMessageBytes, send: post)
+            next.servesFromHelper = true
             self.table = next
             return (previous, next)
         }
