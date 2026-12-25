@@ -103,9 +103,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@larrymandes](https://github.com/larrymandes) | 500 | Core | 27 | 2 | 29 |
 | 65 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 66 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
-| 67 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 68 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 438 | Core | 12 | 4 | – |
-| 69 | [@tkorsi](https://github.com/tkorsi) | 428 | Core | 6 | 6 | 3 |
+| 67 | [@tkorsi](https://github.com/tkorsi) | 466 | Core | 7 | 6 | 3 |
+| 68 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 69 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 438 | Core | 12 | 4 | – |
 | 70 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 71 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 72 | [@amrual](https://github.com/amrual) | 402 | Core | 10 | 3 | – |
