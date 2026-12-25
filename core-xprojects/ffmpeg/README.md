@@ -1,6 +1,6 @@
 # FFmpeg on Linux and Windows
 
-`packages/MediaDecodeXPC` reads films and sounds with FFmpeg in a confined process on every system. The Mac builds it with `ffmpeg/build.sh` in Xcode. On Linux and Windows a script builds it with dav1d, libvpx and Opus. The version, the sources and the lists of decoders, demuxers and parsers are read from `ffmpeg/build.sh`, so a format that is added for the Mac is there too. What Apple's libraries decode on the Mac, FFmpeg decodes itself.
+`packages/MediaDecodeXPC` reads films and sounds with FFmpeg in a confined process on every system. The Mac builds it with `ffmpeg/build.sh` in Xcode. On Linux and Windows a script builds it with dav1d, libvpx, OpenH264 and Opus. The version, the sources and the lists of decoders, demuxers and parsers are read from `ffmpeg/build.sh`, so a format that is added for the Mac is there too. What Apple's libraries decode on the Mac, FFmpeg decodes itself. OpenH264 and FFmpeg's `aac` are there to encode: the decoder of H.264 is FFmpeg's own.
 
 The package looks for the result in `core-xprojects/ffmpeg/build/<arch>`. Without it only the side of the app is built. SwiftPM keeps what it found, so pass `--manifest-cache none` once after you build or remove it.
 

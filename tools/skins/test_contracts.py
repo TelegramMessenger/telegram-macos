@@ -1,4 +1,5 @@
 import json
+import os
 import runpy
 import unittest
 from pathlib import Path
@@ -14,7 +15,7 @@ class ContractCoverageTests(unittest.TestCase):
     def run_probe(self, conditional, status=0):
         report = dict(checked=len(pack["contract_versions"]()), conditional=conditional, passed=status == 0)
         with patch("subprocess.run", return_value=SimpleNamespace(returncode=status, stderr="", stdout=json.dumps(report))):
-            return pack["test_contracts"]()
+            return pack["test_contracts"](environment=dict(os.environ, LOOM_BIN="loomc-telegram"))
 
     def test_regression(self):
         self.assertEqual(self.run_probe({}), [])

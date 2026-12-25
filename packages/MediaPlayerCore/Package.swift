@@ -85,6 +85,7 @@ package = Package(
         .target(
             name: "MediaPlayerVideo",
             dependencies: [
+                "MediaPlayerAudio",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "LoomUI", package: "Loom"),

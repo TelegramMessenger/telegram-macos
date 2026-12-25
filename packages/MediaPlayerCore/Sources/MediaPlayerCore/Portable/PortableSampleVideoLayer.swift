@@ -14,7 +14,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     }
 
     static let capacity = 6
-    private static let decoding = DispatchQueue(label: "media.player.pixels", qos: .userInitiated)
+    static let decoding = DispatchQueue(label: "media.player.pixels", qos: .userInitiated)
 
     private let layer: LoomVideoLayer
     private let lock = NSLock()
@@ -32,6 +32,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         layer.onTransformChange = { [weak self] in self?.draw() }
     }
 
+    var presented: ((MediaDecodeSampleBuffer) -> Void)?
     var clock: AnyObject? {
         get { lock.withLock { setClock } }
         set {
@@ -115,6 +116,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         if let due, let pixels = due.pixels, case let .video(buffer) = due.sample.content {
             shown = (pixels, buffer.width, buffer.height)
             draw()
+            presented?(due.sample)
         }
         askForMore()
         guard let clock, let next, next.display == .hidden || next.pixels != nil else { return }
