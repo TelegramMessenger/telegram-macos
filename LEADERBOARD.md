@@ -58,7 +58,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@korolevpavel](https://github.com/korolevpavel) | 2021 | Legend | 101 | 6 | 106 |
 | 20 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 21 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 22 | [@Breakdownx](https://github.com/Breakdownx) | 1788 | Legend | 49 | 19 | 18 |
+| 22 | [@Breakdownx](https://github.com/Breakdownx) | 1798 | Legend | 50 | 19 | 18 |
 | 23 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 1698 | Legend | 32 | 18 | – |
 | 25 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
