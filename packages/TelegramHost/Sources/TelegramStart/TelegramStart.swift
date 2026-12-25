@@ -89,7 +89,7 @@ public final class TelegramStart {
         TelegramPeerAvatars.install()
         ChatListUIHooks.install(.placeholder)
         StartChat.install()
-        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }, topicFile: ForumUI.makeIconFile, topicImage: makeTopicIcon, generalTopicImage: makeGeneralTopicIcon))
+        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }))
         KeyboardShortcutsCatalog.install()
         StartMenuKeys.install(in: window, quit: { Platform.current.application.terminate() }, minimize: { Platform.current.application.hide() })
         window.rootController = navigation

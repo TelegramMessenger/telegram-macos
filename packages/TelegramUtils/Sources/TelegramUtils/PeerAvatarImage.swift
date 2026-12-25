@@ -225,7 +225,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
         #if !SHARE
         let file: Signal<TelegramMediaFile, NoError> = info.icon.map { fileId in
             TelegramEngine(account: account).stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] } |> filter { $0 != nil } |> map { $0! }
-        } ?? .single(TelegramUtilsHooks.shared.topicFile!(info.title, info.iconColor, isGeneral))
+        } ?? .single(TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: isGeneral))
 
         return file |> mapToSignal { file in
             let reference = FileMediaReference.standalone(media: file)
@@ -237,9 +237,9 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             case "image/webp":
                 signal = chatMessageSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, fetched: true)
             case "bundle/topic":
-                signal = (file.resource as? ForumTopicIconResource).map { TelegramUtilsHooks.shared.topicImage!($0.title, $0.iconColor) } ?? .complete()
+                signal = (file.resource as? ForumTopicIconResource).map { makeTopicIcon($0.title, $0.iconColor) } ?? .complete()
             case "bundle/jpeg":
-                signal = (file.resource as? LocalBundleResource).map { TelegramUtilsHooks.shared.generalTopicImage!($0, System.backingScale) } ?? .complete()
+                signal = (file.resource as? LocalBundleResource).map { makeGeneralTopicIcon($0) } ?? .complete()
             default:
                 signal = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
             }

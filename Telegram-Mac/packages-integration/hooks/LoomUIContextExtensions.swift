@@ -321,7 +321,7 @@ extension AccountContext {
                 guard let self, let avatars = LoomPeerRecords.avatars(call, self) else { return }
                 for (other, peer, _) in accounts { avatars.updateAccount(other, peer: peer) }
             },
-            icon: { ForumUI.makeIconFile(title: $0, iconColor: $1, isGeneral: $2) }
+            icon: { TopicIcon.file(title: $0, iconColor: $1, isGeneral: $2) }
         )
         var hooks = LoomAppDataAccountHooks(
             context: self,

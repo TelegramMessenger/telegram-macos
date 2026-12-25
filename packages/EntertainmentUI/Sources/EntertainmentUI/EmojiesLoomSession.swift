@@ -909,8 +909,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
                 ["id": .int(segment), "glyphs": .list(glyphs.filter { staticEmojiFilter?($0) ?? true }.map(Value.string))]
             })
         }
-        if mode == .forumTopic, let file = TelegramUtilsHooks.shared.topicFile?(host.topicTitle, host.topicColor, false) {
-            let item = EmojiesItem(file: file)
+        if mode == .forumTopic {
+            let item = EmojiesItem(file: TopicIcon.file(title: host.topicTitle, iconColor: host.topicColor))
             hostItems[item.fileId] = item
             fields["topicIcon"] = item.record()
         }
