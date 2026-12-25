@@ -2,6 +2,7 @@ import Foundation; import PlatformServices
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
+import ChatMessageContent
 import ChatModeTypes
 import Postbox
 import SwiftSignalKit
@@ -90,13 +91,15 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
               message.groupingKey == nil, message.groupInfo == nil, message.forwardInfo == nil || ChatCompactForward.supports(message), !message.isMediaSpoilered,
               let file = message.media.first as? TelegramMediaFile, file.isMusic || file.isInstantVideo,
               ChatCompactRowHelpers.mediaEligible(message, data: data, interaction: interaction, allowsViewOnce: (message.media.first as? TelegramMediaFile)?.isInstantVideo == true) else { return nil }
-        guard let kind = ChatCompactRowsHooks.shared.audioMediaKind(file) else { return nil }
-        switch kind {
+        let kind: ChatLoomDrawnAudio.Kind
+        switch ChatLayoutUtils.contentKind(for: file) {
         case .music:
             guard file.fileName?.isEmpty == false || !file.musicText.0.isEmpty || !file.musicText.1.isEmpty else { return nil }
-        case .round:
+            kind = .music
+        case .instantVideo:
             guard !entry.additionalData.showsTranscript, !entry.additionalData.transcribeTranslateLoading else { return nil }
-        case .voice, .file: return nil
+            kind = .round
+        default: return nil
         }
         return ChatCompactRowHelpers.prepareMedia {
             ChatCompactMediaAudioItem(size, entry: entry, interaction: interaction, presentation: presentation,
@@ -152,7 +155,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
             let state: ChatMediaVoiceLayoutParameters.TranscribeState
             let pending: Bool
             if transcribesLocally {
-                let local = ChatCompactRowsHooks.shared.localVoiceTranscriptionState(message, entry)
+                let local = ChatMediaVoiceLayoutParameters.TranscribeData.localState(message, entry: entry)
                 state = local.state
                 pending = local.pending
             } else {
@@ -293,9 +296,9 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         let round = parameters as? ChatMediaVideoMessageLayoutParameters
         if let list {
             let header = list.header(width: block)
-            return (.init(list: list, width: width, size: ChatCompactRowsHooks.shared.contentSize(parameters.media, max(1, block)), header: header, captionSize: nil, commentsHeight: commentsHeight, reactions: reactions?.size), nil, header, nil, nil)
+            return (.init(list: list, width: width, size: ChatLayoutUtils.contentSize(for: parameters.media, with: max(1, block)), header: header, captionSize: nil, commentsHeight: commentsHeight, reactions: reactions?.size), nil, header, nil, nil)
         }
-        return (.init(audioWidth: width, contentSize: ChatCompactRowsHooks.shared.contentSize(parameters.media, max(1, block)),
+        return (.init(audioWidth: width, contentSize: ChatLayoutUtils.contentSize(for: parameters.media, with: max(1, block)),
                      incoming: incoming, round: true, canTranscribe: round?.transcribeData != nil,
                      dateBelow: false, date: date, state: state, read: read, reply: reply, chrome: insets, sending: sending, failed: failed, reactions: reactions?.size), header, nil, nil, nil)
     }

@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import PlatformServices
 import InlineStickerLayer
@@ -176,7 +177,7 @@ enum ChatLoomDrawnActivityGlyphs {
             let line = label.lines.first
             return CGPoint(x: rect.minX + x - (line?.frame.minX ?? 0), y: rect.minY + baseline - (line?.frame.minY ?? 0))
         }
-        let symbols = ChatCompactRowsHooks.shared.scrambleSymbols
+        let symbols = ScrambledText.drawable
         let count = glyphs.count
         var layers: [Layer] = []
         for (index, glyph) in glyphs.enumerated() where !glyph.space {
