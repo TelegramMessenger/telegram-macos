@@ -10,12 +10,12 @@ let portableOnly = true
 #endif
 
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let core = portableOnly ? ["NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore"] : ["SharedCore"]
+let core = portableOnly ? ["ClientNative", "NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore", "WebProxyTransport"] : ["SharedCore"]
 let rules: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")]
     + core.map { .product(name: $0, package: portableOnly ? "TelegramEngine" : $0) }
 let rulesTargets: [Target] = portableOnly && engine.isEmpty ? [] : [
-    .target(name: "SettingsRules", dependencies: rules + ["SettingsState"]),
-    .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"]),
+    .target(name: "SettingsRules", dependencies: rules + ["SettingsState"], exclude: portableOnly ? [] : ["Portable"]),
+    .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"], exclude: portableOnly ? [] : ["Portable"]),
 ]
 let rulesPackages: [Package.Dependency] = engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine), .package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../LoomTelegramAPI")]
 let package: Package
