@@ -60,13 +60,14 @@ fn with_exact_scales(slices: &str) -> String {
     all_replaced(&replaced(slices, 2, PLAIN_CHROMA.0, PLAIN_CHROMA.1), &changes)
 }
 
-fn with_exact_cabac(reader: &str) -> String {
-    let changes = [
-        PLAIN_CHROMA,
-        ("(int64_t)pDeQuantMul[0] >> 5", "((int64_t)pDeQuantMul[0] << uiQp / 6) >> 5"),
-        ("(int64_t)pDeQuantMul[pScanTable[j]] + 8", "((int64_t)pDeQuantMul[pScanTable[j]] << uiQp / 6) + 8"),
-    ];
-    all_replaced(reader, &changes)
+fn with_fast_cabac(reader: &str) -> String {
+    let (before, rest) = reader.split_once("static const int16_t g_kMaxPos ").unwrap();
+    let (tables, rest) = rest.split_once("static uint32_t DecodeCabacIntraMbType (").unwrap();
+    let (macroblocks, rest) = rest.split_once("int32_t ParseCbfInfoCabac (").unwrap();
+    let after = rest.find("int32_t ParseIPCMInfoCabac (").unwrap();
+    let macroblocks = macroblocks.replace("DecodeBinCabac (", "ReadBinCabac (").replace("DecodeUnaryBinCabac (", "ReadUnaryCabac (").replace("DecodeUEGMvCabac (", "ReadMotionCabac (");
+    let raw_blocks = replaced(&rest[after..], 1, PLAIN_CHROMA.0, PLAIN_CHROMA.1);
+    format!("{before}static const int16_t g_kMaxPos {tables}{}\nstatic uint32_t DecodeCabacIntraMbType ({macroblocks}{raw_blocks}", include_str!("src/cabac.h"))
 }
 
 fn with_exact_cavlc(reader: &str) -> String {
@@ -133,7 +134,7 @@ fn main() {
         ("deblocking.cpp", with_smoothed_skips),
         ("mv_pred.cpp", with_kept_types),
         ("decode_slice.cpp", with_exact_scales),
-        ("parse_mb_syn_cabac.cpp", with_exact_cabac),
+        ("parse_mb_syn_cabac.cpp", with_fast_cabac),
         ("parse_mb_syn_cavlc.cpp", with_exact_cavlc),
     ];
     let files = [&common, &core, &plus].into_iter().flat_map(|folder| sources(&folder.join("src"), "cpp")).filter(|path| !path.ends_with("decoder.cpp"));

@@ -5,7 +5,7 @@ On the Mac, `MediaDecodeServer` reads films, sounds and stickers in an XPC servi
 | Part | What it does |
 |---|---|
 | `Playback/` | Decodes TGS, GIF, WebM (VP9 with alpha), MP4 (H.264 with AAC, ALAC, FLAC, MP3 or Opus sound), Ogg Opus and MP3 |
-| `Playback/h264` | Compiles the H.264 decoder from `core-xprojects/OpenH264/source` |
+| `Playback/h264` | Compiles the H.264 decoder from `core-xprojects/OpenH264/source`, with its own code for weighted prediction and for reading CABAC |
 | `Playback/vp9` | Compiles the VP9 decoder of the libvpx that Telegram-iOS pins, with its NEON, SSE2, SSSE3 and AVX2 C code selected for the processor at run time, and without its assembly and threads |
 | `Sources/MediaPlayback` | `PlaybackSession` serves byte ranges of one file to the helper and receives frames and samples. A video comes as I420 planes with its colour matrix and the way it was filmed, the rest as RGBA. `VideoProbe` checks a video that is sent |
 | `Sources/MediaPlaybackHelper` | The program of the helper, the only one that links the crate |
