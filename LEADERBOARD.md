@@ -138,9 +138,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 99 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 100 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 101 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
-| 102 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 103 | [@Kapuletti27](https://github.com/Kapuletti27) | 171 | Regular | 6 | 1 | – |
-| 104 | [@07MAXQ](https://github.com/07MAXQ) | 167 | Regular | 10 | 0 | – |
+| 102 | [@07MAXQ](https://github.com/07MAXQ) | 177 | Regular | 11 | 0 | – |
+| 103 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
+| 104 | [@Kapuletti27](https://github.com/Kapuletti27) | 171 | Regular | 6 | 1 | – |
 | 105 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 106 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 107 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
