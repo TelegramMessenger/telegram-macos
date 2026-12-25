@@ -69,6 +69,7 @@ let screens: [Target] = [
             "PeerInfoLayout",
             "PeerInfoRules",
             "PeerInfoHeaderActions",
+            .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
             .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
             .product(name: "HostedRows", package: "HostedRows"),

@@ -29,15 +29,16 @@ public struct MessageDeletion: Equatable {
     public let bansMembers: Bool
 
     public init(_ messages: [Message], account: Account) {
-        let reaches = messages.map { Self.reach(of: $0, account: account) }
-        reach = reaches.contains(.onlyMe) ? .onlyMe : reaches.contains(.everyone) ? .everyone : .offersEveryone
+        let shared = messages.filter { $0.id.namespace != Namespaces.Message.EphemeralLocal }
+        let reaches = shared.map { Self.reach(of: $0, account: account) }
+        reach = reaches.isEmpty || reaches.contains(.onlyMe) ? .onlyMe : reaches.contains(.everyone) ? .everyone : .offersEveryone
         warning = messages.lazy.compactMap { Self.suggestedPost($0, account: account) }.first
             ?? messages.lazy.compactMap { Self.giveaway($0, account: account) }.first
-        let authors = reach == .everyone ? messages.map { Self.member(of: $0, account: account) } : [nil]
+        let authors = shared.map { Self.member(of: $0, account: account) }
         members = authors.contains(nil) ? [] : authors.reduce(into: []) { found, author in
             if let author, !found.contains(author) { found.append(author) }
         }
-        bansMembers = messages.allSatisfy { ($0.peers[$0.id.peerId] as? TelegramChannel)?.hasPermission(.banMembers) == true }
+        bansMembers = shared.allSatisfy { ($0.peers[$0.id.peerId] as? TelegramChannel)?.hasPermission(.banMembers) == true }
     }
 
     public func type(everyone: Bool) -> InteractiveMessagesDeletionType {
@@ -49,10 +50,7 @@ public struct MessageDeletion: Equatable {
     }
 
     private static func reach(of message: Message, account: Account) -> Reach {
-        if message.id.peerId == account.peerId || message.id.namespace == Namespaces.Message.EphemeralLocal
-            || Namespaces.Message.allScheduled.contains(message.id.namespace) {
-            return .onlyMe
-        }
+        if message.id.peerId == account.peerId || Namespaces.Message.allScheduled.contains(message.id.namespace) { return .onlyMe }
         let own = !message.effectivelyIncoming(account.peerId)
         switch message.peers[message.id.peerId] {
         case is TelegramChannel, is TelegramSecretChat:

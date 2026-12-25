@@ -81,6 +81,7 @@ let screens: [Target] = [
             "GalleryPlayer",
             "GalleryRules",
             "GalleryRecognition",
+            .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "LoomCore", package: "Loom"),

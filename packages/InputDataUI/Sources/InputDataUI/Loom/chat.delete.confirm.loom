@@ -1,7 +1,7 @@
 import dates from "telegram:dates"
 state output = nil
 
-func deleteThird(raw) = raw.scheduled || !raw.canDeleteForEveryone ? nil
+func deleteThird(raw) = raw.reach != "offersEveryone" ? nil
     : (raw.peerIsUser ? l10n("Chat.Message.DeleteForMeAndPerson", raw.peerTitle) : l10n("Chat.Confirm.DeleteMessagesForEveryone"))
 
 func deleteDefault(raw) {
@@ -9,7 +9,7 @@ func deleteDefault(raw) {
     let messages = l10nPlural("Chat.Confirm.DeleteMessages1", raw.count)
     return [
         "title": third == nil ? l10n("Chat.Confirm.ActionUndonable") : messages,
-        "text": third == nil ? (raw.mustDeleteForEveryone ? l10nPlural("Chat.Confirm.DeleteForEveryone", raw.count) : messages) : "",
+        "text": third == nil ? (raw.reach == "everyone" ? l10nPlural("Chat.Confirm.DeleteForEveryone", raw.count) : messages) : "",
         "ok": l10n("Confirm.Delete"), "cancel": nil, "option": third, "checked": true
     ]
 }
@@ -31,8 +31,8 @@ func deleteSuggestedPost(raw) {
     ]
 }
 
-func deleteConfirmation(raw) = raw.giveawayUntil != nil ? deleteGiveaway(raw)
-    : (raw.suggestedPostCurrency != nil ? deleteSuggestedPost(raw) : deleteDefault(raw))
+func deleteConfirmation(raw) = raw.suggestedPostCurrency != nil ? deleteSuggestedPost(raw)
+    : (raw.giveawayUntil != nil ? deleteGiveaway(raw) : deleteDefault(raw))
 
 func deleteLockdown(raw) = [
     "title": l10nPlural("Chat.Confirm.DeleteMessages1", raw.count),

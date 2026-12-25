@@ -124,6 +124,10 @@ final class MessageDeletionTests: XCTestCase {
         XCTAssertEqual(deletion([offered, mine]).reach, .onlyMe)
         XCTAssertEqual(deletion([offered, post]).reach, .everyone)
         XCTAssertEqual(deletion([mine, post]).reach, .onlyMe)
+        let onlyForMe = testMessage(in: current, own: false, namespace: Namespaces.Message.EphemeralLocal)
+        XCTAssertEqual(deletion([onlyForMe, post]).reach, .everyone)
+        XCTAssertEqual(deletion([onlyForMe, offered]).reach, .offersEveryone)
+        XCTAssertEqual(deletion([onlyForMe, mine]).reach, .onlyMe)
         XCTAssertEqual([true, false].map { deletion([offered]).type(everyone: $0) }, [.forEveryone, .forLocalPeer])
         XCTAssertEqual([true, false].map { deletion([mine]).type(everyone: $0) }, [.forLocalPeer, .forLocalPeer])
         XCTAssertEqual([true, false].map { deletion([offered, post]).type(everyone: $0) }, [.forEveryone, .forEveryone])
@@ -134,9 +138,12 @@ final class MessageDeletionTests: XCTestCase {
         let first = testMessage(in: chat, own: false), second = testMessage(in: chat, own: false, author: other)
         XCTAssertEqual(deletion([first, second, first]).members, [friend.id, other.id])
         XCTAssertTrue(deletion([first, second]).bansMembers)
-        for own in [testMessage(in: chat), testMessage(in: chat, author: other), testMessage(in: chat, own: false, namespace: Namespaces.Message.EphemeralLocal)] {
+        for own in [testMessage(in: chat), testMessage(in: chat, author: other)] {
             XCTAssertEqual(deletion([first, own]).members, [])
         }
+        let onlyForMe = testMessage(in: chat, own: false, author: other, namespace: Namespaces.Message.EphemeralLocal)
+        XCTAssertEqual(deletion([first, onlyForMe]).members, [friend.id])
+        XCTAssertEqual(deletion([onlyForMe]).members, [])
         XCTAssertEqual(deletion([testMessage(in: chat, own: false, author: chat)]).members, [])
         for message in [testMessage(in: chat, own: false, author: me), testMessage(in: testChannel(.canDeleteMessages), own: false), testMessage(in: testChannel(.canBanUsers, info: supergroup), own: false)] {
             XCTAssertEqual(deletion([message]).members, [])
