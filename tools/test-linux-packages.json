@@ -42,6 +42,7 @@
     "Localization",
     "LoomAppKit",
     "MediaRecorder",
+    "OnDeviceSpeech",
     "PeerMediaUI",
     "PeerModerationUI",
     "PollResultsUI",
