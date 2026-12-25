@@ -67,6 +67,36 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         XCTAssertLessThanOrEqual(visibleTop, paneTop - 64)
     }
 
+    func testPinnedPaneStaysPinnedWhenARowAboveItChangesHeight() throws {
+        let size = NSMakeSize(480, 800)
+        let (window, page) = mountedPage(size)
+        defer { window.close() }
+        let block = try PaneBlock()
+        let row = StubHostedRow(1, height: 300, width: 480)
+        let pane = PeerMediaBlockRowItem(size, stableId: AnyHashable(2), controller: block, isVisible: true, viewType: .legacy)
+        page.peerInfoMerge(peerInfoInsert([row, pane]))
+        try XCTUnwrap(page.screen?.loomView).updateNow()
+        func paneTop() -> CGFloat { page.rectOf(index: 1).minY - page.liveDocumentOffset.y }
+        page.peerInfoScroll(toY: 236)
+        XCTAssertEqual(paneTop(), 64, accuracy: 0.5)
+        var seen: [CGFloat] = []
+        page.addScroll(listener: TableScrollListener { _ in seen.append(paneTop()) })
+        for height: CGFloat in [360, 280] {
+            row.value = height
+            page.rowOwnerNoteHeight(of: row, animated: false)
+            XCTAssertEqual(paneTop(), 64, accuracy: 0.5, "note \(height)")
+        }
+        for height: CGFloat in [420, 310] {
+            page.peerInfoMerge(PeerInfoTransition(deleted: [], inserted: [], updated: [(0, StubHostedRow(1, height: height, width: 480))]))
+            XCTAssertEqual(paneTop(), 64, accuracy: 0.5, "merge \(height)")
+        }
+        XCTAssertFalse(seen.isEmpty)
+        XCTAssertTrue(seen.allSatisfy { abs($0 - 64) < 0.5 }, "\(seen)")
+        page.peerInfoScroll(toY: 100)
+        page.peerInfoMerge(PeerInfoTransition(deleted: [], inserted: [], updated: [(0, StubHostedRow(1, height: 400, width: 480))]))
+        XCTAssertEqual(page.liveDocumentOffset.y, 100, accuracy: 0.5)
+    }
+
     func testPageScrollsToItsTopAndToARow() throws {
         let (window, page) = mountedPage(NSMakeSize(480, 800))
         defer { window.close() }

@@ -1,6 +1,5 @@
 import XCTest
 import ImageIO
-import libwebp
 import ImageDecodeCore
 import MacPixels
 import PlatformRasterMac
@@ -102,12 +101,16 @@ func makeEncodedImage(_ type: String = "public.png", width: Int = 160, height: I
     return data as Data
 }
 
+func makeWebP(_ image: CGImage) throws -> Data {
+    try XCTUnwrap(PlatformWebP.encode(PlatformImage(image), quality: 90))
+}
+
 func makeAnimatedWebP(canvas: Int = 32, frames: Int = 2, animated: Bool = true, durations: [Int]? = nil, frameImages: [CGImage]? = nil) throws -> Data {
-    let defaultFrame = try XCTUnwrap(convertToWebP(try makeBitmap(width: 32, height: 32, red: 0.9, green: 0.7, blue: 0.1), 90))
+    let defaultFrame = try makeWebP(try makeBitmap(width: 32, height: 32, red: 0.9, green: 0.7, blue: 0.1))
     if !animated { return defaultFrame }
     func little(_ v: Int, bytes: Int) -> Data { Data((0 ..< bytes).map { UInt8((v >> ($0 * 8)) & 255) }) }
     func chunk(_ name: String, _ d: Data) -> Data { Data(name.utf8) + little(d.count, bytes: 4) + d + (d.count % 2 == 0 ? Data() : Data([0])) }
-    let encodedFrames = try frameImages.map { try $0.map { try XCTUnwrap(convertToWebP($0, 90)) } } ?? []
+    let encodedFrames = try frameImages.map { try $0.map(makeWebP) } ?? []
     var body = Data("WEBP".utf8) + chunk("VP8X", Data([2, 0, 0, 0]) + little(canvas - 1, bytes: 3) + little(canvas - 1, bytes: 3)) + chunk("ANIM", Data(repeating: 0, count: 6))
     for i in 0 ..< frames {
         let frame = i < encodedFrames.count ? encodedFrames[i] : defaultFrame

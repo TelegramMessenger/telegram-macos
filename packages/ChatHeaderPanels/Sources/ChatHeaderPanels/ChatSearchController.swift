@@ -305,8 +305,7 @@ final class ChatSearchController {
         self.width = width
         let plan = planRow(animated: animateCounter)
         let fieldSize = NSMakeSize(CGFloat(plan?["field"]?.asDouble ?? 0), 30)
-        let field = searchView.presentationView
-        transition.updateFrame(view: field, frame: NSRect(origin: field.frame.origin, size: fieldSize))
+        searchView.field.setSize(fieldSize, animated: transition.isAnimated)
         pushRow(layout: plan)
         inputContextHelper.updateLayout(transition)
     }
@@ -339,7 +338,7 @@ final class ChatSearchController {
     }
 
     private func closeCalendarPopover() {
-        if !calendar.hidden, let window = searchView.field.window {
+        if !calendar.hidden, let window = searchView.presentationView.hostWindow {
             LoomPopovers.closeAll(in: window)
         }
     }

@@ -90,6 +90,29 @@ final class PortableVideoMessageRendererTests: XCTestCase {
         XCTAssertNil(PortableVideoMessageRenderer(try frame(64, 8) { _, _ in 100 }, side: 32, decoration: nil))
     }
 
+    func testEveryTurnAndSizeKeepsItsExactPixels() throws {
+        var state: UInt32 = 7
+        func noise() -> UInt8 {
+            state = state &* 1_664_525 &+ 1_013_904_223
+            return UInt8(truncatingIfNeeded: state >> 24)
+        }
+        var sums: [UInt32] = []
+        for (width, height, side) in [(320, 200, 120), (97, 131, 64), (40, 30, 90), (363, 482, 120)] {
+            for turn in [PlatformVideoFrame.Turn.none, .quarter, .half, .threeQuarters] {
+                let camera = try frame(width, height, look: .init(turn: turn), luma: { _, _ in noise() }, chroma: { _, _ in (noise(), noise()) })
+                let renderer = try XCTUnwrap(PortableVideoMessageRenderer(camera, side: side, decoration: decoration()))
+                let picture = try XCTUnwrap(renderer.render(camera, decorationFrame: 3))
+                sums.append(picture.planes.reduce(2_166_136_261) { ($0 ^ UInt32($1)) &* 16_777_619 })
+            }
+        }
+        XCTAssertEqual(sums, [
+            1_523_584_348, 1_390_807_559, 4_085_677_267, 1_375_290_853,
+            599_795_873, 474_788_451, 958_178_024, 595_892_246,
+            126_546_276, 3_039_135_132, 3_822_748_534, 1_837_584_134,
+            1_247_798_356, 3_174_368_445, 3_981_085_670, 1_953_591_166,
+        ])
+    }
+
     func testAMirroredFrameShowsTheOtherSide() throws {
         for turn in [PlatformVideoFrame.Turn.none, .quarter, .half, .threeQuarters] {
             let camera = try frame(9, 6, look: .init(turn: turn), luma: { UInt8($0 * 10 + $1) }, chroma: { (UInt8($0), UInt8(100 + $1)) })

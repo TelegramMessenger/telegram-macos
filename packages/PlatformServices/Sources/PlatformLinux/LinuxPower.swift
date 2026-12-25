@@ -24,33 +24,63 @@ public protocol UPowerBus: AnyObject {
 }
 
 public final class LinuxPower: PlatformPower {
+    typealias SystemBatteryRead = (@escaping (PlatformBattery?) -> Void) -> Void
+    typealias PollSchedule = (@escaping () -> Void) -> PlatformObservation
+
     private let bus: UPowerBus?
+    private let readSystemBattery: SystemBatteryRead
+    private let clock: () -> TimeInterval
+    private let schedule: PollSchedule
 
-    public init() { bus = nil }
+    public convenience init() { self.init(bus: nil, readSystemBattery: Self.readSysfs, clock: { PlatformClock.now }, schedule: Self.poll) }
 
-    public init(bus: UPowerBus) { self.bus = bus }
+    public convenience init(bus: UPowerBus) { self.init(bus: bus, readSystemBattery: Self.readSysfs, clock: { PlatformClock.now }, schedule: Self.poll) }
+
+    init(bus: UPowerBus?, readSystemBattery: @escaping SystemBatteryRead, clock: @escaping () -> TimeInterval, schedule: @escaping PollSchedule) {
+        self.bus = bus
+        self.readSystemBattery = readSystemBattery
+        self.clock = clock
+        self.schedule = schedule
+    }
+
+    private static func readSysfs(_ reply: @escaping (PlatformBattery?) -> Void) {
+        DispatchQueue.global(qos: .utility).async { reply(battery(in: URL(fileURLWithPath: "/sys/class/power_supply"))) }
+    }
+
+    private static func poll(_ action: @escaping () -> Void) -> PlatformObservation {
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.setEventHandler(handler: action)
+        timer.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(3))
+        timer.resume()
+        return PlatformBlockObservation(timer.cancel)
+    }
 
     public func observeBattery(on queue: DispatchQueue, _ handler: @escaping (PlatformBattery) -> Void) -> PlatformObservation {
         let watch = PlatformWatch(queue: queue, handler: PlatformBattery.ignoringRisesOfOnePercent(handler))
-        guard let bus else {
-            watch.follow(PlatformBlockObservation.repeating(every: 30) { [weak watch] in
-                watch?.refresh { reply in
-                    if let battery = Self.battery(in: URL(fileURLWithPath: "/sys/class/power_supply")) { reply(battery) }
+        let fallback = UPowerFallback()
+        let read: (Bool) -> Void = { [weak watch, bus, readSystemBattery, clock] polling in
+            guard let watch else { return }
+            guard let bus else {
+                watch.refresh { reply in readSystemBattery { if let battery = $0 { reply(battery) } } }
+                return
+            }
+            guard let request = fallback.begin(watch) else { return }
+            bus.readDisplayDevice { device in
+                switch fallback.source(for: device, request: request.id, at: clock(), polling: polling) {
+                case let .native(battery): request.reply(battery)
+                case .system: readSystemBattery { if let battery = $0 { request.reply(battery) } }
+                case .none: break
                 }
-            })
-            return watch
-        }
-        let read: () -> Void = { [weak watch, bus] in
-            watch?.refresh { reply in
-                bus.readDisplayDevice { if let battery = $0?.battery { reply(battery) } }
             }
         }
-        let changes = bus.onDisplayDeviceChange(read), starts = bus.onServiceStart(read)
+        let changes = bus?.onDisplayDeviceChange { read(false) }, starts = bus?.onServiceStart { read(false) }
+        let timer = schedule { read(true) }
         watch.follow(PlatformBlockObservation {
-            changes.cancel()
-            starts.cancel()
+            changes?.cancel()
+            starts?.cancel()
+            timer.cancel()
         })
-        read()
+        read(false)
         return watch
     }
 
@@ -94,5 +124,38 @@ public final class LinuxPower: PlatformPower {
             total += (full - empty) * scale
         }
         return PlatformBattery(percent: (10_000 * remaining / total).rounded() / 100)
+    }
+}
+
+private final class UPowerFallback {
+    enum Source { case native(PlatformBattery), system, none }
+
+    private static let grace: TimeInterval = 3
+    private let lock = NSLock()
+    private var latest: UInt64 = 0
+    private var unknownSince: TimeInterval?
+
+    func begin(_ watch: PlatformWatch<PlatformBattery>) -> (id: UInt64, reply: (PlatformBattery) -> Void)? {
+        lock.withLock {
+            latest &+= 1
+            var forward: ((PlatformBattery) -> Void)?
+            watch.refresh { forward = $0 }
+            return forward.map { (latest, $0) }
+        }
+    }
+
+    func source(for device: UPowerDisplayDevice?, request: UInt64, at time: TimeInterval, polling: Bool) -> Source {
+        lock.withLock {
+            guard request == latest else { return .none }
+            if let device {
+                unknownSince = nil
+                return device.battery.map(Source.native) ?? .none
+            }
+            guard let since = unknownSince else {
+                unknownSince = time
+                return .none
+            }
+            return polling && time - since >= Self.grace ? .system : .none
+        }
     }
 }

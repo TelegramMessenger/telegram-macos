@@ -187,7 +187,6 @@ public final class GalleryPageController: PageStripSource {
     private let pager = GalleryPageController.makePager()
     public private(set) lazy var view = pager.view
     private var captionPanel: GalleryCaptionPanel?
-    private var captionFadeGeneration = 0
     private var publicPhotoBadge: GalleryPublicPhotoBadge?
     private var adButton: GallerySponsoredButton?
     private var livePhotoButton: GalleryLivePhotoBadge?
@@ -320,7 +319,7 @@ public final class GalleryPageController: PageStripSource {
                 let opacity = self.interactionPolicy.decide("pagerCaptionHover", .double(Double(point.x)), .double(Double(point.y)),
                     .double(Double(frame.minX)), .double(Double(frame.minY)), .double(Double(frame.width)), .double(Double(frame.height)),
                     .bool(self.lockedTransition))
-                if let opacity = opacity.asDouble { captionView._change(opacity: CGFloat(opacity)) }
+                if opacity != .null { self.captionPanel?.show(opacity) }
             }
             self.configureTextAutohide(for: selectedView)
             selectedView?.hideOrShowControls(hasPrev: self.hasPrev, hasNext: self.hasNext, animated: true)
@@ -356,7 +355,6 @@ public final class GalleryPageController: PageStripSource {
     private func ensureCaptionPanel(context: any AccountContextProtocol) -> GalleryCaptionPanel? {
         if let captionPanel { return captionPanel }
         guard let panel = GalleryCaptionPanel(context: context) else { return nil }
-        panel.view._change(opacity: 0, animated: false)
         panel.revealBlockAtIndex = { [weak self] in self?.toggleQuoteBlock($0) }
         captionPanel = panel
         return panel
@@ -535,7 +533,7 @@ public final class GalleryPageController: PageStripSource {
 
     public func pageTransitionBegan() {
         lockedTransition = true
-        captionPanel?.view._change(opacity: 0)
+        captionPanel?.show(0)
         startItem = selectedItem
         GalleryPages.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex) {
             self.item(for: $0).request()
@@ -547,20 +545,7 @@ public final class GalleryPageController: PageStripSource {
         let item = item(at: controller.selectedIndex)
         let nextHasCaption = item.caption != nil || item.photoCaption != nil
 
-        captionFadeGeneration &+= 1
-        let fadeGeneration = captionFadeGeneration
-        if let captionView = captionPanel?.view {
-            if nextHasCaption {
-                captionView.layer?.removeAnimation(forKey: "opacity")
-            } else {
-                captionView._change(opacity: 0, animated: captionView.superview != nil, completion: { [weak self, weak captionView] completed in
-                    guard let self else { return }
-                    if shouldRemoveGalleryCaptionAfterFade(completed: completed, fadeGeneration: fadeGeneration, currentGeneration: self.captionFadeGeneration) {
-                        captionView?.removeFromSuperview()
-                    }
-                })
-            }
-        }
+        captionPanel?.settle(hidden: !nextHasCaption)
 
         if startItem !== selectedItem || force {
             startItem?.disappear(for: previousView?.contentView)
@@ -605,7 +590,7 @@ public final class GalleryPageController: PageStripSource {
             }
             publicPhotoBadge?.update(image: photo.image, peer: photo.peer)
         } else if let badge = publicPhotoBadge {
-            performSubviewRemoval(badge.view, animated: true)
+            badge.leave()
             publicPhotoBadge = nil
         }
 
@@ -644,14 +629,14 @@ public final class GalleryPageController: PageStripSource {
 
     private func removeSponsoredButton() {
         guard let button = adButton else { return }
-        performSubviewRemoval(button.view, animated: true)
+        button.leave()
         adButton = nil
     }
 
     private func removeLivePhotoButton() {
         guard let badge = livePhotoButton else { return }
         livePhotoButtonDisposable.set(nil)
-        performSubviewRemoval(badge.view, animated: true)
+        badge.leave()
         livePhotoButton = nil
     }
 
@@ -777,7 +762,6 @@ public final class GalleryPageController: PageStripSource {
     func animateIn(direct: Bool = false, from: (AnyHashable) -> InteractionContentAnchor?) {
         navigationInstalled = true
         if let navigation = ensureNavigation(context: selectedItem?.context), navigation.view.superview == nil { window.contentHost?.attachSlot(navigation.view, below: nil) }
-        captionPanel?.view._change(opacity: 0, animated: false)
         guard let selectedView = selectedMagnifyView, let item = selectedItem else { return }
         item.request()
         lockedTransition = true
@@ -855,32 +839,26 @@ public final class GalleryPageController: PageStripSource {
 
     public func animateOut(to: @escaping (AnyHashable) -> InteractionContentAnchor?, completion: (((Bool, AnyHashable?)) -> Void)? = nil, addAccesoryOnCopiedView: (((AnyHashable?, LoomHost)) -> Void)? = nil) {
         lockedTransition = true
-        captionPanel?.view._change(opacity: 0, animated: true)
+        captionPanel?.show(0)
         if let badge = publicPhotoBadge {
-            performSubviewRemoval(badge.view, animated: true)
+            badge.leave()
             publicPhotoBadge = nil
         }
         removeSponsoredButton()
         _ = finishLivePhotoHold()
         removeLivePhotoButton()
 
-        guard let selectedView = selectedMagnifyView, let item = selectedItem else {
-            view._change(opacity: 0, completion: { _ in completion?((false, nil)) })
-            return
+        let fade: (AnyHashable?) -> Void = { [view] id in
+            LoomHostMotion.host.play("fade", [1, 0, 0.2], [.hold("fade", on: view.layer)]) { completion?((false, id)) }
         }
+        guard let selectedView = selectedMagnifyView, let item = selectedItem else { return fade(nil) }
         item.disappear(for: selectedView.contentView)
-        guard let anchor = to(item.stableId), anchor.isAttached else {
-            view._change(opacity: 0, completion: { _ in completion?((false, item.stableId)) })
-            return
-        }
+        guard let anchor = to(item.stableId), anchor.isAttached else { return fade(item.stableId) }
         ioDisposabe.set((item.image.get() |> take(1) |> timeout(0.1, queue: Queue.mainQueue(), alternate: .single(.image(nil, nil)))).start(next: { [weak self, weak selectedView, weak item] value in
             guard let self, let item else { return }
             let oldRect = self.pagerLayout(for: item.sizeValue).presentation
             guard value.hasValue, !oldRect.isEmpty, let source = anchor.resolve(),
-                  let newRect = source.frame(in: self.view), let copyView = source.snapshotView() else {
-                self.view._change(opacity: 0, completion: { _ in completion?((false, item.stableId)) })
-                return
-            }
+                  let newRect = source.frame(in: self.view), let copyView = source.snapshotView() else { return fade(item.stableId) }
             selectedView?.view.isHidden = true
             self.animate(oldRect: oldRect, newRect: newRect, opening: false, context: item.context, contents: value, copy: copyView, completion: { [weak item] in
                 if let item { completion?((true, item.stableId)) }

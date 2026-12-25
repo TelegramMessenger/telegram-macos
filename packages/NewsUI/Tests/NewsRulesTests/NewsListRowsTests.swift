@@ -43,6 +43,7 @@ final class NewsListRowsTests: XCTestCase {
     func testARowReportsItsInitialWidthUntilItIsMeasured() {
         let row = NewsRow(NSSize(width: 320, height: 480), stableId: "row")
         XCTAssertEqual([row.width, row.height], [320, 0])
+        XCTAssertEqual(row.index, -1)
         XCTAssertFalse(row.isMeasured)
         XCTAssertTrue(row.makeSize(400))
         XCTAssertEqual(row.width, 400)
@@ -70,9 +71,9 @@ final class NewsListRowsTests: XCTestCase {
         let updates: [NewsFeedUpdate] = [.change(), .change(updated: [(0, row)]), .change(deleted: [0]), .change(inserted: [(0, row)], scroll: .top)]
         XCTAssertEqual(updates.map(\.onlyUpdates), [true, true, false, false])
         XCTAssertEqual(updates.map(\.changesRows), [false, true, true, true])
-        let kept = updates[3].keepingScroll()
+        let kept = NewsFeedUpdate.change(deleted: [1], inserted: [(0, row)], updated: [(2, row)], scroll: .top).keepingScroll()
         XCTAssertEqual(newsName(kept.scroll), "keep")
-        XCTAssertEqual(kept.inserted.map(\.0), [0])
+        XCTAssertEqual([kept.deleted, kept.inserted.map(\.0), kept.updated.map(\.0)], [[1], [0], [2]])
         XCTAssertEqual([NewsFeedScroll.keep, .saveVisible, .top, .bottom("a")].map(\.keepsPosition), [true, true, false, false])
     }
 
@@ -80,7 +81,7 @@ final class NewsListRowsTests: XCTestCase {
         var rows = NewsListRows.placed([10, 20, 30, 40])
         let revision = rows.revision
         let swapped = NewsTestRow("2", 35)
-        rows.apply(.change(deleted: [0, 9, 4, 3], inserted: [(9, NewsTestRow("end", 7)), (0, NewsTestRow("new", 5))], updated: [(2, swapped), (4, NewsTestRow("lost", 1))]))
+        rows.apply(.change(deleted: [0, 9, 4, 3], inserted: [(9, NewsTestRow("end", 7)), (0, NewsTestRow("new", 5))], updated: [(2, swapped), (4, NewsTestRow("lost", 1)), (9, NewsTestRow("lost", 1))]))
         XCTAssertEqual(rows.ids, ["new", "1", "2", "end"])
         XCTAssertEqual(rows.items.map(\.index), [0, 1, 2, 3])
         XCTAssertTrue(rows.item(stableId: "2") === swapped)
@@ -88,6 +89,9 @@ final class NewsListRowsTests: XCTestCase {
         XCTAssertNil(rows.index(of: NewsTestRow("2", 35)))
         XCTAssertNil(rows.item(stableId: "0"))
         XCTAssertEqual(rows.revision, revision + 1)
+        var pair = NewsListRows.placed([10, 20])
+        pair.apply(.change(inserted: [(2, NewsTestRow("y", 1)), (1, NewsTestRow("x", 1))]))
+        XCTAssertEqual(pair.ids, ["0", "x", "y", "1"])
     }
 
     func testPlacingReportsOnlyRealMoves() {
@@ -96,7 +100,7 @@ final class NewsListRowsTests: XCTestCase {
         let row = NewsTestRow("a", 10), last = NewsTestRow("b", 20)
         rows.apply(.change(inserted: [(0, row), (1, last)]))
         XCTAssertFalse(rows.isPlaced)
-        XCTAssertNil(rows.top(stableId: "a"))
+        XCTAssertEqual(["a", "b"].map { rows.top(stableId: $0) }, [nil, nil])
         XCTAssertTrue(rows.place())
         XCTAssertTrue(rows.isPlaced)
         XCTAssertEqual(rows.offsets, [0, 10])
@@ -140,6 +144,16 @@ final class NewsListRowsTests: XCTestCase {
         XCTAssertEqual(waiting.firstRow(endingAfter: 1000), 3)
     }
 
+    func testARowThatGrewIsFoundBeforeTheRowsArePlacedAgain() {
+        let rows = NewsListRows.placed([100, 100, 100])
+        func overlapping(_ top: CGFloat, _ bottom: CGFloat) -> [String] { rows.overlapping(top ..< bottom).map { "\($0.stableId)" } }
+        XCTAssertEqual([overlapping(100, 200), overlapping(99, 201), overlapping(300, 400), overlapping(-50, 0)], [["1"], ["0", "1", "2"], [], []])
+        (rows.items[0] as? NewsTestRow)?.tall = 250
+        XCTAssertEqual(overlapping(210, 240), ["0", "2"])
+        XCTAssertEqual(overlapping(250, 260), ["2"])
+        XCTAssertEqual(NewsListRows().overlapping(0 ..< 100).count, 0)
+    }
+
     func testNewRowsAreAnimatedInUnbrokenRuns() {
         let rows = NewsListRows.placed([10, 20, 30, 40, 50])
         func runs(_ ids: [AnyHashable], _ bottom: CGFloat?) -> [[String]] { rows.runs(of: ids, startingBefore: bottom).map { $0.map { "\($0.stableId)" } } }
@@ -153,20 +167,20 @@ final class NewsListRowsTests: XCTestCase {
         let rows = NewsListRows.placed([10, 20, 30])
         func resized(_ index: Int, _ height: CGFloat) -> NewsFeedUpdate { .change(updated: [(index, NewsTestRow("x", height))]) }
         XCTAssertFalse(rows.changesHeights(.change()))
-        XCTAssertFalse(rows.changesHeights(resized(1, 20.5)))
+        XCTAssertEqual([20.25, 20.5].map { rows.changesHeights(resized(1, $0)) }, [false, false])
         XCTAssertTrue(rows.changesHeights(resized(1, 19)))
-        XCTAssertTrue(rows.changesHeights(resized(3, 30)))
+        XCTAssertEqual([3, 4].map { rows.changesHeights(resized($0, 30)) }, [true, true])
         XCTAssertTrue(rows.changesHeights(.change(deleted: [2])))
 
         let shown = NSRange(location: 0, length: 2)
         XCTAssertTrue(rows.touches(.change(deleted: [1]), shown: shown))
-        XCTAssertFalse(rows.touches(.change(deleted: [2]), shown: shown))
+        XCTAssertFalse(rows.touches(.change(deleted: [2, 7]), shown: shown))
         XCTAssertTrue(rows.touches(.change(inserted: [(1, NewsTestRow("x", 1))]), shown: shown))
-        XCTAssertFalse(rows.touches(.change(inserted: [(2, NewsTestRow("x", 1))]), shown: shown))
+        XCTAssertFalse(rows.touches(.change(inserted: [(2, NewsTestRow("x", 1)), (7, NewsTestRow("y", 1))]), shown: shown))
         XCTAssertTrue(rows.touches(resized(1, 21), shown: shown))
         XCTAssertFalse(rows.touches(resized(1, 20.5), shown: shown))
-        XCTAssertFalse(rows.touches(resized(2, 90), shown: shown))
-        XCTAssertFalse(rows.touches(resized(3, 90), shown: NSRange(location: 1, length: 4)))
+        XCTAssertEqual([1, 2].map { rows.touches(resized(2, 90), shown: NSRange(location: 0, length: $0)) }, [false, false])
+        XCTAssertEqual([3, 4].map { rows.touches(resized($0, 90), shown: NSRange(location: 1, length: 4)) }, [false, false])
         XCTAssertTrue(rows.touches(resized(2, 90), shown: NSRange(location: 1, length: 2)))
         XCTAssertFalse(rows.touches(.change(deleted: [0]), shown: NSRange(location: NSNotFound, length: 0)))
     }
@@ -177,6 +191,8 @@ final class NewsListRowsTests: XCTestCase {
         XCTAssertEqual(rows.scrollOffset(showing: 0, at: 150, in: frame), 0)
         XCTAssertEqual(rows.scrollOffset(showing: 600, at: 0, in: frame), 620)
         XCTAssertEqual(NewsListRows.placed([50]).scrollOffset(showing: 40, at: 0, in: frame), 0)
+        XCTAssertEqual([(300, 150), (0, 150), (600, 0), (0.1, 0)].map { rows.documentOffset(showing: $0.0, at: $0.1, in: frame) }, [150, -100, 520, 0.1])
+        XCTAssertEqual(NewsListRows.placed([50]).documentOffset(showing: 40, at: 0, in: frame), -100)
     }
 
     func testAMergeLandsOnTheHeldRowOrOnTheRequestedEnd() {

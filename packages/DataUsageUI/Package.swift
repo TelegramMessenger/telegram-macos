@@ -14,8 +14,9 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let package: Package
-if portableOnly {
+if portableOnly && !hasEngine {
 package = Package(
     name: "DataUsageUI",
     products: [.library(name: "DataUsageRules", targets: ["DataUsageRules"])],
@@ -30,7 +31,6 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("ChatModeTypes", "../ChatModeTypes"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramMedia", "../TelegramMedia"),
 ]
@@ -44,6 +44,7 @@ package = Package(
     ],
     dependencies: [
         platformServices,
+        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -52,6 +53,7 @@ package = Package(
             name: "DataUsageUI",
             dependencies: [
                 "DataUsageRules",
+                .product(name: "MessageTypes", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
@@ -67,7 +69,7 @@ package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
     ]
 )

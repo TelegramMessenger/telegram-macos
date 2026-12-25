@@ -192,7 +192,7 @@ extension LoomChatRows: ChatSelectTextSource {
     }
 
     public func selectionMouseInside() -> Bool {
-        guard let window = view?.window else { return false }
+        guard let window = view?.hostWindow else { return false }
         return selectionContains(windowPoint: window.pointerLocation)
     }
 

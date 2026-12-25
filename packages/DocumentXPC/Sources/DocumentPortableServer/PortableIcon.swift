@@ -70,7 +70,7 @@ struct PortableIcon {
         let alpha = depth == 32 && stride(from: pixels + 3, to: mask, by: 4).contains { bytes[$0] != 0 }
         guard mask + maskRow * height <= bytes.endIndex || (alpha && mask == bytes.endIndex) else { return nil }
         var result = IconPixels(width: width, height: height)
-        for y in (0 ..< height).reversed() {
+        for y in 0 ..< height {
             for x in 0 ..< width {
                 var position = pixels + y * row + x * depth / 8
                 if colors > 0 {
@@ -79,7 +79,7 @@ struct PortableIcon {
                     position = palette + entry * 4
                 }
                 let opacity = alpha ? bytes[position + 3] : (IconPixels.sample(bytes[mask + y * maskRow + x / 8], x: x, depth: 1) == 0 ? 255 : 0)
-                result.append(bytes[position + 2], bytes[position + 1], bytes[position], opacity)
+                result.set(bytes[position + 2], bytes[position + 1], bytes[position], opacity, at: (height - 1 - y) * width + x)
             }
         }
         return result.preview(size)
@@ -88,24 +88,25 @@ struct PortableIcon {
 
 struct IconPixels {
     let width, height: Int
-    private var bytes: [UInt8] = []
+    private var bytes: [UInt8]
 
     init(width: Int, height: Int) {
         self.width = width
         self.height = height
-        bytes.reserveCapacity(width * height * 4)
+        bytes = [UInt8](repeating: 0, count: width * height * 4)
     }
 
     static func sample(_ byte: UInt8, x: Int, depth: Int) -> Int {
         Int(byte) >> (8 - depth - x * depth % 8) & ((1 << depth) - 1)
     }
 
-    mutating func append(_ red: UInt8, _ green: UInt8, _ blue: UInt8, _ alpha: UInt8) {
+    mutating func set(_ red: UInt8, _ green: UInt8, _ blue: UInt8, _ alpha: UInt8, at pixel: Int) {
         func channel(_ value: UInt8) -> UInt8 { UInt8((Int(value) * Int(alpha) + 127) / 255) }
-        bytes.append(channel(red))
-        bytes.append(channel(green))
-        bytes.append(channel(blue))
-        bytes.append(alpha)
+        let index = pixel * 4
+        bytes[index] = channel(red)
+        bytes[index + 1] = channel(green)
+        bytes[index + 2] = channel(blue)
+        bytes[index + 3] = alpha
     }
 
     func preview(_ size: CGSize?) -> DocumentImagePreview {

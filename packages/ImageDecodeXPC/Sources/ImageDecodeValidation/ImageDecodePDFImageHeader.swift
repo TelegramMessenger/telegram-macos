@@ -88,10 +88,12 @@ public struct ImageDecodePDFImageHeader: Equatable {
     }
 }
 
-private struct ImageHeaderBytes {
+struct ImageHeaderBytes {
     private let data: Data
     private var index: Int
     private let end: Int
+
+    var position: Int { index - data.startIndex }
 
     init(_ data: Data) {
         self.init(data, data.startIndex ..< data.endIndex)
@@ -103,14 +105,20 @@ private struct ImageHeaderBytes {
         end = range.upperBound
     }
 
-    mutating func integer(_ count: Int) -> Int? {
+    mutating func integer(_ count: Int, isLittleEndian: Bool = false) -> Int? {
         guard count <= end - index else { return nil }
         var value = 0
-        for _ in 0 ..< count {
-            value = value << 8 | Int(data[index])
+        for place in 0 ..< count {
+            value = isLittleEndian ? value | Int(data[index]) << (8 * place) : value << 8 | Int(data[index])
             index += 1
         }
         return value
+    }
+
+    mutating func slice(_ count: Int) -> ImageHeaderBytes? {
+        guard count >= 0, count <= end - index else { return nil }
+        index += count
+        return ImageHeaderBytes(data, index - count ..< index)
     }
 
     mutating func skip(_ count: Int) -> Bool {

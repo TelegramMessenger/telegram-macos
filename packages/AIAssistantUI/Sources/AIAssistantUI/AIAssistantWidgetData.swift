@@ -1,27 +1,5 @@
 import Foundation
 
-enum AIAssistantWidgetData {
-    static let maxBytes = 1000
-
-    static func sortedJSON(_ object: [String: Any], fallback: String = "") -> String {
-        (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? fallback
-    }
-
-    static func fit(trimming text: String, _ make: (String) -> [String: Any]) -> String {
-        var text = text
-        while true {
-            guard let data = try? JSONSerialization.data(withJSONObject: make(text)) else {
-                return "{}"
-            }
-            if data.count <= maxBytes || text.isEmpty {
-                return String(decoding: data, as: UTF8.self)
-            }
-            let drop = max(8, (data.count - maxBytes) / 2 + 2)
-            text = text.count > drop ? String(text.prefix(text.count - drop - 1)) + "…" : ""
-        }
-    }
-}
-
 enum AIAssistantStockWidget {
     struct Kind {
         let html: String

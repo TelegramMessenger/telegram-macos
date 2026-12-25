@@ -206,21 +206,9 @@ private func peerInfoVideoAvatarState(_ state: VideoAvatarGeneratorState) -> Pee
 }
 
 func peerMediaProfileColors(_ arguments: LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> {
-    let colors: Signal<PeerInfoMediaColors?, NoError> = arguments.native("colors") ?? .single(nil)
-    return colors |> map { value in
-        value.map {
-            PeerMediaProfileColors(
-                backgroundColor: $0.backgroundColor,
-                textColor: $0.textColor,
-                accentColor: $0.accentColor,
-                borderColor: $0.borderColor,
-                grayForeground: $0.grayForeground,
-                grayTextColor: $0.grayTextColor,
-                selectedImage: $0.selectedImage,
-                unselectedImage: $0.unselectedImage
-            )
-        }
-    }
+    let colors: Signal<PeerInfoRowTheme?, NoError> = arguments.native("colors") ?? .single(nil)
+    return colors |> map { $0.map { PeerMediaProfileColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground,
+                                                           grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) } }
 }
 
 private func matchingProfileMusicController(_ controller: AnyObject?, peerId: PeerId, accountId: AccountRecordId) -> APProfileSavedController? {

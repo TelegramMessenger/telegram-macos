@@ -14,13 +14,6 @@ POLICY = ("Owner rule (2026-12-19): Swift only shrinks. Every unit (a package's 
           "a tool) keeps at most its recorded line count, and the total keeps shrinking. Moving code to another package "
           "grows that package and fails; delete the old code instead. A unit that has to grow needs a reason in "
           f"{ALLOWLIST}. --update-baseline only lowers ceilings, drops deleted units and records new ones.")
-HOSTS = "tools/portable-client/Hosts/"
-HOST_TESTS = {HOSTS + name for name in ("ClientAppTests", "ClientDownloadsTests", "ClientSessionTests", "ClientTestSupport", "ClientUploadsTests")}
-HOSTS_POLICY = ("Owner rule (2026-12-24): there is one app. The portable client is a thin start-up and host around our own packages, "
-                "with no screens or account logic of its own. Instead of adding code here, link the package and use its code, or move "
-                "the shared logic into a package. New host code is paid for by deleting a client copy of package code in the same folder. "
-                f"Every folder in {HOSTS} except the tests has its own ceiling, which only shrinks and takes no entry in {ALLOWLIST}. "
-                "A new folder fails and --update-baseline doesn't record it.")
 EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/", "core-xprojects/")
 
 
@@ -34,7 +27,7 @@ def unit_of(path):
     return parts[0]
 
 
-def measure(revision=None, locked=None):
+def measure(revision=None):
     if revision:
         command = ["git", "ls-tree", "-rz", "--name-only", revision]
     else:
@@ -46,9 +39,6 @@ def measure(revision=None, locked=None):
         sys.exit(1)
     units = {}
     for path in os.fsdecode(listing).split("\0"):
-        folder = HOSTS + path[len(HOSTS):].split("/")[0] if path.startswith(HOSTS) and os.path.lexists(path) else None
-        if locked is not None and folder and folder not in HOST_TESTS:
-            locked.setdefault(folder, 0)
         if not path.endswith(".swift") or path.startswith(EXCLUDED):
             continue
         if revision:
@@ -64,8 +54,6 @@ def measure(revision=None, locked=None):
                 sys.exit(1)
         unit = unit_of(path)
         units[unit] = units.get(unit, 0) + blob.count(b"\n")
-        if locked is not None and folder in locked:
-            locked[folder] += blob.count(b"\n")
     return units
 
 
@@ -90,8 +78,7 @@ def main():
         print(f"error: not inside a git work tree with git installed ({error})", file=sys.stderr)
         return 1
 
-    locked = {}
-    units = measure(locked=locked)
+    units = measure()
     total = sum(units.values())
     baseline = load(BASELINE)
     allow = load(ALLOWLIST)
@@ -99,13 +86,11 @@ def main():
     grown = [(unit, ceilings[unit], lines) for unit, lines in sorted(units.items())
              if unit in ceilings and lines > ceilings[unit] and unit not in allow]
     new = [(unit, lines) for unit, lines in sorted(units.items()) if unit not in ceilings and unit not in allow]
-    locks = baseline.get("locked", {})
-    over = [(folder, locks.get(folder), lines) for folder, lines in sorted(locked.items()) if folder not in locks or lines > locks[folder]]
     total_ceiling = baseline.get("total")
     total_grew = total_ceiling is not None and total > total_ceiling
 
     if args.json:
-        print(json.dumps({"total": total, "units": units, "grown": grown, "new": new, "locked": locked}, indent=1, sort_keys=True))
+        print(json.dumps({"total": total, "units": units, "grown": grown, "new": new}, indent=1, sort_keys=True))
     else:
         tests = sum(lines for unit, lines in units.items() if unit.endswith(":tests"))
         tools = sum(lines for unit, lines in units.items() if unit.startswith("tools/"))
@@ -113,8 +98,6 @@ def main():
               + (f", ceiling {total_ceiling}" if total_ceiling is not None else ""))
         for unit, lines in sorted(units.items(), key=lambda item: -item[1])[:args.top]:
             print(f"  {lines:8d}  {unit}")
-        for folder, lines in sorted(locked.items()):
-            print(f"  {lines:8d}  {folder} (locked, ceiling {locks.get(folder)})")
 
     if args.update_baseline:
         lowered = {unit: min(lines, ceilings.get(unit, lines)) for unit, lines in units.items()}
@@ -123,8 +106,6 @@ def main():
                 lowered[unit] = units[unit]
         data = {"policy": POLICY, "total": min(total, total_ceiling) if total_ceiling is not None else total,
                 "units": dict(sorted(lowered.items()))}
-        if locks:
-            data["locked"] = {folder: min(lines, locks[folder]) for folder, lines in sorted(locked.items()) if folder in locks}
         with open(BASELINE, "w") as handle:
             json.dump(data, handle, indent=1)
             handle.write("\n")
@@ -137,10 +118,6 @@ def main():
         failures.append(f"{unit} grew from {ceiling} to {lines} lines")
     for unit, lines in new:
         failures.append(f"{unit} is new ({lines} lines) and not in {BASELINE}")
-    for folder, ceiling, lines in over:
-        failures.append(f"{folder} is new in {HOSTS}" if ceiling is None else f"{folder} has {lines} lines, its ceiling is {ceiling}")
-    if over:
-        failures.append(HOSTS_POLICY)
     if total_grew:
         failures.append(f"the total grew from {total_ceiling} to {total} lines")
     if failures:

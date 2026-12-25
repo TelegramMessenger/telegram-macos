@@ -762,7 +762,7 @@ public final class MediaDecodeClient {
         }
     }
 
-#if os(Linux)
+#if os(Linux) || os(Windows)
     private struct FileProbe {
         let stream = Int64.random(in: 1 ... Int64.max)
         let deadline = ProcessInfo.processInfo.systemUptime + MediaDecodeClient.requestTimeout
@@ -829,7 +829,7 @@ public final class MediaDecodeClient {
     private func supply(_ need: MediaDecodeNeed, for probe: FileProbe) {
         inputQueue.async {
             var buffer = [UInt8](repeating: 0, count: need.count)
-            let count = Platform.current.regularFiles.readChunk(probe.file.handle.fileDescriptor, at: need.offset, count: need.count, into: &buffer)
+            let count = Platform.current.regularFiles.readChunk(probe.file.handle, at: need.offset, count: need.count, into: &buffer)
             let bytes = count.flatMap { (1 ... need.count).contains($0) ? Data(buffer.prefix($0)) : nil }
             self.queue.async {
                 guard let bytes else { return probe.abort(.rejected) }
@@ -862,7 +862,7 @@ public final class MediaDecodeClient {
     }
 
     public func metadata(path: String, completion: @escaping (Result<MediaDecodeMetadata, MediaDecodeError>) -> Void) {
-#if os(Linux)
+#if os(Linux) || os(Windows)
         guard !path.utf8.contains(0) else { return completion(.failure(.rejected)) }
 #endif
         let fileExtension = URL(fileURLWithPath: path).pathExtension.lowercased()

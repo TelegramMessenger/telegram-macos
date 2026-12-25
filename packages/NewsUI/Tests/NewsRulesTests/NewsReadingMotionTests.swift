@@ -27,7 +27,7 @@ final class NewsReadingMotionTests: XCTestCase {
         var motion = eased()
         XCTAssertEqual(motion.move(to: 90, from: 0, height: 600, duration: 0, at: 0), .place(90))
         assert(step(&motion, 0.5, 0), nil, runs: false)
-        XCTAssertEqual(motion.move(to: 0.25, from: 0, height: 600, duration: 1, at: 0), .place(0.25))
+        XCTAssertEqual([0.125, 0.25].map { motion.move(to: $0, from: 0, height: 600, duration: 1, at: 0) }, [.place(0.125), .place(0.25)])
         XCTAssertEqual(motion.move(to: 100.25, from: 100, height: 600, duration: 1, at: 0), .place(100.25))
         XCTAssertEqual(motion.move(to: -0.5, from: 0, height: 600, duration: 1, at: 0), .run)
     }
@@ -56,6 +56,7 @@ final class NewsReadingMotionTests: XCTestCase {
     func testAMoveCarriesWhatTheListWasShiftedBy() {
         var motion = eased()
         assert(step(&motion, 0.5, 0.5), 50, runs: true)
+        assert(step(&motion, 0.5, 0.25), 50, runs: true)
         var nudged = motion
         assert(step(&nudged, 0.5, 1), 51, runs: true)
         assert(step(&motion, 0.5, 20), 70, runs: true)
@@ -119,12 +120,12 @@ final class NewsReadingMotionTests: XCTestCase {
 
     func testWithoutAPlaceTheListKeepsItsTargetAndItsShift() throws {
         var kept = tracked(100), shifted = tracked(100)
-        for (offset, target) in [(1, 101), (-20, 80)] as [(CGFloat, CGFloat)] {
+        for (offset, target) in [(0.25, 100), (1, 101), (-20, 80)] as [(CGFloat, CGFloat)] {
             var motion = tracked(100)
             XCTAssertEqual(try XCTUnwrap(step(&motion, 0.05, offset).offset), offset + (target - offset) * CGFloat(1 - exp(-0.05 / 0.07)), accuracy: 1e-9)
         }
         XCTAssertEqual(try XCTUnwrap(step(&kept, 0.05, 0.5).offset), 0.5 + 99.5 * CGFloat(1 - exp(-0.05 / 0.07)), accuracy: 1e-9)
-        assert(step(&shifted, 0.05, 99.875), 99.875 + 100 * CGFloat(1 - exp(-0.05 / 0.07)), runs: true)
+        XCTAssertEqual(try XCTUnwrap(step(&shifted, 0.05, 99.875).offset), 99.875 + 100 * CGFloat(1 - exp(-0.05 / 0.07)), accuracy: 1e-9)
         shifted.placed = 199.75
         assert(step(&shifted, 0.1, 199.75), 199.875, runs: false)
     }
@@ -144,6 +145,9 @@ final class NewsReadingMotionTests: XCTestCase {
         assert(step(&down, 0.05, 103, follow: 102), 103, runs: false)
         var far = tracked(100, 102)
         XCTAssertLessThan(try XCTUnwrap(step(&far, 0.05, 106, follow: 102).offset), 106)
+        XCTAssertLessThan(try XCTUnwrap(step(&far, 0.1, 110, follow: 102).offset), 110)
+        var quick = tracked(100, 105)
+        assert(step(&quick, 0.05, 106, follow: 105), 106, runs: false)
         var up = tracked(100, 98)
         assert(step(&up, 0.05, 97, follow: 98), 97, runs: false)
         var ahead = tracked(100, 102)
@@ -177,6 +181,8 @@ final class NewsReadingMotionTests: XCTestCase {
         XCTAssertEqual(motion.track(to: 100, from: 0, height: 600, animated: true, at: 1), .run)
         XCTAssertEqual(motion.placed, 0)
         assert(step(&motion, 1, 0, attached: false), nil, runs: false)
+        var past = eased()
+        XCTAssertEqual(past.track(to: 200, from: 0, height: 600, animated: true, at: 2), .run)
     }
 
     func testANearPlaceEndsOnlyAFollowingMotion() {

@@ -4,7 +4,7 @@ import Foundation; import LoomCore; import LoomUI
 public protocol SpoilerEffect: AnyObject {
     var surface: LoomView { get }
     func update(size: CGSize, color: LoomColor, lineRects: [CGRect], wordRects: [CGRect])
-    func dissolve(explodingAt _: CGPoint?, completion: @escaping () -> Void)
+    func dissolve()
 }
 
 @available(macOS 12, *)
@@ -19,6 +19,7 @@ final class DefaultSpoilerEffect: SpoilerEffect {
         surface.acceptsFocus = false
         surface.hostHitTest = { _, _ in nil }
         surface.hostAccessibilityHitTest = { _, _ in nil }
+        surface.onEmit = { [weak surface] _, _ in surface?.removeFromSuperview() }
     }
 
     func update(size: CGSize, color: LoomColor, lineRects: [CGRect], wordRects: [CGRect]) {
@@ -30,15 +31,5 @@ final class DefaultSpoilerEffect: SpoilerEffect {
         }
     }
 
-    func dissolve(explodingAt _: CGPoint?, completion: @escaping () -> Void) {
-        surface.runtime.handle("dissolve")
-        guard let duration = surface.runtime.value(of: "duration")?.asDouble, duration > 0 else {
-            completion()
-            return
-        }
-        surface._change(opacity: 0, duration: duration, timingFunction: .default) { [weak surface] _ in
-            surface?.removeFromSuperview()
-            completion()
-        }
-    }
+    func dissolve() { surface.handle("dissolve") }
 }

@@ -402,7 +402,7 @@ final class NewsFeedList {
     func prefetchPayloads(documentRange: Range<CGFloat>) {
         guard !isDormant, !headersOnly, count > 0, layout.isPlaced else { return }
         let candidates = allItems[layout.range(from: documentRange.lowerBound, to: documentRange.upperBound)].filter(Self.awaitsPayload)
-        rows.reach.prepare(documentRange, at: ProcessInfo.processInfo.systemUptime)
+        rows.reach.prepare(documentRange, at: PlatformClock.now)
         guard !candidates.isEmpty else { return }
         let jobs = rows.payloadJobs(candidates)
         NewsFeedTrace.log("\(scrollId) prefetch range \(Int(documentRange.lowerBound))..<\(Int(documentRange.upperBound)) jobs \(jobs.count)")
@@ -573,7 +573,7 @@ final class NewsFeedList {
 
     func playLens(stableIds: [AnyHashable], delay: Double, stagger: Double, landing: Bool = false) {
         let runs = layout.runs(of: stableIds, startingBefore: landing ? nil : frame.height)
-        rows.markFresh(runs, now: ProcessInfo.processInfo.systemUptime, delay: delay, stagger: stagger, landing: landing)
+        rows.markFresh(runs, now: PlatformClock.now, delay: delay, stagger: stagger, landing: landing)
         republishRows()
     }
 
@@ -581,7 +581,7 @@ final class NewsFeedList {
         let topInset = insets.top
         let viewport = NSMakeRect(0, documentOffset.y + topInset, frame.width, frame.height - topInset)
         let cascading: [NewsRow] = visibleItems(inset: topInset).filter { rectOf(item: $0).intersects(viewport) }
-        rows.markCascade(cascading, now: ProcessInfo.processInfo.systemUptime, stagger: stagger, maxIndex: maxIndex)
+        rows.markCascade(cascading, now: PlatformClock.now, stagger: stagger, maxIndex: maxIndex)
         republishRows()
     }
 
@@ -715,7 +715,7 @@ final class NewsFeedList {
 
     private func heldOffset(_ anchor: LoomView.LoomScrollPosition) -> CGFloat? {
         guard let row = anchor.key.asInt.flatMap(placedRow) else { return nil }
-        return layout.scrollOffset(showing: row.top, at: anchor.offset, in: listFrame) - insets.top
+        return layout.documentOffset(showing: row.top, at: anchor.offset, in: listFrame)
     }
 
     private func releaseIfPlaced(_ anchor: LoomView.LoomScrollPosition) {
@@ -1021,7 +1021,7 @@ final class NewsFeedList {
 
     func realize(documentRange: Range<CGFloat>) {
         guard count > 0, layout.isPlaced else { return }
-        let wanted = allItems[layout.range(from: documentRange.lowerBound, to: documentRange.upperBound)].compactMap { $0 is NewsPostRowItem ? rows.key(of: $0) : nil }
+        let wanted = layout.overlapping(documentRange).compactMap { $0 is NewsPostRowItem ? rows.key(of: $0) : nil }
         guard !wanted.isEmpty else { return }
         realize(keys: wanted, reason: "realize")
     }

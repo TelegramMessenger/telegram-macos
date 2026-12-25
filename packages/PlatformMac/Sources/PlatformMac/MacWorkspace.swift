@@ -50,6 +50,16 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
     private var workspace: NSWorkspace { NSWorkspace.shared }
     lazy var distributed: NotificationCenter = DistributedNotificationCenter.default()
     func open(_ url: URL) -> Bool { workspace.open(url) }
+    @discardableResult func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool {
+        let pane: String
+        switch device {
+        case .audio: pane = "Privacy_Microphone"
+        case .video: pane = "Privacy_Camera"
+        }
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return false }
+        return workspace.open(url)
+    }
+
     func open(_ urls: [URL], withApplicationAt application: URL) {
         if #available(macOS 10.15, *) {
             workspace.open(urls, withApplicationAt: application, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)

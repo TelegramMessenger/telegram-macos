@@ -26,7 +26,7 @@ final class WalletHomeGramTip {
     }
 
     func visibilityChanged(_ visible: Bool) {
-        _ = view?.runtime.handle("gramTipVisibility", [.bool(visible), .double(ProcessInfo.processInfo.systemUptime)])
+        _ = view?.runtime.handle("gramTipVisibility", [.bool(visible), .double(PlatformClock.now)])
     }
 
     func invalidate() {

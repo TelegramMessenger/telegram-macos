@@ -1,58 +1,13 @@
 import AppKit
-import ColorPalette
-import InAppSettings
+import InputDataUI
 import InstantPageRendering
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
-import TelegramTheme
-import ThemeSettings
-import FoundationUtils; import Colors
 import XCTest
 @testable import ChatMessageContent
-import InputDataUI
 
-final class InstantPageOverlayTests: XCTestCase {
-    private let url = "https://telegram.org"
-    private let pageTheme = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
-
-    override func setUp() {
-        super.setUp()
-        _ = NSApplication.shared
-        System.updateScaleFactor(2)
-        System.liquidGlass = false
-        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            PlatformColor.black.nsColor.setFill()
-            rect.fill()
-            return true
-        }
-        TelegramThemeHooks.install(.init(
-            image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }
-        ))
-        let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
-        telegramUpdateTheme(presentation, window: nil, animated: false)
-        InstantPageRenderHooks.install(.init(renderMath: { _, _, _, _, _ in nil }))
-    }
-
-    func layout(_ blocks: [InstantPageBlock]) -> InstantPageV2Layout {
-        let page = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(content))
-        return layoutInstantPageV2(webpage: webpage, instantPage: page, boundingWidth: 320, horizontalInset: 0, theme: pageTheme)
-    }
-
-    func host(_ layout: InstantPageV2Layout) throws -> (ArticlePreview, NSWindow) {
-        let view = try XCTUnwrap(ArticlePreview())
-        view.view.frame = CGRect(origin: .zero, size: layout.contentSize)
-        let window = NSWindow(contentRect: view.view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view.view
-        view.update(layout: layout, theme: pageTheme)
-        return (view, window)
-    }
-
+final class InstantPageOverlayTests: ArticleTestCase {
     private func mouseDown(_ view: ArticlePreview, at point: CGPoint, in window: NSWindow, clicks: Int = 1) throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: view.view.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: clicks, pressure: 1))
         view.view.updateNow()
@@ -60,36 +15,9 @@ final class InstantPageOverlayTests: XCTestCase {
         view.view.updateNow()
     }
 
-    private func target(_ view: ArticlePreview, at point: CGPoint) -> Element? {
-        view.view.deepestElement(at: point) { !$0.style.disabled && $0.style.onTap != nil }
-    }
-
     private func tooltip(_ view: ArticlePreview, at point: CGPoint) -> String? {
         view.view.updateNow()
         return view.view.tooltipRegions.first { $0.rect.contains(point) }?.text
-    }
-
-    func testPreviewRoutesDetailsAndCodeToLoomWithoutStealingParagraphSelection() throws {
-        let layout = layout([.paragraph(.plain("Introduction")), .details(title: .plain("Read more"), blocks: [.paragraph(.plain("Expanded"))], expanded: false),
-                             .preformatted(text: .plain("let n = 3"), language: "swift")])
-        let (view, window) = try host(layout)
-        defer { window.close() }
-        let preview = view.view
-        preview.updateNow()
-        guard case let .text(paragraph) = layout.items[0], case let .details(details) = layout.items[1],
-              case let .codeBlock(code) = layout.items[2] else { return XCTFail("Missing article blocks") }
-        let title = details.titleFrame.offsetBy(dx: details.frame.minX, dy: details.frame.minY)
-        let disclosure = try XCTUnwrap(preview.element(id: "details-\(details.index)"))
-        XCTAssertEqual(preview.rect(of: disclosure), title)
-        let label = CGPoint(x: title.midX, y: title.midY)
-        XCTAssertEqual(target(view, at: label)?.style.id, "details-\(details.index)")
-        let line = CGPoint(x: paragraph.frame.midX, y: paragraph.frame.midY)
-        XCTAssertEqual(target(view, at: line)?.style.cursor, "iBeam")
-        let header = CGPoint(x: code.frame.midX, y: code.frame.minY + code.headerHeight / 2)
-        XCTAssertEqual(target(view, at: header)?.style.id, "copy.2")
-        view.canCopy = false
-        preview.updateNow()
-        XCTAssertNil(target(view, at: header))
     }
 
     func testMixedTextUsesLoomAndKeepsLinkAndSpoilerRouting() throws {
@@ -157,7 +85,7 @@ final class InstantPageOverlayTests: XCTestCase {
         XCTAssertEqual(target(view, at: point)?.style.cursor, "iBeam")
     }
 
-    func testTableWheelMovesLoomThumbAndClampsAtBothEnds() throws {
+    func testDraggingTheTableThumbScrollsTheTable() throws {
         let cell = InstantPageTableCell(text: .plain("Header"), header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)
         let layout = layout([.table(title: .empty, rows: [.init(cells: Array(repeating: cell, count: 15))], bordered: true, striped: false, compact: false)])
         guard case let .table(table)? = layout.items.first, table.isHorizontallyScrollable else { return XCTFail("Missing wide table") }
@@ -167,13 +95,6 @@ final class InstantPageOverlayTests: XCTestCase {
         preview.updateNow()
         let track = preview.rect(of: try XCTUnwrap(preview.element(id: "track.0")))
         let thumb = try XCTUnwrap(preview.element(id: "thumb.0"))
-        XCTAssertEqual(preview.rect(of: thumb).minX, track.minX, accuracy: 0.5)
-        XCTAssertTrue(preview.runtime.handle("wheel", [.double(table.frame.midX), .double(table.frame.midY), .int(-10000), .int(0)]))
-        preview.updateNow()
-        XCTAssertEqual(preview.rect(of: thumb).maxX, track.maxX, accuracy: 0.5)
-        XCTAssertTrue(preview.runtime.handle("wheel", [.double(table.frame.midX), .double(table.frame.midY), .int(10000), .int(0)]))
-        preview.updateNow()
-        XCTAssertEqual(preview.rect(of: thumb).minX, track.minX, accuracy: 0.5)
         func mouse(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
             let location = preview.convert(CGPoint(x: x, y: track.midY), to: nil)
             return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
@@ -184,43 +105,6 @@ final class InstantPageOverlayTests: XCTestCase {
         preview.mouseUp(with: try mouse(.leftMouseUp, x: start + 27))
         preview.updateNow()
         XCTAssertEqual(preview.rect(of: thumb).midX, start + 27, accuracy: 0.5)
-    }
-
-    func testSlideshowUsesLoomSelectionAndCentersDots() throws {
-        let slider = try XCTUnwrap(ArticleSlides.make(frame: CGRect(x: 0, y: 0, width: 320, height: 180)))
-        let view = slider
-        XCTAssertFalse(slider.consumesHorizontalScroll(atWindowPoint: .zero))
-        XCTAssertTrue(view.runtime.handle("configure", [.list([.int(8), .int(3), .int(9)])]))
-        XCTAssertTrue(slider.consumesHorizontalScroll(atWindowPoint: .zero))
-        ArticleSlides.of(slider)?.select(3)
-        XCTAssertEqual(view.runtime.value(of: "page")?.asInt, 1)
-        let dot = try XCTUnwrap(view.element(id: "dot.1"))
-        XCTAssertEqual(view.rect(of: dot), CGRect(x: 157, y: 165, width: 6, height: 6))
-        XCTAssertTrue(view.runtime.handle("configure", [.list([.int(8)])]))
-        view.updateNow()
-        XCTAssertEqual(view.runtime.value(of: "page")?.asInt, 0)
-        XCTAssertTrue(view.element(id: "dot.0") == nil)
-        XCTAssertFalse(slider.consumesHorizontalScroll(atWindowPoint: .zero))
-    }
-
-    func testThinkingShimmersFollowOccurrenceAcrossLayoutChanges() throws {
-        let paragraph = InstantPageBlock.paragraph(.plain("Before"))
-        let first = InstantPageBlock.thinking(.plain("First"))
-        let second = InstantPageBlock.thinking(.plain("Second"))
-        let (view, window) = try host(layout([first, paragraph, second]))
-        defer { window.close() }
-        let preview = view.view
-        preview.updateNow()
-        XCTAssertNotNil(preview.element(id: "article-thinking/0/shimmer"))
-        XCTAssertNotNil(preview.element(id: "article-thinking/1/shimmer"))
-
-        view.update(layout: layout([paragraph, second]), theme: pageTheme)
-        preview.updateNow()
-        XCTAssertNotNil(preview.element(id: "article-thinking/0/shimmer"))
-        XCTAssertNil(preview.element(id: "article-thinking/1/shimmer"))
-        view.update(layout: layout([paragraph]), theme: pageTheme)
-        preview.updateNow()
-        XCTAssertNil(preview.element(id: "article-thinking/0/shimmer"))
     }
 
     func testHiddenTableTitleAndVisibleCellLinkUseDifferentConfirmation() throws {

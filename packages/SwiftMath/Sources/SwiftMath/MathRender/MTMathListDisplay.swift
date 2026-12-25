@@ -9,7 +9,7 @@
 import Foundation
 import PlatformServices
 
-public class MTDisplay {
+class MTDisplay {
     func marks(at origin: CGPoint) -> [PlatformFormulaMark] { [] }
 
     func point(from origin: CGPoint, x: CGFloat = 0, y: CGFloat = 0) -> CGPoint {
@@ -17,15 +17,15 @@ public class MTDisplay {
     }
 
     /// The distance from the axis to the top of the display
-    public var ascent:CGFloat = 0
+    var ascent:CGFloat = 0
     /// The distance from the axis to the bottom of the display
-    public var descent:CGFloat = 0
+    var descent:CGFloat = 0
     /// The width of the display
-    public var width:CGFloat = 0
+    var width:CGFloat = 0
     /// Position of the display with respect to the parent view or display.
     var position = CGPoint()
     /// The range of characters supported by this item
-    public var range:NSRange=NSMakeRange(0, 0)
+    var range:NSRange=NSMakeRange(0, 0)
     
 }
 
@@ -70,9 +70,9 @@ class MTCTLineDisplay : MTDisplay {
 // MARK: - MTMathListDisplay
 
 /// An MTLine is a rendered form of MTMathList in one line.
-public class MTMathListDisplay : MTDisplay {
+class MTMathListDisplay : MTDisplay {
 
-    public fileprivate(set) var subDisplays = [MTDisplay]()
+    fileprivate(set) var subDisplays = [MTDisplay]()
     
     init(withDisplays displays:[MTDisplay], range:NSRange) {
         super.init()

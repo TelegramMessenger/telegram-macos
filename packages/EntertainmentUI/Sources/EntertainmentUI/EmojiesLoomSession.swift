@@ -221,7 +221,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         screen.state["width"] = popupMaterial.isEmpty ? 350 : 320
         screen.state["popoverBackground"] = glassSurface ? "clear" : ""
         let libraries = LoomLibraries([LoomTelegramLibraries.emojiPanel])
-        LoomEmojiCommand.install(libraries, time: { ProcessInfo.processInfo.systemUptime }, controlClick: {
+        LoomEmojiCommand.install(libraries, time: { PlatformClock.now }, controlClick: {
             Platform.current.input.currentEvent?.modifiers.contains(.control) == true
         }, selection: subscribeSelection, perform: apply)
         screen.libraries = libraries

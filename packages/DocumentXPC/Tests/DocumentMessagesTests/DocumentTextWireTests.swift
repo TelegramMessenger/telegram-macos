@@ -1,5 +1,6 @@
 import DocumentMessages
 import DocumentRecords
+import Foundation
 import XCTest
 
 final class DocumentTextWireTests: XCTestCase {
@@ -11,6 +12,22 @@ final class DocumentTextWireTests: XCTestCase {
             XCTAssertEqual([decoded.bold, decoded.italic, decoded.monospaced], [run.bold, run.italic, run.monospaced])
             XCTAssertEqual(decoded.fontName, "Menlo")
         }
+    }
+
+    func testStringsComeBackAsTheyWereWrittenWithAByteOrderMarkAnywhere() throws {
+        for text in ["\u{feff}", "\u{feff}x", "y\u{feff}x", "x\u{feff}", "\u{feff}\u{feff}x"] {
+            var writer = DocumentWireWriter(data: Data(count: 8))
+            writer.string(text)
+            var reader = DocumentWireReader(data: writer.data)
+            XCTAssertEqual(Array(try reader.string(limit: 16).utf8), Array(text.utf8))
+            let value = DocumentAttributedText(text: text, runs: [DocumentTextRun(location: 0, length: text.utf16.count)])
+            let data = try XCTUnwrap(DocumentTextWire.encode(value))
+            XCTAssertEqual(DocumentTextWire.decode(data).map { Array($0.text.utf8) }, Array(text.utf8))
+        }
+        var writer = DocumentWireWriter(data: Data(count: 8))
+        writer.content(Data([0xef, 0xbb]))
+        var reader = DocumentWireReader(data: writer.data)
+        XCTAssertThrowsError(try reader.string(limit: 16))
     }
 
     func testUnknownStylesAreRejected() throws {

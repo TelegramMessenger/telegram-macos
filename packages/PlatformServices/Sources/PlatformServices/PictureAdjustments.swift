@@ -22,7 +22,7 @@ public struct PlatformPictureAdjustments {
     public var isFinite: Bool { (amounts + [shadowsColor.sum(), highlightsColor.sum()]).allSatisfy(\.isFinite) }
 }
 
-struct PictureAdjustmentFilter {
+struct PictureAdjustmentFilter: PictureFilter {
     private typealias Ink = SIMD4<Float>
     private let origin: CGPoint
     private let size: SIMD2<Float>
@@ -41,7 +41,6 @@ struct PictureAdjustmentFilter {
         highlightsColor = 1 - SIMD4(SIMD3<Float>(values.highlightsColor), 0)
     }
 
-    private static func clamped(_ color: Ink) -> Ink { color.clamped(lowerBound: .zero, upperBound: .one) }
     private static func raised(_ c: Ink) -> Ink { ((-0.003671 * c + 0.3842) * c + 0.3764) * c + 0.2515 }
     private static func power(_ c: Ink, _ exponent: Float) -> Ink {
         Ink(pow(max(0, c.x), exponent), pow(max(0, c.y), exponent), pow(max(0, c.z), exponent), 0)
@@ -68,19 +67,19 @@ struct PictureAdjustmentFilter {
 
     func apply(_ pixel: SIMD4<Float>, _ x: CGFloat, _ y: CGFloat) -> SIMD4<Float> {
         guard pixel.w > 0 else { return .zero }
-        var color = Self.clamped(pixel / pixel.w)
+        var color = (pixel / pixel.w).limited()
         if shadows != 1 || highlights != 1 { color = toned(color) }
-        if contrast != 1 { color = Self.clamped((color - 0.5) * contrast + 0.5) }
+        if contrast != 1 { color = ((color - 0.5) * contrast + 0.5).limited() }
         if fade != 0 {
             let curve = ((-0.9772 * color + 1.708) * color - 0.1603) * color + 0.2878
             color += (curve - color) * (0.9 * fade)
         }
         if saturation != 0 {
             let gray = Ink(repeating: 0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z)
-            color = Self.clamped(gray + (color - gray) * (1 + (saturation > 0 ? saturation * 1.05 : saturation)))
+            color = (gray + (color - gray) * (1 + (saturation > 0 ? saturation * 1.05 : saturation))).limited()
         }
-        if shadowsTint != 0 { color = Self.clamped(color + (Self.raised(color) - color) * shadowsColor * shadowsTint) }
-        if highlightsTint != 0 { color = Self.clamped(color + (1 - Self.raised(1 - color) - color) * highlightsColor * highlightsTint) }
+        if shadowsTint != 0 { color = (color + (Self.raised(color) - color) * shadowsColor * shadowsTint).limited() }
+        if highlightsTint != 0 { color = (color + (1 - Self.raised(1 - color) - color) * highlightsColor * highlightsTint).limited() }
         if exposure != 0 { color = 1 - Self.power(1 - color, exposure > 0 ? 1 + exposure : 1 / (1 - exposure)) }
         if warmth != 0 { color = warmed(color) }
         if vignette != 0 {
@@ -90,7 +89,7 @@ struct PictureAdjustmentFilter {
             let amount = curve * vignette
             color = Self.power(color, 1 / (1 - amount)) * (1 - amount * amount)
         }
-        if pixel.w < 1 { color = Self.clamped(color) }
+        if pixel.w < 1 { color = color.limited() }
         color.w = 1
         return color * pixel.w
     }

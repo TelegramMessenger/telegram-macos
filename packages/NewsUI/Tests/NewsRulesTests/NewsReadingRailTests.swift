@@ -64,6 +64,7 @@ final class NewsReadingRailTests: XCTestCase {
     func testThereAreNoRunsWithoutPostsOrChannels() {
         XCTAssertNil(runs([]))
         XCTAssertNil(runs(sample, postCount: 0))
+        XCTAssertNil(runs(sample, postCount: -1))
         XCTAssertNotNil(runs(sample, postCount: 1))
     }
 
@@ -81,6 +82,7 @@ final class NewsReadingRailTests: XCTestCase {
         XCTAssertEqual(try offset(500, content: 800), 200)
         XCTAssertEqual(try offset(500, content: 300), 0)
         XCTAssertNil(try offset(500, height: 80))
+        XCTAssertNil(try offset(500, height: 60))
         XCTAssertNotNil(try offset(500, height: 81))
     }
 
@@ -181,7 +183,7 @@ final class NewsReadingRailTests: XCTestCase {
         relay.sent = reading("a", 0.5)
         let steps: [(NewsReading, TimeInterval, Bool, NewsReadingRelay.Follow)] = [
             (reading("a", 0.5, jumps: true), 100, true, .jump), (reading("a", 0.75), 100.125, false, .none), (reading("b", 0), 100.1875, true, .none),
-            (reading("b", 0.25), 100.25, true, .glide), (reading("b", 0.25), 101, false, .glide),
+            (reading("b", 0.25), 100.25, true, .glide), (reading("b", 0.25), 101, false, .glide), (reading("b", 0.5), 101, true, .glide),
         ]
         for (index, (reading, now, sends, follow)) in steps.enumerated() {
             let taken = take(&relay, reading, at: now)

@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 import ImageDecodeCore
 import ImageDecodeValidation
+import ImageDecodeWebP
 
 final class ImageDecodeCoreTests: XCTestCase {
     func testOutputAllocationIncludesOnlyRequiredPadding() {

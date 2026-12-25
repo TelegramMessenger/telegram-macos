@@ -2,14 +2,22 @@
 
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+
 let draftTargets: [Target] = [
     .target(name: "PollDraftRules"),
     .testTarget(name: "PollDraftRulesTests", dependencies: ["PollDraftRules"]),
 ]
 
-#if !os(macOS)
-let package = Package(name: "PollResultsUI", targets: draftTargets)
-#else
+let package: Package
+if portableOnly && !hasEngine {
+package = Package(name: "PollResultsUI", targets: draftTargets)
+} else {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
@@ -21,7 +29,7 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
 ]
 
-let package = Package(
+package = Package(
     name: "PollResultsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -53,4 +61,4 @@ let package = Package(
             path: "Tests/PollResultsUITests"),
     ] + draftTargets
 )
-#endif
+}

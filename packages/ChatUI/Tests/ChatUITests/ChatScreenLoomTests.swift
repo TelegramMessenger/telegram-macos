@@ -90,7 +90,7 @@ final class ChatScreenLoomTests: XCTestCase {
         let photo = LoomView(document: tapDoc, frame: NSMakeRect(340, 140, 36, 36)), onPhoto = NSPoint(x: 350, y: 150)
         root.addSubview(photo); photo.updateNow()
         XCTAssertTrue(slots.covers(onPhoto))
-        ChatScreenSlots.sink(LoomSplitSlot(photo))
+        Hosts.current.sink(photo)
         XCTAssertTrue(!slots.covers(onPhoto) && root.hitTest(onPhoto) === photo)
         photo.removeFromSuperview()
         XCTAssertTrue(root.hitTest(NSPoint(x: 300, y: 5)) == nil && root.hitTest(NSPoint(x: 30, y: 30)) === avatar)
