@@ -54,7 +54,7 @@
   "NeuralActivityViews -> PlatformMac": "Dictator hosts these views without installing a platform provider; the link lets the native window observer resolve there, so its effects keep running",
   "WebAppUI -> InlineStickerLayer": "Resolve inline emoji and render peer status with the shared controls.",
   "GroupCallScreenUI -> ChatModeTypes": "Read available reactions from the shared account provider in the group call session",
-  "TelegramCoreBackend -> WalletContext": "Read wallet positions and submit authorized staking operations through the account backend",
+  "TelegramWalletBackend -> WalletContext": "Read wallet positions and submit authorized staking operations through the account backend",
   "TelegramCoreBackend -> LocalAgent": "Serve local AI assistant access, pairing, agents, routines, shortcuts, tasks, settings and Dictator status through the shared app-data backend",
   "PlatformLoom -> LoomGlassHosting": "Owner 2026-12-20: the Loom glass bridge moves into PlatformLoom with liquid glass and hosts glass through Loom's glass hosting interfaces",
   "LockdownMode -> PlatformServices": "Apply the image allowlist and web policy without importing ImageIO or WebKit in LockdownMode",

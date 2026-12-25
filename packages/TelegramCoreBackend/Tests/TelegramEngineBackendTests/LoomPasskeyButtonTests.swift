@@ -35,11 +35,12 @@ final class LoomPasskeyButtonTests: XCTestCase {
         }
     }
 
-    private static let environment: Void = {
+    private static let environment: Logger = {
         let logger = Logger(rootPath: "", basePath: "")
         (logger.logToFile, logger.logToConsole) = (false, false)
         Logger.setSharedLogger(logger)
         initializeAccountManagement()
+        return logger
     }()
 
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
