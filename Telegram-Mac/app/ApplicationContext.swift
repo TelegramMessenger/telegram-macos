@@ -204,7 +204,9 @@ final class AuthorizedApplicationContext: NSObject {
         }
         installBindings(context, window: window)
         observeWindow(context, window: window)
-        observeAccount(context, window: window)
+        subscriptions.add(showLimitedAccountNotices(context) { [weak context] in
+            context != nil && appDelegate?.currentContext === context && appDelegate?.sharedApplicationContextValue?.notificationManager.isLocked == false
+        })
         installShortcuts(context, window: window)
         observePreferences(context)
         if let folders { updateFoldersSidebar(with: folders, layout: context.layout) }
@@ -266,18 +268,6 @@ final class AuthorizedApplicationContext: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(handleScaleLayout), name: LoomWindowScale.didLayout, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleSidebarWindowResize(_:)), name: NSWindow.didResizeNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleSkinChanged), name: LoomSkinHost.changed, object: nil)
-    }
-
-    private func observeAccount(_ context: AccountContext, window: Window) {
-        var nextSimNotice: TimeInterval = 0
-        subscriptions.add((context.engine.accountData.simBindLimitedEvents() |> deliverOnMainQueue).start(next: { [weak context, weak window] in
-            guard let window, let context, appDelegate?.currentContext === context, window.isKeyWindow, appDelegate?.sharedApplicationContextValue?.notificationManager.isLocked == false else { return }
-            let now = ProcessInfo.processInfo.systemUptime
-            guard now >= nextSimNotice else { return }
-            if LoomAppUI.toast(translate(key: "SimBinding.Toast.LimitedPassive", []), for: window) != nil {
-                nextSimNotice = now + 300
-            }
-        }))
     }
 
     private func followServer(_ context: AccountContext, window: Window) {

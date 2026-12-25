@@ -90,4 +90,23 @@ final class AccountQuestionsTests: XCTestCase {
         XCTAssertEqual(entry(context)?.languageCode, "ru")
         XCTAssertEqual(requests.with { $0 }, ["ru"])
     }
+
+    func testTheNoticeAboutALimitedAccountComesAtMostEveryFiveMinutesAndOnlyInTheActiveWindow() {
+        let window = PortableWindow(size: TelegramStart.size), events = ValuePipe<Void>(), present = LoomToast.presentProvider
+        var toasts = 0, isAllowed = true, now: TimeInterval = 1_000
+        LoomToast.presentProvider = { _, shown in
+            toasts += shown === window ? 1 : 0
+            return {}
+        }
+        let notices = showLimitedAccountNotices(events.signal(), in: window, isAllowed: { isAllowed }, now: { now })
+        defer {
+            notices.dispose()
+            LoomToast.presentProvider = present
+        }
+        for (time, isActive, isUnlocked, shown) in [(1_000, false, true, 0), (1_001, true, false, 0), (1_002, true, true, 1), (1_301, true, true, 1), (1_302, true, true, 2)] as [(TimeInterval, Bool, Bool, Int)] {
+            (now, window.isKeyWindow, isAllowed) = (time, isActive, isUnlocked)
+            events.putNext(())
+            XCTAssertEqual(toasts, shown, "at \(time)")
+        }
+    }
 }
