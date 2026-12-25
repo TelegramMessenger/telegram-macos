@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@fizicore](https://github.com/fizicore) | 2035 | Legend | 39 | 22 | 51 |
 | 17 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 18 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 19 | [@korolevpavel](https://github.com/korolevpavel) | 1774 | Legend | 77 | 6 | 106 |
+| 19 | [@korolevpavel](https://github.com/korolevpavel) | 1789 | Legend | 78 | 6 | 106 |
 | 20 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 21 | [@Breakdownx](https://github.com/Breakdownx) | 1675 | Legend | 44 | 19 | 18 |
 | 22 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
@@ -119,9 +119,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 80 | [@ballisarium](https://github.com/ballisarium) | 370 | Core | 15 | 1 | – |
 | 81 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 82 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 83 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 84 | [@VolokhMike](https://github.com/VolokhMike) | 323 | Core | 6 | 4 | – |
-| 85 | [@Zebatuq](https://github.com/Zebatuq) | 311 | Core | 11 | 0 | – |
+| 83 | [@Zebatuq](https://github.com/Zebatuq) | 349 | Core | 12 | 0 | – |
+| 84 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 85 | [@VolokhMike](https://github.com/VolokhMike) | 323 | Core | 6 | 4 | – |
 | 86 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 87 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 88 | [@expl9dE](https://github.com/expl9dE) | 290 | Regular | 19 | 0 | 3 |
