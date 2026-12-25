@@ -1,5 +1,8 @@
 import Foundation
 import LoomAssetWire
+#if canImport(AppKit)
+import PlatformMac
+#endif
 import PlatformServices
 @_spi(WidgetRenderXPC) import WidgetRenderContract
 import WidgetSandbox
@@ -1096,7 +1099,15 @@ extension RemoteWidgetRenderer {
     }
 
     public func snapshot(completion: @escaping (WidgetSandbox.PlatformImage?) -> Void) {
-        completion(snapshot().flatMap(Platform.current.textStyles.native) as? WidgetSandbox.PlatformImage)
+        #if canImport(AppKit)
+        completion(snapshot()?.nsImage)
+        #else
+        completion(snapshot { data, layout in
+            var pixels = Data(capacity: layout.width * 4 * layout.rows)
+            for row in 0 ..< layout.rows { pixels.append(data.dropFirst(row * layout.bytesPerRow).prefix(layout.width * 4)) }
+            return WidgetSandbox.PlatformImage(width: layout.width, height: layout.rows, pixels: pixels)
+        })
+        #endif
     }
 
     public func snapshot() -> PlatformServices.PlatformImage? {
