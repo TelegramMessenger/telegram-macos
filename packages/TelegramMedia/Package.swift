@@ -123,7 +123,7 @@ let portableTargets: [Target] = [
                 sources: ["MediaPlaybackControlCenterTests.swift", "WindowsPlaybackOwnerTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
 ]
 let resultRules: [Target.Dependency] = engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")]
-let trimming: [Target.Dependency] = [signals] + loom
+let trimming: [Target.Dependency] = [signals, .product(name: "Colors", package: "Strings")] + loom
 let streaming: [Target.Dependency] = [.byName(name: "HLSPlayback")] + engineModules
 let engineTargets: [Target] = [
     .target(name: "InlineResultRules", dependencies: resultRules, path: "InlineResultRules"),
@@ -134,9 +134,8 @@ let engineTargets: [Target] = [
     .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming"] + streaming),
 ]
 let macTests = [
-    "AudioPlayerCore/ChunkPlayerIntegrationTests.swift", "AudioPlayerCore/WindowsPlaybackOwnerTests.swift", "ChunkMediaPlayer", "GIFPlayer",
-    "MediaFetchPolicy", "MediaTestSupport.swift", "PixelBufferTestBytes.swift", "TGGifConverter", "TelegramMediaUtils/FetchCachedRepresentationsTests.swift",
-    "TelegramMediaUtils/MediaBoxAssetTests.swift", "TelegramMediaUtils/WallpaperEightBitTests.swift", "TelegramMediaUtils/WallpaperPreparedImagesTests.swift",
+    "AudioPlayerCore/ChunkPlayerIntegrationTests.swift", "AudioPlayerCore/WindowsPlaybackOwnerTests.swift", "ChunkMediaPlayer/LiveMediaPartsPlayerTests.swift", "ChunkMediaPlayer/PlaybackSoundTests.swift", "ChunkMediaPlayer/VideoSeekTests.swift",
+    "MediaTestSupport.swift", "PixelBufferTestBytes.swift", "TGGifConverter", "TelegramMediaUtils/MediaBoxAssetTests.swift", "TelegramMediaUtils/WallpaperEightBitTests.swift",
 ]
 let mediaTargets: [Target] = [media, .testTarget(
     name: "TelegramMediaTests",

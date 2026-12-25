@@ -1,6 +1,10 @@
+import LoomUI
 import MediaDecodeXPC
 import MediaPlayerCore
+import PlatformServices
+#if canImport(PlatformMac)
 import PlatformMac
+#endif
 import XCTest
 @testable import TelegramMedia
 
@@ -32,7 +36,14 @@ private final class StubGIFPlaybackSource: GIFPlaybackSource {
 }
 
 final class GIFPlaybackClockTests: XCTestCase {
-    private func frame() throws -> MediaDecodeSampleBuffer { try makeTestVideoSampleBuffer(width: 4, height: 4) }
+    private func frame() throws -> MediaDecodeSampleBuffer {
+        #if canImport(CoreMedia)
+        return try makeTestVideoSampleBuffer(width: 4, height: 4)
+        #else
+        let picture = try XCTUnwrap(MediaPlaneBuffer(format: .bgra, width: 4, height: 4, bytes: [UInt8](repeating: 0, count: 64)))
+        return MediaDecodeSampleBuffer(.video(picture), position: .zero, duration: MediaTime(value: 1, timescale: 30))
+        #endif
+    }
 
     private func start(_ label: String, duration: MediaTime, outputs: [GIFFrameOutput], mirror: StubGIFDisplayTarget? = nil, onSeek: ((MediaTime, StubGIFPlaybackSource) -> Void)? = nil) -> (DispatchQueue, StubGIFPlaybackSource, StubGIFDisplayTarget, GIFPlaybackState) {
         let q = DispatchQueue(label: label), src = StubGIFPlaybackSource(duration: duration, outputs: outputs), target = StubGIFDisplayTarget(), pb = GIFPlaybackState()

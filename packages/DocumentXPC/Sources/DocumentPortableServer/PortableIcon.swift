@@ -19,12 +19,15 @@ struct PortableIcon {
         if bytes.starts(with: Self.png) {
             return IconPNG(Array(bytes), pixelLimit: pixelLimit, frame: entry.size)?.preview(size)
         }
-        return bitmap(bytes, width: entry.width, height: entry.height, fitting: size)
+        return bitmap(bytes, frame: entry, fitting: size)
     }
+
+    private enum Alpha { case automatic, explicit, mask }
 
     private struct Frame {
         let width, height, depth: Int
         let range: Range<Int>
+        let header: Int, alpha: Alpha
         var size: CGSize { CGSize(width: width, height: height) }
 
         func rank(for target: CGSize?) -> (Int, Int, Int) {
@@ -45,19 +48,50 @@ struct PortableIcon {
             let position = Int(LoomWireBytes.word(data, at: offset + 12, as: UInt32.self))
             guard position >= directory, length >= 40, position <= data.count - length else { continue }
             let index = start + position
-            guard data[index ..< index + 8].elementsEqual(Self.png) || LoomWireBytes.word(data, at: index, as: UInt32.self) == 40 else { continue }
             let depth = Int(LoomWireBytes.word(data, at: offset + 6, as: UInt16.self))
-            let width = Int(data[offset]), height = Int(data[offset + 1])
-            let frame = Frame(width: width == 0 ? 256 : width, height: height == 0 ? 256 : height, depth: depth, range: index ..< index + length)
+            let width = data[offset] == 0 ? 256 : Int(data[offset])
+            let height = data[offset + 1] == 0 ? 256 : Int(data[offset + 1])
+            let range = index ..< index + length
+            let header = Int(LoomWireBytes.word(data, at: index, as: UInt32.self))
+            let alpha: Alpha
+            if header == 40 || data[index ..< index + 8].elementsEqual(Self.png) {
+                alpha = .automatic
+            } else {
+                guard let mode = extendedBitmap(data[range], header: header, width: width, height: height) else { continue }
+                alpha = mode
+            }
+            let frame = Frame(width: width, height: height, depth: depth, range: range, header: header, alpha: alpha)
             if best.map({ frame.rank(for: size) < $0.rank(for: size) }) ?? true { best = frame }
         }
         return best
     }
 
-    private func bitmap(_ bytes: Data, width: Int, height: Int, fitting size: CGSize?) -> DocumentImagePreview? {
+    private func extendedBitmap(_ bytes: Data, header: Int, width: Int, height: Int) -> Alpha? {
+        guard (header == 108 || header == 124), bytes.count >= header else { return nil }
+        func word(_ offset: Int) -> UInt32 { LoomWireBytes.word(bytes, at: bytes.startIndex + offset, as: UInt32.self) }
+        guard word(4) == width, word(8) == height * 2, word(12) == 0x00200001, word(32) == 0,
+              word(56) == 0x73524742 || bytes[bytes.startIndex + 56 ..< bytes.startIndex + 108].allSatisfy({ $0 == 0 }),
+              header == 108 || (word(112) == 0 && word(116) == 0 && word(120) == 0) else { return nil }
+        let alpha: Alpha
+        switch word(16) {
+        case 0:
+            alpha = word(52) == 0xff000000 ? .explicit : .automatic
+        case 3:
+            guard word(40) == 0x00ff0000, word(44) == 0x0000ff00, word(48) == 0x000000ff,
+                  word(52) == 0 || word(52) == 0xff000000 else { return nil }
+            alpha = word(52) == 0 ? .mask : .explicit
+        default: return nil
+        }
+        let remaining = bytes.count - header - width * height * 4
+        guard remaining >= (width + 31) / 32 * 4 * height || (remaining == 0 && alpha == .explicit) else { return nil }
+        return alpha
+    }
+
+    private func bitmap(_ bytes: Data, frame: Frame, fitting size: CGSize?) -> DocumentImagePreview? {
+        let width = frame.width, height = frame.height
         let start = bytes.startIndex
         func word(_ offset: Int) -> Int { Int(LoomWireBytes.word(bytes, at: start + offset, as: UInt32.self)) }
-        guard bytes.count >= 40, word(0) == 40, word(4) == width, word(8) == height * 2, word(16) == 0,
+        guard word(4) == width, word(8) == height * 2, frame.header != 40 || word(16) == 0,
               LoomWireBytes.word(bytes, at: start + 12, as: UInt16.self) == 1 else { return nil }
         let depth = Int(LoomWireBytes.word(bytes, at: start + 14, as: UInt16.self))
         guard [1, 4, 8, 24, 32].contains(depth) else { return nil }
@@ -65,9 +99,9 @@ struct PortableIcon {
         let colors = word(32) == 0 ? maximumColors : word(32)
         guard colors <= maximumColors else { return nil }
         let row = (width * depth + 31) / 32 * 4, maskRow = (width + 31) / 32 * 4
-        let palette = start + 40, pixels = palette + colors * 4, mask = pixels + row * height
+        let palette = start + frame.header, pixels = palette + colors * 4, mask = pixels + row * height
         guard mask <= bytes.endIndex else { return nil }
-        let alpha = depth == 32 && stride(from: pixels + 3, to: mask, by: 4).contains { bytes[$0] != 0 }
+        let alpha = frame.alpha == .explicit || (frame.alpha == .automatic && depth == 32 && stride(from: pixels + 3, to: mask, by: 4).contains { bytes[$0] != 0 })
         guard mask + maskRow * height <= bytes.endIndex || (alpha && mask == bytes.endIndex) else { return nil }
         var result = IconPixels(width: width, height: height)
         for y in 0 ..< height {

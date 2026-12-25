@@ -73,15 +73,13 @@ public final class LoomAppChannel {
     }
 
     public init?(duplicatingRead readDescriptor: Int32, write writeDescriptor: Int32, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
-        let read = dup(readDescriptor)
-        let write = dup(writeDescriptor)
+        let read = fcntl(readDescriptor, F_DUPFD_CLOEXEC, 0)
+        let write = fcntl(writeDescriptor, F_DUPFD_CLOEXEC, 0)
         guard read >= 0, write >= 0 else {
             if read >= 0 { closeDescriptor(read) }
             if write >= 0 { closeDescriptor(write) }
             return nil
         }
-        _ = fcntl(read, F_SETFD, FD_CLOEXEC)
-        _ = fcntl(write, F_SETFD, FD_CLOEXEC)
         #if os(macOS)
         _ = fcntl(write, F_SETNOSIGPIPE, 1)
         #else

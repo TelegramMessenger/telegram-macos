@@ -1,5 +1,5 @@
 {
-  "total": 331,
+  "total": 335,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -18,12 +18,14 @@
     "CurrencyFormat",
     "DataUsageUI",
     "DocumentXPC",
+    "EntertainmentUI",
     "FeatureNavigation",
     "FoundationUtils",
     "HLSPlayback",
     "HiddenChats",
     "HostedRows",
     "HotKey",
+    "ImageCanvasUI",
     "ImageDecodePortable",
     "ImageDecodeXPC",
     "InAppSettings",
@@ -61,6 +63,7 @@
     "PlatformServices",
     "PollResultsUI",
     "PremiumUI",
+    "PrivateCallScreen",
     "RingBuffer",
     "SceneEffects",
     "SharedCore",
@@ -83,7 +86,8 @@
     "UniqueGiftBackground",
     "UniqueGiftRenderer",
     "WalletEngine",
-    "WebAppUI"
+    "WebAppUI",
+    "WidgetRenderXPC"
   ],
   "modules": {
     "AIAssistantUI": ["AssistantMotion", "AssistantRules", "WidgetHTMLCompiler"],
@@ -114,7 +118,7 @@
     "CurrencyFormat": ["CurrencyFormat"],
     "DataUsageUI": ["DataUsageRules", "DataUsageUI"],
     "DocumentXPC": ["DocumentClientCore", "DocumentContactCore", "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC"],
-    "EntertainmentUI": ["EmojiCatalog", "GifPickerState", "PickerHitTest", "PickerLifecycle"],
+    "EntertainmentUI": ["EmojiCatalog", "EntertainmentUI", "GifPickerState", "PickerHitTest", "PickerLifecycle"],
     "FeatureNavigation": ["FeatureNavigation"],
     "FeatureScreensUI": ["AdminLogFacts", "AppRecovery", "CrashSignalMarker", "NotificationRules"],
     "FoundationUtils": ["FastBlur", "FoundationUtils"],
@@ -124,7 +128,7 @@
     "HiddenChats": ["HiddenChats", "HiddenSpace", "HiddenSpaceArgon2"],
     "HostedRows": ["HostedRows"],
     "HotKey": ["HotKey"],
-    "ImageCanvasUI": ["CanvasMetrics", "PhotoEditing"],
+    "ImageCanvasUI": ["CanvasMetrics", "ImageCanvasUI", "PhotoEditing"],
     "ImageDecodePortable": ["ImageDecodeHelperCore", "ImageDecodeIsolated"],
     "ImageDecodeXPC": ["ImageDecodeCore", "ImageDecodeTransport", "ImageDecodeValidation", "ImageDecodeWebP", "ImageDecodeWebPNative", "ImageDecodeXPC"],
     "InAppSettings": ["InAppSettings"],
@@ -168,6 +172,7 @@
     "PollResultsUI": ["PollDraftRules", "PollResultsUI"],
     "PremiumUI": ["PremiumUI"],
     "PreviewSenderUI": ["PreviewSenderRules"],
+    "PrivateCallScreen": ["PrivateCallScreen"],
     "QrStudioUI": ["QrStudioModel"],
     "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry"],
     "RingBuffer": ["RingBuffer"],
@@ -198,6 +203,6 @@
     "WalletEngine": ["WalletEngineFFI"],
     "WalletUI": ["WalletRules"],
     "WebAppUI": ["BrowserFind", "MiniAppSecurity", "WebAppState", "WebAppUI"],
-    "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore"]
+    "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore", "WidgetRenderXPC"]
   }
 }

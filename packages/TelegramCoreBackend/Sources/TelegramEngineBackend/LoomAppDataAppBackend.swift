@@ -88,11 +88,21 @@ public struct LoomAppDataAppHooks {
     public let theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: () -> LoomAppInfo
     public let copy: (String, String, LoomCall) -> Void, liteModeChanged: () -> Void, update: Signal<LoomAppUpdate, NoError>
     public let updateAction: (LoomAppDataAction) -> Void, features: Signal<[String: Bool], NoError>, sendKeyChanged: (String) -> Void
-    public typealias Proxy = (observe: (LoomCall, Signal<ProxySettings, NoError>, Bool, @escaping (Value) -> Void) -> () -> Void,
-        preview: (LoomCall, LoomProxyFields, @escaping (Value) -> Void) -> () -> Void,
-        resolve: (LoomCall, String) -> ProxyServerSettings?, edit: (LoomCall, ProxyServerSettings?, Bool) -> Void,
-        check: (LoomCall, LoomProxyFields) -> Value?, clear: (LoomCall) -> Void, link: (LoomCall, LoomProxyFields) -> String?,
-        draft: (LoomCall, LoomProxyFields) -> (original: ProxyServerSettings?, server: ProxyServerSettings)?, parse: (String) -> (ProxyServerSettings?, Bool))
+    public struct Proxy {
+        let observe: (LoomCall, Signal<ProxySettings, NoError>, Bool, @escaping (Value) -> Void) -> () -> Void
+        let preview: (LoomCall, LoomProxyFields, @escaping (Value) -> Void) -> () -> Void
+        let resolve: (LoomCall, String) -> ProxyServerSettings?, edit: (LoomCall, ProxyServerSettings?, Bool) -> Void
+        let check: (LoomCall, LoomProxyFields) -> Value?, clear: (LoomCall) -> Void, link: (LoomCall, LoomProxyFields) -> String?
+        let draft: (LoomCall, LoomProxyFields) -> (original: ProxyServerSettings?, server: ProxyServerSettings)?, parse: (String) -> (ProxyServerSettings?, Bool)
+        public init(_ observe: @escaping (LoomCall, Signal<ProxySettings, NoError>, Bool, @escaping (Value) -> Void) -> () -> Void,
+                    _ preview: @escaping (LoomCall, LoomProxyFields, @escaping (Value) -> Void) -> () -> Void,
+                    _ resolve: @escaping (LoomCall, String) -> ProxyServerSettings?, _ edit: @escaping (LoomCall, ProxyServerSettings?, Bool) -> Void,
+                    _ check: @escaping (LoomCall, LoomProxyFields) -> Value?, _ clear: @escaping (LoomCall) -> Void, _ link: @escaping (LoomCall, LoomProxyFields) -> String?,
+                    _ draft: @escaping (LoomCall, LoomProxyFields) -> (original: ProxyServerSettings?, server: ProxyServerSettings)?, _ parse: @escaping (String) -> (ProxyServerSettings?, Bool)) {
+            (self.observe, self.preview, self.resolve, self.edit, self.check) = (observe, preview, resolve, edit, check)
+            (self.clear, self.link, self.draft, self.parse) = (clear, link, draft, parse)
+        }
+    }
     public let proxy: Proxy?
     public typealias SkinCatalog = (@escaping (Value) -> Void) -> () -> Void
     public let skins: (catalog: SkinCatalog, choose: (String) -> Void, manage: (LoomCall, String, String, String) -> Void), shortcuts: Shortcuts

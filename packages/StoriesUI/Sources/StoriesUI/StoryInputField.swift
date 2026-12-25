@@ -19,9 +19,7 @@ final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
         textView.scrollView
     }
 
-    var followsAncestorMotion: Bool {
-        true
-    }
+    var followsAncestorMotion: Bool { true }
 
     var isSingleLine: Bool {
         textView.layout.lineLimit == 1
@@ -38,7 +36,7 @@ final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
     }
 
     func move(to frame: CGRect, curve: LoomCurve?) {
-        let transition: ContainedViewLayoutTransition = curve == nil ? .immediate : .animated(duration: 0.2, curve: .easeOut)
-        textView.updateLayout(frame: frame, textHeight: textHeight, transition: transition)
+        LoomViewSlot(textView.scrollView).move(to: frame, curve: curve)
+        textView.view.updateLayout(size: frame.size, textHeight: textHeight, transition: .immediate)
     }
 }

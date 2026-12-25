@@ -102,7 +102,7 @@ final class AvatarVideoEncoderFlowTests: XCTestCase {
             completed.fulfill()
         })
         wait(for: [completed], timeout: 5)
-        XCTAssertEqual(answers, [encoder.configuration.output.path])
+        XCTAssertEqual(answers.map { $0.map { URL(fileURLWithPath: $0) } }, [encoder.configuration.output])
         XCTAssertEqual(encoder.times.map { [$0.ticks, Int64($0.timescale)] }, [[0, 30], [1, 30], [2, 30]])
         XCTAssertEqual(encoder.end.map { [$0.ticks, Int64($0.timescale)] }, [3, 30])
         XCTAssertTrue(FileManager.default.fileExists(atPath: encoder.configuration.output.path))

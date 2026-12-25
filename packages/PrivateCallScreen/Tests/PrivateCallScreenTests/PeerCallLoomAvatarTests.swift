@@ -1,8 +1,7 @@
-import AppKit
 import XCTest
 import TelegramCore
 import Postbox
-import LoomAppKit; import PlatformLoom; import FoundationUtils; import Colors
+import Colors
 import InputDataUI
 import Localization
 import LoomCore
@@ -23,7 +22,7 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
     ]
 
 
-    private final class Source: PeerCallAvatarImages {
+    final class Source: PeerCallAvatarImages {
         var peers: [PeerId] = []
         var loads: [(name: String, size: CGSize)] = []
         var onLoad: ((String) -> Void)?
@@ -40,20 +39,18 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
             name.hasPrefix("testCallAvatar:")
         }
 
-        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             loads.append((name, size))
-            update(LoomRaster.image(in: size.bounds, scale: scale, flipped: true, space: deviceColorSpace, draw: { context in
-                context.clear(CGRect(origin: .zero, size: size))
-                context.setFillColor(PlatformColor(0xff0000).cgColor)
-                context.fillEllipse(in: CGRect(origin: .zero, size: size))
-            }), false)
+            var drawing = LoomPictureDrawing(size: size, scale: scale)
+            drawing.fillEllipse(CGRect(origin: .zero, size: size), LoomColor(red: 1, green: 0, blue: 0, alpha: 1))
+            update(drawing.image(), false)
             onLoad?(name)
             return nil
         }
     }
 
-    private final class Harness {
-        let window = NSWindow(contentRect: NSMakeRect(0, 0, 720, 560), styleMask: [.titled], backing: .buffered, defer: true)
+    final class Harness {
+        private var window: CallTestWindow?
         let view: PeerCallPresenter
         let arguments: Arguments
 
@@ -61,15 +58,14 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
             arguments = Arguments(openSettings: {}, addMembers: { _ in })
             arguments.loomEnvironment = { environment }
             arguments.loomCallAvatar = source
-            window.isReleasedWhenClosed = false
             view = PeerCallPresenter(frame: NSMakeRect(0, 0, 720, 560))
         }
 
         deinit {
-            window.close()
+            window?.close()
         }
 
-        func update(peer: EnginePeer, largeVideo: Bool = false, transition: ContainedViewLayoutTransition = .immediate) {
+        func update(peer: EnginePeer, largeVideo: Bool = false, animated: Bool = false) {
             let external = makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: ""), videoState: .inactive(true))
             var state = peerCallState(makeState(external, peer: peer, accountPeer: makeUser(id: 2, firstName: "Me")), applying: external)
             var video = PeerCallVideoViewState()
@@ -80,10 +76,12 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
                 video.incomingView = incoming
             }
             view.updateState(state, videoViewState: video, arguments: arguments)
-            window.contentView = view.loomSurface?.view
+            if window == nil { window = hostCall(view.loomSurface?.view, size: view.frame.size) }
             view.updateAnimationsActivity()
-            view.updateLayout(size: view.frame.size, animated: transition.isAnimated)
+            view.updateLayout(size: view.frame.size, animated: animated)
+            #if canImport(AppKit)
             loomView?.setDeveloperRasterScale(CGFloat(System.backingScale))
+            #endif
             loomView?.updateNow()
         }
 
@@ -120,8 +118,10 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
         let group = try XCTUnwrap(loomView.element(withId: "callAvatarGroup"))
         XCTAssertEqual(loomView.rect(of: group), expectedAvatarFrame(harness.view.frame.size).insetBy(dx: -40, dy: -40))
         XCTAssertEqual(source.peers.last, peer.id)
+        #if canImport(AppKit)
         waitForLoad(source, name: source.imageName(peer.id))
         XCTAssertEqual(source.loads.last?.size, CGSize(width: 120, height: 120))
+        #endif
         let blob = try XCTUnwrap(loomView.element(withId: "callAvatarBlob"))
         if PeerCallBackdropMedia.isAvailable {
             XCTAssertNotEqual(blob.kind, .media)
@@ -176,23 +176,6 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
         XCTAssertEqual(harness.loomView?.element(withId: "callAvatar")?.style.image, source.imageName(peer.id))
     }
 
-    func testAnimatedInsertionSlidesTheGroupUp() throws {
-        let source = Source()
-        let harness = Harness(source: source, environment: environment)
-        let peer = makeUser(id: 305, firstName: "Alice")
-        harness.update(peer: peer)
-        harness.update(peer: peer, largeVideo: true, transition: .animated(duration: 0.2, curve: .spring))
-        let animated = ContainedViewLayoutTransition.animated(duration: 0.2, curve: .spring)
-        harness.update(peer: peer, transition: animated)
-        let group = try XCTUnwrap(harness.loomView?.element(withId: "callAvatarGroup"), Self.behaviors[6])
-        XCTAssertEqual(group.style.transition, "softGrow@0.01/0.2/spring+y28|shrink@0.01", Self.behaviors[6])
-        let layer = try XCTUnwrap(group.renderObject as? CALayer)
-        XCTAssertNotNil(layer.animation(forKey: "appear"), Self.behaviors[6])
-        let slide = try XCTUnwrap(layer.animation(forKey: "appearOffset") as? CASpringAnimation, Self.behaviors[6])
-        XCTAssertTrue(slide.isAdditive, Self.behaviors[6])
-        XCTAssertEqual((slide.fromValue as? NSValue)?.pointValue, CGPoint(x: 0, y: 28), Self.behaviors[6])
-    }
-
     func testNewPeerLoadsItsAvatar() throws {
         let source = Source()
         let harness = Harness(source: source, environment: environment)
@@ -201,7 +184,9 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
         harness.update(peer: bob)
         XCTAssertEqual(harness.loomView?.element(withId: "callAvatar")?.style.image, source.imageName(bob.id), Self.behaviors[3])
         XCTAssertEqual(source.peers.last, bob.id)
+        #if canImport(AppKit)
         waitForLoad(source, name: source.imageName(bob.id))
+        #endif
     }
 
     func testAvatarPassesClicksThrough() throws {

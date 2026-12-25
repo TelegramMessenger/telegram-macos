@@ -120,8 +120,11 @@ public struct EditedImageData : Equatable {
         return layers
     }
 
+    private static let exportQueue = Queue(name: "EditedPhotos", qos: .utility)
+
     private static func onDeepStack(_ render: @escaping () -> LoomPixelImage?) -> LoomPixelImage? {
         guard !Thread.isMainThread else { return render() }
+        #if os(macOS)
         var image: LoomPixelImage?
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
@@ -133,6 +136,9 @@ public struct EditedImageData : Equatable {
         thread.start()
         done.wait()
         return image
+        #else
+        return DispatchQueue.main.sync(execute: render)
+        #endif
     }
 
     private func videoPixels(_ size: CGSize) -> CGSize? {
@@ -317,9 +323,9 @@ public struct EditedImageData : Equatable {
             }
             subscriber.putCompletion()
             return EmptyDisposable
-        } |> runOn(resourcesQueue)
+        } |> runOn(exportQueue)
 
-        guard allowsAnimation, drawPaintings, data.hasAnimatedStickers,
+        guard allowsAnimation, drawPaintings, data.hasAnimatedStickers, Platform.current.videoMedia != nil,
               PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else {
             return still
         }
