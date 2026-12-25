@@ -126,6 +126,7 @@ public enum AppHooks {
     public static func install(account: @escaping () -> (any AppAccountContext)?) {
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
+        ShareUIHooks.install(shareHooks())
         installPages()
         StarsHooks.install(.init())
         installPaymentsHooks(.init(meUrlHost: { account()?.meUrlHost }))

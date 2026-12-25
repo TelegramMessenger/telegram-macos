@@ -129,7 +129,6 @@ let hookInstallers: [() -> Void] = [
     installPeerMediaUIHooks,
     installGroupCallScreenUIHooks,
     installChatListActions,
-    installShareUIHooks,
     installAudioPlayerUIHooks,
     installPeerInfoUIHooks,
     installAIAssistantHooks,

@@ -574,7 +574,6 @@
 		AD1A8F34C7B34ED65CCDDB40 /* ChatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 49AB5936420B8E66741742E7 /* ChatUI */; };
 		3D7E4C18318A9F29313300CE /* PeerInfoUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18EEEEECCB8B6B4E8A8F6EC6 /* PeerInfoUIHooksInstall.swift */; };
 		EBC7C6DBE14CC0AAE9DDAF07 /* AudioPlayerUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EF94D52412AB4BCE1C82301 /* AudioPlayerUIHooksInstall.swift */; };
-		D8132C0A446015960C4F9DEE /* ShareUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF3C2DC0276C336C945CFF0A /* ShareUIHooksInstall.swift */; };
 		8B09F9C014E907AE80910FE9 /* ChatListUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01456D5203088EC1D3D48E9E /* ChatListUIHooksInstall.swift */; };
 		F215CDCF89407F8501ECC60D /* GroupCallScreenUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CC80D01275FAA7FCDE0488 /* GroupCallScreenUIHooksInstall.swift */; };
 		8E210B7E00B1598864C3C85A /* PeerMediaUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C1F24D0F391AAC0AE763B9D /* PeerMediaUIHooksInstall.swift */; };
@@ -1639,7 +1638,6 @@
 		C2016F451EAA4967003AF981 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		18EEEEECCB8B6B4E8A8F6EC6 /* PeerInfoUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PeerInfoUIHooksInstall.swift; sourceTree = "<group>"; };
 		3EF94D52412AB4BCE1C82301 /* AudioPlayerUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioPlayerUIHooksInstall.swift; sourceTree = "<group>"; };
-		EF3C2DC0276C336C945CFF0A /* ShareUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ShareUIHooksInstall.swift; sourceTree = "<group>"; };
 		01456D5203088EC1D3D48E9E /* ChatListUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatListUIHooksInstall.swift; sourceTree = "<group>"; };
 		A1CC80D01275FAA7FCDE0488 /* GroupCallScreenUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GroupCallScreenUIHooksInstall.swift; sourceTree = "<group>"; };
 		9C1F24D0F391AAC0AE763B9D /* PeerMediaUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PeerMediaUIHooksInstall.swift; sourceTree = "<group>"; };
@@ -3319,7 +3317,6 @@
 				F5BDEA4EE74639A6D3776ABC /* PreviewSenderUIHooksInstall.swift */,
 				B82B79FE406ED26EC2F7FE23 /* SettingsHooksInstall.swift */,
 				36702F59ACDC7A0D22A78301 /* SelectColorHooksInstall.swift */,
-				EF3C2DC0276C336C945CFF0A /* ShareUIHooksInstall.swift */,
 				CAE966DA56984311BA2F5233 /* StarsHooksInstall.swift */,
 				5C067DC7CBBA6BF3CC30396D /* StoriesHooksInstall.swift */,
 				241C84EEC6DE72CAF8FED0F1 /* AppLinksInstall.swift */,
@@ -5016,7 +5013,6 @@
 				56EBFD2B3EFA2379AFACDF40 /* InstantPageRenderHooksInstall.swift in Sources */,
 				3D7E4C18318A9F29313300CE /* PeerInfoUIHooksInstall.swift in Sources */,
 				EBC7C6DBE14CC0AAE9DDAF07 /* AudioPlayerUIHooksInstall.swift in Sources */,
-				D8132C0A446015960C4F9DEE /* ShareUIHooksInstall.swift in Sources */,
 				8B09F9C014E907AE80910FE9 /* ChatListUIHooksInstall.swift in Sources */,
 				F215CDCF89407F8501ECC60D /* GroupCallScreenUIHooksInstall.swift in Sources */,
 				8E210B7E00B1598864C3C85A /* PeerMediaUIHooksInstall.swift in Sources */,
