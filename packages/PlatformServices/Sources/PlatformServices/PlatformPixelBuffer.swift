@@ -73,23 +73,16 @@ public final class PlatformPixelBuffer: PlatformImageStorage {
 
     public func blackOverlay(opacity: CGFloat, asMask: Bool) -> PlatformImage? {
         guard opacity.isFinite, layout.width * 4 <= PlatformPixels.byteLimit / layout.height, let value = pixels() else { return nil }
-        let source = value.premultipliedRGBA
         let alpha = Int((Float(min(1, max(0, opacity))) * 255).rounded())
         if alpha == 0 && !asMask { return image }
         func product(_ x: Int, _ y: Int) -> Int { (x * y + 127) / 255 }
-        var result = Data(capacity: source.count)
-        let batchSize = 16_384 * 4
-        for start in stride(from: source.startIndex, to: source.endIndex, by: batchSize) {
-            let length = min(batchSize, source.endIndex - start)
-            var bytes = Array(source[start ..< start + length])
-            for i in stride(from: 0, to: length, by: 4) {
+        var result = Data(capacity: value.premultipliedRGBA.count)
+        value.forEachRGBABatch { bytes in
+            for i in stride(from: 0, to: bytes.count, by: 4) {
                 let coverage = Int(bytes[i + 3])
                 if asMask {
                     let fill = alpha == 255 ? coverage * coverage / 255 : product(coverage, product(coverage, alpha))
-                    bytes[i] = 0
-                    bytes[i + 1] = 0
-                    bytes[i + 2] = 0
-                    bytes[i + 3] = UInt8(255 - coverage + fill)
+                    (bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]) = (0, 0, 0, UInt8(255 - coverage + fill))
                 } else {
                     for c in i ..< i + 3 { bytes[c] = UInt8(product(Int(bytes[c]), 255 - alpha)) }
                     bytes[i + 3] = UInt8(alpha + product(coverage, 255 - alpha))
