@@ -5,6 +5,7 @@ import LoomCompiler
 import LoomCore
 import LoomUI
 import PlatformServices
+import TelegramTheme
 import TelegramUtils
 import XCTest
 @testable import TelegramStart
@@ -59,6 +60,25 @@ final class StartLibrariesTests: XCTestCase {
         XCTAssertFalse(text("app.formatDistance", 1500).isEmpty)
         XCTAssertEqual(libraries.callPure("app.urlDetect", ["https://telegram.org/faq"]), "https://telegram.org/faq")
         XCTAssertEqual(libraries.callPure("app.urlDetect", ["see telegram.org"]), .null)
+    }
+
+    func testAWindowGetsTheThemeItAsksFor() {
+        StartTheme.install { .standart }
+        let app = LoomUIEnvironment { [libraries] in
+            var context = LoomUIContext(theme: .light, localize: { $0 + "!" })
+            context.libraries = libraries
+            return context
+        }
+        XCTAssertFalse(theme.colors.isDark)
+        XCTAssertTrue(StartTheme.environment(for: theme, app: app) === app)
+
+        let dark = StartTheme.environment(for: darkAppearance, app: app).context
+
+        XCTAssertTrue(dark.theme.isDark)
+        XCTAssertEqual(dark.theme.colors["background"]?.components, darkAppearance.colors.listBackground.cgColor.components)
+        XCTAssertFalse(app.context.theme.isDark)
+        XCTAssertEqual(dark.localize("Cancel"), "Cancel!")
+        XCTAssertTrue(dark.libraries === libraries)
     }
 
     func testTheFormForTheNameOfThisDeviceKnowsIt() throws {

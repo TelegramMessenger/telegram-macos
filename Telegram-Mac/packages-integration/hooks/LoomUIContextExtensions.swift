@@ -207,7 +207,7 @@ private final class StorySearchMap: LoomHostedControl {
         map.host.frame = CGRect(x: 0, y: 0, width: 350, height: 200)
         map.setAppearance(isDark: appearance == .dark)
         map.focus(coordinate, span: 0.005, animated: false)
-        map.setPin(PlatformMapPin(.icon(PlatformImage(TelegramThemeHooks.shared.darkAppearance().icons[.locationMapPin]))), at: coordinate)
+        map.setPin(PlatformMapPin(.icon(PlatformImage(darkAppearance.icons[.locationMapPin]))), at: coordinate)
     }
 
     override func update(_ element: Element, theme: LoomTheme, animated: Bool) {

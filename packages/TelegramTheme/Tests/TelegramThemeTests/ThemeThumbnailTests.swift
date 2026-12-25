@@ -126,7 +126,6 @@ final class ThemeThumbnailTests: XCTestCase {
         let white = [UInt8](repeating: 255, count: width * height * 4)
         let image = try XCTUnwrap(LoomBitmap.image(white, width: width, height: height, bytesPerRow: width * 4, space: deviceColorSpace))
         let artwork = LoomImage(image, size: image.pixelSize)
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, icons: generateIcons(from:bubbled:),
-            setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, liteMode: { .standart }))
     }
 }

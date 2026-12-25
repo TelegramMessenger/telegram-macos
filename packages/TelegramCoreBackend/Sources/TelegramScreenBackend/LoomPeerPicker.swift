@@ -125,7 +125,7 @@ final class PeerPickerSession: LoomBoundLibrary {
         preventsConcurrent = arguments.native("preventsConcurrent") ?? false
         isNewGroup = isGroupCreation || arguments.native("isNewGroup") ?? false
         selectedPeerIds = arguments.state["initialPeers"].flatMap(Self.peerIds(from:)).map(Set.init) ?? arguments.native("selectedPeerIds") ?? []
-        presentation = arguments.native("dark") == true ? TelegramThemeHooks.shared.darkAppearance() : arguments.native("presentation")
+        presentation = arguments.native("dark") == true ? darkAppearance : arguments.native("presentation")
         confirmation = arguments.native("confirmation") ?? { _ in .single(true) }
         (picked, closed) = (arguments.native("onResult"), arguments.native("onClose"))
         imageSource = PickerDynamicImages(fallback: (context as? LoomUIContextProviding)?.loomImages)

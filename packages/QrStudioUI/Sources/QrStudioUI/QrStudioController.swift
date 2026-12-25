@@ -370,7 +370,7 @@ public enum QrCard {
 
         private static func emojiPresentation(isDark: Bool) -> TelegramPresentationTheme {
             if theme.colors.isDark == isDark { return theme }
-            return isDark ? TelegramThemeHooks.shared.darkAppearance() : theme.withUpdatedColors(dayClassicPalette)
+            return isDark ? darkAppearance : theme.withUpdatedColors(dayClassicPalette)
         }
 
         private func emojiPickerControl(isDark: Bool) -> LoomNativeControl? {

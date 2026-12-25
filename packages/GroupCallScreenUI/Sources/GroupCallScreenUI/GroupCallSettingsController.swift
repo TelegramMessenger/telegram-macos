@@ -50,7 +50,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
     }
 
     static func open(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, window: PlatformWindow) {
-        let presentation = TelegramThemeHooks.shared.darkAppearance(), avatars = LoomPeerAvatars.make(account: call.accountContext.account)
+        let presentation = darkAppearance, avatars = LoomPeerAvatars.make(account: call.accountContext.account)
         let input = GroupCallSettingsInput(call: call, captions: captions, facts: facts, avatars: avatars)
         guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation),
               let session = GroupCallScreenUIHooks.shared.settingsSession?(call.accountContext, input) else { return }

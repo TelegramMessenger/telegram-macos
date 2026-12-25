@@ -36,10 +36,7 @@ final class GroupCallCompactionTests: XCTestCase {
 #endif
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in img },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in },
-            liteMode: { .standart },
-            darkAppearance: { theme }
+            liteMode: { .standart }
         ))
         let appTheme = generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(appTheme, window: nil, animated: false)

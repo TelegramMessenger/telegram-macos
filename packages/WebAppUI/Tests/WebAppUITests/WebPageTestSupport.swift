@@ -53,7 +53,7 @@ final class WebTestContext: AccountContextProtocol, LoomUIContextProviding {
 class WebPageTestCase: XCTestCase {
     private static let themeInstalled: Void = {
         Platform.current.application.setActivationPolicy(.accessory)
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 24, height: 24)) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 24, height: 24)) }, liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()), animated: false)
     }()
 

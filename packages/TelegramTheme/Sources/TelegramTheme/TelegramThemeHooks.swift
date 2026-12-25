@@ -732,16 +732,10 @@ public enum TelegramThemeImage: String, CaseIterable {
 
 public struct TelegramThemeHooks {
     public let image: (TelegramThemeImage) -> LoomImage
-    public let icons: (ColorPalette, Bool) -> TelegramIconsTheme
-    public let setDefaultTheme: ((any PlatformAppearanceWindow)?) -> Void
     public let liteMode: () -> LiteMode
-    public let darkAppearance: () -> TelegramPresentationTheme
 
     public init(image: @escaping (TelegramThemeImage) -> LoomImage,
-                icons: @escaping (ColorPalette, Bool) -> TelegramIconsTheme,
-                setDefaultTheme: @escaping ((any PlatformAppearanceWindow)?) -> Void,
-                liteMode: @escaping () -> LiteMode,
-                darkAppearance: @escaping () -> TelegramPresentationTheme) {
+                liteMode: @escaping () -> LiteMode) {
         self.image = { name in
             return TelegramThemeContentImages.resolve(name) { name in
                 #if !SHARE
@@ -752,10 +746,7 @@ public struct TelegramThemeHooks {
                 return image(name)
             }
         }
-        self.icons = icons
-        self.setDefaultTheme = setDefaultTheme
         self.liteMode = liteMode
-        self.darkAppearance = darkAppearance
     }
 
     private static var _shared: TelegramThemeHooks?

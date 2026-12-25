@@ -21,8 +21,7 @@ final class ThemeInkTests: XCTestCase {
         clearMessageBubbleImageCache()
         let white = LoomPixelImage(width: 14, height: 9, bytesPerRow: 56, pixels: [UInt8](repeating: 255, count: 504))!
         let artwork = LoomImage(white, size: CGSize(width: 14, height: 9))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, icons: generateIcons(from:bubbled:),
-            setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, liteMode: { .standart }))
     }
 
     override func tearDown() {

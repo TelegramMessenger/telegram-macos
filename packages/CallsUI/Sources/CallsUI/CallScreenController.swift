@@ -17,7 +17,7 @@ enum CallAsk {
     static let palette = "call"
 
     static func register() {
-        LoomAsk.palettes[palette] = { TelegramThemeHooks.shared.darkAppearance() }
+        LoomAsk.palettes[palette] = { darkAppearance }
     }
 }
 
@@ -64,7 +64,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
         },
         audioLevel: { [weak session] in session?.audioLevel ?? .single(0) },
         openSettings: { [weak session] window in
-            let presentation = TelegramThemeHooks.shared.darkAppearance()
+            let presentation = darkAppearance
             if let environment = InputDataUIHooks.shared.loomEnvironment(presentation) {
                 LoomScreens.present("calls.settings", environment: environment, account: sharedContext, for: window, state: ["modal": true], native: ["presentation": presentation, "captions": CallCaptionsControl(session: session)])
             }

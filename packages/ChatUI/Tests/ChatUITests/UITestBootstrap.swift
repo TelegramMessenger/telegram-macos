@@ -144,10 +144,7 @@ enum UITestBootstrap {
         }
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { TestImages.icon($0) },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in },
-            liteMode: { .standart },
-            darkAppearance: { theme }))
+            liteMode: { .standart }))
         InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in
             let size = CGSize(width: 20, height: 16)
             var drawing = LoomPictureDrawing(size: size)

@@ -56,12 +56,6 @@ struct StoryReactionAction {
     }
 }
 
-private let storedTheme = generateTheme(palette: nightAccentPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())
-
-public var darkAppearance: TelegramPresentationTheme {
-    theme.colors.isDark ? theme : storedTheme
-}
-
 final class StoryRecordingHandle: ValueEquatable {
     let session: any StoryRecordingSession
     init(_ session: any StoryRecordingSession) { self.session = session }

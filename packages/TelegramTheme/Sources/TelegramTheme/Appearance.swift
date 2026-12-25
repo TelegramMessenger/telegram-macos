@@ -692,3 +692,9 @@ public func telegramUpdateTheme(_ theme: TelegramPresentationTheme, window: (any
 public func setDefaultTheme(for window: (any PlatformAppearanceWindow)? = nil) {
     telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13.0, wallpaper: ThemeWallpaper()), window: window, animated: false)
 }
+
+private let nightTheme = generateTheme(palette: nightAccentPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())
+
+public var darkAppearance: TelegramPresentationTheme {
+    theme.colors.isDark ? theme : nightTheme
+}

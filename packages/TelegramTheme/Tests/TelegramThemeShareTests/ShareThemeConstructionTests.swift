@@ -99,8 +99,7 @@ final class ShareThemeConstructionTests: XCTestCase {
     }
 
     func registerThemeHooks(image: @escaping (TelegramThemeImage) -> LoomImage, liteMode: @escaping () -> LiteMode = { .standart }) {
-        TelegramThemeHooks.install(TelegramThemeHooks(image: image, icons: generateIcons(from:bubbled:),
-            setDefaultTheme: { _ in }, liteMode: liteMode, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: image, liteMode: liteMode))
     }
 
     func makeDarkTestTheme() -> TelegramPresentationTheme {
