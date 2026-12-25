@@ -172,9 +172,9 @@ final class WindowsSingleCopyTests: XCTestCase {
         let silent = try (0 ..< 3).map { try start(["silent", folder, "silent\($0)"]) }
         defer { silent.forEach { $0.terminate() } }
         for index in 0 ..< 3 { XCTAssertTrue(wait(for: folder + "/silent\(index)")) }
-        let start = Date()
+        let began = Date()
         XCTAssertTrue(WindowsLinkSender.send(["tg://1"], folder: folder))
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertLessThan(Date().timeIntervalSince(began), 1)
         XCTAssertEqual(inbox.wait(1), [["tg://1"]])
     }
 

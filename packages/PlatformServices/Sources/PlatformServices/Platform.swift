@@ -29,7 +29,7 @@ public protocol PlatformServicing: AnyObject {
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
-    var mediaFiles: PlatformMediaFiles { get }
+    var mediaFiles: PlatformMediaFiles? { get }
     var capturePermissions: PlatformCapturePermissions { get }
     var captureProtection: PlatformCaptureProtection { get }
     var captureDevices: PlatformCaptureDevices { get }
@@ -111,7 +111,7 @@ public extension PlatformServicing {
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool { false }
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
-    var mediaFiles: PlatformMediaFiles { IsolatedMediaFiles(service: isolatedService(.mediaFiles)) }
+    var mediaFiles: PlatformMediaFiles? { nil }
     var pictures: PlatformPictures { HeadlessPictures() }
     var audio: PlatformAudio { UnavailableAudio() }
     var callSound: PlatformCallSound { UnavailableCallSound() }

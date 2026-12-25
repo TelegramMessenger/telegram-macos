@@ -1,7 +1,7 @@
 import XCTest
 import Postbox
 import TelegramCore
-import LoomAppKit; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import ChatHistoryModel
 import InAppSettings
 import TelegramContext

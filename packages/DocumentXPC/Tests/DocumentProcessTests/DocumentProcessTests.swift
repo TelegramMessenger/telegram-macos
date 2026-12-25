@@ -604,7 +604,8 @@ final class DocumentProcessTests: XCTestCase {
         for data in [tooWide, extraPixels, outside, badCRC, Data(indexed.dropLast())] {
             XCTAssertEqual(try outcome(helper, iconRequest(data)), .failure(.rejected(.malformedInput)))
         }
-        XCTAssertEqual(try outcome(helper, iconRequest(Data("<svg/>".utf8))), .failure(.rejected(.unsupportedInput)))
+        XCTAssertEqual(try outcome(helper, iconRequest(Data("<svg/>".utf8))), .failure(.rejected(.malformedInput)))
+        XCTAssertEqual(try outcome(helper, iconRequest(Data("%PDF-1.4".utf8))), .failure(.rejected(.unsupportedInput)))
         let reply = try outcome(helper, iconRequest(indexed)).get()
         let icon = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
         XCTAssertEqual(icon.data, Data([0, 0, 0, 0, 128, 0, 0, 128, 0, 0, 255, 255]))
@@ -716,12 +717,108 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(running(), process)
     }
 
+    private func pixel(_ image: DocumentImagePreview, _ x: Int, _ y: Int) -> [UInt8] {
+        let start = image.data.startIndex + (y * image.width + x) * 4
+        return Array(image.data[start ..< start + 4])
+    }
+
+    func testPreparedSVGRendersAndRejectsInvalidInputThroughTheHelper() throws {
+        func word(_ value: UInt32) -> Data {
+            Data([UInt8(value & 0xff), UInt8((value >> 8) & 0xff), UInt8((value >> 16) & 0xff), UInt8((value >> 24) & 0xff)])
+        }
+        func floatBytes(_ value: Float) -> Data { word(value.bitPattern) }
+        var prepared = word(10) + word(10)
+        prepared.append(contentsOf: [1, 255, 3])
+        prepared.append(4); prepared += floatBytes(0) + floatBytes(0)
+        prepared.append(5); prepared += floatBytes(5) + floatBytes(0)
+        prepared.append(5); prepared += floatBytes(5) + floatBytes(10)
+        prepared.append(5); prepared += floatBytes(0) + floatBytes(10)
+        prepared.append(contentsOf: [7, 8])
+
+        XCTAssertNil(DocumentWire.encode(DocumentFaviconInput(data: Data(), size: CGSize(width: 20, height: 20), scale: 1, allowSVG: true)))
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let service = service(helper)
+            for (size, scale, expectedSide) in [
+                (CGSize(width: 20, height: 20), CGFloat(1), 20),
+                (CGSize(width: 10, height: 10), CGFloat(2), 20),
+                (.zero, CGFloat(1), 10),
+                (.zero, CGFloat(2), 20),
+            ] {
+                let input = DocumentFaviconInput(data: prepared, size: size, scale: scale, allowSVG: true)
+                let reply = try outcome(service, DocumentRequest(.native(.preparedSVG), data: try XCTUnwrap(DocumentWire.encode(input)))).get()
+                let preview = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+                XCTAssertEqual([preview.width, preview.height], [expectedSide, expectedSide])
+                XCTAssertEqual(preview.size, CGSize(width: expectedSide, height: expectedSide))
+                XCTAssertTrue(preview.isValid)
+                XCTAssertEqual(pixel(preview, expectedSide / 4, expectedSide / 2), [255, 255, 255, 255])
+                XCTAssertEqual(pixel(preview, expectedSide * 3 / 4, expectedSide / 2), [0, 0, 0, 0])
+            }
+            let oversized = word(4097) + word(10) + Data([3, 7])
+            let shortCurve = word(10) + word(10) + Data([6, 0, 0])
+            let nanMove = word(10) + word(10) + Data([4, 0, 0, 128, 127, 0, 0, 0, 0])
+            let invalid: [Data] = [Data([0]), Data("%PDF-1.4".utf8), oversized, shortCurve, nanMove]
+            for bytes in invalid {
+                let input = DocumentFaviconInput(data: bytes, size: CGSize(width: 20, height: 20), scale: 1, allowSVG: true)
+                let encoded = try XCTUnwrap(DocumentWire.encode(input))
+                XCTAssertEqual(try outcome(service, DocumentRequest(.native(.preparedSVG), data: encoded)), .failure(.rejected(.malformedInput)))
+            }
+            let huge = DocumentFaviconInput(data: prepared, size: CGSize(width: 4200, height: 4200), scale: 1, allowSVG: true)
+            XCTAssertEqual(try outcome(service, DocumentRequest(.native(.preparedSVG), data: try XCTUnwrap(DocumentWire.encode(huge)))), .failure(.rejected(.resourceLimit)))
+            let recover = DocumentFaviconInput(data: prepared, size: CGSize(width: 10, height: 10), scale: 1, allowSVG: true)
+            XCTAssertNotNil(try? outcome(service, DocumentRequest(.native(.preparedSVG), data: try XCTUnwrap(DocumentWire.encode(recover)))).get())
+            XCTAssertEqual(running(helper).count, 1)
+        }
+    }
+
+    func testSVGFaviconsAndSizedVectorsRenderThroughTheHelper() throws {
+        let split = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"red\"/><rect x=\"40\" width=\"40\" height=\"20\" fill=\"blue\"/></svg>".utf8)
+        let fast = service(.documentFast)
+        let importer = DocumentImageImport<DocumentImagePreview>(faviconSize: CGSize(width: 32, height: 32), scale: 2, allowSVG: true, client: client(fast)) { $0 }
+        defer { importer.cancel() }
+        let favicon = try XCTUnwrap(answer { done in
+            importer.load(split, completion: done)
+            return DocumentCancellation()
+        } as DocumentImagePreview?)
+        XCTAssertEqual(favicon.size, CGSize(width: 80, height: 20))
+        XCTAssertEqual([favicon.width, favicon.height], [80, 20])
+        XCTAssertEqual(pixel(favicon, 10, 10), [255, 0, 0, 255])
+        XCTAssertEqual(pixel(favicon, 60, 10), [0, 0, 255, 255])
+
+        for (scale, expectedWidth, expectedHeight) in [(CGFloat(1), 40, 10), (CGFloat(2), 80, 20)] {
+            let sizedInput = DocumentFaviconInput(data: split, size: CGSize(width: 40, height: 40), scale: scale, allowSVG: false)
+            let sizedReply = try outcome(fast, DocumentRequest(.native(.sizedImage), data: try XCTUnwrap(DocumentWire.encode(sizedInput)))).get()
+            let sized = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: sizedReply))
+            XCTAssertEqual(sized.size, CGSize(width: 40, height: 40))
+            XCTAssertEqual([sized.width, sized.height], [expectedWidth, expectedHeight])
+            XCTAssertEqual(pixel(sized, expectedWidth / 4, expectedHeight / 2), [255, 0, 0, 255])
+            XCTAssertEqual(pixel(sized, expectedWidth * 3 / 4, expectedHeight / 2), [0, 0, 255, 255])
+        }
+
+        let hugeSVG = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8192\" height=\"8192\"><rect width=\"8192\" height=\"8192\" fill=\"red\"/></svg>".utf8)
+        let hugeReply = try outcome(fast, DocumentRequest(.native(.favicon), data: try XCTUnwrap(DocumentWire.encode(DocumentFaviconInput(data: hugeSVG, size: CGSize(width: 32, height: 32), scale: 1, allowSVG: true))))).get()
+        let hugePreview = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: hugeReply))
+        XCTAssertEqual(hugePreview.size, CGSize(width: 8192, height: 8192))
+        XCTAssertTrue(hugePreview.isValid)
+        XCTAssertLessThan(hugePreview.width, 4096)
+        XCTAssertEqual(pixel(hugePreview, hugePreview.width / 2, hugePreview.height / 2), [255, 0, 0, 255])
+
+        for bad in [
+            Data("<svg width=\"10\"><g></b></svg>".utf8),
+            Data("<!DOCTYPE svg [<!ENTITY a \"b\">]><svg width=\"4\" height=\"4\"/>".utf8),
+        ] {
+            let badInput = DocumentFaviconInput(data: bad, size: CGSize(width: 20, height: 20), scale: 1, allowSVG: true)
+            XCTAssertEqual(try outcome(fast, DocumentRequest(.native(.favicon), data: try XCTUnwrap(DocumentWire.encode(badInput)))), .failure(.rejected(.malformedInput)))
+        }
+        let recovered = try outcome(fast, DocumentRequest(.native(.favicon), data: try XCTUnwrap(DocumentWire.encode(DocumentFaviconInput(data: split, size: CGSize(width: 20, height: 20), scale: 1, allowSVG: true))))).get()
+        XCTAssertNotNil(DocumentWire.decode(DocumentImagePreview.self, data: recovered))
+        XCTAssertEqual(running(.documentFast).count, 1)
+    }
+
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
         let bytes = Data("%PDF-1.4".utf8)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
-        var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
-        requests.append(DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes))
-        requests.append(DocumentRequest(.native(.preparedSVG), data: bytes))
+        let requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes),
+                        DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes)]
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
             var unsupported = requests
@@ -751,11 +848,6 @@ final class DocumentProcessTests: XCTestCase {
 
     private func wallpaper(_ client: DocumentClient, _ bytes: Data, size: CGSize = DocumentProcessTests.wallpaperSize, pattern: DocumentImagePreview? = nil, render: Bool = true, scale: CGFloat = 1) -> DocumentWallpaperResult? {
         answer { client.wallpaperSVG(data: bytes, size: size, pattern: pattern, render: render, scale: scale, completion: $0) }
-    }
-
-    private func pixel(_ image: DocumentImagePreview, _ x: Int, _ y: Int) -> [UInt8] {
-        let start = image.data.startIndex + (y * image.width + x) * 4
-        return Array(image.data[start ..< start + 4])
     }
 
     func testWallpaperSVGAndGzipRenderThroughBothPrograms() throws {

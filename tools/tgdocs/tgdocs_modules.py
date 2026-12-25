@@ -30,7 +30,7 @@ LIB_LOOKUP = re.compile(r'LoomTelegramLibraries\.library\("([a-zA-Z0-9_]+)"\)')
 TEST_CLASS = re.compile(r"class[ \t]+(\w+)[ \t]*:[ \t]*XCTestCase")
 LOOM_IMPORT = re.compile(r"^import[ \t]+([A-Za-z0-9_.]+)", re.M)
 CATALOG_TOKEN = re.compile(r'("(?:[^"\\]|\\.)*")(\s*:)?|[][{}]')
-INSTALL_HOOK = re.compile(r"\b([A-Z]\w*Hooks)\.(?:install\(|shared\s*=|current\s*=|set\()")
+INSTALL_HOOK = re.compile(r"\b([A-Z]\w*Hooks)\.(?:install\w*\(|shared\s*=|current\s*=|set\()")
 REGISTER_ACTION = re.compile(r"(?:AppActions\.register|registerAccountAction)\(\s*\.(\w+)")
 REGISTER_SCREENS = re.compile(r"\b([A-Z]\w*LoomScreens)\.register\(\)")
 

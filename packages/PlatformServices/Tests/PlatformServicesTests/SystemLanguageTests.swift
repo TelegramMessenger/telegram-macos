@@ -83,6 +83,21 @@ final class SystemLanguageTests: XCTestCase {
         }
     }
 
+    func testNamesAreInTheOrderOfTheLanguage() {
+        for (language, names) in [
+            ("en-US", ["Chat 1", "chat 2", "Chat 10", "Émile", "emma"]),
+            ("sv-SE", ["anders", "Bo", "Zebra", "Åsa", "Ärlig", "Östen"]),
+            ("de-DE", ["Anna", "Ärzte", "Öl", "Otto", "Zorro"]),
+            ("da-DK", ["Bo", "Zebra", "Ægir", "Ørsted", "Århus"]),
+            ("cs-CZ", ["Cyril", "Čeněk", "Hana", "Chleba", "Ivan"]),
+            ("ru-RU", ["Анна", "Елена", "Ёлка", "Жук", "Bob", "Zebra"]),
+            ("uk-UA", ["Гора", "Ґава", "Ирина", "Іван", "Їжак", "Йосип"]),
+        ] {
+            let system = SystemLanguage(preferred: [language], formats: language)
+            XCTAssertEqual(names.reversed().sorted { system.compare($0, $1) == .orderedAscending }, names, language)
+        }
+    }
+
     #if os(Windows) || os(Linux)
     func testTheFormatsAreThoseOfTheSystem() {
         XCTAssertEqual(SystemLanguage.formats, SystemLanguage.current.locale)

@@ -2,7 +2,7 @@
 
 `calls.py` builds WebRTC (`submodules/tg_owt`) and tgcalls (`submodules/tgcalls`) for Linux x64 and arm64 as static libraries, without the Objective-C wrapper and Apple frameworks. From them it links `libcall_engine.so`, the one library the app needs. At the end it runs three programs: [probe.cpp](probe.cpp) is linked with every object of the two libraries and creates and destroys an instance of each call version, [engine_probe.cpp](engine_probe.cpp) connects two calls through `libcall_engine.so` and quits at 300 moments of a call, and [group_probe.cpp](group_probe.cpp) runs the group call tests of the Mac: members of group and conference calls talk through a small media server in the same process.
 
-`calls_windows.py` does the same on Windows x64 and makes `call_engine.dll` with its import library, see [Windows](#windows).
+`calls_windows.py` does the same on Windows x64 and ARM64 and makes `call_engine.dll` with its import library, see [Windows](#windows).
 
 ## Build
 
@@ -72,7 +72,8 @@ You need:
 - Visual Studio 2022 or its Build Tools with the C++ tools and a Windows SDK. The script finds them by itself, no developer prompt is needed.
 - Swift for Windows. Its clang compiles everything except tde2e, and its SDK has the zlib that is linked in.
 - Git for Windows. Its `perl` and `sh` run the configure scripts.
-- CMake, Ninja, Meson, NASM and GNU Make on the `PATH`.
+- CMake, Ninja, Meson and GNU Make on the `PATH`. NASM is only needed for x64.
+- For ARM64, use native Windows, Python and Swift for ARM64, and the ARM64 C++ tools from Visual Studio. The build runs the native test programs, not an x64 executable under emulation.
 
 After the same submodule commands:
 
@@ -80,6 +81,20 @@ After the same submodule commands:
 python -B core-xprojects/calls/calls_windows.py <folder>
 $env:PATH = "<folder>\x64\lib;$env:PATH"
 ```
+
+For ARM64, install GNU Make in MSYS2. On `PATH`, put Git for Windows' `cmd` before MSYS2's `usr/bin`, followed by Git's `usr/bin` and `bin`. Check with `where.exe` that `git` and `perl` resolve to Git for Windows, but both `sh` and `make` resolve to the same MSYS2 installation. This is needed by libvpx's recursive Make build.
+
+For Windows ARM64 instead, use:
+
+```powershell
+python -B core-xprojects/calls/calls_windows.py <folder> --arch arm64
+```
+
+The output is `<folder>/arm64/lib`; the original command still builds x64.
+
+If the latest Visual Studio toolset needs a newer clang than Swift provides, use a compatible installed ARM64 toolset. For example, Swift 6.4.4 uses clang 21, while Visual Studio 2026's MSVC 14.52 headers require clang 22. Install the Visual Studio 2022 v143 ARM64 C++ tools (14.44) and select them with `--arch arm64 --msvc-version 14.44`. This passes the requested toolset version to Visual Studio, not a compiler-version-check override. The script stops if that ARM64 toolset is unavailable or a different compiler was selected. The x64 command is unchanged.
+
+On a standard Windows 11 ARM64 runner with Swift 6.4.4 and MSVC 14.44.35207, `--arch arm64 --msvc-version 14.44.35207 --jobs 3` built all eight libraries, both DLLs and ran the three native probes in 16 minutes 12 seconds.
 
 Keep `<folder>` short, such as `C:\calls`: the paths of some sources are long.
 
@@ -93,7 +108,7 @@ What differs from Linux:
 - OpenSSL is built with `nmake`, which has no parallel jobs. The script starts several for separate objects.
 - The perl of Git has no `Locale::Maketext::Simple`, `ExtUtils::MakeMaker` and `Pod::Usage`. `windows/perl` has the few functions of them that OpenSSL's configure script calls. `windows/pkg-config` answers FFmpeg's question about Opus, and `windows/zlib.h` declares the functions of the zlib in the Swift SDK, which comes without a header.
 - Sound goes through WASAPI, cameras through DirectShow and screens through DXGI and GDI. WebRTC's capture through Windows.Graphics.Capture is left out: it needs a newer SDK than 10.0.22621.
-- arm64 isn't built yet.
+- ARM64 uses the native ARM64 Visual Studio environment, Swift SDK zlib, ARM64 OpenSSL/libvpx/FFmpeg targets and Opus NEON without its ARM32 runtime detection. Only an explicit ARM64 build checks that the C and C++ compilers both target native ARM64 before selecting the NEON sources. The script checks the PE architecture of both DLLs and each probe before running the native probes.
 - Two builds work the same but don't give the same bytes.
 
 With 11 jobs on a laptop that was also doing other work, OpenSSL, the codecs, mozjpeg and tde2e took 13 minutes and everything 28.

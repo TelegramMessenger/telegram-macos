@@ -61,6 +61,7 @@ final class MediaDecodeHelperCore {
         case let .close(id):
             close(id)
             return MediaDecodeAnswer(.done)
+        case .artwork: return MediaDecodeAnswer(.rejected)
         case let .timing(fragment): return facts(file.flatMap { MediaDecodeTimingProbe.read(file: $0, fragment: fragment) })
         case let .metadata(fileExtension):
             guard let metadata = file.flatMap({ MediaDecodeMetadataProbe.read(file: $0, fileExtension: fileExtension) }) else {

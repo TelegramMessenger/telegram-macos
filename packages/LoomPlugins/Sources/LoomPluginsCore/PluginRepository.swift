@@ -1,5 +1,6 @@
 import ContentDigest
 import Foundation
+import PlatformServices
 
 package enum LoomPluginInstallFailure: Error {
     case repositoryUnavailable, repositoryLink, repositorySignature, repositoryPackage, localSignature
@@ -200,7 +201,7 @@ public struct LoomPluginRepository {
                   $0.digest.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } }) else {
             throw LoomPluginInstallFailure.repositorySignature
         }
-        return index.entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return index.entries.sorted { SystemLanguage.compare($0.name, $1.name) == .orderedAscending }
     }
 
     package static func validID(_ id: String) -> Bool {

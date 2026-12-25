@@ -10,16 +10,15 @@ let portableOnly = true
 
 let charts: [Target.Dependency] = ["SharedCore", .product(name: "LoomCore", package: "Loom")]
 
-let package: Package
-if portableOnly {
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+let package: Package
+if portableOnly && !hasEngine {
 package = Package(
     name: "StatisticsUI",
-    dependencies: [.package(path: "../Loom")] + (hasEngine ? [.package(path: "../SharedCore")] : []),
+    dependencies: [.package(path: "../Loom")],
     targets: [
-        .target(name: "StatisticsCharts", dependencies: hasEngine ? charts : Array(charts.dropFirst()), exclude: hasEngine ? [] : ["StatisticsLoomCharts.swift"]),
-        .testTarget(name: "StatisticsChartsTests", dependencies: ["StatisticsCharts"] + (hasEngine ? charts : Array(charts.dropFirst())),
-                    exclude: hasEngine ? [] : ["StatisticsLoomChartsTests.swift"]),
+        .target(name: "StatisticsCharts", dependencies: Array(charts.dropFirst()), exclude: ["StatisticsLoomCharts.swift"]),
+        .testTarget(name: "StatisticsChartsTests", dependencies: ["StatisticsCharts"] + charts.dropFirst(), exclude: ["StatisticsLoomChartsTests.swift"]),
     ]
 )
 } else {
