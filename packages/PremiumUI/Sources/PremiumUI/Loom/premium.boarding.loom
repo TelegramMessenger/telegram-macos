@@ -18,7 +18,7 @@ import messages
 import navigate
 import premium
 import entities from "telegram:entities"
-import perks from "./premium-perk-copy.loom"
+import perks from "telegram:perks"
 import ui
 
 state boardingSource = nil
@@ -72,7 +72,7 @@ func initialPerk(source) =
     startsWith(source, "stories__") ? "stories" :
     source == "premium_emoji" ? "animated_emoji" :
     source == "noforwards" ? "pm_noforwards" :
-    source == "business" || perkAssets()[source] == nil ? nil : source
+    source == "business" || perks.perkIcon(source) == "" ? nil : source
 
 func premiumPerks() {
     let ids = perkIds(false)
@@ -366,28 +366,6 @@ component Period(p, last, offeredMonths) {
         .id("period-\(p.months)").onTap { months = p.months }
 }
 
-func perkAssets() = [
-    "double_limits": "Icon_Premium_Boarding_X2", "more_upload": "Icon_Premium_Boarding_Files",
-    "faster_download": "Icon_Premium_Boarding_Speed", "voice_to_text": "Icon_Premium_Boarding_Voice",
-    "no_ads": "Icon_Premium_Boarding_Ads", "infinite_reactions": "Icon_Premium_Boarding_Reactions",
-    "emoji_status": "Icon_Premium_Boarding_Status", "premium_stickers": "Icon_Premium_Boarding_Stickers",
-    "animated_emoji": "Icon_Premium_Boarding_Emoji", "advanced_chat_management": "Icon_Premium_Boarding_Chats",
-    "profile_badge": "Icon_Premium_Boarding_Badge", "animated_userpics": "Icon_Premium_Boarding_Profile",
-    "translations": "Icon_Premium_Boarding_Translations", "stories": "Icon_Premium_Stories",
-    "wallpapers": "Icon_Premium_Wallpapers", "peer_colors": "Icon_Premium_Peer_Colors",
-    "saved_tags": "Icon_Premium_Boarding_Tag", "last_seen": "Icon_Premium_Boarding_LastSeen",
-    "message_privacy": "Icon_Premium_Boarding_MessagePrivacy", "pm_noforwards": "Icon_PremiumBoarding_Noforward",
-    "business": "Icon_PremiumBoarding_Business", "business_location": "Icon_Premium_Business_Location",
-    "business_hours": "Icon_Premium_Business_Hours", "quick_replies": "Icon_Premium_Business_QuickReply",
-    "greeting_message": "Icon_Premium_Business_Greeting", "away_message": "Icon_Premium_Business_Away",
-    "business_bots": "Icon_Premium_Business_Bot", "business_intro": "Icon_Premium_Business_Intro",
-    "business_links": "Icon_Premium_Business_Links", "folder_tags": "Icon_Premium_Boarding_Tag",
-    "todo": "Icon_Premium_Boarding_Todo", "ai_compose": "Icon_PremiumBoarding_AI",
-    "rich_formatting": "Icon_Premium_Boarding_Article"
-]
-
-func perkIcon(id) = perkAssets()[id] == nil ? "" : "theme:" + perkAssets()[id]
-
 func premiumPerkColors() = [
     "#ef6922ff", "#d6593eff", "#e95a2cff", "#e74e33ff", "#e54837ff", "#e3433cff", "#db374bff", "#cb3e6dff",
     "#bc4395ff", "#ab4ac4ff", "#9b4fedff", "#7861ffff", "#8958ffff", "#676bffff", "#4e8aeaff", "#5b79ffff",
@@ -401,7 +379,7 @@ func businessPerkColors(monochrome) = monochrome
 component Perk(id, index, tint, separator) {
     let title = perks.perkTitle(id)
     let detail = perks.perkInfo(id, boardingLimits())
-    PremiumPerkRow(title: title, detail: detail, icon: perkIcon(id), tint: tint, isNew: newPerk(id), separator: separator)
+    PremiumPerkRow(title: title, detail: detail, icon: perks.perkIcon(id), tint: tint, isNew: newPerk(id), separator: separator)
         .accessibility(title, role: "button", help: detail)
         .id(id).onTap { openPerk(id, selectedMonths(), true) }
 }
