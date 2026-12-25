@@ -45,7 +45,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@lincoln-study](https://github.com/lincoln-study) | 4675 | Legend | 83 | 57 | 50 |
 | 7 | [@vedma1337](https://github.com/vedma1337) | 4667 | Legend | 145 | 35 | 614 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
-| 9 | [@savvax](https://github.com/savvax) | 3450 | Legend | 69 | 32 | 146 |
+| 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 2692 | Legend | 52 | 26 | 121 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2424 | Legend | 141 | 41 | 452 |
 | 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2322 | Legend | 71 | 26 | – |
