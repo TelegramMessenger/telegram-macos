@@ -28,6 +28,7 @@
     "WidgetRenderXPC"
   ],
   "engine": [
+    "AppAnalytics",
     "AuthUI",
     "ChatExportUI",
     "ChatHistoryModel",
