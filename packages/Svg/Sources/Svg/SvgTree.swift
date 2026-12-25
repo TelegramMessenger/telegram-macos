@@ -6,16 +6,19 @@ struct SvgTree {
         let attributes: [Declaration]
         let parent: Int?
         private(set) var text: SvgText?
-        private(set) var isShape = false, isDrawn = false, isConditional = false
+        private(set) var isShape = false, isDrawn = false, isConditional = false, isPicture = false, hasBlend = false
         private(set) var cost = 0
         fileprivate(set) var children: [Int] = []
 
         init(_ name: SvgText, _ attributes: [Declaration], parent: Int?) {
             (self.name, self.attributes, self.parent) = (name, attributes, parent)
             isShape = isNamed("path", "rect", "circle", "ellipse", "line", "polyline", "polygon")
-            isDrawn = isShape || isNamed("g", "use", "svg", "a", "switch", "text")
+            isPicture = isNamed("image")
+            isDrawn = isShape || isPicture || isNamed("g", "use", "svg", "a", "switch", "text")
             isConditional = self["requiredExtensions"] != nil || self["systemLanguage"] != nil
-            cost = attributes.reduce(SvgTree.cost(name)) { $0 + SvgTree.cost($1.name) + SvgTree.cost($1.value) } + SvgTree.cost(declarationsIn: self["style"] ?? [])
+            let isPicture = isPicture, style = self["style"] ?? []
+            hasBlend = style.contains("mix-blend-mode")
+            cost = attributes.reduce(SvgTree.cost(name)) { $0 + SvgTree.cost($1.name) + (isPicture && $1.value.starts(with: "data:".utf8) ? 0 : SvgTree.cost($1.value)) } + SvgTree.cost(declarationsIn: style)
         }
 
         init(text: SvgText, parent: Int?) {
@@ -38,7 +41,7 @@ struct SvgTree {
     private static let shorthands: Set<SvgText> = [Array("font".utf8)[...], Array("marker".utf8)[...]]
     private static let marks = Set(".#".utf8), relations = Set(">+~:[".utf8)
 
-    private(set) var elements: [Element] = []
+    private(set) var elements: [Element] = [], hasBlends = false
     private var ids: [SvgText: Int] = [:]
     private var rules: [Rule] = [], rulesOfKey: [SvgText: [Int]] = [:]
 
@@ -70,6 +73,7 @@ struct SvgTree {
             return elements.count - pieces <= Self.mostElements
         }
         guard isRead, let root = elements.first, root.isNamed("svg") else { return nil }
+        hasBlends = sheet[...].contains("mix-blend-mode") || elements.contains(where: \.hasBlend)
         readSheet(Self.withoutComments(sheet))
         guard rules.count <= Self.mostRules else { return nil }
     }

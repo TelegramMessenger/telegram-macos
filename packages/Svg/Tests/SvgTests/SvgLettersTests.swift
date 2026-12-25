@@ -2,20 +2,20 @@ import Foundation
 @testable import Svg
 import XCTest
 
-final class SvgLettersTests: XCTestCase {
-    private struct BlockFont: SvgFont {
-        let ascent: Float = 1, descent: Float = 0.5, xHeight: Float = 0.5
-        var isItalic = false, height: Float = 1, letters = "abcdefAV\u{EA}\u{1EBF} \u{A0}"
+struct BlockFont: SvgFont {
+    let ascent: Float = 1, descent: Float = 0.5, xHeight: Float = 0.5
+    var isItalic = false, height: Float = 1, letters = "abcdefAV\u{EA}\u{1EBF} \u{A0}"
 
-        func glyph(for scalar: Unicode.Scalar) -> Int? { letters.unicodeScalars.contains(scalar) ? Int(scalar.value) : nil }
-        func advance(of _: Int) -> Float { 1 }
-        func kerning(_ first: Int, _ second: Int) -> Float { first == 65 && second == 86 ? -1 : 0 }
-        func outline(of glyph: Int) -> [[SIMD2<Float>]] {
-            let height = glyph == 0x1EBF ? 2 : height, corners = [SIMD2<Float>(0, 0), SIMD2(0, height), SIMD2(1, height), SIMD2(1, 0), SIMD2(0, 0)]
-            return glyph == 32 || glyph == 160 ? [] : [[corners[0]] + zip(corners, corners.dropFirst()).flatMap { [$0, $1, $1] }]
-        }
+    func glyph(for scalar: Unicode.Scalar) -> Int? { letters.unicodeScalars.contains(scalar) ? Int(scalar.value) : nil }
+    func advance(of _: Int) -> Float { 1 }
+    func kerning(_ first: Int, _ second: Int) -> Float { first == 65 && second == 86 ? -1 : 0 }
+    func outline(of glyph: Int) -> [[SIMD2<Float>]] {
+        let height = glyph == 0x1EBF ? 2 : height, corners = [SIMD2<Float>(0, 0), SIMD2(0, height), SIMD2(1, height), SIMD2(1, 0), SIMD2(0, 0)]
+        return glyph == 32 || glyph == 160 ? [] : [[corners[0]] + zip(corners, corners.dropFirst()).flatMap { [$0, $1, $1] }]
     }
+}
 
+final class SvgLettersTests: XCTestCase {
     private static let names = ["00000000": ".", "ff0000ff": "R", "00ff00ff": "G", "0000ffff": "B", "000000ff": "K", "ffffffff": "W", "80000080": "r"]
 
     private func picture(_ body: String, _ frame: String = "viewBox=\"0 0 8 4\" font-size=\"1\"", fonts: @escaping SvgFonts = { _ in [BlockFont()] }) -> SvgColorPicture? {
@@ -121,8 +121,8 @@ final class SvgLettersTests: XCTestCase {
         }
     }
 
-    private func draw(_ body: String, mostWork: Int = 1 << 20, fonts: @escaping SvgFonts = { _ in [BlockFont()] }) throws -> SvgCanvas {
-        let canvas = try XCTUnwrap(SvgCanvas(size: CGSize(width: 8, height: 4), scale: 1, mostWork: mostWork)), tree = try XCTUnwrap(SvgTree(Array("<svg font-size=\"1\">\(body)<rect x=\"7\" width=\"1\" height=\"1\" fill=\"red\"/></svg>".utf8)))
+    private func draw(_ body: String, mostWork: Int = 1 << 20, fonts: @escaping SvgFonts = { _ in [BlockFont()] }) throws -> SvgRasterCanvas {
+        let canvas = try XCTUnwrap(SvgRasterCanvas(size: CGSize(width: 8, height: 4), scale: 1, mostWork: mostWork)), tree = try XCTUnwrap(SvgTree(Array("<svg font-size=\"1\">\(body)<rect x=\"7\" width=\"1\" height=\"1\" fill=\"red\"/></svg>".utf8)))
         SvgPainter(tree, canvas, fonts).paint(SIMD2(8, 4), nil, scale: 1)
         return canvas
     }

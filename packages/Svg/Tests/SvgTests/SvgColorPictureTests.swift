@@ -9,7 +9,7 @@ final class SvgColorPictureTests: XCTestCase {
         Data("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \(frame)>\(body)</svg>".utf8)
     }
 
-    private func colors(_ image: SvgImage?) throws -> [[String]] {
+    private func colors(_ image: SvgRasterImage?) throws -> [[String]] {
         let image = try XCTUnwrap(image)
         return (0 ..< image.height).map { row in
             (0 ..< image.width).map { column in
@@ -183,7 +183,7 @@ final class SvgColorPictureTests: XCTestCase {
             ##"<clipPath id="a" clipPathUnits="objectBoundingBox"/><defs><path id="b" fill="none" d="M0 0"## + String(repeating: "h1", count: 5000) + "\"/></defs>" + String(repeating: ##"<g clip-path="url(#a)"><use href="#b"/></g>"##, count: 10),
         ]
         for body in refused {
-            let picture = SvgColorPicture(file(body)), canvas = try XCTUnwrap(SvgCanvas(size: CGSize(width: 6, height: 4), scale: 1, mostWork: 1 << 18))
+            let picture = SvgColorPicture(file(body)), canvas = try XCTUnwrap(SvgRasterCanvas(size: CGSize(width: 6, height: 4), scale: 1, mostWork: 1 << 18))
             XCTAssertNil(picture?.image(on: canvas, scale: 1), String(body.prefix(120)))
         }
         let start = Date()

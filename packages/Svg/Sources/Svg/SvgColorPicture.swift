@@ -1,22 +1,29 @@
 import Foundation
 
 public struct SvgColorPicture {
-    private static let mostBytes = 1 << 23
+    private static let mostBytes = 1 << 23, mostSide: Float = 8192
 
     public let size: CGSize
-    private let tree: SvgTree, frame: SvgFrame?, fonts: SvgFonts
+    private let tree: SvgTree, frame: SvgFrame?, fonts: SvgFonts, reader: SvgPictureReader?
 
-    public init?(_ data: Data, fonts: @escaping SvgFonts = { _ in [] }) {
-        guard data.count <= Self.mostBytes, let tree = SvgTree([UInt8](data)), let canvas = SvgCanvas(size: CGSize(width: 1, height: 1), scale: 1) else { return nil }
+    public init?(_ data: Data, fonts: @escaping SvgFonts = { _ in [] }, reader: SvgPictureReader? = nil) {
+        guard data.count <= Self.mostBytes, let tree = SvgTree([UInt8](data)) else { return nil }
         let root = tree.elements[0]
         func side(_ name: String) -> Float? {
             guard let value = root[name], value.startsNumber(at: value.startIndex), value.last != UInt8(ascii: "%") else { return nil }
             return value.pixels(fontSize: 16, from: 0, of: 0)
         }
         var frame = SvgFrame(root["viewBox"]), size = SIMD2(side("width") ?? 0, side("height") ?? 0)
+        func measured(hasPictures: Bool) -> SvgFrame? {
+            guard let canvas = SvgRasterCanvas(size: CGSize(width: 1, height: 1), scale: 1) else { return nil }
+            canvas.store.reader = reader
+            let bounds = SvgPainter(tree, canvas, SvgTypeCase(fonts), hasPictures: hasPictures).bounds(size)
+            return canvas.image() == nil ? nil : bounds.map { SvgFrame($0, size) }
+        }
         if frame == nil, size.x <= 0 || size.y <= 0 {
-            guard let bounds = SvgPainter(tree, canvas, fonts).bounds(size), canvas.image() != nil else { return nil }
-            frame = SvgFrame(bounds, size)
+            let whole = tree.elements.contains(where: \.isPicture) ? measured(hasPictures: true) : nil
+            frame = whole.flatMap { $0.size.max() <= Self.mostSide ? $0 : nil } ?? measured(hasPictures: false) ?? whole
+            guard frame != nil else { return nil }
         }
         if let frame {
             let ratio = frame.size.x / frame.size.y
@@ -25,12 +32,13 @@ public struct SvgColorPicture {
             if size.y <= 0 { size.y = size.x / ratio }
         }
         guard size.x > 0, size.y > 0, size.x.isFinite, size.y.isFinite else { return nil }
-        (self.tree, self.frame, self.fonts, self.size) = (tree, frame, fonts, CGSize(width: CGFloat(size.x), height: CGFloat(size.y)))
+        (self.tree, self.frame, self.fonts, self.reader, self.size) = (tree, frame, fonts, reader, CGSize(width: CGFloat(size.x), height: CGFloat(size.y)))
     }
 
-    public func image(scale: CGFloat) -> SvgImage? { SvgCanvas(size: size, scale: scale).flatMap { image(on: $0, scale: scale) } }
+    public func image(scale: CGFloat) -> SvgRasterImage? { SvgRasterCanvas(size: size, scale: scale).flatMap { image(on: $0, scale: scale) } }
 
-    func image(on canvas: SvgCanvas, scale: CGFloat) -> SvgImage? {
+    func image(on canvas: SvgRasterCanvas, scale: CGFloat) -> SvgRasterImage? {
+        canvas.store.reader = reader
         SvgPainter(tree, canvas, fonts).paint(SIMD2(Float(size.width), Float(size.height)), frame, scale: scale)
         return canvas.image()
     }
@@ -54,6 +62,8 @@ struct SvgFrame {
         guard values.count == 4, values.allSatisfy(\.isFinite), values[2] > 0, values[3] > 0 else { return nil }
         (origin, size) = (SIMD2(values[0], values[1]), SIMD2(values[2], values[3]))
     }
+
+    init(size: SIMD2<Float>) { (origin, self.size) = (.zero, size) }
 
     init(_ bounds: SvgBounds, _ size: SIMD2<Float>) {
         origin = SIMD2(size.x > 0 ? 0 : bounds.left, size.y > 0 ? 0 : bounds.top)
@@ -85,7 +95,7 @@ struct SvgPainter {
         var room: (width: SvgText?, height: SvgText?) = (nil, nil), window: [SvgPoint] = []
         var opacity: Float = 1, isMasked = false, isClip = false
         var mask: SvgSheet?, sheets: [SvgSheet] = []
-        var path: [Int] = [], user: [(spot: Spot, paths: [SvgPath])] = []
+        var path: [Int] = [], user: User?
 
         init(look: SvgLook = SvgLook(), matrix: AffineTransform, view: SIMD2<Float>, opacity: Float = 1, isMasked: Bool = false, isClip: Bool = false, mask: SvgSheet? = nil, path: [Int] = []) {
             (looks, self.matrix, self.view, self.opacity) = ([look], matrix, view, opacity)
@@ -93,11 +103,17 @@ struct SvgPainter {
         }
     }
 
-    private typealias Ink = (paint: SvgPaint, opacity: Float, isStroke: Bool)
+    final class User {
+        let spot: Spot, paths: [SvgPath], lines: [SvgSubpath], isText: Bool
 
-    private struct Content {
-        var inks: [Ink] = [], hasMarkers = false, line: SvgLine?
-        var count: Int { hasMarkers || line != nil ? 2 : inks.count }
+        init(_ spot: Spot, _ paths: [SvgPath], _ lines: [SvgSubpath] = [], isText: Bool = false) { (self.spot, self.paths, self.lines, self.isText) = (spot, paths, lines, isText) }
+    }
+
+    typealias Ink = (paint: SvgPaint, opacity: Float, isStroke: Bool)
+
+    struct Content {
+        var inks: [Ink] = [], hasMarkers = false, isPicture = false, line: SvgLine?
+        var count: Int { hasMarkers || line != nil ? 2 : isPicture ? 1 : inks.count }
     }
 
     static let depth = 64
@@ -105,9 +121,11 @@ struct SvgPainter {
     private static let geometry: Set = ["d", "x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2", "points"]
     private static let white = SvgPaint(SvgTint(repeating: 1))
 
-    let tree: SvgTree, canvas: SvgCanvas, type: SvgTypeCase
+    let tree: SvgTree, canvas: SvgRasterCanvas, type: SvgTypeCase, hasPictures: Bool
 
-    init(_ tree: SvgTree, _ canvas: SvgCanvas, _ fonts: @escaping SvgFonts) { (self.tree, self.canvas, type) = (tree, canvas, SvgTypeCase(fonts)) }
+    init(_ tree: SvgTree, _ canvas: SvgRasterCanvas, _ type: SvgTypeCase, hasPictures: Bool = true) { (self.tree, self.canvas, self.type, self.hasPictures) = (tree, canvas, type, hasPictures) }
+
+    init(_ tree: SvgTree, _ canvas: SvgRasterCanvas, _ fonts: @escaping SvgFonts) { self.init(tree, canvas, SvgTypeCase(fonts)) }
 
     func bounds(_ size: SIMD2<Float>) -> SvgBounds? { enter(0, Spot(matrix: .identity, view: size)).flatMap(bounds) }
 
@@ -125,54 +143,72 @@ struct SvgPainter {
     func paint(_ index: Int, _ parent: Spot) { apart(index) { draw(index, parent) } }
 
     @discardableResult
-    private func apart<Result>(_ index: Int, _ draw: () -> Result?) -> Result? { tree.elements[index].isNamed("text") ? canvas.aside(draw) : draw() }
+    private func apart<Result>(_ index: Int, _ draw: () -> Result?) -> Result? {
+        let element = tree.elements[index]
+        return element.isPicture ? canvas.attempt(draw) : element.isNamed("text") ? canvas.aside(draw) : draw()
+    }
 
-    private final class Part {
+    final class Part {
         var spot: Spot, children: [Int] = [], content: Content?
-        var count = 0, isLayer = false, opacity: Float = 1, mask: SvgSheet?
+        var count = 0, needsEffects = false, isLayer = false, isExtra = false, opacity: Float = 1, mask: SvgSheet?, blend = SvgBlend.normal, filter: SvgText?
 
         init(_ spot: Spot) { self.spot = spot }
     }
 
     private func draw(_ index: Int, _ parent: Spot) {
         guard let part = part(index, parent) else { return }
-        if fill(part, index), cut(part) {
-            begin(part)
-            for child in part.children { paint(child, part.spot) }
-            if part.content != nil { paint(part) }
-            if part.isLayer { canvas.end(opacity: part.opacity, inside: part.mask) }
-        }
+        fill(part, index)
+        if part.count > 0 { draw(part) } else if part.needsEffects { canvas.attempt { draw(part) } }
         release(part)
     }
 
-    private func part(_ index: Int, _ parent: Spot) -> Part? { enter(index, parent).map(Part.init) }
+    private func draw(_ part: Part) {
+        guard part.spot.opacity > 0, cut(part) else { return }
+        begin(part)
+        if !filtered(part) { paintAll(part) }
+        if part.isLayer || part.isExtra { canvas.end(opacity: part.opacity, inside: part.mask, part.blend, isExtra: part.isExtra) }
+    }
+
+    func part(_ index: Int, _ parent: Spot) -> Part? { enter(index, parent).map(Part.init) }
 
     private func release(_ part: Part) { part.spot.sheets.forEach(canvas.release) }
 
-    private func fill(_ part: Part, _ index: Int) -> Bool {
+    private func fill(_ part: Part, _ index: Int) {
         part.children = children(part.spot)
         if part.children.isEmpty { part.content = content(tree.elements[index], part.spot) }
-        part.count = part.content?.count ?? part.children.count
-        if !part.spot.isClip { part.spot.opacity *= part.spot.look.own.opacity }
-        return part.count > 0 && part.spot.opacity > 0
+        part.count = part.content?.count ?? part.children.count { !tree.elements[$0].isPicture }
+        guard !part.spot.isClip else { return }
+        let own = part.spot.look.own
+        (part.spot.opacity, part.blend, part.filter) = (part.spot.opacity * own.opacity, own.blend, own.filter)
+        part.needsEffects = !part.children.isEmpty || own.filter != nil && !tree.elements[index].isNamed("text")
     }
 
     private func begin(_ part: Part) {
-        (part.opacity, part.mask, part.isLayer) = (part.spot.opacity, part.spot.mask, part.count > 1 && (part.spot.opacity < 1 || part.spot.isMasked))
-        guard part.isLayer else { return }
-        canvas.begin()
+        let isFaded = part.spot.opacity < 1 || part.spot.isMasked
+        (part.opacity, part.mask, part.isLayer) = (part.spot.opacity, part.spot.mask, part.count > 1 && isFaded)
+        if part.isLayer {
+            canvas.begin()
+        } else {
+            let own = part.spot.look.own, holdsBlends = tree.hasBlends && !part.children.isEmpty && (isFaded || own.clipShape != nil || clip(part) != nil)
+            let needsLayer = !part.spot.isClip && (part.blend != .normal || own.isIsolated || holdsBlends || isFaded && part.children.count > 1)
+            part.isExtra = needsLayer && canvas.attempt(canvas.begin) != nil
+            guard part.isExtra else { return }
+        }
         (part.spot.opacity, part.spot.mask, part.spot.isMasked) = (1, nil, false)
     }
 
     private func content(_ element: SvgTree.Element, _ spot: Spot) -> Content? {
         guard !element.isNamed("text") else { return line(spot).map { Content(line: $0) } }
-        guard element.isShape, spot.look.isVisible else { return nil }
+        guard spot.look.isVisible else { return nil }
+        if element.isPicture { return spot.isClip ? nil : Content(isPicture: true) }
+        guard element.isShape else { return nil }
         return Content(inks: inks(spot.look, isClip: spot.isClip), hasMarkers: !spot.isClip && !spot.look.markers.isEmpty)
     }
 
     private func cut(_ part: Part) -> Bool {
-        guard part.spot.window.isEmpty || cover(part, window(part.spot)) else { return false }
+        guard part.filter != nil || cutWindow(part) else { return false }
         if let clip = clip(part), !cover(part, mask(clip, part.spot, isClip: true)) { return false }
+        if let shape = part.spot.look.own.clipShape { _ = cover(part, canvas.attempt { sheet(shape, part.spot) }) }
         guard !part.spot.isClip, let mask = tree.element(part.spot.look.own.mask, named: "mask") else { return true }
         part.spot.isMasked = true
         return cover(part, self.mask(mask, part.spot, isClip: false))
@@ -180,16 +216,40 @@ struct SvgPainter {
 
     private func clip(_ part: Part) -> Int? { tree.element(part.spot.look.own.clip, named: "clipPath") }
 
-    private func window(_ spot: Spot) -> SvgSheet? {
+    private func cutWindow(_ part: Part) -> Bool {
+        guard !part.spot.window.isEmpty else { return true }
+        let sheet = (part.filter == nil ? nil : canvas.attempt { window(part.spot) }) ?? window(part.spot)
+        part.spot.window = []
+        return cover(part, sheet)
+    }
+
+    private func window(_ spot: Spot) -> SvgSheet? { sheet([spot.window], isEvenOdd: false, inside: spot.mask) }
+
+    private func sheet(_ polygons: [[SvgPoint]], isEvenOdd: Bool, inside mask: SvgSheet?) -> SvgSheet? {
         canvas.begin()
-        canvas.paint([spot.window], isEvenOdd: false, .solid(SIMD4(repeating: 1)))
-        return canvas.endAsMask(isAlpha: true, inside: spot.mask)
+        canvas.paint(polygons, isEvenOdd: isEvenOdd, .solid(SIMD4(repeating: 1)))
+        return canvas.endAsMask(isAlpha: true, inside: mask)
+    }
+
+    private func sheet(_ shape: SvgText, _ spot: Spot) -> SvgSheet? {
+        guard shape.reference == nil, canvas.allows(shape.count), var box = box(spot) else { return nil }
+        let element = tree.elements[spot.path[spot.path.count - 1]]
+        if element.isShape || element.isNamed("text"), let stroke = spot.look.stroke, !stroke.isNone { box = box.grown(Double(spot.look.width) / (element.isShape ? 2 : 1)) }
+        guard let shape = SvgClipShape(shape, box, fontSize: spot.look.fontSize), let paths = SvgDocument.paths(of: shape.name, shape.attributes, view: spot.view, fontSize: spot.look.fontSize, limit: Self.mostMemory) else { return nil }
+        return sheet(lines(paths, tolerance: Self.tolerance / spot.matrix.scale, workOfAPoint: 16).map { $0.points.map(spot.matrix.moved) }, isEvenOdd: shape.isEvenOdd, inside: spot.mask)
+    }
+
+    func paintAll(_ part: Part) {
+        guard cutWindow(part) else { return }
+        for child in part.children { paint(child, part.spot) }
+        if part.content != nil { paint(part) }
     }
 
     private func paint(_ part: Part) {
+        if part.content?.isPicture == true { return paintPicture(part.spot) }
         if part.content?.line != nil { return paintLetters(part) }
         guard let inks = part.content?.inks, !inks.isEmpty else {
-            canvas.aside { paintMarkers(part.spot, self.paths(part.spot)) }
+            if part.content?.hasMarkers == true { canvas.aside { paintMarkers(part.spot, self.paths(part.spot)) } }
             return
         }
         let paths = paths(part.spot)
@@ -214,13 +274,37 @@ struct SvgPainter {
     }
 
     private func paint(_ inks: [Ink], _ paths: [SvgPath], _ spot: Spot, box: SvgPath? = nil) {
-        let look = spot.look, tolerance = Self.tolerance / spot.matrix.scale, lines = lines(paths, tolerance: tolerance, workOfAPoint: box == nil ? 16 : 2)
-        for ink in inks {
-            guard let shade = shade(ink.paint, opacity: ink.opacity * spot.opacity, spot, box.map { [$0] } ?? paths) else { continue }
-            var polygons = ink.isStroke ? strokes(lines, look, tolerance: tolerance) : lines.map(\.points)
-            for index in polygons.indices { for corner in polygons[index].indices { polygons[index][corner] = spot.matrix.moved(polygons[index][corner]) } }
-            canvas.paint(polygons, isEvenOdd: !ink.isStroke && box == nil && (spot.isClip ? look.clipsEvenOdd : look.isEvenOdd), shade, inside: spot.mask)
+        let user = user(paths, spot, box)
+        for ink in inks where canvas.attempt({ pattern(ink.paint, user).flatMap { paint(ink, $0, user) } }) == nil { paint(ink, user) }
+    }
+
+    private func user(_ paths: [SvgPath], _ spot: Spot, _ box: SvgPath?) -> User {
+        User(spot, box.map { [$0] } ?? paths, lines(paths, tolerance: Self.tolerance / spot.matrix.scale, workOfAPoint: box == nil ? 16 : 2), isText: box != nil)
+    }
+
+    private func paint(_ ink: Ink, _ tile: SvgPlacedTile, _ user: User) -> Void? {
+        tile.shade(opacity: ink.opacity * user.spot.opacity).map { paint(ink, $0, user) }
+    }
+
+    private func paint(_ ink: Ink, _ user: User) {
+        guard let (paint, owner) = source(ink.paint, user), let shade = shade(paint, opacity: ink.opacity * user.spot.opacity, owner.spot, owner.paths) else { return }
+        self.paint(ink, shade, user)
+    }
+
+    private func paint(_ ink: Ink, _ shade: SvgShade, _ user: User) {
+        let spot = user.spot, look = spot.look
+        var polygons = ink.isStroke ? strokes(user.lines, look, tolerance: Self.tolerance / spot.matrix.scale) : user.lines.map(\.points)
+        for index in polygons.indices { for corner in polygons[index].indices { polygons[index][corner] = spot.matrix.moved(polygons[index][corner]) } }
+        canvas.paint(polygons, isEvenOdd: !ink.isStroke && !user.isText && (spot.isClip ? look.clipsEvenOdd : look.isEvenOdd), shade, inside: spot.mask)
+    }
+
+    func source(_ paint: SvgPaint, _ user: User) -> (SvgPaint, User)? {
+        var (paint, user) = (paint, user)
+        while case let .context(isStroke) = paint.ink, let outer = user.spot.user {
+            guard let next = isStroke ? outer.spot.look.stroke : outer.spot.look.fill else { return nil }
+            (paint, user) = (next, outer)
         }
+        return (paint, user)
     }
 
     func window(_ room: SIMD2<Float>, _ matrix: AffineTransform) -> [SvgPoint] {
@@ -242,8 +326,8 @@ struct SvgPainter {
         spot.path.append(index)
         (spot.sheets, spot.window, spot.room) = ([], [], (nil, nil))
         spot.look.read(declarations, view: parent.view)
-        guard spot.look.own.isShown || element.isNamed("clipPath", "mask", "marker") else { return nil }
-        if let matrix = spot.look.own.matrix, !element.isNamed("mask", "marker") { spot.matrix.prepend(AffineTransform(matrix)) }
+        guard spot.look.own.isShown || element.isNamed("clipPath", "mask", "marker", "pattern") else { return nil }
+        if let matrix = spot.look.own.matrix, !element.isNamed("mask", "marker", "pattern") { spot.matrix.prepend(AffineTransform(matrix)) }
         func length(_ value: SvgText?, of whole: Float) -> Float? {
             value.flatMap { $0.startsNumber(at: $0.startIndex) ? $0.pixels(fontSize: spot.look.fontSize, from: 0, of: whole) : nil }
         }
@@ -267,12 +351,12 @@ struct SvgPainter {
         return spot
     }
 
-    private func children(_ spot: Spot) -> [Int] {
+    func children(_ spot: Spot) -> [Int] {
         let element = tree.elements[spot.path[spot.path.count - 1]]
         if element.isNamed("use") {
             return tree.element(element.link).flatMap { !spot.path.contains($0) && (tree.elements[$0].isDrawn || tree.elements[$0].isNamed("symbol")) ? [$0] : nil } ?? []
         }
-        guard element.isNamed("g", "svg", "symbol", "a", "switch", "clipPath", "mask", "marker"), canvas.allows(element.children.count) else { return [] }
+        guard element.isNamed("g", "svg", "symbol", "a", "switch", "clipPath", "mask", "marker", "pattern"), canvas.allows(element.children.count) else { return [] }
         let children = element.isNamed("switch") ? element.children.first { !tree.elements[$0].isConditional && !tree.elements[$0].isNamed("foreignObject") }.map { [$0] } ?? [] : element.children
         return children.filter { tree.elements[$0].isDrawn }
     }
@@ -289,9 +373,17 @@ struct SvgPainter {
         defer { release(part) }
         guard fit(part, target, user) else { return nil }
         if isClip, let clip = clip(part), !cover(part, mask(clip, part.spot, isClip: true)) { return nil }
+        guard isClip || cutRegion(part, target, user) else { return nil }
         canvas.begin()
         for child in children(part.spot) { paint(child, part.spot) }
         return canvas.endAsMask(isAlpha: isClip || part.spot.look.own.isAlphaMask, inside: user.mask)
+    }
+
+    private func cutRegion(_ part: Part, _ target: Int, _ user: Spot) -> Bool {
+        canvas.attempt {
+            guard let region = region(of: target, user) else { return false }
+            return canvas.isCovered(by: region) || cover(part, sheet([region], isEvenOdd: false, inside: part.spot.mask))
+        } ?? true
     }
 
     private func spot(_ target: Int, _ user: Spot, isClip: Bool) -> Spot { Spot(look: inherited(target), matrix: user.matrix, view: user.view, isClip: isClip, path: user.path) }
@@ -312,7 +404,7 @@ struct SvgPainter {
         return look
     }
 
-    private func bounds(_ spot: Spot) -> SvgBounds? { bounds(Part(spot)) }
+    func bounds(_ spot: Spot) -> SvgBounds? { bounds(Part(spot)) }
 
     private func bounds(_ part: Part) -> SvgBounds? {
         if isLeaf(part) { return boundsOfPaths(part.spot) }
@@ -326,11 +418,13 @@ struct SvgPainter {
 
     private func isLeaf(_ part: Part) -> Bool {
         let element = tree.elements[part.spot.path[part.spot.path.count - 1]]
-        return element.isShape || element.isNamed("text")
+        return element.isShape || element.isPicture || element.isNamed("text")
     }
 
     private func boundsOfPaths(_ spot: Spot) -> SvgBounds? {
-        let isShape = tree.elements[spot.path[spot.path.count - 1]].isShape, paths = isShape ? paths(spot) : line(spot).map { [$0.box] } ?? []
+        let element = tree.elements[spot.path[spot.path.count - 1]]
+        if element.isPicture { return hasPictures ? pictureRect(spot).map { SvgBounds($0.corners.map(spot.matrix.moved)) } : nil }
+        let paths = element.isShape ? paths(spot) : line(spot).map { [$0.box] } ?? []
         return paths.isEmpty || !canvas.allows(paths.reduce(0) { $0 + $1.points.count }) ? nil : SvgBounds(paths: paths.map { $0.mapped { let point = spot.matrix.moved(SvgPoint(Double($0), Double($1))); return (Float(point.x), Float(point.y)) } })
     }
 
@@ -347,11 +441,11 @@ struct SvgPainter {
         guard tolerance.isFinite else { return [] }
         return paths.compactMap { path in
             func point(_ index: Int) -> SvgPoint { SvgPoint(Double(path.points[index]), Double(path.points[index + 1])) }
-            guard canvas.allows(16) else { return nil }
+            guard canvas.allows(lines: 16) else { return nil }
             var line = SvgSubpath(point(0))
             for index in stride(from: 2, to: path.points.count, by: 6) {
                 let bend = SvgBend(line.points[line.points.count - 1], point(index), point(index + 2), point(index + 4), tolerance: tolerance)
-                guard canvas.allows(bend.parts * workOfAPoint) else { return nil }
+                guard canvas.allows(lines: bend.parts * workOfAPoint) else { return nil }
                 line.add(bend)
             }
             line.isClosed = path.isClosed
@@ -404,7 +498,6 @@ struct SvgPainter {
 
     private func shade(_ paint: SvgPaint, opacity: Float, _ spot: Spot, _ paths: [SvgPath]) -> SvgShade? {
         guard canvas.allows((paint.server?.count ?? 0) / 4) else { return nil }
-        if case let .context(isStroke) = paint.ink, let (user, paths) = spot.user.last { return (isStroke ? user.look.stroke : user.look.fill).flatMap { shade($0, opacity: opacity, user, paths) } }
         let plain = paint.tint(spot.look.color).map { SvgShade.tint($0, opacity: opacity) }
         guard let target = tree.element(paint.server, named: "linearGradient", "radialGradient") else { return plain }
         var chain = [target]
@@ -457,7 +550,14 @@ struct SvgPainter {
     }
 }
 
-private extension SvgBounds {
+extension SvgBounds {
+    init(_ corners: [SvgPoint]) {
+        func pair(_ point: SvgPoint) -> [Float] { [Float(point.x), Float(point.y)] }
+        self.init(paths: [SvgPath(points: pair(corners[0]) + corners.indices.dropFirst().flatMap { pair(corners[$0 - 1]) + pair(corners[$0]) + pair(corners[$0]) }, isClosed: true)])
+    }
+
+    var rect: SvgRect { SvgRect(low: SvgPoint(Double(left), Double(top)), high: SvgPoint(Double(right), Double(bottom))) }
+
     var matrix: AffineTransform { AffineTransform(m11: CGFloat(right - left), m12: 0, m21: 0, m22: CGFloat(bottom - top), tX: CGFloat(left), tY: CGFloat(top)) }
 }
 
@@ -648,14 +748,32 @@ extension SvgPainter {
         }
         return paths
     }
+
+    func painted(_ line: SvgLine, _ matrix: AffineTransform) -> SvgRect {
+        let reach = line.looks.reduce(0) { max($0, 2 * $1.fontSize + ($1.stroke?.isNone == false ? 2 * $1.width * $1.miterLimit : 0)) }
+        return SvgRect(around: SvgBounds(paths: [line.box]).rect.grown(Double(reach)).corners.map(matrix.moved))
+    }
 }
 
 extension SvgPainter {
     private static let workOfAMarker = 1 << 9
     private static let turns: [(String, Float)] = [("grad", 0.9), ("rad", 180 / svgPi), ("turn", 360)]
 
+    private func hasCorners(_ spot: Spot) -> Bool { spot.path.last.map { tree.elements[$0].isNamed("path", "line", "polyline", "polygon") } == true }
+
+    func reachOfMarkers(_ spot: Spot) -> Double? {
+        guard !spot.look.markers.isEmpty, hasCorners(spot) else { return 0 }
+        var reach = 0.0
+        for slot in 0 ..< 3 {
+            guard let marker = marker(slot, spot, []), let place = enter(marker.target, marker.placed((.zero, .zero, .zero), .identity)) else { continue }
+            if place.look.own.overflows || place.look.own.filter != nil { return nil }
+            reach = place.window.reduce(reach) { max($0, ($1 * $1).sum().squareRoot()) }
+        }
+        return reach
+    }
+
     func paintMarkers(_ spot: Spot, _ paths: [SvgPath]) {
-        guard hasRoom, let shape = spot.path.last, tree.elements[shape].isNamed("path", "line", "polyline", "polygon") else { return }
+        guard hasRoom, hasCorners(spot) else { return }
         let all = paths.reversed().map(SvgCorners.init), count = all.reduce(0) { $0 + $1.count }
         for (slot, numbers) in [0 ..< min(1, count), 1 ..< max(1, count - 1), max(0, count - 1) ..< count].enumerated() {
             guard let user = marker(slot, spot, paths) else { continue }
@@ -687,7 +805,7 @@ extension SvgPainter {
     private func marker(_ slot: Int, _ spot: Spot, _ paths: [SvgPath]) -> Marker? {
         guard let target = tree.element(spot.look.markers.ids[slot], named: "marker"), !spot.path.contains(target), spot.path.count < Self.depth - 2 else { return nil }
         var user = Spot(look: inherited(target), matrix: spot.matrix, view: spot.view, opacity: spot.opacity, isMasked: spot.isMasked, mask: spot.mask, path: spot.path)
-        user.user = [(spot, paths)]
+        user.user = User(spot, paths)
         let element = tree.elements[target], orient = element["orient"] ?? [], isAutomatic = orient.starts(Array("auto".utf8), at: orient.startIndex)
         let turn = Float(orient.number) * (Self.turns.first { orient.suffix($0.0.utf8.count).isWord($0.0) }?.1 ?? 1)
         return Marker(target, user, scale: element["markerUnits"]?.isWord("userspaceonuse") == true ? 1 : spot.look.width,

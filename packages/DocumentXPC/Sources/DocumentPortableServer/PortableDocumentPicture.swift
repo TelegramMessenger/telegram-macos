@@ -1,3 +1,4 @@
+import DocumentIcons
 import DocumentImportCore
 import DocumentMessages
 import DocumentRecords
@@ -23,8 +24,13 @@ struct PortableDocumentPicture: DocumentPicture {
     }
 
     private init?(_ data: Data, density: CGFloat? = nil) {
-        guard DocumentSVGPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data, fonts: PortableFonts.fonts) else { return nil }
+        guard DocumentSVGPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data, fonts: PortableFonts.fonts, reader: Self.embedded) else { return nil }
         self.init(content: .drawing(picture), size: picture.size, density: density ?? 1, usualScale: density == nil ? 2 : 1)
+    }
+
+    private static func embedded(_ file: Data, _ allows: (_ pixels: Int) -> Bool) -> SvgImage? {
+        guard file.starts(with: PortableIcon.png), let picture = IconPNG([UInt8](file), pixelLimit: 1 << 24), allows(picture.width * picture.height), let image = picture.preview(nil) else { return nil }
+        return SvgImage(width: image.width, height: image.height, bytesPerRow: image.width * 4, pixels: swapRedBlue([UInt8](image.data)))
     }
 
     static func answer(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
