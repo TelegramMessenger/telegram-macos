@@ -5,6 +5,11 @@ test "reordering sends pack identifiers in displayed order" {
     expectCall("stickers.reorder", args: ["stickers", ["27", "19"]])
     handle("reorder", args: [1, 1])
     expectCall("stickers.reorder", count: 1)
+    set(packs: [["id": "19", "title": "Cats", "count": 7, "thumbnail": "", "shortName": "cats"]])
+    tap("pack-19")
+    expectCall("navigate.url", args: ["https://t.me/addstickers/cats"])
+    tap("remove-19")
+    expectCall("ui.confirm", count: 1)
 }
 
 test "the trending row counts unread sets and the quick reaction reads its built-in emoji" {
