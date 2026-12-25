@@ -19,12 +19,7 @@ public enum LinuxCursorName: String, DesktopCursor {
     public init(_ shape: PlatformCursorShape) {
         switch shape {
         case let .frameResize(position):
-            switch position {
-            case .topLeft, .bottomRight: self = .nwseResize
-            case .topRight, .bottomLeft: self = .neswResize
-            case .left, .right: self = .ewResize
-            case .top, .bottom: self = .nsResize
-            }
+            self = position.desktopCursor(nwse: .nwseResize, nesw: .neswResize, horizontal: .ewResize, vertical: .nsResize)
         case .arrow: self = .default
         case .pointingHand: self = .pointer
         case .iBeam: self = .text

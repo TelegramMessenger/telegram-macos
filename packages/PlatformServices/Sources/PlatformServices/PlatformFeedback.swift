@@ -3,6 +3,15 @@ import Foundation
 public enum PlatformCursorShape: Hashable {
     public enum ResizePosition: Hashable {
         case topLeft, topRight, bottomLeft, bottomRight, left, right, top, bottom
+
+        public func desktopCursor<Cursor: DesktopCursor>(nwse: Cursor, nesw: Cursor, horizontal: Cursor, vertical: Cursor) -> Cursor {
+            switch self {
+            case .topLeft, .bottomRight: return nwse
+            case .topRight, .bottomLeft: return nesw
+            case .left, .right: return horizontal
+            case .top, .bottom: return vertical
+            }
+        }
     }
 
     case frameResize(ResizePosition)
