@@ -9,13 +9,11 @@ import TelegramContext
 final class CallsCoreAppActionsTests: XCTestCase {
     override func tearDown() {
         AppActions.unregister(.callsCorePresentUpgradedConferenceCall)
-        AppActions.unregister(.callsCoreCachedGroupCallContexts)
         super.tearDown()
     }
 
     func testCallsCoreAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<(any SharedAccountContextProtocol, PresentationGroupCall, PlatformWindow), Void>.callsCorePresentUpgradedConferenceCall.name, "callsCore.presentUpgradedConferenceCall")
-        XCTAssertEqual(AppAction<Void, AccountGroupCallContextCacheImpl>.callsCoreCachedGroupCallContexts.name, "callsCore.cachedGroupCallContexts")
         AppActions.register(.callsCorePresentUpgradedConferenceCall) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.callsCorePresentUpgradedConferenceCall))
     }

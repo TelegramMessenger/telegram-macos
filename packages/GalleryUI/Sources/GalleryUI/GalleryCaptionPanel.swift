@@ -154,12 +154,13 @@ final class GalleryCaptionPanel {
         let generation = folding.begin()
         let current = layoutFrame
         let union = view.frame.union(final)
+        let measured = { [view] in view.parentHost?.measuredFromBottom($0) ?? $0 }
         view.frame = union
-        setBox(GalleryCaptionFold.insets(of: current, in: union))
+        setBox(GalleryCaptionFold.insets(of: measured(current), in: measured(union)))
         screen.view.updateNow()
         folding.move(to: final)
         screen.view.runtime.animateNextFlush(0.2, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
-        setBox(GalleryCaptionFold.insets(of: final, in: union), animated: true)
+        setBox(GalleryCaptionFold.insets(of: measured(final), in: measured(union)), animated: true)
         refresh(animated: true)
         delay(0.2 + 1.0 / 60.0) { [weak self] in
             guard let self, self.folding.isCurrent(generation) else { return }
@@ -298,7 +299,7 @@ final class GalleryCaptionPanel {
     private func open(_ target: String) {
         guard let message, let index = keys.index(target: target), message.sections.indices.contains(index), layouts.indices.contains(index) else { return }
         let section = message.sections[index]
-        let event = Platform.current.input.nativeEvent
+        let event = Platform.current.input.currentEvent
         let link: LoomCaptionContent.Link
         switch layouts[index].target(target) {
         case let .date(date):
@@ -309,7 +310,7 @@ final class GalleryCaptionPanel {
         case let .link(value): link = value
         case nil: return
         }
-        if let event, event.type == .leftMouseUp, let window = view.window {
+        if let event, event.kind == .mouseUp, let window = view.window {
             let point = screen.view.convert(event.locationInWindow, from: nil)
             if let hit = screen.view.nativeParagraphLink(at: point), hit.frame.width >= 1, hit.frame.height >= 1,
                let image = LoomModalMorph.controlImage(screen.view, rect: hit.frame) {
@@ -328,19 +329,20 @@ final class GalleryCaptionPanel {
     }
 
     private func showTextMenu(_ request: LoomTextMenu) {
+        guard let event = request.event.platformEvent else { return }
         if let photo {
             if photo.menuSelection == nil {
                 photo.menuSelection = request.attributedText?.string
             }
             let selection = photo.menuSelection
-            showCopyMenu(localizedString("Text.Copy"), event: request.event) {
+            showCopyMenu(localizedString("Text.Copy"), event: event) {
                 if let selection {
                     LoomView.copyPlainText(selection)
                 }
             }
             return
         }
-        guard let message, let index = sectionIndex(at: request.event), message.sections.indices.contains(index) else { return }
+        guard let message, let index = sectionIndex(at: event), message.sections.indices.contains(index) else { return }
         let section = message.sections[index]
         let selected = section.selectForMenu(request.selectionRange)
         let linkValue = request.link.flatMap { link($0)?.value }
@@ -348,7 +350,7 @@ final class GalleryCaptionPanel {
         let title = linkValue.map { section.interactions.localizeLinkCopy(section.interactions.makeLinkType(($0, request.linkText ?? ""))) }
             ?? localizedString("Text.Copy")
         let interactions = section.interactions
-        showCopyMenu(title, event: request.event) {
+        showCopyMenu(title, event: event) {
             if let resolved {
                 LoomView.copyPlainText(resolved)
             } else if let selected, interactions.copy?() != true {

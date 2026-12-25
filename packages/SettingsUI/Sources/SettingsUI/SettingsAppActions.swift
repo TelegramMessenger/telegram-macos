@@ -17,10 +17,6 @@ public extension AppAction {
     static var settingsDictatorStatus: AppAction<Void, Signal<Value?, NoError>> { .init("settings.dictatorStatus") }
     static var settingsDictatorOpen: AppAction<Void, Void> { .init("settings.dictatorOpen") }
     static var settingsDownloadAndApplyCloudTheme: AppAction<(TelegramTheme, ColorPalette?, Bool), Signal<Never, Void>> { .init("settings.downloadAndApplyCloudTheme") }
-    static var settingsCloudThemes: AppAction<Void, Signal<CloudThemesCachedData, NoError>> { .init("settings.cloudThemes") }
-    static var settingsUpdatePrivacy: AppAction<(SelectivePrivacySettings, SelectivePrivacySettingsKind), Void> { .init("settings.updatePrivacy") }
-    static var settingsOpenAccount: AppAction<AccountRecordId, Void> { .init("settings.openAccount") }
-    static var settingsAccountUnreadCount: AppAction<Account, Signal<Int32, NoError>> { .init("settings.accountUnreadCount") }
     static var settingsSelectVideoAvatar: AppAction<(String, String, (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void), Void> { .init("settings.selectVideoAvatar") }
     static var settingsShowAvatarConstructor: AppAction<(PlatformWindow, (SettingsAvatarConstructorSelection) -> Void), Void> { .init("settings.showAvatarConstructor") }
 }

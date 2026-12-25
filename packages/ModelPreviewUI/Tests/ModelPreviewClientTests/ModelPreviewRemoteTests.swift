@@ -2,6 +2,10 @@
 import IsolatedBulk
 #endif
 import PlatformServices
+#if os(Windows)
+import func WinSDK.GetCurrentProcess
+import func WinSDK.GetProcessHandleCount
+#endif
 import XCTest
 @testable import ModelPreviewCore
 
@@ -227,6 +231,16 @@ final class ModelPreviewRemoteTests: XCTestCase {
         XCTAssertEqual(imports.launches, 0)
     }
 
+    private func openFiles() throws -> Int {
+        #if os(Windows)
+        var count: UInt32 = 0
+        XCTAssertTrue(GetProcessHandleCount(GetCurrentProcess(), &count))
+        return Int(count)
+        #else
+        return try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
+        #endif
+    }
+
     func testOpenFilesAreBoundedWhileAModelIsConsumed() throws {
         let remote = Imports { _ in .reply(Data([42])) }.remote(), path = try path("model")
         let entered = DispatchSemaphore(value: 0), unblock = DispatchSemaphore(value: 0)
@@ -235,9 +249,9 @@ final class ModelPreviewRemoteTests: XCTestCase {
             unblock.wait()
         }
         XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
-        let before = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
+        let before = try openFiles()
         for _ in 0 ..< 200 { remote.importModel(path: path, fileExtension: "obj") { _ in } }
-        let after = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
+        let after = try openFiles()
         unblock.signal()
         XCTAssertLessThanOrEqual(after - before, ModelPreviewAdmission.maximumRequests)
     }

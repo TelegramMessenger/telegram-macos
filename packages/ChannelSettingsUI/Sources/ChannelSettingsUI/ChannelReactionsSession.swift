@@ -1,6 +1,7 @@
 import ChatModeTypes
-import Foundation
+import FeatureNavigation; import Foundation
 import InputDataUI
+import InputTextView
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -9,24 +10,6 @@ import TelegramContext
 import TelegramCore
 import TelegramMediaResources
 import TelegramUtils
-
-public struct ChannelReactionsEmojiPicker {
-    public let controller: LoomScreenHost
-    public let setSelectedIds: ([Int64]) -> Void
-
-    public init(controller: LoomScreenHost, setSelectedIds: @escaping ([Int64]) -> Void) {
-        self.controller = controller
-        self.setSelectedIds = setSelectedIds
-    }
-}
-
-public extension AppAction where Input == (PeerId, [Int64], (StickerPackItem) -> Void), Output == ChannelReactionsEmojiPicker? {
-    static var channelSettingsMakeReactionsEmojiPicker: Self { .init("channelSettings.makeReactionsEmojiPicker") }
-}
-
-public extension AppAction where Input == (LoomView, String, Int64, () -> (fileId: Int64, file: TelegramMediaFile?, text: String)?, Int?), Output == Bool {
-    static var channelSettingsToggleReactionInput: Self { .init("channelSettings.toggleReactionInput") }
-}
 
 final class ChannelReactionsSession: LoomBoundLibrary {
     private static let paidReactionFile: TelegramMediaFile = {
@@ -40,7 +23,7 @@ final class ChannelReactionsSession: LoomBoundLibrary {
     private let paidId = ChannelReactionsSession.paidReactionFile.fileId.id
     private let paidPickerId: Int64?
     private let opening: LoomScreenArguments
-    private var picker: ChannelReactionsEmojiPicker?
+    private var picker: (any EmojiPicker)?
     private var picked: ((Int64, String) -> Void)?
     private var pickedFiles: [Int64: TelegramMediaFile] = [:]
 
@@ -98,11 +81,11 @@ final class ChannelReactionsSession: LoomBoundLibrary {
         case "pick":
             guard args.count == 3, let event = args[0].asString, let anchor = args[1].asString,
                   let view = call.origin as? LoomView, view.element(id: anchor) != nil else { return }
-            let picker: ChannelReactionsEmojiPicker
+            let picker: any EmojiPicker
             if let current = self.picker {
                 picker = current
             } else {
-                guard let created = AppActions.perform(.channelSettingsMakeReactionsEmojiPicker, context, (peerId, selectedIds(args[2]), { [weak self] sticker in
+                guard let created = AppActions.perform(.featureEmojiPicker, context, ("channelReactions", peerId, selectedIds(args[2]), { [weak self] sticker, _ in
                     guard let self else { return }
                     let file = sticker.file._parse()
                     let id = file.fileId.id
@@ -115,25 +98,24 @@ final class ChannelReactionsSession: LoomBoundLibrary {
                 self.picker = picker
             }
             picked = { id, emoji in call.send(event, [.string(String(id)), .string(emoji)]) }
-            picker.setSelectedIds(selectedIds(args[2]))
+            picker.select(selectedIds(args[2]))
             LoomPopovers.show(picker.controller, in: view, element: anchor, edge: .maxY, inset: NSMakePoint(-325, -200), isStatic: true, closeOnMouseExit: false)
         case "syncPicker":
-            if let selected = args.first { picker?.setSelectedIds(selectedIds(selected)) }
+            if let selected = args.first { picker?.select(selectedIds(selected)) }
         case "closePicker":
             picker?.controller.closePopover()
         case "toggle":
             guard args.count == 4, let field = args[0].asString, let id = args[1].asString, let emoji = args[2].asString,
                   let fileId = Int64(id) else { return }
             let prepend = args[3].isTruthy
-            let paidId = self.paidId, paidFile = Self.paidReactionFile
             guard let view = call.origin as? LoomView,
-                  AppActions.perform(.channelSettingsToggleReactionInput, context, (view, field, fileId, {
-                      guard !emoji.isEmpty else { return nil }
-                      let file = fileId == paidId ? paidFile : self.pickedFiles[fileId]
-                      return (fileId, file, emoji)
-                  }, prepend ? 0 : nil)) == true else {
+                  let input = LoomRichInputControl.find(in: view, id: field) else {
                 call.send("toggleFallback", [.string(field), .string(id), .string(emoji), .bool(prepend)])
                 return
+            }
+            if !input.removeCustomEmoji(fileId), !emoji.isEmpty {
+                let file = fileId == paidId ? Self.paidReactionFile : pickedFiles[fileId]
+                input.insert(file.map { .animated($0, text: emoji) } ?? .animated(fileId, text: emoji), at: prepend ? 0 : nil)
             }
         default:
             break

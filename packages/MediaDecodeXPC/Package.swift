@@ -12,9 +12,9 @@ let package: Package
 if portableOnly {
 let ffmpeg = ["arm64", "x64"].map { URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/ffmpeg/build/" + $0).standardized.path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices"), process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
-let macSources = ["MediaDecodeHelperStream.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift", "MediaDecodeTimingProbe.swift"]
+let macSources = ["MacMediaDecoder.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift"]
 let server = Target.target(name: "MediaDecodeServer", dependencies: ["MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate")],
-    exclude: macSources + ["H264Units.swift", "MediaDecodeHelperCore.swift", "MediaEncodeHelperStream.swift", "Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
+    exclude: macSources + ["H264Units.swift", "MediaDecodeHelperCore.swift", "MediaDecodeHelperStream.swift", "MediaDecodeTimingProbe.swift", "MediaEncodeHelperStream.swift", "Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
 package = Package(
     name: "MediaDecodeXPC",
     products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],

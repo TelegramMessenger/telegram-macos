@@ -187,8 +187,7 @@ final class MediaFilmTests: XCTestCase {
         XCTAssertNotNil(builder.insertVideo(from: second, range: PlatformMediaRange(start: 0.1, duration: 0.3), at: 0.45, intoTrack: track.trackID))
         let quiet = try XCTUnwrap(builder.insertAudio(from: first, range: nil, at: 0, intoTrack: nil))
         XCTAssertNotNil(builder.insertAudio(from: second, range: nil, at: 0.2, intoTrack: nil))
-        builder.setAudioVolumes(muted: false, trackVolumes: [quiet: 0.5])
-        let composition = builder.build(), film = try film(.composition(composition))
+        let composition = builder.build().withAudioVolumes(muted: false, trackVolumes: [quiet: 0.5]), film = try film(.composition(composition))
         let shown = try rest(try XCTUnwrap(film.openPictures(of: film.url))), written = try editing.pictures(composition)
         XCTAssertEqual(shown.map(\.frame.planes[0]), written.map(\.level))
         for (picture, sample) in zip(shown, written) { XCTAssertEqual(picture.time.seconds, sample.time, accuracy: 1e-6) }
@@ -358,7 +357,7 @@ final class MediaFilmTests: XCTestCase {
 
     func testWhatCannotBePlayedIsRefused() throws {
         final class Other: PlatformVideoComposition {
-            let duration = 1.0, renderSize = CGSize(width: 2, height: 2), hasAudio = false, audioTrackIDs: [Int32] = []
+            let duration = 1.0, renderSize = CGSize(width: 2, height: 2), hasAudio = false
             func withAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) -> PlatformVideoComposition { self }
         }
         XCTAssertNil(MediaFilm(.composition(Other()), disk, HeadlessPictures()))

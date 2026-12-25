@@ -7,18 +7,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-public extension AppAction where Input == (PeerId, MessageHistoryAnchorIndex, Int, Atomic<ChatLocationContextHolder?>, ChatLocationInput), Output == Signal<MessageHistoryView, NoError> {
-    static var chatExportLoadHistoryPage: Self { .init("chatExport.loadHistoryPage") }
-}
-
-public extension AppAction where Input == Message, Output == (String, [MessageTextEntity]) {
-    static var chatExportServiceMessageText: Self { .init("chatExport.serviceMessageText") }
-}
-
-public extension AppAction where Input == (Message, TelegramMediaFile), Output == Signal<MediaResourceStatus, NoError> {
-    static var chatExportFileStatus: Self { .init("chatExport.fileStatus") }
-}
-
 public enum ChatExportLoomScreens {
     private static let sectionsById: [String: FullExportSections] = [
         "personal": .personalInfo,

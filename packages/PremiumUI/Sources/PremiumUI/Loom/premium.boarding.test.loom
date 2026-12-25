@@ -242,6 +242,16 @@ test "viewing a perk dismisses only its new badge across offer refreshes" {
     expect(newPerk("wallpapers"))
 }
 
+test "the business page of the settings opens the page of each perk" {
+    set(data: ["source": "business_standalone", "isPremium": true, "perkOrder": [["id": "quick_replies", "business": true], ["id": "away_message", "business": true]],
+        "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
+    tap("quick_replies")
+    expectCall("ui.open", args: ["business.quickreplies", [:], "push"])
+    tap("away_message")
+    expectCall("ui.open", args: ["business.message", ["kind": "away"], "push"])
+    expect(!pageOpen())
+}
+
 test "feature preserves the chosen offer until Back or Escape" {
     set(data: ["source": "grace_period", "canPay": true, "isPremium": false,
         "perkOrder": [["id": "stories", "business": false]],

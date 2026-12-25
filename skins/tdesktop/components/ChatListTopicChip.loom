@@ -1,7 +1,9 @@
 component ChatListTopicChip(lines, width, height) {
     let a = lines[0]
-    ZStack(alignment: .topLeading) {
-        Rect().background("highlight").cornerRadius(min(11, a[2] / 2)).frame(width: a[1], height: a[2]).margin(top: a[0])
+    ZStack {
+        ZStack(alignment: .topLeading) {
+            Rect().background("highlight").cornerRadius(min(11, a[2] / 2)).frame(width: a[1], height: a[2]).margin(top: a[0])
+        }.frame(width: width, height: height).layoutDirection(.leftToRight)
     }
         .frame(width: width, height: height)
         .accessibility(role: "none")

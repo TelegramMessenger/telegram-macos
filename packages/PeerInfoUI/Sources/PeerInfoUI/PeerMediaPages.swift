@@ -511,7 +511,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             tabsBar?.headerOverflow = newValue
             profileScreen?.clipsContent = newValue == nil
             if let screen = screenProvider(), screen.isLoaded() {
-                screen.updateContainerContentInsets(screen.containerContentInsets, transition: .immediate)
+                screen.updateContainerContentInsets(screen.containerContentInsets)
             }
             for case let page as LoomScreenController in controllers.values where !page.isLoaded() {
                 profileScroll.prepareInitialInsets(page)
@@ -851,7 +851,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     }
 
     private func showMyStoriesMenu() -> Bool {
-        guard let stories = myStoriesController, let event = Platform.current.input.nativeEvent, let anchor = screenProvider()?.navigationBarSurface ?? event.window?.contentView else { return false }
+        guard let stories = myStoriesController, let event = Platform.current.input.currentEvent, let anchor = screenProvider()?.navigationBarSurface ?? event.hostWindow?.contentHost else { return false }
         LoomMenuHost.present(PeerMediaMyStories.menu(for: stories), event: event, for: anchor)
         return true
     }
@@ -1132,7 +1132,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         interactions.inlineAudioPlayer = { [weak self] controller in
             let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
             if !PeerInfoUIHooks.shared.showInlineAudioPlayerInChat(navigation, controller) {
-                PeerInfoUIHooks.shared.showInlineAudioPlayer(controller, context)
+                controller.show()
             }
         }
         interactions.openInfo = { openInfo($0, $1, $2, $3, Analytics.shared.unresolvedContext()) }

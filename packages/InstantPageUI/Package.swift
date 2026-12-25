@@ -8,11 +8,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-#if os(Linux)
-let hasPages = !engine.isEmpty
-#else
-let hasPages = !portableOnly
-#endif
+let hasPages = !portableOnly || !engine.isEmpty
 
 let values: [Target.Dependency] = [
     .product(name: "InstantPageCore", package: "InstantPageRendering"),
@@ -96,8 +92,7 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
-            ] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")]),
-            path: "Tests/InstantPageUITests",
-            exclude: portableOnly ? ["InstantPageGifFocusTests.swift", "InstantPageStackTests.swift", "InstantPageWebEmbedLockdownTests.swift"] : []),
+            ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [.product(name: "PlatformMac", package: "PlatformMac")]),
+            path: "Tests/InstantPageUITests"),
     ])
 )

@@ -38,7 +38,6 @@ final class PortableMediaComposition: PlatformVideoComposition {
 
     var duration: Double { length.seconds }
     var hasAudio: Bool { !sounds.isEmpty }
-    var audioTrackIDs: [Int32] { sounds.map(\.id) }
 
     var renderSize: CGSize {
         switch rule {
@@ -70,7 +69,6 @@ final class PortableMediaCompositionBuilder: PlatformVideoCompositionBuilder {
     private var lastID: Int32 = 0
     private var cuts: [MediaTicks] = [.zero]
     private var rule = MediaPictureRule.plain
-    private var volumes: (muted: Bool, tracks: [Int32: Float]) = (false, [:])
 
     init(decoder: PlatformMediaDecoding) { self.decoder = decoder }
 
@@ -152,9 +150,8 @@ final class PortableMediaCompositionBuilder: PlatformVideoCompositionBuilder {
         })
     }
 
-    func setAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) { volumes = (muted, trackVolumes) }
 
     func build() -> PlatformVideoComposition {
-        PortableMediaComposition(pictures: pictures, sounds: sounds, rule: rule, muted: volumes.muted, volumes: volumes.tracks)
+        PortableMediaComposition(pictures: pictures, sounds: sounds, rule: rule)
     }
 }

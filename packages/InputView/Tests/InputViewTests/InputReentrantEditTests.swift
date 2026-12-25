@@ -4,6 +4,7 @@ import LoomAppKit
 import Colors
 import Foundation
 import FoundationUtils
+import LoomCore
 import PlatformServices
 import XCTest
 @testable import InputView
@@ -33,6 +34,10 @@ final class StateEchoingInputHost: ChatInputTextViewDelegate {
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
     func inputViewRevealSpoilers() {}
     func inputViewResponderDidUpdate() {}
+    func inputTextCanTranslate() -> Bool { false }
+    func inputTextTranslateLockIcon() -> LoomImage? { nil }
+    func inputTextTranslateSelected() {}
+    func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
 }
 
 class InputReentrantEditTests: XCTestCase {

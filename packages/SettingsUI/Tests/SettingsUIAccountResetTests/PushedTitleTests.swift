@@ -2,7 +2,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 @testable import SettingsUI
 
@@ -45,11 +44,14 @@ final class PushedTitleTests: XCTestCase {
             focused.append((call.origin as? LoomView)?.focusField(id: args[0].text) == true)
         }
         screen.libraries = libraries
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(400, 600)
         defer { window.close() }
-        screen._frameRect = NSRect(x: 0, y: 0, width: 400, height: 600)
+        screen._frameRect = CGRect(x: 0, y: 0, width: 400, height: 600)
+        #if os(macOS)
         window.contentView?.addSubview(screen.view)
+        #else
+        window.root.addSubview(screen.view)
+        #endif
         screen.viewWillAppear(true)
         XCTAssertEqual(focused, [])
         screen.viewDidAppear(true)

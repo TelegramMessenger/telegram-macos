@@ -821,4 +821,249 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertFalse(client.isPayloadPoisoned(PictureSample.jpeg))
         XCTAssertEqual(backend.launches, 2)
     }
+
+    private func icnsWord(_ value: Int) -> [UInt8] {
+        [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }
+    }
+
+    private func icnsChunk(_ tag: String, _ payload: [UInt8], declaredLength: Int? = nil) -> [UInt8] {
+        Array(tag.utf8) + icnsWord(declaredLength ?? (payload.count + 8)) + payload
+    }
+
+    private func icnsFile(_ chunks: [[UInt8]], declaredLength: Int? = nil) -> Data {
+        let body = chunks.flatMap { $0 }
+        return Data(Array("icns".utf8) + icnsWord(declaredLength ?? (body.count + 8)) + body)
+    }
+
+    private func packICNSChannel(_ channel: [UInt8]) -> [UInt8] {
+        var out: [UInt8] = []
+        var i = 0
+        while i < channel.count {
+            var run = 1
+            while i + run < channel.count && run < 130 && channel[i + run] == channel[i] { run += 1 }
+            if run >= 3 {
+                out.append(UInt8(run + 125))
+                out.append(channel[i])
+                i += run
+            } else {
+                let start = i
+                var count = 0
+                while i < channel.count && count < 128 {
+                    var ahead = 1
+                    while i + ahead < channel.count && ahead < 3 && channel[i + ahead] == channel[i] { ahead += 1 }
+                    if ahead >= 3 && count > 0 { break }
+                    i += 1
+                    count += 1
+                }
+                out.append(UInt8(count - 1))
+                out.append(contentsOf: channel[start ..< start + count])
+            }
+        }
+        return out
+    }
+
+    private func quadrantPNG(_ side: Int, alpha: UInt8 = 255) throws -> [UInt8] {
+        let half = side / 2
+        let a = Int(alpha)
+        let r: [UInt8] = [UInt8((255 * a + 127) / 255), 0, 0, alpha]
+        let g: [UInt8] = [0, UInt8((255 * a + 127) / 255), 0, alpha]
+        let b: [UInt8] = [0, 0, UInt8((255 * a + 127) / 255), alpha]
+        let w: [UInt8] = [UInt8((255 * a + 127) / 255), UInt8((255 * a + 127) / 255), UInt8((255 * a + 127) / 255), alpha]
+        var rgba: [UInt8] = []
+        rgba.reserveCapacity(side * side * 4)
+        for y in 0 ..< side {
+            for x in 0 ..< side {
+                rgba.append(contentsOf: y < half ? (x < half ? r : g) : (x < half ? b : w))
+            }
+        }
+        return Array(try XCTUnwrap(PlatformPNG.encode(width: side, height: side, premultipliedRGBA: rgba)))
+    }
+
+    private func packBitPlane(_ bits: [UInt8]) -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: bits.count / 8)
+        for i in 0 ..< bits.count where bits[i] != 0 {
+            bytes[i / 8] |= UInt8(1 << (7 - i % 8))
+        }
+        return bytes
+    }
+
+    func testICNSMultiFramePNGAndDisplayP3ComeThroughTheClient() throws {
+        let client = makeClient()
+        let png16 = try quadrantPNG(16)
+        let png64 = try quadrantPNG(64, alpha: 128)
+        let png128 = try quadrantPNG(128)
+        let jp2Stub: [UInt8] = [0x00, 0x00, 0x00, 0x0c, 0x6a, 0x50, 0x20, 0x20, 0x0d, 0x0a, 0x87, 0x0a]
+        let file = icnsFile([
+            icnsChunk("TOC ", [0, 0, 0, 0]),
+            icnsChunk("icnV", [0x41, 0x40, 0, 0]),
+            icnsChunk("icp4", png16),
+            icnsChunk("ic08", jp2Stub),
+            icnsChunk("icp6", png64),
+            icnsChunk("ic07", png128),
+            icnsChunk("info", Array("plist".utf8)),
+        ])
+        let sizes = [128, 64, 16]
+        for (index, side) in sizes.enumerated() {
+            let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(frameIndex: index, probeOnly: true)).result)
+            XCTAssertNil(probe.raster)
+            XCTAssertEqual([probe.frameCount, probe.orientation], [3, 1])
+            XCTAssertEqual(probe.typeIdentifier, "com.apple.icns")
+            XCTAssertEqual(probe.originalSize, CGSize(width: side, height: side), "The largest picture comes first, as on the Mac")
+            let picture = try XCTUnwrap(decode(client, file, ImageDecodeOptions(frameIndex: index)).result?.raster)
+            XCTAssertEqual([picture.width, picture.height], [side, side])
+            try assertCorners(picture, "frame \(index)", side == 64 ? [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]] : [Self.red, Self.green, Self.blue, Self.white], within: 2)
+        }
+
+        let twins = icnsFile([icnsChunk("ic05", try quadrantPNG(32, alpha: 128)), icnsChunk("ic11", try quadrantPNG(32))])
+        try assertCorners(decode(client, twins).result?.raster, "the retina picture comes before its twin", within: 1)
+
+        let scaled = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 32)).result)
+        XCTAssertEqual(scaled.originalSize, CGSize(width: 128, height: 128))
+        XCTAssertEqual([scaled.raster?.width, scaled.raster?.height], [32, 32])
+        try assertCorners(scaled.raster, "ic07 scaled", within: 2)
+
+        var p3 = ImageDecodeOptions(maxPixelSize: 64, frameIndex: 0)
+        p3.displayColorSpace = .displayP3
+        let p3Image = try XCTUnwrap(decode(client, file, p3).result?.raster)
+        XCTAssertEqual(p3Image.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        let topLeft = try pixel(p3Image, 2, 2)
+        XCTAssertTrue(zip(topLeft, [234, 51, 35, 255] as [UInt8]).allSatisfy { abs(Int($0) - Int($1)) <= 3 }, "\(topLeft)")
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testICNSLegacyRGBPackBitsUncompressedAndARGBDecodeAccurately() throws {
+        let client = makeClient()
+
+        var r16 = [UInt8](repeating: 0, count: 256)
+        var g16 = [UInt8](repeating: 0, count: 256)
+        var b16 = [UInt8](repeating: 0, count: 256)
+        var a16 = [UInt8](repeating: 255, count: 256)
+        for y in 0 ..< 16 {
+            for x in 0 ..< 16 {
+                let i = y * 16 + x
+                if y < 8 && x < 8 { r16[i] = 255; a16[i] = 128 }
+                else if y < 8 { g16[i] = 255; a16[i] = 255 }
+                else if x < 8 { b16[i] = 255; a16[i] = 128 }
+                else { r16[i] = 255; g16[i] = 255; b16[i] = 255; a16[i] = 255 }
+            }
+        }
+        let is32Packed = packICNSChannel(r16) + packICNSChannel(g16) + packICNSChannel(b16)
+        let icnsPackBits = icnsFile([icnsChunk("is32", is32Packed), icnsChunk("s8mk", a16)])
+        let rPack = try XCTUnwrap(decode(client, icnsPackBits).result?.raster)
+        XCTAssertEqual([rPack.width, rPack.height], [16, 16])
+        try assertCorners(rPack, "is32+s8mk", [[128, 0, 0, 128], [0, 255, 0, 255], [0, 0, 128, 128], [255, 255, 255, 255]], within: 1)
+
+        var xrgb16 = [UInt8](repeating: 0, count: 256 * 4)
+        for i in 0 ..< 256 {
+            xrgb16[i * 4 + 1] = r16[i]
+            xrgb16[i * 4 + 2] = g16[i]
+            xrgb16[i * 4 + 3] = b16[i]
+        }
+        let icnsUncompressed = icnsFile([icnsChunk("is32", xrgb16)])
+        let rRaw = try XCTUnwrap(decode(client, icnsUncompressed).result?.raster)
+        try assertCorners(rRaw, "is32 uncompressed opaque", within: 0)
+
+        var r128 = [UInt8](repeating: 0, count: 128 * 128)
+        var g128 = [UInt8](repeating: 0, count: 128 * 128)
+        var b128 = [UInt8](repeating: 0, count: 128 * 128)
+        let t8mk = [UInt8](repeating: 200, count: 128 * 128)
+        for y in 0 ..< 128 {
+            for x in 0 ..< 128 {
+                let i = y * 128 + x
+                if y < 64 && x < 64 { r128[i] = 255 }
+                else if y < 64 { g128[i] = 255 }
+                else if x < 64 { b128[i] = 255 }
+                else { r128[i] = 255; g128[i] = 255; b128[i] = 255 }
+            }
+        }
+        let it32Payload: [UInt8] = [0, 0, 0, 0] + packICNSChannel(r128) + packICNSChannel(g128) + packICNSChannel(b128)
+        let icnsIt32 = icnsFile([icnsChunk("it32", it32Payload), icnsChunk("t8mk", t8mk)])
+        let rIt32 = try XCTUnwrap(decode(client, icnsIt32, ImageDecodeOptions(maxPixelSize: 64)).result)
+        XCTAssertEqual(rIt32.originalSize, CGSize(width: 128, height: 128))
+        XCTAssertEqual([rIt32.raster?.width, rIt32.raster?.height], [64, 64])
+        try assertCorners(rIt32.raster, "it32+t8mk", [[200, 0, 0, 200], [0, 200, 0, 200], [0, 0, 200, 200], [200, 200, 200, 200]], within: 1)
+
+        let argbPayload = Array("ARGB".utf8) + packICNSChannel(a16) + packICNSChannel(r16) + packICNSChannel(g16) + packICNSChannel(b16)
+        let icnsARGB = icnsFile([icnsChunk("ic04", argbPayload)])
+        let rArgb = try XCTUnwrap(decode(client, icnsARGB).result?.raster)
+        XCTAssertEqual([rArgb.width, rArgb.height], [16, 16])
+        try assertCorners(rArgb, "ic04 ARGB", [[128, 0, 0, 128], [0, 255, 0, 255], [0, 0, 128, 128], [255, 255, 255, 255]], within: 1)
+
+        var fallbackMaskBits = [UInt8](repeating: 1, count: 256)
+        for y in 8 ..< 16 { for x in 8 ..< 16 { fallbackMaskBits[y * 16 + x] = 0 } }
+        let icsFallback = packBitPlane([UInt8](repeating: 0, count: 256)) + packBitPlane(fallbackMaskBits)
+        let icnsFallback = icnsFile([icnsChunk("icp4", is32Packed), icnsChunk("ics#", icsFallback)])
+        let rFallback = try XCTUnwrap(decode(client, icnsFallback, ImageDecodeOptions(frameIndex: 0)).result?.raster)
+        try assertCorners(rFallback, "icp4 rgb24 + ics# mask", [Self.red, Self.green, Self.blue, [0, 0, 0, 0]], within: 0)
+
+        let r32 = [UInt8](repeating: 10, count: 32 * 32), g32 = [UInt8](repeating: 20, count: 32 * 32), b32 = [UInt8](repeating: 30, count: 32 * 32), a32 = [UInt8](repeating: 255, count: 32 * 32)
+        let icns32 = icnsFile([
+            icnsChunk("il32", packICNSChannel(r32) + packICNSChannel(g32) + packICNSChannel(b32)),
+            icnsChunk("l8mk", a32),
+            icnsChunk("ic05", Array("ARGB".utf8) + packICNSChannel(a32) + packICNSChannel(r32) + packICNSChannel(g32) + packICNSChannel(b32)),
+        ])
+        for index in 0 ..< 2 {
+            let res = try XCTUnwrap(decode(client, icns32, ImageDecodeOptions(frameIndex: index)).result)
+            XCTAssertEqual(res.frameCount, 2)
+            XCTAssertEqual(try pixel(XCTUnwrap(res.raster), 15, 15), [10, 20, 30, 255])
+        }
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testICNSStaysAllowedUnderFormatLockdownAndRejectsMalformedInputs() throws {
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        let client = ImageDecodeClient(cachesResults: false) { service }
+        let valid = icnsFile([icnsChunk("icp4", try quadrantPNG(16))])
+
+        let restrict = expectation(description: "restrict")
+        service.submit(ImageDecodeOperation.decode.id, message: ImageDecodeRequest(PictureSample.bmp, options: ImageDecodeOptions(), restrictsFormats: true).message, timeout: 6, priority: .user) {
+            defer { restrict.fulfill() }
+            guard case .failure(.rejected(.unsupportedInput)) = $0 else { return XCTFail("Expected BMP rejection under lockdown") }
+        }
+        wait(for: [restrict], timeout: 10)
+
+        let allowed = try XCTUnwrap(decode(client, valid).result)
+        XCTAssertEqual(allowed.typeIdentifier, "com.apple.icns")
+        try assertCorners(allowed.raster, "icns allowed under lockdown", within: 1)
+
+        let badPackBits = icnsFile([icnsChunk("is32", [0x80, 0xff])])
+        let badIt32Prefix = icnsFile([icnsChunk("it32", [1, 0, 0, 0] + [UInt8](repeating: 0, count: 800))])
+        XCTAssertNil(decode(client, badIt32Prefix, ImageDecodeOptions(probeOnly: true)).result)
+        let trailingPackBits = icnsFile([icnsChunk("is32", packICNSChannel([UInt8](repeating: 1, count: 256)) + packICNSChannel([UInt8](repeating: 2, count: 256)) + packICNSChannel([UInt8](repeating: 3, count: 256)) + [0x00, 0x42])])
+        let invalid: [Data] = [
+            Data("icns".utf8),
+            icnsFile([], declaredLength: 4),
+            icnsFile([], declaredLength: 100),
+            icnsFile([]),
+            icnsFile([icnsChunk("s8mk", [UInt8](repeating: 255, count: 256))]),
+            icnsFile([icnsChunk("icp4", [1, 2, 3], declaredLength: 4)]),
+            icnsFile([icnsChunk("icp4", [1, 2, 3], declaredLength: 0x7fff_ffff)]),
+            icnsFile([icnsChunk("icp4", [0x00, 0x00, 0x00, 0x0c, 0x6a, 0x50, 0x20, 0x20])]),
+            badPackBits,
+            badIt32Prefix,
+            trailingPackBits,
+        ]
+        for file in invalid {
+            guard case .terminalFailure = decode(client, file) else { return XCTFail("Accepted invalid ICNS (\(file.count) bytes)") }
+            XCTAssertFalse(client.isPayloadPoisoned(file))
+        }
+        var gifOption = ImageDecodeOptions()
+        gifOption.gifSession = true
+        var webPOption = ImageDecodeOptions()
+        webPOption.webPSession = true
+        for badOptions in [ImageDecodeOptions(frameIndex: 1), ImageDecodeOptions(format: .webP), ImageDecodeOptions(format: .pluginPNG), gifOption, webPOption] {
+            guard case .terminalFailure = decode(client, valid, badOptions) else { return XCTFail("Accepted invalid ICNS options") }
+            XCTAssertFalse(client.isPayloadPoisoned(valid))
+        }
+        for offset in stride(from: 1, to: valid.count, by: 9) {
+            var flipped = valid
+            flipped[offset] ^= 0xff
+            for mutated in [flipped, Data(valid.prefix(offset))] {
+                _ = decode(client, mutated)
+                XCTAssertFalse(client.isPayloadPoisoned(mutated))
+            }
+        }
+        try assertCorners(decode(client, valid).result?.raster, "valid icns after fuzz", within: 1)
+        XCTAssertEqual(backend.launches, 1)
+    }
 }

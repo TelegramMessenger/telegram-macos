@@ -26,6 +26,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "GalleryRecognitionTests"
+               BuildableName = "GalleryRecognitionTests"
+               BlueprintName = "GalleryRecognitionTests"
+               ReferencedContainer = "container:packages/GalleryUI">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "GalleryRulesTests"
                BuildableName = "GalleryRulesTests"
                BlueprintName = "GalleryRulesTests"

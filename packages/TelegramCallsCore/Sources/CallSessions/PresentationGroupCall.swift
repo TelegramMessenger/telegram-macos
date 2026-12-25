@@ -169,6 +169,8 @@ public final class AccountGroupCallContextImpl {
 }
 
 public final class AccountGroupCallContextCacheImpl {
+    public static let shared = AccountGroupCallContextCacheImpl()
+
     public class Impl {
         private class Record {
             public let context: AccountGroupCallContextImpl
@@ -180,18 +182,24 @@ public final class AccountGroupCallContextCacheImpl {
             }
         }
         
-        private var contexts: [Int64: Record] = [:]
+        private struct Key: Hashable {
+            let account: ObjectIdentifier
+            let call: Int64
+        }
+
+        private var contexts: [Key: Record] = [:]
 
         private let leaveDisposables = DisposableSet()
         
         public func get(account: Account, engine: TelegramEngine, peerId: PeerId, isChannel _: Bool, call: EngineGroupCallDescription, isMuted: Bool, e2eContext: ConferenceCallE2EContext?) -> AccountGroupCallContextImpl.Proxy {
+            let key = Key(account: ObjectIdentifier(account), call: call.id)
             let result: Record
-            if let current = self.contexts[call.id] {
+            if let current = self.contexts[key] {
                 result = current
             } else {
                 let context = AccountGroupCallContextImpl(account: account, engine: engine, peerId: peerId, call: call, isMuted: isMuted, e2eContext: e2eContext)
                 result = Record(context: context)
-                self.contexts[call.id] = result
+                self.contexts[key] = result
             }
             
             let index = result.subscribers.add(Void())
@@ -199,12 +207,12 @@ public final class AccountGroupCallContextCacheImpl {
             result.removeTimer = nil
             return AccountGroupCallContextImpl.Proxy(context: result.context, removed: { [weak self, weak result] in
                 Queue.mainQueue().async {
-                    if let strongResult = result, let self, self.contexts[call.id] === strongResult {
+                    if let strongResult = result, let self, self.contexts[key] === strongResult {
                         strongResult.subscribers.remove(index)
                         if strongResult.subscribers.isEmpty {
                             let removeTimer = SwiftSignalKit.Timer(timeout: 30, repeat: false, completion: { [weak self] in
-                                if let result = result, let self, self.contexts[call.id] === result, result.subscribers.isEmpty {
-                                    self.contexts.removeValue(forKey: call.id)
+                                if let result = result, let self, self.contexts[key] === result, result.subscribers.isEmpty {
+                                    self.contexts.removeValue(forKey: key)
                                 }
                             }, queue: .mainQueue())
                             strongResult.removeTimer = removeTimer
@@ -216,8 +224,9 @@ public final class AccountGroupCallContextCacheImpl {
         }
 
         public func leaveInBackground(engine: TelegramEngine, id: Int64, accessHash: Int64, source: UInt32) {
+            let key = Key(account: ObjectIdentifier(engine.account), call: id)
             let disposable = engine.calls.leaveGroupCall(callId: id, accessHash: accessHash, source: source).start(completed: { [weak self] in
-                self?.contexts[id]?.context.participantsContext?.removeLocalPeerId()
+                self?.contexts[key]?.context.participantsContext?.removeLocalPeerId()
             })
             self.leaveDisposables.add(disposable)
         }
@@ -225,7 +234,7 @@ public final class AccountGroupCallContextCacheImpl {
     
     public let impl = QueueLocalObject(queue: .mainQueue(), generate: { Impl() })
 
-    public init() {}
+    private init() {}
 }
 
 public struct GroupCallInitialOutput {
@@ -290,7 +299,6 @@ package struct GroupCallPlatform {
 
     package let engine: TelegramEngine
     package let configuration: () -> AppConfiguration
-    package let contexts: AccountGroupCallContextCacheImpl?
     package let devices: () -> Devices
     package let deviceChanges: Signal<Devices, NoError>
     package let isNoiseSuppressed: Signal<Bool, NoError>
@@ -298,11 +306,10 @@ package struct GroupCallPlatform {
     package let joinFailed: (String) -> Void
     package var makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)?
 
-    package init(engine: TelegramEngine, configuration: @escaping () -> AppConfiguration, contexts: AccountGroupCallContextCacheImpl?, devices: @escaping () -> Devices, deviceChanges: Signal<Devices, NoError>,
+    package init(engine: TelegramEngine, configuration: @escaping () -> AppConfiguration, devices: @escaping () -> Devices, deviceChanges: Signal<Devices, NoError>,
                  isNoiseSuppressed: Signal<Bool, NoError>, channelAdmins: @escaping (PeerId) -> Signal<Set<PeerId>, NoError>, joinFailed: @escaping (String) -> Void, makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)? = nil) {
         self.engine = engine
         self.configuration = configuration
-        self.contexts = contexts
         self.devices = devices
         self.deviceChanges = deviceChanges
         self.isNoiseSuppressed = isNoiseSuppressed
@@ -700,8 +707,8 @@ open class GroupCallSession {
             )
         })
         
-        if let initialCall = initialCall, let peerId, let cachedContexts = platform.contexts {
-            let temporaryParticipantsContext = cachedContexts.impl.syncWith({ impl in
+        if let initialCall = initialCall, let peerId {
+            let temporaryParticipantsContext = AccountGroupCallContextCacheImpl.shared.impl.syncWith({ impl in
                 impl.get(account: account, engine: engine, peerId: peerId, isChannel: isChannel, call: initialCall.description, isMuted: initialOutput.isMuted, e2eContext: self.e2eContext)
             })
             self.switchToTemporaryParticipantsContext(sourceContext: temporaryParticipantsContext.context.participantsContext, oldMyPeerId: self.joinAsPeerId)
@@ -1564,9 +1571,9 @@ open class GroupCallSession {
                 self?.markAsCanBeRemoved()
             }))
         } else {
-            if let joined, let source = self.currentLocalSsrc, let contexts = self.platform.contexts {
+            if let joined, let source = self.currentLocalSsrc {
                 let engine = self.engine
-                contexts.impl.with { impl in
+                AccountGroupCallContextCacheImpl.shared.impl.with { impl in
                     impl.leaveInBackground(engine: engine, id: joined.id, accessHash: joined.accessHash, source: source)
                 }
             }

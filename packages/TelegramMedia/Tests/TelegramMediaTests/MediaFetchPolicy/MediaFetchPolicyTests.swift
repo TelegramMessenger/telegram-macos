@@ -1,8 +1,10 @@
 import InAppSettings
+import LockdownMode
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
+import TelegramTheme
 import XCTest
 @testable import TelegramMedia
 
@@ -36,15 +38,17 @@ final class MediaFetchPolicyTests: XCTestCase {
     }
 
     func testExplicitSaveReachesDownloadsInLockdownAndKeepsEveryFile() throws {
+        setMimeTypesFileURL(testMimeTypes)
+        defer { setMimeTypesFileURL(nil) }
+        try withLockdownRule(.ask, body: checkExplicitSave)
+    }
+
+    private func checkExplicitSave() throws {
         ensureTestTempBox()
-        let keys = ["lockdown_mode_enabled", "lockdown_mode_rule_riskyFiles"]
-        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
-        UserDefaults.standard.set(true, forKey: keys[0]); UserDefaults.standard.set("ask", forKey: keys[1])
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let downloads = root.appendingPathComponent("Downloads")
         try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
         defer {
-            for (key, value) in zip(keys, saved) { UserDefaults.standard.set(value, forKey: key) }
             Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
         }
         func read<T>(_ signal: Signal<T, NoError>) throws -> T {
@@ -79,13 +83,13 @@ final class MediaFetchPolicyTests: XCTestCase {
             try URL(fileURLWithPath: url.path).resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil
         }
         #endif
-        UserDefaults.standard.set(false, forKey: keys[0])
+        LockdownMode.isEnabled = false
         XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox, saveAnyway: true)), savedScript.path)
         XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox)), savedScript.path)
         #if os(macOS)
         XCTAssertEqual(removexattr(savedScript.path, "com.apple.quarantine", 0), 0)
         #endif
-        UserDefaults.standard.set(true, forKey: keys[0])
+        LockdownMode.isEnabled = true
         let copy = URL(fileURLWithPath: try XCTUnwrap(read(copyToDownloads(script, postbox: postbox))))
         XCTAssertNotEqual(copy.path, savedScript.path)
         XCTAssertEqual(try Data(contentsOf: copy), Data("photo".utf8))
@@ -94,9 +98,9 @@ final class MediaFetchPolicyTests: XCTestCase {
         XCTAssertFalse(try isMarked(savedScript))
         #endif
         XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox, automatic: true)), savedScript.path)
-        UserDefaults.standard.set("never", forKey: keys[1])
+        LockdownMode.setRule(.never, for: .riskyFiles)
         XCTAssertNil(try read(copyToDownloads(script, postbox: postbox)))
-        UserDefaults.standard.set(false, forKey: keys[0])
+        LockdownMode.isEnabled = false
         XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox)), savedScript.path)
 
         postbox.mediaBox.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }

@@ -98,7 +98,7 @@ final class AnimatedPictureProcessTests: XCTestCase {
     }
 
     private func film(side: Int, frames: Int, largestFrameBytes: Int) -> Data {
-        func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0 ..< count).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+        func bytes(_ value: Int, _ count: Int) -> Data { Data((0 ..< count).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }) }
         let starts = Self.webP.indices.filter { Self.webP[$0...].starts(with: Data("ANMF".utf8)) }
         let frame = Self.webP[starts[0] + 8 ..< starts[1]], large = Data("ANMF".utf8) + bytes(largestFrameBytes, 4) + frame + Data(count: largestFrameBytes - frame.count)
         var body = Self.webP[8 ..< starts[0]] + large
@@ -240,14 +240,14 @@ final class AnimatedPictureProcessTests: XCTestCase {
         XCTAssertTrue(isRefused(ask(client.uncached(), noise(side: 1, frames: 4097), nil)))
         let start = try XCTUnwrap(Self.webP.range(of: Data("ANMF".utf8))).lowerBound, end = Self.webP.count
         let frames = Data(repeatElement(Self.webP[start ..< end], count: 151).joined()), body = Self.webP[8 ..< start] + frames
-        let large = Data("RIFF".utf8) + [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: body.count >> $0) } + body
+        let large = Data("RIFF".utf8) + Data([0, 8, 16, 24].map { UInt8(truncatingIfNeeded: body.count >> $0) }) + body
         XCTAssertTrue(isRefused(ask(client.uncached(), large, nil, isWebP: true)))
         XCTAssertEqual(backend.launches, 1)
     }
 
     func testAWebPWithOneFrameIsShownLikeAnyOther() throws {
         let starts = Self.webP.indices.filter { Self.webP[$0...].starts(with: Data("ANMF".utf8)) }
-        let body = Self.webP[8 ..< starts[1]], single = Data("RIFF".utf8) + [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: body.count >> $0) } + body
+        let body = Self.webP[8 ..< starts[1]], single = Data("RIFF".utf8) + Data([0, 8, 16, 24].map { UInt8(truncatingIfNeeded: body.count >> $0) }) + body
         let session = client.uncached(), result = try XCTUnwrap(ask(session, single, 0, isWebP: true).result)
         XCTAssertEqual(result.frameCount, 1)
         XCTAssertEqual(try rows(result.raster), Self.webPFrames[0])

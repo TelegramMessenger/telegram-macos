@@ -74,7 +74,7 @@ extension LoomAppDataAccountBackend {
         } |> distinctUntilChanged
     }
 
-    var giftCheckout: LoomGiftCheckout {
+    var giftCheckout: LoomGiftCheckout? {
         ({ [engine] in engine.data.get(EngineItem.Peer.Peer(id: $0)) },
          { [engine] in engine.payments.fetchBotPaymentForm(source: $0, themeParams: nil) },
          { [hooks] ton in (ton ? hooks.ton : LoomAppDataAccountHooks.balance(hooks.context?.starsContext)) |> take(1) |> map { $0?.balance ?? .init(value: 0, nanos: 0) } },

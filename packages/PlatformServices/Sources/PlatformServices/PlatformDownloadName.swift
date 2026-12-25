@@ -122,6 +122,8 @@ public struct PlatformDownloadName {
     public static func isRiskyForSystem(_ fileExtension: String) -> Bool {
         #if os(Windows)
         return isRiskyForWindows(fileExtension)
+        #elseif os(Linux)
+        return isRiskyForLinux(fileExtension)
         #else
         return false
         #endif
@@ -131,6 +133,11 @@ public struct PlatformDownloadName {
         riskyForWindows.contains(fileExtension.lowercased())
     }
 
+    static func isRiskyForLinux(_ fileExtension: String) -> Bool {
+        riskyForLinux.contains(fileExtension.lowercased())
+    }
+
+    private static let riskyForLinux: Set<String> = ["elf", "flatpak", "flatpakref", "flatpakrepo", "jnlp", "kdelnk", "service", "snap", "ymp"]
     private static let riskyForWindows = Set("""
         ade adp app appcontent-ms appinstaller application appref-ms appx appxbundle asa asp aspx asx bas bat bgi cab cdx cdxml cer chm cmd cnt com cpl crt csh der
         deskthemepack diagcab diagcfg diagpkg exe fxp gadget grp hlp hpj hta htc img inf ins iso isp its jar jnlp js jse ksh library-ms lnk mad maf mag mam maq mar mas

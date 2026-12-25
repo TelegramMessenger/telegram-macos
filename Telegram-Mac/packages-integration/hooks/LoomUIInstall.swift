@@ -225,7 +225,7 @@ private let loomAppImageSpecs: [String: TelegramLoomImages.Spec] = {
     return table
 }()
 
-private let loomImageHost = AppTheme.images(specs: loomAppImageSpecs, fallbacks: ChatListRowItem.namedImages, custom: loomAppImage)
+private let loomImageHost = AppTheme.images(specs: loomAppImageSpecs, custom: loomAppImage)
 
 private func loomAppImage(_ name: String, presentation: TelegramPresentationTheme) -> CGImage? {
     switch name {
@@ -375,29 +375,12 @@ final class LoomMediaControl: LoomMediaPlaybackControl, LoomNativePlaybackContro
         switch kind {
         case "premiumVideo": return PremiumDemoPhone.giftMedia(source, context: context)
         case "lottie":
-            let parts = value.split(separator: ":")
             let media = LoomMediaSource(source).flatMap { $0.isData ? $0 : nil }
             if let media, media.payload == nil, let bytes = bundledAnimations[media.name]?().flatMap({ try? Data(contentsOf: $0) }) ?? LocalAnimatedSticker(rawValue: media.name)?.data {
                 LoomMediaData.register(bytes, id: media.name)
             }
-            let sticker = parts.first.flatMap { LocalAnimatedSticker(rawValue: String($0)) }
-            guard media != nil || sticker != nil else { return nil }
-            let flags = parts.dropFirst()
-            let mode: LoomInlineLottieMedia.Mode
-            if let media {
-                mode = .data(media)
-            } else if flags.contains("once") {
-                mode = .once
-            } else if flags.contains("still") {
-                mode = .still(tinted: flags.contains("tint"))
-            } else {
-                var recolor: (color: PlatformColor, keyPaths: [String])?
-                if let index = parts.firstIndex(of: "recolor"), index + 1 < parts.count, let rgb = UInt32(parts[index + 1]) {
-                    recolor = (PlatformColor(rgb: rgb), parts[(index + 2)...].map(String.init))
-                }
-                mode = .animated(tinted: flags.contains("tint"), loops: flags.contains("loop"), recolor: recolor)
-            }
-            return LoomMediaControl(LoomInlineLottieMedia(sticker, mode: mode, context: context))
+            guard let mode = media.map(LoomInlineLottieMedia.Mode.data) ?? LocalAnimationLayers.source(source).map(LoomInlineLottieMedia.Mode.bundled) else { return nil }
+            return LoomMediaControl(LoomInlineLottieMedia(mode, context: context))
         case "menuEmoji":
             guard let id = value.split(separator: ":").first.flatMap({ Int64($0) }) else { return nil }
             return LoomMediaControl(LoomMenuEmojiMedia(id, context: context))
@@ -519,8 +502,8 @@ private class LoomMediaContent {
 
 private final class LoomInlineLottieMedia: LoomMediaContent {
     enum Mode {
-        case once, still(tinted: Bool), data(LoomMediaSource)
-        case animated(tinted: Bool, loops: Bool, recolor: (color: PlatformColor, keyPaths: [String])?)
+        case data(LoomMediaSource)
+        case bundled(LocalAnimationLayers.Source)
     }
 
     private struct DataPlayback: Equatable {
@@ -531,18 +514,16 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
         let size: NSSize
     }
 
-    private var sticker: LocalAnimatedSticker?
-    private var mode: Mode = .once
+    private let mode: Mode
     private var playerLayer: InlineStickerItemLayer?
     private var dataSource: LoomMediaSource?
     private var dataPlayer: LottieLayerPlayer?
     private var shownData: DataPlayback?
     var onPlaybackEvent: ((Value) -> Void)?
 
-    convenience init(_ sticker: LocalAnimatedSticker?, mode: Mode, context: AccountContext) {
-        self.init(context: context)
-        self.sticker = sticker
+    init(_ mode: Mode, context: AccountContext) {
         self.mode = mode
+        super.init(context: context)
         if case let .data(source) = mode { dataSource = source }
     }
 
@@ -593,38 +574,21 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
     }
 
     override func load(_ size: NSSize) {
-        if case .data = mode {
-            loadData(size)
-            return
-        }
-        guard let sticker, let context else { return }
-        let tintColors: [LottieColor] = tint.map { [.init(keyPath: "", color: $0)] } ?? []
-        let colors: [LottieColor]
-        let policy: LottiePlayPolicy
-        switch mode {
-        case let .still(tinted):
-            let current = InlineStickerItemLayer(account: context.account, file: sticker.file, size: size, playPolicy: .framesCount(1),
-                                                getColors: tinted ? { _ in tintColors } : nil, synchronyous: tinted)
+        guard case let .bundled(source) = mode else { return loadData(size) }
+        guard let context else { return }
+        let colors = source.colors(tint: tint)
+        if source.isStill {
+            let current = InlineStickerItemLayer(account: context.account, file: source.sticker.file, size: size, playPolicy: source.policy,
+                                                getColors: source.isTinted ? { _ in colors } : nil, synchronyous: source.isTinted)
             current.superview = slot.view
-            current.isPlayable = tinted || playable
+            current.isPlayable = source.isTinted || playable
             playerLayer?.removeFromSuperlayer()
             slot.view.layer?.addSublayer(current)
             playerLayer = current
             return
-        case .data:
-            return
-        case .once:
-            policy = .onceEnd
-            colors = tintColors
-        case let .animated(tinted, loops, recolor):
-            policy = loops ? .loop : sticker.parameters.playPolicy ?? .loop
-            if tinted, tint != nil {
-                colors = tintColors
-            } else { colors = recolor.map { r in r.keyPaths.map { .init(keyPath: $0, color: r.color) } } ?? [] }
         }
-        let current = InlineStickerItemLayer(account: context.account, file: sticker.file, size: size, playPolicy: policy, getColors: { _ in colors })
-        if case .once = mode { current.isPlayable = true }
-        if case .animated = mode { current.superview = slot.view }
+        let current = InlineStickerItemLayer(account: context.account, file: source.sticker.file, size: size, playPolicy: source.policy, getColors: { _ in colors })
+        if source.isOnce { current.isPlayable = true } else { current.superview = slot.view }
         current.frame = size.bounds
         playerLayer?.removeFromSuperlayer()
         slot.view.layer?.addSublayer(current)
@@ -633,14 +597,13 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
     }
 
     override func viewDidMoveToWindow() {
-        if case .animated = mode, playerLayer == nil, size != .zero { load(size) }
+        if case let .bundled(source) = mode, !source.isOnce, !source.isStill, playerLayer == nil, size != .zero { load(size) }
         super.viewDidMoveToWindow()
     }
 
     override func playbackChanged() {
-        if case .data = mode { reloadData() }
-        if case .animated = mode { playerLayer?.isPlayable = playable }
-        if case .still(tinted: false) = mode { playerLayer?.isPlayable = playable }
+        guard case let .bundled(source) = mode else { return reloadData() }
+        if !source.isOnce, !(source.isStill && source.isTinted) { playerLayer?.isPlayable = playable }
     }
 }
 

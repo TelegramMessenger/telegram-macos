@@ -2,6 +2,9 @@ import Foundation
 import LoomCompiler
 import LoomCore
 import LoomTools
+#if canImport(LoomToolsGallery)
+import LoomToolsGallery
+#endif
 import LoomUI
 import XCTest
 @testable import AssistantStudio
@@ -140,7 +143,7 @@ final class LoomDeveloperKindsTests: XCTestCase {
         let demoKey = LoomDeveloperDemoRunner.key("stacks")
         demoRunner.run(demoKey)
         XCTAssertEqual(previewed, ["stacks"])
-        let projects = LoomDeveloperProjects(root: root.appendingPathComponent("developer"))
+        let projects = studioTestProjects(root: root.appendingPathComponent("developer"), trashIn: root.appendingPathComponent("trash"))
         let project = try demoRunner.duplicate(demoKey, into: projects)
         XCTAssertEqual(try projects.read(project.key, path: "documents/parts.loom"), "func helper() = 1\n")
 
@@ -158,6 +161,7 @@ final class LoomDeveloperKindsTests: XCTestCase {
         history.undo(); XCTAssertNil(projects.project(project.key))
         history.undoManager.redo(); XCTAssertNotNil(projects.project(project.key))
 
+        #if os(macOS)
         let previewSource = "state count = 0\non poke() { count = count + 1; emit(\"poked\", count) }\nVStack { Text(\"Count \\(count)\").id(\"title\") }"
         let pane = LoomPreviewPane(configuration: LoomEditorConfiguration(title: "Preview", source: previewSource, context: LoomUIContext(theme: LoomTheme(colors: [:], isDark: false), localize: { $0 }), prelude: nil, completion: LoomCompletionData()))
         var shown = false
@@ -175,8 +179,10 @@ final class LoomDeveloperKindsTests: XCTestCase {
         pane.update(source: "VStack {", immediately: true)
         wait(for: [broken], timeout: 20)
         pane.onChange = nil; pane.release(); XCTAssertNil(pane.preview)
+        #endif
     }
 
+    #if os(macOS)
     func testAgentWritesBecomeTheOpenDraftUntilApplied() throws {
         let agentHost = LoomDirectoryHost(bundled: { [unowned self] in Dictionary(self.host.screens().map { ($0.id, self.root.appendingPathComponent("Sources/DemoUI/Loom/\($0.id).loom")) }, uniquingKeysWith: { a, _ in a }) },
                                           overrides: root.appendingPathComponent("overrides", isDirectory: true), renderDirectory: root.appendingPathComponent("renders"), prelude: nil,
@@ -191,4 +197,5 @@ final class LoomDeveloperKindsTests: XCTestCase {
         XCTAssertEqual(tools.call("loom_edit_screen", ["id": "demo.counter", "edits": [["old": "Agent", "new": "Applied"]], "apply": true])["version"] as? Int, 1)
         XCTAssertEqual(try liveTitle("demo.counter"), "Applied")
     }
+    #endif
 }

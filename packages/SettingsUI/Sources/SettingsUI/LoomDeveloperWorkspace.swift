@@ -77,6 +77,10 @@ private final class LoomDeveloperFeedbackLocalization: LoomEnvironment {
     }
 }
 
+#if !canImport(Darwin)
+extension UndoManager: LoomUndoing {}
+#endif
+
 final class LoomDeveloperWorkspace {
     let context: any AccountContextProtocol
     let projects: LoomDeveloperProjects
@@ -642,7 +646,7 @@ final class LoomDeveloperWorkspace {
         }
         return .record([
             "download": .string(download), "done": .int(done), "total": .int(total),
-            "pages": .list(pages), "stale": .bool(demos.isStale), "repository": .string(LoomDemoCatalog.repository),
+            "pages": .list(pages), "stale": .bool(demos.isStale), "repository": .string(type(of: demos.catalog).repository),
         ])
     }
 

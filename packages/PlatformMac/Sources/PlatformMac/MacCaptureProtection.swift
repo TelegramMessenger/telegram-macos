@@ -83,7 +83,7 @@ private func videoFrameID(_ buffer: CVPixelBuffer) -> UInt32? {
     return MacRaster.surfaceID(surface.takeUnretainedValue())
 }
 
-func makeMacVideoFrameDisplay<Sample>(for layer: AVSampleBufferDisplayLayer, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>? {
+func makeMacVideoFrameDisplay(for layer: AVSampleBufferDisplayLayer) -> PlatformVideoFrameDisplay<AnyObject> {
     let displayedFrame: () -> (readable: Bool, id: UInt32?) = {
         guard #available(macOS 14.4, *), !layer.preventsCapture else { return (false, nil) }
         return (true, layer.sampleBufferRenderer.displayedPixelBuffer().flatMap(videoFrameID))
@@ -92,27 +92,10 @@ func makeMacVideoFrameDisplay<Sample>(for layer: AVSampleBufferDisplayLayer, sam
         guard #available(macOS 14.4, *) else { return true }
         return layer.isReadyForDisplay
     }
-    if sample == CMSampleBuffer.self {
-        return PlatformVideoFrameDisplay<CMSampleBuffer>(enqueue: { sample in
-            layer.enqueueVideoSample(sample)
-            guard #available(macOS 14.4, *) else { return nil }
-            return CMSampleBufferGetImageBuffer(sample).flatMap(videoFrameID)
-        }, displayedFrame: displayedFrame, isReadyForDisplay: isReadyForDisplay) as? PlatformVideoFrameDisplay<Sample>
-    }
-    if sample == AnyObject.self {
-        return PlatformVideoFrameDisplay<AnyObject>(enqueue: { sample in
-            guard let buffer = sampleBuffer(from: sample) else { return nil }
-            layer.enqueueVideoSample(buffer)
-            guard #available(macOS 14.4, *) else { return nil }
-            return CMSampleBufferGetImageBuffer(buffer).flatMap(videoFrameID)
-        }, displayedFrame: displayedFrame, isReadyForDisplay: isReadyForDisplay) as? PlatformVideoFrameDisplay<Sample>
-    }
-    return nil
-}
-
-extension MacPlatform {
-    public func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>? {
-        guard let layer = display as? AVSampleBufferDisplayLayer else { return nil }
-        return makeMacVideoFrameDisplay(for: layer, sample: sample)
-    }
+    return PlatformVideoFrameDisplay(enqueue: { sample in
+        guard let buffer = sampleBuffer(from: sample) else { return nil }
+        layer.enqueueVideoSample(buffer)
+        guard #available(macOS 14.4, *) else { return nil }
+        return CMSampleBufferGetImageBuffer(buffer).flatMap(videoFrameID)
+    }, displayedFrame: displayedFrame, isReadyForDisplay: isReadyForDisplay)
 }

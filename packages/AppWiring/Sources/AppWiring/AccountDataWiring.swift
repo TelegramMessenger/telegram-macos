@@ -1,9 +1,10 @@
 import ApiCredentials
 import AppAnalytics
 import BusinessUI
-import ChatModeTypes
 import ChatInputText
+import ChatModeTypes
 import DataUsageUI
+import EntertainmentUI
 import FeatureNavigation
 import Foundation
 import HiddenChats
@@ -12,9 +13,12 @@ import InputDataUI
 import LockdownDialogs
 import LoomCore
 import LoomUI
+import NewsUI
 import PlatformServices
 import PollResultsUI
 import Postbox
+import QrStudioUI
+import StarsUI
 import StatisticsUI
 import SwiftSignalKit
 import TelegramContext
@@ -144,5 +148,57 @@ public extension LoomAppDataAccountHooks {
         openStarTransaction = { [weak context] peerId, peer, tx, id, fromElement, call in guard let context, let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": peer as Any, "transaction": tx]) else { return }; let view = call.origin as? LoomView; LoomScreens.present(modal, for: view?.handlerWindow ?? context.window, source: fromElement ? (view.map { .element(id, in: $0) } ?? .automatic) : .automatic) }
         storageUsageHost = { [weak context] in context.map(DataUsageLoomScreens.storageUsageHost) }
         communityPreview = { [weak context] m, count, peer in guard let context else { return .null }; return chatListPreviewText(account: context.account, for: m, messagesCount: count, renderedPeer: EngineRenderedPeer(peer: peer), isPremium: context.isPremium).trimmed().loomModel(icons: true) }
+        restrictGiftResaleToStars = { StarsHooks.shared.restrictGiftResaleToStars }
+        newsSettings = NewsLoomScreens.settingsBinding
+        newsFeed = NewsLoomScreens.feedBinding
+        func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.host() ?? $0.ownerScreen?.hostObject(name) as T?).map(read) } }
+        func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
+            { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
+              return screen.hostObject(key + ".catalog") { create(source) } }
+        }
+        let keywords: LoomEmojiWindow.Keywords = { [weak context, engine = context.engine] query, complete in
+            context.map { InputSources.shared.searchEmoji(postbox: account.postbox, engine: engine, sharedContext: $0.sharedContext, query: query, completeMatch: complete, checkPrediction: false) } ?? .single([])
+        }
+        artwork = media("shareArtwork") { [diceCache = context.diceCache] (surface: QrCard.Session) in LoomShareArtwork(surface.artwork, diceCache.animatedEmojies) }
+        stickerBrowser = media("stickerGrid") { (picker: StickerGridMedia) in LoomStickerBrowser(picker.grid, picker.media, keywords) }
+        stickerSets = media("stickerMedia") { (picker: StickerSetMedia) in LoomStickerSets(picker.binding) }
+        emojiWindow = media("emojiWindow") { (picker: EmojiesLoomSession) in LoomEmojiWindow(picker.binding, keywords) }
+        emojiCatalog = media("emojiMedia") { (picker: EmojiMedia) in LoomEmojiCatalog(picker.inputs, picker.actions, keywords) }
+        gifMedia = binding("pickerMedia", \PickerMediaSession.binding)
+        starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
+        premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
+        paidReaction = binding("paidReaction", \PaidReactionTarget.binding)
+        crafting = binding("giftCraft", \GiftCraftMedia.binding)
+        giftCatalog = binding("giftCatalog", \GiftCatalogAssets.binding)
+        giftSale = binding("giftSale", \GiftSaleRequest.listing)
+        bid = binding("giftBid") { [weak context] (request: GiftBidRequest) in
+            (request.auction, request.gift, request.invoice, request.purchase, request.failure, { [weak context] in context?.starsContext.load(force: true) }, appearanceSignal |> map { [weak context] _ in context?.myPeer })
+        }
+        shipping = binding("shipping", \CheckoutShippingRequest.binding)
+        tokenize = { card, call in
+            guard let provider: CheckoutCardProvider = call.ownerScreen?.hostObject("cardProvider") else { return call.fail("failed") }
+            let analytics = call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()
+            call.complete(analytics.preservingPresentation(provider.tokenize(card)), value: { $0 }, error: CheckoutCardProvider.failure)
+        }
+        giftCard = { [weak context] call in context.flatMap { GiftCardsLoom.profileCard(images: call.ownerScreen?.images, context: $0) } }
+        selectAuction = { auction, call in (call.ownerScreen?.hostObject("giftUpgrade") as GiftUpgradePreview?)?.select(auction) }
+        prepareUpgrade = { id, attributes, call in (call.ownerScreen?.hostObject("giftUpgrade") as GiftUpgradePreview?).map { $0.id == id && $0.prepare(attributes) } ?? false }
+        presentImages = { images, call in
+            guard let screen = call.ownerScreen else { return }
+            let media = LoomMediaImages.attached(to: screen, current: screen.images, install: { screen.images = $0 })
+            media.update(images.webFiles.mapValues { photo in LoomMediaImages.Item(media: photo, dimensions: photo.dimensions?.size) { starsWebPhoto(account: account, photo: photo, scale: $0) } })
+            media.update(images.items.mapValues { reference in
+                var cacheMedia = reference.media
+                if cacheMedia.imageId == MediaId(namespace: 0, id: 0), let resource = cacheMedia.representations.first?.resource {
+                    let cacheId = MediaId(namespace: Namespaces.Media.LocalImage, id: Int64(bitPattern: resource.id.stringRepresentation.persistentHashValue))
+                    cacheMedia = TelegramMediaImage(imageId: cacheId, representations: cacheMedia.representations, immediateThumbnailData: cacheMedia.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
+                }
+                return LoomMediaImages.Item(media: cacheMedia, dimensions: nil, signal: { chatWebpageSnippetPhoto(account: account, imageReference: reference, scale: $0, small: true) })
+            })
+            if !images.photos.isEmpty { media.update(images.photos.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.representations.last?.dimensions.size) { chatMessagePhoto(account: account, imageReference: ref, scale: $0) } }) }
+            if !images.files.isEmpty { media.update(images.files.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.dimensions?.size) { chatMessageVideo(account: account, fileReference: ref, scale: $0) } }) }
+            if !images.secretItems.isEmpty { media.update(images.secretItems.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.representations.last?.dimensions.size) { chatSecretPhoto(account: account, imageReference: ref, scale: $0) } }) }
+            if !images.secretFiles.isEmpty { media.update(images.secretFiles.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.dimensions?.size ?? ref.media.previewRepresentations.last?.dimensions.size) { chatSecretMessageVideo(account: account, fileReference: ref, scale: $0) } }) }
+        }
     }
 }

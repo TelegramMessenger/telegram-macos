@@ -25,6 +25,7 @@ let deps: [(String, String)] = [
     ("ChatCore", "../ChatCore"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatModeTypes", "../ChatModeTypes"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("HiddenChats", "../HiddenChats"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),

@@ -30,6 +30,8 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("LottiePlayer", "../LottiePlayer"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
+    ("TelegramMedia", "../TelegramMedia"),
+    ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("PlatformServices", "../PlatformServices"),
 ]
 
@@ -43,6 +45,7 @@ package = Package(
         loom,
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
+        .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: model + [
         .target(
@@ -53,6 +56,7 @@ package = Package(
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/QrStudioUI",
             exclude: ["Loom"], resources: [.copy("Resources/QrStudioNoGifts.tgs")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

@@ -3,7 +3,6 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import TgVoipWebrtc
 import Foundation
 import LoomCore
 import LoomUI
@@ -45,7 +44,7 @@ public final class DesktopCapturerWindow {
 
 public func presentDesktopCapturerWindow(
     mode: VideoSourceMacMode,
-    select: @escaping (VideoSourceMac, Bool) -> Void,
+    select: @escaping (DesktopCaptureSelection, Bool) -> Void,
     devices: DevicesContext,
     microIsOff: Bool,
     context: (any AccountContextProtocol)?

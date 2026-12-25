@@ -16,6 +16,16 @@ public extension AppAction where Input == Peer, Output == Signal<[PeerFolderChoi
     static var featurePeerFolders: Self { .init("feature.peerFolders") }
 }
 
+public protocol EmojiPicker: AnyObject {
+    var controller: LoomScreenController { get }
+    func select(_ fileIds: [Int64])
+    func showTopic(_ title: String, color: Int32)
+}
+
+public extension AppAction where Input == (mode: String, peerId: PeerId, selected: [Int64], pick: (StickerPackItem, CGRect?) -> Void), Output == (any EmojiPicker)? {
+    static var featureEmojiPicker: Self { .init("feature.emojiPicker") }
+}
+
 public enum PremiumLimitKind: Equatable {
     case pin
     case pinInArchive
@@ -131,10 +141,6 @@ public extension AppAction where Input == PeerId, Output == (any AccountContextP
     static var featureExternalContext: Self { .init("feature.externalContext") }
 }
 
-public extension AppAction where Input == Void, Output == LoomNavigationHost {
-    static var chatListMainEffectiveNavigation: Self { .init("chatList.mainEffectiveNavigation") }
-}
-
 public extension AppAction where Input == PeerId, Output == Void {
     static var featureShowCommunityView: Self { .init("feature.showCommunityView") }
 }
@@ -215,6 +221,18 @@ public extension AppAction where Input == Int64?, Output == Void {
     static var featureShowFileLimit: Self { .init("feature.showFileLimit") }
 }
 
+public extension AppAction where Input == Account, Output == Signal<Int32, NoError> {
+    static var featureAccountUnreadCount: Self { .init("feature.accountUnreadCount") }
+}
+
+public extension AppAction where Input == PlatformColor, Output == TelegramMediaFile {
+    static var featureGeneralTopicIcon: Self { .init("feature.generalTopicIcon") }
+}
+
+public extension AppAction where Input == Peer?, Output == Value {
+    static var featurePeerColors: Self { .init("feature.peerColors") }
+}
+
 public extension AppAction where Input == Date, Output == Void {
     static var featureUpdateAccountBirthday: Self { .init("feature.updateAccountBirthday") }
 }
@@ -259,6 +277,10 @@ public extension AppAction where Input == (PeerId, LoomNavigationHost?, Bool, Bo
 public extension AccountContextProtocol {
     func openProfile(_ peerId: PeerId, in navigation: LoomNavigationHost? = nil, animated: Bool = true, shake: Bool = true) {
         AppActions.perform(.featureOpenProfile, self, (peerId, navigation, animated, shake))
+    }
+
+    func freezeAlert() {
+        LoomScreens.open("passkeys.frozenaccount", context: self, presentation: .modal)
     }
 
     func showStories(_ initialId: StoryInitialIndex?, isHidden: Bool = false, singlePeer: Bool = true, analyticsContext: AnalyticsContext? = nil) {

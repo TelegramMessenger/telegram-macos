@@ -252,7 +252,7 @@ VStack(spacing: 0) {
                         .onChange { editNumber(newValue) }
                         .onRemove { ui.focus("phoneCode") }
                         .onTap { if number != "" { submit() } }
-                }.frame(width: 280, height: 40)
+                }.frame(width: 280, height: 40).layoutDirection(.leftToRight)
             }.margin(top: 20).id("phone-card")
             ZStack(alignment: .top) {
                 for kind in [lastError] key kind {

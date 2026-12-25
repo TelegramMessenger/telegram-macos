@@ -39,7 +39,7 @@ final class PeerMediaLoomProfileScroll {
 
     private func updateClip(_ page: LoomScreenController) {
         let layout = pageLayout
-        page.pageClip = layout.maskTop(scrollOffset: page.pageOffset.y, blurEnabled: System.blurEnabled)
+        page.pageClip = layout.maskTop(scrollOffset: page.pageOffset.y, blurEnabled: Platform.current.glass.blurEnabled)
             .map { LoomPageClip(top: $0, cornerRadius: layout.cornerRadius) }
     }
 }

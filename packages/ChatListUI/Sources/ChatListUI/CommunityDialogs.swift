@@ -34,7 +34,7 @@ public final class CommunityDialogs: LoomBoundLibrary {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.state["windowControlsInset"] = .double(Double(AppActions.perform(.chatListMainEffectiveNavigation, context, ())?.navigationBarLeftPosition ?? 0))
+        screen.state["windowControlsInset"] = .double(Double(context.mainNavigation.navigationBarLeftPosition))
         screen.state["titleActionWidth"] = .int(LoomSkinHost.chat?.titleActionWidth ?? 0)
         screen.images = ChatListLoomRows.dialogAvatars(context)
     }

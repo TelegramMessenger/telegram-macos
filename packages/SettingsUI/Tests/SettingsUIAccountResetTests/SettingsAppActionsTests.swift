@@ -1,4 +1,5 @@
 import LoomCore
+import LoomUI
 import XCTest
 import AppAnalytics
 import ChatModeTypes
@@ -6,7 +7,7 @@ import ColorPalette
 import InAppSettings
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramUtils
@@ -21,10 +22,6 @@ final class SettingsAppActionsTests: XCTestCase {
         XCTAssertEqual((.settingsDictatorStatus as AppAction<Void, Signal<Value?, NoError>>).name, "settings.dictatorStatus")
         XCTAssertEqual((.settingsDictatorOpen as AppAction<Void, Void>).name, "settings.dictatorOpen")
         XCTAssertEqual((.settingsDownloadAndApplyCloudTheme as AppAction<(TelegramTheme, ColorPalette?, Bool), Signal<Never, Void>>).name, "settings.downloadAndApplyCloudTheme")
-        XCTAssertEqual((.settingsCloudThemes as AppAction<Void, Signal<CloudThemesCachedData, NoError>>).name, "settings.cloudThemes")
-        XCTAssertEqual((.settingsUpdatePrivacy as AppAction<(SelectivePrivacySettings, SelectivePrivacySettingsKind), Void>).name, "settings.updatePrivacy")
-        XCTAssertEqual((.settingsOpenAccount as AppAction<AccountRecordId, Void>).name, "settings.openAccount")
-        XCTAssertEqual((.settingsAccountUnreadCount as AppAction<Account, Signal<Int32, NoError>>).name, "settings.accountUnreadCount")
         defer {
             AppActions.unregister(.featureHasWallet)
             AppActions.unregister(.settingsDictatorOpen)

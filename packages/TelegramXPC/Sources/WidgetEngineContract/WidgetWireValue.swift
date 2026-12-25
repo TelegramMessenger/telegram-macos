@@ -52,15 +52,9 @@ extension IsolatedReader {
 
     mutating func text(maximum: Int) throws -> String? { try optional { try $0.string(maximum: maximum) } }
 
-    mutating func strings(maximum: Int = WidgetEngineXPCInterface.maxParams, value: Int = WidgetEngineLimits.message) throws -> [String: String] {
-        let entries = try array(maximum: maximum) { (try $0.string(maximum: WidgetEngineLimits.field), try $0.string(maximum: value)) }
+    mutating func strings() throws -> [String: String] {
+        let entries = try array(maximum: WidgetEngineXPCInterface.maxParams) { (try $0.string(maximum: WidgetEngineLimits.field), try $0.string(maximum: WidgetEngineLimits.message)) }
         return try Dictionary(entries) { _, _ in throw IsolatedFailureCode.malformedInput }
-    }
-
-    mutating func json(maximum: Int = WidgetEngineLimits.message) throws -> String {
-        let text = try string(maximum: maximum)
-        try check(text.isBoundedJSON)
-        return text
     }
 }
 
@@ -72,23 +66,5 @@ extension String {
             bytes.formIndex(before: &end)
         }
         return String(decoding: bytes[..<end], as: UTF8.self)
-    }
-
-    var isBoundedJSON: Bool {
-        var depth = 0, commas = 0, isQuoted = false, isEscaped = false
-        for byte in utf8 {
-            switch byte {
-            case _ where isEscaped: isEscaped = false
-            case UInt8(ascii: "\\"): isEscaped = isQuoted
-            case UInt8(ascii: "\""): isQuoted.toggle()
-            case _ where isQuoted: break
-            case UInt8(ascii: "["), UInt8(ascii: "{"): depth += 1
-            case UInt8(ascii: "]"), UInt8(ascii: "}"): depth -= 1
-            case UInt8(ascii: ",") where depth == 1: commas += 1
-            default: break
-            }
-            guard (0 ... WidgetEngineLimits.nesting).contains(depth), commas < WidgetValidatorXPCInterface.maxOpsPerBatch else { return false }
-        }
-        return depth == 0 && !isQuoted
     }
 }

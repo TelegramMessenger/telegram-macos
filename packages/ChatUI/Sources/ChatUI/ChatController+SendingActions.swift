@@ -271,7 +271,7 @@ extension ChatController {
                 let command = input.trimmingCharacters(in: .whitespacesAndNewlines)
                 if command == "/grams_modal" {
                     self.chatInteraction.updateInput(with: "")
-                    ChatNavigationHooks.shared.showFirstGramsModal(self.context)
+                    self.context.openFeaturePage("grams")
                     return
                 }
                 if command == "/unsupported_message" || command == "/unsupported_message2" {
@@ -766,7 +766,7 @@ extension ChatController {
                 }
             }
 
-            let reactions:Signal<[AvailableMessageEffects.MessageEffect], NoError> = context.diceCache.availableMessageEffects |> map { view in
+            let reactions:Signal<[AvailableMessageEffects.MessageEffect], NoError> = context.engine.stickers.availableMessageEffects() |> map { view in
                 return view?.messageEffects ?? []
             } |> deliverOnMainQueue |> take(1)
                         

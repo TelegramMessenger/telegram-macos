@@ -9,8 +9,7 @@ component StorySeenAvatars(seen) {
     ZStack(alignment: .topLeading) {
         for name, i in slice(seen, 0, 8) key name {
             if i < n - 1 {
-                Avatar(image: name, size: 24).clip(false)
-                    .mask(path: cut, fillRule: "evenOdd")
+                SideCutout(path: cut, width: 24, height: 24) { Avatar(image: name, size: 24).clip(false) }
                     .margin(leading: 14 * (n - 1 - i))
             } else {
                 Avatar(image: name, size: 24).clip(false).margin(leading: 14 * (n - 1 - i))

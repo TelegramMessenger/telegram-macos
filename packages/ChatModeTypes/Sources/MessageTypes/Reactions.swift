@@ -46,6 +46,18 @@ public final class Reactions {
     }
 
     private var _availableMessageEffects: AvailableMessageEffects?
+    public func emojiCollections(count: Int) -> Signal<ItemCollectionsView, NoError> {
+        collections([Namespaces.OrderedItemList.CloudRecentReactions, Namespaces.OrderedItemList.CloudTopReactions, Namespaces.OrderedItemList.CloudDefaultTagReactions], count: count)
+    }
+
+    public func statusCollections(count: Int) -> Signal<ItemCollectionsView, NoError> {
+        collections([Namespaces.OrderedItemList.CloudFeaturedStatusEmoji, Namespaces.OrderedItemList.CloudRecentStatusEmoji, Namespaces.OrderedItemList.CloudUniqueStarGifts], count: count)
+    }
+
+    private func collections(_ lists: [Int32], count: Int) -> Signal<ItemCollectionsView, NoError> {
+        engine.account.postbox.itemCollectionsView(orderedItemListCollectionIds: lists, namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: count)
+    }
+
     public var availableMessageEffects: AvailableMessageEffects? {
         ensureLoaded()
         return _availableMessageEffects

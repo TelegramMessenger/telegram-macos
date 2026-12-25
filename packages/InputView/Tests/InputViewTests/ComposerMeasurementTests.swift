@@ -94,6 +94,10 @@ class ComposerMeasurementTests: XCTestCase {
             func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
             func inputViewRevealSpoilers() {}
             func inputViewResponderDidUpdate() {}
+            func inputTextCanTranslate() -> Bool { false }
+            func inputTextTranslateLockIcon() -> LoomImage? { nil }
+            func inputTextTranslateSelected() {}
+            func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
         }
 
         let width: CGFloat = 186

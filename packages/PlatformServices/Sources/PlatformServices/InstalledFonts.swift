@@ -1,6 +1,12 @@
 import Foundation
 
 public final class InstalledFonts: PlatformFonts {
+    struct Face {
+        let file: PlatformFontFile
+        let names: (family: [String], style: [String], postScript: [String])
+        let hasOutlines: Bool
+    }
+
     private struct Place: Hashable {
         let path: String
         let face: Int
@@ -13,6 +19,7 @@ public final class InstalledFonts: PlatformFonts {
     private let fallbackFamilies: [String]
     private let lock = NSLock()
     private var places: [String: Place]?
+    private var listed: [Face] = []
     private var fonts: [Place: OpenTypeFont?] = [:]
 
     public init(directories: [String], emoji: [String], text: [String], fallbacks: [String] = []) {
@@ -30,6 +37,13 @@ public final class InstalledFonts: PlatformFonts {
         return Typeface(font: font, isEmoji: isEmoji, text: text, emoji: emoji.map { (Self.emojiName, $0.font) }, fallbacks: AnySequence(fallbacks), size: size)
     }
 
+    func installedFaces() -> [Face] {
+        lock.withLock {
+            _ = installed()
+            return listed
+        }
+    }
+
     private func source(_ names: [String]) -> Typeface.Source? {
         let places = installed()
         return names.lazy.compactMap { name in places[name].flatMap(self.font).map { (name, $0) } }.first
@@ -44,7 +58,7 @@ public final class InstalledFonts: PlatformFonts {
 
     private func installed() -> [String: Place] {
         if let places { return places }
-        var regular: [String: Place] = [:], styled: [String: Place] = [:]
+        var regular: [String: Place] = [:], styled: [String: Place] = [:], all: [Face] = []
         for directory in directories {
             for file in ((try? FileManager.default.subpathsOfDirectory(atPath: directory)) ?? []).sorted() where ["ttf", "otf", "ttc", "otc"].contains((file as NSString).pathExtension.lowercased()) {
                 for (index, face) in Self.faces(directory + "/" + file).enumerated() {
@@ -52,16 +66,18 @@ public final class InstalledFonts: PlatformFonts {
                     let isStyled = names.style.contains { style in ["Bold", "Italic", "Oblique"].contains { style.contains($0) } }
                     for name in names.family { if isStyled { styled[name] = styled[name] ?? place } else { regular[name] = regular[name] ?? place } }
                     for name in names.postScript { regular[name] = regular[name] ?? place }
+                    all.append(Face(file: PlatformFontFile(path: place.path, face: index), names: names, hasOutlines: face.has("glyf")))
                 }
             }
         }
         let found = regular.merging(styled) { place, _ in place }
         places = found
+        listed = all
         return found
     }
 
-    private static func faces(_ path: String) -> [OpenTypeFace] {
-        let files = PlatformRegularFiles(), maximumBytes: Int64 = 1 << 28
+    static func faces(_ path: String, files: PlatformRegularFiles = PlatformRegularFiles()) -> [OpenTypeFace] {
+        let maximumBytes: Int64 = 1 << 28
         #if os(Windows)
         return OpenTypeFace.faces { offset, count in
             let start = UInt64(offset), bytes = files.readFile(path) { $0 <= maximumBytes ? start..<start + UInt64(count) : 0..<0 }?.bytes

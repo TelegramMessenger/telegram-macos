@@ -170,7 +170,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
         if isProfileIntended, sectionsContainer != nil, let headerOverflow {
             let page = contentFrame(frame)
             shown = .record(["x": .double(page.minX - frame.minX), "width": .double(page.width), "tabsY": .double(frame.minY),
-                             "overflow": .double(headerOverflow), "pinned": .bool(isHeaderPinned), "blur": .bool(System.blurEnabled)])
+                             "overflow": .double(headerOverflow), "pinned": .bool(isHeaderPinned), "blur": .bool(Platform.current.glass.blurEnabled)])
         }
         guard facts.edge != shown else { return }
         facts.edge = shown

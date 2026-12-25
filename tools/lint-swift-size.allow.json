@@ -218,5 +218,7 @@
  "packages/ChatHistoryModel:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ColorPalette:sources": "Cross-platform #1542: the reader of theme files moved here from TelegramTheme, so it builds and is tested on Linux",
  "packages/SharedCore:tests": "Cross-platform #3294: compares the matrix rain of the Premium page with frames of its Metal shader",
- "packages/PeerMediaUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
+ "packages/PeerMediaUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/LinuxServices:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/LinuxServices:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
 }

@@ -131,39 +131,7 @@ func installEntertainmentUIHooks() {
         return EmojiPanelStore.shared.panel().categories
     }
     EntertainmentUIHooks.install(hooks)
-    AppActions.register(.forumMakeTopicEmojiPicker) { context, input in
-        let (peerId, onPick) = input
-        let panel = EmojiesPanel()
-        guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": "forumTopic"], native: ["panel": panel]) as? LoomScreenController else { return nil }
-        emojis._frameRect = NSMakeRect(0, 0, context.bindings.rootNavigation().frame.width - 40, 250)
-        emojis.loadViewIfNeeded()
-        let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
-        interactions.sendAnimatedEmoji = { sticker, _, _, _, fromRect in
-            onPick(sticker, fromRect)
-        }
-        guard let chatInteraction = AppActions.perform(.entertainmentMakeChatInteraction, context, peerId) else { return nil }
-        panel.update(with: interactions, chatInteraction: chatInteraction)
-        return ForumTopicEmojiPicker(controller: emojis, selectLetter: { title, color in
-            _ = interactions
-            panel.setExternalForumTitle(title, iconColor: color, selectedItem: nil)
-        }, selectEmoji: { fileId in
-            _ = interactions
-            panel.setSelectedItem(.init(source: .custom(fileId), type: .normal))
-        })
-    }
-    AppActions.register(.channelSettingsMakeReactionsEmojiPicker) { context, input in
-        let (peerId, initialIds, onPick) = input
-        let panel = EmojiesPanel()
-        panel.setSelectedItems(initialIds.map { .init(source: .custom($0), type: .normal) })
-        guard let created = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": "channelReactions"], native: ["panel": panel]) as? LoomScreenController else { return nil }
-        let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
-        interactions.sendAnimatedEmoji = { sticker, _, _, _, _ in
-            onPick(sticker)
-        }
-        panel.update(with: interactions, chatInteraction: ChatInteraction(chatLocation: .peer(peerId), context: context))
-        return ChannelReactionsEmojiPicker(controller: created, setSelectedIds: { ids in
-            _ = interactions
-            panel.setSelectedItems(ids.map { .init(source: .custom($0), type: .normal) })
-        })
+    AppActions.register(.featureEmojiPicker) { context, request in
+        EmojiesControllerMode(rawValue: request.mode).flatMap { AppEmojiPicker(context, mode: $0, peerId: request.peerId, selected: request.selected, sendAnimatedEmoji: { sticker, _, _, _, from in request.pick(sticker, from) }) }
     }
 }

@@ -39,14 +39,14 @@ class MGalleryVideoItem: MGalleryItem {
             }
         }))
 
-        playback.togglePictureInPictureImpl = { [weak self] enter, control in
+        playback.togglePictureInPictureImpl = { [weak self] panel, control in
             guard let self else { return }
-            if enter, let viewer {
+            if let panel, let viewer {
                 let origin = control.view.window?.convertToScreen(control.view.convert(control.view.bounds, to: nil)).origin ?? Platform.current.input.mouseLocation
                 for item in viewer.pager.items where item !== self { item.releaseResources() }
                 closeGalleryViewer(false)
-                showPipVideo(control: control, viewer: viewer, item: self, origin: origin)
-            } else if !enter {
+                showPipVideo(control: control, panel: panel, viewer: viewer, item: self, origin: origin)
+            } else if panel == nil {
                 exitPictureInPicture()
             }
         }

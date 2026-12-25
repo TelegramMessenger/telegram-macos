@@ -1037,6 +1037,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 - **V2.** The segments hold everything that was recorded before the movie is joined or sent.
 - **V3.** `pausing` ends in `paused`, `finished`, `stopped` or `failed`.
 - **V4.** `finished`, `stopped` and `failed` always emit `closeCapture`, so the camera light goes off.
+- **V5.** A recording that lost a part emits `notStored` once, with the seconds that are left, or without them when nothing is.
 
 **Transitions**
 
@@ -1057,11 +1058,15 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 | `stop` with less than 0.5 s | any before the end | stopped |
 | `cancel` | any before the end | stopped |
 | `cancel` | finished | finished, but the file is removed with the pipeline |
-| `failure` (permission refused, no device, write error, join failed) | any before the end | failed |
+| `failure` (permission refused, no device) | idle, starting | failed |
+| `failure` (write error) | recording, pausing | paused with the finished segments, `notStored`, the capture closes, `resume` is refused; failed with `notStored` when they are shorter than 0.5 s |
+| `failure` (write error) | stopping | the same, but finished instead of paused |
+| `failure` | paused | paused, the capture closes |
+| `joined` without a movie | pausing, stopping | paused or finished with the longest segment, `notStored`; failed when it is shorter than 0.5 s |
 
 Hiding the app sends no event; recording goes on. The movie: H.264, 300 × 300 (`videoMessageSide`), 1000 kbit/s, mirrored; AAC mono 44.1 kHz, 64 kbit/s; MP4, identity transform. The first 10 samples are skipped, the file starts at the first picture, and segments are joined and trimmed without encoding again.
 
-Tests: `VideoMessageMachineTests`, `VideoRecorderPipelineTests` and, with a synthetic camera that is read back from the file, `MacVideoMessageCaptureTests`.
+Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipelineTests`, `VideoRecorderLossTests` and, with a synthetic camera that is read back from the file, `MacVideoMessageCaptureTests`.
 
 **Violations of the old pipeline:** MEDIA-B5 (V2) and MEDIA-B6 (V1/V3), both fixed.
 

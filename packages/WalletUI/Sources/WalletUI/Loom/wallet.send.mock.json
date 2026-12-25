@@ -48,6 +48,50 @@
         }
       ]
     },
+    "rtl": {
+      "direction": "rtl",
+      "state": {
+        "locale": {"decimalSeparator": null, "groupingSeparator": null},
+        "opening": "done",
+        "recipientSince": -1,
+        "amountIntro": -1,
+        "data": {
+          "ready": true,
+          "isPeerMode": true,
+          "hasSelectedPeer": true,
+          "hasRecipient": true,
+          "recipient": {
+            "hasPeer": true,
+            "peerId": "1",
+            "avatar": "",
+            "name": "Alice",
+            "username": "alice",
+            "address": "UQDYzZmfsrGzhObKJUw4gzdeIxEai3jAFbiGKGwxvxHinaPP",
+            "isLoading": false,
+            "canOpenPeer": true,
+            "fontFamily": "system",
+            "scale": 2
+          },
+          "amount": 12500000000,
+          "rate": 3.2,
+          "currency": "USD",
+          "balance": 50000000000,
+          "comment": "For the dinner",
+          "isLoading": false,
+          "hasWallet": true
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "change",
+            "args": [
+              "data"
+            ]
+          }
+        }
+      ]
+    },
     "fiat": {
       "state": {
         "locale": {"decimalSeparator": null, "groupingSeparator": null},

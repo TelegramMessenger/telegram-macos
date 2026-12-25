@@ -5,7 +5,9 @@ import AppKit
 #endif
 import ColorPalette
 import ThemeSettings
+#if !os(macOS)
 import ThemeTestSupport
+#endif
 import InAppSettings
 import Localization
 #if os(macOS)

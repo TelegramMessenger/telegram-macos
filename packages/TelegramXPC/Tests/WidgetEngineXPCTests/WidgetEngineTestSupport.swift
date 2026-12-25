@@ -96,8 +96,8 @@ final class StubWidgetEngine {
         }
         switch WidgetEngineWire.input(message.body) {
         case .open: reply(WidgetEngineWire.encode(text: nil))
-        case .call(_, .morph): if answersOperations { reply(WidgetEngineWire.encode(flag: false)) }
-        case .call(_, .evaluate): if answersOperations { reply(WidgetEngineWire.encode(text: nil)) }
+        case .call(.morph): if answersOperations { reply(WidgetEngineWire.encode(flag: false)) }
+        case .call(.evaluate): if answersOperations { reply(WidgetEngineWire.encode(text: nil)) }
         default: break
         }
     }

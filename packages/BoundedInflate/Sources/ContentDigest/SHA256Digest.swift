@@ -80,11 +80,7 @@ public struct SHA256Digest {
     #endif
 
     public mutating func update(_ data: Data) {
-        #if !canImport(CommonCrypto)
-        if data.withContiguousStorageIfAvailable({ self.update($0.span) }) != nil {
-            return
-        }
-        #endif
+        #if canImport(CommonCrypto)
         let chunkBytes = 1 << 16
         var start = data.startIndex
         while start < data.endIndex {
@@ -92,6 +88,9 @@ public struct SHA256Digest {
             update([UInt8](data[start..<end]))
             start = end
         }
+        #else
+        update(data.span)
+        #endif
     }
 
     public func finalize() -> [UInt8] {

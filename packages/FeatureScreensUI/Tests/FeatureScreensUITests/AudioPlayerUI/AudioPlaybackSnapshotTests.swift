@@ -48,11 +48,9 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         let context = FeatureTestAccountContext(), peerId = testPeerId(Namespaces.Peer.CloudUser, 7)
         let players = (0 ..< 2).map { _ in APChatMusicController(context: context, chatLocationInput: .peer(peerId: peerId, threadId: nil), isScheduled: false, index: nil) }
         let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        var shared: APController = players[0], hooks = AudioPlayerUIHooks()
-        hooks.getAudioPlayer = { _ in shared }
-        hooks.showInlinePlayer = { player, _ in shared = player }
-        XCTAssertTrue(hooks.playOrToggle(message, context) { players[1] } === players[1])
-        XCTAssertTrue(shared === players[1])
+        context.sharedContext.audio = players[0]
+        XCTAssertTrue(APController.playOrToggle(message, in: context) { players[1] } === players[1])
+        XCTAssertTrue(APController.current(context) === players[1])
     }
 
     func testLibraryFollowsOnePlayerAndLetsGoOfTheWindow() throws {
@@ -62,11 +60,7 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         navigation.frame = content.bounds
         content.addSubview(navigation.view)
         let players = [7, 8].map { APChatMusicController(context: context, chatLocationInput: .peer(peerId: testPeerId(Namespaces.Peer.CloudUser, $0), threadId: nil), isScheduled: false, index: nil) }
-        var ended = 0, hooks = AudioPlayerUIHooks()
-        defer { AudioPlayerUIHooks.install(AudioPlayerUIHooks()) }
-        hooks.getAudioPlayer = { _ in players[1] }
-        hooks.endInlinePlayer = { _, _ in ended += 1 }
-        AudioPlayerUIHooks.install(hooks)
+        context.sharedContext.audio = players[1]
         func listens(_ player: APController) -> Bool { (Mirror(reflecting: player).superclassMirror?.superclassMirror?.children.first { $0.label == "listeners" }?.value as? [Weak<AnyObject>])?.contains { $0.value != nil } == true }
         InlineAudioPlayer(controller: players[0], context: context).show(in: navigation)
         XCTAssertTrue(listens(players[0]) && !navigation.hasHeader(.audio))
@@ -84,6 +78,6 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         NotificationCenter.default.post(name: Window.didResignKeyNotification, object: window)
         XCTAssertTrue(window.isMovable)
         players[1].complete()
-        XCTAssertTrue(!listens(players[1]) && ended == 1)
+        XCTAssertTrue(!listens(players[1]) && context.sharedContext.endedAudio == 1)
     }
 }

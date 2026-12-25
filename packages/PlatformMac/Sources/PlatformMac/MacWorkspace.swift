@@ -36,17 +36,6 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).map(MacRunningApplication.init)
     }
 
-    func observeRunningApplications(withBundleIdentifier bundleIdentifier: String, _ handler: @escaping () -> Void) -> PlatformObservation {
-        let center = workspace.notificationCenter
-        let observers = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification].map { name in
-            center.addObserver(forName: name, object: nil, queue: .main) { notification in
-                let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                if app?.bundleIdentifier == bundleIdentifier { handler() }
-            }
-        }
-        return PlatformBlockObservation { observers.forEach { center.removeObserver($0) } }
-    }
-
     private var workspace: NSWorkspace { NSWorkspace.shared }
     lazy var distributed: NotificationCenter = DistributedNotificationCenter.default()
     func open(_ url: URL) -> Bool { workspace.open(url) }

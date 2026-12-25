@@ -146,6 +146,10 @@ sh core-xprojects/nova-engine/nova-engine/build.sh \
   third-party/widget-sandbox/packages/nova-engine
 ```
 
+On Linux the same command writes `NovaEngineFFI.artifactbundle` instead of the xcframework: the static library for
+this machine with the same header, for a `binaryTarget` of SwiftPM 6.2 or newer. `core-xprojects/nova-engine/tests/test-linux.sh
+submodules/nova third-party/widget-sandbox/packages/nova-engine` tests it. widget-sandbox doesn't use it yet.
+
 Package resolution stops until it is built ("local binary target 'NovaEngineFFI' … does
 not contain a binary artifact"), and the app never builds without it: Nova is the only
 JavaScript engine widgets have. widget-sandbox's macOS branch

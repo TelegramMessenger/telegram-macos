@@ -196,7 +196,7 @@ extension ChatHistoryRowActions {
         guard chatInteraction.mode != .preview,
               reactionIsEligible(for: message, entry: entry, isPeerSavedMessages: chatInteraction.isPeerSavedMessages) else { return false }
         let context = chatInteraction.interactionContext
-        let value = ChatHistoryUIHooks.shared.reactionSettings(context).quickReaction
+        let value = ((context as? ReactionsContextProviding)?.reactionSettings ?? .default).quickReaction
         var reaction: MessageReaction.Reaction?
             
         let messageId = message.id
@@ -229,7 +229,7 @@ extension ChatHistoryRowActions {
                 return false
             }
             if context.isFrozen {
-                AppActions.perform(.chatInterfaceFreezeAlert, context)
+                context.freezeAlert()
             } else {
                 chatAnalyticsReact(reaction, message: message, isTags: context.peerId == message.id.peerId, via: .click)
                 context.reactions.react(messageId, reaction: reaction, values: ChatHistoryUIHooks.shared.messageNewReactions(message, reaction.toUpdate(), context.peerId == message.id.peerId))

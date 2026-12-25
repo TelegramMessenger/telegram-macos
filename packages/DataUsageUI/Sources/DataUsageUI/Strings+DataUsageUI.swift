@@ -14,6 +14,9 @@ enum L {
         static var memoryWarningLessThen1GB: String { Localization.translate(key: "System.MemoryWarning.LessThen1GB", hash: 0x69a9c94a90f87318) }
         static var memoryWarningOK: String { Localization.translate(key: "System.MemoryWarning.OK", hash: 0xf392f203dd876151) }
         static func memoryWarningText(_ p1: String) -> String { Localization.translate(key: "System.MemoryWarning.Text", hash: 0x7172485d3f8ee411, [p1]) }
+        static func memoryWarningVideoCut(_ p1: String) -> String { Localization.translate(key: "System.MemoryWarning.VideoCut", hash: 0x82a4a3b05f3f875b, [p1]) }
+        static func memoryWarningVideoKept(_ p1: String) -> String { Localization.translate(key: "System.MemoryWarning.VideoKept", hash: 0x28aee1b19fcf761d, [p1]) }
+        static var memoryWarningVideoLost: String { Localization.translate(key: "System.MemoryWarning.VideoLost", hash: 0x5ae7f1ade13c039a) }
         static func memoryWarningVoiceCut(_ p1: String) -> String { Localization.translate(key: "System.MemoryWarning.VoiceCut", hash: 0x3f285a5c9fb2541c, [p1]) }
         static var memoryWarningVoiceLost: String { Localization.translate(key: "System.MemoryWarning.VoiceLost", hash: 0x288834731404b351) }
     }

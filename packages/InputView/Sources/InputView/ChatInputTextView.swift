@@ -68,13 +68,6 @@ public protocol ChatInputTextViewDelegate: AnyObject {
     func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool
 }
 
-public extension ChatInputTextViewDelegate {
-    func inputTextCanTranslate() -> Bool { return false }
-    func inputTextTranslateLockIcon() -> LoomImage? { return nil }
-    func inputTextTranslateSelected() { }
-    func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
-}
-
 public final class ChatInputTextView: PlatformTextEditorHost {
     public let scrollView: ScrollView
 
@@ -311,7 +304,13 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         Platform.current.compositor.commit()
     }
     
+    private func endCustomEmojiBeforeTyping() {
+        guard self.textView.typingAttributes[TextInputAttributes.customEmoji] != nil else { return }
+        self.textView.typingAttributes[TextInputAttributes.customEmoji] = nil
+    }
+
     public func editorSelectionChanged() {
+        self.endCustomEmojiBeforeTyping()
         if self.isPreservingSelection {
             return
         }
@@ -511,6 +510,7 @@ extension ChatInputTextView {
                 return false
             }
         }
+        self.endCustomEmojiBeforeTyping()
         self.updateTypingForegroundColor()
         return true
     }

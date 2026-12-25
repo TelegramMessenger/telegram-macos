@@ -3,7 +3,7 @@ import Foundation
 
 private var assetFileLoaderKey: UInt8 = 0
 
-public struct AssetFile: ThumbnailAsset {
+public struct AssetFile {
     public let urlAsset: AVURLAsset
 
     public init(url: URL, options: [String: Any]? = nil, loader: AssetByteLoader? = nil) {
@@ -15,9 +15,7 @@ public struct AssetFile: ThumbnailAsset {
         urlAsset = asset
     }
 
-    public func thumbnails(composition: AVVideoComposition?) -> AssetThumbnails {
-        urlAsset.thumbnails(composition: composition)
-    }
+    public var thumbnails: AssetThumbnails { AssetThumbnails(asset: urlAsset, composition: nil) }
 }
 
 public final class AssetByteLoader: NSObject, AVAssetResourceLoaderDelegate {

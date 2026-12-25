@@ -143,7 +143,7 @@ class CallsTests(unittest.TestCase):
             self.assertIn(f'void *{library} = dlopen("{soname}", RTLD_LAZY | RTLD_GLOBAL);\n', text)
         self.assertIn('load(libX11, "XFlush", XFlush_pointer) &&\n        load(libXfixes, "XFixesDestroyRegion", XFixesDestroyRegion_pointer);\n', text)
         self.assertIn("void XFixesDestroyRegion(Display *display, XserverRegion region) {\n    return XFixesDestroyRegion_pointer(display, region);\n}\n", text)
-        self.assertIn("return loaded ? openDisplay(name) : nullptr;", text)
+        self.assertIn("return started ? openDisplay(name) : nullptr;", text)
 
     def test_every_x11_signature_becomes_a_stand_in(self):
         signatures = (calls.HERE / "x11.sigs").read_text()

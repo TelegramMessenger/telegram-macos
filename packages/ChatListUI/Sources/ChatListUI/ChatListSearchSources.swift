@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import InputDataUI
 import Postbox
@@ -217,9 +218,9 @@ struct ChatListSearchSources {
         case let .common(groupId):
             if !isHashtag, options.contains(.chats), tags.isEmpty {
                 let inLink: Signal<Peer?, NoError>
-                if groupId == .root, let link = AppActions.perform(.chatListInApp, context, (query, nil)) ?? nil {
+                if groupId == .root, let link = context.username(inLink: query) {
                     inLink = HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in
-                        AppActions.perform(.chatResolveUsername, link.context, link.username) ?? .single(nil)
+                        resolveUsername(username: link.username, context: context)
                     }
                 } else { inLink = .single(nil) }
                 let terms = ([query.lowercased()] + query.transformKeyboard).uniqueElements

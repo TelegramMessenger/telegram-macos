@@ -8,7 +8,9 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramTheme
+#if canImport(TgVoipWebrtc)
 import TgVoipWebrtc
+#endif
 
 private func activeCall(from info: GroupCallInfo) -> CachedChannelData.ActiveCall {
     .init(id: info.id, accessHash: info.accessHash, title: info.title, scheduleTimestamp: info.scheduleTimestamp, subscribedToScheduled: info.subscribedToScheduled, isStream: info.isStream)
@@ -34,13 +36,8 @@ public func getGroupCallPanelData(context: any AccountContextProtocol, peerId: P
                     }
                 }
                 return Signal { subscriber in
-                    guard let callContext = AppActions.perform(.callsCoreCachedGroupCallContexts, context) else {
-                        subscriber.putNext(nil)
-                        subscriber.putCompletion()
-                        return EmptyDisposable
-                    }
                     let disposable = MetaDisposable()
-                    callContext.impl.syncWith { impl in
+                    AccountGroupCallContextCacheImpl.shared.impl.syncWith { impl in
                         let cached = impl.get(account: context.account, engine: context.engine, peerId: peerId, isChannel: isChannel, call: .init(activeCall), isMuted: true, e2eContext: nil)
                         disposable.set((cached.context.panelData |> deliverOnMainQueue).start(next: { panelData in
                             cached.keep()

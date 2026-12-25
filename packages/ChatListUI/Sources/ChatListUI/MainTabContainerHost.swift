@@ -125,7 +125,7 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
         }
         stack.insert(tab, at: index)
         surface.reload()
-        tab.controller.updateContainerContentInsets(contentInsets, transition: .immediate)
+        tab.controller.updateContainerContentInsets(contentInsets)
         didChangeTabs()
     }
 
@@ -158,7 +158,7 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
             if wasCurrent {
                 show(tab, index: index)
             } else {
-                tab.controller.updateContainerContentInsets(contentInsets, transition: .immediate)
+                tab.controller.updateContainerContentInsets(contentInsets)
             }
         }
         surface.reload()
@@ -213,7 +213,7 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
 
     private func applyInsets() {
         for tab in tabs {
-            tab.controller.updateContainerContentInsets(contentInsets, transition: .immediate)
+            tab.controller.updateContainerContentInsets(contentInsets)
         }
     }
 
@@ -263,7 +263,7 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
         }
         controller._frameRect = self.controller.bounds
         surface.chrome?.stopFade(controller)
-        controller.updateContainerContentInsets(contentInsets, transition: .immediate)
+        controller.updateContainerContentInsets(contentInsets)
         controller.viewWillAppear(false)
         screen?.handle("show", [.string(MainTabBarModel.key(item))])
         screen?.loomView?.updateNow()

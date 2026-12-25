@@ -29,9 +29,8 @@ public extension ChatUIHooks {
 }
 
 public extension ChatHistoryModelHooks {
-    static func installChat(showAboutCocoonModal: @escaping (any AccountContextProtocol) -> Void = { _ in },
-                            getChatInterfaceTempState: @escaping ((any AccountContextProtocol)?, PeerId?, Int64?) -> ChatInterfaceTempState? = { _, _, _ in nil }) {
-        install(ChatHistoryModelHooks(showAboutCocoonModal: showAboutCocoonModal, getChatInterfaceTempState: getChatInterfaceTempState, textInputStateContextQueryRange: { state, includeContext in
+    static func installChat() {
+        install(ChatHistoryModelHooks(textInputStateContextQueryRange: { state, includeContext in
             textInputStateContextQueryRangeAndType(state, includeContext: includeContext).map { ($0.0, ChatInputContextQueryTypes(rawValue: $0.1.rawValue), $0.2) }
         }, replaceEmojis: { $0.emojiShortcutReplacements(skipping: $1) }, interactiveDiceEmojis: { InteractiveEmojiConfiguration.with(appConfiguration: $0).emojis }, filterVisibleMessages: { account, messages in
             let visibility = HiddenChatsContext.context(for: account).current
@@ -43,10 +42,11 @@ public extension ChatHistoryModelHooks {
 }
 
 public extension MediaRecorderHooks {
-    static func installChat(recordingNotStored: @escaping (any AccountContextProtocol, Double?) -> Void = { _, _ in }) {
+    static func installChat(recordingNotStored: @escaping (any AccountContextProtocol, Double?) -> Void = { _, _ in },
+                            videoNotStored: @escaping (any AccountContextProtocol, Double?, Bool) -> Void = { _, _, _ in }) {
         install(MediaRecorderHooks(setPendingRecording: { interaction, data, analytics, request in
             guard let interaction = interaction as? ChatInteraction else { request?.end(); return }
             interaction.recordingSubmissionPromise.set(data |> map { ($0, analytics, request) })
-        }, clearRecordingState: { ($0 as? ChatInteraction)?.update { $0.withoutRecordingState() } }, recordingNotStored: recordingNotStored))
+        }, clearRecordingState: { ($0 as? ChatInteraction)?.update { $0.withoutRecordingState() } }, recordingNotStored: recordingNotStored, videoNotStored: videoNotStored))
     }
 }

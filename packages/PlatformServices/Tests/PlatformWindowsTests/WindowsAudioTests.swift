@@ -17,6 +17,7 @@ final class WindowsAudioTests: XCTestCase {
         private(set) var prepareCount = 0
         private(set) var interruptCount = 0
         private(set) var closeCount = 0
+        var closeTakes: TimeInterval = 0
         private var writeCallback: (([UInt8]) -> Void)?
 
         var onWrite: (([UInt8]) -> Void)? {
@@ -88,6 +89,7 @@ final class WindowsAudioTests: XCTestCase {
         }
 
         func close() {
+            Thread.sleep(forTimeInterval: closeTakes)
             withLock {
                 closeCount += 1
                 interrupted = true
@@ -613,6 +615,17 @@ final class WindowsAudioTests: XCTestCase {
         wait(for: [released], timeout: 4)
         XCTAssertEqual(device.closes, 1)
         XCTAssertEqual(source.calls, 0)
+    }
+
+    func testCloseReturnsOnlyWhenTheDeviceIsClosed() throws {
+        let host = FakeAudioHost()
+        let audio = WindowsAudio(host: host)
+        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: RampPCMSource()))
+        let device = try XCTUnwrap(host.openedDevices.last)
+        device.closeTakes = 0.05
+        XCTAssertTrue(output.start())
+        output.close()
+        XCTAssertEqual(device.closes, 1)
     }
 
     func testRepeatedStartAndImmediateDropClosesEveryDeviceCleanly() throws {

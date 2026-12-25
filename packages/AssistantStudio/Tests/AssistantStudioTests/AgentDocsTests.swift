@@ -139,6 +139,7 @@ final class AgentDocsTests: XCTestCase {
         """
         let ids = Set(LoomDocs.searchIndex.sections.map(\.id))
         XCTAssertTrue(LoomDesignReview.findings(DesignReviewRulesTests.allRulesViolationSource).allSatisfy { ids.contains($0.guide) })
+        try XCTSkipUnless(StudioCaptureSupport.hasSoftwareSnapshot, "LoomView.snapshotPNG returns nil without a software rasterizer")
         let rendered = LoomDesignReview.render(source: okSource, prelude: LoomPrelude.telegram, context: context, themes: themes, height: 300)
         XCTAssertEqual(rendered.errors, [])
         XCTAssertEqual(rendered.renders.count, 4)

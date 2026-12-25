@@ -294,3 +294,8 @@ test "without premium the first folder reorders when All Chats is not first" {
     move("folder.2", to: 1)
     expectCall("foldersSidebar.move", args: [0, 1], count: 1)
 }
+
+test "the hole for the unread count changes sides with the badge" {
+    expect(indexOf(folderMask(["iw": 40, "ih": 36, "bw": 20, "bh": 20], false), "M36 ") > 0)
+    expect(indexOf(folderMask(["iw": 40, "ih": 36, "bw": 20, "bh": 20], true), "M4 ") > 0)
+}
