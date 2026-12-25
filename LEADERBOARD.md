@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10099 | Legend | 146 | 103 | 456 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10199 | Legend | 146 | 103 | 556 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9607 | Legend | 715 | 99 | 170 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7310 | Legend | 337 | 60 | 3431 |
@@ -94,7 +94,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 56 | [@govbss-spec](https://github.com/govbss-spec) | 595 | Core | 12 | 7 | 6 |
 | 57 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 58 | [@larrymandes](https://github.com/larrymandes) | 538 | Core | 28 | 2 | 29 |
+| 58 | [@larrymandes](https://github.com/larrymandes) | 563 | Core | 29 | 2 | 29 |
 | 59 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 60 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 61 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
