@@ -319,7 +319,7 @@ public struct EditedImageData : Equatable {
             return EmptyDisposable
         } |> runOn(resourcesQueue)
 
-        guard allowsAnimation, drawPaintings, data.hasAnimatedStickers,
+        guard allowsAnimation, drawPaintings, data.hasAnimatedStickers, Platform.current.videoMedia != nil,
               PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else {
             return still
         }

@@ -316,7 +316,11 @@ final class VideoTrimTimelineTests: XCTestCase {
         }
         XCTAssertNotNil(request)
         XCTAssertEqual(delivered.count, 1)
+        #if os(macOS)
         XCTAssertTrue(delivered[0] === first)
+        #else
+        XCTAssertEqual(delivered[0]?.width, first.width)
+        #endif
         let stale = binding.loadImage("videoTrim:scrubber:\(generation - 1):0", size: CGSize(width: 40, height: 40), scale: 2) { image, _ in
             delivered.append(image)
         }

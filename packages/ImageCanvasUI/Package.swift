@@ -9,7 +9,11 @@ let portableOnly = true
 #endif
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
-let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]
+let macTests: [Target.Dependency] = portableOnly ? [] : [
+    .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
+    .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), "MediaDecodeXPC",
+]
+let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoStreamingWriterTests.swift", "VideoEditorSpaceKeyTests.swift"]
 
 let package: Package
 if !portableOnly || hasEngine {
@@ -38,7 +42,7 @@ package = Package(
             dependencies: [
                 "CanvasMetrics", "PhotoEditing", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
                 "TelegramMedia", "LottiePlayer", "MediaDecodeXPC", "TelegramContext", "OnDeviceSpeech", "InputDataUI",
-                "LoomTelegram",
+                "ImageDecodeXPC", "LoomTelegram",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
@@ -48,11 +52,10 @@ package = Package(
             name: "ImageCanvasUITests",
             dependencies: [
                 "ImageCanvasUI", "PhotoEditing", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
-                .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
-                .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), "MediaDecodeXPC", .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-            ] + macTests),
+            ] + macTests, exclude: portableOnly ? macTestFiles : []),
     ]
 )
 } else {
