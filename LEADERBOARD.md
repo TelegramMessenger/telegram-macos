@@ -75,11 +75,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@egoritak](https://github.com/egoritak) | 987 | Legend | 21 | 10 | – |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 847 | Legend | 16 | 9 | – |
 | 38 | [@korolevpavel](https://github.com/korolevpavel) | 824 | Legend | 44 | 1 | 106 |
-| 39 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 40 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 792 | Legend | 19 | 9 | 9 |
-| 41 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 42 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
-| 43 | [@vezmenov](https://github.com/vezmenov) | 762 | Legend | 20 | 6 | – |
+| 39 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
+| 40 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
+| 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 792 | Legend | 19 | 9 | 9 |
+| 42 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
+| 43 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
 | 44 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 45 | [@Zeosp](https://github.com/Zeosp) | 743 | Legend | 18 | 6 | 50 |
 | 46 | [@le-sanzhar](https://github.com/le-sanzhar) | 735 | Legend | 13 | 8 | 9 |
