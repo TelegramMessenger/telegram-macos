@@ -7,6 +7,7 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import TelegramContext
+import TelegramEngineBackend
 import LottiePlayer
 
 final class QrStudioExportSticker {
@@ -131,8 +132,7 @@ func qrStudioDecodeExportSticker(context: any AccountContextProtocol, file: Tele
     guard pixelSide > 0 else { return .single(nil) }
     let paint: PlatformColor? = tint ?? (file.isCustomTemplateEmoji ? .white : nil)
     let queue = firstFrameOnly ? qrStudioPreviewDecodeQueue : qrStudioExportDecodeQueue
-    guard let resourcePath = AppActions.perform(.stickerResourcePath, context, file) else { return .single(nil) }
-    return resourcePath
+    return LoomStickerBrowser.resourcePath(context.engine, file)
         |> timeout(10.0, queue: queue, alternate: .single(nil))
         |> deliverOn(queue)
         |> map { $0.flatMap { qrStudioExportFrames(file: file, path: $0, pixelSide: pixelSide, tint: paint, firstFrameOnly: firstFrameOnly) } }

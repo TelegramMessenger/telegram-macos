@@ -6,7 +6,6 @@ final class PlatformVideoMediaTests: XCTestCase {
     private final class Media: PlatformVideoMedia {
         var seconds: [Double] = []
 
-        func sizeAndDuration(path: String) -> (size: CGSize, duration: Double)? { nil }
         func previewImage(path: String, pathExtension: String, maximumSize: CGSize, seconds: Double, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage? {
             self.seconds.append(seconds)
             return openByteSource == nil ? .empty : nil

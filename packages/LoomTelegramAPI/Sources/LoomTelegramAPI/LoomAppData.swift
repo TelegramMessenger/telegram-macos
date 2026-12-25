@@ -169,7 +169,7 @@ public struct LoomProxyFields {
     }
 }
 
-public enum LoomProfileCommand {
+public indirect enum LoomProfileCommand {
     case colors, birthdayPrivacy, pickBirthday, limit(about: Bool, length: Int)
     case pickAvatar(String, String), cancelAvatar, active(Bool), dispose
 }

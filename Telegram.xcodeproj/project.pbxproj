@@ -565,7 +565,6 @@
 		E999B3BF645609D61A8A1C80 /* ChatHeaderPanels in Frameworks */ = {isa = PBXBuildFile; productRef = EF919C395081AD37DF4EB193 /* ChatHeaderPanels */; };
 		EDCED24F7E84452EACF1D7FB /* TelegramLinks in Frameworks */ = {isa = PBXBuildFile; productRef = 8FA6B684E86A434A964AF09D /* TelegramLinks */; };
 		F41C7BA10C5394E00696ADC0 /* MediaRecorderHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3613FFCB2FFCD8C88AC786A /* MediaRecorderHooksInstall.swift */; };
-		37EB8B93C14C4F85BACC1DF3 /* VideoRecorderPresentationHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = B52BC76578A447A581C48F5D /* VideoRecorderPresentationHooksInstall.swift */; };
 		F6679659E4D9A18FC9DBFF58 /* Exports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0622EFB547D10790F4F02F6D /* Exports.swift */; };
 		F9BDA3E6C3D34B80915B5263 /* InputDataUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8F9D13B4F3C94F7BB3E2A0AC /* InputDataUI */; };
 		590D1DC90A3B4A2BAEC56948 /* FeatureNavigation in Frameworks */ = {isa = PBXBuildFile; productRef = B582ABF3AF2642E0BFC80011 /* FeatureNavigation */; };
@@ -583,10 +582,8 @@
 		849F8A7EE8041BF98FBB8AAA /* EntertainmentUI in Frameworks */ = {isa = PBXBuildFile; productRef = DCAED028205C3E2E585FC212 /* EntertainmentUI */; };
 		E4DE6C9E47626A24B1A918AC /* PreviewSenderUI in Frameworks */ = {isa = PBXBuildFile; productRef = 66D10A3FB399F0E2A40A92C3 /* PreviewSenderUI */; };
 		AD1A8F34C7B34ED65CCDDB40 /* ChatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 49AB5936420B8E66741742E7 /* ChatUI */; };
-		464028EB2E6C1AA293AC1E1D /* ChatHistoryModelHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40518D3C845EEAB366E872 /* ChatHistoryModelHooksInstall.swift */; };
 		3D7E4C18318A9F29313300CE /* PeerInfoUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18EEEEECCB8B6B4E8A8F6EC6 /* PeerInfoUIHooksInstall.swift */; };
 		EBC7C6DBE14CC0AAE9DDAF07 /* AudioPlayerUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EF94D52412AB4BCE1C82301 /* AudioPlayerUIHooksInstall.swift */; };
-		DAEB89DF532E7C1A4DC938A3 /* ChannelAdminUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A8E9A36ABF745A0E02660F9 /* ChannelAdminUIHooksInstall.swift */; };
 		D8132C0A446015960C4F9DEE /* ShareUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF3C2DC0276C336C945CFF0A /* ShareUIHooksInstall.swift */; };
 		8B09F9C014E907AE80910FE9 /* ChatListUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01456D5203088EC1D3D48E9E /* ChatListUIHooksInstall.swift */; };
 		F215CDCF89407F8501ECC60D /* GroupCallScreenUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CC80D01275FAA7FCDE0488 /* GroupCallScreenUIHooksInstall.swift */; };
@@ -661,7 +658,6 @@
 		E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */; };
 		6826413903BCC0373C2104AA /* AccountManagerSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */; };
 		3B2D64C42967244B82FE206B /* DatabaseKeyRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */; };
-		CC11FAB07FF8D44C77390F52 /* ColdStartStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20C3CFEC0110546E4A4109F0 /* ColdStartStrings.swift */; };
 		55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */; };
 		4B9679F90FE2EF0F0FD21C7A /* PasscodeUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47318F78978A06BD3FA4B985 /* PasscodeUIHooksInstall.swift */; };
 		C0DEBACC1000000000000001 /* AccountResetSupport in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEBACC1000000000000003 /* AccountResetSupport */; };
@@ -1632,7 +1628,6 @@
 		9F7B741022296FD7006610E4 /* SharedNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedNotificationManager.swift; sourceTree = "<group>"; };
 		726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AccountManagerSetup.swift; sourceTree = "<group>"; };
 		1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DatabaseKeyRotation.swift; sourceTree = "<group>"; };
-		20C3CFEC0110546E4A4109F0 /* ColdStartStrings.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ColdStartStrings.swift; sourceTree = "<group>"; };
 		9F7D422922240403007B68BB /* AccountContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountContext.swift; sourceTree = "<group>"; };
 		1F23E8BB864BDAF5DC25E351 /* AccountContext+UIActions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "AccountContext+UIActions.swift"; sourceTree = "<group>"; };
 		E41694621D15F7EA8DE34EC3 /* DockControl.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DockControl.swift; sourceTree = "<group>"; };
@@ -1666,10 +1661,8 @@
 		BFC1FBA976950789AFDC11F8 /* TelegramCallsCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramCallsCore; path = packages/TelegramCallsCore; sourceTree = "<group>"; };
 		C2016F431EAA4967003AF981 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/ShareViewController.strings"; sourceTree = "<group>"; };
 		C2016F451EAA4967003AF981 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/Localizable.strings"; sourceTree = "<group>"; };
-		AA40518D3C845EEAB366E872 /* ChatHistoryModelHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatHistoryModelHooksInstall.swift; sourceTree = "<group>"; };
 		18EEEEECCB8B6B4E8A8F6EC6 /* PeerInfoUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PeerInfoUIHooksInstall.swift; sourceTree = "<group>"; };
 		3EF94D52412AB4BCE1C82301 /* AudioPlayerUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioPlayerUIHooksInstall.swift; sourceTree = "<group>"; };
-		0A8E9A36ABF745A0E02660F9 /* ChannelAdminUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChannelAdminUIHooksInstall.swift; sourceTree = "<group>"; };
 		EF3C2DC0276C336C945CFF0A /* ShareUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ShareUIHooksInstall.swift; sourceTree = "<group>"; };
 		01456D5203088EC1D3D48E9E /* ChatListUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatListUIHooksInstall.swift; sourceTree = "<group>"; };
 		A1CC80D01275FAA7FCDE0488 /* GroupCallScreenUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GroupCallScreenUIHooksInstall.swift; sourceTree = "<group>"; };
@@ -1827,7 +1820,6 @@
 		E64BED76F5F0416925F8157C /* AccountContextConformance.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AccountContextConformance.swift; sourceTree = "<group>"; };
 		F0FBEF6A73A2A8EABDCC2720 /* TelegramThemeHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TelegramThemeHooksInstall.swift; sourceTree = "<group>"; };
 		F3613FFCB2FFCD8C88AC786A /* MediaRecorderHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaRecorderHooksInstall.swift; sourceTree = "<group>"; };
-		B52BC76578A447A581C48F5D /* VideoRecorderPresentationHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VideoRecorderPresentationHooksInstall.swift; sourceTree = "<group>"; };
 		FF4AC2C74FEF078584A9A354 /* AuthUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AuthUI; path = packages/AuthUI; sourceTree = "<group>"; };
 		8A29BD92BE35D8BFCD606D73 /* ChatExportUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChatExportUI; path = packages/ChatExportUI; sourceTree = "<group>"; };
 		797F34EC29B82055D2B6F617 /* FeatureScreensUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FeatureScreensUI; path = packages/FeatureScreensUI; sourceTree = "<group>"; };
@@ -2875,7 +2867,6 @@
 				9581701332EEE28922DCF4AF /* Dock.swift */,
 				726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */,
 				1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */,
-				20C3CFEC0110546E4A4109F0 /* ColdStartStrings.swift */,
 				E64BED76F5F0416925F8157C /* AccountContextConformance.swift */,
 				9F7D422B222415C9007B68BB /* SharedAccountContext.swift */,
 				27CEA34C27B2A31B00472CB1 /* SupportAccountContext.swift */,
@@ -3333,8 +3324,6 @@
 				3EF94D52412AB4BCE1C82301 /* AudioPlayerUIHooksInstall.swift */,
 				65A5BA380D1B6F76FA565FDF /* BrowserHooksInstall.swift */,
 				694BC93769D0422AC9308ED5 /* CallsCoreHooksInstall.swift */,
-				0A8E9A36ABF745A0E02660F9 /* ChannelAdminUIHooksInstall.swift */,
-				AA40518D3C845EEAB366E872 /* ChatHistoryModelHooksInstall.swift */,
 				BFA27691A4B5D2C357418516 /* ChatHistoryUIHooksInstall.swift */,
 				0B2EB301E42F123389E007B6 /* ChatInputUIHooksInstall.swift */,
 				554B601E15396C04F91A9E21 /* ChatInterfaceHooksInstall.swift */,
@@ -3366,7 +3355,6 @@
 				56476F0CAFE1B8E84B91B0D2 /* InstantPageRenderHooksInstall.swift */,
 				A290137C51BC0DCC4E64A4B0 /* LottieRenderHooksInstall.swift */,
 				F3613FFCB2FFCD8C88AC786A /* MediaRecorderHooksInstall.swift */,
-				B52BC76578A447A581C48F5D /* VideoRecorderPresentationHooksInstall.swift */,
 				7AD0D55E31358C5FFD43F7B3 /* MediaRenderHooksInstall.swift */,
 				B3EBE4DBE4891EF6D05DB56D /* PaymentsHooksInstall.swift */,
 				18EEEEECCB8B6B4E8A8F6EC6 /* PeerInfoUIHooksInstall.swift */,
@@ -5072,17 +5060,14 @@
 				4B9679F90FE2EF0F0FD21C7A /* PasscodeUIHooksInstall.swift in Sources */,
 				E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */,
 				55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */,
-				CC11FAB07FF8D44C77390F52 /* ColdStartStrings.swift in Sources */,
 				A9BDB73AA29A9BFA116FCA8A /* FeatureNavigationHooksInstall.swift in Sources */,
 				0D5921F9B5563A1D0CEC7240 /* MemoryPressureMonitor.swift in Sources */,
 				BD2936A2750E3FE6BCE9E2B3 /* DeclareEncodables.swift in Sources */,
 				0559C406EB7D21559190974E /* SkinWindowTitlebar.swift in Sources */,
 				2044E554BD4864CC673C6741 /* Spotlight.swift in Sources */,
 				56EBFD2B3EFA2379AFACDF40 /* InstantPageRenderHooksInstall.swift in Sources */,
-				464028EB2E6C1AA293AC1E1D /* ChatHistoryModelHooksInstall.swift in Sources */,
 				3D7E4C18318A9F29313300CE /* PeerInfoUIHooksInstall.swift in Sources */,
 				EBC7C6DBE14CC0AAE9DDAF07 /* AudioPlayerUIHooksInstall.swift in Sources */,
-				DAEB89DF532E7C1A4DC938A3 /* ChannelAdminUIHooksInstall.swift in Sources */,
 				D8132C0A446015960C4F9DEE /* ShareUIHooksInstall.swift in Sources */,
 				8B09F9C014E907AE80910FE9 /* ChatListUIHooksInstall.swift in Sources */,
 				F215CDCF89407F8501ECC60D /* GroupCallScreenUIHooksInstall.swift in Sources */,
@@ -5122,7 +5107,6 @@
 				C3DE885F0790451E9D758EAD /* PollResultsHooksInstall.swift in Sources */,
 				7415E10BDD9D893298084BAF /* GalleryUIHooksInstall.swift in Sources */,
 				F41C7BA10C5394E00696ADC0 /* MediaRecorderHooksInstall.swift in Sources */,
-				37EB8B93C14C4F85BACC1DF3 /* VideoRecorderPresentationHooksInstall.swift in Sources */,
 				7B1578F6DEB008625ED7386C /* StarsHooksInstall.swift in Sources */,
 				E10BCFA94FC9D8B59747ED2F /* ProxyHooksInstall.swift in Sources */,
 				63CDEBCB582D5F44D0C67788 /* PremiumHooksInstall.swift in Sources */,

@@ -68,10 +68,6 @@ public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String?
 }
 
 func mediaBoxFirstFrame(path: String, maximumSize: CGSize) -> LoomPixelImage? {
-    mediaBoxAsset(path: path, pathExtension: "mov").thumbnails(composition: nil).firstFrame(size: maximumSize)
-}
-
-public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> Signal<([LoomPixelImage], Bool), NoError> {
-    generateVideoScrubberThumbs(for: AssetFile(url: URL(fileURLWithPath: path)), composition: nil, size: size, count: count, gradually: true, blur: true)
+    mediaBoxAsset(path: path, pathExtension: "mov").thumbnails.firstFrame(size: maximumSize)
 }
 #endif

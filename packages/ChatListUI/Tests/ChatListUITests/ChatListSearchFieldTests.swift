@@ -1,5 +1,5 @@
 import XCTest
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import ColorPalette
 import LoomCore
 import TelegramTheme
@@ -8,16 +8,18 @@ import TelegramTheme
 
 final class ChatListSearchFieldTests: XCTestCase {
     func testTheHeaderSlotIsTheLoomDrawnFieldAroundTheNativeEditor() {
-        let field = ChatListSearchField(frame: NSMakeRect(10, 0, 280, 30))
+        let field = ChatListSearchField(frame: CGRect(x: 10, y: 0, width: 280, height: 30))
         XCTAssertTrue(field.searchView is LoomView)
+        #if canImport(AppKit)
         XCTAssertNil(field.loom.host)
-        XCTAssertEqual(field.searchView.frame, NSMakeRect(10, 0, 280, 30))
-        field.searchView.frame = NSMakeRect(10, 0, 300, 30)
-        XCTAssertEqual(field.searchView.frame, NSMakeRect(10, 0, 300, 30))
+        #endif
+        XCTAssertEqual(field.searchView.frame, CGRect(x: 10, y: 0, width: 280, height: 30))
+        field.searchView.frame = CGRect(x: 10, y: 0, width: 300, height: 30)
+        XCTAssertEqual(field.searchView.frame, CGRect(x: 10, y: 0, width: 300, height: 30))
     }
 
     func testEmbeddingTheFieldPreservesTheQueryAndRestoresTheStyle() throws {
-        let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30))
+        let field = ChatListSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30))
         let view = field.loom
         let background = view.style.background
         field.setString("hello")
@@ -31,7 +33,7 @@ final class ChatListSearchFieldTests: XCTestCase {
     }
 
     func testTheFieldReportsQueryAndFocusThroughLoom() {
-        let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30))
+        let field = ChatListSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30))
         field.setString("hello")
         XCTAssertEqual(field.query, "hello")
         XCTAssertFalse(field.isEmpty)
@@ -44,9 +46,9 @@ final class ChatListSearchFieldTests: XCTestCase {
     }
 
     func testDraggingOverARightToLeftQueryWithANumberSelectsWithoutAnException() throws {
-        #if compiler(>=6.4)
+        #if canImport(AppKit) && compiler(>=6.4)
         if #available(macOS 27.0, *) {
-            let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30))
+            let field = ChatListSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30))
             let input = field.loom.textInput
             input.string = "hi \u{648} 2026"
             input.layoutManager?.ensureLayout(for: input.textContainer!)
@@ -67,7 +69,7 @@ final class ChatListSearchFieldTests: XCTestCase {
     }
 
     func testTheBoxPlacementReachesTheChromeDocument() throws {
-        let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30))
+        let field = ChatListSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30))
         let chrome = try XCTUnwrap(field.searchView as? LoomView)
         field.place(3)
         XCTAssertEqual(chrome.runtime.value(of: "placement"), .double(3))
@@ -75,14 +77,16 @@ final class ChatListSearchFieldTests: XCTestCase {
         XCTAssertEqual(chrome.runtime.value(of: "placement"), .double(1))
     }
 
+    #if canImport(AppKit)
     func testTheMagnifierKeepsItsPointSizeAtEveryBackingScale() {
         UITestBootstrap.install()
         for scale in [1, 2] as [CGFloat] {
             let style = ChatListSearchField.style(theme.search, imageScale: scale)
             XCTAssertEqual(style.imageScale, scale)
-            let view = LoomSearchField(frame: NSMakeRect(0, 0, 280, 30), style: style)
+            let view = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30), style: style)
             XCTAssertEqual(view.icon.frame.size, TelegramThemeHooks.shared.image(.iconSearchField).size)
             XCTAssertEqual(view.clear.frame.size, TelegramThemeHooks.shared.image(.iconSearchClear).size)
         }
     }
+    #endif
 }

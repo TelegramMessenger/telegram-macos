@@ -166,8 +166,8 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         XCTAssertThrowsError(try picture(open(WideChromaFilm.rgb, in: client))) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
     }
 
-    private func stream(_ data: Data, _ budget: MediaDecodeSurfaceBudget) -> (PortableMediaStream, (MediaDecodeAnswer) -> MediaDecodeAnswer) {
-        let stream = PortableMediaStream(size: Int64(data.count), kind: .playback(audio: false), budget: budget)
+    private func stream(_ data: Data, _ budget: MediaDecodeSurfaceBudget) -> (MediaDecodeHelperStream, (MediaDecodeAnswer) -> MediaDecodeAnswer) {
+        let stream = MediaDecodeHelperStream(size: Int64(data.count), kind: .playback(audio: false), budget: budget)
         return (stream, { first in
             var answer = first
             while let need = answer.reply.need { answer = stream.supply(offset: need.offset, bytes: Data(data.dropFirst(Int(need.offset)).prefix(need.count))) }

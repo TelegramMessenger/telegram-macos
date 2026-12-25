@@ -3678,8 +3678,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     @discardableResult
-    func runPrompt(_ prompt: String) -> Bool {
+    func runPrompt(_ prompt: String, after news: String? = nil) -> Bool {
         guard checkStorage() else { return false }
+        if let news { receive(news) }
         failedPrompt = nil
         let failed: () -> Void = { [weak self] in
             self?.failedPrompt = prompt

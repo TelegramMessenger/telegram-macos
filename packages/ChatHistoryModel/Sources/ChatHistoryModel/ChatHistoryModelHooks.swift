@@ -15,8 +15,6 @@ public struct ChatInputContextQueryTypes: OptionSet {
 }
 
 public struct ChatHistoryModelHooks {
-    public let showAboutCocoonModal: (any AccountContextProtocol) -> Void
-    public let getChatInterfaceTempState: ((any AccountContextProtocol)?, PeerId?, Int64?) -> ChatInterfaceTempState?
     public let textInputStateContextQueryRange: (ChatTextInputState, Bool) -> (Range<String.Index>, ChatInputContextQueryTypes, Range<String.Index>?)?
     public let replaceEmojis: (String, [NSRange]) -> [(range: NSRange, emoji: String)]
     public let interactiveDiceEmojis: (AppConfiguration) -> [String]
@@ -28,8 +26,6 @@ public struct ChatHistoryModelHooks {
     public let toast: (String, any AccountContextProtocol) -> Void
 
     public init(
-        showAboutCocoonModal: @escaping (any AccountContextProtocol) -> Void = { _ in },
-        getChatInterfaceTempState: @escaping ((any AccountContextProtocol)?, PeerId?, Int64?) -> ChatInterfaceTempState? = { _, _, _ in nil },
         textInputStateContextQueryRange: @escaping (ChatTextInputState, Bool) -> (Range<String.Index>, ChatInputContextQueryTypes, Range<String.Index>?)? = { _, _ in nil },
         replaceEmojis: @escaping (String, [NSRange]) -> [(range: NSRange, emoji: String)] = { _, _ in [] },
         interactiveDiceEmojis: @escaping (AppConfiguration) -> [String] = { _ in [] },
@@ -40,7 +36,6 @@ public struct ChatHistoryModelHooks {
         isDownloable: @escaping (AutomaticMediaDownloadSettings, Message) -> Bool = { _, _ in false },
         toast: @escaping (String, any AccountContextProtocol) -> Void = { _, _ in }
     ) {
-        self.showAboutCocoonModal = showAboutCocoonModal; self.getChatInterfaceTempState = getChatInterfaceTempState
         self.textInputStateContextQueryRange = textInputStateContextQueryRange
         self.replaceEmojis = replaceEmojis; self.interactiveDiceEmojis = interactiveDiceEmojis
         self.filterVisibleMessages = filterVisibleMessages; self.expiredStoryMonochromeFile = expiredStoryMonochromeFile

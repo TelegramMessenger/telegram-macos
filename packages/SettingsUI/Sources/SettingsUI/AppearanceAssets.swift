@@ -362,15 +362,14 @@ public final class AppearanceAssets: LoomBoundLibrary {
         nameColors.set(combineLatest(queue: .mainQueue(), context.engine.accountData.observeAvailableColorOptions(scope: .profile), context.engine.accountData.observeAvailableColorOptions(scope: .replies)).start(next: { [weak self] _ in
             self?.send?()
         }))
-        let cloudThemesSignal = AppActions.perform(.settingsCloudThemes, context) ?? .single(CloudThemesCachedData(themes: []))
-        let signal = combineLatest(queue: .mainQueue(), data, cloudThemesSignal, appearanceSignal)
+        let signal = combineLatest(queue: .mainQueue(), data, context.cloudThemeList, appearanceSignal)
         let disposable = signal.start(next: { [weak self] preferences, cloud, appearance in
             let (settings, autoNight, icons, dock) = preferences
             guard let self else { return }
             if appearance.presentation.colors.parent.isMonochrome || (autoNight.theme.cloud == nil && autoNight.theme.local.isMonochrome) {
                 MonochromeThemeIntroStore.markTried()
             }
-            self.snapshot = Snapshot(settings: settings, cloudThemes: cloud.themes, autoNight: autoNight, appearance: appearance, dockIcons: icons, dock: dock)
+            self.snapshot = Snapshot(settings: settings, cloudThemes: cloud, autoNight: autoNight, appearance: appearance, dockIcons: icons, dock: dock)
             self.accentRevision &+= 1
             self.send?()
         })

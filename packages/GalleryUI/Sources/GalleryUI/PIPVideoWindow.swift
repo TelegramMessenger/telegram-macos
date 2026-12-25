@@ -26,7 +26,7 @@ private final class PictureInPictureSession {
     private var eventGlobalMonitor: PlatformObservation?
     private let lookAtMessageDisposable = MetaDisposable()
 
-    init(_ control: SVideoController, item: MGalleryItem, viewer: GalleryViewer, origin: CGPoint) {
+    init(_ control: SVideoController, panel: PlatformAuxiliaryWindow, item: MGalleryItem, viewer: GalleryViewer, origin: CGPoint) {
         self.viewer = viewer
         self.control = control
         let minSize = control.view.frame.size.aspectFilled(CGSize(width: 120, height: 120))
@@ -35,7 +35,8 @@ private final class PictureInPictureSession {
         restoreRect = CGRect(origin: origin, size: control.view.frame.size)
         self.item = item
         let frame = CGRect(origin: origin, size: size)
-        panel = Platform.current.application.makeAuxiliaryWindow(.media, contentRect: frame, title: "")!
+        self.panel = panel
+        panel.setFrame(frame)
         events = Hosts.current.popupWindow(frame)
         let host = stage.view
         host.frame = CGRect(origin: .zero, size: size)
@@ -175,9 +176,9 @@ public var hasPictureInPicture: Bool {
     return window != nil
 }
 
-func showPipVideo(control: SVideoController, viewer: GalleryViewer, item: MGalleryItem, origin: CGPoint) {
+func showPipVideo(control: SVideoController, panel: PlatformAuxiliaryWindow, viewer: GalleryViewer, item: MGalleryItem, origin: CGPoint) {
     closePipVideo()
-    window = PictureInPictureSession(control, item: item, viewer: viewer, origin: origin)
+    window = PictureInPictureSession(control, panel: panel, item: item, viewer: viewer, origin: origin)
     window?.show()
 }
 

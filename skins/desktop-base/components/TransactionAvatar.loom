@@ -1,7 +1,9 @@
 component TransactionAvatar(image, pending = false) {
     ZStack(alignment: .topLeading) {
         if pending {
-            TransactionAvatarFace(image: image).mask(path: "M0 0 H40 V40 H0 Z M44.1421 4.8579 C44.1421 9.8285 40.1127 13.8579 35.1421 13.8579 C30.1716 13.8579 26.1421 9.8285 26.1421 4.8579 C26.1421 -0.1127 30.1716 -4.1421 35.1421 -4.1421 C40.1127 -4.1421 44.1421 -0.1127 44.1421 4.8579 Z", fillRule: "evenOdd")
+            SideCutout(path: "M0 0 H40 V40 H0 Z M44.1421 4.8579 C44.1421 9.8285 40.1127 13.8579 35.1421 13.8579 C30.1716 13.8579 26.1421 9.8285 26.1421 4.8579 C26.1421 -0.1127 30.1716 -4.1421 35.1421 -4.1421 C40.1127 -4.1421 44.1421 -0.1127 44.1421 4.8579 Z", width: 40, height: 40) {
+                TransactionAvatarFace(image: image)
+            }
         } else {
             TransactionAvatarFace(image: image)
         }

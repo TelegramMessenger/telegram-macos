@@ -208,6 +208,10 @@ final class StoryInputComposer {
         let sendAs = sendAsHost?.view.frame.size
         let storySize = StoryLayoutView.size
         let stageX = Double(bar.stageX), pageWidth = Double(bar.view.superview?.frame.width ?? size.width)
+        let price: Value = arguments.chatSession.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
+        let starPrice: Value = state.messageStarPrice.map { .int(Int($0)) } ?? .null
+        let hasUnread = state.lastHideMessageId.map { last in messages?.messages.contains { $0.id.id > last } == true } ?? false
+        let sendAsSize: Value = sendAs.map { .record(["on": true, "w": .double($0.width), "h": .double($0.height)]) } ?? .null
         let facts: Value = .record([
             "animated": .bool(animated), "stageX": .double(stageX), "pageWidth": .double(pageWidth),
             "live": .bool(isLive), "windowWidth": .double(size.width), "windowHeight": .double(size.height),
@@ -218,12 +222,10 @@ final class StoryInputComposer {
             "fieldEmpty": .bool(field.textView.string().isEmpty), "presentationEmpty": .bool(state.input.inputText.isEmpty),
             "voice": .bool(state.recordType == .voice), "sharable": .bool(story?.sharable == true),
             "forwardingDisabled": .bool(story?.storyItem.isForwardingDisabled == true), "canCopyLink": .bool(story?.canCopyLink == true),
-            "price": arguments.chatSession.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null,
-            "starPrice": state.messageStarPrice.map { .int(Int($0)) } ?? .null,
+            "price": price, "starPrice": starPrice,
             "pendingStars": .int(Int(messages?.pendingMyStars ?? 0)), "totalStars": .int(Int(messages?.totalStars ?? 0)),
             "messagesEmpty": .bool(messages?.messages.isEmpty == true), "hidden": .bool(state.lastHideMessageId != nil),
-            "unread": .bool(state.lastHideMessageId.map { last in messages?.messages.contains { $0.id.id > last } == true } ?? false),
-            "sendAs": sendAs.map { .record(["on": true, "w": .double($0.width), "h": .double($0.height)]) } ?? .null,
+            "unread": .bool(hasUnread), "sendAs": sendAsSize,
             "like": .record(["hasReaction": .bool(bar.hasReaction), "reaction": bar.reactionValue,
                 "reactionAnimated": .bool(bar.reactionAnimated), "wideInput": .bool(state.wideInput), "emojiState": .int(Int(state.emojiState.rawValue))]),
             "background": .string(PlatformColor.blackTransparent.storyInputHex), "dot": .string(darkPalette.accent.storyInputHex),

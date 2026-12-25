@@ -14,6 +14,11 @@ import LoomSignalBridge; import FoundationUtils; import Colors; import TelegramT
 @testable import ChatUI
 
 final class ChatAssistantRowsTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        UITestBootstrap.install()
+    }
+
     private let me = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100)), firstName: "Me")
     private let assistant = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_990_777_001)), accessHash: nil, firstName: "AI", lastName: "Assistant", username: nil, phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
@@ -100,7 +105,8 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(first.canvas.superview == nil && second.canvas.isDescendant(of: list.view))
         list.set(newestFirst: [], animated: false)
         list.view.updateNow()
-        XCTAssertTrue(second.canvas.superview == nil && second.canvas.layer?.sublayers?.isEmpty == false)
+        XCTAssertNil(second.canvas.superview)
+        XCTAssertEqual(second.canvas.layer?.sublayers?.isEmpty, false)
     }
 
     func testAssistantAudioSelectsTheDeliveredResourceWithSavedMessagesAsTheHost() throws {

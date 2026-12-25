@@ -21,6 +21,10 @@ on ink() {
     result = ["duration": 0.5, "timelineCurve": "easeInOut", "params": ["color": map(range(16), i => i / 15)]]
 }
 
+on fill(from, to) {
+    result = ["opacity": [from, to], "duration": 0.5, "timelineCurve": "default"]
+}
+
 func radiusAt(t, center, size, feather) {
     let dx = max(center[0], size[0] - center[0])
     let dy = max(center[1], size[1] - center[1])

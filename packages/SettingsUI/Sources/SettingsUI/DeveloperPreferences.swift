@@ -138,7 +138,6 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
     func perform(_ request: LoomActionRequest, call _: LoomCall) {
         switch request.fields {
         case .developerSet(let key, let on): set(key, on: on)
-        case .developerRestart: restartApp()
         case .developerLogs:
             if let logs = ApiEnvironment.containerURL?.appendingPathComponent("logs") { Platform.current.workspace.activateFileViewerSelecting([logs]) }
         case .developerPlugins: SettingsPluginHooks.open?(context)

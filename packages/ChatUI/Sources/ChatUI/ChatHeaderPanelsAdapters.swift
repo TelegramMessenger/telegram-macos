@@ -31,8 +31,11 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
     }
 }
 
-extension ContainedViewLayoutTransition {
-    var motion: Value { isAnimated ? ["duration": .double(duration), "curve": .string(timingFunction.loomMotionCurve)] : .null }
+extension LoomCurve {
+    var motion: Value {
+        let name = if case let .timing(name) = kind { name == "easeInEaseOut" ? "easeInOut" : name } else { "spring" }
+        return ["duration": .double(duration), "curve": .string(name)]
+    }
 }
 
 private let installChatHeaderPanelsHooksOnce: Void = {

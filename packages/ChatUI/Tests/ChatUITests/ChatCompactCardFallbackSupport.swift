@@ -53,7 +53,6 @@ func installChatHistoryTestHooks(
         participantModerationMenuItems: { _, _, _, _ in [] },
         showFragmentAdsInfo: { _, _, _, _ in },
         showTranslateModal: { _, _, _, _, _, _, _, _, _ in },
-        makeDownloadSearch: { _ in },
         makeForwardMessagesObject: { _, _, _, _, _ in forwardObject() },
         antiSpamBotConfiguration: { _ in fatalError() },
         checkForUpdates: {},
@@ -62,8 +61,6 @@ func installChatHistoryTestHooks(
             return []
         },
         makeReactionsWindow: { _, _, _, _, _, _ in fatalError() },
-        currentCountriesConfiguration: { _ in fatalError() },
-        reactionSettings: { _ in .default },
         wallet: ChatHistoryWalletHooks(withWalletAvailability: { _, done in done(false) }, walletContext: { _ in nil }, showWalletTransaction: { _, _, _, _, _, _ in }, resolveTonAddress: { _, _, _ in .single(nil) })
     )
     hooks.linkValues = { text, _, _, _, _, _, _, _, _ in

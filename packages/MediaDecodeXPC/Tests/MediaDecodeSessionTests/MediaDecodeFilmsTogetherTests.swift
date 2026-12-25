@@ -13,11 +13,11 @@ private struct Picture: Equatable, CustomStringConvertible {
 
 private final class Film {
     let data: Data
-    let stream: PortableMediaStream
+    let stream: MediaDecodeHelperStream
 
-    init(_ data: Data, _ budget: MediaDecodeSurfaceBudget, _ kind: PortableMediaStream.Kind = .playback(audio: false)) {
+    init(_ data: Data, _ budget: MediaDecodeSurfaceBudget, _ kind: MediaDecodeStreamKind = .playback(audio: false)) {
         self.data = data
-        stream = PortableMediaStream(size: Int64(data.count), kind: kind, budget: budget)
+        stream = MediaDecodeHelperStream(size: Int64(data.count), kind: kind, budget: budget)
     }
 
     private func finish(_ first: MediaDecodeAnswer) -> MediaDecodeAnswer {

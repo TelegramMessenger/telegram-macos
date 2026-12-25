@@ -1,10 +1,24 @@
 struct TIFFLab {
-    let levels: Int
+    enum Encoding {
+        case photoshop
+        case cie
+        case icc
+    }
+
+    private let white: Int
+    private let signBit: Int
+    private let step: Float
+
+    init(levels: Int, encoding: Encoding = .photoshop) {
+        white = encoding == .icc && levels == 65536 ? 65280 : levels - 1
+        signBit = encoding == .cie ? levels / 2 : 0
+        step = Float(levels / 256)
+    }
 
     @inline(__always)
     func color(_ lightness: Int, _ a: Int, _ b: Int) -> SIMD3<UInt8> {
-        let step = Float(levels / 256), y = (Float(lightness) * 100 / Float(levels - 1) + 16) / 116
-        let x = y + (Float(a) / step - 128) / 500, z = y - (Float(b) / step - 128) / 200
+        let y = (Float(min(lightness, white)) * 100 / Float(white) + 16) / 116
+        let x = y + (Float(a ^ signBit) / step - 128) / 500, z = y - (Float(b ^ signBit) / step - 128) / 200
         let light = TIFFProfile.light(0.9642 * Self.straight(x), Self.straight(y), 0.8249 * Self.straight(z)) * 16384
         let place = SIMD3<Int32>(light.clamped(lowerBound: .zero, upperBound: SIMD3(repeating: 16384)) + 0.5)
         let encoded = TIFFProfile.encoded

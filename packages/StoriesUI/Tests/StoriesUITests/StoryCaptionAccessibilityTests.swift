@@ -14,7 +14,7 @@ import XCTest
 
 final class StoryCaptionAccessibilityTests: XCTestCase {
     override func setUp() {
-        StoriesTestTheme.install()
+        StoriesTestTheme.installWithApplication()
         let accessibilityEnabled = Platform.accessibilityTreeEnabled
         Platform.accessibilityTreeEnabled = true
         addTeardownBlock { Platform.accessibilityTreeEnabled = accessibilityEnabled }

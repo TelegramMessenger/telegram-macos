@@ -32,18 +32,18 @@ struct ModelPreviewFailurePolicy {
         try? Data(build.utf8).write(to: marker, options: .atomic)
     }
 
-    func contains(_ descriptor: Int32, format: String) -> Bool {
-        guard let size = Platform.current.regularFiles.readOnlySize(descriptor, maximumBytes: ModelPreviewLimits.standard.maxFileSize) else { return false }
-        return quarantine.contains(size: size, format: format) { Self.digest(descriptor, size: size) }
+    func contains(_ file: FileHandle, format: String) -> Bool {
+        guard let size = Platform.current.regularFiles.readOnlySize(file, maximumBytes: ModelPreviewLimits.standard.maxFileSize) else { return false }
+        return quarantine.contains(size: size, format: format) { Self.digest(file, size: size) }
     }
 
-    mutating func record(_ descriptor: Int32, format: String) {
-        guard let size = Platform.current.regularFiles.readOnlySize(descriptor, maximumBytes: ModelPreviewLimits.standard.maxFileSize),
-              let digest = Self.digest(descriptor, size: size) else { return }
+    mutating func record(_ file: FileHandle, format: String) {
+        guard let size = Platform.current.regularFiles.readOnlySize(file, maximumBytes: ModelPreviewLimits.standard.maxFileSize),
+              let digest = Self.digest(file, size: size) else { return }
         quarantine.record(size: size, format: format, digest: digest)
-        guard let file, let bytes = quarantine.data else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? bytes.write(to: file, options: .atomic)
+        guard let ledger = self.file, let bytes = quarantine.data else { return }
+        try? FileManager.default.createDirectory(at: ledger.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? bytes.write(to: ledger, options: .atomic)
     }
 
     mutating func recordFailure(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
@@ -54,15 +54,15 @@ struct ModelPreviewFailurePolicy {
         quarantine.allowsConnection(now: now)
     }
 
-    private static func digest(_ descriptor: Int32, size: Int64) -> Data? {
+    private static func digest(_ file: FileHandle, size: Int64) -> Data? {
         var hash = SHA256Digest()
-        guard Platform.current.regularFiles.readChunks(descriptor, size: size, consume: { hash.update($0) }) else { return nil }
+        guard Platform.current.regularFiles.readChunks(file, size: size, consume: { hash.update($0) }) else { return nil }
         return Data(hash.finalize())
     }
 }
 
 public enum ModelPreviewFileDescriptor {
-    public static func acceptable(_ descriptor: Int32, maximumSize: Int64) -> Bool {
-        Platform.current.regularFiles.readOnlySize(descriptor, maximumBytes: maximumSize) != nil
+    public static func acceptable(_ file: FileHandle, maximumSize: Int64) -> Bool {
+        Platform.current.regularFiles.readOnlySize(file, maximumBytes: maximumSize) != nil
     }
 }

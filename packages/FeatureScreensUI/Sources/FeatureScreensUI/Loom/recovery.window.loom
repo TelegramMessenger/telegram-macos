@@ -1,14 +1,6 @@
 state hasGlow = true
 state appearance = "light"
 state icon = "recovery.icon"
-state symbols = [
-    "download": "recovery.symbol.download",
-    "ready": "recovery.symbol.ready",
-    "upToDate": "recovery.symbol.upToDate",
-    "warning": "recovery.symbol.warning",
-    "appStore": "recovery.symbol.appStore",
-    "website": "recovery.symbol.website"
-]
 state updateKind = "updater"
 state status = ["kind": "checking"]
 state openedExternal = false
@@ -27,6 +19,16 @@ func recoverySymbol(update, kind) =
     kind == "upToDate" ? "upToDate" :
     kind == "failed" ? "warning" :
     "activity"
+
+func recoverySymbolName(symbol) =
+    symbol == "ready" ? "checkmark.seal.fill" :
+    symbol == "upToDate" ? "checkmark.circle.fill" :
+    symbol == "warning" ? "exclamationmark.triangle.fill" :
+    symbol == "website" ? "safari.fill" :
+    symbol == "appStore" && symbolAvailable("arrow.down.app.fill") ? "arrow.down.app.fill" :
+    "arrow.down.circle.fill"
+
+func recoverySymbolInk(symbol) = symbol == "upToDate" ? "green" : symbol == "warning" ? "orange" : "accent"
 
 func recoveryContent(update, status, openedExternal) {
     let kind = status.kind ?? "checking"
@@ -83,12 +85,13 @@ func recoveryContent(update, status, openedExternal) {
     ]
 }
 
-func recoveryCard(content, symbols) {
+func recoveryCard(content) {
     let symbol = content.symbol
     return [
         "key": symbol + "|" + content.title,
         "spinning": symbol == "activity",
-        "symbol": symbol == "activity" ? "" : (symbols[symbol] ?? ""),
+        "symbol": recoverySymbolName(symbol),
+        "ink": recoverySymbolInk(symbol),
         "title": content.title,
         "detail": content.detail,
         "progress": content.progress
@@ -145,8 +148,8 @@ component StatusCard(card) {
         ZStack(alignment: .center) {
             if card.spinning {
                 BusyIndicator(variant: .standard, tone: "secondary").frame(width: 22, height: 22).accessibility(role: "none")
-            } else if card.symbol != "" {
-                Icon(name: card.symbol)
+            } else {
+                Glyph(name: card.symbol, color: card.ink).symbol(size: 22, weight: .semibold)
             }
         }.frame(width: 28, height: 28).margin(leading: 16)
         VStack(spacing: 0, alignment: .leading) {
@@ -162,7 +165,7 @@ component StatusCard(card) {
 
 ZStack(alignment: .topLeading) {
     let content = recoveryContent(updateKind, status, openedExternal)
-    let card = recoveryCard(content, symbols)
+    let card = recoveryCard(content)
     let continueTitle = l10n("CrashRecovery.ContinueAnyway")
     let websiteTitle = l10n("CrashRecovery.WebsiteLink")
     let resetTitle = l10n("CrashRecovery.Reset")

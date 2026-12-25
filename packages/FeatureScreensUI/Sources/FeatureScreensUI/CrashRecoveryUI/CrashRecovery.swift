@@ -89,8 +89,7 @@ private final class CrashRecoveryWindowController {
         render(animated: false)
         if case let .updater(updater) = update {
             disposable.set(updater.state.start(next: { [weak self] state in
-                CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { self?.enqueue(state) }
-                CFRunLoopWakeUp(CFRunLoopGetMain())
+                RunLoop.main.perform(inModes: [.common]) { self?.enqueue(state) }
             }))
             updater.check()
         }
@@ -104,8 +103,8 @@ private final class CrashRecoveryWindowController {
             return .invoked
         }
         window.presentDialog(size: CGSize(width: CrashRecoveryView.width, height: view.requiredHeight))
-        let quitMonitor = Platform.current.input.monitorLocal(matching: .keyDown) { event in
-            if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.charactersIgnoringModifiers == "q" {
+        let quitMonitor = Platform.current.input.monitorLocal([.keyDown]) { event in
+            if event.modifiers == .command, event.charactersIgnoringModifiers == "q" {
                 Platform.current.application.terminate()
                 return nil
             }
@@ -115,7 +114,7 @@ private final class CrashRecoveryWindowController {
         Platform.current.application.runModal(for: window)
         Analytics.shared.screens.hideStandalone(owner: self)
         if confirmingReset { Analytics.shared.screens.hideStandalone(owner: window) }
-        if let quitMonitor { quitMonitor.cancel() }
+        quitMonitor?.cancel()
         disposable.dispose()
         window.removeAllHandlers(for: self)
         window.orderOut(nil)
@@ -126,14 +125,13 @@ private final class CrashRecoveryWindowController {
         let scheduled = pendingState != nil
         pendingState = state
         guard !scheduled else { return }
-        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { [weak self] in
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
             guard let self, let pendingState = self.pendingState else { return }
             self.pendingState = nil
             guard self.state != pendingState else { return }
             self.state = pendingState
             self.render(animated: true)
         }
-        CFRunLoopWakeUp(CFRunLoopGetMain())
     }
     private func render(animated: Bool) { view.update(update: update, state: state, openedExternal: openedExternal, animated: animated) }
     private var externalURL: URL {

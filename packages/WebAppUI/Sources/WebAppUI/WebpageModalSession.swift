@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineStickerLayer; import ChatModeTypes
 import FeatureNavigation
 import LockdownDialogs
 import AppAnalytics
@@ -678,14 +678,16 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             delay(0.1, closure: { [weak self] in self?.webAppReady() })
         case "web_app_switch_inline_query":
             if let data = bot, let json, let query = json["query"] as? String {
-                let inputQuery = "@\(data.addressName ?? "") " + query
+                let action: ChatInitialAction = .inputText(text: .init(inputText: "@\(data.addressName ?? "") " + query), behavior: .automatic)
                 updateState { $0.needConfirmation = false }
                 if let chatTypes = json["chat_types"] as? [String], !chatTypes.isEmpty {
-                    AppActions.perform(.browserShareInlineQuery, context, (inputQuery, chatTypes, nil, {}))
+                    LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.topic(chatTypes) { [context] peerId, threadId in
+                        if let threadId { AppActions.perform(.chatOpenTopic, context, (peerId, threadId, action)) } else { context.openChat(.peer(peerId), action: action, additional: true) }
+                    }])
                     close()
                 } else {
                     close()
-                    AppActions.perform(.browserShareInlineQuery, context, (inputQuery, nil, data.id, {}))
+                    context.openChat(.peer(data.id), action: action, additional: true)
                 }
             }
         case "web_app_setup_main_button": updateBottomButton(.main, payload: json)

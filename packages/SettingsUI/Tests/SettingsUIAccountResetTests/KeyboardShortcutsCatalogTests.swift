@@ -1,5 +1,5 @@
-import AppKit
-import LoomAppKit; import Colors
+import InAppSettings
+import PlatformServices
 import XCTest
 @testable import SettingsUI
 
@@ -52,8 +52,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         var stored: Data?
         shortcuts.install(store: Shortcuts.Store(load: { stored }, save: { stored = $0 }))
         shortcuts.catalogProvider = { catalog }
-        let window = settingsTestWindow()
-        window.shortcuts = shortcuts
+        let window = window(shortcuts)
         defer { window.close() }
 
         let owner = NSObject()
@@ -69,7 +68,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         for action in editable {
             for shortcut in action.defaults {
                 runs.removeAll()
-                try send(shortcut, to: window)
+                press(shortcut, in: window)
                 XCTAssertEqual(runs, [action.id], "\(action.id) with \(shortcut.text)")
             }
         }
@@ -85,11 +84,11 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         for action in editable {
             let changed = try XCTUnwrap(KeyboardShortcut(try XCTUnwrap(overrides[action.id])))
             runs.removeAll()
-            try send(changed, to: window)
+            press(changed, in: window)
             XCTAssertEqual(runs, [action.id], "\(action.id) with \(changed.text)")
             for shortcut in action.defaults {
                 runs.removeAll()
-                try send(shortcut, to: window)
+                press(shortcut, in: window)
                 XCTAssertEqual(runs, [], "\(action.id) still runs on \(shortcut.text)")
             }
         }
@@ -102,7 +101,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         shortcuts.replaceSettings(ShortcutSettings())
         for action in editable {
             runs.removeAll()
-            try send(try XCTUnwrap(action.defaults.first), to: window)
+            press(try XCTUnwrap(action.defaults.first), in: window)
             XCTAssertEqual(runs, [action.id])
         }
     }
@@ -112,8 +111,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         let shortcuts = Shortcuts()
         shortcuts.install(store: Shortcuts.Store(load: { nil }, save: { _ in }))
         shortcuts.catalogProvider = { catalog }
-        let window = settingsTestWindow()
-        window.shortcuts = shortcuts
+        let window = window(shortcuts)
         defer { window.close() }
 
         let owner = NSObject()
@@ -131,14 +129,14 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         }
         for command in catalog.commands {
             runs.removeAll()
-            try send(try XCTUnwrap(KeyboardShortcut(try XCTUnwrap(custom[command.id]))), to: window)
+            press(try XCTUnwrap(KeyboardShortcut(try XCTUnwrap(custom[command.id]))), in: window)
             XCTAssertEqual(runs, [], "\(command.id) has no shortcut until one is added")
         }
         shortcuts.replaceSettings(ShortcutSettings(custom: custom))
         XCTAssertEqual(shortcuts.settings.custom, custom)
         for command in catalog.commands {
             runs.removeAll()
-            try send(try XCTUnwrap(KeyboardShortcut(try XCTUnwrap(custom[command.id]))), to: window)
+            press(try XCTUnwrap(KeyboardShortcut(try XCTUnwrap(custom[command.id]))), in: window)
             XCTAssertEqual(runs, [command.id])
         }
         shortcuts.replaceSettings(ShortcutSettings(custom: ["quick_search": "ctrl+opt+Q", "show_calls": "cmd+W"]))
@@ -157,27 +155,19 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         }
     }
 
-    private func send(_ shortcut: KeyboardShortcut, to window: Window) throws {
-        let event = try XCTUnwrap(SettingsTestEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: shortcut.modifiers.rawValue), timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: shortcut.key.rawValue) as? SettingsTestEvent)
-        event.target = window
-        window.sendEvent(event)
+    private func press(_ shortcut: KeyboardShortcut, in window: Window) {
+        UITestBootstrap.press(shortcut.key, "", shortcut.modifiers, in: window)
     }
-}
 
-private final class KeyWindow: Window {
-    override var isKeyWindow: Bool { true }
-}
-
-func settingsTestWindow() -> Window {
-    _ = NSApplication.shared
-    let window = KeyWindow(contentRect: NSRect(x: -19000, y: 0, width: 240, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.alphaValue = 0
-    window.orderBack(nil)
-    return window
-}
-
-final class SettingsTestEvent: NSEvent {
-    weak var target: Window?
-    override var window: NSWindow? { target }
+    private func window(_ shortcuts: Shortcuts) -> Window {
+        let window = settingsTestWindow()
+        #if os(macOS)
+        window.shortcuts = shortcuts
+        #else
+        let commands = Window.commands
+        Window.commands = { KeyboardShortcut(event: $0).map(shortcuts.commands) ?? [] }
+        addTeardownBlock { Window.commands = commands }
+        #endif
+        return window
+    }
 }

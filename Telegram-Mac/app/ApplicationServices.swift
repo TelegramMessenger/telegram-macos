@@ -8,6 +8,7 @@ import Foundation
 import Postbox
 import SettingsUI
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
@@ -46,7 +47,7 @@ final class ApplicationServices {
     }
 
     func observeAppearance(accountManager: AccountManager<TelegramAccountManagerTypes>, launchTheme: LaunchThemeSettings,
-                           localization: LaunchLocalization, rootPath: String, window: PlatformWindow & PlatformAppearanceWindow) {
+                           localization: LaunchLocalization, window: PlatformWindow & PlatformAppearanceWindow) {
         let themeSettings = launchTheme.settings, launch = TelegramSkins.shared.resolve(launchTheme.settings)
         LoomSkinHost.unskinned = launch.skinned ? skinBaseColors(themeSettings.palette) : nil
         let backingProperties = ValuePromise<CGFloat>(System.backingScale, ignoreRepeated: true)
@@ -119,18 +120,7 @@ final class ApplicationServices {
             backingProperties.set(System.backingScale)
         }
         subscriptions.add(followNightTheme(accountManager: accountManager, appearanceChanges: appearance.get(), systemIsDark: { Platform.current.application.effectiveAppearance == .dark }))
-        let appliedLocalization = AppliedLocalization(localization)
-        let storedLocalization = accountManager.sharedData(keys: [SharedDataKeys.localizationSettings]) |> map { view -> (PreferencesEntry, LocalizationEntryFingerprint)? in
-            guard let entry = view.entries[SharedDataKeys.localizationSettings] else {
-                return nil
-            }
-            return (entry, LocalizationEntryFingerprint(entry))
-        }
-        subscriptions.add((storedLocalization |> deliverOnMainQueue).start(next: { [weak self] value in
-            if let (entry, fingerprint) = value, let settings = appliedLocalization.update(entry, fingerprint: fingerprint) {
-                self?.app?.applyLaunchLocalization(PreparedUILocalization(settings), rootPath: rootPath)
-            }
-        }))
+        if let app { subscriptions.add(app.language.follow(accountManager, after: localization)) }
     }
 
     static func protectCaches(_ mediaBox: MediaBox, rootPath: String) {

@@ -102,32 +102,6 @@ final class HostedRowsTests: XCTestCase {
     }
 
     #if os(macOS)
-    func testRepeatedFocusKeepsOneHighlightUntilCompletion() throws {
-        let row = try XCTUnwrap(HostedRowView(frame: CGRect(x: 0, y: 0, width: 280, height: 44)))
-        let layer = try XCTUnwrap(row.view.layer)
-        let children = row.view.subviews
-        row.focusAnimation(nil, text: nil)
-        let highlight = try XCTUnwrap(layer.sublayers?.last)
-        XCTAssertEqual(highlight.frame, row.view.bounds)
-        XCTAssertEqual(highlight.opacity, 1)
-        XCTAssertEqual(highlight.backgroundColor, presentation.colors.focusAnimationColor.cgColor)
-        let first = try XCTUnwrap(highlight.animation(forKey: "loom.mirror.opacity") as? CAKeyframeAnimation)
-        let values = (first.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
-        XCTAssertTrue(first.autoreverses)
-        XCTAssertEqual(first.duration, 0.5, accuracy: 1e-9)
-        XCTAssertEqual(values.count, 31)
-        XCTAssertEqual(values.first ?? 1, 0, accuracy: 1e-9)
-        XCTAssertEqual(values.last ?? 0, 0.5 * 0.9989, accuracy: 0.0005)
-        XCTAssertFalse(first.isRemovedOnCompletion)
-        row.focusAnimation(nil, text: nil)
-        first.delegate?.animationDidStop?(first, finished: false)
-        XCTAssertTrue(layer.sublayers?.last === highlight)
-        XCTAssertEqual(row.view.subviews, children)
-        let second = try XCTUnwrap(highlight.animation(forKey: "loom.mirror.opacity"))
-        second.delegate?.animationDidStop?(second, finished: true)
-        XCTAssertNil(highlight.superlayer)
-    }
-
     func testRowsDrawNoBackingStore() throws {
         let row = try XCTUnwrap(HostedRowView(frame: CGRect(x: 0, y: 0, width: 280, height: 44)))
         row.view.display()

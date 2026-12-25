@@ -1,5 +1,4 @@
 import Foundation
-import PlatformServices
 import WidgetEngineContract
 import XCTest
 
@@ -50,7 +49,7 @@ final class WidgetEngineWireTests: XCTestCase {
         for bad in damaged(answer) { XCTAssertNil(WidgetEngineWire.answer(bad)) }
         for bad in [Data(), Data([2]), Data([1, 0])] { XCTAssertNil(WidgetEngineWire.flag(bad)) }
         let input = WidgetEngineWire.encodeOpen(features: "a,b", backend: "nova")
-        guard case let .open(.engine(features, backend), _)? = WidgetEngineWire.input(input) else { return XCTFail() }
+        guard case let .open(features, backend)? = WidgetEngineWire.input(input) else { return XCTFail() }
         XCTAssertEqual([features, backend], ["a,b", "nova"])
         for bad in damaged(input) + damaged(WidgetEngineWire.encode(.morph("<b>"))) + damaged(WidgetEngineWire.encode(.collectGarbage)) {
             XCTAssertNil(WidgetEngineWire.input(bad))

@@ -333,7 +333,7 @@ public class MGalleryItem {
         let image = combineLatest(self.image.get(), view.get()) |> map { [weak self] value, view in
             guard let self else { return }
             self.displayedView = view
-            guard let view = view.appKitView else { return }
+            guard let view = view as? LoomPlatformView else { return }
             Platform.current.compositor.begin(animated: self.disableAnimations ? false : nil)
             defer { Platform.current.compositor.commit() }
             view.layer?.contents = value.image?.identity
@@ -413,7 +413,7 @@ public class MGalleryItem {
 
     func releaseDisplayedImage() {
         image.set(.single(.image(nil, nil)))
-        displayedView?.appKitView?.layer?.contents = nil
+        (displayedView as? LoomPlatformView)?.layer?.contents = nil
     }
 
     func releaseRequestedImage() {

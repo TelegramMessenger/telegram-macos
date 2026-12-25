@@ -14,10 +14,11 @@ component StoryReplyToggle(t) {
         + "C" + str(x) + " " + str(y + 4 - k) + " " + str(x + 4 - k) + " " + str(y) + " " + str(x + 4) + " " + str(y) + "Z"
     ZStack(alignment: .topLeading) {
         if t.unread {
-            ZStack(alignment: .topLeading) {
-                Icon(name: t.icon.name).contentMode("").frame(width: t.icon.w, height: t.icon.h).margin(leading: ox, top: oy)
-            }.frame(width: 24, height: 24)
-                .mask(path: "M0 0H24V24H0Z" + hole, fillRule: "evenOdd")
+            SideCutout(path: "M0 0H24V24H0Z" + hole, width: 24, height: 24) {
+                ZStack(alignment: .topLeading) {
+                    Icon(name: t.icon.name).contentMode("").frame(width: t.icon.w, height: t.icon.h).margin(leading: ox, top: oy)
+                }.frame(width: 24, height: 24)
+            }
             Rect().fill(t.dot).cornerRadius(3).frame(width: 6, height: 6).margin(leading: dx, top: dy)
         } else {
             Icon(name: t.icon.name).contentMode("").frame(width: t.icon.w, height: t.icon.h).margin(leading: ox, top: oy)

@@ -15,3 +15,36 @@ public struct PlatformPDFLayout {
         (self.page, self.margin, self.maximumPages, self.maximumBytes) = (page, margin, maximumPages, maximumBytes)
     }
 }
+
+public enum PlatformPDFAlignment: Hashable {
+    case leading, center, trailing
+}
+
+public struct PlatformPDFFont: Hashable {
+    public let name: String?
+    public let size: CGFloat
+    public let isBold: Bool
+    public let isItalic: Bool
+    public let isMonospaced: Bool
+
+    public init(name: String? = nil, size: CGFloat, isBold: Bool = false, isItalic: Bool = false, isMonospaced: Bool = false) {
+        (self.name, self.size) = (name, size)
+        (self.isBold, self.isItalic, self.isMonospaced) = (isBold, isItalic, isMonospaced)
+    }
+}
+
+public protocol PlatformPDFFontValue {
+    var pdfFont: PlatformPDFFont { get }
+}
+
+public protocol PlatformPDFColorValue {
+    var pdfColor: PlatformColor { get }
+}
+
+extension PlatformPDFFont: PlatformPDFFontValue {
+    public var pdfFont: PlatformPDFFont { self }
+}
+
+extension PlatformColor: PlatformPDFColorValue {
+    public var pdfColor: PlatformColor { self }
+}

@@ -41,10 +41,11 @@ public final class PortalNetwork: PlatformNetwork {
             watch?.refresh { reply in bus.readNetworkStatus { reply($0?.path(from: address()) ?? .unknown) } }
         }
         let changes = bus.onNetworkChange { [pauses, schedule] in
-            Self.ask(again: pauses[...], in: rounds.begin(), of: rounds, on: queue, schedule: schedule, read)
+            guard let round = rounds.begin() else { return }
+            Self.ask(again: pauses[...], in: round, of: rounds, on: queue, schedule: schedule, read)
         }
         watch.follow(PlatformBlockObservation {
-            _ = rounds.begin()
+            rounds.cancel()
             changes.cancel()
         })
         read()
@@ -61,15 +62,10 @@ public final class PortalNetwork: PlatformNetwork {
 
     private final class Rounds {
         private let lock = NSLock()
-        private var last = 0
+        private var last: Int? = 0
 
-        func begin() -> Int {
-            lock.withLock {
-                last += 1
-                return last
-            }
-        }
-
+        func begin() -> Int? { lock.withLock { last? += 1; return last } }
+        func cancel() { lock.withLock { last = nil } }
         func isLast(_ round: Int) -> Bool { lock.withLock { round == last } }
     }
 }

@@ -53,7 +53,7 @@ final class VideoMessageSequenceTests: XCTestCase {
                 if !removed.isDisjoint(with: paths) { problems.append("a removed file is joined") }
                 replies.append(.joined(id, failsJoin ? nil : .init(path: path, seconds: max(Machine.shortest, machine.total))))
             case let .remove(paths): removed.formUnion(paths)
-            case .abandonJoin, .publish: break
+            case .abandonJoin, .publish, .notStored: break
             }
         }
     }

@@ -1,27 +1,18 @@
-import AppKit
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation
 import ColorPalette
-import ThemeSettings
-import InAppSettings
-import TelegramCoreBackend
+import LoomUI
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
+import ThemeSettings
 
 enum UITestBootstrap {
-    private static var retained: [NSImage] = []
-
     private static let installed: Void = {
-        _ = NSApplication.shared
-        NSApp.setActivationPolicy(.accessory)
         System.updateScaleFactor(2)
         System.liquidGlass = false
-        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] {
-            let image = TestImages.named(name)
-            _ = image.setName(name)
-            retained.append(image)
-        }
+        let image = LoomImage(size: CGSize(width: 16, height: 16))
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { LoomImage(TestImages.theme($0)) },
+            image: { _ in image },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },

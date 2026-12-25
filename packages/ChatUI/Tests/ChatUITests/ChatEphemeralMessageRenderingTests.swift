@@ -51,7 +51,7 @@ final class ChatEphemeralMessageRenderingTests: XCTestCase {
 
         let label = "Only visible to @a_very_long_bot_username"
         let badge = ChatCompactVisibilityBadge.Layout(title: label, incoming: false, maxWidth: 100)
-        XCTAssertTrue(badge.size.width > 28 && badge.size.width <= 100)
+        XCTAssertTrue(badge.size.width > 28 && badge.size.width <= 100, "\(badge.size)")
         let row = ChatCompactRowGeometry(.init(rowWidth: 480, isIncoming: true, sideButtons: 0, text: .init(size: CGSize(width: 12, height: 14), lastLine: nil, forcesLine: false), right: nil, visibilityBadge: badge.size))
         let badgeFrame = try XCTUnwrap(row.visibilityBadgeFrame)
         XCTAssertTrue(badgeFrame.maxY <= row.contentFrame.minY && badgeFrame.maxX <= row.bubbleFrame.maxX && badgeFrame.height == 30)

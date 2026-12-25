@@ -20,6 +20,7 @@ public protocol SharedAccountContextProtocol: AnyObject {
     var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> { get }
     func isLite(_ key: LiteModeKey) -> Bool
     func beginNewAuth(testingEnvironment: Bool)
+    func openAccount(id: AccountRecordId)
     func switchToAccount(id: AccountRecordId, action: LaunchNavigation?)
     var hasActiveCall: Bool { get }
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { get set }
@@ -28,3 +29,9 @@ public protocol SharedAccountContextProtocol: AnyObject {
     func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool)
     #endif
 }
+
+#if !SHARE
+public extension SharedAccountContextProtocol {
+    func openAccount(id: AccountRecordId) { switchToAccount(id: id, action: nil) }
+}
+#endif

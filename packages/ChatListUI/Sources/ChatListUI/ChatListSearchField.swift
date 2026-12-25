@@ -96,7 +96,7 @@ public final class ChatListSearchField {
     }
 
     private static func currentStyle() -> LoomSearchField.Style {
-        style(SearchTheme(theme.colors.background, theme.search.iconColor, { L.chatList.searchPlaceholder }, theme.search.textColor, theme.search.placeholderColor),
+        style(SearchTheme(theme.colors.background, theme.search.iconColor, { LoomKeyNames.label(L.chatList.searchPlaceholder) }, theme.search.textColor, theme.search.placeholderColor),
               imageScale: theme.scaleFactor)
     }
 

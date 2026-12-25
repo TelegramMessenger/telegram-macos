@@ -14,7 +14,6 @@ import WalletRules
 final class WalletLoomScreensTests: WalletUITestCase {
     override func tearDown() {
         AppActions.unregister(.walletAppPasslock)
-        AppActions.unregister(.walletOpenTonEarnings)
         super.tearDown()
     }
 
@@ -31,11 +30,8 @@ final class WalletLoomScreensTests: WalletUITestCase {
 
     func testWalletAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<Void, Signal<Bool, NoError>>.walletAppPasslock.name, "wallet.appPasslock")
-        XCTAssertEqual(AppAction<Void, Void>.walletOpenTonEarnings.name, "wallet.openTonEarnings")
         AppActions.register(.walletAppPasslock) { _, _ in .single(false) }
-        AppActions.register(.walletOpenTonEarnings) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.walletAppPasslock))
-        XCTAssertTrue(AppActions.isRegistered(.walletOpenTonEarnings))
     }
 
     @available(macOS 10.15, *)

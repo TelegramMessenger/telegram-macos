@@ -1577,7 +1577,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
         let items = LoomMenuHost.items(.list(entries)) { id in call.send(event, [id]) }
 
-        let reactions: Signal<[AvailableMessageEffects.MessageEffect], NoError> = (AppActions.perform(.previewSenderAvailableMessageEffects, context) ?? .single([])) |> deliverOnMainQueue |> take(1)
+        let reactions: Signal<[AvailableMessageEffects.MessageEffect], NoError> = context.engine.stickers.availableMessageEffects() |> map { $0?.messageEffects ?? [] } |> deliverOnMainQueue |> take(1)
 
         let peerId = chatSession.peerId
         let context = self.context

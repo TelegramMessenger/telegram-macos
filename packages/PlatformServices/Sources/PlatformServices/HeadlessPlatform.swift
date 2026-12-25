@@ -27,12 +27,14 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let glass: PlatformGlassFactory
     let geocoder: PlatformGeocoder
     let captureProtection: PlatformCaptureProtection
+    let screenSharing: PlatformScreenSharing?
     let codeSigning: PlatformCodeSigning
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
     var audio: PlatformAudio
     let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
+    let modelPreview: PlatformModelPreview?
     let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
@@ -50,7 +52,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
          videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
          geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
-         captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil) {
+         captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
+         modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -68,6 +71,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.audio = audio ?? UnavailableAudio()
         self.callSound = callSound ?? UnavailableCallSound()
         self.videoMedia = videoMedia
+        self.modelPreview = modelPreview
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
         self.geocoder = geocoder ?? UnavailableGeocoder()
@@ -75,6 +79,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.glass = glass ?? HeadlessGlass()
         self.captureProtection = captureProtection ?? UnavailableCaptureProtection()
         self.codeSigning = codeSigning ?? UnsignedCode()
+        self.screenSharing = screenSharing
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = input ?? application

@@ -1,5 +1,5 @@
 import XCTest
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 import TelegramTheme
 import Postbox
 import TelegramCore

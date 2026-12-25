@@ -1,9 +1,12 @@
 import ApiCredentials
+import AppWiring
 import Foundation
 import ImageDecodeXPC
+import InputDataUI
 import IsolatedProcess
 import LoomCore
 import LoomUI
+import MediaRecorder
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -119,7 +122,7 @@ final class AccountMediaTests: XCTestCase {
         _ = Self.outcome(Self.send(name, resource, type))
         var last: Message?
         _ = Self.wait {
-            last = message(name)
+            last = self.message(name)
             return last?.flags.contains(.Failed) == true || !untilItFails && (last?.media.first as? TelegramMediaFile)?.size != nil
         }
         let message = try XCTUnwrap(last)
@@ -400,5 +403,45 @@ final class AccountMediaTests: XCTestCase {
         for id in 100 ..< 150 { box.fetchedResource(LocalFileVideoMediaResource(randomId: Int64(id), path: Self.film.path), parameters: nil).start().dispose() }
         XCTAssertEqual(read(LocalFileVideoMediaResource(randomId: 149, path: Self.film.path)).value, try Data(contentsOf: Self.film))
         XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: temporaryMediaFolder + "\($0).mp4") } })
+    }
+
+    func testTheRecorderOfARoundVideoOpensAndEndsTheRecording() throws {
+        StartTheme.install { .standart }
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let context = StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+        let state = ChatRecordingVideoState(context: context, liveUpload: false, autohold: false)
+        var opened: [LoomScreenModal] = [], values: [String: Any] = [:], finish: ((Value) -> Void)?, resets = 0
+        let hooks = videoRecorderPresentationHooks { _, native, onResult in
+            (values, finish) = (native, onResult)
+            opened.append(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as! LoomScreenModal)
+            return opened.last
+        }
+        XCTAssertNil(hooks.currentModal())
+
+        let first = hooks.present(context, state, { _ in }, { _, _ in }, { resets += 1 })
+        XCTAssertNotNil(first)
+        XCTAssertTrue(hooks.currentModal() === first)
+        XCTAssertTrue(values["recording"] as? ChatRecordingVideoState === state)
+        XCTAssertNotNil(values["send"])
+        XCTAssertNotNil(values["sendRecorded"])
+
+        finish?("stopped")
+        XCTAssertEqual(resets, 0)
+        finish?("cancelled")
+        XCTAssertEqual(resets, 1)
+
+        let second = hooks.present(context, state, { _ in }, nil, {})
+        XCTAssertTrue(hooks.currentModal() === second)
+        XCTAssertFalse(first === second)
+        XCTAssertNil(values["sendRecorded"])
+    }
+
+    func testTheStartInstallsTheRecorder() throws {
+        let usual = VideoRecorderPresentationHooks.shared
+        defer { VideoRecorderPresentationHooks.shared = usual }
+        VideoRecorderPresentationHooks.shared = VideoRecorderPresentationHooks(present: { _, _, _, _, _ in nil }, closeModal: { XCTFail("the default is still there") }, currentModal: { nil })
+
+        AppHooks.install()
+        VideoRecorderPresentationHooks.shared.closeModal()
     }
 }

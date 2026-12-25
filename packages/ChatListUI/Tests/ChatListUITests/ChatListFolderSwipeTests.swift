@@ -1,7 +1,8 @@
-import AppKit
+#if canImport(PlatformMac)
+import PlatformMac
+#endif
 import XCTest
 import LoomCore
-import PlatformMac
 import PlatformServices
 @testable import ChatListUI
 
@@ -85,6 +86,7 @@ final class ChatListFolderSwipeTests: XCTestCase {
         XCTAssertEqual(recorder.scrolls, [["", "began"], ["", "active"], ["", "ended"]])
     }
 
+    #if canImport(AppKit)
     func testUnknownNativePhaseReachesTheShellAsActive() {
         let recorder = Recorder()
         let swipe = recordingSwipe(recorder)
@@ -95,4 +97,5 @@ final class ChatListFolderSwipeTests: XCTestCase {
         XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .none, momentum: unknown, dx: -10, dy: 0))
         XCTAssertEqual(recorder.scrolls, [["began", ""], ["active", ""], ["ended", ""], ["", "active"]])
     }
+    #endif
 }

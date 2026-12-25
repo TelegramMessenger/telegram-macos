@@ -216,12 +216,6 @@ private func matchingProfileMusicController(_ controller: AnyObject?, peerId: Pe
     return controller
 }
 
-func showInlineAudioPlayer(_ controller: AnyObject, _ context: any AccountContextProtocol) {
-    guard let controller = controller as? APController else { return }
-    let context = context as! AccountContext
-    context.sharedContext.showInlinePlayer(InlineAudioPlayer(controller: controller, context: context))
-}
-
 private func showPeerInfoProfileMusicPlayerList(
     _ context: any AccountContextProtocol,
     _ peer: EnginePeer,
@@ -338,7 +332,6 @@ private func installPreviewSenderEditorAppActions() {
 
 func installPeerInfoUIHooks() {
     var hooks = PeerInfoUIHooks(
-        showInlineAudioPlayer: showInlineAudioPlayer,
         showProfileMusicPlayerList: showPeerInfoProfileMusicPlayerList,
         activeProfileMusic: activePeerInfoProfileMusic
     )
@@ -354,7 +347,7 @@ func installPeerInfoUIHooks() {
     }
     hooks.startProfileMusic = { context, peer, profileSavedMusic, musicFile, savedMusic in
         let controller = APProfileSavedController(context: context, peer: peer, profileMusicContext: profileSavedMusic, selectedFile: musicFile, baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate)
-        showInlineAudioPlayer(controller, context)
+        controller.show()
         controller.start()
         showPeerInfoProfileMusicPlayerList(context, peer, musicFile, savedMusic, profileSavedMusic)
     }
@@ -409,7 +402,7 @@ func installPeerInfoUIHooks() {
     }
     hooks.openChatSearch = { ChatController.binding($0)?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }
     hooks.showInlineAudioPlayerInChat = { navigation, controller in
-        guard let controller = controller as? APController, let chat = ChatController.binding(navigation.stack.first { ChatController.binding($0) != nil }) else { return false }
+        guard let chat = ChatController.binding(navigation.stack.first { ChatController.binding($0) != nil }) else { return false }
         chat.showInlineAudioPlayer(controller)
         return true
     }

@@ -128,12 +128,3 @@ public struct WidgetValidatorReply: Codable, Equatable {
         self.diagnostics = diagnostics
     }
 }
-
-extension WidgetValidatorReply {
-    func answers(_ call: WidgetValidatorRequest.Call, requestBytes: Int) -> Bool {
-        typealias Limits = WidgetValidatorXPCInterface
-        return (call == .rewriteMediaQuery || text?.isBoundedJSON ?? true) && (![.ops, .binary].contains(call) || Limits.replyFits(self, requestBytes: requestBytes))
-            && canvasIds?.count == canvasKeys?.count && (text == nil || canvasIds == nil)
-            && (0 ... Limits.maxNodes).contains(nodes) && cpuMs.isFinite && cpuMs >= 0
-    }
-}

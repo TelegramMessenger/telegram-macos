@@ -5,8 +5,6 @@ import SwiftSignalKit
 import TelegramContext
 import ChatModeTypes
 
-public func welcomeChatContents(context: any AccountContextProtocol, peerId: PeerId) -> any ChatCustomContentsProtocol { WelcomeMessageSetupChatContents(context: context, peerId: peerId) }
-
 final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
     private final class Impl {
         let queue: Queue

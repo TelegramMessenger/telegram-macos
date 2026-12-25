@@ -9,6 +9,7 @@ public struct TestFont {
     let advance: Int
     var format = 12
     public var isExtended = false
+    public var hasOutlines = false
     public var tables: [String: [UInt8]] = [:]
     private var glyphs: [Unicode.Scalar: Int] = [:]
     private var ligatures: [(parts: [Int], glyph: Int)] = []
@@ -106,13 +107,14 @@ public struct TestFont {
     }
 
     public func bytes() -> [UInt8] {
-        let tables: [(String, [UInt8])] = [
+        var tables: [(String, [UInt8])] = [
             ("GPOS", Self.layout("dist", adjustmentContexts, adjustmentLookups)),
             ("GSUB", Self.layout("ccmp", [0] + contexts, [isExtended ? [7, 0, 1, 8, 1, 4, 0, 8] + Self.ligatures(ligatures, isRanged: true) : Self.lookup(4, Self.ligatures(ligatures))] + substitutionLookups)),
             ("cmap", characterMap()), ("head", [UInt8](repeating: 0, count: 18) + Self.number(1000, 2) + [UInt8](repeating: 0, count: 34)),
             ("hhea", [UInt8](repeating: 0, count: 34) + Self.number(1, 2)), ("hmtx", Self.words([advance] + [Int](repeating: 0, count: count))),
             ("maxp", Self.number(0x5000, 4) + Self.number(count, 2)), ("name", nameTable()),
         ]
+        if hasOutlines { tables += [("glyf", []), ("loca", [])] }
         var header = Self.number(0x10000, 4) + Self.words([tables.count, 0, 0, 0]), body: [UInt8] = []
         for (tag, usual) in tables {
             let table = self.tables[tag] ?? usual

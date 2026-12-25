@@ -227,11 +227,11 @@ let package = Package(
             path: "Sources/WidgetEngineContract"),
         .target(
             name: "WidgetEngineCore",
-            dependencies: ["WidgetEngineContract", .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: ["WidgetEngineContract"],
             path: "Sources/WidgetEngineCore"),
         .testTarget(
             name: "WidgetEngineCoreTests",
-            dependencies: ["WidgetEngineContract", "WidgetEngineCore", .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: ["WidgetEngineContract", "WidgetEngineCore"],
             path: "Tests/WidgetEngineCoreTests"),
         .target(
             name: "WidgetEngineXPC",
@@ -267,7 +267,6 @@ let package = Package(
             name: "WidgetEngineXPCTests",
             dependencies: [
                 "WidgetEngineContract",
-                "WidgetEngineCore",
                 "WidgetEngineXPC",
                 "WidgetEngineServer",
                 .product(name: "PlatformServices", package: "PlatformServices"),
@@ -367,7 +366,7 @@ if portableOnly {
     package.products += ["AudioDecodeService", "CodeHighlightService"].map { .executable(name: $0, targets: [$0 + "Runner"]) }
     package.targets.removeAll { macOnly.contains($0.name) }
     for target in package.targets where target.name == "WidgetEngineXPCTests" {
-        target.exclude = ["CallbackAdmissionTests.swift", "WidgetEngineServiceRig.swift", "WidgetEngineXPCTests.swift", "WidgetIsolatedHelperTests.swift"]
+        target.exclude = ["CallbackAdmissionTests.swift", "WidgetEngineServiceRig.swift", "WidgetEngineXPCTests.swift"]
     }
     for target in package.targets {
         target.dependencies.removeAll {

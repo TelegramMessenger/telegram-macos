@@ -449,25 +449,6 @@ final class MediaPlayerContext {
         }
     }
     
-    fileprivate func seekAndPlay(timestamp: Double?, enableSound: Bool, playAndRecord: Bool) {
-        assert(self.queue.isCurrent())
-        let soundChanged = self.enableSound != enableSound
-        self.enableSound = enableSound
-        self.playAndRecord = playAndRecord
-        if timestamp == nil && (!soundChanged || self.stoppedAtEnd) {
-            self.play()
-            return
-        }
-        switch self.state {
-        case .empty:
-            self.play(initialTimestamp: timestamp ?? 0)
-        case let .seeking(_, pending, _, _, _, _):
-            self.seek(timestamp: timestamp ?? pending, action: .play)
-        case let .paused(loaded), let .playing(loaded):
-            self.seek(timestamp: timestamp ?? loaded.controlTimebase.seconds, action: .play)
-        }
-    }
-
     func play(initialTimestamp: Double = 0.0) {
         assert(self.queue.isCurrent())
         self.pausedForVisibility = false
@@ -918,18 +899,6 @@ public final class MediaPlayer {
         }
     }
 
-    public func play(enableSound: Bool, playAndRecord: Bool) {
-        contextRef.with {
-            $0.seekAndPlay(timestamp: nil, enableSound: enableSound, playAndRecord: playAndRecord)
-        }
-    }
-
-    public func seekAndPlay(timestamp: Double, enableSound: Bool, playAndRecord: Bool) {
-        contextRef.with {
-            $0.seekAndPlay(timestamp: timestamp, enableSound: enableSound, playAndRecord: playAndRecord)
-        }
-    }
-    
     public func playOnceWithSound(playAndRecord: Bool) {
         contextRef.with {
             $0.playOnceWithSound(playAndRecord: playAndRecord)

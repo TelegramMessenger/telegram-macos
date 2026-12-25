@@ -6,10 +6,39 @@ import Postbox
 
 import LoomUI; import FoundationUtils
 import InAppSettings
+import ChatModeTypes; import FeatureNavigation; import LockdownDialogs; import TelegramCore; import TelegramScreenBackend
 import TelegramContext
 import TelegramUtils
 import InputDataUI
 
+
+public extension AccountContextProtocol {
+    func composeCreateGroup() { isFrozen ? freezeAlert() : createGroup(with: self) }
+    func composeCreateChannel() { isFrozen ? freezeAlert() : createChannel(with: self) }
+
+    func composeCreateSecretChat() {
+        guard !isFrozen else { return freezeAlert() }
+        let window = window, engine = engine, postbox = account.postbox
+        let select = LoomPeerPicker.present(window: window, context: self, title: L.compose.selectSecretChat, limit: 1, confirmation: { peerIds in
+            guard let peerId = peerIds.first else { return .single(false) }
+            return postbox.loadedPeerWithId(peerId) |> deliverOnMainQueue |> mapToSignal { LoomAppUI.confirmed(L.compose.confirmStartSecretChat($0.displayTitle), for: window) }
+        })
+        let authorized = select |> mapToSignal { peerIds -> Signal<PeerId, NoError> in
+            guard let peerId = peerIds.first else { return .complete() }
+            return confirmLockdownChatSignal(context: self, peerId: peerId, scope: .extended) |> filter { $0 } |> map { _ in peerId }
+        }
+        _ = (authorized |> castError(CreateSecretChatError.self) |> mapToSignal { engine.peers.createSecretChat(peerId: $0) } |> deliverOnMainQueue).start(next: { [weak self] peerId in
+            self?.pushChat(peerId)
+        }, error: { [weak self] error in
+            switch error {
+            case .generic: LoomAppUI.toast(L.unscoped.unknownError, for: window)
+            case .limitExceeded: LoomAppUI.toast(L.login.floodWait, for: window)
+            case let .premiumRequired(peer):
+                LoomAppUI.toast(L.chat.secretChatPremiumRequired(peer._asPeer().compactDisplayTitle), button: L.alert.learnMore, for: window, callback: { _ in self?.showPremium() })
+            }
+        })
+    }
+}
 
 public func createGroup<Context: AccountContextProtocol>(with context: Context, selectedPeers:Set<PeerId> = Set()) {
     let selectedPromise: Promise<[PeerId]> = Promise()

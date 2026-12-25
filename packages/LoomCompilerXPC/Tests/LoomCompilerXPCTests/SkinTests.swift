@@ -930,12 +930,10 @@ extension LoomCompilerXPCTests {
         XCTAssertEqual(Set(package.failures.keys), ["icon.broken", "icon.tall", "icon.script"])
         XCTAssertNil(try client.compileSkin(skinData(), build: 12).icons)
         XCTAssertNil(try client.compileSkin(skinData(["icons": [String: String]()]), build: 12).icons)
-        #if os(macOS)
         let icons = try XCTUnwrap(package.iconSet())
         XCTAssertEqual(icons.names, ["Icon_SearchField", "composeNewChat"])
-        XCTAssertEqual(icons.image(named: "Icon_SearchField")?.size, NSSize(width: 20, height: 20))
+        XCTAssertEqual(icons.image(named: "Icon_SearchField")?.size, CGSize(width: 20, height: 20))
         XCTAssertNil(try client.compileSkin(skinData(["icons": [String: String]()]), build: 12).iconSet())
-        #endif
     }
 
     func testSkinIconsRefuseNamesTypesAndCountsOverTheLimits() throws {
@@ -958,12 +956,10 @@ extension LoomCompilerXPCTests {
         XCTAssertEqual(table.vector(named: "Icon_SearchField"), try LoomSkinIcons.vector(iconSquare))
         XCTAssertEqual(table.vector(named: "composeNewChat"), try LoomSkinIcons.vector(iconCorner))
         XCTAssertEqual(Array(package.failures.keys), ["icon.composeNewChat"])
-        #if os(macOS)
         let icons = try XCTUnwrap(package.iconSet())
         XCTAssertEqual(icons.names, ["Icon_SearchField", "chatAttach", "composeNewChat"])
         XCTAssertEqual(icons.vector(named: "Icon_SearchField"), try LoomSkinIcons.vector(iconSquare))
         XCTAssertEqual(icons.vector(named: "composeNewChat"), try LoomSkinIcons.vector(iconCorner))
-        #endif
     }
 
     func testSkinModalIsDefaultOrBox() throws {

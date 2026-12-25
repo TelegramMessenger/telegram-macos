@@ -125,16 +125,7 @@ public extension LoomView {
 #if os(macOS)
 public extension LoomPluginTransform { static let identity = CATransform3DIdentity }
 
-public extension CAMediaTimingFunctionName {
-    var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }
-}
-
 public extension CAMediaTimingFunction {
     static func curve(_ curve: PlatformCurve) -> CAMediaTimingFunction { LoomTiming.curve(curve).function }
-}
-
-#else
-public extension LoomStageCurve {
-    var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }
 }
 #endif

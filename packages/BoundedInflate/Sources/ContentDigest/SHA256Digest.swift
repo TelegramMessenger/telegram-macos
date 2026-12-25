@@ -52,11 +52,17 @@ public struct SHA256Digest {
             _ = CC_SHA256_Update(&context, chunk, CC_LONG(chunk.count))
         }
         #else
+        update(bytes.span)
+        #endif
+    }
+
+    #if !canImport(CommonCrypto)
+    private mutating func update(_ bytes: Span<UInt8>) {
         length &+= UInt64(bytes.count); pending.reserveCapacity(Self.blockBytes)
         var offset = 0
         if !pending.isEmpty {
             let take = min(Self.blockBytes - pending.count, bytes.count)
-            pending.append(contentsOf: bytes[..<take])
+            for index in 0..<take { pending.append(bytes[index]) }
             offset = take
             guard pending.count == Self.blockBytes else { return }
             var block = pending
@@ -67,13 +73,14 @@ public struct SHA256Digest {
             pending = block
         }
         let blocks = (bytes.count - offset) / Self.blockBytes
-        Self.compressBlocks(bytes.span, from: offset, blocks: blocks, &state)
+        Self.compressBlocks(bytes, from: offset, blocks: blocks, &state)
         let rest = offset + blocks * Self.blockBytes
-        if rest < bytes.count { pending.append(contentsOf: bytes[rest...]) }
-        #endif
+        for index in rest..<bytes.count { pending.append(bytes[index]) }
     }
+    #endif
 
     public mutating func update(_ data: Data) {
+        #if canImport(CommonCrypto)
         let chunkBytes = 1 << 16
         var start = data.startIndex
         while start < data.endIndex {
@@ -81,6 +88,9 @@ public struct SHA256Digest {
             update([UInt8](data[start..<end]))
             start = end
         }
+        #else
+        update(data.span)
+        #endif
     }
 
     public func finalize() -> [UInt8] {

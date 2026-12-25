@@ -56,6 +56,9 @@ public struct MediaDecodeInfo {
     public let sampleAspectRatio: Double
     public let displayMatrix: (a: Double, b: Double, c: Double, d: Double, tx: Double, ty: Double)?
     public let frameRate: Double
+    public var turn: AffineTransform {
+        displayMatrix.map { AffineTransform(m11: $0.a, m12: $0.b, m21: $0.c, m22: $0.d, tX: $0.tx, tY: $0.ty) } ?? AffineTransform(rotationByRadians: rotationRadians)
+    }
 
     public init?(wire: Data) {
         guard wire.count == 64 || wire.count == 120 || wire.count == 128,

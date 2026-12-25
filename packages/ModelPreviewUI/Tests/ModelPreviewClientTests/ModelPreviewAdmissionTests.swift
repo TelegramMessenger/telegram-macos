@@ -19,16 +19,14 @@ final class ModelPreviewAdmissionTests: XCTestCase {
         let readOnly = try FileHandle(forReadingFrom: url)
         let writable = try FileHandle(forUpdating: url)
         defer { readOnly.closeFile(); writable.closeFile() }
-        XCTAssertTrue(ModelPreviewFileDescriptor.acceptable(readOnly.fileDescriptor, maximumSize: 64))
-        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(readOnly.fileDescriptor, maximumSize: 2))
-        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(writable.fileDescriptor, maximumSize: 64))
-        var descriptors: [Int32] = [0, 0]
-        XCTAssertEqual(pipe(&descriptors), 0)
-        defer { close(descriptors[0]); close(descriptors[1]) }
-        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(descriptors[0], maximumSize: 64))
-        let directory = open(NSTemporaryDirectory(), O_RDONLY)
-        defer { close(directory) }
+        XCTAssertTrue(ModelPreviewFileDescriptor.acceptable(readOnly, maximumSize: 64))
+        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(readOnly, maximumSize: 2))
+        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(writable, maximumSize: 64))
+        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(Pipe().fileHandleForReading, maximumSize: 64))
+        #if !os(Windows)
+        let directory = FileHandle(fileDescriptor: open(NSTemporaryDirectory(), O_RDONLY), closeOnDealloc: true)
         XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(directory, maximumSize: 64))
+        #endif
     }
 
     func testQuarantinePersistsContentAndRejectsAnOversizedLedger() throws {
@@ -42,22 +40,22 @@ final class ModelPreviewAdmissionTests: XCTestCase {
         defer { handle.closeFile() }
         var policy = ModelPreviewFailurePolicy(file: ledger)
         handle.seek(toFileOffset: 2)
-        XCTAssertFalse(policy.contains(handle.fileDescriptor, format: "obj"))
-        policy.record(handle.fileDescriptor, format: "obj")
-        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger).contains(handle.fileDescriptor, format: "obj"))
-        XCTAssertFalse(ModelPreviewFailurePolicy(file: ledger).contains(handle.fileDescriptor, format: "stl"))
+        XCTAssertFalse(policy.contains(handle, format: "obj"))
+        policy.record(handle, format: "obj")
+        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger).contains(handle, format: "obj"))
+        XCTAssertFalse(ModelPreviewFailurePolicy(file: ledger).contains(handle, format: "stl"))
         let link = directory.appendingPathComponent("ledger-link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: ledger)
-        XCTAssertFalse(ModelPreviewFailurePolicy(file: link, build: "").contains(handle.fileDescriptor, format: "obj"))
+        XCTAssertFalse(ModelPreviewFailurePolicy(file: link, build: "").contains(handle, format: "obj"))
         let build = directory.appendingPathComponent("build")
         try Data("new".utf8).write(to: build)
         try FileManager.default.createSymbolicLink(at: link.appendingPathExtension("build"), withDestinationURL: build)
         ModelPreviewFailurePolicy.resetForBuild(link, build: "new")
         XCTAssertFalse(FileManager.default.fileExists(atPath: link.path))
-        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle.fileDescriptor, format: "obj"))
+        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle, format: "obj"))
         XCTAssertEqual(handle.offsetInFile, 2)
         try Data(count: 65537).write(to: ledger)
-        XCTAssertFalse(ModelPreviewFailurePolicy(file: ledger).contains(handle.fileDescriptor, format: "obj"))
+        XCTAssertFalse(ModelPreviewFailurePolicy(file: ledger).contains(handle, format: "obj"))
     }
 
     func testQuarantineResetsWhenTheBuildChanges() throws {
@@ -70,13 +68,13 @@ final class ModelPreviewAdmissionTests: XCTestCase {
         let handle = try FileHandle(forReadingFrom: input)
         defer { handle.closeFile() }
         var policy = ModelPreviewFailurePolicy(file: ledger, build: "283550")
-        policy.record(handle.fileDescriptor, format: "obj")
-        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "283550").contains(handle.fileDescriptor, format: "obj"))
-        XCTAssertFalse(ModelPreviewFailurePolicy(file: ledger, build: "283551").contains(handle.fileDescriptor, format: "obj"))
+        policy.record(handle, format: "obj")
+        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "283550").contains(handle, format: "obj"))
+        XCTAssertFalse(ModelPreviewFailurePolicy(file: ledger, build: "283551").contains(handle, format: "obj"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: ledger.path))
         var again = ModelPreviewFailurePolicy(file: ledger, build: "283551")
-        again.record(handle.fileDescriptor, format: "obj")
-        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "283551").contains(handle.fileDescriptor, format: "obj"))
-        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle.fileDescriptor, format: "obj"))
+        again.record(handle, format: "obj")
+        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "283551").contains(handle, format: "obj"))
+        XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle, format: "obj"))
     }
 }

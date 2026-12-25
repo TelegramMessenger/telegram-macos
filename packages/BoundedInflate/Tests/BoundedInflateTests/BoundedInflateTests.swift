@@ -602,6 +602,19 @@ final class BoundedInflateTests: XCTestCase {
         }
     }
 
+    func testNativeGrowingInflateBoundsAndTrailingBytes() throws {
+        let count = 512 * 1024
+        let source = Data((0 ..< count).map { UInt8(($0 * 13 + ($0 >> 3)) & 0x7f) })
+        for (window, format): (Int32, NativeBoundedInflate.Format) in [(15, .zlib), (31, .gzip), (-15, .raw)] {
+            let encoded = try compress(source, window: window)
+            XCTAssertLessThan(encoded.count, 8192)
+            XCTAssertEqual(NativeBoundedInflate.decompress(encoded, format: format, maximumOutputSize: 4 * 1024 * 1024), source)
+            XCTAssertEqual(NativeBoundedInflate.decompress(encoded, format: format, maximumOutputSize: count), source)
+            XCTAssertNil(NativeBoundedInflate.decompress(encoded, format: format, maximumOutputSize: count - 1))
+            XCTAssertNil(NativeBoundedInflate.decompress(encoded + Data([0]), format: format, maximumOutputSize: 4 * 1024 * 1024))
+        }
+    }
+
     func testBenchmark() throws {
         for count in [8192, 65536, 1024 * 1024] {
             let source = Data((0 ..< count).map { UInt8(truncatingIfNeeded: ($0 * 13) ^ ($0 / 51)) })
