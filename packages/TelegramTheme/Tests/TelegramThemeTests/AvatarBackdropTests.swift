@@ -1,9 +1,23 @@
 import Colors; import Foundation
-import PlatformMac; import PlatformServices
+#if canImport(PlatformMac)
+import PlatformMac
+#endif
+import PlatformServices
 import TelegramTheme
+import LoomUI
 import XCTest
 
 final class AvatarBackdropTests: XCTestCase {
+    #if !os(macOS)
+    override func setUp() {
+        LoomPictureBackends.current = ThemeInkBackend(drawsLabels: true)
+    }
+
+    override func tearDown() {
+        LoomPictureBackends.current = nil
+    }
+    #endif
+
     func testPeerGradientAndTwoInitialsAtBothScales() throws {
         let size = CGSize(width: 235, height: 241)
         let colors = (top: PlatformColor(0xff0000), bottom: PlatformColor(0x0000ff))
