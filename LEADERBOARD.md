@@ -47,10 +47,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 16614 | Legend | 213 | 126 | 4168 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 14386 | Legend | 764 | 120 | 2607 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 16699 | Legend | 213 | 126 | 4253 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 14461 | Legend | 765 | 121 | 2607 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
-| 4 | [@lincoln-study](https://github.com/lincoln-study) | 7838 | Legend | 121 | 71 | 1572 |
+| 4 | [@lincoln-study](https://github.com/lincoln-study) | 7876 | Legend | 121 | 71 | 1610 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 6838 | Legend | 171 | 45 | 1631 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
