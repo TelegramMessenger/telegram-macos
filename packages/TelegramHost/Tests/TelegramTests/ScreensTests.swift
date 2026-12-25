@@ -100,6 +100,12 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(result.log.contains("no.such.screen can't be opened"), result.log)
     }
 
+    func testAPageThatNeedsACallerEndsTheProgramToo() throws {
+        let result = try run(["--sample", folder.path, "--open", "peermedia.list", "--wait", "5"])
+        XCTAssertEqual(result.status, 1, result.log)
+        XCTAssertTrue(result.log.contains("peermedia.list can't be opened"), result.log)
+    }
+
     func testARowWhosePageIsNotInTheProgramSaysSoAndLeavesTheSettingsBehind() throws {
         let said = "An error occurred. Please try again later."
         for row in ["clearCache", "changePhoneNumber", "setPasscode"] {

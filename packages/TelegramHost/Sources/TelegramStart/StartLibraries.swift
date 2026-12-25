@@ -44,6 +44,7 @@ final class StartLibraries {
     init(_ accounts: AccountManager<TelegramAccountManagerTypes>, window: PortableWindow) {
         self.window = window
         PremiumLoomScreens.register()
+        StartPeerMedia.install()
         data = LoomAppDataAppBackend(accountManager: accounts, hooks: LoomAppDataAppHooks(
             theme: appearanceSignal |> map { StartTheme.facts($0.presentation) } |> distinctUntilChanged,
             locale: appearanceSignal |> map {
