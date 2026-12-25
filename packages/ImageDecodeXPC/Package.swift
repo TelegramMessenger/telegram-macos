@@ -105,6 +105,8 @@ if portableOnly {
     let libwebp = ProcessInfo.processInfo.environment["LOOM_PORTABLE_WEBP"] == "1" ? ["ImageDecodeWebPNative", "ImageDecodeWebP", "ImageDecodeCoreTests"] : []
     package.targets = package.targets.filter { (["ImageDecodeCore"] + libwebp).contains($0.name) } + [
         .target(name: "ImageDecodeValidation"),
+        .target(name: "ImageDecodeTIFF", dependencies: ["ImageDecodeValidation", .product(name: "BoundedInflate", package: "BoundedInflate")]),
+        .testTarget(name: "ImageDecodeTIFFTests", dependencies: ["ImageDecodeTIFF"]),
         .target(name: "ImageDecodeTransport", dependencies: ["ImageDecodeValidation", memory, services]),
         .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")]),
         .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC"]),
@@ -112,17 +114,17 @@ if portableOnly {
         .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeTransport", "ImageDecodeXPC", services],
                     sources: ["ClientSupport.swift"] + ["ClientCache", "ClientLifecycle", "File", "MainDelivery", "Redraw", "Starvation"].map { "ImageDecode\($0)Tests.swift" }),
     ]
-    #if os(Linux)
+    #if os(Linux) || os(Windows)
     let media = root.appendingPathComponent("core-xprojects/loom-media/build").path
-    if FileManager.default.fileExists(atPath: media + "/libloom_media.a") {
+    if ["libloom_media.a", "loom_media.lib"].contains(where: { FileManager.default.fileExists(atPath: media + "/" + $0) }) {
         let process: Target.Dependency = .product(name: "IsolatedProcess", package: "PlatformIsolation")
         package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(name: "Svg", path: "../Svg")]
         package.products.append(.executable(name: "ImageDecodeService", targets: ["ImageDecodeService"]))
         package.targets += [
             .target(name: "LoomMediaNative", cSettings: [.unsafeFlags(["-I" + root.appendingPathComponent("packages/Loom/Devkit/media/include").path])],
-                    linkerSettings: [.unsafeFlags(["-L" + media]), .linkedLibrary("loom_media")]),
-            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg"]),
-            .testTarget(name: "ImageDecodeProcessTests", dependencies: ["ImageDecodeService", "ImageDecodeXPC", process, services]),
+                    linkerSettings: [.unsafeFlags(["-L" + media]), .linkedLibrary("loom_media")] + ["ntdll", "userenv", "ws2_32", "dbghelp"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
+            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg"]),
+            .testTarget(name: "ImageDecodeProcessTests", dependencies: ["ImageDecodeService", "ImageDecodeXPC", process, services, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]),
         ]
     }
     #endif

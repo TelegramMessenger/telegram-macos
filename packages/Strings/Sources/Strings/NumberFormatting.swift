@@ -79,12 +79,18 @@ public extension Int {
 }
 
 public extension Formatter {
-    static let withSeparator: NumberFormatter = {
+    static let withSeparator = separating(in: SystemLanguage.formats)
+
+    internal static func separating(in locale: Locale) -> NumberFormatter {
         let formatter = NumberFormatter()
-        formatter.locale = SystemLanguage.formats
+        formatter.locale = locale
         formatter.numberStyle = .decimal
+        #if !canImport(Darwin)
+        let groups = IntegerFormatStyle<Int>(locale: locale).format(1_000_000_000).split { !$0.isNumber }.map(\.count)
+        if groups.count > 2 { (formatter.groupingSize, formatter.secondaryGroupingSize) = (groups[groups.count - 1], groups[groups.count - 2]) }
+        #endif
         return formatter
-    }()
+    }
 }
 
 public extension BinaryInteger {

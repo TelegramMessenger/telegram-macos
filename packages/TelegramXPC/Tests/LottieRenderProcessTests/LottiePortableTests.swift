@@ -166,7 +166,8 @@ final class LottiePortableTests: XCTestCase {
             for _ in 0 ..< 8 { crc = crc >> 1 ^ (crc & 1 == 1 ? 0xedb8_8320 : 0) }
         }
         let count = UInt16(head.count), fields = [~crc, UInt32(size)].flatMap { value in [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: value >> $0) } }
-        return Data([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 0] + [count, ~count].flatMap { [UInt8($0 & 255), UInt8($0 >> 8)] } + head + packed + fields)
+        let start: [UInt8] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 0], lengths: [UInt8] = [count, ~count].flatMap { [UInt8($0 & 255), UInt8($0 >> 8)] }
+        return Data([start, lengths, Array(head), packed, fields].joined())
     }
 
     func testAPackedFileIsMeasuredUnpacked() throws {

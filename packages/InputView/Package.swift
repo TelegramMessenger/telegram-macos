@@ -21,12 +21,12 @@ package = Package(
         .target(name: "ChatInputText", dependencies: loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore")]),
         .target(name: "InputView", dependencies: ["ChatInputText"] + loom + [sharedCore], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "ChatInputTextTests", dependencies: ["ChatInputText", sharedCore] + loom, path: "Tests/InputViewTests",
-                    sources: ["ComposerDraftEqualityTests.swift", "ComposerRandomEditsTests.swift", "JoinedTextTests.swift"]),
+                    sources: ["ComposerDraftEqualityTests.swift", "ComposerRandomEditsTests.swift", "DatesInMessagesTests.swift", "JoinedTextTests.swift"]),
     ])
 } else if portableOnly {
-package = Package(name: "InputView", targets: [
-    .target(name: "InputView", path: "Sources/ChatInputText/Portable"),
-    .testTarget(name: "InputViewTests", dependencies: ["InputView"], path: "Tests/InputViewTests/Portable"),
+package = Package(name: "InputView", dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: [
+    .target(name: "InputView", dependencies: ["PlatformServices"], path: "Sources/ChatInputText/Portable"),
+    .testTarget(name: "InputViewTests", dependencies: ["InputView", "PlatformServices"], path: "Tests/InputViewTests/Portable"),
 ])
 } else {
 package = Package(

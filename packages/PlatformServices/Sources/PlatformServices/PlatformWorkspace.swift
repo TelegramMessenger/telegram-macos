@@ -34,6 +34,7 @@ public protocol PlatformWorkspace: AnyObject {
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication]
     func observeRunningApplications(withBundleIdentifier bundleIdentifier: String, _ handler: @escaping () -> Void) -> PlatformObservation
     @discardableResult func open(_ url: URL) -> Bool
+    @discardableResult func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool
     func open(_ urls: [URL], withApplicationAt application: URL)
     @discardableResult func openFile(_ path: String) -> Bool
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool
@@ -55,6 +56,7 @@ public protocol PlatformWorkspace: AnyObject {
 }
 
 public extension PlatformWorkspace {
+    @discardableResult func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool { false }
     var isScreenLocked: Bool? { nil }
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication] { [] }
     func observeRunningApplications(withBundleIdentifier bundleIdentifier: String, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
