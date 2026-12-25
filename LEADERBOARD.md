@@ -87,9 +87,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@TheStalin1](https://github.com/TheStalin1) | 828 | Legend | 74 | 3 | 48 |
 | 49 | [@ludislav](https://github.com/ludislav) | 827 | Legend | 26 | 5 | 30 |
 | 50 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
-| 51 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 52 | [@waitmyhomie](https://github.com/waitmyhomie) | 792 | Legend | 21 | 3 | 185 |
-| 53 | [@SrlDnk](https://github.com/SrlDnk) | 770 | Legend | 24 | 6 | – |
+| 51 | [@SrlDnk](https://github.com/SrlDnk) | 808 | Legend | 25 | 6 | – |
+| 52 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
+| 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 792 | Legend | 21 | 3 | 185 |
 | 54 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 56 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
