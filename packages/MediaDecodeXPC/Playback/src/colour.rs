@@ -1,43 +1,63 @@
-struct Bits {
-    data: Vec<u8>,
-    at: usize,
+struct Bits<'a> {
+    data: &'a [u8],
+    index: usize,
+    zeros: u8,
+    current: u8,
+    left: u8,
 }
 
-impl Bits {
-    fn new(unit: &[u8]) -> Self {
-        let mut data = Vec::with_capacity(unit.len());
-        let mut zeros = 0;
-        for &byte in unit {
-            if zeros >= 2 && byte == 3 {
-                zeros = 0;
+impl<'a> Bits<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self { data, index: 0, zeros: 0, current: 0, left: 0 }
+    }
+
+    fn next_byte(&mut self) -> Option<u8> {
+        while let Some(&byte) = self.data.get(self.index) {
+            self.index += 1;
+            if self.zeros >= 2 && byte == 3 {
+                self.zeros = 0;
                 continue;
             }
-            zeros = if byte == 0 { zeros + 1 } else { 0 };
-            data.push(byte);
+            self.zeros = if byte == 0 { (self.zeros + 1).min(2) } else { 0 };
+            return Some(byte);
         }
-        Self { data, at: 0 }
+        None
     }
 
     fn bit(&mut self) -> Option<bool> {
-        let byte = self.data.get(self.at / 8)?;
-        let bit = byte >> (7 - self.at % 8) & 1 == 1;
-        self.at += 1;
-        Some(bit)
+        if self.left == 0 {
+            self.current = self.next_byte()?;
+            self.left = 8;
+        }
+        self.left -= 1;
+        Some(self.current >> self.left & 1 == 1)
     }
 
-    fn bits(&mut self, count: u32) -> Option<u32> {
-        (0..count).try_fold(0, |value, _| Some(value << 1 | u32::from(self.bit()?)))
+    fn bits(&mut self, mut count: u32) -> Option<u32> {
+        let mut value = 0u32;
+        while count > 0 {
+            if self.left == 0 {
+                self.current = self.next_byte()?;
+                self.left = 8;
+            }
+            let take = count.min(u32::from(self.left));
+            self.left -= take as u8;
+            let mask = (1u32 << take) - 1;
+            value = value << take | (u32::from(self.current) >> self.left) & mask;
+            count -= take;
+        }
+        Some(value)
     }
 
     fn number(&mut self) -> Option<u32> {
         let mut zeros = 0;
         while !self.bit()? {
             zeros += 1;
+            if zeros > 31 {
+                return None;
+            }
         }
-        if zeros > 31 {
-            return None;
-        }
-        Some((1 << zeros) - 1 + self.bits(zeros)?)
+        Some((1u32 << zeros) - 1 + self.bits(zeros)?)
     }
 
     fn skip_numbers(&mut self, count: u32) -> Option<()> {
@@ -243,6 +263,121 @@ mod tests {
                 broken[at] = (seed >> 56) as u8;
             }
             Colour::read(&broken);
+        }
+    }
+
+    #[test]
+    fn streaming_bits_matches_reference_rbsp_stripper() {
+        struct RefBits {
+            data: Vec<u8>,
+            at: usize,
+        }
+
+        impl RefBits {
+            fn new(unit: &[u8]) -> Self {
+                let mut data = Vec::with_capacity(unit.len());
+                let mut zeros = 0usize;
+                for &byte in unit {
+                    if zeros >= 2 && byte == 3 {
+                        zeros = 0;
+                        continue;
+                    }
+                    zeros = if byte == 0 { zeros + 1 } else { 0 };
+                    data.push(byte);
+                }
+                Self { data, at: 0 }
+            }
+
+            fn bit(&mut self) -> Option<bool> {
+                let byte = self.data.get(self.at / 8)?;
+                let bit = byte >> (7 - self.at % 8) & 1 == 1;
+                self.at += 1;
+                Some(bit)
+            }
+
+            fn bits(&mut self, count: u32) -> Option<u32> {
+                (0..count).try_fold(0, |value, _| Some(value << 1 | u32::from(self.bit()?)))
+            }
+
+            fn number(&mut self) -> Option<u32> {
+                let mut zeros = 0;
+                while !self.bit()? {
+                    zeros += 1;
+                }
+                if zeros > 31 {
+                    return None;
+                }
+                Some((1u32 << zeros) - 1 + self.bits(zeros)?)
+            }
+        }
+
+        let cases: &[&[u8]] = &[
+            &[],
+            &[0],
+            &[0, 0],
+            &[0, 0, 3],
+            &[0, 0, 0, 3],
+            &[0, 0, 3, 0, 0, 3],
+            &[0, 0, 3, 3],
+            &[0, 0, 0, 3, 0, 3],
+            &[0, 0, 3, 1, 2, 0, 0, 3, 0, 0, 3, 2, 0, 0, 3],
+            &[0xff, 0x00, 0x00, 0x03, 0x01, 0x00, 0x00, 0x03, 0x02, 0x00, 0x00, 0x03, 0x03],
+            &[0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0x80],
+        ];
+        for &case in cases {
+            let mut got = Bits::new(case);
+            let mut want = RefBits::new(case);
+            loop {
+                let a = got.bit();
+                let b = want.bit();
+                assert_eq!(a, b);
+                if a.is_none() {
+                    break;
+                }
+            }
+            for width in [0, 1, 2, 3, 5, 7, 8, 9, 15, 16, 24, 31, 32] {
+                let mut got = Bits::new(case);
+                let mut want = RefBits::new(case);
+                loop {
+                    let a = got.bits(width);
+                    let b = want.bits(width);
+                    assert_eq!(a, b);
+                    if a.is_none() || width == 0 {
+                        break;
+                    }
+                }
+            }
+            let mut got = Bits::new(case);
+            let mut want = RefBits::new(case);
+            loop {
+                let a = got.number();
+                let b = want.number();
+                assert_eq!(a, b);
+                if a.is_none() {
+                    break;
+                }
+            }
+        }
+        let mut seed = 0x1234_5678_9abc_def0u64;
+        let mut buf = vec![0u8; 512];
+        for byte in &mut buf {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            *byte = match (seed >> 56) % 4 {
+                0 | 1 => 0,
+                2 => 3,
+                _ => (seed >> 48) as u8,
+            };
+        }
+        let mut got = Bits::new(&buf);
+        let mut want = RefBits::new(&buf);
+        for step in 0..2000 {
+            let width = ((step * 7) % 33) as u32;
+            let a = got.bits(width);
+            let b = want.bits(width);
+            assert_eq!(a, b, "step {step} width {width}");
+            if a.is_none() {
+                break;
+            }
         }
     }
 }

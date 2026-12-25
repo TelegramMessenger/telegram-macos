@@ -35,6 +35,7 @@ pub struct Video {
     unit: Vec<u8>,
     queue: Queue,
     later: Vec<i64>,
+    syncs: Vec<(usize, i64)>,
     skip_before: Option<i64>,
     is_jump: bool,
     failures: usize,
@@ -43,6 +44,7 @@ pub struct Video {
 struct Queue {
     times: Vec<i64>,
     waiting: BTreeMap<u64, Vec<u8>>,
+    free: Vec<Vec<u8>>,
     shown: Option<u64>,
     passed: Option<u64>,
     y_scratch: PlaneScratch,
@@ -138,6 +140,29 @@ fn shown_times(times: &[i64], visible: Range<i64>, interval: i64) -> Vec<i64> {
     times
 }
 
+fn build_syncs(flags: impl IntoIterator<Item = bool>, times: &[i64]) -> Vec<(usize, i64)> {
+    let mut syncs: Vec<(usize, i64)> = flags
+        .into_iter()
+        .zip(times)
+        .enumerate()
+        .filter_map(|(index, (is_sync, &time))| is_sync.then_some((index, time)))
+        .collect();
+    let mut min_after = i64::MAX;
+    for (_, time) in syncs.iter_mut().rev() {
+        min_after = min_after.min(*time);
+        *time = min_after;
+    }
+    syncs
+}
+
+fn find_key(syncs: &[(usize, i64)], time: u64) -> usize {
+    let target = i64::try_from(time).unwrap_or(i64::MAX);
+    syncs
+        .partition_point(|&(_, min_time)| min_time <= target)
+        .checked_sub(1)
+        .map_or(0, |at| syncs[at].0)
+}
+
 fn has_key_picture(mut sample: &[u8], prefix: usize) -> bool {
     while sample.len() > prefix {
         let length = sample[..prefix].iter().fold(0usize, |sum, byte| sum << 8 | usize::from(*byte));
@@ -187,6 +212,7 @@ impl Video {
             for index in (0..times.len()).rev() {
                 later[index] = times[index].min(later[index + 1]);
             }
+            let syncs = build_syncs(track.samples.iter().map(|sample| sample.is_sync), &times);
             return Some(Self {
                 size: fit(avc.width.into(), avc.height.into(), edge),
                 turn: turn([trak.tkhd.matrix.a, trak.tkhd.matrix.b, trak.tkhd.matrix.c, trak.tkhd.matrix.d]),
@@ -203,12 +229,14 @@ impl Video {
                 queue: Queue {
                     times: shown_times(&times, track.visible, 1_000_000 / i64::from(fps.max(1))),
                     waiting: BTreeMap::new(),
+                    free: Vec::new(),
                     shown: None,
                     passed: None,
                     y_scratch: PlaneScratch::default(),
                     uv_scratch: PlaneScratch::default(),
                 },
                 later,
+                syncs,
                 skip_before: None,
                 is_jump: true,
                 failures: 0,
@@ -246,14 +274,13 @@ impl Video {
     }
 
     fn key(&self, time: u64) -> usize {
-        let target = i64::try_from(time).unwrap_or(i64::MAX);
-        (0..self.samples.len()).rev().find(|&index| self.samples[index].is_sync && self.time(index) <= target).unwrap_or(0)
+        find_key(&self.syncs, time)
     }
 
     fn seek(&mut self, time: u64) -> Option<()> {
         self.next = self.key(time);
         self.decoder = Decoder::new()?;
-        self.queue.waiting.clear();
+        self.queue.clear_waiting();
         self.queue.shown = None;
         self.queue.passed = None;
         self.skip_before = None;
@@ -310,9 +337,8 @@ impl Video {
         if (is_behind || is_far_ahead && self.key(from) > self.next) && self.seek(from).is_none() {
             return Step::Failed;
         }
-        let waiting = self.queue.waiting.split_off(&current);
-        let dropped = std::mem::replace(&mut self.queue.waiting, waiting).pop_last();
-        self.queue.passed = self.queue.passed.max(dropped.map(|(start, _)| start));
+        let dropped = self.queue.discard_before(current);
+        self.queue.passed = self.queue.passed.max(dropped);
         loop {
             self.queue.release(self.later[self.next], &mut batch);
             if batch.count == count || self.next == self.samples.len() {
@@ -348,7 +374,11 @@ impl Video {
                     if self.failures > 60 {
                         let (header, pixels) = batch.out.split_at(24 + batch.limit * 8);
                         for (time, plane) in header[24..].as_chunks::<8>().0.iter().zip(pixels.chunks_exact(batch.bytes)) {
-                            self.queue.waiting.insert(u64::from_le_bytes(*time), plane.to_vec());
+                            let mut buf = self.queue.take_buffer(plane.len());
+                            buf.extend_from_slice(plane);
+                            if let Some(old) = self.queue.waiting.insert(u64::from_le_bytes(*time), buf) {
+                                self.queue.recycle(old);
+                            }
                         }
                         self.queue.shown = before;
                         return Step::Failed;
@@ -361,6 +391,39 @@ impl Video {
 }
 
 impl Queue {
+    fn recycle(&mut self, mut buf: Vec<u8>) {
+        if self.free.len() <= MAX_WAITING {
+            buf.clear();
+            self.free.push(buf);
+        }
+    }
+
+    fn take_buffer(&mut self, capacity: usize) -> Vec<u8> {
+        let mut buf = self.free.pop().unwrap_or_default();
+        buf.clear();
+        if buf.capacity() < capacity {
+            buf.reserve(capacity);
+        }
+        buf
+    }
+
+    fn clear_waiting(&mut self) {
+        while let Some((_, buf)) = self.waiting.pop_first() {
+            self.recycle(buf);
+        }
+    }
+
+    fn discard_before(&mut self, current: u64) -> Option<u64> {
+        let mut dropped = None;
+        while self.waiting.first_key_value().is_some_and(|(&start, _)| start < current) {
+            if let Some((start, buf)) = self.waiting.pop_first() {
+                dropped = Some(start);
+                self.recycle(buf);
+            }
+        }
+        dropped
+    }
+
     fn release(&mut self, later: i64, batch: &mut crate::Batch) {
         while batch.count < batch.limit
             && self.waiting.keys().next().is_some_and(|start| *start as i64 <= later || self.waiting.len() > MAX_WAITING)
@@ -368,6 +431,7 @@ impl Queue {
         {
             self.shown = Some(start);
             batch.push(start).extend_from_slice(&pixels);
+            self.recycle(pixels);
         }
     }
 
@@ -401,7 +465,10 @@ impl Queue {
             self.shown = Some(start);
             batch.push(start)
         } else {
-            self.waiting.insert(start, Vec::with_capacity(batch.bytes));
+            let buf = self.take_buffer(batch.bytes);
+            if let Some(old) = self.waiting.insert(start, buf) {
+                self.recycle(old);
+            }
             self.waiting.get_mut(&start).unwrap()
         };
         if let Some(y) = Plane::with_scratch(y_data, sy, (width, height), size, &mut self.y_scratch) {
@@ -1086,6 +1153,113 @@ mod tests {
         assert_eq!(micros(i64::MIN, 1), i64::MIN);
         assert_eq!(micros(1_000, 1_000), 1_000_000);
         assert_eq!(micros(0, 0), 0);
+    }
+
+    #[test]
+    fn sync_index_matches_reverse_scan_across_monotonic_and_non_monotonic_times() {
+        let ref_key = |flags: &[bool], times: &[i64], time: u64| -> usize {
+            let target = i64::try_from(time).unwrap_or(i64::MAX);
+            (0..flags.len()).rev().find(|&index| flags[index] && times[index] <= target).unwrap_or(0)
+        };
+        let cases: &[(&[bool], &[i64])] = &[
+            (&[], &[]),
+            (&[false, false, false], &[0, 100, 200]),
+            (&[true], &[500]),
+            (&[false, true, false, true, false], &[0, 100, 200, 300, 400]),
+            (&[true, false, true, true, false, true], &[100, 150, 300, 200, 250, 400]),
+            (&[true, true, true, true], &[500, 500, 100, 500]),
+            (&[true, true, true], &[-100, -50, 100]),
+            (&[true, true, true], &[100, -50, 200]),
+            (&[true, true, true], &[i64::MIN, 0, i64::MAX]),
+            (&[true, true], &[i64::MAX, i64::MAX]),
+        ];
+        let queries = [
+            0u64,
+            1,
+            50,
+            99,
+            100,
+            150,
+            199,
+            200,
+            250,
+            300,
+            399,
+            400,
+            500,
+            1_000,
+            i64::MAX as u64 - 1,
+            i64::MAX as u64,
+            i64::MAX as u64 + 1,
+            u64::MAX,
+        ];
+        for (flags, times) in cases {
+            let syncs = build_syncs(flags.iter().copied(), times);
+            for &time in &queries {
+                assert_eq!(find_key(&syncs, time), ref_key(flags, times, time), "{times:?} {time}");
+            }
+        }
+        let mut seed = 0x5eed_1234u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            seed
+        };
+        let n = 100_000usize;
+        let flags: Vec<bool> = (0..n).map(|i| i % 60 == 0 || (next() & 127) == 0).collect();
+        let times: Vec<i64> = (0..n).map(|i| (i as i64) * 33_333 + ((next() % 9) as i64 - 4) * 100_000).collect();
+        let syncs = build_syncs(flags.iter().copied(), &times);
+        for _ in 0..200 {
+            let time = (next() % (n as u64 * 40_000)).saturating_sub(50_000);
+            assert_eq!(find_key(&syncs, time), ref_key(&flags, &times, time));
+        }
+    }
+
+    #[test]
+    fn queue_recycles_buffers_and_caps_free_pool() {
+        let mut queue = Queue {
+            times: Vec::new(),
+            waiting: BTreeMap::new(),
+            free: Vec::new(),
+            shown: None,
+            passed: None,
+            y_scratch: PlaneScratch::default(),
+            uv_scratch: PlaneScratch::default(),
+        };
+        let mut buf = queue.take_buffer(1024);
+        assert!(buf.capacity() >= 1024);
+        buf.extend_from_slice(&[7; 64]);
+        let ptr = buf.as_ptr();
+        let cap = buf.capacity();
+        queue.waiting.insert(10, buf);
+        assert_eq!(queue.discard_before(10), None);
+        assert_eq!(queue.waiting.len(), 1);
+        assert_eq!(queue.discard_before(20), Some(10));
+        assert!(queue.waiting.is_empty());
+        assert_eq!(queue.free.len(), 1);
+        let reused = queue.take_buffer(1024);
+        assert_eq!(reused.len(), 0);
+        assert_eq!(reused.as_ptr(), ptr);
+        assert_eq!(reused.capacity(), cap);
+        queue.recycle(reused);
+
+        for i in 0..(MAX_WAITING + 10) {
+            let mut item = Vec::with_capacity(256);
+            item.extend_from_slice(&[i as u8; 16]);
+            queue.waiting.insert((i as u64 + 1) * 100, item);
+        }
+        queue.clear_waiting();
+        assert!(queue.waiting.is_empty());
+        assert_eq!(queue.free.len(), MAX_WAITING + 1);
+
+        let mut old = queue.take_buffer(512);
+        old.extend_from_slice(&[1; 32]);
+        let old_ptr = old.as_ptr();
+        queue.waiting.insert(500, old);
+        let replacement = queue.take_buffer(512);
+        if let Some(replaced) = queue.waiting.insert(500, replacement) {
+            queue.recycle(replaced);
+        }
+        assert!(queue.free.iter().any(|b| b.as_ptr() == old_ptr && b.is_empty()));
     }
 
     #[test]
