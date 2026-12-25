@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 13814 | Legend | 189 | 118 | 2332 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 11826 | Legend | 735 | 112 | 1181 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 11864 | Legend | 736 | 112 | 1181 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
 | 5 | [@vedma1337](https://github.com/vedma1337) | 5686 | Legend | 151 | 38 | 1358 |
@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 3380 | Legend | 60 | 33 | 221 |
-| 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2657 | Legend | 157 | 41 | 452 |
+| 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2660 | Legend | 158 | 41 | 452 |
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2598 | Legend | 60 | 24 | 57 |
 | 13 | [@amrual](https://github.com/amrual) | 2377 | Legend | 37 | 10 | 976 |
 | 14 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
