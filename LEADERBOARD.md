@@ -81,9 +81,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@Zeosp](https://github.com/Zeosp) | 718 | Legend | 17 | 6 | 50 |
 | 43 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
 | 44 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 45 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
-| 46 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 47 | [@apolovenckov](https://github.com/apolovenckov) | 632 | Legend | 32 | 1 | – |
+| 45 | [@apolovenckov](https://github.com/apolovenckov) | 670 | Legend | 33 | 1 | – |
+| 46 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
+| 47 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 48 | [@le-sanzhar](https://github.com/le-sanzhar) | 622 | Legend | 11 | 7 | 9 |
 | 49 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 50 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
