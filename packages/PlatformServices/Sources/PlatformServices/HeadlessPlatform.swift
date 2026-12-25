@@ -35,6 +35,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     private let isolatedHelpers: IsolatedBackend
     private var isolatedServices: [String: [Set<IsolatedOperationID>: IsolatedService]] = [:]
     private let videoSamples: PlatformVideoSamples?
+    private let videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)?
 
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
@@ -42,7 +43,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
-         mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil) {
+         mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
+         videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -55,6 +57,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.cameraSession = cameraSession
         self.videoSamples = videoSamples
         self.mediaControls = mediaControls
+        self.videoEncoder = videoEncoder
         self.speech = speech
         self.audio = audio ?? UnavailableAudio()
         self.videoMedia = videoMedia
@@ -68,6 +71,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     }
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
+
+    func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { videoEncoder?(configuration) }
 
     func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime) -> PlatformMediaSample? {
         videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)
