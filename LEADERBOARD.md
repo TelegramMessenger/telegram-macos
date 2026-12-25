@@ -68,11 +68,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@shttrkk](https://github.com/shttrkk) | 1297 | Legend | 39 | 13 | 21 |
 | 30 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 31 | [@bozzhik](https://github.com/bozzhik) | 1167 | Legend | 22 | 11 | 103 |
-| 32 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 33 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 34 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 35 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 36 | [@korolevpavel](https://github.com/korolevpavel) | 1012 | Legend | 47 | 3 | 106 |
+| 32 | [@korolevpavel](https://github.com/korolevpavel) | 1062 | Legend | 48 | 4 | 106 |
+| 33 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 34 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 35 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
+| 36 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 37 | [@ZHURIk29](https://github.com/ZHURIk29) | 997 | Legend | 21 | 10 | 31 |
 | 38 | [@Pilot767](https://github.com/Pilot767) | 922 | Legend | 17 | 10 | – |
 | 39 | [@le-sanzhar](https://github.com/le-sanzhar) | 810 | Legend | 13 | 8 | 84 |
