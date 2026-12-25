@@ -24,6 +24,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools/package-app"))
 from package import PROGRAM, SYSTEM, app_information, windows_resource
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
+ARCH = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
 HELPER_BUILD = ["--build-system", "native"] if SYSTEM == "Windows" else []
 HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService"]}
 
@@ -35,7 +36,7 @@ def run(*command, cwd=PACKAGE, output=None, **environment):
 def call_engine(jobs=os.cpu_count() or 1):
     library = "*/lib/call_engine.dll" if SYSTEM == "Windows" else "*/lib/libcall_engine.so"
     if not any(CALL_ENGINE.glob(library)):
-        arch = ["--arch", "arm64" if platform.machine().lower() == "arm64" else "x64"] if SYSTEM == "Windows" else []
+        arch = ["--arch", ARCH] if SYSTEM == "Windows" else []
         run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if SYSTEM == "Windows" else CALLS, CALL_ENGINE, "--jobs", jobs, *arch)
     return next(CALL_ENGINE.glob(library)).parent
 
@@ -50,7 +51,7 @@ def bash():
 
 def build_ffmpeg(jobs):
     if SYSTEM == "Windows":
-        run(sys.executable, "-B", FFMPEG.parent / "ffmpeg_windows.py", FFMPEG / "x64", "--jobs", jobs)
+        run(sys.executable, "-B", FFMPEG.parent / "ffmpeg_windows.py", FFMPEG / ARCH, "--jobs", jobs)
     else:
         run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
 
