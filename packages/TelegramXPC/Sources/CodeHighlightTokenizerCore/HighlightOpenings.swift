@@ -35,12 +35,17 @@ struct HighlightOpenings {
                 groups[index % UInt8.bitWidth] = groups[index % UInt8.bitWidth] | opening
             }
         }
-        var masks = [UInt8](repeating: 0, count: row * 3)
+        var masks = [UInt8](repeating: 0, count: row * 3), common = [UInt8](repeating: 0, count: 3)
         for (index, group) in groups.enumerated() {
             for (place, set, isEnd) in [(0, group.sets.0, group.ends.0), (1, group.sets.1, group.ends.1), (2, group.sets.2, group.ends.2)] {
-                for byte in UInt8.min ... .max where set[byte] { masks[place * row + Int(byte)] |= 1 << UInt8(index) }
+                let isMostly = set.count > 128
+                if isMostly { common[place] |= 1 << UInt8(index) }
+                (isMostly ? set.inverted : set).forEach { masks[place * row + $0] |= 1 << UInt8(index) }
                 if isEnd { masks[place * row + 256] |= 1 << UInt8(index) }
             }
+        }
+        for place in 0 ..< 3 where common[place] != 0 {
+            for index in place * row ..< place * row + 256 { masks[index] ^= common[place] }
         }
         return masks
     }
