@@ -21,7 +21,6 @@ pub struct Missing {
 
 struct Blocks {
     size: u64,
-    limit: usize,
     items: HashMap<u64, (u64, Vec<u8>)>,
     clock: u64,
     missing: Option<Missing>,
@@ -33,11 +32,7 @@ pub struct Store(Arc<Mutex<Blocks>>);
 
 impl Store {
     pub fn new(size: u64) -> Self {
-        Self::holding(size, MAX_BLOCKS)
-    }
-
-    pub fn holding(size: u64, limit: usize) -> Self {
-        Self(Arc::new(Mutex::new(Blocks { size, limit, items: HashMap::new(), clock: 0, missing: None, last: None })))
+        Self(Arc::new(Mutex::new(Blocks { size, items: HashMap::new(), clock: 0, missing: None, last: None })))
     }
 
     fn lock(&self) -> MutexGuard<'_, Blocks> {
@@ -65,7 +60,7 @@ impl Store {
                 existing.1.extend_from_slice(part);
                 continue;
             }
-            let mut buffer = if blocks.items.len() >= blocks.limit
+            let mut buffer = if blocks.items.len() >= MAX_BLOCKS
                 && let Some(oldest) = blocks.items.iter().min_by_key(|(_, item)| item.0).map(|(k, _)| *k)
                 && let Some((_, mut recycled)) = blocks.items.remove(&oldest)
             {

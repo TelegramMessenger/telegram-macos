@@ -11,11 +11,7 @@ let portableOnly = true
 let package: Package
 if portableOnly {
 let environment = ProcessInfo.processInfo.environment, playbackLibrary = environment["MEDIA_PLAYBACK_LIBRARY"]
-#if os(Linux)
-let hasFFmpeg = environment["MEDIA_DECODE_FFMPEG"] == "1"
-#else
-let hasFFmpeg = false
-#endif
+let ffmpeg = environment["MEDIA_DECODE_FFMPEG"].map { $0 == "1" ? "" : $0 }
 #if os(Windows)
 let playbackLink: [LinkerSetting] = [.unsafeFlags(["-L" + (playbackLibrary ?? "")])] + ["media_playback", "ws2_32", "userenv", "ntdll", "bcrypt", "advapi32"].map { .linkedLibrary($0) }
 #else
@@ -43,35 +39,24 @@ package = Package(
         ])
     ]
 )
-if playbackLibrary != nil || hasFFmpeg { package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation")) }
+if playbackLibrary != nil || ffmpeg != nil { package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation")) }
 if playbackLibrary != nil {
     package.products.append(.executable(name: "MediaPlaybackHelper", targets: ["MediaPlaybackHelper"]))
     package.targets += [.target(name: "MediaPlaybackNative", linkerSettings: playbackLink), .executableTarget(name: "MediaPlaybackHelper", dependencies: ["MediaPlayback", "MediaPlaybackNative", platform, process])]
     package.targets.first { $0.name == "MediaPlaybackTests" }?.dependencies += ["MediaPlaybackHelper", process, checks]
 }
-if playbackLibrary != nil || hasFFmpeg {
-    let services = ["MediaDecodeService", "MediaDecodeStandbyService"]
-    package.products += services.map { .executable(name: $0, targets: [$0]) }
-    package.targets += services.map { .executableTarget(name: $0, dependencies: ["MediaDecodeServer"]) }
-}
-if playbackLibrary != nil && !hasFFmpeg {
-    server.exclude = macSources + ["Portable/FFmpegMediaDecoder.swift", "Portable/PortableMediaProbe.swift"]
-    server.dependencies += ["MediaPlaybackNative", platform, process]
-    package.targets.append(.testTarget(name: "MediaDecodeFilmTests", dependencies: [
-        "MediaDecodeServer", "MediaDecodeService", "MediaDecodeStandbyService", "MediaDecodeValidation", "MediaDecodeXPC", platform, process, checks
-    ]))
-}
-#if os(Linux)
-if hasFFmpeg {
-    server.exclude = macSources + ["Portable/PlaybackMediaDecoder.swift"]
+if let ffmpeg = ffmpeg {
+    let services = ["MediaDecodeService", "MediaDecodeStandbyService"], names = ["avformat", "avcodec", "swresample", "avutil"] + (ffmpeg.isEmpty ? [] : ["vpx", "opus", "dav1d"])
+    server.exclude = macSources
     server.dependencies += ["MediaDecodeSession", "HLSPlayback", platform, process]
+    package.products += services.map { .executable(name: $0, targets: [$0]) }
     package.dependencies.append(.package(path: "../HLSPlayback"))
-    package.targets += [
-        .target(name: "MediaDecodeSession", linkerSettings: ["avformat", "avcodec", "swresample", "avutil"].map { .linkedLibrary($0) }),
-        .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeServer", "MediaDecodeXPC", platform, process] + services.map { .target(name: $0) })
+    package.targets += services.map { .executableTarget(name: $0, dependencies: ["MediaDecodeServer"]) } + [
+        .target(name: "MediaDecodeSession", cSettings: ffmpeg.isEmpty ? [] : [.unsafeFlags(["-I" + ffmpeg + "/include"])],
+                linkerSettings: (ffmpeg.isEmpty ? [] : [.unsafeFlags(["-L" + ffmpeg + "/lib"])]) + names.map { .linkedLibrary($0) } + [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
+        .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeServer", "MediaDecodeXPC", platform, process, checks] + services.map { .target(name: $0) })
     ]
 }
-#endif
 } else {
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let libraries = ["FFmpeg/build/ffmpeg/lib", "libvpx/build/libvpx/lib", "libopus/build/libopus/lib", "dav1d/build/dav1d/lib"]

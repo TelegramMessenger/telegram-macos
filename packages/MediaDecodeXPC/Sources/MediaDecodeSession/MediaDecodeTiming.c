@@ -1,11 +1,11 @@
 #include "MediaDecodeInput.h"
 #include <libavutil/avstring.h>
 #include <libavformat/avformat.h>
-#include <errno.h>
 #include <math.h>
 #include <string.h>
+#if !defined(_WIN32)
 #include <sys/stat.h>
-#include <unistd.h>
+#endif
 
 typedef struct {
     int fd;
@@ -19,17 +19,20 @@ static int timing_read(void *opaque, uint8_t *buffer, int count) {
     MDTimingInput *input = opaque;
     if (count <= 0 || input->offset >= input->size) return AVERROR_EOF;
     if (count > input->size - input->offset) count = (int)(input->size - input->offset);
-    ssize_t result;
-    if (input->read) {
+    int result;
+#if !defined(_WIN32)
+    if (!input->read) {
+        result = MDFileReadBytes(input->fd, input->offset, buffer, count);
+        if (result < 0) return result;
+    } else
+#endif
+    {
         result = MDInputReadBytes(input->read, input->context, input->offset, buffer, FFMIN(count, 512 * 1024));
         if (result < 0 || result > count) return AVERROR(EIO);
-    } else {
-        do { result = pread(input->fd, buffer, count, input->offset); } while (result < 0 && errno == EINTR);
-        if (result < 0) return AVERROR(errno);
     }
     if (result == 0) return AVERROR_EOF;
     input->offset += result;
-    return (int)result;
+    return result;
 }
 
 static int64_t timing_seek(void *opaque, int64_t offset, int whence) {
@@ -159,11 +162,13 @@ static bool probe_timing(MDTimingInput input, MDMediaTiming *result) {
     return success;
 }
 
+#if !defined(_WIN32)
 bool MDProbeTiming(int fd, MDMediaTiming *result) {
     struct stat info;
     if (!result || fd < 0 || fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0 || info.st_size > 68719476736LL) return false;
     return probe_timing((MDTimingInput){.fd = fd, .size = info.st_size}, result);
 }
+#endif
 
 bool MDProbeInputTiming(void *context, int64_t size, MDInputRead read, MDMediaTiming *result) {
     if (!context || !read || !result || size <= 0 || size > INT64_C(68719476736)) return false;

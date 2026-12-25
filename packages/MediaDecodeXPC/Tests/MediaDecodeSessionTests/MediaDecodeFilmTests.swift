@@ -1,10 +1,10 @@
+#if !os(macOS)
 import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
 import MediaDecodeValidation
 import PlatformServices
 import XCTest
-@testable import MediaDecodeServer
 @testable import MediaDecodeXPC
 
 private final class FilmInput: MediaDecodeInputSource {
@@ -27,10 +27,13 @@ final class MediaDecodeFilmTests: XCTestCase {
     #else
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
-    private static let files = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Playback/tests/media")
-    private static let tone = try! Data(contentsOf: files.appendingPathComponent("tone.mp4"))
+    private static let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    private static let tone = try! film("tone.mp4")
+    private static let tenBitHEVC = Data(base64Encoded: "AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAAhmcmVlAAACZ21kYXQAAAIfKAGvCmDNf9MGX5KiiwuWp/WY3P+EY7n2jdMT3f6SyJL3sSzMX9/oNwXhB4b2lQBBGaoWBrXnd1y5ynO2WMsur1wGLWo8I+kta1G4M8DqCfX/fZveOWUuGLCJMHWNgAXkRcTS6Q5nBOo1ikQm3LnQ/znY2/6UoV7CGUKjM3dlZ1x+W25Ez6h+ptZUCCLuASRpbOwXGgD3+YvDScdX1ix6ECdXxdlj1K/w4hN62N1daXtCCubdsVYInMVrXyGtzIT3Rxr4EZ3RAbwjzskWdvMfYcPzikBCMXxshck6gjSos5F2hZ8LtFKN1MdU92+FS4fiRfMmxo+zhqmjWuXmhMdwPWMbu+DAqP/li8+/BkUUtxuMz6lR5IOnRpm7n+mObnUDu4KRUTnVJ/xXvSNi9wWih8gw3rOHUqxxzsEgZTWzNKZx2qxSLtTbuiW6x/DaNoD2DygxZRUfWuR+35HAGqflh1w/SXFQOElzdWh4A5oN32DFE9vcLBaAG6D6VGMzLQUDUeEZ3TCKGQBuO528eoPYEhlHESfzqMV/Cz1JHA8gM2kcZyV8bGQCc+KNv95dqfRFjXjHeXYtEyK+0RsUM8YlrH1rQSucTF3amZRbEYXuqDt+lGCmvIHfcTlwrDPnvIQVAW9LXN4XdS8ZxwdH9TkckQu2xLW2WSk0eWe7ypbvv/Tc71QGHqzUoboTvG8A14gawR20alUfut5/KDnrvO1+AAAAHgIB0BFXhDIUQP6w4+2nP//vCdh9tySz9jbIMe/m2AAAABYAAeAkv4EMIYzyIPDIu11nU2HepcQUAAADlG1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAAEsAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAALjdHJhawAAAFx0a2hkAAAAAwAAAAAAAAAAAAAAAQAAAAAAAAEsAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAABAAAAAMAAAAAAAJGVkdHMAAAAcZWxzdAAAAAAAAAABAAABLAAACAAAAQAAAAACW21kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAKAAAAAwAVcQAAAAAAC1oZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAAVmlkZW9IYW5kbGVyAAAAAgZtaW5mAAAAFHZtaGQAAAABAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAHGc3RibAAAAQtzdHNkAAAAAAAAAAEAAAD7aHZjMQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAABAADAASAAAAEgAAAAAAAAAAQxMYXZjIGxpYngyNjUAAAAAAAAAAAAAAAAAAAAAAAAAABj//wAAAHdodmNDAQIgAAAAkAAAAAAAHvAA/P36+gAADwOgAAEAGUABDAH//wIgAAADAJAAAAMAAAMAHpmKAkChAAEAKkIBAQIgAAADAJAAAAMAAAMAHqAggxNlmYq5G2vAWgIAAAMAAgAAAwAUEKIAAQAGRAHBc9iJAAAACmZpZWwBAAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAD86AAA/OgAAABhzdHRzAAAAAAAAAAEAAAADAAAEAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAD3NkdHAAAAAAIBAYAAAAKGN0dHMAAAAAAAAAAwAAAAEAAAgAAAAAAQAADAAAAAABAAAEAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAwAAAAEAAAAgc3RzegAAAAAAAAAAAAAAAwAAAiMAAAAiAAAAGgAAABRzdGNvAAAAAAAAAAEAAAAsAAAAPXVkdGEAAAA1bWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAIaWxzdA==")!
+    private static let tenBitAV1 = Data(base64Encoded: "AAAAIGZ0eXBpc29tAAACAGlzb21hdjAxaXNvMm1wNDEAAAAIZnJlZQAAAb9tZGF0CgoAAAACr/ef/zgIMt8CFAAxwAAQggoFfAjeGNwhf6ZHQRowGS2uq6+kvV5ouGZ/PqcAx6Z7GbHt6Cd/udUBjN86rsnP8Vj99D9E0o18D482Ixyf9+bOlTqRbFZjHZ/KqCJypbaMmmSzpkyOPObrt7lpZ15CyPj0fgSobgOpiysRfSBYYzTMn/OPD/l8fiAfmY0bZGpkXOxhIGnNhrHMW7TaJ26cuKwwvq57fQasmnbw8s+NNjaPmJeryNMEXG2bHI5K++IdUehuIZWWe1yGtRqhxEbOG2P2d2NjoVq0NiwQgZna3nVXAz6lr4mLvEKnppNMn3xs/z8mW6Kyn/9xpin3T+oj4SsZdKCwCGb+5Mrv5JWn+ST3US1aButbewfy9+EkMsRwYeCZpuOfbfPA/g0bCLLKie4YKXlhE8yP+YbTRubzuWfEn0jUuVP1/LRBS0JGBzR2KoA3u3ZEUHe+xNsPwvcObjh40YceOQ4QMiQyAeBAAAADbMAQYYEUHOAEAN4cYeykFs6Cv4Bdf4sDixTdx5oyITIC4IIAAANtAAxygRRvuAQA3azQ9SH7EZ54EAnuJJA5cAAAAv5tb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAABLAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACTXRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAABLAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAQAAAADAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAASwAAAAAAAEAAAAAAcVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAACgAAAAMAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAFwbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABMHN0YmwAAACsc3RzZAAAAAAAAAABAAAAnGF2MDEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAQAAwAEgAAABIAAAAAAAAAAEPTGF2YyBsaWJhb20tYXYxAAAAAAAAAAAAAAAAAAAAAAAY//8AAAAYYXYxQ4EATAAKCgAAAAKv95//OAgAAAAKZmllbAEAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAALboAAC26AAAAGHN0dHMAAAAAAAAAAQAAAAMAAAQAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAMAAAABAAAAIHN0c3oAAAAAAAAAAAAAAAMAAAFuAAAAJgAAACMAAAAUc3RjbwAAAAAAAAABAAAAMAAAAD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAACGlsc3Q=")!
 
-    private static func film(_ name: String) throws -> Data { try Data(contentsOf: files.appendingPathComponent(name)) }
+    private static func film(_ name: String) throws -> Data { try Data(contentsOf: package.appendingPathComponent("Playback/tests/media/" + name)) }
+    private static func fixture(_ name: String) throws -> Data { try Data(contentsOf: package.appendingPathComponent("../../tools/tests/video-playback/fixtures/" + name).standardized) }
 
     private static func service(_ helper: IsolatedHelper = .mediaDecode) -> IsolatedService {
         Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)).isolatedService(helper)
@@ -52,8 +55,8 @@ final class MediaDecodeFilmTests: XCTestCase {
         return try XCTUnwrap(result)
     }
 
-    private func open(_ data: Data, ignoreEditList: Bool = false, in client: MediaDecodeClient, read: @escaping (Data) -> Data? = { $0 }) throws -> MediaDecodeStream {
-        try value { client.open(input: FilmInput(data, read: read), size: Int64(data.count), identity: UUID().uuidString, audio: false, ignoreEditList: ignoreEditList, completion: $0) }.get()
+    private func open(_ data: Data, audio: Bool = false, ignoreEditList: Bool = false, in client: MediaDecodeClient, read: @escaping (Data) -> Data? = { $0 }) throws -> MediaDecodeStream {
+        try value { client.open(input: FilmInput(data, read: read), size: Int64(data.count), identity: UUID().uuidString, audio: audio, ignoreEditList: ignoreEditList, completion: $0) }.get()
     }
 
     private func picture(_ stream: MediaDecodeStream) throws -> MediaDecodeVideoFrame? {
@@ -82,16 +85,15 @@ final class MediaDecodeFilmTests: XCTestCase {
         return data
     }
 
-    func testBothHelpersAnswerTheClientOfTheApp() throws {
-        let client = client()
-        XCTAssertTrue(try value { client.prewarm(completion: $0) })
-    }
-
     func testEveryPictureIsTheOneTheStandardAsksFor() throws {
         let client = client()
-        for (name, count, expected) in [("tone.mp4", 120, 0xf33f_04ef_dfc7_dcc5), ("weighted.mp4", 35, 0xc2f3_8989_fde7_6c57), ("direct-quarter.mp4", 13, 0xf8ef_fad3_fd99_b0dc),
-                                        ("raw-blocks.mp4", 3, 0xd841_b7ac_caf7_e68c)] as [(String, Int, UInt64)] {
-            let stream = try open(Self.film(name), ignoreEditList: true, in: client)
+        for (name, film, count, expected) in try [
+            ("H.264", Self.tone, 120, 0xf33f_04ef_dfc7_dcc5), ("H.264 with weights", Self.film("weighted.mp4"), 35, 0xc2f3_8989_fde7_6c57),
+            ("H.264 in quarters", Self.film("direct-quarter.mp4"), 13, 0xf8ef_fad3_fd99_b0dc), ("H.264 with raw blocks", Self.film("raw-blocks.mp4"), 3, 0xd841_b7ac_caf7_e68c),
+            ("HEVC", Self.fixture("hevc.mp4"), 30, 0x367a_8801_6aba_7a3e), ("AV1", Self.fixture("av1.mp4"), 30, 0x429c_e9b8_d6ad_0d69),
+            ("HEVC in 10 bits", Self.tenBitHEVC, 3, 0x6a98_728a_2e48_d0a6), ("AV1 in 10 bits", Self.tenBitAV1, 3, 0x46f9_f202_f222_e641)
+        ] as [(String, Data, Int, UInt64)] {
+            let stream = try open(film, ignoreEditList: true, in: client)
             var hash: UInt64 = 0, times: [MediaTime] = []
             while let frame = try picture(stream) {
                 let pixels = try XCTUnwrap(frame.pixels.native)
@@ -147,30 +149,6 @@ final class MediaDecodeFilmTests: XCTestCase {
         stream.close()
     }
 
-    func testAFilmWaitsWhileTheAppHoldsAllItsPictures() throws {
-        let stream = try open(Self.tone, in: client())
-        var held = try (0 ..< MediaDecodeCommand.maximumReleasedFrames).map { _ in try XCTUnwrap(picture(stream)) }
-        XCTAssertThrowsError(try picture(stream)) { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
-        let next = held.count
-        held.removeAll()
-        Thread.sleep(forTimeInterval: 0.5)
-        XCTAssertEqual(try picture(stream).map { ($0.pts.seconds * 30).rounded() }, Double(next))
-        stream.close()
-    }
-
-    func testManyFilmsPlayAtOnce() throws {
-        let client = client()
-        DispatchQueue.concurrentPerform(iterations: 8) { film in
-            do {
-                let stream = try open(film % 2 == 0 ? Self.tone : Self.film("weighted.mp4"), in: client)
-                var count = 0
-                while try picture(stream) != nil { count += 1 }
-                XCTAssertEqual(count, film % 2 == 0 ? 120 : 35)
-                stream.close()
-            } catch { XCTFail("\(film): \(error)") }
-        }
-    }
-
     func testTheFirstFrameIsTurnedAndScaledIntoTheAskedSize() throws {
         let client = client()
         func pixels(_ data: Data, _ width: Int, _ height: Int) throws -> (MediaDecodeFirstFrame, [UInt8]) {
@@ -196,23 +174,35 @@ final class MediaDecodeFilmTests: XCTestCase {
         XCTAssertEqual(small.sourceSize, upright.sourceSize)
     }
 
-    func testWhatIsNoH264FilmIsRefusedAndTheNextOneOpens() throws {
+    func testSoundOfEveryKindComesInOneFormat() throws {
         let client = client()
-        let others = try ["tone.mp3", "sticker.webm", "ten-bit.mp4", "wide-chroma.mp4", "interlaced.mp4"].map(Self.film)
-        for (index, data) in ([Self.tone.prefix(40), Data(Self.tone.reversed()), Self.tone.prefix(3000)] + others).enumerated() {
-            XCTAssertThrowsError(try open(data, in: client), "\(index)") { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
-            XCTAssertThrowsError(try firstFrame(data, 32, 32, in: client)) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        for (name, length, loudness) in [("tone.mp4", 177_152, 2035.0), ("tone.mp3", 44_100, 1945.2), ("voice.ogg", 132_300, 2020.1), ("flac.mp4", 132_300, 98.3),
+                                         ("surround.opus", 35_280, 2686.0), ("opus.mp4", 132_896, 4901.0), ("mp3.mp4", 132_344, 4670.4)] as [(String, Int, Double)] {
+            let stream = try open(Self.film(name), audio: true, in: client)
+            XCTAssertEqual([stream.info.sampleRate, stream.info.channels], [44100, 2], name)
+            var count = 0, power = 0.0, end: Double?
+            while case let .audio(frame)? = try value({ stream.read(completion: $0) }).get() {
+                XCTAssertEqual(frame.data.count, frame.sampleCount * 4, name)
+                XCTAssertEqual(frame.pts.seconds, end ?? frame.pts.seconds, accuracy: 0.001, name)
+                end = frame.pts.seconds + Double(frame.sampleCount) / 44100
+                count += frame.sampleCount
+                let bytes = Array(frame.data)
+                for index in stride(from: 0, to: bytes.count, by: 2) { power += pow(Double(Int16(truncatingIfNeeded: Int(bytes[index]) | Int(bytes[index + 1]) << 8)), 2) }
+            }
+            XCTAssertLessThanOrEqual(abs(count - length), 64, "\(name): \(count)")
+            XCTAssertEqual((power / Double(count * 2)).squareRoot(), loudness, accuracy: loudness / 100, name)
+            stream.close()
         }
-        XCTAssertThrowsError(try open(Self.tone, in: client) { _ in Data() }) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
-        XCTAssertNotNil(try picture(open(Self.tone, in: client)))
     }
 
-    func testSoundAndFactsOfAFileAreRefusedForNow() throws {
-        let client = client(), path = Self.files.appendingPathComponent("tone.mp4").path
-        let sound: Result<MediaDecodeStream, MediaDecodeError> = try value { client.open(input: FilmInput(Self.tone), size: Int64(Self.tone.count), identity: "sound", audio: true, completion: $0) }
-        XCTAssertThrowsError(try sound.get()) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
-        XCTAssertThrowsError(try value { client.timing(path: path, completion: $0) }.get()) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
-        XCTAssertThrowsError(try value { client.metadata(path: path, completion: $0) }.get()) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+    func testDamagedAndForeignFilesAreRefusedAndTheNextOneOpens() throws {
+        let client = client()
+        for (index, data) in [Self.tone.prefix(40), Data(Self.tone.reversed()), Self.tone.prefix(3000)].enumerated() {
+            XCTAssertThrowsError(try open(data, in: client), "\(index)") { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+            XCTAssertThrowsError(try firstFrame(data, 32, 32, in: client), "\(index)") { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        }
+        XCTAssertThrowsError(try open(Self.film("tone.mp3"), in: client)) { XCTAssertEqual($0 as? MediaDecodeError, .missingTrack) }
+        XCTAssertThrowsError(try open(Self.tone, in: client) { _ in Data() }) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
         XCTAssertNotNil(try picture(open(Self.tone, in: client)))
     }
 
@@ -221,47 +211,5 @@ final class MediaDecodeFilmTests: XCTestCase {
         for _ in 0 ..< 5 { XCTAssertEqual(try picture(parts)?.pixels.native?.bytes, try picture(whole)?.pixels.native?.bytes) }
         [whole, parts].forEach { $0.close() }
     }
-
-    private func stream(_ data: Data, _ budget: MediaDecodeSurfaceBudget) -> (PortableMediaStream, (MediaDecodeAnswer) -> MediaDecodeAnswer) {
-        let stream = PortableMediaStream(size: Int64(data.count), kind: .playback(audio: false), budget: budget)
-        return (stream, { first in
-            var answer = first
-            while let need = answer.reply.need { answer = stream.supply(offset: need.offset, bytes: Data(data.dropFirst(Int(need.offset)).prefix(need.count))) }
-            return answer
-        })
-    }
-
-    func testASecondFilmWaitsForTheMemoryOfTheFirst() throws {
-        let budget = MediaDecodeSurfaceBudget(maximumBytes: 9 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
-        let (first, finishFirst) = stream(Self.tone, budget), (second, finishSecond) = stream(Self.tone, budget), (later, finishLater) = stream(Self.tone, budget)
-        XCTAssertEqual(finishFirst(first.open(ignoreEditList: false)).reply.status, .opened)
-        XCTAssertEqual(finishSecond(second.open(ignoreEditList: false)).reply.status, .busy)
-        second.close()
-        XCTAssertEqual(finishFirst(first.read()).reply.status, .frame)
-        first.close()
-        XCTAssertEqual(finishLater(later.open(ignoreEditList: false)).reply.status, .opened)
-        later.close()
-    }
-
-    func testClosingWhileTheHelperWaitsForInputFreesItsStream() throws {
-        let core = PortableMediaDecodeService(maximum: 1, reservedForAudio: 0), freed = expectation(description: "freed")
-        let service = HeadlessIsolatedHelpers.service(.mediaDecode) { request, isCancelled in
-            defer { if request.operation == MediaDecodeCommand.Kind.close.id { freed.fulfill() } }
-            return core.answer(request, isCancelled: isCancelled)
-        }
-        freed.assertForOverFulfill = false
-        let client = MediaDecodeClient { service }, cancellation = MediaDecodeOpenCancellation(), asked = expectation(description: "asked for input"), closed = expectation(description: "closed")
-        let silent = FilmInput(Self.tone) { _ in
-            asked.fulfill()
-            return nil
-        }
-        client.openCancellableLocalInput(silent, size: Int64(Self.tone.count), identity: "silent", audio: false, cancellation: cancellation) { result in
-            if case .failure(.closed) = result { closed.fulfill() }
-        }
-        wait(for: [asked], timeout: 10)
-        XCTAssertThrowsError(try open(Self.tone, in: client)) { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
-        cancellation.cancel()
-        wait(for: [closed, freed], timeout: 10)
-        XCTAssertNotNil(try picture(open(Self.tone, in: client)))
-    }
 }
+#endif

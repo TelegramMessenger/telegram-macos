@@ -1,6 +1,7 @@
-#if os(Linux)
+#if !os(macOS)
 import Foundation
 import IsolatedProcess
+import IsolatedServiceChecks
 import MediaDecodeValidation
 import PlatformServices
 import XCTest
@@ -20,32 +21,35 @@ private final class ClipInput: MediaDecodeInputSource {
 }
 
 private final class WatchedBackend: IsolatedBackend {
-    private let backend = ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent())
+    private let backend = ProcessIsolatedBackend(directory: MediaDecodeProcessTests.programs)
     private let lock = NSLock()
-    private var started: [Int32] = []
-    var helpers: [Int32] { lock.withLock { started } }
+    private var started: [HelperProcesses.ID] = []
+    var helpers: [HelperProcesses.ID] { lock.withLock { started } }
 
     func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
-        let before = Self.children()
+        let before = Set(HelperProcesses.running(helper.name))
         var isStarted = false
         return try backend.launch(helper) { [self] event in
             if !isStarted {
                 isStarted = true
-                let new = Self.children().subtracting(before)
+                let new = Set(HelperProcesses.running(helper.name)).subtracting(before)
                 XCTAssertEqual(new.count, 1)
                 if new.count == 1 { lock.withLock { started += new } }
             }
             events(event)
         }
     }
-
-    private static func children() -> Set<Int32> {
-        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
-        return Set(tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { Int32($0) } })
-    }
 }
 
 final class MediaDecodeProcessTests: XCTestCase {
+    #if os(Windows)
+    static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: [IsolatedHelper.mediaDecode, .mediaDecodeStandby].map { ($0.name, $0.name) }))
+
+    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    #else
+    static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    #endif
+
     static let film = Data(base64Encoded: MediaDecodeSessionTests.losslessVP9)!
     static let movie = Data(base64Encoded: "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")!
     static let transparent = Data(base64Encoded: "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJVEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEXTbuMU6uEHFO7a1OsggI/7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBZAAAAAAAAFlSua8yuAQAAAAAAAEPXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDglLCBELqBEJqBAlPAgQFVsIRVuYEBElTDZ9Rzc9FjwItjxYgAAAAAAAAAAWfInEWjh0VOQ09ERVJEh49MYXZjIGxpYnZweC12cDlnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjEwMDAwMDAwMAAfQ7Z1QMnngQCgQMOh54EAAACCSYNCAADwAPYAOCQcGAAAACAAAB8j////13zbAKm7/84///mul1N6//OP//5rpdTev/zj//+a6XU3r/849dr6wGGpS+1ldAcZy////7IjTqtH3AN7S3////GCycsD+1WSwAB1odem1e6BAaXQgkmDQgAA8AD2ADgkHBgAAAAgAAAe/////ZLP+tB1f//9mB//90LvRwsf/+zA//+6F3o4WP//Zgf//dC70cLH//swNHgBbG2hfDr9W9+8AAAcU7trkbuPs4EAt4r3gQHxggFw8IED")!
@@ -53,8 +57,7 @@ final class MediaDecodeProcessTests: XCTestCase {
     static let twoSizes = Data(base64Encoded: "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJVEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEQTbuMU6uEHFO7a1OsggIc7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECCwAAAAAAAFlSua8WuAQAAAAAAADzXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDgjbCBELqBEFWwhFW5gQESVMNntXNzsmPAi2PFiAAAAAAAAAABZ8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMC42MDAwMDAwMDAAH0O2dUDM54EAo66BAACAgkmDQgAA8AD2ADgkHBgAAAAgAAAQv///4ZdwBj////wfMcP///6eQAAAo5KBAGQAhgBAkpwAQAAAAgAAQkCjr4EAyICCSYNCAAHwAXYAOCQcGAAAACAAABDf//+z8gAABAf//zaA1f///96LYAAAo5KBASwAhgBAkpwAQAAAAgAAQ0CjqoEBkICCSYNCAADwAPYAOCQcGAAAACAAAB79mASn////YYwcP///+iKAAKOSgQH0AIYAQJKcAEAAAAIAAEJAHFO7a7S7j7OBALeK94EB8YIBSvCBA7uPs4HIt4r3gQHxggFK8IFHu5CzggGQt4r3gQHxggFK8IGM")!
 
     private static func service(_ helper: IsolatedHelper = .mediaDecode) -> IsolatedService {
-        let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-        return Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory)).isolatedService(helper)
+        Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)).isolatedService(helper)
     }
 
     private func client() -> MediaDecodeClient {
@@ -140,7 +143,7 @@ final class MediaDecodeProcessTests: XCTestCase {
             if index == 3 || index == 6 {
                 let helpers = backend.helpers
                 XCTAssertEqual(helpers.count, index / 3)
-                XCTAssertEqual(kill(try XCTUnwrap(helpers.last), SIGKILL), 0)
+                XCTAssertTrue(HelperProcesses.end(try XCTUnwrap(helpers.last)))
             }
             check(try picture(stream), index)
         }

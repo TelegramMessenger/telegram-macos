@@ -5,7 +5,6 @@ mod boxes;
 mod colour;
 mod edits;
 mod files;
-pub mod films;
 mod gifs;
 mod opus;
 mod pictures;
@@ -308,16 +307,6 @@ fn media_playback_answer(request: Option<slice::Ref<'_, u8>>) -> u64 {
 #[ffi_export]
 fn media_playback_inspect(request: Option<slice::Ref<'_, u8>>) -> u64 {
     keep(request.and_then(|request| inspect(&request)))
-}
-
-#[ffi_export]
-fn media_film_answer(request: Option<slice::Ref<'_, u8>>) -> u64 {
-    request.map_or(0, |request| films::keep(&request))
-}
-
-#[ffi_export]
-fn media_film_take(id: u64, out: Option<slice::Mut<'_, u8>>) -> bool {
-    out.is_some_and(|mut out| films::take(id, &mut out))
 }
 
 #[ffi_export]

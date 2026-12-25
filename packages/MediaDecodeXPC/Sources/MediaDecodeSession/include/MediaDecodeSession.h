@@ -100,7 +100,7 @@ typedef struct {
     MDWorkingReserve reserveWorking;
     const MDSessionPlatform *platform;
     void *platformContext;
-#if defined(__linux__)
+#if !defined(__APPLE__)
     bool webMThumbnail;
 #endif
 } MDSessionOptions;
@@ -126,7 +126,9 @@ bool MDValidDimensions(int width, int height);
 bool MDFrameGetLayout(const struct AVFrame *frame, MDFrameLayout *layout);
 bool MDFrameWritePlane(const struct AVFrame *frame, int plane, uint8_t *destination, size_t stride, size_t rows);
 
+#if !defined(_WIN32)
 MDSession *MDSessionOpenFile(int fd, const MDSessionOptions *options);
+#endif
 MDSession *MDSessionOpenInput(void *input, int64_t size, MDInputRead read, const MDSessionOptions *options);
 MDSession *MDSessionOpenThumbnailInput(void *input, int64_t size, MDInputRead read, MDThumbnailReserve reserve, const MDSessionOptions *options);
 MDMediaInfo MDSessionGetInfo(const MDSession *session);
