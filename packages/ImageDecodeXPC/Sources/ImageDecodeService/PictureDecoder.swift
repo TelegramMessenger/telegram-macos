@@ -11,7 +11,7 @@ enum PictureDecoder {
         return (pixels.prefix(Int(width) * Int(height) * 4), Int(width), Int(height))
     }
 
-    static func packedJPEG(_ source: [UInt8], width: Int, height: Int) -> [UInt8]? {
+    static func packed(_ source: [UInt8], width: Int, height: Int) -> [UInt8]? {
         guard let picture = read(source, pixelCount: width * height), (picture.width, picture.height) == (width, height) else { return nil }
         return Array(picture.pixels)
     }

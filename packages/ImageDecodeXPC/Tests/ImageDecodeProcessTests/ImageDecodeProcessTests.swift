@@ -186,6 +186,160 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertFalse(client.isPayloadPoisoned(svg))
     }
 
+    private static let animatedPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAYAAAAb4BS0AAAACGFjVEwAAAAEAAAAApLDB/wAAAAaZmNUTAAAAAAAAAADAAAAAQAAAAAAAAAAAAIAAAAAZPzJJwAAAA5JREFUeJxj+M/A8B+GASbmBfthLF8IAAAAGmZjVEwAAAABAAAAAQAAAAEAAAABAAAAAAADAGQCAAo90gwAAAARZmRBVAAAAAJ4nGNg+M/wHwAEAQH/YufpnAAAABpmY1RMAAAAAwAAAAEAAAABAAAAAAAAAAAABABkAQHIL2FgAAAAEWZkQVQAAAAEeJxjYGD43wAAAoMBgKh1HcwAAAAaZmNUTAAAAAUAAAABAAAAAQAAAAIAAAAAAAUAZAAALvWCvAAAAAlmZEFUAAAABnicY2AA6g78ugAAAApmZEFUAAAABwIAAAUAAfHsNVEAAAAASUVORK5CYII=")!
+
+    func testAnimatedPNGFramesThroughTheHelper() throws {
+        let client = makeClient()
+        let poster = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAYAAAAb4BS0AAAACGFjVEwAAAAEAAAAApLDB/wAAAAOSURBVHicY2Bg+P8fhgEg7AX7Pp60KQAAABpmY1RMAAAAAAAAAAMAAAABAAAAAAAAAAAAAgAAAABk/MknAAAAEmZkQVQAAAABeJxj+M/A8B+GASbmBftZm/BHAAAAGmZjVEwAAAACAAAAAQAAAAEAAAABAAAAAAADAGQCAHzY6zEAAAARZmRBVAAAAAN4nGNg+M/wHwAEAQH//+gI6gAAABpmY1RMAAAABAAAAAEAAAABAAAAAAAAAAAABABkAQG+lvnOAAAAEWZkQVQAAAAFeJxjYGD43wAAAoMBgDV6/LoAAAAaZmNUTAAAAAYAAAABAAAAAQAAAAIAAAAAAAUAZAAAWBC7gQAAAAlmZEFUAAAAB3icY2AAIVIvHwAAAApmZEFUAAAACAIAAAUAAQekRbgAAAAASUVORK5CYII="))
+        let clear: [UInt8] = [0, 0, 0, 0], r = Self.red
+        let rows: [[[UInt8]]] = [[r, r, r], [r, Self.green, r], [[127, 0, 128, 255], r, r], [clear, r, clear]]
+        for file in [Self.animatedPNG, poster] {
+            for index in [3, 0, 2, 1, 3] {
+                let options = ImageDecodeOptions(frameIndex: index, thumbnail: false)
+                let result = try XCTUnwrap(decode(client, file, options).result)
+                XCTAssertEqual(result.typeIdentifier, "public.png")
+                XCTAssertEqual(result.frameCount, 4)
+                XCTAssertEqual(result.originalSize, CGSize(width: 3, height: 1))
+                XCTAssertEqual(result.raster?.pixels?.premultipliedRGBA, Data(rows[index].joined()))
+                let png = try XCTUnwrap(result.properties["{PNG}"] as? [String: Any])
+                XCTAssertEqual((png["UnclampedDelayTime"] as? NSNumber)?.doubleValue, Double(index + 2) / 100)
+            }
+        }
+        var thumb = ImageDecodeOptions(maxPixelSize: 2, frameIndex: 2)
+        thumb.displayColorSpace = .displayP3
+        let small = try XCTUnwrap(decode(client, poster, thumb).result?.raster)
+        XCTAssertEqual([small.width, small.height], [2, 1])
+        XCTAssertEqual(small.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        let last = try pixel(small, 1, 0)
+        XCTAssertTrue(zip(last, [234, 51, 35, 255]).allSatisfy { abs(Int($0) - $1) <= 3 })
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testAnimatedPNGUsesTheSourceProfile() throws {
+        let client = makeClient(), source: [UInt8] = [230, 120, 60, 255]
+        func word(_ n: UInt32) -> [UInt8] { [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: n >> $0) } }
+        func chunk(_ name: String, _ bytes: [UInt8]) -> [UInt8] {
+            let body = Array(name.utf8) + bytes
+            var crc = PlatformCRC32()
+            crc.update(body)
+            return word(UInt32(bytes.count)) + body + word(crc.value)
+        }
+        let plain = try plainPNG(1, source)
+        func tagged(_ profile: [UInt8]) -> Data {
+            var file = plain
+            file.insert(contentsOf: chunk("iCCP", [80, 51, 0, 0] + profile), at: 33)
+            return file
+        }
+        var compressor = PlatformDeflate()
+        compressor.write(Array(try XCTUnwrap(PlatformColorSpace.displayP3.portableProfile)))
+        compressor.finish()
+        let profile = compressor.takeOutput()
+        var animated = tagged(profile)
+        let expected = try XCTUnwrap(decode(client, animated).result?.raster?.pixels?.premultipliedRGBA)
+        XCTAssertNotEqual(expected, Data(source))
+        let control = chunk("acTL", word(1) + word(0))
+        let frame = chunk("fcTL", word(0) + word(1) + word(1) + [UInt8](repeating: 0, count: 14))
+        animated.insert(contentsOf: control + frame, at: 33)
+        let result = try XCTUnwrap(decode(client, animated).result)
+        XCTAssertNotNil(result.properties["{PNG}"])
+        XCTAssertEqual(result.raster?.pixels?.premultipliedRGBA, expected)
+        for bytes in [[1, 2, 3], profile + [0]] {
+            var broken = tagged(bytes)
+            broken.insert(contentsOf: control + frame, at: 33)
+            XCTAssertNotNil(decode(client, broken, ImageDecodeOptions(probeOnly: true)).result?.properties["{PNG}"])
+            XCTAssertNil(decode(client, broken).result)
+        }
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testAnimatedPNGStartsClearWithoutItsPoster() throws {
+        let client = makeClient()
+        let rgb = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACGFjVEwAAAACAAAAAYSKo+YAAAAPSURBVHicY2Bg+A9GYAoAF/YD/X7rN/MAAAAaZmNUTAAAAAAAAAABAAAAAQAAAAEAAAABAAEABAAANxjJrgAAABBmZEFUAAAAAXicY/jPwAAAAwEBABQC0TkAAAAaZmNUTAAAAAIAAAABAAAAAQAAAAAAAAAAAAEABAAAvXfOMwAAABBmZEFUAAAAA3icY2D4zwAAAgIBAMapd+UAAAAASUVORK5CYII="))
+        let indexed = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAMAAABFaP0WAAAACGFjVEwAAAACAAAAAYSKo+YAAAAJUExURQAA//8AAAD/AGa19U4AAAADdFJOU/+A/1Jvh/UAAAALSURBVHicY2AAAQAABgAB/oxnyAAAABpmY1RMAAAAAAAAAAEAAAABAAAAAQAAAAEAAQAEAAA3GMmuAAAADmZkQVQAAAABeJxjYAQAAAMAAqAI8DsAAAAaZmNUTAAAAAIAAAABAAAAAQAAAAAAAAAAAAEABAAAvXfOMwAAAA5mZEFUAAAAA3icY2ACAAAEAANcdYz0AAAAAElFTkSuQmCC"))
+        var noPalette = indexed
+        let palette = try XCTUnwrap(indexed.range(of: Data("PLTE".utf8))?.lowerBound)
+        noPalette.removeSubrange(palette - 4 ..< palette + 8 + Int(indexed[palette - 1]))
+        XCTAssertNil(decode(client, noPalette, ImageDecodeOptions(frameIndex: 1, probeOnly: true)).result)
+        for file in [rgb, indexed] {
+            let red: [UInt8] = file == rgb ? Self.red : [128, 0, 0, 128]
+            for probe in [true, false] {
+                let result = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: probe)).result)
+                XCTAssertEqual(result.frameCount, 2)
+                let png = try XCTUnwrap(result.properties["{PNG}"] as? [String: Any])
+                XCTAssertEqual((png["UnclampedDelayTime"] as? NSNumber)?.doubleValue, 0.25)
+                if probe { XCTAssertNil(result.raster) } else {
+                    XCTAssertEqual(result.raster?.pixels?.premultipliedRGBA, Data(count: 12) + Data(red))
+                }
+            }
+            let second = try XCTUnwrap(decode(client, file, ImageDecodeOptions(frameIndex: 1)).result?.raster)
+            XCTAssertEqual(second.pixels?.premultipliedRGBA, Data(Self.green) + Data(count: 8) + Data(red))
+        }
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testAnimatedPNGChecksTheTableBeforeReadingPixels() throws {
+        let client = makeClient(), file = Self.animatedPNG
+        func changed(_ chunk: String, _ offset: Int, _ value: UInt8, repair: Bool = true) throws -> Data {
+            var bytes = file
+            let start = try XCTUnwrap(bytes.range(of: Data(chunk.utf8))?.lowerBound)
+            let end = start + 4 + Int(bytes[start - 1])
+            bytes[start + 4 + offset] = value
+            if repair {
+                var crc = PlatformCRC32()
+                crc.update(Array(bytes[start ..< end]))
+                for i in 0 ..< 4 { bytes[end + i] = UInt8(truncatingIfNeeded: crc.value >> (24 - 8 * i)) }
+            }
+            return bytes
+        }
+        let second = ImageDecodeOptions(frameIndex: 1)
+        var reversed = file
+        let control = file.subdata(in: 33 ..< 53)
+        reversed.removeSubrange(33 ..< 53)
+        reversed.insert(contentsOf: control, at: 71)
+        XCTAssertEqual(decode(client, reversed, second).result?.frameCount, 4)
+        var earlyEnd = file
+        let image = try XCTUnwrap(file.range(of: Data("IDAT".utf8))?.lowerBound)
+        earlyEnd.insert(contentsOf: file.suffix(12), at: image - 4)
+        XCTAssertNil(decode(client, earlyEnd, ImageDecodeOptions(probeOnly: true)).result)
+        let damaged = try [changed("fcTL", 3, 1), changed("fcTL", 15, 1), changed("acTL", 3, 3), changed("acTL", 4, 128),
+                           changed("fcTL", 21, 3, repair: false), Data(file.dropLast(1))]
+        for bytes in damaged {
+            XCTAssertNil(decode(client, bytes, second).result)
+            XCTAssertFalse(client.isPayloadPoisoned(bytes))
+        }
+        let fallback = try XCTUnwrap(decode(client, damaged[0], ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertEqual(fallback.frameCount, 1)
+        XCTAssertNil(fallback.properties["{PNG}"])
+        let incremental = try XCTUnwrap(decode(client, file, ImageDecodeOptions(incremental: true, probeOnly: true)).result)
+        XCTAssertEqual(incremental.frameCount, 1)
+        XCTAssertNil(incremental.properties["{PNG}"])
+        XCTAssertNil(decode(client, file, ImageDecodeOptions(frameIndex: 1, incremental: true)).result)
+        var session = ImageDecodeOptions()
+        session.gifSession = true
+        XCTAssertNil(decode(client, file, session).result)
+        session.gifSession = false
+        session.webPSession = true
+        XCTAssertNil(decode(client, file, session).result)
+        XCTAssertNil(decode(client, file, ImageDecodeOptions(format: .webP)).result)
+        let broken = try changed("fdAT", 4, 0)
+        let probe = try XCTUnwrap(decode(client, broken, ImageDecodeOptions(frameIndex: 1, probeOnly: true)).result)
+        XCTAssertEqual(probe.frameCount, 4)
+        XCTAssertNil(probe.raster)
+        XCTAssertNil(decode(client, broken, second).result)
+        XCTAssertNil(decode(client, file, ImageDecodeOptions(frameIndex: 4)).result)
+        for repair in [false, true] {
+            let tooMany = try changed("acTL", 2, 16, repair: repair)
+            for only in [false, true] { XCTAssertNil(decode(client, tooMany, ImageDecodeOptions(probeOnly: only)).result) }
+        }
+        for only in [false, true] {
+            let plugin = ImageDecodeOptions(maxPixelSize: 1024, probeOnly: only, format: .pluginPNG)
+            XCTAssertNotNil(decode(client, PictureSample.png, plugin).result)
+            XCTAssertNil(decode(client, file, plugin).result)
+        }
+        XCTAssertNotNil(decode(client, file, second).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testPicturesAreTurnedAndScaledAsAsked() throws {
         let client = makeClient(), (red, green, blue, white) = (Self.red, Self.green, Self.blue, Self.white)
         let turned = [[red, green, blue, white], [green, red, white, blue], [white, blue, green, red], [blue, white, red, green],

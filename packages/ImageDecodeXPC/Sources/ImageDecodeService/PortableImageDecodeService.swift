@@ -48,16 +48,33 @@ enum PortableImageDecodeService {
                 return raster(image, reply: reply, opaque: !bitmap.hasAlpha, options: options)
             }
             if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
-            return try picture(request, workingSet: workingSet)
+            return try picture(request, workingSet: workingSet, isCancelled: isCancelled)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
         case .svgNano: return try PortableSvgNano.reply(to: request, workingSet: workingSet)
         case .svg, .svgPrepared, .svgSlots: return nil
         }
     }
 
-    private static func picture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+    private static func picture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
         let options = request.options
+        let animatedPNG = try AnimatedPNG.hasAnimation(request.source, isCancelled: isCancelled)
+        if animatedPNG { try workingSet.reserve(8 * 1024 * 1024 + request.source.count) }
         guard let header = ImageDecodeFileHeader(request.source) else { return nil }
+        if animatedPNG {
+            guard options.format == .automatic, !options.gifSession, !options.webPSession else { return nil }
+            guard ImageDecodeLimits.validOutput(width: header.width, height: header.height) else { throw ImageDecodeWorkingSet.Failure.limit }
+            if !options.incremental, header.orientation == 1, let png = try AnimatedPNG(request.source, header: header, isCancelled: isCancelled) {
+                guard ImageDecodeLimits.validFrame(options.frameIndex, count: png.count),
+                      let maximum = ImageDecodeLimits.thumbnailMaximum(width: header.width, height: header.height, requested: options.maxPixelSize) else { return nil }
+                var reply = described(header.kind.rawValue, width: header.width, height: header.height, orientation: 1)
+                reply.count = png.count
+                reply.properties["{PNG}"] = ["UnclampedDelayTime": NSNumber(value: png.delay(options.frameIndex))]
+                if options.probeOnly { return reply }
+                guard let image = try png.image(at: options.frameIndex, maximum: maximum, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
+                return raster(image, reply: reply, opaque: false, options: options)
+            }
+            guard !isCancelled() else { return nil }
+        }
         if header.isAnimated { return try animation(request, header: header, workingSet: workingSet) }
         guard options.frameIndex == 0, !options.gifSession,
               header.kind == .webP ? ImageDecodeLimits.validOutput(width: header.width, height: header.height) : options.format != .webP,
@@ -154,7 +171,7 @@ enum PortableImageDecodeService {
             guard ImageDecodeLimits.validOutput(width: width, height: height) else { return nil }
         }
         try workingSet.reserve(picture.bufferBytes + width * height * (isTurned ? 16 : 12))
-        guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled, jpeg: PictureDecoder.packedJPEG) else { return nil }
+        guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled, jpeg: PictureDecoder.packed) else { return nil }
         (reply.pixelWidth, reply.pixelHeight) = isTurned && picture.orientation > 4 ? (height, width) : (width, height)
         reply.rowBytes = reply.pixelWidth * 4
         reply.pixels = Data(pixels)
