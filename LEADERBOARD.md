@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
 | 17 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 18 | [@amrual](https://github.com/amrual) | 1990 | Legend | 35 | 10 | 595 |
-| 19 | [@scarexx](https://github.com/scarexx) | 1969 | Legend | 66 | 23 | 154 |
+| 19 | [@scarexx](https://github.com/scarexx) | 1979 | Legend | 67 | 23 | 154 |
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 1929 | Legend | 89 | 6 | 106 |
 | 21 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 22 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
