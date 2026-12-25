@@ -19,7 +19,7 @@ CALL_ENGINE = ROOT / "core-xprojects/calls/build"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools/package-app"))
-from package import app_information
+from package import ARCHITECTURES, app_information
 HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService"]}
 
 
@@ -29,11 +29,16 @@ def run(*command, cwd=PACKAGE, output=None, **environment):
 
 def call_engine(system, jobs):
     windows = system == "Windows"
-    library = "*/lib/call_engine.dll" if windows else "*/lib/libcall_engine.so"
-    if not any(CALL_ENGINE.glob(library)):
-        arch = ["--arch", "arm64" if platform.machine().lower() == "arm64" else "x64"] if windows else []
-        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if windows else CALLS, CALL_ENGINE, "--jobs", jobs, *arch)
-    return next(CALL_ENGINE.glob(library)).parent
+    machine = platform.machine().lower()
+    arch = ARCHITECTURES.get(machine, machine)
+    if arch not in ("x64", "arm64"):
+        sys.exit(f"Unsupported call engine architecture: {machine}")
+    library = CALL_ENGINE / arch / "lib" / ("call_engine.dll" if windows else "libcall_engine.so")
+    if not library.is_file():
+        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if windows else CALLS, CALL_ENGINE, "--jobs", jobs, "--arch", arch)
+    if not library.is_file():
+        sys.exit(f"Call engine library not found: {library}")
+    return library.parent
 
 
 def build_helper(output, jobs, package, name, suffix=""):
