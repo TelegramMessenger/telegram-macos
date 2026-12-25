@@ -125,11 +125,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 86 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
 | 87 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 88 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 89 | [@niikmynick](https://github.com/niikmynick) | 216 | Regular | 9 | 2 | – |
-| 90 | [@jettsba](https://github.com/jettsba) | 216 | Regular | 7 | 1 | – |
-| 91 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 92 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
-| 93 | [@SrlDnk](https://github.com/SrlDnk) | 181 | Regular | 11 | 0 | – |
+| 89 | [@SrlDnk](https://github.com/SrlDnk) | 219 | Regular | 12 | 0 | – |
+| 90 | [@niikmynick](https://github.com/niikmynick) | 216 | Regular | 9 | 2 | – |
+| 91 | [@jettsba](https://github.com/jettsba) | 216 | Regular | 7 | 1 | – |
+| 92 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
+| 93 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 94 | [@amrual](https://github.com/amrual) | 176 | Regular | 5 | 1 | – |
 | 95 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 96 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
