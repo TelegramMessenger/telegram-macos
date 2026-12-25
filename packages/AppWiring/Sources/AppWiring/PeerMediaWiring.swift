@@ -1,3 +1,4 @@
+import MediaRecorder
 import PeerMediaPaging
 import PeerMediaUI
 import SwiftSignalKit
@@ -6,7 +7,10 @@ import TelegramEngineBackend
 import TelegramMedia
 
 public enum AppHooks {
-    public static func install() { PeerMediaUIHooks.install(peerMediaHooks { _, _ in }) }
+    public static func install() {
+        PeerMediaUIHooks.install(peerMediaHooks { _, _ in })
+        VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()
+    }
 }
 
 public func peerMediaHooks(showInlineAudioPlayer: @escaping (AnyObject, any AccountContextProtocol) -> Void) -> PeerMediaUIHooks {

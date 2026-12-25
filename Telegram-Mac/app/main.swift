@@ -1,3 +1,4 @@
+import AppWiring
 import InputDataUI
 import FeatureNavigation
 import ImageDecodeXPC
@@ -13,6 +14,7 @@ import SharedCore
 import LocalAnimations
 import TelegramMediaResources
 import MediaDecodeXPC
+import MediaRecorder
 import AssistantStudio
 #if !APP_STORE
 import SettingsUI
@@ -110,7 +112,7 @@ let hookInstallers: [() -> Void] = [
     installPaymentsUIHooks,
     installStarsUIHooks,
     installMediaRecorderUIHooks,
-    installVideoRecorderPresentationHooks,
+    { VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks() },
     installGalleryUIHooks,
     installPollResultsUIHooks,
     installWallpaperUIHooks,
