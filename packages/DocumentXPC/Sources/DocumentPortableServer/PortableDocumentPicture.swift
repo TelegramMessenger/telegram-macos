@@ -34,7 +34,7 @@ struct PortableDocumentPicture: DocumentPicture {
     }
 
     static func answer(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
-        if case .naturalPDF = kind, DocumentReceivedMedia.requiresPDFService(data, isLocal: false), PortableDocumentPDF.isSupported {
+        if case .naturalPDF = kind, DocumentReceivedMedia.requiresPDFService(data, isLocal: false) {
             return PortableDocumentPDF.answerNatural(kind, data: data)
         }
         var failure = IsolatedFailureCode.malformedInput, previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)

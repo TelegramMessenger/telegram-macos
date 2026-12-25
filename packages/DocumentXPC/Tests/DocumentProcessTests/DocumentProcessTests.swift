@@ -970,12 +970,7 @@ final class DocumentProcessTests: XCTestCase {
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
         let bytes = Data("%PDF-1.4".utf8)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
-        #if os(Windows)
         let requests = [DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes)]
-        #else
-        let requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes),
-                        DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes)]
-        #endif
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
             var unsupported = requests
@@ -993,15 +988,11 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertEqual(running(helper).count, 1)
         }
         let service = service(), client = client(service)
-        #if !os(Windows)
-        XCTAssertNil(answer { client.renderPDFNatural(data: bytes, completion: $0) } as DocumentPDFPage?)
-        #endif
         XCTAssertNil(answer { client.importSanitizedText(data: Data("{\\rtf1 text}".utf8), format: .rtfd, completion: $0) } as DocumentAttributedText?)
         XCTAssertNil(poison)
         XCTAssertNotNil(html(client, "<p>next</p>"))
     }
 
-    #if os(Windows)
     private func makePDF(pages: [(width: Int, height: Int, rgb: String)], encrypted: Bool = false) -> Data {
         var body = Data("%PDF-1.4\n".utf8)
         var offsets = [0]
@@ -1090,7 +1081,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNil(poison)
     }
 
-    func testWindowsPDFRendersReceivedAndNaturalPagesThroughBothPrograms() throws {
+    func testPDFRendersReceivedAndNaturalPagesThroughBothPrograms() throws {
         let twoPage = makePDF(pages: [(40, 20, "1 0 0"), (60, 30, "0 0 1")])
         let red: [UInt8] = [255, 0, 0, 255]
         let blue: [UInt8] = [0, 0, 255, 255]
@@ -1119,7 +1110,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNil(poison)
     }
 
-    func testWindowsPDFRejectsInvalidInputsAndKeepsTheHelperRunning() throws {
+    func testPDFRejectsInvalidInputsAndKeepsTheHelperRunning() throws {
         let valid = makePDF(pages: [(40, 20, "1 0 0"), (60, 30, "0 0 1")])
         let encrypted = makePDF(pages: [(40, 20, "1 0 0")], encrypted: true)
         let oversized = makePDF(pages: [(9000, 20, "1 0 0")])
@@ -1146,7 +1137,6 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertEqual(running(helper), before, helper.name)
         }
     }
-    #endif
 
     #if os(Linux) || os(Windows)
     private static let wallpaper = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red" opacity="0.5"/></svg>"#.utf8)

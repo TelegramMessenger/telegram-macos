@@ -1,5 +1,6 @@
 import DocumentImportCore
 import DocumentMessages
+import DocumentPDF
 import DocumentRecords
 import DocumentXPC
 import Foundation
@@ -9,27 +10,20 @@ import DocumentWindowsPDFNative
 #endif
 
 final class PortableDocumentPDF: DocumentPicture {
-    #if os(Windows)
     private static let mostPixels = CGFloat(IsolatedMessage.maximumInlineBytes / 4 - 1 << 15)
-    static let isSupported = true
+    #if os(Windows)
     private let handle: OpaquePointer
+    private lazy var reader = PDFDocument(data, fonts: PortableFonts.fonts)
+    private let data: Data
+    #else
+    private let reader: PDFDocument?
+    #endif
     private let totalPages: Int
     private var selectedPage: Int = 0
     private(set) var size: CGSize
-    #else
-    static let isSupported = false
-    private(set) var size: CGSize = .zero
-    #endif
 
     var isBitmap: Bool { false }
-
-    var pageCount: Int? {
-        #if os(Windows)
-        return totalPages
-        #else
-        return nil
-        #endif
-    }
+    var pageCount: Int? { totalPages }
 
     init?(_ data: Data) {
         #if os(Windows)
@@ -44,10 +38,12 @@ final class PortableDocumentPDF: DocumentPicture {
             return nil
         }
         handle = opened
+        self.data = data
         totalPages = pages
         size = CGSize(width: width, height: height)
         #else
-        return nil
+        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, let reader = PDFDocument(data, fonts: PortableFonts.fonts), let size = reader.size(ofPage: 0) else { return nil }
+        (self.reader, totalPages, self.size) = (reader, reader.pageCount, size)
         #endif
     }
 
@@ -64,7 +60,6 @@ final class PortableDocumentPDF: DocumentPicture {
     }
 
     static func answerReceived(_ data: Data) -> Result<Data, IsolatedFailureCode> {
-        guard isSupported else { return .failure(.unsupportedInput) }
         let renderer = DocumentPictureRenderer(open: PortableDocumentPDF.init)
         var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         previews.receivedPDF = { bytes, rejected in
@@ -87,7 +82,6 @@ final class PortableDocumentPDF: DocumentPicture {
     }
 
     static func answerNatural(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
-        guard isSupported else { return .failure(.unsupportedInput) }
         let renderer = DocumentPictureRenderer(open: PortableDocumentPDF.init)
         var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         previews.naturalPDF = { bytes, page, includeText in
@@ -100,8 +94,8 @@ final class PortableDocumentPDF: DocumentPicture {
     }
 
     func select(page: Int) {
-        #if os(Windows)
         guard page >= 0, page < totalPages, page != selectedPage else { return }
+        #if os(Windows)
         var width: Double = 0, height: Double = 0
         if document_windows_pdf_page_size(handle, Int32(page), &width, &height) != 0 {
             selectedPage = page
@@ -110,24 +104,27 @@ final class PortableDocumentPDF: DocumentPicture {
             selectedPage = page
             size = .zero
         }
+        #else
+        (selectedPage, size) = (page, reader?.size(ofPage: page) ?? .zero)
         #endif
     }
 
     func fitted(to _: CGSize) -> PortableDocumentPDF? { nil }
 
-    func contents(ofPage page: Int, includeText _: Bool) -> (text: String, pageCount: Int, size: CGSize)? {
-        #if os(Windows)
+    func contents(ofPage page: Int, includeText: Bool) -> (text: String, pageCount: Int, size: CGSize)? {
         guard page >= 0, page < totalPages else { return nil }
+        #if os(Windows)
         var width: Double = 0, height: Double = 0
         guard document_windows_pdf_page_size(handle, Int32(page), &width, &height) != 0 else { return nil }
-        return ("", totalPages, CGSize(width: width, height: height))
+        return (includeText ? text(ofPage: page) : "", totalPages, CGSize(width: width, height: height))
         #else
-        return nil
+        return reader?.size(ofPage: page).map { (includeText ? text(ofPage: page) : "", totalPages, $0) }
         #endif
     }
 
+    private func text(ofPage page: Int) -> String { reader?.text(ofPage: page) ?? "" }
+
     func raster(scale: CGFloat?) -> (image: Data, width: Int, height: Int)? {
-        #if os(Windows)
         guard size.width.isFinite, size.height.isFinite, size.width >= 1, size.height >= 1 else { return nil }
         var factor = scale ?? 1
         guard factor.isFinite, factor > 0 else { return nil }
@@ -139,11 +136,12 @@ final class PortableDocumentPDF: DocumentPicture {
         let height = max(1, Int((size.height * factor).rounded()))
         guard DocumentLimits.validPixels(width: width, height: height, bytesPerRow: width * 4),
               let outputBytes = UInt32(exactly: width * height * 4) else { return nil }
+        #if os(Windows)
         var output = [UInt8](repeating: 0, count: Int(outputBytes))
         let rendered = document_windows_pdf_render_bgra(handle, Int32(selectedPage), Int32(width), Int32(height), &output, outputBytes)
         return rendered != 0 ? (Data(output), width, height) : nil
         #else
-        return nil
+        return reader?.pixels(ofPage: selectedPage, width: width, height: height).map { (Data(PortableDocumentPicture.swapRedBlue($0)), width, height) }
         #endif
     }
 }
