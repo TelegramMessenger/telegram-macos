@@ -95,10 +95,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 56 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 57 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 58 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 59 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
-| 60 | [@larrymandes](https://github.com/larrymandes) | 563 | Core | 29 | 2 | 29 |
-| 61 | [@prorok210](https://github.com/prorok210) | 563 | Core | 10 | 8 | – |
-| 62 | [@waitmyhomie](https://github.com/waitmyhomie) | 541 | Core | 19 | 1 | 34 |
+| 59 | [@waitmyhomie](https://github.com/waitmyhomie) | 591 | Core | 20 | 2 | 34 |
+| 60 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
+| 61 | [@larrymandes](https://github.com/larrymandes) | 563 | Core | 29 | 2 | 29 |
+| 62 | [@prorok210](https://github.com/prorok210) | 563 | Core | 10 | 8 | – |
 | 63 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 64 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 65 | [@KLFzx](https://github.com/KLFzx) | 523 | Core | 12 | 4 | 3 |
