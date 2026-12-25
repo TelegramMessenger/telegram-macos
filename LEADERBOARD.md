@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@Jevga22](https://github.com/Jevga22) | 1812 | Legend | 43 | 18 | 57 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 18 | [@fizicore](https://github.com/fizicore) | 1608 | Legend | 31 | 18 | 51 |
-| 19 | [@null00x](https://github.com/null00x) | 1545 | Legend | 29 | 16 | 353 |
+| 19 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
 | 20 | [@Ampermetorka](https://github.com/Ampermetorka) | 1507 | Legend | 27 | 17 | – |
 | 21 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 22 | [@Breakdownx](https://github.com/Breakdownx) | 1452 | Legend | 36 | 18 | 18 |
