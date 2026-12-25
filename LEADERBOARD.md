@@ -124,8 +124,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 85 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
 | 86 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 87 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 88 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 89 | [@jettsba](https://github.com/jettsba) | 201 | Regular | 6 | 1 | – |
+| 88 | [@jettsba](https://github.com/jettsba) | 216 | Regular | 7 | 1 | – |
+| 89 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 90 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 91 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 92 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
