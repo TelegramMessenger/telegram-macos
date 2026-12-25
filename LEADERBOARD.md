@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 9849 | Legend | 143 | 100 | 456 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9419 | Legend | 713 | 98 | 170 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9457 | Legend | 714 | 98 | 170 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7863 | Legend | 373 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7237 | Legend | 333 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@savvax](https://github.com/savvax) | 3450 | Legend | 69 | 32 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 2692 | Legend | 52 | 26 | 121 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2424 | Legend | 141 | 41 | 452 |
-| 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2272 | Legend | 70 | 25 | – |
+| 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2322 | Legend | 71 | 26 | – |
 | 13 | [@set-night](https://github.com/set-night) | 2034 | Legend | 72 | 10 | 334 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2000 | Legend | 45 | 19 | 57 |
 | 15 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
