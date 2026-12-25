@@ -125,6 +125,21 @@ final class SeveralAccountsTests: XCTestCase {
         XCTAssertEqual(warning(wallet, page), .record(["balance": 1_250_000_000]))
     }
 
+    func testAnErrorWithoutAnAlertToShowItInDoesNotAskForTheNextOne() {
+        let usual = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = usual }
+        var shown = 0
+        LoomAsk.presentProvider = { [unowned self] _, _, _, _, _, _, _, _ in
+            shown += 1
+            if shown < 5 { libraries.unavailable() }
+        }
+
+        libraries.unavailable()
+        XCTAssertEqual(shown, 1)
+        libraries.unavailable()
+        XCTAssertEqual(shown, 2)
+    }
+
     func testTheWarningTheLimitOfThreeAndTheAccountThatOpensAfterLoggingOut() throws {
         try signIn(1)
         var page = try logOutPage()
