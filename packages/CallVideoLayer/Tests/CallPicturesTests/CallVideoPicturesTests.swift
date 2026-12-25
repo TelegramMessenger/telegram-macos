@@ -2,7 +2,7 @@
 import XCTest
 import SwiftSignalKit
 import LoomCore
-import CallEngine
+import CallParts
 import CallVideoCore
 @testable import CallPictures
 

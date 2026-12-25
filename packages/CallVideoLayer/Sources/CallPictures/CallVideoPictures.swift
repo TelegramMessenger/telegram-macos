@@ -2,7 +2,7 @@
 import Foundation
 import LoomCore
 import SwiftSignalKit
-import CallEngine
+import CallParts
 import class CallVideoCore.CallVideo
 
 public final class CallVideoPictures: CallVideo {
