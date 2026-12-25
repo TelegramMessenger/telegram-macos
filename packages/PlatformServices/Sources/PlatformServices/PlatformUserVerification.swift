@@ -58,6 +58,64 @@ package final class PlatformBiometryState {
     }
 }
 
+package final class DesktopVerificationRequest {
+    package let lock = NSLock()
+    package private(set) var isFinished = false
+    private let deliver: (@escaping () -> Void) -> Void
+    private var completion: ((Result<Void, PlatformUserVerificationError>) -> Void)?
+    private var observations: [PlatformObservation] = []
+    private var turn: PlatformObservation?
+
+    package init(deliver: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) {
+        (self.deliver, self.completion) = (deliver, completion)
+    }
+
+    package var hasTurn: Bool { turn != nil }
+    package var hasObservations: Bool { !observations.isEmpty }
+
+    package func takeTurn(_ turn: PlatformObservation, onOpen: () -> Void = {}) -> Bool {
+        lock.withLock {
+            self.turn = turn
+            guard !isFinished else { return false }
+            onOpen()
+            return true
+        }
+    }
+
+    package func closeTurn(onClose: () -> Void = {}) {
+        lock.withLock { onClose(); return self.turn }?.cancel()
+    }
+
+    @discardableResult
+    package func keep(_ observation: PlatformObservation) -> Bool {
+        let isOpen: Bool = lock.withLock { if !isFinished { observations.append(observation) }; return !isFinished }
+        if !isOpen { observation.cancel() }
+        return isOpen
+    }
+
+    package func cancel(then body: () -> Void) { withExtendedLifetime(takeCompletion()) { body() } }
+    package func dispatch(_ body: @escaping () -> Void) { deliver(body) }
+
+    @discardableResult
+    package func finish(_ result: Result<Void, PlatformUserVerificationError>?, locked: () -> Void = {}) -> Bool {
+        let ended: [PlatformObservation]? = lock.withLock {
+            guard !isFinished else { return nil }
+            isFinished = true
+            locked()
+            defer { observations = [] }
+            return observations
+        }
+        guard let ended else { return false }
+        ended.forEach { $0.cancel() }
+        if let result { deliver { [self] in takeCompletion()?(result) } }
+        return true
+    }
+
+    private func takeCompletion() -> ((Result<Void, PlatformUserVerificationError>) -> Void)? {
+        lock.withLock { defer { completion = nil }; return completion }
+    }
+}
+
 public final class HeadlessUserVerification: PlatformUserVerification {
     public var biometry: PlatformBiometry
     public var results: [PlatformUserVerificationMethod: Result<Void, PlatformUserVerificationError>] = [:]

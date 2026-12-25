@@ -59,61 +59,39 @@ private final class FprintRequest {
 
     private let bus: FprintBus
     private let schedule: FprintUserVerification.Schedule
-    private let deliver: (@escaping () -> Void) -> Void
-    private let lock = NSLock()
-    private var completion: ((Result<Void, PlatformUserVerificationError>) -> Void)?
+    private let core: DesktopVerificationRequest
     private var phase = Phase.waiting
-    private var isFinished = false
     private var restarts = false
     private var attempts = FprintUserVerification.attempts
-    private var observations: [PlatformObservation] = []
-    private var turn: PlatformObservation?
 
     init(bus: FprintBus, schedule: @escaping FprintUserVerification.Schedule, deliver: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) {
         self.bus = bus
         self.schedule = schedule
-        self.deliver = deliver
-        self.completion = completion
+        self.core = DesktopVerificationRequest(deliver: deliver, completion: completion)
     }
 
+    private var lock: NSLock { core.lock }
+    private var isFinished: Bool { core.isFinished }
+
     func limitTime() {
-        keep(schedule(FprintUserVerification.timeout) { [weak self] in self?.finish(.failure(.failed)) })
+        core.keep(schedule(FprintUserVerification.timeout) { [weak self] in self?.finish(.failure(.failed)) })
     }
 
     func start(_ turn: PlatformObservation) {
-        let isOpen = lock.withLock {
-            self.turn = turn
-            guard !isFinished else { return false }
-            phase = .idle
-            return true
-        }
-        guard isOpen else { return close() }
-        keep(bus.onServiceLoss { [weak self] in self?.lose() })
+        guard core.takeTurn(turn, onOpen: { phase = .idle }) else { return close() }
+        core.keep(bus.onServiceLoss { [weak self] in self?.lose() })
         bus.defaultDevice { [self] in found($0) }
     }
 
     func cancel() {
-        lock.withLock { completion = nil }
-        finish(.failure(.cancelled))
+        core.cancel { finish(.failure(.cancelled)) }
     }
 
     func finish(_ result: Result<Void, PlatformUserVerificationError>) {
-        lock.lock()
-        guard !isFinished else { return lock.unlock() }
-        isFinished = true
-        let ended = observations, phase = self.phase
-        observations = []
-        lock.unlock()
-        ended.forEach { $0.cancel() }
-        if phase == .idle { close() }
-        if phase == .verifying { stop() }
-        deliver { [self] in
-            let completion: ((Result<Void, PlatformUserVerificationError>) -> Void)? = lock.withLock {
-                defer { self.completion = nil }
-                return self.completion
-            }
-            completion?(result)
-        }
+        var previous = Phase.closed
+        guard core.finish(result, locked: { previous = self.phase }) else { return }
+        if previous == .idle { close() }
+        if previous == .verifying { stop() }
     }
 
     private var device = ""
@@ -210,18 +188,10 @@ private final class FprintRequest {
     }
 
     private func close() {
-        let turn = lock.withLock {
-            phase = .closed
-            return self.turn
-        }
-        turn?.cancel()
+        core.closeTurn { phase = .closed }
     }
 
     private func keep(_ observation: PlatformObservation) {
-        let isOpen: Bool = lock.withLock {
-            if !isFinished { observations.append(observation) }
-            return !isFinished
-        }
-        if !isOpen { observation.cancel() }
+        core.keep(observation)
     }
 }

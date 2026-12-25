@@ -72,28 +72,18 @@ private final class WindowsHelloRequest {
     private let host: WindowsHelloHost
     private let method: PlatformUserVerificationMethod
     private let message: String
-    private let onMain: (@escaping () -> Void) -> Void
-    private let lock = NSLock()
-    private var completion: ((Result<Void, PlatformUserVerificationError>) -> Void)?
-    private var turn: PlatformObservation?
-    private var isFinished = false
+    private let core: DesktopVerificationRequest
     private var isPrompting = false
-    private var prompt: PlatformObservation?
 
     init(host: WindowsHelloHost, method: PlatformUserVerificationMethod, message: String, onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) {
         self.host = host
         self.method = method
         self.message = message
-        self.onMain = onMain
-        self.completion = completion
+        self.core = DesktopVerificationRequest(deliver: onMain, completion: completion)
     }
 
     func start(_ turn: PlatformObservation) {
-        let starts = lock.withLock {
-            self.turn = turn
-            return !isFinished
-        }
-        guard starts else { return close() }
+        guard core.takeTurn(turn) else { return core.closeTurn() }
         guard method == .biometrics else { return ask() }
         host.readState { [self] state in
             if state.biometry.isAvailable { ask() } else { end(.failure(.unavailable)) }
@@ -101,25 +91,20 @@ private final class WindowsHelloRequest {
     }
 
     func cancel() {
-        withExtendedLifetime(takeCompletion()) { end(nil) }
-    }
-
-    private func takeCompletion() -> ((Result<Void, PlatformUserVerificationError>) -> Void)? {
-        lock.withLock {
-            defer { completion = nil }
-            return completion
-        }
+        core.cancel { end(nil) }
     }
 
     private func ask() {
-        onMain { [self] in
-            let asks = lock.withLock {
-                guard !isFinished, !isPrompting else { return false }
+        core.dispatch { [self] in
+            let asks = core.lock.withLock {
+                guard !core.isFinished, !isPrompting else { return false }
                 isPrompting = true
                 return true
             }
             guard asks else { return }
-            keep(host.requestVerification(message: message) { [self] in answered($0) })
+            if !core.keep(host.requestVerification(message: message) { [self] in answered($0) }) {
+                core.closeTurn()
+            }
         }
     }
 
@@ -133,30 +118,8 @@ private final class WindowsHelloRequest {
     }
 
     private func end(_ result: Result<Void, PlatformUserVerificationError>?) {
-        lock.lock()
-        guard !isFinished else { return lock.unlock() }
-        isFinished = true
-        let prompt = self.prompt
-        let closes = turn != nil && (!isPrompting || prompt != nil)
-        self.prompt = nil
-        lock.unlock()
-        prompt?.cancel()
-        if let result { onMain { [self] in takeCompletion()?(result) } }
-        if closes { close() }
-    }
-
-    private func close() {
-        lock.withLock { turn }?.cancel()
-    }
-
-    private func keep(_ observation: PlatformObservation) {
-        let isOpen: Bool = lock.withLock {
-            if !isFinished { prompt = observation }
-            return !isFinished
-        }
-        if !isOpen {
-            observation.cancel()
-            close()
-        }
+        var closes = false
+        guard core.finish(result, locked: { closes = core.hasTurn && (!isPrompting || core.hasObservations) }) else { return }
+        if closes { core.closeTurn() }
     }
 }
