@@ -185,10 +185,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 146 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
 | 147 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
 | 148 | [@Infinity-Kim](https://github.com/Infinity-Kim) | 50 | Contributor | 1 | 1 | – |
-| 149 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 150 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 151 | [@Saidkamron123](https://github.com/Saidkamron123) | 44 | Newcomer | 3 | 0 | – |
-| 152 | [@kaktyz](https://github.com/kaktyz) | 40 | Newcomer | 2 | 0 | – |
+| 149 | [@kaktyz](https://github.com/kaktyz) | 50 | Contributor | 3 | 0 | – |
+| 150 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
+| 151 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
+| 152 | [@Saidkamron123](https://github.com/Saidkamron123) | 44 | Newcomer | 3 | 0 | – |
 | 153 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
 | 154 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
 | 155 | [@hycosi](https://github.com/hycosi) | 35 | Newcomer | 2 | 0 | – |
