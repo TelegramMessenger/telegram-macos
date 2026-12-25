@@ -1,10 +1,12 @@
 // swift-tools-version:5.9
 
+import Foundation
 import PackageDescription
 
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let packages = ["ApiCredentials", "AuthUI", "InputDataUI", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "PlatformIsolation", "SettingsUI", "SharedCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramTheme", "TelegramUtils", "TelegramXPC"]
+let pictureHelper = FileManager.default.fileExists(atPath: Context.packageDirectory + "/../../core-xprojects/loom-media/build/libloom_media.a")
+let packages = ["ApiCredentials", "AuthUI", "ImageDecodeXPC", "InputDataUI", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LocalAnimations", "LottiePlayer", "PlatformIsolation", "SettingsUI", "SharedCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "TelegramXPC"]
 
 let package = Package(
     name: "TelegramHost",
@@ -24,6 +26,7 @@ let package = Package(
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+            .product(name: "LocalAnimations", package: "LocalAnimations"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "LottieRemoteHooks", package: "LottiePlayer"),
             .product(name: "MTProtoRustEngine", package: "TelegramEngine"),
@@ -33,11 +36,14 @@ let package = Package(
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramHelpers", package: "TelegramHelpers"),
+            .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
+            .product(name: "LoomPeerAvatarsBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "WindowChrome", package: "LoomAppKit"),
         ]),
-        .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LottieRenderService", package: "TelegramXPC")],
+        .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LottieRenderService", package: "TelegramXPC")]
+                          + (pictureHelper ? [.product(name: "ImageDecodeService", package: "ImageDecodeXPC")] : []),
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath=$ORIGIN", "-Xlinker", "-rpath=" + hostLibrary], .when(platforms: [.linux]))]),
         .testTarget(name: "TelegramTests", dependencies: [
             "TelegramLinux", "TelegramStart",

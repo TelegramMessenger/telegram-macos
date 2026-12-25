@@ -10,6 +10,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramHelpers
+import TelegramMediaImages
 import TelegramUtils
 
 final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
@@ -36,6 +37,7 @@ extension PeerChannelMemberCategoriesContextsManager: @retroactive LoomMemberReq
 
 final class StartContext: AccountContextCore<StartShared>, AccountContextProtocol, LoomBackendContext, LoomUIContextProviding {
     let loomUI: LoomUIEnvironment
+    private(set) lazy var loomImages: LoomImageSource? = LoomPeerAvatars.make(account: account, fallback: LoomMessageImages.pipeline(account: account, emoji: { _ in .single(nil) }))
     let debug = false
     var privacy: Signal<AccountPrivacySettings?, NoError> { .single(nil) }
     private(set) lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
