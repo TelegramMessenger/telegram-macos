@@ -189,6 +189,8 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
+    func openHistory(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat { try openAnna(count, unread: unread) }
+
     private func openAnna(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat {
         let chat = try makeChat()
         chat.seed([anna], (1 ... count).map { message($0, in: anna, flags: $0 % 3 == 0 ? [] : .Incoming) }, unread: unread)
@@ -211,25 +213,6 @@ extension ChatHistoryMediaModeTests {
         chat.chat.scrollup()
         XCTAssertTrue(chat.reach { chat.shown.last == 400 })
     }
-
-    #if canImport(AppKit)
-    func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
-        let chat = try openAnna(), oldest = try XCTUnwrap(chat.ids.first)
-        let view = try XCTUnwrap(chat.history.surface?.surfaceView), scroll = try XCTUnwrap(view.firstScroll())
-        let replay = WheelReplay(view, scroll)
-        defer { replay.end() }
-        try replay.wheel(0, phase: 1)
-        for _ in 0 ..< 6 { try replay.wheel(500, phase: 2) }
-        try replay.wheel(0, phase: 4)
-        try replay.wheel(400, momentum: 1)
-        let stretch = view.overscroll(of: scroll), top = chat.top(oldest)
-        XCTAssertLessThan(stretch, -20)
-        XCTAssertTrue(chat.reach { chat.ids[0] < oldest })
-        XCTAssertEqual(chat.top(oldest), top, accuracy: 1)
-        for _ in 0 ..< 240 { replay.step() }
-        XCTAssertEqual(chat.top(oldest), top, accuracy: 1 - stretch)
-    }
-    #endif
 
     func testChatJumpsAcrossUnloadedHistoryAndIgnoresADeletedTarget() throws {
         let chat = try openAnna(900)

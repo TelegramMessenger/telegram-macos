@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 10781 | Legend | 156 | 108 | 679 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10057 | Legend | 719 | 103 | 270 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10132 | Legend | 720 | 104 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7345 | Legend | 339 | 60 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
@@ -113,10 +113,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 75 | [@vexi1es](https://github.com/vexi1es) | 386 | Core | 10 | 3 | – |
 | 76 | [@niikmynick](https://github.com/niikmynick) | 385 | Core | 12 | 3 | – |
-| 77 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 78 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 79 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
-| 80 | [@jettsba](https://github.com/jettsba) | 352 | Core | 12 | 1 | – |
+| 77 | [@jettsba](https://github.com/jettsba) | 367 | Core | 13 | 1 | – |
+| 78 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
+| 79 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
+| 80 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
 | 81 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
 | 82 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 83 | [@gulldan](https://github.com/gulldan) | 301 | Core | 3 | 2 | 113 |
@@ -205,29 +205,30 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 166 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
 | 167 | [@cardanobuybot](https://github.com/cardanobuybot) | 16 | Newcomer | 2 | 0 | 3 |
 | 168 | [@Ratiug-99](https://github.com/Ratiug-99) | 15 | Newcomer | 1 | 0 | – |
-| 169 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
-| 170 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
-| 171 | [@muurakami](https://github.com/muurakami) | 13 | Newcomer | 2 | 0 | – |
-| 172 | [@AlDtoll](https://github.com/AlDtoll) | 13 | Newcomer | 2 | 0 | – |
-| 173 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 174 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 175 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 176 | [@Mnilax](https://github.com/Mnilax) | 10 | Newcomer | 1 | 0 | – |
-| 177 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
-| 178 | [@Aerennel](https://github.com/Aerennel) | 10 | Newcomer | 1 | 0 | – |
-| 179 | [@canyalyad-svg](https://github.com/canyalyad-svg) | 10 | Newcomer | 1 | 0 | – |
-| 180 | [@alexandrkarachyov-beep](https://github.com/alexandrkarachyov-beep) | 10 | Newcomer | 1 | 0 | – |
-| 181 | [@ok32](https://github.com/ok32) | 10 | Newcomer | 1 | 0 | – |
-| 182 | [@Just9120](https://github.com/Just9120) | 10 | Newcomer | 1 | 0 | – |
-| 183 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
-| 184 | [@gistrec](https://github.com/gistrec) | 9 | Newcomer | 3 | 0 | – |
-| 185 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
-| 186 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
-| 187 | [@Andyov0](https://github.com/Andyov0) | 6 | Newcomer | 1 | 0 | 3 |
-| 188 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 189 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 190 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
-| 191 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
-| 192 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
-| 193 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
-| 194 | [@HsEarth](https://github.com/HsEarth) | 3 | Newcomer | 1 | 0 | – |
+| 169 | [@arblark](https://github.com/arblark) | 15 | Newcomer | 1 | 0 | – |
+| 170 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
+| 171 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
+| 172 | [@muurakami](https://github.com/muurakami) | 13 | Newcomer | 2 | 0 | – |
+| 173 | [@AlDtoll](https://github.com/AlDtoll) | 13 | Newcomer | 2 | 0 | – |
+| 174 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
+| 175 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 176 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
+| 177 | [@Mnilax](https://github.com/Mnilax) | 10 | Newcomer | 1 | 0 | – |
+| 178 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
+| 179 | [@Aerennel](https://github.com/Aerennel) | 10 | Newcomer | 1 | 0 | – |
+| 180 | [@canyalyad-svg](https://github.com/canyalyad-svg) | 10 | Newcomer | 1 | 0 | – |
+| 181 | [@alexandrkarachyov-beep](https://github.com/alexandrkarachyov-beep) | 10 | Newcomer | 1 | 0 | – |
+| 182 | [@ok32](https://github.com/ok32) | 10 | Newcomer | 1 | 0 | – |
+| 183 | [@Just9120](https://github.com/Just9120) | 10 | Newcomer | 1 | 0 | – |
+| 184 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
+| 185 | [@gistrec](https://github.com/gistrec) | 9 | Newcomer | 3 | 0 | – |
+| 186 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
+| 187 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
+| 188 | [@Andyov0](https://github.com/Andyov0) | 6 | Newcomer | 1 | 0 | 3 |
+| 189 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 190 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 191 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
+| 192 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
+| 193 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
+| 194 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
+| 195 | [@HsEarth](https://github.com/HsEarth) | 3 | Newcomer | 1 | 0 | – |
