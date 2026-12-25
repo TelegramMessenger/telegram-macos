@@ -18,7 +18,7 @@ import LoomUI
 import InAppSettings
 import TelegramMediaImages
 import TelegramMedia
-
+import FoundationUtils
 import ChatHistoryModel
 
 enum ChatListLoomRows {
@@ -750,9 +750,8 @@ enum ChatListLoomRows {
         if let message {
             let timestamp = Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference))
             if isTopic {
-                var instant = time_t(timestamp), local = tm()
-                localtime_r(&instant, &local)
-                topicYMD = .list([.int(Int(local.tm_year) + 1900), .int(Int(local.tm_mon) + 1), .int(Int(local.tm_mday))])
+                let day = DateUtils.localTime(timestamp)
+                topicYMD = .list([.int(Int(day.tm_year) + 1900), .int(Int(day.tm_mon) + 1), .int(Int(day.tm_mday))])
             }
             date = dates.label(timestamp)
         }

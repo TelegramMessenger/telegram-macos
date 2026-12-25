@@ -7,6 +7,8 @@ import TelegramTheme
 @testable import ChatListUI
 
 final class ChatListSearchFieldTests: XCTestCase {
+    override func setUp() { super.setUp(); UITestBootstrap.install() }
+
     func testTheHeaderSlotIsTheLoomDrawnFieldAroundTheNativeEditor() {
         let field = ChatListSearchField(frame: CGRect(x: 10, y: 0, width: 280, height: 30))
         XCTAssertTrue(field.searchView is LoomView)
@@ -79,7 +81,6 @@ final class ChatListSearchFieldTests: XCTestCase {
 
     #if canImport(AppKit)
     func testTheMagnifierKeepsItsPointSizeAtEveryBackingScale() {
-        UITestBootstrap.install()
         for scale in [1, 2] as [CGFloat] {
             let style = ChatListSearchField.style(theme.search, imageScale: scale)
             XCTAssertEqual(style.imageScale, scale)
