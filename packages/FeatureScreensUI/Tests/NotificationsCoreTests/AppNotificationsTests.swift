@@ -208,6 +208,60 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(center.posted.map { [$0.body, $0.soundName] }, [["Quiet", nil]])
     }
 
+    func testFocusChecksTheChatBeforeSoundAndAgainBeforePresentation() throws {
+        let accountId = offline.account.id, peerId = ann.id
+        var host = NotificationHost(account: { _ in nil }, isKeyWindow: { _ in false }, requestsAttention: { false }, open: { _ in })
+        var pending: [(NotificationDelivery?) -> Void] = [], played: [String] = []
+        host.resolveDelivery = { account, peer, done in
+            XCTAssertEqual(account, accountId)
+            XCTAssertEqual(peer, peerId)
+            pending.append(done)
+        }
+        host.sound = { played.append($0); return nil }
+        let app = AppNotifications(host)
+        var info: [String: Any] = ["accountId": accountId.int64]
+        setNotificationMessageId(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), for: "reply", in: &info)
+        let message = PlatformNotificationRequest(identifier: "message", title: "Ann", body: "Hello", soundName: "chime", userInfo: info)
+        app.post(message)
+        XCTAssertTrue(played.isEmpty && center.posted.isEmpty)
+        try XCTUnwrap(pending.popLast())(nil)
+        XCTAssertTrue(played.isEmpty && center.posted.isEmpty)
+        app.post(message)
+        try XCTUnwrap(pending.popLast())(.init(filterCriteria: "selected"))
+        XCTAssertEqual(played, ["chime"])
+        XCTAssertEqual(center.posted.map(\.filterCriteria), ["selected"])
+        var presented: [Bool] = []
+        let delivered = PlatformDeliveredNotification(identifier: message.identifier, userInfo: info)
+        app.platformNotification(delivered, shouldPresent: { presented.append($0) })
+        XCTAssertTrue(presented.isEmpty)
+        try XCTUnwrap(pending.popLast())(nil)
+        app.platformNotification(delivered, shouldPresent: { presented.append($0) })
+        try XCTUnwrap(pending.popLast())(.init(hidePreview: true))
+        XCTAssertEqual(presented, [false, false])
+    }
+
+    func testFocusAppliesToStoriesButLeavesUnrelatedRequestsAlone() throws {
+        let accountId = offline.account.id, peerId = bob.id
+        var host = NotificationHost(account: { _ in nil }, isKeyWindow: { _ in false }, requestsAttention: { false }, open: { _ in })
+        host.resolveDelivery = { account, peer, done in
+            XCTAssertEqual(account, accountId)
+            XCTAssertEqual(peer, peerId)
+            done(.init(filterCriteria: "story", hidePreview: true))
+        }
+        let app = AppNotifications(host)
+        let info: [String: Any] = ["accountId": accountId.int64, "story.peer.id": peerId.id._internalGetInt64Value(),
+                                  "story.peer.namespace": peerId.namespace._internalGetInt32Value()]
+        app.post(PlatformNotificationRequest(identifier: "story", title: "Bob", body: "Details", userInfo: info))
+        let story = try XCTUnwrap(center.posted.first)
+        XCTAssertEqual(story.body, "New message")
+        var presented: [Bool] = []
+        app.platformNotification(.init(identifier: story.identifier, userInfo: story.userInfo), shouldPresent: { presented.append($0) })
+        XCTAssertEqual(presented, [true])
+        app.post(.init(identifier: "other", title: "Other", body: "Unchanged"))
+        XCTAssertEqual(center.posted.map(\.filterCriteria), ["story", nil])
+        XCTAssertEqual(center.posted.last?.body, "Unchanged")
+    }
+
     func testAttentionIsForAWindowBehindAnotherOneOnly() {
         let notification = PlatformDeliveredNotification(identifier: "shown", userInfo: ["accountId": offline.account.id.int64])
         for isKey in [false, true] {

@@ -115,6 +115,9 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
             content.subtitle = subtitle
         }
         content.body = request.body
+        if #available(macOS 13.0, *), let criteria = request.filterCriteria {
+            content.filterCriteria = criteria
+        }
         if let soundName = request.soundName {
             content.sound = soundName == PlatformNotificationRequest.defaultSoundName ? .default : UNNotificationSound(named: UNNotificationSoundName(soundName))
         }
@@ -228,7 +231,11 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
 extension MacNotifications: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.alert, .sound])
+        guard let delegate else { return completionHandler([.alert, .sound]) }
+        let request = notification.request
+        delegate.platformNotification(MacNotifications.described(request.identifier, request.content.userInfo), shouldPresent: { allowed in
+            completionHandler(allowed ? [.alert, .sound] : [])
+        })
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {

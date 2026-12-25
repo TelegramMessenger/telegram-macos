@@ -16,7 +16,7 @@ struct ChatListFeed {
     private let animateGroupNextTransition: Atomic<EngineChatList.Group?>
     private let rowInputs: Promise<RowInputs>
 
-    typealias ListUpdate = (ChatListViewUpdate, FilterData, ChatFolderUpdates?)
+    typealias ListUpdate = (ChatListViewUpdate, FilterData, ChatFolderUpdates?, hiddenByFocus: Bool)
 
     private struct RowInputs {
         let appearance: Appearance
@@ -91,7 +91,8 @@ struct ChatListFeed {
         default:
             filtersHiddenChats = false
         }
-        return combineLatest(filters |> distinctUntilChanged(isEqual: { $0.query == $1.query }), hiddenChats.visibility) |> mapToSignal { data, visibility in
+        let focus = ChatListFocusHooks.shared.selection(context.account.id.int64) |> distinctUntilChanged
+        return combineLatest(filters |> distinctUntilChanged(isEqual: { $0.query == $1.query }), hiddenChats.visibility, focus) |> mapToSignal { data, visibility, selection in
             let baseFilter: ChatListFilter? = ChatListAgentsFolder.isAgents(data.filter) ? .allChats : data.filter
             let archiveState: Signal<HiddenChatsArchiveState, NoError> = filtersHiddenChats && mode.groupId == .root ? hiddenChats.archivedHiddenState(visibility) : .single(.unaffected)
             let updates: Signal<ChatFolderUpdates?, NoError>
@@ -100,11 +101,11 @@ struct ChatListFeed {
             } else {
                 updates = .single(nil)
             }
-            return combineLatest(archiveState, updates, chatListViewForLocation(chatListLocation: mode.location, location: data.request, filter: filtersHiddenChats ? visibility.apply(to: baseFilter) : baseFilter, account: context.account))
-            |> map { archiveState, updates, view in
-                var view = view
-                if filtersHiddenChats { view.list = visibility.apply(to: view.list, archive: archiveState) }
-                return (view, data, updates)
+            let list = focusFilteredChatListView(location: mode.location, request: data.request, filter: baseFilter,
+                                                 account: context.account, visibility: filtersHiddenChats ? visibility : nil,
+                                                 archive: archiveState, selection: selection)
+            return combineLatest(list, updates) |> map { result, updates in
+                (result.0, data, updates, hiddenByFocus: result.1)
             }
         }
     }
@@ -116,7 +117,7 @@ struct ChatListFeed {
         let animateGroupNextTransition = self.animateGroupNextTransition
         let shell = ChatListShell()
         return combineLatest(queue: prepareQueue, updates, rowInputs.get()) |> mapToQueue { value, inputs in
-            let (update, filterData, folderUpdates) = value
+            let (update, filterData, folderUpdates, hiddenByFocus) = value
             let state = inputs.state
             guard preview || filterData.filter == state.filterData.filter else { return .complete() }
             let folders = FilterData(tabs: state.filterData.tabs.filter { !ChatListAgentsFolder.isAgents($0) },
@@ -193,7 +194,7 @@ struct ChatListFeed {
                 isPrivateHidden: hiddenVisibility.isPrivate, hiddenAddHintDismissed: hiddenVisibility.addHintDismissed,
                 shell: shell, empty: mapped.isEmpty, loading: update.list.isLoading, agents: showsOnlyAgents, simLimited: inputs.simLimited)
             switch shell.placeholder {
-            case "empty": mapped.append(.empty(filterData.filter, mode, state.splitState, .init(state.forumPeer?.peer), hideContent: state.appear == .short))
+            case "empty": mapped.append(.empty(filterData.filter, mode, state.splitState, .init(state.forumPeer?.peer), hideContent: state.appear == .short, hiddenByFocus: hiddenByFocus))
             case "loading": mapped.append(.loading(filterData.filter))
             default: break
             }

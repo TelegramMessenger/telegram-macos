@@ -1,4 +1,7 @@
 {
+ "FocusIntents": "System Settings discovers native SetFocusFilterIntent and AppEntity queries only from the macOS extension.",
+ "packages/FocusFilterCore:sources": "Shared selection policy, group storage and catalog access for the app and its macOS Focus extension.",
+ "packages/FocusFilterCore:tests": "Exercise cross-account policy, saved selections, storage faults and extension replacement.",
  "packages/LockdownMode:tests": "Owner 2026-12-25: a test that Lockdown Mode turns off after its confirmation, which nothing had noticed for three days (#3284)",
  "packages/AppWiring:sources": "Maintainer task 2026-12-25 (#1244): the wiring of the Mac app and TelegramHost moves here from the app target, installer by installer, when it compiles for Linux; both shrink by what moves",
  "packages/AppWiring:tests": "Maintainer task 2026-12-25 (#1244): each installer that moves here gets a test for both apps",

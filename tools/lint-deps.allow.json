@@ -1,4 +1,5 @@
 {
+  "FocusFilterCore -> small package": "Telegram and its sandboxed App Intents extension must share the same selection and storage code without linking the client, Postbox or UI into the extension.",
   "AppWiring -> AuthUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> ChatCompactRows": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> GalleryUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",

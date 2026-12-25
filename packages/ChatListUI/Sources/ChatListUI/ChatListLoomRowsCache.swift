@@ -566,8 +566,9 @@ extension ChatListLoomRows {
     private static func notice(_ entry: UIChatListEntry, key: String, height: CGFloat, width: CGFloat, peers: inout [Peer]) -> Value? {
         var fields: [String: Value] = ["id": .string(key), "height": .double(Double(height)), "compact": .bool(width <= 70)]
         switch entry {
-        case let .empty(filter, mode, layout, peer, hidden):
+        case let .empty(filter, mode, layout, peer, hidden, hiddenByFocus):
             fields["kind"] = "empty"
+            fields["hiddenByFocus"] = .bool(hiddenByFocus)
             fields["isFolder"] = .bool(filter != .allChats)
             fields["isForum"] = .bool(mode.isForum)
             fields["forumId"] = peer.map { .string(String($0.peer.id.toInt64())) } ?? .null
