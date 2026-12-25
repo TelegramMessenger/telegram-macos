@@ -12,11 +12,11 @@ from pathlib import Path
 PROJECTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECTS / "calls"))
 from calls import DOWNLOADS, PINS, TREES, pinned, unpack
+from calls_windows import C_FLAGS, clean_environment, compilers, visual_studio
 
 TOOLS = ("clang", "clang-cl", "lld-link", "llvm-ar", "llvm-nm", "make", "meson", "nasm", "ninja", "sh")
 COMPONENTS = ("decoder", "demuxer", "parser", "bsf", "protocol")
 WITHOUT_APPLE = {"alac_at": "alac", "gsm_ms_at": "gsm_ms"}
-C_FLAGS = "-fms-runtime-lib=dll -DNDEBUG -D_CRT_SECURE_NO_WARNINGS"
 MESON = "meson setup build --buildtype=release --default-library=static -Db_vscrt=md -Dwarning_level=0"
 RECIPES = {
     "vpx": [
@@ -63,39 +63,11 @@ def components(script):
     return " ".join(f"--enable-{kind}={','.join(WITHOUT_APPLE.get(name, name) for name in names)}" for kind, names in found.items())
 
 
-def visual_studio():
-    finder = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Microsoft Visual Studio/Installer/vswhere.exe")
-    found = subprocess.run([finder, "-products", "*", "-latest", "-utf8", "-property", "installationPath"], capture_output=True, encoding="utf-8").stdout.strip() if finder.is_file() else ""
-    script = Path(found, "VC/Auxiliary/Build/vcvars64.bat")
-    if not found or not script.is_file():
-        sys.exit("install the Visual Studio Build Tools with the C++ build tools")
-    lines = subprocess.run(f'cmd /d /u /c ""{script}" >nul && set"', capture_output=True, check=True).stdout.decode("utf-16-le").splitlines()
-    return {name.upper(): value for name, separator, value in (line.partition("=") for line in lines) if separator and name}
-
-
-def clean_environment(output, studio):
-    git = shutil.which("git", path=studio["PATH"])
-    unix = next((folder / "usr/bin" for folder in Path(git).resolve().parents if (folder / "usr/bin/sh.exe").is_file()), None) if git else None
-    if unix is None:
-        sys.exit("install Git for Windows with its Unix tools")
-    kept = ("APPDATA", "COMSPEC", "INCLUDE", "LIB", "LIBPATH", "LOCALAPPDATA", "PATHEXT", "PROCESSOR_ARCHITECTURE", "PROGRAMDATA", "SDKROOT", "SYSTEMDRIVE", "SYSTEMROOT", "USERPROFILE", "WINDIR")
-    temporary = (output / "build/temporary").as_posix()
-    return {name: studio[name] for name in kept if name in studio} | {
-        "PATH": f"{studio['PATH']};{unix}", "TEMP": temporary, "TMP": temporary, "TMPDIR": temporary, "TZ": "UTC", "LC_ALL": "C.UTF-8", "SOURCE_DATE_EPOCH": "315532800",
-    }
-
-
 def copy(source, target):
     def copy_file(path, place):
         data = Path(path).read_bytes()
         Path(place).write_bytes(data if b"\0" in data else data.replace(b"\r\n", b"\n"))
     shutil.copytree(source, target, ignore=shutil.ignore_patterns(".git"), copy_function=copy_file)
-
-
-def compilers(name):
-    if name == "vpx":
-        return {"CC": "clang", "CXX": "clang++", "LD": "clang", "AR": "llvm-ar", "NM": "llvm-nm", "AS": "nasm", "STRIP": "true"}
-    return {} if name == "ffmpeg" else {"CC": "clang", "CXX": "clang++"}
 
 
 def build(name, output, known, environment):
@@ -105,13 +77,14 @@ def build(name, output, known, environment):
         unpack(DOWNLOADS[name] / f"{name}-{version}.tar.gz", checksum, folder)
     else:
         copy(Path(str(TREES[name]).format(version=version)), folder)
+    environment = environment | (compilers(name, output) if name in ("vpx", "ffmpeg") else {"CC": "clang", "CXX": "clang++"})
     inside = folder / "out" if name == "vpx" else folder
     inside.mkdir(exist_ok=True)
     with open(folder.with_suffix(".log"), "wb") as log:
         for line in RECIPES[name]:
             command = shlex.split(line.format(**known))
             program = shutil.which(command[0], path=environment["PATH"])
-            if subprocess.run([program, *command[1:]], cwd=inside, env=environment | compilers(name), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT).returncode:
+            if subprocess.run([program, *command[1:]], cwd=inside, env=environment, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT).returncode:
                 sys.exit(f"{name} failed, see {log.name}")
     for library, target in LIBRARIES[name].items():
         shutil.copy(folder / library, output / "lib" / target)
