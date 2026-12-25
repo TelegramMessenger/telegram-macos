@@ -33,6 +33,7 @@ final class PlaybackMediaDecoder: PortableMediaDecoder {
     func close() { _ = send(.close, []) }
 
     func start(ignoreEditList: Bool) -> MediaDecodeAnswer {
+        if case .probe = stream.kind { return .init(.rejected) }
         guard !stream.audio, send(.open, Self.bytes(UInt64(stream.size)) + Self.bytes(ignoreEditList ? 1 : 0)) != nil, let facts = ask(.facts) else { return .init(.rejected) }
         let width = facts[1], height = facts[2]
         guard MediaDecodeLimits.validDimensions(width: Int(width), height: Int(height)) else { return .init(.rejected) }

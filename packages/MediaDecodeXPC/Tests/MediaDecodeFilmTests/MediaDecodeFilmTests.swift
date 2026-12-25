@@ -207,6 +207,15 @@ final class MediaDecodeFilmTests: XCTestCase {
         XCTAssertNotNil(try picture(open(Self.tone, in: client)))
     }
 
+    func testSoundAndFactsOfAFileAreRefusedForNow() throws {
+        let client = client(), path = Self.files.appendingPathComponent("tone.mp4").path
+        let sound: Result<MediaDecodeStream, MediaDecodeError> = try value { client.open(input: FilmInput(Self.tone), size: Int64(Self.tone.count), identity: "sound", audio: true, completion: $0) }
+        XCTAssertThrowsError(try sound.get()) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        XCTAssertThrowsError(try value { client.timing(path: path, completion: $0) }.get()) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        XCTAssertThrowsError(try value { client.metadata(path: path, completion: $0) }.get()) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        XCTAssertNotNil(try picture(open(Self.tone, in: client)))
+    }
+
     func testInputInSmallPartsGivesTheSamePictures() throws {
         let client = client(), whole = try open(Self.tone, in: client), parts = try open(Self.tone, in: client) { $0.prefix(40_000) }
         for _ in 0 ..< 5 { XCTAssertEqual(try picture(parts)?.pixels.native?.bytes, try picture(whole)?.pixels.native?.bytes) }
