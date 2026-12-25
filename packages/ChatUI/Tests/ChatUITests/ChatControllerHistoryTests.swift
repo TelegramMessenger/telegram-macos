@@ -740,19 +740,6 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNil(chat.state.interfaceState.editState)
     }
 
-    func testASentVideoKeepsItsFirstFrame() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 5 { root.deleteLastPathComponent() }
-        let path = root.appendingPathComponent("tools/tests/video-playback/fixtures/h264-rotated.mp4").path
-        var sent: Media?
-        let finished = expectation(description: "generated"), account = try sharedCardAccount().account
-        let sending = Sender.generateMedia(for: MediaSenderContainer(path: path), account: account, isSecretRelated: false).start(next: { sent = $0.0 }, completed: { finished.fulfill() })
-        wait(for: [finished], timeout: 10)
-        sending.dispose()
-        let preview = try XCTUnwrap((sent as? TelegramMediaFile)?.previewRepresentations.first)
-        XCTAssertEqual(preview.dimensions, PixelDimensions(width: 96, height: 128))
-    }
-
     func testALinkIsSentAsTheFileItPointsTo() throws {
         let manager = FileManager.default, folder = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString), account = try sharedCardAccount().account
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)

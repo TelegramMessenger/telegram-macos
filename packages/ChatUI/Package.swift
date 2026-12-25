@@ -167,9 +167,9 @@ let macOnlyTests = [
     "ChatLoomTextBubbleMacTests", "ChatPreviewMacSupport", "ChatPreviewParagraphMacTests", "ChatPreviewRowMacTests",
     "ChatSelectionCoordinatesMacTests", "StarsEmitterPauseMacTests",
 ]
-// They need a package that Linux doesn't have yet: the assistant's screens, the Opus writer, the HLS player, the picture decoder in the test process, keys for widgets, the size of the heap.
+// They need a package that Linux doesn't have yet: the assistant's screens, the Opus writer, the HLS player, the picture and film decoders in the test process, keys for widgets, the size of the heap.
 let waitingTests = [
-    "AssistantSendConfirmationTests", "ChatAudioFileTranscriptionTests", "ChatHLSFragmentTimingTests", "ChatWidgetKeyboardTests", "ImageDecodeFixture", "LottieFrameCacheMemoryTests", "StickerShimmerMaskTests",
+    "AssistantSendConfirmationTests", "ChatAudioFileTranscriptionTests", "ChatHLSFragmentTimingTests", "ChatSentVideoFrameTests", "ChatWidgetKeyboardTests", "ImageDecodeFixture", "LottieFrameCacheMemoryTests", "StickerShimmerMaskTests",
 ]
 for target in package.targets {
     target.dependencies.removeAll {
