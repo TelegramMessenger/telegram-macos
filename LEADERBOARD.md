@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13076 | Legend | 756 | 118 | 1574 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
-| 5 | [@lincoln-study](https://github.com/lincoln-study) | 6671 | Legend | 118 | 70 | 556 |
+| 5 | [@lincoln-study](https://github.com/lincoln-study) | 6746 | Legend | 118 | 70 | 631 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 6484 | Legend | 163 | 42 | 1621 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
@@ -53,15 +53,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@adirov](https://github.com/adirov) | 2645 | Legend | 40 | 23 | 328 |
 | 15 | [@scarexx](https://github.com/scarexx) | 2446 | Legend | 82 | 25 | 154 |
 | 16 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 17 | [@prorok210](https://github.com/prorok210) | 2255 | Legend | 60 | 24 | – |
-| 18 | [@korolevpavel](https://github.com/korolevpavel) | 2220 | Legend | 117 | 6 | 116 |
+| 17 | [@korolevpavel](https://github.com/korolevpavel) | 2258 | Legend | 118 | 6 | 116 |
+| 18 | [@prorok210](https://github.com/prorok210) | 2255 | Legend | 60 | 24 | – |
 | 19 | [@fizicore](https://github.com/fizicore) | 2163 | Legend | 42 | 23 | 51 |
 | 20 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 21 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 1934 | Legend | 39 | 20 | – |
 | 23 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 24 | [@Breakdownx](https://github.com/Breakdownx) | 1868 | Legend | 53 | 20 | 18 |
-| 25 | [@shttrkk](https://github.com/shttrkk) | 1791 | Legend | 52 | 18 | 21 |
+| 25 | [@shttrkk](https://github.com/shttrkk) | 1801 | Legend | 52 | 18 | 31 |
 | 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1776 | Legend | 68 | 11 | 314 |
 | 27 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 28 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
