@@ -213,7 +213,7 @@ class TelegramPackageTests(unittest.TestCase):
         for codec in package.load(build.CALLS).FFMPEG:
             self.assertTrue(any(source.is_relative_to(ffmpeg) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
         later = [ffmpeg]
-        for submodule in ("packages/Loom", "submodules/tg_owt", "submodules/tgcalls", "submodules/tlottie"):
+        for submodule in ("packages/Loom", "submodules/tg_owt", "submodules/tgcalls", "submodules/tinyasr", "submodules/tlottie"):
             if not (REPOSITORY / submodule / "LICENSE").is_file():
                 later.append(REPOSITORY / submodule)
         here = [source for source in sources if not any(source.is_relative_to(folder) for folder in later)]
