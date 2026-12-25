@@ -9,6 +9,7 @@ state placeholder = false
 state directRenderer = false
 state renderer = ""
 state backoff = false
+state runs = true
 state webKit = false
 state attached = false
 state ready = false
@@ -23,7 +24,7 @@ state stats = null
 state scrollDecided = false
 
 func showSnapshot() = frozen || (!ready && snapshot)
-func unavailable() = placeholder || (backoff && !webKit && !attached)
+func unavailable() = placeholder || !runs || (backoff && !webKit && !attached)
 func percent(seconds, elapsed) = fixed(seconds * 100 / elapsed, 1) + "%"
 func megabytes(bytes) = fixed(bytes / 1048576, 0) + " MB"
 func kilobytes(bytes) = fixed(bytes / 1024, bytes < 10240 ? 1 : 0) + " KB"

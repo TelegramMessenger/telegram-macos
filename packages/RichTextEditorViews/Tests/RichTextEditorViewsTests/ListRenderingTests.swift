@@ -1,15 +1,11 @@
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
 import PlatformServices
-#endif
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class ListRenderingTests: XCTestCase {
+final class ListRenderingTests: AppKitTestCase {
     func test_listIndentsFollowTheMarkerAndLevel() throws {
         let step = StyleSheet.listIndentStep, inset = StyleSheet.orderedListTextInset
         XCTAssertEqual(inset, 4, accuracy: 0.001)
@@ -17,17 +13,10 @@ final class ListRenderingTests: XCTestCase {
                                           (.ordered, 1, step * 3 / 2 + inset)] as [(ListMarker?, Int, CGFloat)] {
             let block = ParagraphBlock(id: BlockID("a"), list: marker.map { ListMembership(marker: $0, level: level) }, runs: [TextRun(text: "Item")])
             let mapper = AttributedStringMapper()
-            #if os(macOS)
-            let text = mapper.attributedString(for: block)
-            let style = try XCTUnwrap(text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
-            XCTAssertEqual(style.firstLineHeadIndent, expected, accuracy: 0.5)
-            XCTAssertEqual(style.headIndent, expected, accuracy: 0.5)
-            #else
-            let style = mapper.styleSheet.paragraphStyle(for: block.style, attributes: block.paragraph, list: block.list)
+            let attribute = mapper.attributedString(for: block).attribute(.paragraphStyle, at: 0, effectiveRange: nil)
+            let style = try XCTUnwrap(shownParagraph(attribute, mapper.styleSheet.paragraphStyle(for: block.style, attributes: block.paragraph, list: block.list)))
             XCTAssertEqual(style.firstIndent, expected, accuracy: 0.5)
             XCTAssertEqual(style.indent, expected, accuracy: 0.5)
-            XCTAssertNotNil(mapper.attributedString(for: block).attribute(.paragraphStyle, at: 0, effectiveRange: nil))
-            #endif
         }
     }
 
@@ -55,7 +44,6 @@ final class ListRenderingTests: XCTestCase {
         }
     }
 
-    #if os(macOS)
     func test_listMarker_baselineAlignsWithTextFirstLine() throws {
         let v = canvas([
             ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .ordered), runs: [TextRun(text: "One")]),
@@ -71,7 +59,6 @@ final class ListRenderingTests: XCTestCase {
             XCTAssertEqual(marker.minY + font.ascender, box.textOrigin.y + (box.layout.firstLineBaselineFromTop ?? 0), accuracy: 0.01)
         }
     }
-    #endif
 
     func test_setList_appliesBulletToTouchedBlocks() {
         let v = canvas([

@@ -10,11 +10,6 @@ import TelegramCore
 @testable import BusinessUI
 
 final class BusinessLoomScreensTests: XCTestCase {
-    override func tearDown() {
-        AppActions.unregister(.businessSelectChats)
-        super.tearDown()
-    }
-
     func testBusinessLocationRequiresAnAccount() throws {
         let entry = try XCTUnwrap(LoomScreenRegistry.entry("business.location"))
         XCTAssertTrue(entry.header.requiresAccount)
@@ -26,12 +21,6 @@ final class BusinessLoomScreensTests: XCTestCase {
         XCTAssertTrue(BusinessCustomChats.acceptsQuickReplyShortcut(String(repeating: "\u{3042}", count: 40)))
         XCTAssertFalse(BusinessCustomChats.acceptsQuickReplyShortcut(String(repeating: "a", count: 41)))
         XCTAssertFalse(BusinessCustomChats.acceptsQuickReplyShortcut(""))
-    }
-
-    func testBusinessAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<BusinessSelectChatsRequest, Void>.businessSelectChats.name, "business.selectChats")
-        AppActions.register(.businessSelectChats) { _, _ in }
-        XCTAssertTrue(AppActions.isRegistered(.businessSelectChats))
     }
 
     func testSendIntoAnExistingShortcutCompletes() {

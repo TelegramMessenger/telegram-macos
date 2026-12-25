@@ -58,9 +58,8 @@ extension ChatController {
                             strongSelf.chatInteraction.update({ $0.updatedInitialAction(action) })
                             strongSelf.chatInteraction.invokeInitialAction()
                         }
-                    } else {
-                        ChatUIHooks.shared.navigateToChatObserved(source, context, .peer(peerId),
-                                                                  .init(messageId: postId), action, !mode.isSavedMessagesThread, analyticsContext: origin)
+                    } else if source == nil || source?.navigationController != nil {
+                        context.openChat(.peer(peerId), in: source?.navigationController, focus: .init(messageId: postId), action: action, additional: !mode.isSavedMessagesThread, analyticsContext: origin)
                     }
                 } else if source == nil || source?.navigationController != nil {
                     let threadInfo = strongSelf.chatInteraction.threadInfo(peerId, holder: strongSelf.chatLocationContextHolder)

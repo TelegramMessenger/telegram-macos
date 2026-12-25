@@ -8,6 +8,7 @@ import InputDataUI
 import TelegramContext
 import LoomUI
 import LoomCore
+import PlatformServices
 
 public final class LoomThemeThumbnails: LoomImageSource {
     private final class Load {
@@ -32,8 +33,8 @@ public final class LoomThemeThumbnails: LoomImageSource {
     }
 
     public static let prefix = "theme:"
-    private static let installed: NSCache<NSString, Installed> = {
-        let cache = NSCache<NSString, Installed>()
+    private static let installed: PlatformCache<NSString, Installed> = {
+        let cache = PlatformCache<NSString, Installed>()
         cache.countLimit = 128
         return cache
     }()

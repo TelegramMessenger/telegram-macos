@@ -780,7 +780,7 @@ extension ChatController {
                     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: chatInteraction.peerId, inherited: origin)
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
-                    AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .messageEffects, true, nil, origin))
+                    context.showPremium(.message_effects, features: true, analyticsContext: origin)
                 })
 
                 let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveHint.frame.height + 4)
@@ -1141,7 +1141,7 @@ extension ChatController {
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
                     stickerRequest?.fail(.paymentRequired)
-                    AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, price, origin))
+                    context.showStars(.buy(amount: price), analyticsContext: origin)
                 }, send: invoke)
             } else {
                 stickerRequest?.fail(.chatPermission)

@@ -74,7 +74,7 @@ func presentGiftTransfer(
             let presentation = transferContext.beginPresentation()
             defer { withExtendedLifetime(presentation) {} }
             if value == "topup", let transferStars, transferStars > 0 {
-                AppActions.perform(.featureShowStarsPurchase, context, (window, .stars, nil, transferStars, transferContext))
+                context.showStars(.buy(amount: transferStars), in: window, analyticsContext: transferContext)
                 return
             }
             _ = screen?.handle("transferAccepted")

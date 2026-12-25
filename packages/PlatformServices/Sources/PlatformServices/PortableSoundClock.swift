@@ -143,8 +143,8 @@ final class PortableSoundOutput {
 
     func reopen() {
         queue.async { [self] in
+            if output?.isRunning == true { retryAt = 0 }
             discard()
-            retryAt = 0
             sound?.forget()
             if clock.requestedRate > 0 { sound?.hold() }
             apply()
@@ -166,7 +166,6 @@ final class PortableSoundOutput {
     private func step() {
         if isRunning, output?.isRunning != true {
             discard()
-            retryAt = now() + Self.retryDelay
             sound?.playSilently()
         } else if output == nil, clock.requestedRate > 0, now() >= retryAt {
             apply()
@@ -190,7 +189,7 @@ final class PortableSoundOutput {
         if output == nil, now() >= retryAt {
             (rate, gain) = (wanted, sound.gain)
             output = audio.makeOutput(sound.format, speed: rate, gain: gain, source: sound)
-            if output == nil { retryAt = now() + Self.retryDelay }
+            retryAt = now() + Self.retryDelay
         }
         if let output {
             if rate != wanted {

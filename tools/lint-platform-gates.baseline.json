@@ -1,21 +1,12 @@
 {
-  "files_total": 1,
-  "types_total": 1,
-  "portables_total": 21,
-  "files": [
-    "packages/RichTextEditorViews/Sources/RichTextEditorViews/PortableEditor.swift"
-  ],
-  "types": [
-    "RichTextEditorViews/PaintedBlock"
-  ],
+  "files_total": 0,
+  "types_total": 0,
+  "portables_total": 11,
+  "files": [],
+  "types": [],
   "portables": [
     "packages/CallVideoLayer/Sources/Portable/CallVideoBackdrop.swift",
     "packages/CallVideoLayer/Sources/Portable/PeerCallWindow.swift",
-    "packages/InputView/Sources/ChatInputText/Portable/DateExtraction.swift",
-    "packages/InputView/Sources/ChatInputText/Portable/DateWithTime.swift",
-    "packages/InputView/Sources/ChatInputText/Portable/RichTextCopy.swift",
-    "packages/InputView/Sources/ChatInputText/Portable/SpokenText.swift",
-    "packages/InputView/Sources/ChatInputText/Portable/TextInputAttributes.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaDecodeService.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaProbe.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaStream.swift",
@@ -23,12 +14,7 @@
     "packages/SharedCore/Sources/LoomSignalBridge/Portable/MatrixRain.swift",
     "packages/Svg/Sources/Svg/Portable/SvgCanvas.swift",
     "packages/Svg/Sources/Svg/Portable/SvgColorPicture.swift",
-    "packages/Svg/Sources/Svg/Portable/SvgLook.swift",
-    "packages/Svg/Sources/Svg/Portable/SvgPaint.swift",
     "packages/Svg/Sources/Svg/Portable/SvgShade.swift",
-    "packages/Svg/Sources/Svg/Portable/SvgTree.swift",
-    "packages/TelegramMedia/Sources/Portable/ScrubberFrames.swift",
-    "packages/TelegramTheme/Sources/TelegramTheme/Portable/PortableAvatarImages.swift",
-    "packages/TelegramTheme/Sources/TelegramTheme/Portable/PortableThemeArtwork.swift"
+    "packages/TelegramMedia/Sources/Portable/ScrubberFrames.swift"
   ]
 }

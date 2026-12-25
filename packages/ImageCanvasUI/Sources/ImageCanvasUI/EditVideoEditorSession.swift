@@ -8,7 +8,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
 import TelegramMedia
-import TelegramTheme
 import FoundationUtils
 
 final class EditVideoEditorSurfaceView: LoomHostView {

@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation; import PlatformServices
 import TelegramTheme
 import LoomUI
@@ -94,7 +95,7 @@ enum GiftResalePurchase {
             let fullAmount = form.invoice.prices.first?.amount ?? 0
 
             let presentStarsTopUp: (Int64) -> Void = { required in
-                showStarsTopup(context: context, source: .buy(suffix: nil, amount: required), for: window)
+                context.showStars(.buy(amount: required), in: window)
                 topUpDisposable.set((context.starsContext.state
                 |> filter { ($0?.balance.value ?? 0) >= required }
                 |> take(1)
@@ -132,7 +133,7 @@ enum GiftResalePurchase {
                                 LoomAppUI.toast(L.star.nftGiftBuySuccessSelf(gift.title, resellAmount), for: window)
                             } else {
                                 LoomAppUI.toast(L.star.nftGiftBuySuccess(gift.title, resellAmount, peer._asPeer().displayTitle), for: window)
-                                AppActions.perform(.starsOpenChat, context, (peer.id, nil))
+                                context.pushChat(peer.id)
                             }
 
                             let savedGift = purchasedGift.flatMap { $0.gift.id == gift.id ? $0 : nil }

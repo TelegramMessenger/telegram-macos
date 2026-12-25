@@ -14,12 +14,6 @@ public typealias View = LoomHostView
 public extension View {
     var _window: Window? { super.window as? Window }
 }
-public extension LoomHost {
-    func observeFrame(_ changed: @escaping () -> Void) -> () -> Void {
-        let observer = NotificationCenter.default.addObserver(forName: View.frameDidChangeNotification, object: self, queue: nil) { _ in changed() }
-        return { NotificationCenter.default.removeObserver(observer) }
-    }
-}
 public final class HostedPageStrip: NSPageController, NSPageControllerDelegate, PageStrip {
     private weak var source: PageStripSource?
     private let cache = NSCache<NSString, NSViewController>()
@@ -213,8 +207,6 @@ public extension Window {
         Platform.current.application.activate(ignoringOtherApps: true)
         makeKeyAndOrderFront(nil)
     }
-
-    func hideDialog() { orderOut(nil) }
 
     func markDocumentEdited(_ edited: Bool) { isDocumentEdited = edited }
 

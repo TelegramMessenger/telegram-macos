@@ -3,7 +3,6 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 meta pixelSnap = false
 
-state isPageDocument = false
 state viewport = nil
 state widths = nil
 state verticalInset = 6
@@ -22,19 +21,16 @@ on fitDraft(width, pageWidth, pageHeight, bottom, cap, reservesScroller) {
     viewport = [
         "height": min(height, cap), "documentWidth": width, "documentHeight": documentHeight,
         "pageWidth": pageWidth, "pageHeight": pageHeight, "left": horizontalInset, "top": baselinePad,
-        "scrollInset": verticalInset, "needsReserve": !reservesScroller && height > cap
+        "needsReserve": !reservesScroller && height > cap
     ]
 }
 
-if isPageDocument {
-    if viewport {
+if viewport {
+    ScrollView {
         ZStack(alignment: .topLeading) {
             Media("chat.rich-draft.readonly.page").frame(width: viewport.pageWidth, height: viewport.pageHeight)
                 .margin(leading: viewport.left, top: viewport.top).pixelSnap(false).id("rich-draft-readonly-page")
-        }.fillWidth().fillHeight().layoutDirection(.leftToRight)
-    }
-} else {
-    ZStack(alignment: .topLeading) {
-        Media("chat.rich-draft.readonly.scroll").fillWidth().fillHeight().pixelSnap(false).id("rich-draft-readonly-scroll")
-    }.fillWidth().fillHeight().clip()
+        }.frame(width: viewport.documentWidth, height: viewport.documentHeight)
+    }.contentInsets(top: verticalInset, bottom: verticalInset).scrollerInsets(top: verticalInset, bottom: verticalInset)
+        .fillWidth().fillHeight().layoutDirection(.leftToRight).id("rich-draft-readonly-scroll")
 }

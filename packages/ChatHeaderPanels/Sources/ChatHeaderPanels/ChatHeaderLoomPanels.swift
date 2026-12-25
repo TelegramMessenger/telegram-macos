@@ -327,7 +327,7 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
             guard !isPending else { return }
             LoomSpinnerBinding.during(progress("block")) { chatInteraction.blockContact() }
         case (.report, .profilePremium):
-            AppActions.perform(.featureShowProfilePremiumBoarding, chatInteraction.interactionContext, chatInteraction.peerId)
+            chatInteraction.interactionContext.showPremium(.profile(chatInteraction.peerId))
         case (.setBotPhoto, .setBotPhoto):
             chatInteraction.openSetPeerAvatar()
         default: break
@@ -427,7 +427,7 @@ final class ChatBotManagerLoomView: ChatHeaderLoomPanelView {
         switch action {
         case .manageBot:
             guard let url = bot.settings.manageUrl else { return }
-            AppActions.perform(.chatExecuteInAppLink, context, (url as NSString, chatInteraction.openInfo))
+            context.openLink(url, openPeer: chatInteraction.openInfo)
         case .botSettingsManage: LoomScreens.open("business.chatbot", context: context, presentation: .push)
         default: break
         }

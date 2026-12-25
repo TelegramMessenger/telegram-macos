@@ -166,4 +166,12 @@ final class PhoneNumbersTests: XCTestCase {
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
+
+    func testTheCountryThatWasUsedLastIsReadOnce() {
+        for code in phoneNumberTable.keys.sorted() {
+            let plan = PhoneNumberPlan.plan(for: code)
+            XCTAssertNotNil(plan)
+            XCTAssertTrue(PhoneNumberPlan.plan(for: code) === plan, "+\(code)")
+        }
+    }
 }

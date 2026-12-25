@@ -1,57 +1,49 @@
-#if !os(macOS)
 import Foundation
-import LoomCore; import LoomUI
+import LoomCore; import LoomNavigation; import LoomSignalBridge; import LoomUI
 import RichTextEditorCore
 import XCTest
+import PlatformServices
 @testable import RichTextEditorViews
 
 final class PortableEditorTests: AppKitTestCase {
-    private final class Counter { var value = 0 }
-
-    func testWordsFollowTheUnicodeBoundaries() {
-        for (text, words) in [
-            ("", []), (" \n\t", []), ("don't stop", ["don't", "stop"]), ("can\u{2019}t", ["can\u{2019}t"]), ("3.14, 1,000", ["3.14", "1,000"]), ("x_y a.b", ["x_y", "a.b"]),
-            ("e\u{301}t\u{E9}", ["e\u{301}t\u{E9}"]), ("\u{5E9}\u{5DC}\u{5D5}\u{5DD} ok", ["\u{5E9}\u{5DC}\u{5D5}\u{5DD}", "ok"]), ("a\u{1F468}\u{200D}\u{1F469}b", ["a", "b"]), ("\u{1F44D}\u{1F3FD}", []),
-            ("\u{30AB}\u{30BF}\u{30AB}\u{30CA}", ["\u{30AB}\u{30BF}\u{30AB}\u{30CA}"]), ("(one)--two", ["one", "two"]),
-        ] {
-            let source = text as NSString
-            XCTAssertEqual(wordRanges(in: source).map(source.substring(with:)), words, text)
+    func testPlainWindowEventsPlaceTheCaretAndSelectText() throws {
+        let (canvas, window) = host(blocks: [para("p", "Hello world")])
+        let start = canvas.boxes[0].textStart
+        func point(_ offset: Int) -> CGPoint {
+            let caret = canvas.caretRect(forGlobal: start + offset)
+            return canvas.view.convert(CGPoint(x: caret.midX, y: caret.midY), to: nil)
         }
+        window.makeFirstResponder(nil)
+        XCTAssertTrue(window.send(RawTestEvent(.primaryDown, in: window, at: point(2))))
+        XCTAssertTrue(window.firstResponder === canvas.view)
+        XCTAssertEqual([canvas.anchor, canvas.head], [start + 2, start + 2])
+        _ = window.send(RawTestEvent(.primaryDragged, in: window, at: point(7)))
+        _ = window.send(RawTestEvent(.primaryUp, in: window, at: point(7)))
+        XCTAssertEqual(canvas.text(inGlobalRange: canvas.selFrom, canvas.selTo), "llo w")
     }
 
-    func testUndoRunsAGroupBackwardsAndRedoRunsItAgain() {
-        let counter = Counter(), undo = UndoManager()
-        func add(_ amount: Int) {
-            counter.value += amount
-            undo.registerUndo(withTarget: counter) { _ in add(-amount) }
-        }
-        add(1)
-        undo.beginUndoGrouping()
-        add(10)
-        add(100)
-        undo.endUndoGrouping()
-        XCTAssertEqual(counter.value, 111)
-        undo.undo()
-        XCTAssertEqual(counter.value, 1)
-        undo.redo()
-        XCTAssertEqual(counter.value, 111)
-        undo.undo()
-        undo.undo()
-        XCTAssertEqual([counter.value, undo.canUndo ? 1 : 0, undo.canRedo ? 1 : 0], [0, 0, 1])
-        add(5)
-        XCTAssertFalse(undo.canRedo)
-        undo.undo()
-        undo.undo()
-        XCTAssertEqual(counter.value, 0)
+    func testPlainKeysMoveDeleteAndSplitAListItem() {
+        let (canvas, window) = host(blocks: [para("p", "ab", list: ListMembership(marker: .bullet))])
+        canvas.setCaret(global: canvas.boxes[0].textStart + 1)
+        _ = window.send(RawTestEvent(.keyDown, in: window, key: 124))
+        XCTAssertEqual(canvas.head, canvas.boxes[0].textStart + 2)
+        _ = window.send(RawTestEvent(.keyDown, in: window, key: 51, characters: "\u{7f}"))
+        _ = window.send(RawTestEvent(.keyDown, in: window, key: 36, characters: "\r"))
+        XCTAssertEqual(canvas.currentParagraphs().map { $0.runs.map(\.text).joined() }, ["a", ""])
+        XCTAssertEqual(canvas.currentParagraphs().map(\.list?.marker), [.bullet, .bullet])
     }
 
-    func testUndoRunsTheLastActionOfAGroupFirst() {
-        let undo = UndoManager(), counter = Counter()
-        undo.beginUndoGrouping()
-        for digit in 1 ... 3 { undo.registerUndo(withTarget: counter) { $0.value = $0.value * 10 + digit } }
-        undo.endUndoGrouping()
-        undo.undo()
-        XCTAssertEqual(counter.value, 321)
+    func testAWideTableScrollsSidewaysWithTheWheel() throws {
+        let columns = (0 ..< 6).map { _ in ColumnSpec(width: 200) }
+        let row = Row(id: BlockID("r"), cells: (0 ..< 6).map { cell("c\($0)", "Cell") })
+        let (canvas, window) = host(blocks: [.table(TableBlock(id: BlockID("t"), columns: columns, rows: [row]))])
+        let table = try XCTUnwrap(canvas.boxes[0] as? TableBlockBox)
+        XCTAssertGreaterThan(table.maxScrollX, 0)
+        let point = canvas.view.convert(CGPoint(x: table.frame.midX, y: table.frame.midY), to: nil)
+        _ = window.send(RawTestEvent(.scroll, in: window, at: point, scroll: CGSize(width: -30, height: 2)))
+        XCTAssertEqual(table.scrollX, 30, accuracy: 0.5)
+        _ = window.send(RawTestEvent(.scroll, in: window, at: point, scroll: CGSize(width: 0, height: -30)))
+        XCTAssertEqual(table.scrollX, 30, accuracy: 0.5)
     }
 
     func testAShorterDocumentPullsTheSelectionBack() {
@@ -80,34 +72,11 @@ final class PortableEditorTests: AppKitTestCase {
         canvas.insertMediaBlock(kind: .image, mediaID: "old")
         let box = try XCTUnwrap(canvas.boxes.first { $0 is MediaBlockBox })
         func media() -> [String] { canvas.currentModelBlocks().compactMap { if case let .media(block) = $0 { return block.mediaID }; return nil } }
-        canvas.replaceMedia(blockID: box.id.rawValue, newMediaID: "new")
+        let undo = withUndo(canvas) { canvas.replaceMedia(blockID: box.id.rawValue, newMediaID: "new") }
         XCTAssertEqual(media(), ["new"])
         XCTAssertTrue(canvas.boxes.contains { $0.id == box.id })
-        canvas.effectiveUndoManager?.undo()
-        XCTAssertEqual(media(), ["old"])
-    }
-
-    func testUndoKeepsTheLastLevelsAndForgetsLostTargets() {
-        let undo = UndoManager(), counter = Counter()
-        undo.levelsOfUndo = 3
-        for step in 0 ..< 10 { undo.registerUndo(withTarget: counter) { $0.value = step } }
-        for _ in 0 ..< 10 { undo.undo() }
-        XCTAssertEqual(counter.value, 7)
-        XCTAssertFalse(undo.canUndo)
-        undo.registerUndo(withTarget: Counter()) { _ in XCTFail("The target is gone") }
         undo.undo()
-    }
-
-    func testALabelIsCutToItsWidthWithAnEllipsis() {
-        let font = LoomFont.systemFont(ofSize: 14), label = LoomCoreTextBackend.Label("A long label here", font: font), width = label.size.width
-        XCTAssertFalse(label.fitting(width: width).truncated)
-        XCTAssertEqual(label.fitting(width: width).label, label)
-        let (short, isCut) = label.fitting(width: width / 2)
-        XCTAssertTrue(isCut)
-        XCTAssertTrue(short.string.hasSuffix("\u{2026}") && short.string.count > 2)
-        XCTAssertLessThanOrEqual(short.size.width, width / 2)
-        XCTAssertEqual(label.fitting(width: 1).label.string, "\u{2026}")
-        XCTAssertEqual(LoomCoreTextBackend.Label("", font: font).fitting(width: 0).truncated, false)
+        XCTAssertEqual(media(), ["old"])
     }
 
     func testFormatsReachTheRunsAndUndoTakesThemBack() {
@@ -130,7 +99,7 @@ final class PortableEditorTests: AppKitTestCase {
             for inserted in ["", "x", "\u{301}"] {
                 let text = NSMutableAttributedString(string: first, attributes: [key: 1])
                 text.append(NSAttributedString(string: second + "z", attributes: [key: 2]))
-                text.replaceUnits(in: NSRange(location: first.utf16.count, length: second.utf16.count), with: NSAttributedString(string: inserted, attributes: [key: 3]))
+                text.replaceExactly(in: NSRange(location: first.utf16.count, length: second.utf16.count), with: NSAttributedString(string: inserted, attributes: [key: 3]))
                 XCTAssertTrue(text.string.utf16.elementsEqual((first + inserted + "z").utf16), "\(first.debugDescription) \(second.debugDescription) \(inserted.debugDescription)")
                 let marks = (0 ..< text.length).map { text.attribute(key, at: $0, effectiveRange: nil) as? Int }
                 XCTAssertEqual(marks, first.utf16.map { _ in 1 } + inserted.utf16.map { _ in 3 } + [2])
@@ -182,4 +151,3 @@ final class PortableEditorTests: AppKitTestCase {
         XCTAssertGreaterThan(row.pillFrames[0].width, 14)
     }
 }
-#endif

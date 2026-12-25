@@ -276,6 +276,27 @@ final class MediaDecodeClientTests: XCTestCase {
         try expectReadFailure(stream, .rejected)
     }
 
+    func testAStreamThatFindsNoMemoryAfterAnInterruptionWaitsForIt() throws {
+        let helper = FakeMediaHelper { command, call, answer in
+            guard case .open = command, call == 2 || call == 3 else { return false }
+            answer(FakeMediaHelper.message(MediaDecodeReply(.busy)))
+            return true
+        }
+        let client = helper.client(), stream = try openStream(client)
+        defer { stream.close() }
+        helper.crash()
+        awaitTrue("opened again") { helper.count(.open) == 4 }
+        XCTAssertNil(try readVideo(stream))
+        helper.answer { command, _, answer in
+            if case .open = command { answer(FakeMediaHelper.message(MediaDecodeReply(.busy))); return true } else { return false }
+        }
+        helper.crash()
+        awaitTrue("asked again") { helper.count(.open) == 5 }
+        stream.close()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+        XCTAssertEqual(helper.count(.open), 5)
+    }
+
     func testTheStandbyTakesOverHealthyStreamsAndTheCulpritStaysPoisoned() throws {
         let primary = FakeMediaHelper(), standby = FakeMediaHelper(.mediaDecodeStandby)
         let client = primary.client(standby: standby)

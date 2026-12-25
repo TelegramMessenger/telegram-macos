@@ -8,35 +8,9 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import InputTextView
 import InAppSettings
 import ChatModeTypes
 import LoomUI
-
-public extension AppAction where Input == (PeerId, ChatInitialAction?), Output == Void {
-    static var starsOpenChat: Self { .init("stars.openChat") }
-}
-
-public extension AppAction where Input == MessageId, Output == Void {
-    static var starsOpenChatAt: Self { .init("stars.openChatAt") }
-}
-
-public extension AppAction where Input == PeerId, Output == Void {
-    static var starsOpenChatIfNotCurrent: Self { .init("stars.openChatIfNotCurrent") }
-    static var starsOpenPeerInfo: Self { .init("stars.openPeerInfo") }
-}
-
-public extension AppAction where Input == (PeerId, ProfileGiftsContext?), Output == Void {
-    static var starsOpenGiftsProfile: Self { .init("stars.openGiftsProfile") }
-}
-
-public extension AppAction where Input == ([MessageTextEntity], String, Int, (PeerId) -> Void), Output == Any? {
-    static var starsMessageEntityLink: Self { .init("stars.messageEntityLink") }
-}
-
-public extension AppAction where Input == (String, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Output == Void {
-    static var starsOpenLink: Self { .init("stars.openLink") }
-}
 
 public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext), Output == (title: String, icon: String, action: () -> Void)? {
     static var starsGiftTransferBlockchainOption: Self { .init("stars.giftTransferBlockchainOption") }
@@ -71,13 +45,8 @@ public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift),
     static var starsGiftMoveToGiftsAction: Self { .init("stars.giftMoveToGiftsAction") }
 }
 
-public extension AppAction where Input == ([Media], Message, InteractionContentViewProtocol?), Output == Void {
-    static var starsShowGalleryMedia: Self { .init("stars.showGalleryMedia") }
-}
-
 public struct StarsHooks {
     public var onchainGiftTransferAddress: ((String) -> String?)?
-    public var openPremiumLimitedGift: (any AccountContextProtocol, StarGift.Gift, PlatformWindow) -> Void = { _, _, _ in }
     public var premiumValueIsBusiness: (PremiumValue) -> Bool = { _ in false }
     public var restrictGiftResaleToStars = false
 

@@ -30,7 +30,7 @@ final class BrowserEmojiPermissionAction {
                 if newlyAllowed {
                     LoomAppUI.toast(L.webapp.emojiStatusAllowed(bot.displayTitle), for: window)
                 } else if openPremium {
-                    AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, nil, nil))
+                    context.showPremium(in: window)
                 }
                 guard !cancelled, canPresent() else { return }
                 completion(status)

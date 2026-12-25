@@ -18,7 +18,6 @@ func installStarsUIHooks() {
         guard #available(macOS 10.15, *) else { return nil }
         return WalletContext.transferAddress(from: address)
     }
-    hooks.openPremiumLimitedGift = { context, gift, window in prem(with: LoomScreens.controller("premium.boarding", context: context, native: ["source": PremiumLogEventsSource.limitedGift(gift)]), for: window) }
     hooks.premiumValueIsBusiness = { perk in perk.isBusiness }
     #if APP_STORE
     hooks.restrictGiftResaleToStars = true

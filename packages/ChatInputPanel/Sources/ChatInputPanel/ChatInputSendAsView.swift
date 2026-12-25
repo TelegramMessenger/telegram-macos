@@ -56,7 +56,7 @@ public final class ChatInputSendAsModel {
             let context = chatInteraction.interactionContext
             let plan = ChatInputRootPlanner.shared.resolve("sendAsPicked", [.bool(peer.isPremiumRequired), .bool(context.isPremium)], document: nil)
             switch plan["destination"]?.asString {
-            case "premium": AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .sendAs, false, nil, nil))
+            case "premium": context.showPremium(.send_as)
             case "select": chatInteraction.toggleSendAs(peer.peer.id)
             default: break
             }

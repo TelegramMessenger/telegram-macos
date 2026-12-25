@@ -1,7 +1,8 @@
 struct SubjectFlow {
     private static let none = -1
     private static let root = 8
-    private let grid: SubjectGrid
+    private let open: [UInt8]
+    private let offsets: [Int]
     private var room: [Float]
     private var ends: [Float]
     private var parents: [Int8]
@@ -14,24 +15,29 @@ struct SubjectFlow {
     private var isQueued: [Bool]
     private var orphans: [Int] = []
 
-    init(_ grid: SubjectGrid, terminals: [Float], links: [Float]) {
-        self.grid = grid
+    init(open: [UInt8], offsets: [Int], terminals: [Float], links: [Float]) {
+        (self.open, self.offsets) = (open, offsets)
         (ends, room) = (terminals, links)
-        parents = [Int8](repeating: -1, count: grid.count)
+        parents = [Int8](repeating: -1, count: open.count)
         isSource = terminals.map { $0 > 0 }
         isFound = terminals.map { $0 != 0 }
-        marks = [Int](repeating: 0, count: grid.count)
-        depths = [Int](repeating: 1, count: grid.count)
+        marks = [Int](repeating: 0, count: open.count)
+        depths = [Int](repeating: 1, count: open.count)
         isQueued = isFound
-        for index in 0 ..< grid.count where isFound[index] {
+        for index in 0 ..< open.count where isFound[index] {
             parents[index] = Int8(Self.root)
             queue.append(index)
         }
     }
 
-    private static func back(_ direction: Int) -> Int { direction ^ 4 }
+    @inline(__always) private static func back(_ direction: Int) -> Int { direction ^ 4 }
 
-    private func capacity(_ index: Int, _ direction: Int, _ other: Int) -> Float { isSource[index] ? room[index * 8 + direction] : room[other * 8 + Self.back(direction)] }
+    @inline(__always)
+    private func neighbor(_ index: Int, _ direction: Int) -> Int? {
+        open[index] >> UInt8(direction) & 1 == 1 ? index + offsets[direction] : nil
+    }
+
+    @inline(__always) private func capacity(_ index: Int, _ direction: Int, _ other: Int) -> Float { isSource[index] ? room[index * 8 + direction] : room[other * 8 + Self.back(direction)] }
 
     mutating func cut(isCancelled: () -> Bool) -> [Bool]? {
         var head = 0
@@ -56,7 +62,7 @@ struct SubjectFlow {
 
     private mutating func grown(_ index: Int) -> (index: Int, direction: Int, other: Int)? {
         for direction in 0 ..< 8 {
-            guard let other = grid.neighbor(index, direction), capacity(index, direction, other) > 0 else { continue }
+            guard let other = neighbor(index, direction), capacity(index, direction, other) > 0 else { continue }
             if !isFound[other] {
                 (isFound[other], isSource[other], parents[other]) = (true, isSource[index], Int8(Self.back(direction)))
                 (marks[other], depths[other]) = (marks[index], depths[index] + 1)
@@ -76,10 +82,11 @@ struct SubjectFlow {
         queue.append(index)
     }
 
+    @inline(__always)
     private func above(_ index: Int) -> (direction: Int, other: Int)? {
         let direction = Int(parents[index])
-        guard direction >= 0, direction < Self.root, let other = grid.neighbor(index, direction) else { return nil }
-        return (direction, other)
+        guard direction >= 0, direction < Self.root else { return nil }
+        return (direction, index + offsets[direction])
     }
 
     private mutating func push(_ from: Int, _ direction: Int, _ to: Int) {
@@ -147,7 +154,7 @@ struct SubjectFlow {
             guard isFound[index] else { continue }
             var best: (direction: Int, depth: Int)?
             for direction in 0 ..< 8 {
-                guard let other = grid.neighbor(index, direction), isFound[other], isSource[other] == isSource[index], parents[other] != Int8(Self.none), capacity(other, Self.back(direction), index) > 0,
+                guard let other = neighbor(index, direction), isFound[other], isSource[other] == isSource[index], parents[other] != Int8(Self.none), capacity(other, Self.back(direction), index) > 0,
                       let depth = depth(of: other), depth < best?.depth ?? .max else { continue }
                 best = (direction, depth)
             }
@@ -156,7 +163,7 @@ struct SubjectFlow {
                 continue
             }
             for direction in 0 ..< 8 {
-                guard let other = grid.neighbor(index, direction), isFound[other], isSource[other] == isSource[index] else { continue }
+                guard let other = neighbor(index, direction), isFound[other], isSource[other] == isSource[index] else { continue }
                 if capacity(other, Self.back(direction), index) > 0 { wake(other) }
                 if Int(parents[other]) == Self.back(direction) { orphan(other) }
             }

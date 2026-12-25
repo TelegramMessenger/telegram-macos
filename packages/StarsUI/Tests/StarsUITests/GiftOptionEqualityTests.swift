@@ -5,7 +5,6 @@ import LoomCore
 
 final class GiftOptionEqualityTests: XCTestCase {
     func testPreviewPreservesTheGiftAndChangesTheCardCacheKey() {
-        StarsTestTheme.install()
         let file = starsBundleStickerFile("gift")
         let gift = StarGift.Gift(
             id: 7, title: nil, file: file, price: 50, convertStars: 8,

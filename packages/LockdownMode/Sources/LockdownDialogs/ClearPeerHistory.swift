@@ -7,10 +7,8 @@ import TelegramUtils
 public func clearHistory(context: any AccountContextProtocol, peer: Peer, mainPeer: Peer, canDeleteForAll: Bool? = nil, useLoomCaption: Bool = false) {
     var thridTitle: String? = nil
     var canRemoveGlobally: Bool = canDeleteForAll ?? false
-    if peer.id.namespace == Namespaces.Peer.CloudUser && peer.id != context.account.peerId && !peer.isBot {
-        if context.limitConfiguration.maxMessageRevokeIntervalInPrivateChats == LimitsConfiguration.timeIntervalForever {
-            canRemoveGlobally = true
-        }
+    if peer.id.namespace == Namespaces.Peer.CloudUser && peer.id != context.account.peerId && !peer.isBot, context.limitConfiguration.maxMessageRevokeIntervalInPrivateChats == LimitsConfiguration.timeIntervalForever {
+        canRemoveGlobally = true
     }
     if canRemoveGlobally {
         if let peer = peer as? TelegramUser {

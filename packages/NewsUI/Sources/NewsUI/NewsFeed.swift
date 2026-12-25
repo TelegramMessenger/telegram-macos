@@ -3,7 +3,6 @@ import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramTheme
 
 struct NewsPost: Equatable {
     let identity: String

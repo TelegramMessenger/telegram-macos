@@ -1,10 +1,11 @@
 import XCTest
 import Foundation
 @testable import RichTextEditorViews
+import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class CanvasEditingTests: XCTestCase {
+final class CanvasEditingTests: AppKitTestCase {
     private func canvas(_ texts: [String]) -> DocumentCanvasSession {
         let v = DocumentCanvasSession()
         v.setParagraphs(texts.enumerated().map {

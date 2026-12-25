@@ -153,7 +153,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource {
             "introCount": .int(introCount),
             "pickFirst": .bool(pickFirst),
             "timeOffset": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970)),
-            "glass": .bool(System.liquidGlass),
+            "glass": .bool(Platform.current.glass.enabled),
             "defaultRibbon": ribbonColors(5924480),
         ])
     }

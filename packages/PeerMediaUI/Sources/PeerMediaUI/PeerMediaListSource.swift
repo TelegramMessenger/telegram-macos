@@ -380,15 +380,12 @@ final class PeerMediaListSource {
         }
         galleryContent = content
         if file.isGraphicFile, lockdownFileRule(file) == .allow {
-            let parameters = PeerMediaUIHooks.shared.makeFileGalleryParameters(file, { [weak self] message in
-                self?.focus(message.id, gallery: true, scroll: false)
-            }, { [weak self] message in
+            context.openGallery(.message(message, type: .history, mode: mode, location: threadInfo.map { .thread($0.message) } ?? interaction.chatLocation,
+                                         holder: threadInfo?.contextHolder, cachedData: interaction.presentation.cachedData), from: content, interactions: GalleryMessageInteractions { [weak self] message in
                 self?.focus(message.id, gallery: true)
             })
-            PeerMediaUIHooks.shared.showChatGallery(context, message, content, parameters, .history, false, mode,
-                threadInfo.map { .thread($0.message) } ?? interaction.chatLocation, threadInfo?.contextHolder ?? .init(value: nil), interaction.presentation.cachedData)
         } else {
-            PeerMediaUIHooks.shared.showQuickLook(context, file, message.chatStableId, content)
+            context.openGallery(.file(file, message), from: content)
         }
     }
 
@@ -415,7 +412,7 @@ final class PeerMediaListSource {
     func instant(_ key: String) {
         guard !interaction.presentation.isSelecting, let message = rows[key], presentation.hasInstantPage(message),
               let webpage = message.anyMedia as? TelegramMediaWebpage, let url = webpage.content.url else { return }
-        AppActions.perform(.featureOpenInstantView, context, (url, webpage))
+        AppActions.perform(.featureOpenInstantView, context, (url, webpage, nil))
     }
 
     func messageAction(_ key: String, action: String) {

@@ -57,7 +57,7 @@ public func showQrStudio(context: any AccountContextProtocol, peerId: PeerId, mo
         controller.analyticsContext = restricted
         let onDeinit = controller.onDeinit
         controller.onDeinit = { onDeinit?(); presentation.end() }
-        _ = LoomModalMorphContext.withSource(morphSource.map { source in { source()?.appKitView } } ?? LoomModalMorphContext.current) { LoomScreens.present(controller, for: window) }
+        _ = LoomModalMorphContext.withSource(morphSource ?? LoomModalMorphContext.current) { LoomScreens.present(controller, for: window) }
     })
 }
 

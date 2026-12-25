@@ -155,7 +155,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         case "sendMoney":
             guard let user, #available(macOS 10.15, *) else { return nil }
             return {
-                guard AppActions.perform(.peerInfoHasWallet, context) == true else { return }
+                guard AppActions.perform(.featureHasWallet, context) == true else { return }
                 PeerInfoAppActions.sendMoneyObserved(context, user, analyticsContext: arguments.captureAnalyticsContext())
             }
         case "enableSharing", "disableSharing":

@@ -21,6 +21,8 @@ final class LinuxAudioTests: XCTestCase {
         var changed: [UInt32: LinuxNativeSound.Wants] = [:]
         var unwatched: [UInt32] = []
         var watchGate: DispatchSemaphore?
+        var watched = 0
+        var diesAtOnce = false
 
         func native() -> LinuxNativeSound {
             LinuxNativeSound(served: { self.served }, open: { id, rate, channels, wants in
@@ -28,6 +30,7 @@ final class LinuxAudioTests: XCTestCase {
                     self.calls.append("open \(rate) \(channels)")
                     Thread.current.threadDictionary["output"] = id
                     if self.answer == 0 { (self.wants[id], self.corked[id]) = (wants, true) }
+                    if self.diesAtOnce { self.states[id] = 1 }
                 }
                 return self.answer
             }, need: { id in
@@ -62,6 +65,7 @@ final class LinuxAudioTests: XCTestCase {
             }, watch: { id, changed in
                 self.watchGate?.wait()
                 return self.lock.withLock { () -> Int32 in
+                    self.watched += 1
                     if self.watchAnswer == 0 { self.changed[id] = changed }
                     return self.watchAnswer
                 }
@@ -414,6 +418,43 @@ final class LinuxAudioTests: XCTestCase {
         XCTAssertEqual(told, 0)
         watching.cancel()
         XCTAssertEqual(engine.unwatched, [])
+    }
+
+    func testAWatchThatFailedIsMadeAnewWithTheNextOutputForEveryObserver() throws {
+        let linux = audio()
+        engine.watchAnswer = 2
+        var told = [0, 0]
+        let watching = try [0, 1].map { index in try XCTUnwrap(linux.observeDefaultOutput { told[index] += 1 }) }
+        Thread.sleep(forTimeInterval: 0.3)
+        engine.lock.withLock { engine.watchAnswer = 0 }
+        let first = try output(audio: linux)
+        XCTAssertTrue(first.start())
+        let lost = try XCTUnwrap(engine.ids().first)
+        for _ in 0 ..< 500 where engine.lock.withLock({ engine.changed.count < 2 }) { Thread.sleep(forTimeInterval: 0.01) }
+        let watches = engine.lock.withLock { engine.changed }
+        XCTAssertEqual(watches.count, 2)
+        XCTAssertEqual(told, [0, 0])
+        watches.forEach { $1($0) }
+        XCTAssertEqual(told, [1, 1])
+        engine.lock.withLock { engine.states[lost] = 1 }
+        engine.ask(lost, 16)
+        XCTAssertEqual(told, [2, 2])
+        let (tried, dying) = (engine.lock.withLock { engine.watched }, try output(audio: linux))
+        engine.lock.withLock { engine.diesAtOnce = true }
+        XCTAssertFalse(dying.start())
+        engine.lock.withLock { engine.diesAtOnce = false }
+        Thread.sleep(forTimeInterval: 0.2)
+        XCTAssertEqual(engine.lock.withLock { engine.watched }, tried)
+        let second = try output(audio: linux)
+        XCTAssertTrue(second.start())
+        for _ in 0 ..< 500 where engine.lock.withLock({ engine.unwatched.count < 2 }) { Thread.sleep(forTimeInterval: 0.01) }
+        XCTAssertEqual(Set(engine.unwatched), Set(watches.keys))
+        watches.forEach { $1($0) }
+        XCTAssertEqual(told, [3, 3])
+        watching.forEach { $0.cancel() }
+        XCTAssertEqual(Set(engine.unwatched), Set(engine.changed.keys))
+        engine.changed.forEach { $1($0) }
+        XCTAssertEqual(told, [3, 3])
     }
 
     func testTheListOfDevicesIsReadWithTheDefaultMarked() {

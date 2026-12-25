@@ -41,15 +41,6 @@ public protocol PlatformSampleBuffers: AnyObject {
     func makeAudioNormalizer() -> any PlatformAudioSampleNormalizer
 }
 
-public protocol PlatformSamplePlayback: AnyObject {
-    var sampleBuffers: any PlatformSampleBuffers { get }
-    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)?
-}
-
-public extension Platform {
-    static var samplePlayback: PlatformSamplePlayback?
-}
-
 public enum PlatformSampleRules {
     public static func isPreroll(start: Double, before: Double, seekingVideo: Bool, isPicture: () -> Bool, end: () -> Double) -> Bool {
         guard start < before else { return false }

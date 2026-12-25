@@ -7,7 +7,7 @@ func installTelegramLinksHooks() {
     }, markdownLink: { contents in
         return inApp(for: contents.nsstring, context: appDelegate?.currentContext, openInfo: { peerId, _, _, _ in
             if let context = appDelegate?.currentContext {
-                openChatWithLockdown(context, peerId: peerId)
+                context.pushChat(peerId)
             }
         })
     }, externalLink: inAppLink.external, copiedLinkURL: { value in

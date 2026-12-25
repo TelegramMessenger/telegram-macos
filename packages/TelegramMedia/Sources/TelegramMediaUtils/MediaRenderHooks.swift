@@ -51,10 +51,16 @@ public struct MediaRenderHooks {
                 alert: @escaping (PlatformWindow, String) -> Void = { _, _ in },
                 toast: @escaping (PlatformWindow, String, String?, (() -> Void)?) -> Void = { _, _, _, _ in },
                 fetchArchiveMediaResource: @escaping (LocalFileArchiveMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> = { _ in .complete() },
-                interactivelyFetched: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, AnyMediaReference, MediaResourceReference, IndexSet, MediaResourceStatsCategory, Bool) -> Signal<Void, NoError> = { _, _, _, _, _, _, _, _ in .complete() },
-                cancelInteractiveFetches: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Void = { _, _, _, _ in },
-                toggleInteractiveFetchPaused: @escaping (any AccountContextProtocol, String, Bool) -> Void = { _, _, _ in },
-                fetchStatus: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError> = { _, _, _, _ in .single(.Local) },
+                interactivelyFetched: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, AnyMediaReference, MediaResourceReference, IndexSet, MediaResourceStatsCategory, Bool) -> Signal<Void, NoError> = {
+                    accountFetchManager(for: $0)?.interactivelyFetched(category: $1.fetchManager, location: .chat($2.peerId), locationKey: .messageId($2), mediaReference: $3, resourceReference: $4, ranges: $5, statsCategory: $6, elevatedPriority: false, userInitiated: $7, priority: .userInitiated) ?? .complete()
+                },
+                cancelInteractiveFetches: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Void = {
+                    accountFetchManager(for: $0)?.cancelInteractiveFetches(category: $1.fetchManager, location: .chat($2.peerId), locationKey: .messageId($2), resource: $3)
+                },
+                toggleInteractiveFetchPaused: @escaping (any AccountContextProtocol, String, Bool) -> Void = { accountFetchManager(for: $0)?.toggleInteractiveFetchPaused(resourceId: $1, isPaused: $2) },
+                fetchStatus: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError> = {
+                    accountFetchManager(for: $0)?.fetchStatus(category: $1.fetchManager, location: .chat($2.peerId), locationKey: .messageId($2), resource: $3) ?? .single(.Local)
+                },
                 presentStickerPreview: @escaping (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool = { _, _, _, _, _ in false },
                 wallpaperSVGImage: @escaping (Data, CGSize, (LoomPixelImage, CGSize)?, CGFloat, @escaping (LoomPixelImage?) -> Void) -> Disposable = { _, _, _, _, completion in completion(nil); return EmptyDisposable },
                 requiresPDFService: @escaping (Data, Bool) -> Bool = { _, _ in false },
@@ -92,5 +98,16 @@ public struct MediaRenderHooks {
         MediaFetchPolicyHooks.install(MediaFetchPolicyHooks(confirmLockdownCategory: hooks.confirmLockdownCategory, alert: hooks.alert, toast: hooks.toast, interactivelyFetched: hooks.interactivelyFetched, cancelInteractiveFetches: hooks.cancelInteractiveFetches, toggleInteractiveFetchPaused: hooks.toggleInteractiveFetchPaused, fetchStatus: hooks.fetchStatus))
         MediaFileSavingHooks.install(MediaFileSavingHooks(savePanel: hooks.savePanel, showSavedPathSuccess: hooks.showSavedPathSuccess, activeWindow: hooks.activeWindow))
         StickerPreviewHooks.install(StickerPreviewHooks(presentStickerPreview: hooks.presentStickerPreview))
+    }
+}
+
+public extension MediaFetchCategory {
+    var fetchManager: FetchManagerCategory {
+        switch self {
+        case .image: .image
+        case .file: .file
+        case .voice: .voice
+        case .animation: .animation
+        }
     }
 }

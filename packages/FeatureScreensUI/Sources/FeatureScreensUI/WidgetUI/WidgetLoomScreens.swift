@@ -1,9 +1,6 @@
+import FeatureNavigation
 import TelegramContext
 import InputDataUI
-
-public extension AppAction where Input == (String, () -> Void), Output == Void {
-    static var widgetShowStickerPackPreview: Self { .init("widget.showStickerPackPreview") }
-}
 
 final class WidgetStickers: LoomBoundLibrary {
     private let context: any AccountContextProtocol
@@ -13,7 +10,7 @@ final class WidgetStickers: LoomBoundLibrary {
     }
     func attach(_ screen: LoomScreenController) {
         screen.onPublish = { [context, weak screen] name in
-            AppActions.perform(.widgetShowStickerPackPreview, context, (name.text, { [weak screen] in _ = screen?.handle("packAdded", [name]) }))
+            context.showStickerPacks([.stickers(.name(name.text))]) { [weak screen] in _ = screen?.handle("packAdded", [name]) }
         }
     }
 }

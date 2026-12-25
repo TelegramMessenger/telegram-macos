@@ -26,11 +26,9 @@ let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let macPackages: [Package.Dependency] = portableOnly ? [] : [
     .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
     .package(name: "PlatformMac", path: "../PlatformMac"),
-    .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
 ]
 let macMedia: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "AssetBytes", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-    .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: .when(platforms: [.macOS])),
 ]
 
 let media: Target = .target(

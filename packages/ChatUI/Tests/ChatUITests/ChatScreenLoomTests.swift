@@ -113,7 +113,7 @@ final class ChatScreenLoomTests: XCTestCase {
         let layout = try XCTUnwrap(ChatScreenLoomLayout(view: root)), document = try LoomCompiler.compile("Rect().fillWidth().fillHeight()")
         var facts = screenFacts; facts.w = 600
         func place(_ duration: Double = 0) throws {
-            _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .record([:]), .double(duration), "easeOut"])); root.updateNow()
+            _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .record([:]), ["duration": .double(duration), "curve": "easeOut"]])); root.updateNow()
         }
         func column() -> NSRect? { root.element(id: "screen.topics").map { root.rect(of: $0) } }
         let selector = LoomViewSlot(LoomView(document: document, frame: .zero))

@@ -21,28 +21,12 @@
       "reason": "reads runs and glyph boxes from Loom's shaped line as MacTextLine does from CoreText"
     },
     {
-      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSampleAudio.swift",
-      "reason": "queues decoded sound for the output; on the Mac the system's sample buffer audio renderer does that"
-    },
-    {
-      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSampleBuffers.swift",
-      "reason": "carries decoded samples with their times; on the Mac those are CoreMedia sample buffers"
-    },
-    {
-      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSampleRequests.swift",
-      "reason": "asks for more samples until it is told to stop; on the Mac AVFoundation's media data requests do that"
-    },
-    {
-      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSampleSynchronizer.swift",
-      "reason": "keeps one clock for sound and picture; on the Mac the system's render synchronizer does that"
+      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSamplePlayback.swift",
+      "reason": "feeds decoded samples to Loom's video layer; the counterpart of MacSamplePlayback, with the rules shared in PlatformServices"
     },
     {
       "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSampleVideoLayer.swift",
       "reason": "queues and shows decoded frames; on the Mac the system's sample buffer layer does that"
-    },
-    {
-      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSampleVideoQueue.swift",
-      "reason": "holds decoded frames until their time; on the Mac the system's sample buffer renderer does that"
     },
     {
       "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableDragging.swift",
@@ -59,6 +43,10 @@
     {
       "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableSurfaces.swift",
       "reason": "layers and pages over Loom's portable layers; the Mac uses Metal layers and NSPageController"
+    },
+    {
+      "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableTextEditor.swift",
+      "reason": "drives Loom's portable text input; the counterpart of LoomAppKit's MacTextEditor, and what both do is HostedTextEditor"
     },
     {
       "path": "packages/Strings/Sources/Colors/Portable/LoomColors.swift",

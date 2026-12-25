@@ -10,11 +10,8 @@ public enum LockdownChatNavigationHooks {
 }
 
 public func confirmLockdownChatNavigation(context: any AccountContextProtocol, peerId: PeerId, open: @escaping () -> Void) {
-    if LockdownChatNavigationHooks.isOpen(context, peerId) {
-        open()
-    } else {
-        confirmLockdownChat(context: context, peerId: peerId, scope: .extended, open: open)
-    }
+    guard !LockdownChatNavigationHooks.isOpen(context, peerId) else { return open() }
+    confirmLockdownChat(context: context, peerId: peerId, scope: .extended, open: open)
 }
 
 public func confirmLockdownChat(context: any AccountContextProtocol, peerId: PeerId, scope: LockdownMode.Scope = .baseline, open: @escaping () -> Void) {
@@ -24,16 +21,7 @@ public func confirmLockdownChat(context: any AccountContextProtocol, peerId: Pee
 }
 
 public func confirmLockdownChatSignal(context: any AccountContextProtocol, peerId: PeerId, scope: LockdownMode.Scope = .baseline) -> Signal<Bool, NoError> {
-    return Signal { subscriber in
-        let cancelled = Atomic(value: false)
-        authorizeLockdownChat(context: context, peerId: peerId, scope: scope) { confirmed in
-            if !cancelled.with({ $0 }) {
-                subscriber.putNext(confirmed)
-                subscriber.putCompletion()
-            }
-        }
-        return ActionDisposable { _ = cancelled.swap(true) }
-    } |> runOn(.mainQueue())
+    lockdownAnswer { authorizeLockdownChat(context: context, peerId: peerId, scope: scope, completion: $0) }
 }
 
 func authorizeLockdownChat(context: any AccountContextProtocol, peerId: PeerId, scope: LockdownMode.Scope = .baseline, completion: @escaping (Bool) -> Void) {

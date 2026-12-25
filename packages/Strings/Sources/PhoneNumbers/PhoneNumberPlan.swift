@@ -1,8 +1,9 @@
 import Foundation
+import PlatformServices
 
 final class PhoneNumberPlan {
-    private static let cache: NSCache<NSNumber, PhoneNumberPlan> = {
-        let cache = NSCache<NSNumber, PhoneNumberPlan>()
+    private static let cache: PlatformCache<NSNumber, PhoneNumberPlan> = {
+        let cache = PlatformCache<NSNumber, PhoneNumberPlan>()
         cache.countLimit = 32
         return cache
     }()

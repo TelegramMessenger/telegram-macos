@@ -84,6 +84,79 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertNil(Hosts.current.frameOnScreen(layer, in: other))
     }
 
+    private final class ForeignLayer: LoomHostLayer {
+        var frame = CGRect.zero
+        var bounds = CGRect.zero
+        var isHidden = false
+        func removeFromSuperlayer() {}
+    }
+
+    private final class Owned {}
+
+    func testAFlightThatCannotStartStillCompletes() {
+        var finished = 0
+        XCTAssertNil(makeWindow().fly(ForeignLayer(), from: .zero, to: CGPoint(x: 50, y: 50)) { _ in finished += 1 })
+        XCTAssertEqual(finished, 1)
+    }
+
+    func testAnAccessoryGoesWithItsHost() throws {
+        weak var released: Owned?
+        do {
+            let view = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 9, height: 9)"), frame: CGRect(x: 0, y: 0, width: 9, height: 9), trust: .app), accessory = Owned()
+            released = accessory
+            Hosts.current.attach(accessory, to: view)
+            XCTAssertTrue(Hosts.current.accessory(of: view) === accessory)
+        }
+        XCTAssertNil(released)
+    }
+
+    func testAnOverlayKeepsItsMarginAroundTheHost() throws {
+        let host = makeWindow(), overlay = try XCTUnwrap(Hosts.current.overlayWindow(over: host, margin: 20))
+        XCTAssertEqual(overlay.frame, CGRect(x: 10, y: 20, width: 240, height: 140))
+        host.setFrame(CGRect(x: 60, y: 70, width: 300, height: 200), display: false)
+        overlay.followHost()
+        XCTAssertEqual(overlay.frame, CGRect(x: 40, y: 50, width: 340, height: 240))
+    }
+
+    func testTheVisibleShareFollowsTheViewsThatClip() {
+        let window = makeWindow(), outer = LoomHostView(frame: CGRect(x: 0, y: 0, width: 100, height: 50)), inner = LoomHostView(frame: CGRect(x: 80, y: 0, width: 40, height: 40)), cell = LoomHostView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        inner.addSubview(cell)
+        outer.addSubview(inner)
+        XCTAssertEqual(cell.visibleFraction, 0)
+        window.root.addSubview(outer)
+        XCTAssertEqual(cell.visibleFraction, 0.5, accuracy: 1e-6)
+        outer.masksToBounds = false
+        XCTAssertEqual(cell.visibleFraction, 1, accuracy: 1e-6)
+        cell.frame.origin.y = 30
+        XCTAssertEqual(cell.visibleFraction, 0.25, accuracy: 1e-6)
+        inner.frame.origin.x = 190
+        XCTAssertEqual(cell.visibleFraction, 0.0625, accuracy: 1e-6)
+    }
+
+    func testAPictureKeepsItsProportions() throws {
+        let surface = ImageSurface { _ in }, layer = try XCTUnwrap(surface.mountLayer as? SimpleLayer)
+        surface.setImage(image(20, 10), scale: 1)
+        layer.bounds.size = CGSize(width: 40, height: 40)
+        XCTAssertEqual(layer.pictureFrame, CGRect(x: 0, y: 10, width: 40, height: 20))
+    }
+
+    func testAFrameIsObservedUntilItIsStopped() {
+        let view = LoomHostView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        var changes = 0
+        let stop = Hosts.current.observeFrame(of: view) { changes += 1 }
+        view.setFrameSize(CGSize(width: 20, height: 10))
+        stop()
+        view.setFrameSize(CGSize(width: 30, height: 10))
+        XCTAssertEqual(changes, 1)
+    }
+
+    func testAPointCrossesWindows() {
+        let window = makeWindow(), other = makeWindow()
+        other.origin = CGPoint(x: 50, y: 10)
+        XCTAssertEqual(window.point(CGPoint(x: 7, y: 8), from: window), CGPoint(x: 7, y: 8))
+        XCTAssertEqual(window.point(CGPoint(x: 7, y: 8), from: other), CGPoint(x: 27, y: -22))
+    }
+
     func testAPictureKeepsItsPixelsAndItsSize() throws {
         let pixels = image(6, 4), picture = PlatformImage(LoomImage(pixels, size: CGSize(width: 3, height: 2)))
         XCTAssertTrue(picture.width == 6 && picture.height == 4 && picture.scale == 2)

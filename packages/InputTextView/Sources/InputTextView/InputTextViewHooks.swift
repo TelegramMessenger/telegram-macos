@@ -28,6 +28,6 @@ enum InputTextViewAppActions {
     static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation(); defer { presentation.end() }
-        FeatureNavigationAppActions.showPremiumBoardingObserved(context, window, .translations, true, nil, analyticsContext: origin)
+        context.showPremium(.translations, features: true, in: window, analyticsContext: origin)
     }
 }

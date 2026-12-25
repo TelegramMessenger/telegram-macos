@@ -9,7 +9,6 @@ enum L {
     enum premium {
         static var boardingAppStoreCancelled: String { Localization.translate(key: "Premium.Boarding.AppStore.Cancelled", hash: 0x50fffec36ff05439) }
         static var boardingAppStoreSuccess: String { Localization.translate(key: "Premium.Boarding.AppStore.Success", hash: 0x918373b6115fe6c8) }
-        static var boardingPaymentNotAvailalbe: String { Localization.translate(key: "Premium.Boarding.Payment.NotAvailalbe", hash: 0x687701322bb47948) }
         static var purchaseErrorCantMakePayments: String { Localization.translate(key: "Premium.Purchase.ErrorCantMakePayments", hash: 0x9422ff694beb7a8c) }
         static var purchaseErrorNetwork: String { Localization.translate(key: "Premium.Purchase.ErrorNetwork", hash: 0xa0fa784edc47c00e) }
         static var purchaseErrorNotAllowed: String { Localization.translate(key: "Premium.Purchase.ErrorNotAllowed", hash: 0xac2fa0f375903bfe) }

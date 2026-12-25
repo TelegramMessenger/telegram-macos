@@ -34,7 +34,7 @@ package = Package(
     ] + (portableOnly ? [.library(name: "BrowserFind", targets: ["BrowserFind"])] : []),
     dependencies: [
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
-        .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
+        .package(name: "FeatureNavigation", path: "../FeatureNavigation"), .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "SharedCore", path: "../SharedCore"),
@@ -59,7 +59,7 @@ package = Package(
                 "MiniAppSecurity",
                 "WebAppState",
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
-                .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+                .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),

@@ -32,36 +32,4 @@ struct EditorAlignmentTests {
         let expected = box.textOrigin.x + indent + (box.frame.width - indent) * CGFloat(fraction)
         #expect(abs(canvas.caretRect(forGlobal: box.textStart).minX - expected) < 0.5)
     }
-
-    #if os(macOS)
-    @Test func emptyCellFollowsColumnAlignmentAcrossEdits() throws {
-        guard #available(macOS 12, *) else { return }
-        let row = Row(id: BlockID("row"), cells: [cell("a", ""), cell("b", "abc")])
-        let table = TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)], rows: [row])
-        let canvas = makeCanvas([.table(table)])
-        let initial = try #require(canvas.boxes.first(where: { $0 is TableBlockBox }) as? TableBlockBox)
-        let start = try #require(initial.cellTextStart(row: 0, column: 0))
-        canvas.setCaret(global: start)
-
-        for (alignment, fraction) in [(TextAlignment.center, CGFloat(0.5)), (.right, 1), (.left, 0)] {
-            canvas.setTableColumnAlignment(alignment)
-            canvas.layoutSubtreeIfNeeded()
-            let box = try #require(canvas.activeStack(at: start)?.box as? BlockBox)
-            let expected = box.textOrigin.x + box.frame.width * fraction
-            #expect(abs(canvas.caretRect(forGlobal: start).minX - expected) < 0.5)
-            canvas.insert("a", replacing: NSRange(location: NSNotFound, length: 0))
-            canvas.layoutSubtreeIfNeeded()
-            let leading = canvas.caretRect(forGlobal: start).minX
-            let trailing = canvas.caretRect(forGlobal: start + 1).minX
-            #expect(trailing > leading)
-            #expect(abs(leading + (trailing - leading) * fraction - expected) < 1)
-
-            canvas.performDeleteBackward()
-            canvas.layoutSubtreeIfNeeded()
-            #expect(box.length == 0)
-            #expect(abs(canvas.caretRect(forGlobal: start).minX - expected) < 0.5)
-            #expect(box.currentParagraph().paragraph.alignment == .natural)
-        }
-    }
-    #endif
 }

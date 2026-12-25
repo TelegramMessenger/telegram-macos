@@ -72,8 +72,8 @@ public final class FocusAnchor: NSResponder {
 }
 
 public final class CompanionWindow: Window {
-    private weak var host: Window?
-    private let margin: CGFloat
+    public private(set) weak var host: HandlerWindow?
+    public let margin: CGFloat
 
     public init(over host: Window, margin: CGFloat) {
         (self.host, self.margin) = (host, margin)
@@ -96,19 +96,14 @@ public final class CompanionWindow: Window {
     public var isAttached: Bool { parent != nil }
 
     public func attach() {
-        guard let host else { return }
+        guard let host = host as? Window else { return }
         followHost()
         if parent !== host { host.addChildWindow(self, ordered: .above) }
     }
 
     public func detach() {
-        host?.removeChildWindow(self)
+        parent?.removeChildWindow(self)
         orderOut(nil)
-    }
-
-    public func followHost() {
-        guard let frame = host?.frame.insetBy(dx: -margin, dy: -margin), self.frame != frame else { return }
-        setFrame(frame, display: false)
     }
 }
 

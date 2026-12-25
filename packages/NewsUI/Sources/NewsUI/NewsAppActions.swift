@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import PlatformServices
 import Postbox
@@ -6,40 +7,29 @@ import TelegramCore
 import TelegramUtils
 import LoomUI
 
-public extension AppAction where Input == (MessageId, EngineFeedRecommendation?, (from: String, to: String)?), Output == Void {
-    static var newsOpenMessage: Self { .init("news.openMessage") }
+public extension AppAction where Input == Void, Output == (() -> Bool)? {
+    static var newsNavigationGuard: Self { .init("news.navigationGuard") }
 }
 
-public extension AppAction where Input == (TelegramMediaFile, Message), Output == Void {
-    static var newsQuickLook: Self { .init("news.quickLook") }
+extension AccountContextProtocol {
+    func openNews(_ peerId: PeerId, _ recommendation: EngineFeedRecommendation?, _ translation: (from: String, to: String)?, at messageId: MessageId? = nil) {
+        let canPresent = AppActions.perform(.newsNavigationGuard, self, ()) ?? nil
+        var focus = ChatFocusTarget(messageId: messageId)
+        focus?.cachedAnchor = true
+        openChat(.peer(peerId), focus: focus, additional: canPresent != nil, news: (recommendation, translation), canPresent: canPresent)
+    }
 }
 
 public extension AppAction where Input == Void, Output == LoomImageSource {
     static var newsDrawnImageSource: Self { .init("news.drawnImageSource") }
 }
 
-public extension AppAction where Input == (MessageId, () -> Void), Output == Void {
-    static var newsSendStarsReaction: Self { .init("news.sendStarsReaction") }
-}
-
 public extension AppAction where Input == MessageId, Output == Void {
     static var newsOpenComments: Self { .init("news.openComments") }
 }
 
-public extension AppAction where Input == (PeerId, EngineFeedRecommendation?, (from: String, to: String)?), Output == Void {
-    static var newsOpenPeer: Self { .init("news.openPeer") }
-}
-
 public extension AppAction where Input == (Message, CGFloat, CGFloat, (MessageId, EngineFeedAction) -> Void, (PeerId, MessageId?) -> Void), Output == NewsNativePostContent? {
     static var newsMakePostContent: Self { .init("news.makePostContent") }
-}
-
-public extension AppAction where Input == ([Media], Message, Int, (Int) -> LoomHost?, (Int32) -> Void), Output == Void {
-    static var newsOpenGallery: Self { .init("news.openGallery") }
-}
-
-public extension AppAction where Input == ([MessageId], () -> Void), Output == Void {
-    static var newsForward: Self { .init("news.forward") }
 }
 
 public extension AppAction where Input == ([ContextReaction], (MessageReaction.Reaction, NSRect?) -> Void), Output == LoomMenuPresenter.TopPanel? {

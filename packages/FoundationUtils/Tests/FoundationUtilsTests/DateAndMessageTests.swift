@@ -18,38 +18,43 @@ final class DateAndMessageTests: XCTestCase {
         super.tearDown()
     }
 
+    private func noon(_ year: Int32, _ month: Int32, _ day: Int32) -> (time: time_t, parts: tm) {
+        var parts = tm()
+        (parts.tm_year, parts.tm_mon, parts.tm_mday, parts.tm_hour, parts.tm_min, parts.tm_isdst) = (year, month, day, 12, 5, -1)
+        return (mktime(&parts), parts)
+    }
+
     func testDatesNameNearDaysAndNumberFarOnes() throws {
         DateUtils.setDateLocalizationFunc { "<\($0)>" }
-        let calendar = Calendar.current, noon = try XCTUnwrap(calendar.date(bySettingHour: 12, minute: 5, second: 0, of: Date()))
-        func timestamp(daysAgo days: Int) throws -> Int32 { Int32(try XCTUnwrap(calendar.date(byAdding: .day, value: -days, to: noon)).timeIntervalSince1970) }
+        var now = time(nil)
+        let today = try XCTUnwrap(localtime(&now)).pointee
+        func timestamp(daysAgo days: Int32) -> Int32 { Int32(noon(today.tm_year, today.tm_mon, today.tm_mday - days).time) }
         let clock = DateUtils.uses12hFormat() ? "12:05 PM" : "12:05"
-        XCTAssertEqual(DateUtils.string(forMessageListDate: try timestamp(daysAgo: 0)), clock)
-        XCTAssertEqual(DateUtils.string(forLastSeen: try timestamp(daysAgo: 0)), "<Time.today> <Time.at> \(clock)")
-        XCTAssertEqual(DateUtils.string(forLastSeen: try timestamp(daysAgo: 1)), "<Time.yesterday> <Time.at> \(clock)")
-        let names = try (1 ... 6).map { try DateUtils.string(forMessageListDate: timestamp(daysAgo: $0)) }
+        XCTAssertEqual(DateUtils.string(forMessageListDate: timestamp(daysAgo: 0)), clock)
+        XCTAssertEqual(DateUtils.string(forLastSeen: timestamp(daysAgo: 0)), "<Time.today> <Time.at> \(clock)")
+        XCTAssertEqual(DateUtils.string(forLastSeen: timestamp(daysAgo: 1)), "<Time.yesterday> <Time.at> \(clock)")
+        let names = (1 ... 6).map { DateUtils.string(forMessageListDate: timestamp(daysAgo: $0)) }
         XCTAssertEqual(Set(names).count, 6)
         XCTAssertTrue(names.allSatisfy { $0.hasPrefix("<Weekday.Short") })
-        let separator = DateUtils.dateSeparator(), old = try timestamp(daysAgo: 800)
-        let parts = calendar.dateComponents([.day, .month], from: Date(timeIntervalSince1970: TimeInterval(old)))
+        let separator = DateUtils.dateSeparator(), old = timestamp(daysAgo: 800)
+        let parts = noon(today.tm_year, today.tm_mon, today.tm_mday - 800).parts, day = Int(parts.tm_mday), month = Int(parts.tm_mon + 1)
         let fields = DateUtils.string(forMessageListDate: old).components(separatedBy: separator).compactMap { Int($0) }
-        XCTAssertEqual(Array(fields.prefix(2)), DateUtils.monthFirst() ? [parts.month, parts.day] : [parts.day, parts.month])
+        XCTAssertEqual(Array(fields.prefix(2)), DateUtils.monthFirst() ? [month, day] : [day, month])
         XCTAssertEqual(DateUtils.string(forLastSeen: old), DateUtils.string(forMessageListDate: old))
     }
 
-    func testDatesNameNearDaysAcrossNewYear() throws {
+    func testDatesNameNearDaysAcrossNewYear() {
         DateUtils.setDateLocalizationFunc { "<\($0)>" }
-        func time(_ year: Int, _ month: Int, _ day: Int) throws -> time_t {
-            time_t(try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day, hour: 12, minute: 5))).timeIntervalSince1970)
-        }
+        func time(_ year: Int32, _ month: Int32, _ day: Int32) -> time_t { noon(year - 1900, month - 1, day).time }
         let clock = DateUtils.uses12hFormat() ? "12:05 PM" : "12:05"
-        for year in [2025, 2027, 2029] {
-            let now = try time(year, 1, 1), eve = Int32(try time(year - 1, 12, 31))
+        for year in [2025, 2027, 2029] as [Int32] {
+            let now = time(year, 1, 1), eve = Int32(time(year - 1, 12, 31))
             XCTAssertEqual(DateUtils.string(forLastSeen: eve, now: now), "<Time.yesterday> <Time.at> \(clock)")
             XCTAssertEqual(DateUtils.string(forRelativeLastSeen: eve, now: now), "<Time.yesterday> <Time.at> \(clock)")
-            let names = try (26 ... 31).map { DateUtils.string(forMessageListDate: Int32(try time(year - 1, 12, $0)), now: now) }
+            let names = (26 ... 31).map { DateUtils.string(forMessageListDate: Int32(time(year - 1, 12, $0)), now: now) }
             XCTAssertEqual(Set(names).count, 6)
             XCTAssertTrue(names.allSatisfy { $0.hasPrefix("<Weekday.Short") })
-            for old in [Int32(try time(year - 1, 12, 25)), Int32(try time(year - 1, 1, 1)), Int32(try time(year - 2, 12, 31))] {
+            for old in [Int32(time(year - 1, 12, 25)), Int32(time(year - 1, 1, 1)), Int32(time(year - 2, 12, 31))] {
                 XCTAssertFalse(DateUtils.string(forMessageListDate: old, now: now).contains("<"))
                 XCTAssertFalse(DateUtils.string(forLastSeen: old, now: now).contains("<"))
             }

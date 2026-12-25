@@ -11,12 +11,4 @@ extension MacPlatform {
         let components = pixel.prefix(3).map { CGFloat($0) / 255 } + [1]
         return CGColor(colorSpace: CGColorSpaceCreateDeviceRGB(), components: components).map(PlatformColor.init)
     }
-
-    public func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool {
-        guard CFGetTypeID(nativeContext) == CGContext.typeID else { return false }
-        let context = nativeContext as! CGContext
-        guard let gradient = CGGradient(colorsSpace: context.colorSpace, colors: colors.map(\.cgColor) as CFArray, locations: nil) else { return false }
-        context.drawLinearGradient(gradient, start: start, end: end, options: [])
-        return true
-    }
 }

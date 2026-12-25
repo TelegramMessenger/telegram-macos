@@ -13,17 +13,6 @@ import PlatformMac
 import PlatformServices
 import EntertainmentUI
 
-extension DownloadedMediaStoreManagerImpl: @retroactive DownloadedMediaStoreManager {}
-
-private func fetchManagerCategory(_ category: MediaFetchCategory) -> FetchManagerCategory {
-    switch category {
-    case .image: return .image
-    case .file: return .file
-    case .voice: return .voice
-    case .animation: return .animation
-    }
-}
-
 func installMediaRenderHooks() {
     MediaRenderHooks.install(MediaRenderHooks(themePreview: { palette, wallpaper, backgroundMode in
         return generateThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode)
@@ -63,16 +52,6 @@ func installMediaRenderHooks() {
                 disposable.dispose()
             }
         }
-    }, interactivelyFetched: { context, category, messageId, mediaReference, resourceReference, ranges, statsCategory, userInitiated in
-        guard let fetchManager = accountFetchManager(for: context) else { return .complete() }
-        return fetchManager.interactivelyFetched(category: fetchManagerCategory(category), location: .chat(messageId.peerId), locationKey: .messageId(messageId), mediaReference: mediaReference, resourceReference: resourceReference, ranges: ranges, statsCategory: statsCategory, elevatedPriority: false, userInitiated: userInitiated, priority: .userInitiated)
-    }, cancelInteractiveFetches: { context, category, messageId, resource in
-        accountFetchManager(for: context)?.cancelInteractiveFetches(category: fetchManagerCategory(category), location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: resource)
-    }, toggleInteractiveFetchPaused: { context, resourceId, isPaused in
-        accountFetchManager(for: context)?.toggleInteractiveFetchPaused(resourceId: resourceId, isPaused: isPaused)
-    }, fetchStatus: { context, category, messageId, resource in
-        guard let fetchManager = accountFetchManager(for: context) else { return .single(.Local) }
-        return fetchManager.fetchStatus(category: fetchManagerCategory(category), location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: resource)
     }, presentStickerPreview: { source, window, context, initial, tracksPress in
         QuickPreviewPlayback.present(source, window: window, context: context, initial: initial, tracksPress: tracksPress)
     }, wallpaperSVGImage: { data, size, pattern, scale, completion in

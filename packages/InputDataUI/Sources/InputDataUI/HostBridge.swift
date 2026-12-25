@@ -6,7 +6,6 @@ import LoomUI
 import PlatformMac
 #endif
 import PlatformServices
-import TelegramContext
 
 public extension LoomScreenController {
     func presentNotice(size: CGSize, for window: PlatformWindow) -> (() -> Void)? {

@@ -13,9 +13,12 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 
 let package: Package
-if !portableOnly {
+if portableOnly && !hasEngine {
+package = Package(name: "PreviewSenderUI", dependencies: loom, targets: rules)
+} else {
 let deps: [(String, String)] = [
     ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("AppAnalytics", "../AppAnalytics"),
@@ -80,6 +83,4 @@ package = Package(
             ]),
     ]
 )
-} else {
-package = Package(name: "PreviewSenderUI", dependencies: loom, targets: rules)
 }

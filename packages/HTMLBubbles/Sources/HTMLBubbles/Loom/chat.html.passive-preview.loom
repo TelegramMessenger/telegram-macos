@@ -6,6 +6,7 @@ state renderer = ""
 state ready = false
 state snapshot = false
 state backoff = false
+state runs = true
 state webKit = false
 
 ZStack {
@@ -15,7 +16,7 @@ ZStack {
     for key in (renderer == "" ? [] : [renderer]) key key {
         Media(key).fillWidth().fillHeight().id(key)
     }
-    if backoff && !webKit && renderer == "" {
+    if (!runs || (backoff && !webKit)) && renderer == "" {
         TintedLabel(text: l10n("HTMLWidget.Store.WidgetUnavailable"), font: 13, ink: "text@0.75|text@0.796").lineLimit(1)
             .margin(h: 8).offset(x: 0.5).aboveNatives().id("unavailable")
     }

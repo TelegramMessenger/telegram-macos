@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-import PlatformServices; import LoomUI; import FoundationUtils; import Colors
+import PlatformServices; import LoomCore; import LoomUI; import FoundationUtils; import Colors
 import WidgetSandbox
 @testable import TwidgetRenderer
 @testable import HTMLBubbles

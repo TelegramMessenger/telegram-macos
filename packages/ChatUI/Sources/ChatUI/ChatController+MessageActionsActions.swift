@@ -182,7 +182,7 @@ extension ChatController {
                         let trialCount = context.appConfiguration.getGeneralValue("transcribe_audio_trial_weekly_number", orElse: 0)
                         let fullString = ChatControllerToasts.text(["kind": .string("transcriptionCooldown"), "trialCount": .int(Int(trialCount)), "until": .int(Int(cooldownUntilTime)), "now": .int(Int(currentTime)), "dates": LoomDateSettings.value]) ?? ""
                         LoomAppUI.toast(fullString, for: context.window, callback: { _ in
-                            AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .translations, false, nil, nil))
+                            context.showPremium(.translations)
                         })
                         return
                     } else {

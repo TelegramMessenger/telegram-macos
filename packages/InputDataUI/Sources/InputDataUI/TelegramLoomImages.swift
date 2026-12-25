@@ -5,7 +5,6 @@ import FoundationUtils
 import LoomCore
 import LoomUI
 import PlatformServices
-import SharedCore
 import TelegramIconsTheme
 import TelegramTheme
 
@@ -34,16 +33,20 @@ public enum TelegramLoomImages {
     }
 
     public struct Host {
-        let upright: (LoomPixelImage) -> LoomPixelImage?, flipped: (LoomPixelImage) -> LoomPixelImage?, tinted: (LoomPixelImage, PlatformColor) -> LoomPixelImage?
         let specs: [String: Spec], fallbacks: (TelegramPresentationTheme, TelegramIconsTheme) -> [[String: () -> LoomPixelImage?]]
         let custom: (String, TelegramPresentationTheme) -> LoomPixelImage?, symbol: (String, ColorPalette) -> LoomPixelImage?
 
-        public init(upright: @escaping (LoomPixelImage) -> LoomPixelImage?, flipped: @escaping (LoomPixelImage) -> LoomPixelImage?, tinted: @escaping (LoomPixelImage, PlatformColor) -> LoomPixelImage?,
-                    specs: [String: Spec] = [:], fallbacks: @escaping (TelegramPresentationTheme, TelegramIconsTheme) -> [[String: () -> LoomPixelImage?]] = { _, _ in [] },
+        public init(specs: [String: Spec] = [:], fallbacks: @escaping (TelegramPresentationTheme, TelegramIconsTheme) -> [[String: () -> LoomPixelImage?]] = { _, _ in [] },
                     custom: @escaping (String, TelegramPresentationTheme) -> LoomPixelImage? = { _, _ in nil }, symbol: @escaping (String, ColorPalette) -> LoomPixelImage? = { _, _ in nil }) {
-            (self.upright, self.flipped, self.tinted, self.specs) = (upright, flipped, tinted, specs)
-            (self.fallbacks, self.custom, self.symbol) = (fallbacks, custom, symbol)
+            (self.specs, self.fallbacks, self.custom, self.symbol) = (specs, fallbacks, custom, symbol)
         }
+    }
+
+    public static func flipped(_ image: LoomPixelImage) -> LoomPixelImage {
+        let source = PlatformImage(image), row = source.width * 4
+        guard let pixels = source.pixels, pixels.premultipliedRGBA.count == row * source.height else { return image }
+        let bytes = [UInt8](pixels.premultipliedRGBA), rows = (0 ..< source.height).reversed().flatMap { bytes[$0 * row ..< ($0 + 1) * row] }
+        return PlatformImage(width: source.width, height: source.height, pixels: PlatformPixels(premultipliedRGBA: Data(rows), colorSpace: pixels.colorSpace))?.cgImage ?? image
     }
 
     public static func next(_ colors: ColorPalette) -> LoomPixelImage {
@@ -53,7 +56,7 @@ public enum TelegramLoomImages {
     public static func resolver(_ presentation: TelegramPresentationTheme, host: Host) -> (String) -> LoomPixelImage? {
         let colors = presentation.colors, imageScale = System.backingScale, icons = presentation.icons.atScale(imageScale)
         let check = generateCheckSelected(foregroundColor: colors.accent, backgroundColor: colors.underSelectedColor)
-        var fallbacks = named(check: check, icons: icons, upright: host.upright)
+        var fallbacks = named(check: check, icons: icons)
         for source in host.fallbacks(presentation, icons) { fallbacks.merge(source) { $1 } }
         if #unavailable(macOS 11.0) {
             fallbacks["symbol:pin.fill:12:gray"] = fallbacks["icon.chatListPinned"]
@@ -66,16 +69,16 @@ public enum TelegramLoomImages {
             if let spec = host.specs[name] ?? specs[name] {
                 switch spec {
                 case let .icon(key): resolved = icons[key]
-                case let .uprightIcon(key): resolved = host.upright(icons[key])
-                case let .rowsFlippedIcon(key): resolved = host.flipped(icons[key])
-                case let .highlightIcon(key, path): resolved = host.tinted(icons[key], colors[keyPath: path])
+                case let .uprightIcon(key): resolved = flipped(icons[key])
+                case let .rowsFlippedIcon(key): resolved = flipped(icons[key])
+                case let .highlightIcon(key, path): resolved = LoomImageTransform.tinted(icons[key], color: colors[keyPath: path].cgColor, space: deviceColorSpace)
                 case let .dimIcon(key): resolved = LoomImage(icons[key]).precomposed(PlatformColor.white.withAlphaComponent(0.7))
                 case let .darkOrTextIcon(key): resolved = colors.isDark ? icons[key] : LoomImage(icons[key]).precomposed(colors.text)
                 case let .themeImage(image, tint): resolved = TelegramThemeHooks.shared.image(image).precomposed(tint.resolve(colors))
                 case let .namedAsset(asset, tint): resolved = TelegramVectorIcons.named(asset)?.precomposed(tint.resolve(colors))
                 case let .notifySettings(image):
                     let generated = generateSettingsIcon(TelegramThemeHooks.shared.image(image).precomposed(flipVertical: true, scale: imageScale), scale: imageScale)
-                    resolved = host.flipped(colors.parent.isMonochrome ? monochromeIcon(generated) : generated)
+                    resolved = flipped(colors.parent.isMonochrome ? monochromeIcon(generated) : generated)
                 case let .made(make): resolved = make(colors)
                 }
             } else if name.hasPrefix(themePrefix) {
@@ -91,17 +94,17 @@ public enum TelegramLoomImages {
         return resolve
     }
 
-    public static func named(check: LoomPixelImage?, icons: TelegramIconsTheme, upright: @escaping (LoomPixelImage) -> LoomPixelImage?) -> [String: () -> LoomPixelImage?] {
+    public static func named(check: LoomPixelImage?, icons: TelegramIconsTheme) -> [String: () -> LoomPixelImage?] {
         var result: [String: () -> LoomPixelImage?] = [
             "check": { check },
             "icon.messagePriceStar": { TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed(zoom: 0.75) },
             "icon.boostLightning": { (TelegramVectorIcons.named("Icon_Boost_Lighting") ?? LoomImage(size: .zero)).precomposed() },
-            "icon.dataStorageUsage": { upright(TelegramThemeHooks.shared.image(.iconStorageUsage).precomposed(flipVertical: true)) },
-            "icon.dataNetworkUsage": { upright(TelegramThemeHooks.shared.image(.iconNetworkUsage).precomposed(flipVertical: true)) },
+            "icon.dataStorageUsage": { flipped(TelegramThemeHooks.shared.image(.iconStorageUsage).precomposed(flipVertical: true)) },
+            "icon.dataNetworkUsage": { flipped(TelegramThemeHooks.shared.image(.iconNetworkUsage).precomposed(flipVertical: true)) },
             "icon.communityAvatarStack": { TelegramVectorIcons.named("Icon_Community_AvatarStack")?.precomposed() },
         ]
         for (name, key) in directIcons { result[name] = { icons[key] } }
-        for (name, key) in uprightIcons { result[name] = { upright(icons[key]) } }
+        for (name, key) in uprightIcons { result[name] = { flipped(icons[key]) } }
         for (name, image) in assets { result[name] = { TelegramThemeHooks.shared.image(image).precomposed() } }
         return result
     }

@@ -950,7 +950,6 @@ final class ChatListLoomBody {
         loomView.scrollerInsets = NSEdgeInsets(top: spaceHeight, left: 0, bottom: 0, right: 0)
         loomView.requiresHorizontalRevealStart = true
         loomView.onClaimedRevealScroll = { [weak self] event in if let event = event.platformEvent { _ = self?.onScrollEvent?(event) } }
-        loomView.revealScrollInverted = { System.isScrollInverted }
         loomView.makeRevealIcon = ChatListLoomRevealIcon.make
         loomView.onRevealChange = { [weak self] id in
             self?.screen.set("revealing", .string(id ?? ""))

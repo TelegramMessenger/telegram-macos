@@ -24,14 +24,14 @@ final class PeerInfoPatternMount: LoomLayerProvider {
         guard let next else { return true }
         next.patternLayer.removeAllAnimations()
         host.addSublayer(next.patternLayer)
-        if hostSize != .zero { next.updateLayout(size: hostSize, transition: .immediate) }
+        if hostSize != .zero { next.updateLayout(size: hostSize) }
         return true
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard hostSize != size else { return }
         hostSize = size
-        pattern?.updateLayout(size: size, transition: .immediate)
+        pattern?.updateLayout(size: size)
     }
 }
 

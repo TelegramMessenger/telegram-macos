@@ -1,10 +1,11 @@
 import XCTest
 import Foundation
 @testable import RichTextEditorViews
+import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class CanvasNavigationTests: XCTestCase {
+final class CanvasNavigationTests: AppKitTestCase {
     func testHorizontalMovementAcrossGraphemesAndQuoteAuthor() throws {
         let view = DocumentCanvasSession()
         view.setBlocks([

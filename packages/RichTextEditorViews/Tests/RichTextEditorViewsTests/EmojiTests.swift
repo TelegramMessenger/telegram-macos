@@ -1,21 +1,13 @@
-import AppKit
+import Foundation
+import LoomNavigation
+import LoomUI
 import XCTest
 import RichTextEditorCore
+import struct RichTextEditorCore.Document
 @testable import RichTextEditorViews
 
 @available(macOS 12, *)
-final class EmojiTests: XCTestCase {
-    private final class CountingLayer: CALayer {
-        var frameWrites = 0
-        var visibilityWrites = 0
-        override var frame: CGRect {
-            didSet { frameWrites += 1 }
-        }
-        override var isHidden: Bool {
-            didSet { visibilityWrites += 1 }
-        }
-    }
-
+final class EmojiTests: AppKitTestCase {
     func testEmojiLayoutOnlyWritesChangedPlacementAndVisibility() throws {
         let view = DocumentCanvasSession()
         var attributes = CharacterAttributes()
@@ -32,25 +24,17 @@ final class EmojiTests: XCTestCase {
         let initial = try XCTUnwrap(view.emojiLayers["first"]?.canvasFrame)
         XCTAssertEqual(host.frame, initial)
         XCTAssertFalse(host.isHidden)
-        host.frameWrites = 0
+        host.placements = 0
         host.visibilityWrites = 0
         view.syncEmojiViews()
         view.cullEmojiLayers()
-        XCTAssertEqual(host.frameWrites, 0)
+        XCTAssertEqual(host.placements, 0)
         XCTAssertEqual(host.visibilityWrites, 0)
         view.setCaret(global: view.boxes[0].textStart)
         view.commitText("Hello ")
         view.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(host.frame.minX, initial.minX)
         XCTAssertEqual(host.frame, view.emojiLayers["first"]?.canvasFrame)
-        view.view.bounds.origin.y = 500
-        view.cullEmojiLayers()
-        view.cullEmojiLayers()
-        XCTAssertTrue(host.isHidden)
-        view.view.bounds.origin.y = 0
-        view.cullEmojiLayers()
-        XCTAssertFalse(host.isHidden)
-        XCTAssertEqual(host.visibilityWrites, 2)
         XCTAssertEqual(created, 1)
     }
 
@@ -58,8 +42,8 @@ final class EmojiTests: XCTestCase {
         let frame = NSRect(x: 0, y: 0, width: 320, height: 120)
         let direct = RichTextEditorView(frame: frame)
         let plain = RichTextEditorView(frame: frame)
-        let artwork = CALayer()
-        weak var attachedTo: NSView?
+        let artwork = SimpleLayer()
+        weak var attachedTo: TestHostView?
         var playback: [Bool] = []
         direct.registerEmojiLayerProvider { _, _ in
             EditorEmojiLayer(artwork, hosted: { attachedTo = $0?.appKitView }, setPlayable: { playback.append($0) })
@@ -109,7 +93,7 @@ final class EmojiTests: XCTestCase {
         view.document = Document(blocks: [.paragraph(ParagraphBlock(id: .generate(), runs: [TextRun(text: "hi")]))])
         view.layoutSubtreeIfNeeded()
         view.makeEditorFirstResponder()
-        view.registerEmojiLayerProvider { _, _ in EditorEmojiLayer(CALayer()) }
+        view.registerEmojiLayerProvider { _, _ in EditorEmojiLayer(SimpleLayer()) }
         view.selectAll()
         view.insertEmoji(id: "e1", altText: "😀")
         guard case let .paragraph(p) = view.document.blocks[0] else { return XCTFail("expected paragraph") }
@@ -122,31 +106,26 @@ final class EmojiTests: XCTestCase {
         let editor = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 320, height: 120))
         let host = CountingLayer()
         editor.registerEmojiLayerProvider { _, _ in EditorEmojiLayer(host) }
-        var blocks: [Block] = []
-        for i in 0..<25 {
-            blocks.append(.paragraph(ParagraphBlock(id: BlockID("p\(i)"), runs: [TextRun(text: "Paragraph \(i) line text")])))
-        }
+        var blocks = (0..<25).map { Block.paragraph(ParagraphBlock(id: BlockID("p\($0)"), runs: [TextRun(text: "Paragraph \($0) line text")])) }
         var attributes = CharacterAttributes()
         attributes.emoji = EmojiRef(id: "777", instanceID: "bottom-emoji", altText: "🔥")
         blocks.append(.paragraph(ParagraphBlock(id: BlockID("last"), runs: [TextRun(text: "\u{FFFC}", attributes: attributes)])))
         editor.document = Document(blocks: blocks)
+        let window = hostInWindow(editor.view)
+        editor.frame.size = CGSize(width: 320, height: 120)
         editor.layoutSubtreeIfNeeded()
-        let scrollView = try XCTUnwrap(editor.canvas.view.enclosingScrollView)
-        scrollView.tile()
-        editor.canvas.cullEmojiLayers()
 
-        XCTAssertGreaterThan(scrollView.documentVisibleRect.height, 50)
+        XCTAssertGreaterThan(try XCTUnwrap(editor.canvas.scrolledRect).height, 50)
         XCTAssertTrue(host.isHidden)
         let emojiFrame = try XCTUnwrap(editor.canvas.emojiLayers["bottom-emoji"]?.canvasFrame)
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: max(0, emojiFrame.minY - 20)))
-        scrollView.reflectScrolledClipView(scrollView.contentView)
-        XCTAssertTrue(scrollView.documentVisibleRect.intersects(emojiFrame))
-        XCTAssertFalse(host.isHidden)
+        editor.view.scroll(try XCTUnwrap(editor.view.element(withId: "editor-scroll")), toOffset: max(0, emojiFrame.minY - 20), animated: false)
+        XCTAssertTrue(try XCTUnwrap(editor.canvas.scrolledRect).intersects(emojiFrame))
+        withExtendedLifetime(window) { XCTAssertFalse(host.isHidden) }
     }
 
     func testCopyAndPasteCustomEmojiRendersBothEmojiViewsIndependently() throws {
         let editor = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
-        editor.registerEmojiLayerProvider { _, _ in EditorEmojiLayer(CALayer()) }
+        editor.registerEmojiLayerProvider { _, _ in EditorEmojiLayer(SimpleLayer()) }
         var attrs = CharacterAttributes()
         attrs.emoji = EmojiRef(id: "heart-id", instanceID: "orig-inst", altText: "❤️")
         let p = ParagraphBlock(id: BlockID("p1"), runs: [

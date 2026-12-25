@@ -1,3 +1,4 @@
+import FeatureNavigation
 import ChatPermissions
 import PlatformServices
 import TelegramCore
@@ -127,7 +128,7 @@ extension ChatController {
                         journey?.cancel()
                     }, purchase: { price in
                         journey?.discard()
-                        AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, price, analyticsContext))
+                        context.showStars(.buy(amount: price), analyticsContext: analyticsContext)
                     }, send: invoke)
                 }
                 

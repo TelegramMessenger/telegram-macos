@@ -2,6 +2,9 @@ import Foundation
 @testable import TelegramThemeShare
 import LoomUI
 import XCTest
+#if !os(macOS)
+import ThemeTestSupport
+#endif
 
 final class MessageBubbleGeometryTests: XCTestCase {
     #if !os(macOS)
