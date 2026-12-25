@@ -48,16 +48,33 @@ enum PortableImageDecodeService {
                 return raster(image, reply: reply, opaque: !bitmap.hasAlpha, options: options)
             }
             if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
-            return try picture(request, workingSet: workingSet)
+            let header = ImageDecodeFileHeader(request.source)
+            if header == nil,
+               request.options.format == .automatic, !ImageDecodeImageIOPolicy.formatsRestricted,
+               request.options.frameIndex == 0, !request.options.gifSession, !request.options.webPSession {
+                return try targa(request, workingSet: workingSet, isCancelled: isCancelled)
+            }
+            return try picture(request, header: header, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
         case .svgNano: return try PortableSvgNano.reply(to: request, workingSet: workingSet)
         case .svg, .svgPrepared, .svgSlots: return nil
         }
     }
 
-    private static func picture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+    private static func targa(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
         let options = request.options
-        guard let header = ImageDecodeFileHeader(request.source) else { return nil }
+        guard !options.incremental else { return nil }
+        try workingSet.reserve(65536)
+        guard let targa = TruevisionTarga(request.source, isCancelled: isCancelled) else { return nil }
+        let reply = described(TruevisionTarga.type, width: targa.width, height: targa.height, orientation: 1)
+        if options.probeOnly { return reply }
+        guard let image = try targa.decode(maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
+        return raster(image, reply: reply, opaque: !targa.hasAlpha, options: options)
+    }
+
+    private static func picture(_ request: ImageDecodeRequest, header: ImageDecodeFileHeader?, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        let options = request.options
+        guard let header else { return nil }
         if header.isAnimated { return try animation(request, header: header, workingSet: workingSet) }
         guard options.frameIndex == 0, !options.gifSession,
               header.kind == .webP ? ImageDecodeLimits.validOutput(width: header.width, height: header.height) : options.format != .webP,
