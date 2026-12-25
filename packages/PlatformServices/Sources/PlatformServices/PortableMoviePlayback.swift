@@ -27,7 +27,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
     private var pictures: PlatformMediaPictureReader?
     private var voice: PlatformMediaSoundReader?
     private var format: PlatformPCMFormat?
-    private var turn = PlatformVideoFrame.Turn.none
+    private var transform = AffineTransform.identity
     private var ready: [PlatformMediaPicture] = []
     private var picturesEnded = false
     private var written = 0.0
@@ -125,7 +125,8 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         guard let contents = decoder.contents(of: url) else { return fail() }
         if let picture = contents.picture {
             guard let reader = decoder.openPictures(of: url) else { return fail() }
-            (pictures, turn) = (reader, Self.turn(picture.transform))
+            let matrix = picture.transform
+            (pictures, transform) = (reader, AffineTransform(m11: matrix.m11.rounded(), m12: matrix.m12.rounded(), m21: matrix.m21.rounded(), m22: matrix.m22.rounded(), tX: 0, tY: 0))
         }
         if let first = contents.sounds.first, let reader = decoder.openSound(of: url, index: 0) {
             (voice, format) = (reader, PlatformPCMFormat(sampleRate: first.sampleRate, channels: first.channels))
@@ -219,13 +220,8 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
 
     private func show(_ picture: PlatformMediaPicture) {
         guard isOpen else { return }
-        var frame = picture.frame
-        if turn != .none, frame.look.turn == .none {
-            var look = frame.look
-            look.turn = turn
-            frame = PlatformVideoFrame(width: frame.width, height: frame.height, look: look, planes: frame.planes) ?? frame
-        }
-        surface.show(frame)
+        let frame = picture.frame
+        surface.show(frame.look.turn == .none ? frame.shown(by: transform) ?? frame : frame)
     }
 
     private func addTrack() {
@@ -251,7 +247,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         while soundEnd == nil, track.hasRoom, isOpen {
             switch voice.read() {
             case let .next(part):
-                track.append(Self.bytes(part.samples), at: part.time.seconds)
+                track.append(Data(MediaSoundMix.bytes(part.samples)), at: part.time.seconds)
                 written = part.time.seconds + Double(part.samples.count / format.channels) / Double(format.sampleRate)
             case .ended: soundEnd = written
             case .failed: return fail()
@@ -281,20 +277,5 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
             guard let self, self.isOpen else { return }
             self.send(event)
         }
-    }
-
-    private static func turn(_ transform: AffineTransform) -> PlatformVideoFrame.Turn {
-        if abs(transform.m11) >= abs(transform.m12) { return transform.m11 < 0 && transform.m22 < 0 ? .half : .none }
-        return transform.m12 > 0 ? .quarter : .threeQuarters
-    }
-
-    private static func bytes(_ samples: [Float]) -> Data {
-        var bytes = [UInt8](repeating: 0, count: samples.count * 2)
-        for (index, sample) in samples.enumerated() {
-            let value = Int16(max(-32768, min(32767, sample.isFinite ? sample * 32768 : 0)))
-            bytes[index * 2] = UInt8(truncatingIfNeeded: value)
-            bytes[index * 2 + 1] = UInt8(truncatingIfNeeded: value >> 8)
-        }
-        return Data(bytes)
     }
 }
