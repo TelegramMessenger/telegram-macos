@@ -25,13 +25,13 @@ final class StartMenuKeysTests: XCTestCase {
     func testTheKeysOfTheMacMenuBarWorkWithControl() throws {
         let window = PortableWindow(size: CGSize(width: 400, height: 300))
         var done: [String] = []
-        StartMenuKeys.install(in: window, quit: { done.append("quit") }, minimize: { done.append("minimize") }, settings: { done.append("settings") })
+        StartMenuKeys.install(in: window, quit: { done.append("quit") }, minimize: { done.append("minimize") })
         window.makeKeyAndOrderFront(nil)
-        for (name, modifiers) in [("q", LoomModifierFlags.command), ("m", .command), (",", .command), ("q", []), ("q", [.command, .shift])] {
+        for (name, modifiers) in [("q", LoomModifierFlags.command), ("m", .command), ("q", []), ("q", [.command, .shift])] {
             let press = Press()
             (press.keyCode, press.eventModifiers) = (try XCTUnwrap(LoomKeyNames.code(of: name)), modifiers)
             _ = window.send(press)
         }
-        XCTAssertEqual(done, ["quit", "minimize", "settings"])
+        XCTAssertEqual(done, ["quit", "minimize"])
     }
 }

@@ -64,7 +64,7 @@ public final class TelegramStart {
         LoomModals.makeContext = NavigationBarStyle.makeContext
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] _ in environment }))
         KeyboardShortcutsCatalog.install()
-        StartMenuKeys.install(in: window, quit: { Platform.current.application.terminate() }, minimize: { Platform.current.application.hide() }, settings: { [navigation] in navigation.gotoEmpty(true) })
+        StartMenuKeys.install(in: window, quit: { Platform.current.application.terminate() }, minimize: { Platform.current.application.hide() })
         window.rootController = navigation
         navigation.loadViewIfNeeded(window.root.bounds)
         navigation.viewWillAppear(false)
