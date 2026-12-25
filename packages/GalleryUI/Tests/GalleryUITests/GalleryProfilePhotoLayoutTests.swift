@@ -51,6 +51,20 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
     }
 
     #if os(macOS)
+    func testTheDarkBackgroundLiesUnderThePagesAndTakesNoClicks() throws {
+        let size = CGSize(width: 400, height: 300), chrome = GalleryChrome(size: size), pager = GalleryPageController.makePager().view, backdrop = try XCTUnwrap(chrome.backdrop)
+        let first = LoomHostView(frame: CGRect(x: 0, y: 0, width: 50, height: 50)), next = LoomHostView(frame: first.frame)
+        pager.frame = CGRect(origin: .zero, size: size)
+        pager.addSubview(first)
+        chrome.install(in: pager)
+        pager.addSubview(next)
+        XCTAssertEqual(pager.subviews.count, 3)
+        XCTAssertTrue(pager.subviews.first?.layer === backdrop.layer.superlayer)
+        XCTAssertEqual(pager.subviews.first?.frame, pager.bounds)
+        XCTAssertEqual(backdrop.layer.frame, pager.bounds)
+        XCTAssertTrue(pager.hitTest(CGPoint(x: 200, y: 150)) === pager)
+    }
+
     func testPinchOverPhotoSelectionOverlayZoomsOnce() {
         final class PinchEvent: NSEvent {
             override var type: NSEvent.EventType { .magnify }

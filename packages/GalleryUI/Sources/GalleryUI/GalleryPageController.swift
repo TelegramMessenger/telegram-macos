@@ -813,7 +813,7 @@ public final class GalleryPageController: PageStripSource {
         let newView = LoomLayerSlot(flipped: false).view
         newView.frame = newRect
         newView.wantsLayer = true
-        newView.layer?.contents = contents.image?.identity
+        newView.layer?.contents = contents.image?.cgImage
 
         addAccesoryOnCopiedView?((stableId, copyView))
         copyView.frame = CGRect(origin: oldRect.origin, size: opening ? oldRect.size : newRect.size)

@@ -351,7 +351,7 @@ public class GalleryViewer {
         if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
 
-        if let backdrop = chrome.backdrop { pager.view.layer?.insertSublayer(backdrop.layer, at: 0) }
+        chrome.install(in: pager.view)
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)
         if let controlsView = self.controlsController?.view {
             if let content = self.window.contentHost {

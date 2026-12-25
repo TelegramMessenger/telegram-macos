@@ -336,7 +336,7 @@ public class MGalleryItem {
             guard let view = view as? LoomPlatformView else { return }
             Platform.current.compositor.begin(animated: self.disableAnimations ? false : nil)
             defer { Platform.current.compositor.commit() }
-            view.layer?.contents = value.image?.identity
+            view.layer?.contents = value.image?.cgImage
             if !first && !self.disableAnimations { view.layer?.animateContents() }
             self.disableAnimations = false
             view.layer?.backgroundColor = self.backgroundColor
