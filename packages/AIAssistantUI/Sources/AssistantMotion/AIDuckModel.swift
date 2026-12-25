@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 package enum AIDuckStyle: String {
     case blue
@@ -14,10 +15,10 @@ package enum AIDuckSkin: String, CaseIterable {
 
     package static var current: AIDuckSkin {
         get {
-            return UserDefaults.standard.string(forKey: key).flatMap(AIDuckSkin.init) ?? .ghost
+            return UserDefaults.settings.string(forKey: key).flatMap(AIDuckSkin.init) ?? .ghost
         }
         set {
-            UserDefaults.standard.set(newValue.rawValue, forKey: key)
+            UserDefaults.settings.set(newValue.rawValue, forKey: key)
         }
     }
 

@@ -99,6 +99,7 @@
   "loomc-telegram -> LoomCompilerCore": "loom skin-check runs the app's skin compiler and validation so a skin the app would refuse fails at pack time",
   "TelegramEngineBackend -> LoomTelegramAPI": "Implements the LoomTelegramAPI backend protocols (reads, writes, app data) over TelegramCore",
   "FeatureScreensUI -> LoomTelegramAPI": "Implements scoped feature session host protocols for LoomAppData",
+  "NewsRules -> PlatformServices": "Saves liked news posts through the shared settings, which reach the disk on Linux and Windows",
   "NewsUI -> SceneEffects": "News reaction landing plays the existing emoji effect views",
   "SettingsUI -> LoomDeveloperClient": "Telegram's own executable serves the Loom Developer MCP server when an AI tool launches it with --loom-mcp, so installed users need no checkout",
   "WalletUI -> WidgetSandbox": "Preserves the widget wallet request and result types while WalletUI runs approval and submission.",

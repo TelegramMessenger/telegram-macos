@@ -1,6 +1,14 @@
 meta sensitive = true
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
 
 state chrome = nil
+state shown = false
+state animated = false
+
+on show(value) { animated = true; shown = value }
+on reset() { animated = false; shown = false }
 
 on measure(tokens) {
     chrome = [
@@ -16,4 +24,10 @@ on measure(tokens) {
     ]
 }
 
-Spacer()
+ZStack {
+    let gray = padStart(hex(round((chrome.white ?? 0) * 255)), 2, "0")
+    ScreenFill(fill: "#" + gray + gray + gray) { Spacer() }
+}
+.opacity(shown ? chrome.alpha : 0)
+.animation(duration: animated ? (chrome.fade ?? 0) : 0, curve: "easeOut")
+.id("galleryBackdrop")
