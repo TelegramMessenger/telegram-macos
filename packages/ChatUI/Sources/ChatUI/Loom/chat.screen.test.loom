@@ -1593,14 +1593,14 @@ test "Paid send amount counts only allowed typed input plus the actual forwarded
 
 test "The send-as avatar enters immediately and animates when returning from selection" {
     handle("attachments", args: [true, true, true, true, true])
-    expectEvent("composerResult", args: [["updated": true, "show": true, "change": true, "animate": false, "duration": 0, "photo": 34, "hidden": false]])
+    expectEvent("composerResult", args: [["updated": true, "show": true, "change": true, "animate": false, "motion": nil, "photo": 34, "hidden": false]])
     set(sendAs: [...sendAs, "off": false])
     handle("attachments", args: [true, true, false, true, true])
     expect(sendAsHiddenByState)
     set(sendAs: [...sendAs, "off": true])
     handle("attachments", args: [true, true, true, true, true])
     expect(!sendAsHiddenByState)
-    expectEvent("composerResult", args: [["updated": false, "show": true, "change": true, "animate": true, "duration": 0.2, "photo": 34, "hidden": false]])
+    expectEvent("composerResult", args: [["updated": false, "show": true, "change": true, "animate": true, "motion": ["duration": 0.2, "curve": "easeOut"], "photo": 34, "hidden": false]])
 }
 
 test "Keyboard crossfades only for changed visible rows" {
@@ -1616,10 +1616,11 @@ test "Keyboard crossfades only for changed visible rows" {
 
 test "Send button spring runs only for an animated field merge" {
     expect(composerSendMotion(false, true, true, true, true, true, true).spring)
-    expect(composerSendMotion(false, true, true, true, true, true, true).duration == 0.22)
+    expect(composerSendMotion(false, true, true, true, true, true, true).motion == ["duration": 0.22, "curve": "easeOut"])
     expect(!composerSendMotion(false, true, true, false, true, true, true).spring)
     expect(!composerSendMotion(true, false, true, true, true, true, true).spring)
-    expect(composerSendMotion(false, false, true, true, true, true, true).duration == 0.2)
+    expect(composerSendMotion(false, false, true, true, true, true, true).motion == ["duration": 0.2, "curve": "easeOut"])
+    expect(composerSendMotion(false, false, false, true, true, true, true).motion == nil)
 }
 
 test "Recording glass resizes around deletion and trim controls" {
@@ -2536,7 +2537,7 @@ test "News relayout and delayed expiry preserve the latest change" {
     set(composition: newsPanelUpdate(composition, ["scale": 2, "time": 3], ["width": 600, "height": 52]))
     set(composition: newsPanelUpdate(composition, ["expired": 2, "time": 0], ["width": 600, "height": 52]))
     expect(composition.mode.kind == "add" && composition.delay == nil && count(composition.content.chevronGhosts) == 1)
-    set(composition: newsPanelUpdate(composition, ["expired": 3, "time": 0, "scale": 2, "motion": ["duration": 0]], ["width": 400, "height": 66]))
+    set(composition: newsPanelUpdate(composition, ["expired": 3, "time": 0, "scale": 2, "layout": true], ["width": 400, "height": 66]))
     expect(composition.content.h == 54 && count(composition.content.chevronGhosts) == 0 && composition.content.motion.duration == 0)
 }
 
@@ -3830,6 +3831,7 @@ test "A header is drawn while it floats and its row is hidden meanwhile" {
 
 test "A date shows while the history scrolls and for two seconds after it rests" {
     scenario("pins-dates")
+    expect(dateRow(first(state("headerRows")), [...state("headerPage"), "w": 320], false, nil).title == "13 October")
     handle("rowPinHeld", args: ["1", true, true])
     expect(!element("date:1").exists)
     handle("rowPinScroll", args: [true])
@@ -4247,4 +4249,14 @@ test "empty chat: the premium button keeps its frame and asks for the offer" {
     expect(profilePlacement(emptyPage()).radius == 20 && profilePlacement(emptyPage()).bodyBottom == 178)
     tap("empty-peer-premium")
     expectEvent("emptyPremium", args: ["empty-peer-premium"])
+}
+
+test "The document names the motion of the composer and the recording bar" {
+    expect(placeMotion(0, "easeOut") == nil && placeMotion(0.2, "easeOut") == ["duration": 0.2, "curve": "easeOut"])
+    expect(placeMotion(0.4, "spring").curve == "cubic-bezier(0.5, 1.133333, 1, 1)")
+    expect(recorderMotion(nil) == nil && recorderMotion("still").duration == 0)
+    expect(recorderMotion("spring") == ["duration": 0.3, "curve": "cubic-bezier(0.5, 1.133333, 1, 1)"])
+    expect(dictationMotion() == ["duration": 0.22, "curve": "easeOut"])
+    set(reducedMotion: true)
+    expect(dictationMotion().duration == 0)
 }

@@ -262,7 +262,7 @@ component CommunityHeader() {
             }.frame(height: 50).fillWidth()
             HStack(spacing: 10) {
                 if !searching && backWidth == 0 { CommunityBack() }
-                BorderedSearchInput(text: $query, placeholder: l10n("ChatList.Search.Placeholder")).frame(height: 30).fillWidth()
+                BorderedSearchInput(text: $query, placeholder: keyLabel(l10n("ChatList.Search.Placeholder"))).frame(height: 30).fillWidth()
                     .id("search")
                     .onChange { emit("search", newValue) }.onFocus { emit("searchFocus", focused && (responder || query != "")) }
             }.frame(height: 30).margin(leading: 10, bottom: 10, trailing: 10).fillWidth()

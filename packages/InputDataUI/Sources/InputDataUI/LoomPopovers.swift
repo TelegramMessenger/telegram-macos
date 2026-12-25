@@ -128,7 +128,7 @@ public final class LoomPopoverHandle {
         let surface = Hosts.current.popover(view, in: container, frame: frame, corner: corner, background: controller.popoverBackgroundColor)
         self.surface = surface
         themeBinding = LoomChromeTheme { [weak controller, weak surface] theme in
-            controller?.updateLocalizationAndTheme(theme: theme)
+            controller?.applyAppearance(theme)
             if let controller { surface?.tint(controller.popoverBackgroundColor) }
         }
         control?.setAccessibilitySelected(true)

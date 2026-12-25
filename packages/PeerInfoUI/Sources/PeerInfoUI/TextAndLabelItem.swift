@@ -189,7 +189,7 @@ class TextAndLabelItem: PeerInfoRowItem {
                 }
             case "translate":
                 guard let translationContext else { return }
-                AppActions.perform(.peerInfoShowTranslateModal, translationContext, (fromLanguage, appAppearance.languageCode, text))
+                LoomScreens.present("translate.modal", context: translationContext, state: ["from": .string(fromLanguage ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(text), "standalone": true])
             default:
                 break
             }

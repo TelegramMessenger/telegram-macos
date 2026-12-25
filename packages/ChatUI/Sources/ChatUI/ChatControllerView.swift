@@ -25,7 +25,7 @@ extension ChatControllerView {
     private func moveFloatingColumn(_ args: [Value]) {
         guard args.count == 3, let duration = args[1].asFiniteDouble, let curve = args[2].asString else { return }
         let anchor = args[0].asFiniteDouble.map { view.convert(NSPoint(x: 0, y: $0), to: nil) }
-        inputView.updateFloatingColumnAnchor(anchor, transition: duration > 0 ? .named(curve, duration: duration) : .immediate)
+        inputView.updateFloatingColumnAnchor(anchor, motion: duration > 0 ? ["duration": .double(duration), "curve": .string(curve)] : .null)
     }
 
     func show(unread: ChatUnreadCounts) {
@@ -231,7 +231,7 @@ public final class ChatControllerView: ChatInputDelegate {
         updateHeaderInsets(screen)
         mountHeader(screen, transition: transition)
         loomHistoryList.holdContent(transition) { screenHost.flush() }
-        mountComposer(screen, transition: transition)
+        mountComposer(screen)
         if isCopyProtectionEnabled { protectHistory() }
         self.textInputSuggestionsView?.updateRect(transition: transition)
     }
@@ -244,7 +244,7 @@ public final class ChatControllerView: ChatInputDelegate {
         for child in view.subviews where !screenHost.slots.contains(ObjectIdentifier(child)) {
             (child as? AppearanceViewProtocol)?.updateLocalizationAndTheme(theme: theme)
         }
-        inputView.updateLocalizationAndTheme(theme: theme)
+        inputView.applyAppearance(theme as! TelegramPresentationTheme)
 
         let chatTheme = self.chatTheme ?? theme as! TelegramPresentationTheme
         appliedChatTheme = chatTheme

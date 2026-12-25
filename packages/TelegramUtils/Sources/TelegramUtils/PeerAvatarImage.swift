@@ -153,8 +153,8 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             let color = avatarColors(peer.id)
             let resolvedCornerRadius = emptyAvatarCornerRadius(displayDimensions, isForum: isForum, forceForum: forceForum)
             let symbol = emptyAvatarCacheKey(letters: displayLetters, font: font, cornerRadius: resolvedCornerRadius, bottomColor: color.bottom)
-            return cachedEmptyPeerPhoto(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> mapToSignal { cached in
-                if let cached { return .single((cached, false)) }
+            return deferred {
+                if let cached = cachedEmptyPeerPhotoImage(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) { return .single((cached, false)) }
                 let emptyPhoto = Signal<LoomPixelImage?, NoError> { s in s.putNext(renderEmptyPhoto(displayDimensions, type: .peer(colors: (color.top.cgColor, color.bottom.cgColor), letter: displayLetters, font: font, cornerRadius: resolvedCornerRadius), bubble: isMonoforum, scale: scale)); s.putCompletion(); return EmptyDisposable }
                 return (synchronousLoad ? emptyPhoto : emptyPhoto |> runOn(graphicsThreadPool)) |> mapToSignal { image in
                     guard let image else { return .single((nil, false)) }
@@ -163,9 +163,9 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             }
         }
 
-        return cachedPeerPhoto(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> mapToSignal { cached in
+        return deferred {
             autoreleasepool {
-                if let cached { return .single((cached, false)) }
+                if let cached = cachedPeerPhotoImage(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) { return .single((cached, false)) }
                 let useForumRadius = isForum && !forceForum
                 let radius = forceForum ? communityCornerRadius(displayDimensions) : cornerRadius
                 let mediaBox = account.postbox.mediaBox

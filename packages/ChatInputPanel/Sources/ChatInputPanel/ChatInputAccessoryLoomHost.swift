@@ -106,8 +106,6 @@ final class ChatInputAccessoryProvider {
         publish()
     }
 
-    func updateLocalizationAndTheme() { publish() }
-
     func update(with state: ChatPresentationInterfaceState, context: any AccountContextProtocol, animated: Bool) {
         guard let chatInteraction else { return }
         let interface = state.interfaceState
@@ -167,7 +165,7 @@ final class ChatInputAccessoryProvider {
                         language: ObjectIdentifier(appCurrentLanguage))
     }
 
-    private func publish() {
+    func publish() {
         guard let publication, screen.presenter != nil else { return }
         guard let model = publication.model else {
             displayed = publication

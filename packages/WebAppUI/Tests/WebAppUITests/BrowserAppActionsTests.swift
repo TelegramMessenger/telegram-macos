@@ -44,7 +44,6 @@ final class BrowserAppActionsTests: XCTestCase {
         AppActions.unregister(.browserShowLoginWidget)
         AppActions.unregister(.browserShowSavedToDownloads)
         AppActions.unregister(.browserUploadStory)
-        AppActions.unregister(.browserSelectPeerForWebView)
         super.tearDown()
     }
 
@@ -60,7 +59,6 @@ final class BrowserAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<(String, Peer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, [String]?, EnginePeer.Id?, String, String?, (BrowserLoginWidgetResult) -> Void), Void>.browserShowLoginWidget.name, "browser.showLoginWidget")
         XCTAssertEqual(AppAction<(PlatformWindow, String, () -> Void), Void>.browserShowSavedToDownloads.name, "browser.showSavedToDownloads")
         XCTAssertEqual(AppAction<(String, Peer, String?, PlatformWindow), Void>.browserUploadStory.name, "browser.uploadStory")
-        XCTAssertEqual(AppAction<(ReplyMarkupButtonRequestPeerType, PeerId, String, Int32, Int32, PlatformWindow, (Bool) -> Void), Void>.browserSelectPeerForWebView.name, "browser.selectPeerForWebView")
         AppActions.register(.browserClassifyLink) { _, _ in .other }
         AppActions.register(.browserOpenLink) { _, _ in }
         AppActions.register(.browserResolveInstantView) { _, _ in .single(nil) }
@@ -72,7 +70,6 @@ final class BrowserAppActionsTests: XCTestCase {
         AppActions.register(.browserShowLoginWidget) { _, _ in }
         AppActions.register(.browserShowSavedToDownloads) { _, _ in }
         AppActions.register(.browserUploadStory) { _, _ in }
-        AppActions.register(.browserSelectPeerForWebView) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.browserClassifyLink))
         XCTAssertTrue(AppActions.isRegistered(.browserOpenLink))
         XCTAssertTrue(AppActions.isRegistered(.browserResolveInstantView))
@@ -84,6 +81,5 @@ final class BrowserAppActionsTests: XCTestCase {
         XCTAssertTrue(AppActions.isRegistered(.browserShowLoginWidget))
         XCTAssertTrue(AppActions.isRegistered(.browserShowSavedToDownloads))
         XCTAssertTrue(AppActions.isRegistered(.browserUploadStory))
-        XCTAssertTrue(AppActions.isRegistered(.browserSelectPeerForWebView))
     }
 }

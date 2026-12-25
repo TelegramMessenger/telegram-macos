@@ -40,7 +40,7 @@ final class ChatInputDocumentComposer {
     var richDraftHeightChanged: (() -> Void)?
     var richDraftContentChanged: (() -> Void)?
     var stagedFilesChanged: (() -> Void)?
-    var placeRecording: ((LoomRecord, ContainedViewLayoutTransition) -> Void)?
+    var placeRecording: ((LoomRecord, Value) -> Void)?
     var keyboardHeight: CGFloat? {
         didSet {
             guard keyboardHeight != oldValue, let document else { return }
@@ -155,12 +155,6 @@ final class ChatInputDocumentComposer {
         stagedFilesChanged?()
     }
 
-    func updateLocalizationAndTheme() {
-        accessory.updateLocalizationAndTheme()
-        actions.updateLocalizationAndTheme()
-        sendControl.prepare()
-    }
-
     private func facts(width: CGFloat) -> LoomRecord {
         let presentation = chatInteraction.presentation
         return [
@@ -224,7 +218,7 @@ final class ChatInputDocumentComposer {
                         self.richDraftPreviewHeight = h
                         self.richDraftHeightChanged?()
                     }
-                    self.updateLayout(transition: .immediate)
+                    self.updateLayout(motion: .null)
                 }
                 richDraftPreview = current
                 document?.fieldView.addSubview(current.screen.view)
@@ -247,7 +241,7 @@ final class ChatInputDocumentComposer {
         return previousHeight != richDraftPreviewHeight
     }
 
-    func updateLayout(transition: ContainedViewLayoutTransition) {
+    func updateLayout(motion: Value) {
         guard let document else { return }
         var measured = facts(width: size.width)
         let text = measure(&measured, lines: true)
@@ -263,11 +257,12 @@ final class ChatInputDocumentComposer {
             "measured": measured["measured"] ?? .null, "lines": measured["lines"] ?? .null,
             "spring": .bool(springsFieldMerge), "merges": .bool(rootGlass.mergesGlass), "buttons": actions.settings
         ])
-        let plan = ChatInputRootPlanner.shared.resolve("compose", [.record(input), ChatInputDocumentMotion(transition).record], document: document, cache: false)
+        let plan = ChatInputRootPlanner.shared.resolve("compose", [.record(input), motion], document: document, cache: false)
         guard case let .record(field)? = plan["field"] else { return }
+        let curve = LoomCurve.parse(motion).1
 
         accessory.updateLayout(field.inputFrame("accessory").size)
-        if let pluginAccessory { LoomViewSlot(pluginAccessory.slot.view).move(to: field.inputFrame("plugin"), curve: transition.curve) }
+        if let pluginAccessory { LoomViewSlot(pluginAccessory.slot.view).move(to: field.inputFrame("plugin"), curve: curve) }
 
         let rightToLeft = LoomView.interfaceRightToLeft
         textView.view.rightToLeftInterface = rightToLeft
@@ -277,13 +272,13 @@ final class ChatInputDocumentComposer {
         let preview = ChatInputRootPlanner.rect(field["preview"])
         textView.scrollView.isHidden = preview != nil
         if let preview, let view = richDraftPreview?.screen.view {
-            LoomViewSlot(view).move(to: inFieldDirection(preview), curve: transition.curve)
+            LoomViewSlot(view).move(to: inFieldDirection(preview), curve: curve)
         } else {
             textView.textAnchorHeight = field["textAnchor"]?.asDouble.map { CGFloat($0) }
-            document.updateTextEditor(frame: inFieldDirection(field.inputFrame("text")), textHeight: input.length("measured"), transition: transition)
+            document.updateTextEditor(frame: inFieldDirection(field.inputFrame("text")), textHeight: input.length("measured"), motion: motion)
         }
 
-        if case let .record(bar)? = plan["recording"] { placeRecording?(bar, transition) }
-        document.place(transition: transition)
+        if case let .record(bar)? = plan["recording"] { placeRecording?(bar, motion) }
+        document.place(motion: motion)
     }
 }

@@ -11,8 +11,11 @@ enum PortableImageDecodeService {
         let workingSet = ImageDecodeWorkingSet()
         do {
             try workingSet.reserve(request.payload.count)
-            guard let decode = ImageDecodeRequest(request.message), decode.hasValidOptions, decode.profile == nil else { return .failure(.malformedInput) }
-            let reply = try reply(to: decode, workingSet: workingSet, isCancelled: isCancelled)
+            guard let decode = ImageDecodeRequest(request.message), decode.hasValidOptions else { return .failure(.malformedInput) }
+            let colorSpace = decode.profile.flatMap { ImageDecodeColorSpace(iccData: $0) }
+            guard decode.profile == nil || colorSpace != nil else { return .failure(.malformedInput) }
+            var reply = try reply(to: decode, workingSet: workingSet, isCancelled: isCancelled)
+            if let colorSpace { reply = try reply.flatMap { try converted($0, to: colorSpace, workingSet: workingSet) } }
             return withExtendedLifetime(workingSet) { reply.map { .success($0.message.data) } ?? .failure(.unsupportedInput) }
         } catch ImageDecodeWorkingSet.Failure.busy {
             return .failure(.resourceLimit)
@@ -22,9 +25,24 @@ enum PortableImageDecodeService {
     }
 
     private static func reply(to request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+        if request.restrictsFormats { ImageDecodeImageIOPolicy.restrictFormats() }
         switch request.options.format {
-        case .automatic where ImageDecodeWorkingSet.hasRasterHeader(request.source): return try tiff(request, workingSet: workingSet, isCancelled: isCancelled)
-        case .automatic, .webP, .pluginPNG, .pluginJPEG: return try picture(request, workingSet: workingSet)
+        case .automatic, .webP, .pluginPNG, .pluginJPEG:
+            if request.source.starts(with: [0x42, 0x4d]) {
+                let options = request.options
+                guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
+                      !options.gifSession, !options.webPSession else { return nil }
+                try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: WindowsBitmap.type))
+                guard let bitmap = WindowsBitmap(request.source) else { return nil }
+                var reply = ImageDecodeReply(width: bitmap.width, height: bitmap.height)
+                reply.type = WindowsBitmap.type
+                reply.properties = ["PixelWidth": bitmap.width, "PixelHeight": bitmap.height, "Orientation": 1]
+                if options.probeOnly { return reply }
+                guard let image = try bitmap.decode(maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
+                return raster(image, reply: reply, opaque: !bitmap.hasAlpha, options: options)
+            }
+            if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
+            return try picture(request, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
         case .svg, .svgNano, .svgPrepared, .svgSlots: return nil
         }
@@ -46,12 +64,18 @@ enum PortableImageDecodeService {
             || !ImageDecodeLimits.validOutput(width: header.width, height: header.height)
         var source = [UInt8](request.source)
         header.hideBlocks(in: &source, exceptFirstEXIF: isThumbnail && options.transform && header.orientation != 1)
-        guard let picture = PictureDecoder.decode(source, pixelCount: pixelCount, maximumSide: maximum), let rgba = picture.pixels?.premultipliedRGBA else { return nil }
+        guard let picture = PictureDecoder.decode(source, pixelCount: pixelCount, maximumSide: maximum) else { return nil }
+        return raster(picture, reply: reply, opaque: !header.hasAlpha, options: options)
+    }
+
+    private static func raster(_ picture: PlatformImage, reply: ImageDecodeReply, opaque: Bool, options: ImageDecodeOptions) -> ImageDecodeReply? {
+        guard let rgba = picture.pixels?.premultipliedRGBA else { return nil }
+        var reply = reply
         var pixels = [UInt8](rgba)
         for index in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(index, index + 2) }
         (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (picture.width, picture.height, picture.width * 4)
         reply.pixels = Data(pixels)
-        reply.opaque = !header.hasAlpha
+        reply.opaque = opaque
         reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
         return reply
     }
@@ -105,6 +129,24 @@ enum PortableImageDecodeService {
         (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (image.width, image.height, image.bytesPerRow)
         reply.pixels = Data(image.pixels)
         return reply
+    }
+
+    private static func converted(_ reply: ImageDecodeReply, to colorSpace: ImageDecodeColorSpace, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        guard let pixels = reply.pixels else { return reply }
+        guard reply.rowBytes == reply.pixelWidth * 4 else { return nil }
+        try workingSet.reserve(pixels.count * 4)
+        let source = PlatformPixels(premultipliedRGBA: redAndBlueSwapped(pixels), colorSpace: .sRGB)
+        guard let target = source.converted(to: colorSpace.space) else { return nil }
+        var reply = reply
+        reply.pixels = redAndBlueSwapped(target.premultipliedRGBA)
+        reply.colorSpace = colorSpace.profile
+        return reply
+    }
+
+    private static func redAndBlueSwapped(_ pixels: Data) -> Data {
+        var bytes = [UInt8](pixels)
+        for index in stride(from: 0, to: bytes.count, by: 4) { bytes.swapAt(index, index + 2) }
+        return Data(bytes)
     }
 
     private static func color(_ values: [Double]?) -> SvgColor? {

@@ -1,5 +1,9 @@
 #if os(macOS)
-import DocumentXPC; import LoomCore; import LoomGeometry; import MacPixels; import PlatformServices
+import MacPixels
+#else
+import Colors
+#endif
+import DocumentXPC; import LoomCore; import LoomGeometry; import PlatformServices; import TextDetection
 import SwiftSignalKit
 import Foundation
 import Postbox
@@ -47,6 +51,11 @@ extension TextRecognizing {
     
     private static let queue = Queue(name: "org.telegram.Vision", qos: .background)
     static var documentClient = DocumentClient.shared
+    #if os(macOS)
+    static var asksForCodesAlone = false
+    #else
+    static var asksForCodesAlone = true
+    #endif
     private enum RecognitionPhase { case pending, completed, cancelled }
     public enum Error : Equatable {
         case generic
@@ -140,15 +149,9 @@ extension TextRecognizing {
                 if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https", "tg", "ton", "mailto"].contains(scheme) {
                     return trimmed
                 }
-                guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
-                    return nil
-                }
-                let range = NSRange(trimmed.startIndex..., in: trimmed)
-                let matches = detector.matches(in: trimmed, options: [], range: range)
-                if matches.count == 1, let match = matches.first, match.range == range, let url = match.url {
-                    return url.absoluteString
-                }
-                return nil
+                let matches = TextDetector.matches(in: trimmed, links: true, phoneNumbers: false)
+                guard matches.count == 1, matches[0].range == 0 ..< trimmed.utf16.count else { return nil }
+                return matches[0].url
             }
         }
 
@@ -202,43 +205,50 @@ extension TextRecognizing {
                     subscriber.putCompletion()
                     return
                 }
-                let request = documentClient.recognize(image: image, mode: .textAndQR, progress: { progress in
-                    queue.justDispatch {
-                        guard phase.with({ $0 == .pending }) else { return }
-                        subscriber.putNext(.progress(progress))
-                    }
-                }, completion: { observations in
-                    queue.justDispatch {
-                        guard phase.with({ $0 == .pending }) else { return }
-                        guard let observations else {
-                            guard acceptResult() else { return }
-                            if failsWhenUnavailable {
-                                subscriber.putError(.generic)
+                func ask(_ mode: DocumentRecognitionMode) {
+                    let request = documentClient.recognize(image: image, mode: mode, progress: { progress in
+                        queue.justDispatch {
+                            guard phase.with({ $0 == .pending }) else { return }
+                            subscriber.putNext(.progress(progress))
+                        }
+                    }, completion: { observations in
+                        queue.justDispatch {
+                            guard phase.with({ $0 == .pending }) else { return }
+                            guard let observations else {
+                                if mode == .textAndQR, asksForCodesAlone, !failsWhenUnavailable {
+                                    ask(.qr)
+                                    return
+                                }
+                                guard acceptResult() else { return }
+                                if failsWhenUnavailable {
+                                    subscriber.putError(.generic)
+                                    return
+                                }
+                                subscriber.putNext(.finish(image: image, text: [], barcodes: []))
+                                subscriber.putCompletion()
                                 return
                             }
-                            subscriber.putNext(.finish(image: image, text: [], barcodes: []))
-                            subscriber.putCompletion()
-                            return
-                        }
-                        var results: [Result.Detected] = []
-                        var barcodes: [Result.Barcode] = []
-                        for observation in observations {
-                            switch observation.kind {
-                            case .text:
-                                results.append(.init(text: observation.text, language: Translate.detectLanguage(for: observation.text), _topLeft: Point(observation.topLeft), _topRight: Point(observation.topRight), _bottomLeft: Point(observation.bottomLeft), _bottomRight: Point(observation.bottomRight), _boundingBox: Rect(observation.boundingBox)))
-                            case .qr:
-                                barcodes.append(.init(payload: observation.text, topLeft: observation.topLeft, topRight: observation.topRight, bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight))
+                            var results: [Result.Detected] = []
+                            var barcodes: [Result.Barcode] = []
+                            for observation in observations {
+                                switch observation.kind {
+                                case .text:
+                                    results.append(.init(text: observation.text, language: Translate.detectLanguage(for: observation.text), _topLeft: Point(observation.topLeft), _topRight: Point(observation.topRight), _bottomLeft: Point(observation.bottomLeft), _bottomRight: Point(observation.bottomRight), _boundingBox: Rect(observation.boundingBox)))
+                                case .qr:
+                                    barcodes.append(.init(payload: observation.text, topLeft: observation.topLeft, topRight: observation.topRight, bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight))
+                                }
                             }
+                            guard acceptResult() else { return }
+                            if mode == .textAndQR, let postbox = postbox, let stableId = stableId {
+                                _ = Cache.set(postbox: postbox, texts: results, barcodes: barcodes, stableId: stableId).start()
+                            }
+                            subscriber.putNext(.finish(image: image, text: results, barcodes: barcodes))
+                            subscriber.putCompletion()
                         }
-                        guard acceptResult() else { return }
-                        if let postbox = postbox, let stableId = stableId {
-                            _ = Cache.set(postbox: postbox, texts: results, barcodes: barcodes, stableId: stableId).start()
-                        }
-                        subscriber.putNext(.finish(image: image, text: results, barcodes: barcodes))
-                        subscriber.putCompletion()
-                    }
-                })
-                recognitionDisposable.set(ActionDisposable { request.cancel() })
+                    })
+                    recognitionDisposable.set(ActionDisposable { request.cancel() })
+                }
+                ask(.textAndQR)
             }))
 
             return ActionDisposable {
@@ -301,4 +311,3 @@ internal extension TextRecognizing {
     }
 
 }
-#endif

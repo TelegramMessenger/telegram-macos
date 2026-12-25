@@ -98,6 +98,91 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
+    func testPicturesConvertToDisplayP3AndKeepTheDefaultBytes() throws {
+        let client = makeClient()
+        var p3 = ImageDecodeOptions(maxPixelSize: 64)
+        p3.displayColorSpace = .displayP3
+        let red = try XCTUnwrap(decode(client, try plainPNG(16, Self.red), p3).result?.raster)
+        XCTAssertEqual(red.width, 16)
+        XCTAssertEqual(red.height, 16)
+        XCTAssertEqual(red.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        let p3Red: [UInt8] = [234, 51, 35, 255]
+        for y in 0 ..< red.height {
+            for x in 0 ..< red.width {
+                let found = try pixel(red, x, y)
+                XCTAssertTrue(zip(found, p3Red).allSatisfy { abs(Int($0) - Int($1)) <= 3 }, "\(x), \(y): \(found)")
+            }
+        }
+
+        let plain = try XCTUnwrap(decode(client, PictureSample.png).result?.raster)
+        XCTAssertEqual(plain.pixels?.colorSpace, PlatformColorSpace.sRGB)
+        let expected = Data((0 ..< 32).flatMap { y in
+            (0 ..< 64).flatMap { x -> [UInt8] in
+                y < 16 ? (x < 32 ? Self.red : Self.green) : (x < 32 ? Self.blue : Self.white)
+            }
+        })
+        XCTAssertEqual(plain.pixels?.premultipliedRGBA, expected)
+        var srgb = ImageDecodeOptions(maxPixelSize: 64)
+        srgb.displayColorSpace = try XCTUnwrap(ImageDecodeColorSpace(iccData: try XCTUnwrap(PlatformColorSpace.sRGB.portableProfile)))
+        let tagged = try XCTUnwrap(decode(client, PictureSample.png, srgb).result?.raster)
+        XCTAssertEqual(tagged.pixels?.colorSpace, PlatformColorSpace.sRGB)
+        XCTAssertEqual(tagged.pixels?.premultipliedRGBA, expected)
+
+        let translucent = try XCTUnwrap(decode(client, PictureSample.alphaPNG, p3).result?.raster)
+        XCTAssertEqual(translucent.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        try assertCorners(translucent, "alpha in P3", [[117, 26, 18, 128], [59, 126, 38, 128], [0, 0, 123, 128], [128, 128, 128, 128]], within: 6)
+
+        let page = try XCTUnwrap(decode(client, PictureSample.tiffPages).result?.raster)
+        let converted = try XCTUnwrap(decode(client, PictureSample.tiffPages, p3).result?.raster)
+        XCTAssertEqual(converted.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        XCTAssertEqual(converted.pixels?.premultipliedRGBA, page.pixels?.converted(to: .displayP3)?.premultipliedRGBA)
+        XCTAssertNotEqual(converted.pixels?.premultipliedRGBA, page.pixels?.premultipliedRGBA)
+    }
+
+    func testStickerOutlineUsesTheRequestedDisplayColorSpace() throws {
+        let client = makeClient(), outline = Data([10, 138, 199, 50, 213, 50, 199, 10])
+        var options = ImageDecodeOptions(maxPixelSize: 64, format: .stickerThumbnail)
+        options.foregroundRGBA = [1, 0, 0, 1]
+        options.stickerSide = 64
+        options.displayColorSpace = .displayP3
+        let image = try XCTUnwrap(decode(client, outline, options).result?.raster)
+        XCTAssertEqual(image.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        let found = try pixel(image, 20, 20), p3Red: [UInt8] = [234, 51, 35, 255]
+        XCTAssertTrue(zip(found, p3Red).allSatisfy { abs(Int($0) - Int($1)) <= 3 }, "\(found)")
+        XCTAssertEqual(try pixel(image, 55, 20), [0, 0, 0, 0])
+    }
+
+    func testAnUnknownColorSpaceProfileIsRefusedByTheHelper() throws {
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        var options = ImageDecodeOptions(maxPixelSize: 64)
+        options.displayColorSpace = .displayP3
+        var request = ImageDecodeRequest(PictureSample.png, options: options)
+        let valid = try XCTUnwrap(request.profile)
+        request.profile = Data(valid.enumerated().map { $0.offset == valid.count / 2 ? $0.element ^ 1 : $0.element })
+        let refused = expectation(description: "refused"), accepted = expectation(description: "accepted")
+        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+            if case .failure(.rejected(.malformedInput)) = $0 { refused.fulfill() }
+        }
+        wait(for: [refused], timeout: 30)
+        request.profile = nil
+        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+            if case .success = $0 { accepted.fulfill() }
+        }
+        wait(for: [accepted], timeout: 30)
+    }
+
+    func testUnsupportedFormatsWithDisplayP3AreRefusedCleanly() throws {
+        let client = makeClient()
+        var options = ImageDecodeOptions(maxPixelSize: 64, format: .pluginPNG)
+        options.displayColorSpace = .displayP3
+        guard case .terminalFailure = decode(client, PictureSample.png, options) else { return XCTFail("plugin with profile") }
+        let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
+        options = ImageDecodeOptions(maxPixelSize: 64, format: .svg)
+        options.displayColorSpace = .displayP3
+        guard case .terminalFailure = decode(client, svg, options) else { return XCTFail("svg with profile") }
+        XCTAssertFalse(client.isPayloadPoisoned(svg))
+    }
+
     func testPicturesAreTurnedAndScaledAsAsked() throws {
         let client = makeClient(), (red, green, blue, white) = (Self.red, Self.green, Self.blue, Self.white)
         let turned = [[red, green, blue, white], [green, red, white, blue], [white, blue, green, red], [blue, white, red, green],
@@ -150,6 +235,129 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertNil(size.raster)
         XCTAssertEqual(size.originalSize, CGSize(width: 64, height: 32))
         XCTAssertEqual(["PixelWidth", "PixelHeight", "Orientation"].map { (size.properties[$0] as? NSNumber)?.intValue }, [64, 32, 6])
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    private func bitmap(_ bits: Int, _ rows: [UInt8], width: Int = 3, height: Int = 2, palette: [UInt8] = [], masks: [UInt32] = []) -> Data {
+        func word(_ value: Int) -> [UInt8] { (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+        let info = masks.count == 4 ? 108 : 40
+        let offset = 14 + info + (info == 40 ? masks.count * 4 : 0) + palette.count
+        var data = Data([0x42, 0x4d])
+        for field in [offset + rows.count, 0, offset, info, width, height, 1 + (bits << 16), masks.isEmpty ? 0 : 3, 0, 0, 0, palette.count / 4, 0] {
+            data.append(contentsOf: word(field))
+        }
+        for mask in masks { data.append(contentsOf: word(Int(mask))) }
+        data.append(Data(count: offset - palette.count - data.count))
+        data.append(contentsOf: palette)
+        data.append(contentsOf: rows)
+        return data
+    }
+
+    func testWindowsBitmapsThroughTheClient() throws {
+        let client = makeClient()
+        let top: [UInt8] = [0, 0, 255, 0, 255, 0, 255, 0, 0, 9, 8, 7]
+        let bottom: [UInt8] = [255, 255, 255, 255, 0, 0, 0, 255, 0, 6, 5, 4]
+        let palette: [UInt8] = [0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]
+        let bgrx: [UInt8] = [0, 0, 255, 128, 0, 255, 0, 0, 255, 0, 0, 255, 255, 255, 255, 1, 255, 0, 0, 0, 0, 255, 0, 0]
+        let masks: [UInt32] = [0xff0000, 0xff00, 0xff]
+        let samples = [
+            bitmap(24, bottom + top), bitmap(24, top + bottom, height: -2),
+            bitmap(32, bgrx, height: -2), bitmap(32, bgrx, height: -2, masks: masks),
+            bitmap(8, [3, 2, 1, 255, 0, 1, 2, 255], palette: palette),
+            bitmap(4, [0x32, 0x1f, 0, 0, 0x01, 0x2f, 0, 0], palette: palette),
+            bitmap(16, [255, 255, 31, 0, 224, 7, 0, 0, 0, 248, 224, 7, 31, 0, 0, 0], masks: [0xf800, 0x7e0, 31])
+        ]
+        for data in samples {
+            let probe = try XCTUnwrap(decode(client, data, ImageDecodeOptions(probeOnly: true)).result)
+            XCTAssertNil(probe.raster)
+            XCTAssertEqual(probe.typeIdentifier, "com.microsoft.bmp")
+            XCTAssertEqual(probe.originalSize, CGSize(width: 3, height: 2))
+            XCTAssertEqual(probe.frameCount, 1)
+            XCTAssertEqual(["PixelWidth", "PixelHeight", "Orientation"].map { (probe.properties[$0] as? NSNumber)?.intValue }, [3, 2, 1])
+            var options = ImageDecodeOptions(thumbnail: false)
+            options.preserveSourceColorSpace = true
+            let image = try XCTUnwrap(decode(client, data, options).result?.raster)
+            XCTAssertEqual([image.width, image.height], [3, 2])
+            XCTAssertEqual(image.pixels?.premultipliedRGBA, Data([Self.red, Self.green, Self.blue, Self.white, Self.blue, Self.green].joined()))
+            let small = try XCTUnwrap(decode(client, data, ImageDecodeOptions(maxPixelSize: 2)).result)
+            XCTAssertEqual(small.originalSize, probe.originalSize)
+            XCTAssertEqual([small.raster?.width, small.raster?.height], [2, 1])
+        }
+        let alpha = bitmap(32, bgrx, height: -2, masks: masks + [0xff000000])
+        let image = try XCTUnwrap(decode(client, alpha).result?.raster)
+        XCTAssertEqual(try pixel(image, 0, 0), [128, 0, 0, 128])
+        XCTAssertEqual(try pixel(image, 1, 0), [0, 0, 0, 0])
+        let mono = bitmap(1, [0x40, 0, 0, 0, 0xa0, 0, 0, 0], palette: Array(palette.prefix(8)))
+        XCTAssertEqual(try pixel(XCTUnwrap(decode(client, mono).result?.raster), 2, 0), Self.green)
+        XCTAssertEqual(try pixel(XCTUnwrap(decode(client, PictureSample.bmp).result?.raster), 1, 1), Self.red)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testBitmapThumbnailRespectsPixelLimitsAndRowOrder() throws {
+        let client = makeClient(), small = ImageDecodeOptions(maxPixelSize: 2)
+        let top: [UInt8] = [0, 0, 255, 0, 0, 255, 0, 255, 0, 0, 255, 0]
+        let bottom: [UInt8] = [255, 0, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]
+        let square = bitmap(24, bottom + bottom + top + top, width: 4, height: 4)
+        let raster = try XCTUnwrap(decode(client, square, small).result?.raster)
+        XCTAssertEqual([raster.width, raster.height], [2, 2])
+        try assertCorners(raster, "bitmap thumbnail", within: 0)
+        let palette = [UInt8](repeating: 0, count: 8)
+        let wide = bitmap(1, [UInt8](repeating: 0, count: 8192), width: 65536, height: 1, palette: palette)
+        let thin = try XCTUnwrap(decode(client, wide, small).result)
+        XCTAssertEqual(thin.originalSize, CGSize(width: 65536, height: 1))
+        XCTAssertEqual([thin.raster?.width, thin.raster?.height], [2, 1])
+        let large = bitmap(1, [UInt8](repeating: 0, count: 8192 * 257), width: 65536, height: 257, palette: palette)
+        guard case .terminalFailure = decode(client, large, small) else { return XCTFail("Exceeded the decoder pixel limit") }
+        XCTAssertFalse(client.isPayloadPoisoned(large))
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testBitmapBoundsAndFormatRestrictions() throws {
+        let client = makeClient(), data = PictureSample.bmp
+        let probe = ImageDecodeOptions(probeOnly: true)
+        var invalid = (1 ..< data.count).map { Data(data.prefix($0)) }
+        for (index, value) in [(2, 69), (10, 53), (10, 55), (14, 12), (18, 0), (22, 0), (26, 2), (28, 12), (30, 1), (34, 15), (46, 1)] {
+            var broken = data
+            broken[index] = UInt8(value)
+            invalid.append(broken)
+        }
+        invalid += [bitmap(24, [], width: 65537), bitmap(24, [], height: Int(Int32.min)), bitmap(24, [], width: -1),
+                    bitmap(24, [], width: 65536, height: 65536), bitmap(32, [UInt8](repeating: 0, count: 24), masks: [255, 255, 255])]
+        for bytes in invalid {
+            for options in [ImageDecodeOptions(), probe] {
+                guard case .terminalFailure = decode(client, bytes, options) else { return XCTFail("Accepted invalid bitmap") }
+            }
+            XCTAssertFalse(client.isPayloadPoisoned(bytes))
+        }
+        let badIndex = bitmap(8, [0, 0, 0, 0, 0, 0, 2, 0], palette: [UInt8](repeating: 0, count: 8))
+        XCTAssertNil(decode(client, badIndex, ImageDecodeOptions(maxPixelSize: 1)).result)
+        for format in [ImageDecodeFormat.webP, .pluginPNG, .pluginJPEG] {
+            XCTAssertNil(decode(client, data, ImageDecodeOptions(maxPixelSize: 32, format: format)).result)
+        }
+        XCTAssertNil(decode(client, data, ImageDecodeOptions(frameIndex: 1)).result)
+        var gif = ImageDecodeOptions(), webP = ImageDecodeOptions()
+        gif.gifSession = true
+        webP.webPSession = true
+        for options in [gif, webP] { XCTAssertNil(decode(client, data, options).result) }
+        XCTAssertNotNil(decode(client, data).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testBitmapLockdownPersistsInTheHelper() throws {
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        let client = ImageDecodeClient(cachesResults: false) { service }
+        XCTAssertNotNil(decode(client, PictureSample.bmp).result?.raster)
+        for options in [ImageDecodeOptions(), ImageDecodeOptions(probeOnly: true), ImageDecodeOptions(incremental: true)] {
+            let request = ImageDecodeRequest(PictureSample.bmp, options: options, restrictsFormats: true)
+            let done = expectation(description: "refused")
+            service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+                defer { done.fulfill() }
+                guard case .failure(.rejected(.unsupportedInput)) = $0 else { return XCTFail("Expected policy rejection") }
+            }
+            wait(for: [done], timeout: 10)
+        }
+        XCTAssertNil(decode(client, PictureSample.bmp).result)
+        XCTAssertNotNil(decode(client, PictureSample.png).result?.raster)
         XCTAssertEqual(backend.launches, 1)
     }
 
@@ -229,7 +437,7 @@ final class ImageDecodeProcessTests: XCTestCase {
     func testRefusedAndDamagedPicturesAreNotRememberedAndTheHelperKeepsRunning() throws {
         let client = makeClient()
         let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
-        let files = [PictureSample.gif, PictureSample.animatedWebP, PictureSample.bmp, PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
+        let files = [PictureSample.gif, PictureSample.animatedWebP, PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
                      PictureSample.longPNG, PictureSample.largePNG, PictureSample.png + Data(count: 32 << 20)]
         var requests = files.map { ($0, ImageDecodeOptions()) }
         requests += [ImageDecodeFormat.svg, .svgNano, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }

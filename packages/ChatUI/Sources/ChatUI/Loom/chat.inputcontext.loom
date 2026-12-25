@@ -58,11 +58,12 @@ func popupTop() = region == nil ? 0 : placing.above ? fieldTop() - popupHeight()
 func shown() = count(rows) > 0 && !dismissed
 func popupTravel() = region == nil ? "" : (placing.above ? "slideBottomFade@" + str(popupHeight() + popupGap) : "slideTopFade@" + str(field[3] + popupGap)) + "/" + str(popupDuration) + "/spring"
 
-on place(viewport, anchor, height, inset, above, d, c) {
+on place(viewport, anchor, height, inset, above, move) {
     region = viewport
     field = anchor
     placing = ["height": height, "inset": inset, "above": above]
-    motion = ["d": d, "c": c]
+    motion = move == "popup" ? ["d": popupDuration, "c": "spring"]
+        : move == "follow" ? ["d": popupDuration, "c": "cubic-bezier(0.5, 1.133333, 1, 1)"] : ["d": move.duration ?? 0, "c": move.curve ?? "easeOut"]
     stage = popupStage()
 }
 

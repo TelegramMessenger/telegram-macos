@@ -340,16 +340,6 @@ func installChatHistoryUIHooks() {
 
         return ChatMessagePreview.makeRow(CGSize(width: width + 40, height: 0), entry: entry, interaction: chatInteraction, presentation: presentation)
     }
-    moderationHooks.selectAddMembers = { context, title in
-        LoomPeerPicker.present(window: context.window, context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]))
-    }
-    moderationHooks.selectSearchChannelMember = { context, peerId, manager, title, makeContextMenuItems in
-        let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
-        let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { peer, closeSearch in
-            makeContextMenuItems(peer, closeSearch, participants.with { $0[peer.id] })
-        })
-        return LoomPeerPicker.present(window: context.window, context: context, title: title, source: source, limit: 1) |> deliverOnMainQueue |> map { $0.first }
-    }
     PeerModerationHooks.install(moderationHooks)
 }
 

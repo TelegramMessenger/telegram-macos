@@ -92,7 +92,7 @@ SidebarPanel {
             ZStack {
                 Label(text: title, role: .heading).lineLimit(1).textAlign(.center).fillWidth()
             }.padding(h: 10).frame(height: 50).fillWidth().id("title")
-            PanelSearchField(placeholder: l10n("ChatList.Search.Placeholder"), text: $query, id: "search").onChange {
+            PanelSearchField(placeholder: keyLabel(l10n("ChatList.Search.Placeholder")), text: $query, id: "search").onChange {
                 searching = newValue != ""
                 emit("search", newValue)
             }.margin(h: 10)

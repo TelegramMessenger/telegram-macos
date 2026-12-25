@@ -37,7 +37,6 @@ public protocol SpriteProgram: AnyObject {
               uniforms: SpriteUniforms, overlayUniforms: () -> SpriteUniforms) -> (() -> LoomPixelImage?)?
 }
 
-#if os(macOS)
 public protocol LayerMount: AnyObject {
     var slot: LoomLayerSlot { get }
     var attached: Bool { get }
@@ -48,4 +47,3 @@ public protocol LayerMount: AnyObject {
     func interaction(accepts: @escaping (CGPoint) -> Bool, begin: @escaping (CGPoint) -> Bool, move: @escaping (CGPoint, Bool) -> Bool,
                      cancel: @escaping () -> Void, zoom: @escaping (Bool, Bool, CGFloat) -> Bool)
 }
-#endif

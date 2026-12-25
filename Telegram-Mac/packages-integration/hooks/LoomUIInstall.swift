@@ -1055,12 +1055,8 @@ enum LoomPeerRecords {
         return (.string(badge), .string(mark), .int(width), .string(left), .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""))
     }
     static func avatars(_ call: LoomCall, _ context: AccountContext) -> (any LoomPeerAvatarSource)? {
-        guard let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) else { return nil }
-        if screen.media == nil { screen.media = context.loomMedia }
-        if let avatars = screen.images as? any LoomPeerAvatarSource { return avatars }
-        let avatars = LoomPeerAvatars.make(account: context.account, fallback: screen.images)
-        screen.images = avatars
-        return avatars
+        if let screen = call.ownerScreen, screen.media == nil { screen.media = context.loomMedia }
+        return LoomPeerAvatars.source(call, account: context.account)
     }
 
     static func record(_ view: PeerView, _ context: AccountContext) -> Value? {

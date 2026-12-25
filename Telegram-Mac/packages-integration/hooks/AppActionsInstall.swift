@@ -200,10 +200,6 @@ private enum AppActionHandlers {
         openChatWithLockdown(context, peerId: input.0, analyticsContext: origin, additional: true)
     }
 
-    static func shareLinkInWindow(_ context: any AccountContextProtocol, _ input: (String, PlatformWindow)) {
-        LoomScreens.present("share.modal", context: context, state: ["link": .string(input.0)], window: input.1)
-    }
-
     static func hasWallet(_ context: any AccountContextProtocol, _: Void) -> Bool {
         if #available(macOS 10.15, *) { return (context as! AccountContext).walletContext != nil }
         return false
@@ -226,10 +222,6 @@ private enum AppActionHandlers {
 
     static func downloadAndApplyCloudTheme(_ context: any AccountContextProtocol, _ input: (TelegramTheme, ColorPalette?, Bool)) -> Signal<Never, Void> {
         Telegram.downloadAndApplyCloudTheme(context: context as! AccountContext, theme: input.0, palette: input.1, install: input.2)
-    }
-
-    static func showTranslateModal(_ context: AccountContext, _ input: (String?, String, String, PlatformWindow)) {
-        LoomScreens.present("translate.modal", context: context, state: ["from": .string(input.0 ?? ""), "toLang": .string(input.1), "text": .string(input.2), "standalone": true], window: input.3)
     }
 
     static func galleryOpenInfo(_ context: AccountContext, _ input: (PeerId, Bool, MessageId?, ChatInitialAction?)) {
@@ -286,7 +278,6 @@ func installAppActions() {
     AppActions.register(.composeNavigateToChat, AppActionHandlers.openChat)
     installTranslateAppActions()
     AppActions.register(.peerMediaHasNonEmptyRichText) { _, text in instantPageText(text, styleStack: InstantPageTextStyleStack()).length > 0 }
-    registerForAccount(.communitySelectChatToAdd, whenUnavailable: .single([])) { LoomPeerPicker.present(window: $0.window, context: $0, title: $1.0, source: .communityChats(excludePeerIds: $1.1), limit: 1) }
     installLocationAppActions()
     installChatExportAppActions()
     AppActions.register(.phoneNumberCurrentCountriesConfiguration) { context, _ in (context as! AccountContext).currentCountriesConfiguration }
@@ -436,7 +427,6 @@ private func installStarsAppActions() {
         AppActions.register(.starsPerformOnchainGiftAction) { _, _ in }
         AppActions.register(.starsGiftMoveToGiftsAction) { _, _ in nil }
     }
-    registerForAccount(.starsSelectContact, whenUnavailable: .single([])) { LoomPeerPicker.present(window: $0.window, context: $0, title: $1.1, limit: 1, confirmation: $1.2) }
     registerForAccount(.starsShowGalleryMedia) { showGalleryMedia(context: $0, medias: $1.0, parent: $1.1, firstIndex: 0, firstStableId: ChatHistoryEntryId.mediaId(0, $1.1), $1.2, nil) }
 }
 
@@ -461,7 +451,6 @@ private func installStoriesAppActions() {
             StoryModalController.ShowListStory(context: context as! AccountContext, listContext: input.0, peerId: input.1, initialId: input.2, analyticsContext: analyticsContext)
         } else { StoryModalController.ShowListStory(context: context as! AccountContext, listContext: input.0, peerId: input.1, initialId: input.2) }
     }
-    AppActions.register(.storiesShowShareLink, AppActionHandlers.shareLinkInWindow)
     AppActions.register(.storiesPushPeerInfoIfNeeded) { context, peerId in
         let controller = PeerInfoSession.binding(context.bindings.rootNavigation().controller)
         if controller?.peerId != peerId {
@@ -575,7 +564,6 @@ private func installBrowserAppActions() {
             LoomScreens.present("stories.privacy", context: context, state: ["caption": .string(text ?? "")], native: ["post": StoryPostMedia(context: context, presentation: theme, reason: .upload(media, .init(botPeer)))], window: window)
         })
     }
-    registerForAccount(.browserSelectPeerForWebView) { LoomPeerPicker.selectSpecificPeerForWebView(context: $0, peerType: $1.0, botPeerId: $1.1, requestId: $1.2, buttonId: $1.3, maxQuantity: $1.4, window: $1.5, completion: $1.6) }
 
 }
 
@@ -636,8 +624,6 @@ private func installGalleryAppActions() {
             close()
         }, openBank: { _ in }, openPhoneNumber: nil, openTonAddress: nil, confirm: true)
     }
-    AppActions.register(.galleryShowAdAbout) { LoomScreens.present("monetization.fragment_ads_info", context: $0, state: ["searchAd": true], window: $1) }
-    registerForAccount(.galleryShowTranslate, AppActionHandlers.showTranslateModal)
     registerForAccount(.galleryCanSendHere, whenUnavailable: false) { context, message in
         let controller = context.bindings.rootNavigation().controller
         return message.peers[message.id.peerId]?.canSendMessage(media: message.media.first) == true && ChatController.binding(controller) != nil
@@ -646,7 +632,6 @@ private func installGalleryAppActions() {
         guard let controller = ChatController.binding(context.bindings.rootNavigation().controller) else { return }
         LoomScreens.present("media.preview_sender", context: context, state: ["openEditor": true], native: ["urls": [URL(fileURLWithPath: path)], "interaction": controller.chatInteraction])
     }
-    registerForAccount(.galleryOpenSharedMedia) { LoomScreens.open("peerinfo.media", context: $0, state: ["peerId": .int(Int($1.toInt64()))], presentation: .push) }
     registerForAccount(.galleryOpenDownloadSearch) { context, _ in context.bindings.mainViewController?.makeDownloadSearch() }
     registerForAccount(.galleryOpenRecognizedLink) { execute(inapp: inApp(for: $1.0.nsstring, context: $0, peerId: nil, openInfo: $1.1, confirm: true), afterComplete: $1.2) }
     registerForAccount(.galleryStickerSender, whenUnavailable: nil) { context, message in
@@ -848,12 +833,6 @@ private func installNewsAppActions() {
     }
     AppActions.register(.newsDrawnImageSource) { _, _ in ChatMessagePreview.drawnImageSource }
     registerForAccount(.newsSendStarsReaction) { sendNewsStarsReaction(context: $0, messageId: $1.0, sent: $1.1) }
-    registerForAccount(.newsStarReactionsSheet) { context, messageId in
-        _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { message in
-            guard let message = message?._asMessage() else { return }
-            LoomScreens.present("stars.reaction", context: context, native: ["message": message])
-        })
-    }
     registerForAccount(.newsOpenComments) { context, input in
         let canPresent = context.bindings.mainViewController?.newsChannelNavigationGuard()
         let resolved = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(input), preload: false)
@@ -979,7 +958,6 @@ private func installSettingsAppActions() {
     AppActions.register(.settingsOpenInstantView) { BrowserStateContext.get($0).open(tab: .instantView(url: $1.0, webPage: $1.1, anchor: $1.2)) }
     AppActions.register(.settingsCachedInstantPage) { cachedInstantPage(postbox: $0.account.postbox, url: $1) |> map { $0.map { SettingsCachedInstantPage(webPage: $0.webPage, timestamp: $0.timestamp) } } }
     AppActions.register(.settingsUpdateCachedInstantPage) { updateCachedInstantPage(postbox: $0.account.postbox, url: $1.0, webPage: $1.1) }
-    registerForAccount(.settingsSelectPrivacyPeers, whenUnavailable: .single([])) { LoomPeerPicker.present(window: $1.0, context: $0, title: $1.1, source: .chats(settings: [.groups, .contacts, .remote, .bots], premiumBlock: $1.2, miniappsBlock: $1.3), limit: 0, selectedPeerIds: $1.4) }
     AppActions.register(.settingsDownloadAndApplyCloudTheme, AppActionHandlers.downloadAndApplyCloudTheme)
     AppActions.register(.settingsInAppLink) { mapAppearanceInAppLink(inApp(for: $1, context: $0 as? AccountContext)) }
     registerForAccount(.settingsCloudThemes, whenUnavailable: .single(CloudThemesCachedData(themes: []))) { context, _ in context.cloudThemeList |> map { CloudThemesCachedData(themes: $0) } }
@@ -1026,11 +1004,7 @@ private func installPeerInfoAppActions() {
     }
     AppActions.register(.peerInfoOpenQrStudio) { showQrStudio(context: $0, peerId: $1.0, morphSource: $1.1, analyticsContext: $1.2) }
     AppActions.register(.peerInfoPrefetchQrStudio) { LoomShareArtwork.preload($0.engine, peer: $1) }
-    registerForConcreteAccount(.peerInfoShowTranslateModal) { AppActionHandlers.showTranslateModal($0, ($1.0, $1.1, $1.2, $0.window)) }
     AppActions.register(.peerInfoWelcomeContents) { welcomeChatContents(context: $0, peerId: $1) }
-    registerForConcreteAccount(.peerInfoShowChannelReactions) { context, input in
-        LoomScreens.open("channel.reactions", context: context, native: ["peerId": input.0, "allowed": input.1 as Any, "availableReactions": input.2, "maximum": input.3 as Any, "paid": input.4 as Any], presentation: .modal)
-    }
     var loadingFragments = Set<PeerId>()
     registerForConcreteAccount(.peerInfoOpenFragment) { context, input in
         let peerId = input.0
@@ -1091,8 +1065,6 @@ private func installCallsAppActions() {
         }
     }
     AppActions.register(.callsRequestOrJoinConferenceCall, joinConference)
-    AppActions.register(.phoneCallSelectModalPeers) { LoomPeerPicker.present(window: $1.0, context: $0.concrete, title: $1.1, selectedPeerIds: $1.2) }
-    AppActions.register(.phoneCallSelectNewCallPeers) { LoomPeerPicker.present(window: $1.0, context: $0.concrete, title: "", source: .contacts(topAction: PeerPickerTopAction(title: $1.2, color: theme.colors.accent, icon: theme.icons[.group_invite_via_link], callback: $1.3)), limit: $1.1, purpose: "newCall") }
 }
 
 private func installDataUsageAppActions() {
@@ -1117,7 +1089,6 @@ private func businessFilterCategory(_ category: BusinessChatCategory) -> ChatLis
 }
 
 private func installBusinessAppActions() {
-    registerForAccount(.businessOpenCustomChat) { LoomScreens.open("chat.screen", context: $0, state: ["peerId": .int(Int($0.peerId.toInt64()))], native: ["mode": $1.0, "action": $1.1 as Any], presentation: .push) }
     registerForAccount(.businessSelectChats) { context, request in
         let items = request.categories.map { ShareAdditionItem(peer: TelegramFilterCategory(category: businessFilterCategory($0)), status: "") }
         let additionTopItems = items.isEmpty ? nil : ShareAdditionItems(items: items, topSeparator: request.categoriesTopSeparator, bottomSeparator: request.categoriesBottomSeparator)
