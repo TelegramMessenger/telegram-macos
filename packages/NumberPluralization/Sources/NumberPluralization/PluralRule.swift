@@ -3,10 +3,12 @@ public enum NumberPluralizationForm: String {
 }
 
 enum PluralRule: String, CaseIterable {
-    case one = "af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gl gsw ha haw hu ia ie io jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi"
-    case oneAndMillions = "ca es it"
-    case zeroOrOne = "ak am as bh bho bn csw doi fa ff fil gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti tl wa zu"
-    case oneTwo = "iu kw naq se sma smi smj smn sms"
+    case one = "af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gsw ha haw hu ia ie io jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi"
+    case oneAndMillions = "ca es gl it"
+    case zeroOrOne = "ak am as bh bho bn csw doi fa ff gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti wa zu"
+    case filipino = "fil tl"
+    case oneTwo = "iu naq se sma smi smj smn sms"
+    case corniche = "kw"
     case zeroOne = "ksh lag"
     case eastSlavic = "be ru uk"
     case southSlavic = "bs hr sh sr"
@@ -34,11 +36,19 @@ enum PluralRule: String, CaseIterable {
         case .zeroOne: return n == 0 ? .zero : n == 1 ? .one : .other
         case .czech: return n == 1 ? .one : 2...4 ~= n ? .few : .other
         case .icelandic: return ten == 1 && hundred != 11 ? .one : .other
-        case .manx: return 1...2 ~= ten || n % 20 == 0 ? .one : .other
+        case .filipino: return 1...3 ~= n || !(ten == 4 || ten == 6 || ten == 9) ? .one : .other
+        case .manx: return ten == 1 ? .one : ten == 2 ? .two : hundred % 20 == 0 ? .few : .other
+        case .corniche:
+            if n == 0 { return .zero }
+            if n == 1 { return .one }
+            let thousand = n % 100_000
+            if [2, 22, 42, 62, 82].contains(hundred) || n % 1_000 == 0 && (1_000...20_000 ~= thousand || [40_000, 60_000, 80_000].contains(thousand)) || n % 1_000_000 == 100_000 { return .two }
+            if [3, 23, 43, 63, 83].contains(hundred) { return .few }
+            return [1, 21, 41, 61, 81].contains(hundred) ? .many : .other
         case .tamazight: return 0...1 ~= n || 11...99 ~= n ? .one : .other
         case .tachelhit: return 0...1 ~= n ? .one : 2...10 ~= n ? .few : .other
         case .slovenian: return hundred == 1 ? .one : hundred == 2 ? .two : 3...4 ~= hundred ? .few : .other
-        case .hebrew: return n == 1 ? .one : n == 2 ? .two : n != 0 && ten == 0 ? .many : .other
+        case .hebrew: return n == 1 ? .one : n == 2 ? .two : .other
         case .irish: return n == 1 ? .one : n == 2 ? .two : 3...6 ~= n ? .few : 7...10 ~= n ? .many : .other
         case .romanian: return n == 1 ? .one : n == 0 || 1...19 ~= hundred ? .few : .other
         case .lithuanian:
