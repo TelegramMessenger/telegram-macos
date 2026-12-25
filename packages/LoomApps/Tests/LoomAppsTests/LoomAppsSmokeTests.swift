@@ -41,7 +41,7 @@ final class LoomAppsSmokeTests: XCTestCase {
     private static let folder: URL = {
         let build = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
         let names = try! FileManager.default.contentsOfDirectory(atPath: build.path)
-        let resources = names.filter { $0.hasPrefix("Loom") && $0.hasSuffix(".resources") }.map { build.appendingPathComponent($0) }
+        let resources = names.filter { $0.hasPrefix("Loom") && ($0.hasSuffix(".resources") || $0.hasSuffix(".bundle")) }.map { build.appendingPathComponent($0) }
         return try! IsolatedHelperFolder.make(["loom-app-host": "loom-app-host"], files: resources)
     }()
 

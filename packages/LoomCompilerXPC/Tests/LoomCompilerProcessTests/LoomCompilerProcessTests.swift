@@ -70,7 +70,7 @@ final class LoomCompilerProcessTests: XCTestCase {
     private static let build = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #if os(Windows)
     private static let helpers: [IsolatedHelper] = [.loomCompile, .loomAssets]
-    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: helpers.map { ($0.name, $0.name) }), files: helpers.flatMap(\.files).map(build.appendingPathComponent))
+    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: helpers.map { ($0.name, $0.name) }), files: helpers.flatMap { $0.files(in: build) })
 
     override class func tearDown() { IsolatedHelperFolder.remove(programs) }
     #else
