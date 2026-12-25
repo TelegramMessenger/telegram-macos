@@ -940,7 +940,7 @@ component AccessibleInfoCard(row, ax, colored) {
 ZStack(alignment: .topLeading) {
     if profileBackdrop != nil {
         ZStack(alignment: .topLeading) {
-            ProfileViewportBackdrop(d: profileBackdrop, fade: profilePatternFade)
+            ProfileViewportBackdrop(d: profileBackdrop, scroll: pageScroll, fade: profilePatternFade)
         }.frame(width: profileBackdrop.viewportW, height: profileBackdrop.viewportH).clip()
     }
     ScrollView {

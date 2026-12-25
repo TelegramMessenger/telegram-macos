@@ -760,7 +760,7 @@ component HeaderPhotoEdit(d, hoverOnly, visible) {
         .scale(d.scale).margin(leading: d.x, top: d.y)
 }
 
-component ProfileViewportBackdrop(d, fade = nil) {
+component ProfileViewportBackdrop(d, scroll = 0, fade = nil) {
     ZStack(alignment: .topLeading) {
         if !d.nativeLighting {
             let height = max(437, d.h)
@@ -771,6 +771,7 @@ component ProfileViewportBackdrop(d, fade = nil) {
             Media("peerHeader:profilePattern").frame(width: d.w, height: d.h)
                 .opacity(fade == nil || fade.shown ? 1 : 0)
                 .keyframes(opacity: fade != nil && fade.at != nil ? (fade.shown ? [0, 1] : [1, 0]) : [], duration: 0.2, curve: "easeOut", since: fade != nil ? fade.at : nil)
+                .offset(y: 0 - scroll).scrollPath(offset: scroll, at: [0 - headerPathReach, headerPathReach], y: [headerPathReach, 0 - headerPathReach])
                 .id("peerHeader:profilePattern")
         }
     }.frame(width: d.w, height: d.h).offset(x: 0 - d.x, y: 0 - d.y)
