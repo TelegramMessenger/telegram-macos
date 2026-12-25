@@ -182,7 +182,7 @@ class PrecommitTests(unittest.TestCase):
         with mock.patch.object(tgprecommit, "owning_modules", return_value=({}, {}, {})) as owners:
             tgprecommit.affected_tests(change)
             owners.assert_called_once_with([old])
-        with mock.patch.object(tgprecommit, "run_tool") as run:
+        with mock.patch.object(tgprecommit, "run_tool") as run, mock.patch.object(tgprecommit, "MACOS", True):
             tgprecommit.typecheck_targets(change, SilentReport())
             self.assertEqual(run.call_args.args[1][-1], old)
 
@@ -366,7 +366,7 @@ class PrecommitTests(unittest.TestCase):
         old = "packages/RemovedUI/Sources/RemovedUI/View.swift"
         new = "packages/SettingsUI/Sources/SettingsUI/View.swift"
         for entry, expected in [({"status": "R", "old_path": old, "path": new}, [[new], [new]]), ({"status": "D", "path": old}, [])]:
-            with self.subTest(entry=entry), mock.patch.object(tgprecommit, "run_tool") as run:
+            with self.subTest(entry=entry), mock.patch.object(tgprecommit, "run_tool") as run, mock.patch.object(tgprecommit, "MACOS", True):
                 change = tgprecommit.Change("paths", None, [])
                 change.entries = [entry]
                 tgprecommit.typecheck_targets(change, SilentReport())

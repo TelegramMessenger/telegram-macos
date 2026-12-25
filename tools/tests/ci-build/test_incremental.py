@@ -540,8 +540,8 @@ print("Build Timing Summary\\nCompileSwift: fixture")
         self.assertFalse((self.root / "builds/build-Beta/Telegram.app").exists())
 
 
-@unittest.skipUnless(sys.platform == "darwin", "tlottie/build.sh builds the Mac universal library with lipo")
 class TlottieTests(TemporaryTest):
+    @unittest.skipUnless(sys.platform == "darwin", "tlottie/build.sh builds the Mac universal library with lipo")
     def test_warm_build_preserves_library_and_does_not_reinstall_toolchain(self):
         script = self.root / "core-xprojects/tlottie/build.sh"
         script.parent.mkdir(parents=True)
