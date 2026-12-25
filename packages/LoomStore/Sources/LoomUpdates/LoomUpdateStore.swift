@@ -24,6 +24,19 @@ public final class LoomUpdateStore {
             self.bundles = bundles
         }
 
+        func removeOtherBuilds(in root: URL) {
+            let manager = FileManager.default
+            for folder in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
+                guard folder.lastPathComponent == flavour else {
+                    try? manager.removeItem(at: folder)
+                    continue
+                }
+                for build in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where build.lastPathComponent != appBuild {
+                    try? manager.removeItem(at: build)
+                }
+            }
+        }
+
         var buildDirectory: URL {
             directory.appendingPathComponent(flavour, isDirectory: true).appendingPathComponent(appBuild, isDirectory: true)
         }
@@ -615,17 +628,7 @@ public final class LoomUpdateStore {
     }
 
     func removeOtherBuilds() {
-        let manager = FileManager.default
-        let root = configuration.directory
-        for flavour in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
-            if flavour.lastPathComponent != configuration.flavour {
-                try? manager.removeItem(at: flavour)
-                continue
-            }
-            for build in (try? manager.contentsOfDirectory(at: flavour, includingPropertiesForKeys: nil)) ?? [] where build.lastPathComponent != configuration.appBuild {
-                try? manager.removeItem(at: build)
-            }
-        }
+        configuration.removeOtherBuilds(in: configuration.directory)
         folders.lock()
         defer { folders.unlock() }
         lock.lock()

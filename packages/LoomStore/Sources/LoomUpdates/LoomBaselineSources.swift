@@ -344,7 +344,7 @@ public final class LoomBaselineSources {
         try check(archive, size: baseline.size, sha256: baseline.sha256, signature: baseline.signature, what: "sources")
         let catalog = baselineCatalog(try unpack(archive, kind: .baseline, into: LoomBaselineSources.baselineFiles.folder))
         try keep(archive, signature: baseline.signature, revision: nil, LoomBaselineSources.baselineFiles)
-        removeOtherBuilds()
+        configuration.removeOtherBuilds(in: directory)
         return catalog
     }
 
@@ -509,16 +509,4 @@ public final class LoomBaselineSources {
         return nil
     }
 
-    private func removeOtherBuilds() {
-        let manager = FileManager.default
-        for flavour in (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
-            guard flavour.lastPathComponent == configuration.flavour else {
-                try? manager.removeItem(at: flavour)
-                continue
-            }
-            for build in (try? manager.contentsOfDirectory(at: flavour, includingPropertiesForKeys: nil)) ?? [] where build.lastPathComponent != configuration.appBuild {
-                try? manager.removeItem(at: build)
-            }
-        }
-    }
 }
