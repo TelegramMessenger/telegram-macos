@@ -65,6 +65,7 @@ extension ChatHistoryMediaModeTests {
             let selection = ChatSelectText(source: host)
             selection.initializeHandlers(for: window, chatInteraction: interaction)
             defer { selection.removeHandlers(for: window) }
+            for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
             let target = try XCTUnwrap(host.list.drawnTarget(for: item))
             let rect = target.rootRect(try XCTUnwrap(target.selectables.first).frame)
             let mouse = Mouse(window: window, send: { type, point in
@@ -218,6 +219,7 @@ extension ChatHistoryMediaModeTests {
         let selection = ChatSelectText(source: host)
         selection.initializeHandlers(for: window, chatInteraction: interaction)
         defer { selection.removeHandlers(for: window) }
+        for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
         let secondWindow = UITestBootstrap.pointerWindow(size: frame.size), secondSelection = ChatSelectText(source: host)
         defer { secondSelection.removeHandlers(for: secondWindow); secondWindow.close() }
         func textRect(_ row: Int, _ part: Int? = nil) throws -> CGRect {

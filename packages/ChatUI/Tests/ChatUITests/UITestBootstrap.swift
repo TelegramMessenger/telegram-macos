@@ -85,10 +85,7 @@ enum UITestBootstrap {
         window.isReleasedWhenClosed = false
         return window
         #else
-        // A press on a window that is not the key window is dropped off the Mac, as the first click of a person only activates it: these tests send a person's press.
-        let window = PortableWindow(size: size)
-        window.makeKeyAndOrderFront(nil)
-        return window
+        return PortableWindow(size: size)
         #endif
     }
 

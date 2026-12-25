@@ -178,7 +178,7 @@ extension ChatHistoryMediaModeTests {
         let container = LoomHostView(frame: CGRect(x: 0, y: 0, width: 200, height: 120)), window = TestWindow.hosting(container); defer { window.close() }
         fv.frame.origin = CGPoint(x: 14, y: 20); container.addSubview(fv); fv.updateNow()
         XCTAssertNotNil(fv.element(id: "preview-avatar-ring"))
-        XCTAssertTrue(try fv.subviews.isEmpty && XCTUnwrap(fv.element(id: "preview-avatar")).style.accessibilityRole == "button" && fv.hitTest(fv.convert(CGPoint(x: 18, y: 18), to: container)) === fv)
+        XCTAssertTrue(try fv.nativeSubviews.isEmpty && XCTUnwrap(fv.element(id: "preview-avatar")).style.accessibilityRole == "button" && fv.hitTest(fv.convert(CGPoint(x: 18, y: 18), to: container)) === fv)
         var opened: [(MessageId, PeerId)] = []; interaction.openChatPeerStories = { id, p, _ in opened.append((id, p)) }
         fv.handle("activateAvatar", [.bool(true)])
         XCTAssertTrue(try opened.count == 1 && opened.first?.0 == XCTUnwrap(storyItem.message).id && opened.first?.1 == XCTUnwrap(storyItem.peer).id)

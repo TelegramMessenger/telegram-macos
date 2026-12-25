@@ -194,7 +194,7 @@ extension ChatHistoryMediaModeTests {
         let stickerControl = try XCTUnwrap(ChatLoomDrawnRowChrome.control(source: "chatchrome:avatar:2", owner: owner, size: side))
         let textView = try XCTUnwrap(textControl.view as? LoomView), stickerView = try XCTUnwrap(stickerControl.view as? LoomView)
         for view in [textView, stickerView] {
-            XCTAssertEqual(view.frame.size, side); XCTAssertTrue(view.subviews.isEmpty)
+            XCTAssertEqual(view.frame.size, side); XCTAssertTrue(view.nativeSubviews.isEmpty)
             let image = try XCTUnwrap(view.element(id: "preview-avatar-image"))
             XCTAssertNil(view.nativeView(for: image)); XCTAssertNil(view.element(id: "preview-avatar-video"))
         }

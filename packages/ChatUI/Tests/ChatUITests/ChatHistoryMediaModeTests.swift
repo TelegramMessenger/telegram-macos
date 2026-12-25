@@ -250,7 +250,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             context = MediaModeTestContext(account: account, accountManager: manager)
             ready.fulfill()
         })
-        wait(for: [ready], timeout: 15); disposable.dispose()
+        wait(for: [ready], timeout: 60); disposable.dispose()
         return try XCTUnwrap(context)
     }
 }

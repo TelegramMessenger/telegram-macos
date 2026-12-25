@@ -57,6 +57,9 @@ extension TestWindow {
 }
 
 extension LoomView {
+    /// The views of a LoomView that are not its own drawing: off the Mac the portable view keeps its layers in one `LoomLayerView` of its own.
+    var nativeSubviews: [LoomPlatformView] { subviews.filter { String(describing: type(of: $0)) != "LoomLayerView" } }
+
     func pressForScreenReader(_ label: String? = nil, isFirst: Bool = false) throws {
         #if canImport(AppKit)
         let elements = accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement } ?? []
