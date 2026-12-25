@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 11584 | Legend | 164 | 112 | 1094 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10200 | Legend | 722 | 104 | 270 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10238 | Legend | 723 | 104 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7380 | Legend | 341 | 60 | 3431 |
 | 5 | [@vedma1337](https://github.com/vedma1337) | 5133 | Legend | 148 | 37 | 930 |
@@ -58,9 +58,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 20 | [@Breakdownx](https://github.com/Breakdownx) | 1660 | Legend | 43 | 19 | 18 |
 | 21 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
-| 22 | [@scarexx](https://github.com/scarexx) | 1555 | Legend | 57 | 18 | 154 |
-| 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
-| 24 | [@korolevpavel](https://github.com/korolevpavel) | 1526 | Legend | 70 | 4 | 106 |
+| 22 | [@korolevpavel](https://github.com/korolevpavel) | 1564 | Legend | 71 | 4 | 106 |
+| 23 | [@scarexx](https://github.com/scarexx) | 1555 | Legend | 57 | 18 | 154 |
+| 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
 | 25 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 26 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 27 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
