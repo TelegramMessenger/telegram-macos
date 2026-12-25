@@ -75,12 +75,16 @@ enum DesktopClipboardFormat {
 
     static let images: [PlatformPasteboardType] = [.png, .tiff, .pdf] + otherImages.map(\.type)
 
+    private static let icon = PlatformPasteboardType("com.microsoft.ico")
+    private static let photoshop = PlatformPasteboardType("com.adobe.photoshop-image")
     private static let otherImages = [
         Entry(type: PlatformPasteboardType("public.jpeg"), written: ["image/jpeg"], alsoRead: ["image/jpg"]),
         Entry(type: PlatformPasteboardType("public.heic"), written: ["image/heic"]),
         Entry(type: PlatformPasteboardType("org.webmproject.webp"), written: ["image/webp"]),
         Entry(type: PlatformPasteboardType("com.compuserve.gif"), written: ["image/gif"]),
         Entry(type: PlatformPasteboardType("com.microsoft.bmp"), written: ["image/bmp"], alsoRead: ["image/x-bmp"]),
+        Entry(type: icon, written: ["image/x-icon", "image/vnd.microsoft.icon"], alsoRead: privateFormat(icon)),
+        Entry(type: photoshop, written: ["image/vnd.adobe.photoshop"], alsoRead: privateFormat(photoshop)),
     ]
     private static let charsets: [(String, String.Encoding)] = [
         ("utf-16", .utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian), ("iso-8859-1", .isoLatin1),
