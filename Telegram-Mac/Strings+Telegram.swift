@@ -136,10 +136,6 @@ enum L {
         static func couldNotOpenBot(_ p1: String) -> String { Localization.translate(key: "CrashReport.CouldNotOpenBot", hash: 0xc1de36c5475ae669, [p1]) }
     }
 
-    enum editAccount {
-        static var logout: String { Localization.translate(key: "EditAccount.Logout", hash: 0x452598b2998a54ef) }
-    }
-
     enum error {
         static var anError: String { Localization.translate(key: "Error.AnError", hash: 0x02baddfb944750ae) }
     }
