@@ -76,23 +76,11 @@ public struct WindowsAppearanceState: Equatable {
     public let reduceTransparency: Bool
 
     public init(_ snapshot: WindowsSystemSettingsSnapshot) {
-        if snapshot.appsUseLightTheme == 0 {
-            effectiveAppearance = .dark
-        } else {
-            effectiveAppearance = .light
-        }
+        effectiveAppearance = snapshot.appsUseLightTheme == 0 ? .dark : .light
         accentColor = snapshot.accentColorABGR.flatMap(WindowsColorChannels.init(abgr:))
             ?? snapshot.colorizationColorARGB.flatMap(WindowsColorChannels.init(argb:))
         reduceMotion = snapshot.clientAreaAnimation == false
         reduceTransparency = snapshot.enableTransparency == 0
-    }
-
-    func appearanceDiffers(from other: WindowsAppearanceState) -> Bool {
-        effectiveAppearance != other.effectiveAppearance || accentColor != other.accentColor
-    }
-
-    func displayOptionsDiffer(from other: WindowsAppearanceState) -> Bool {
-        reduceMotion != other.reduceMotion || reduceTransparency != other.reduceTransparency
     }
 }
 
@@ -101,23 +89,8 @@ public protocol WindowsSettingsSource: AnyObject {
     func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation
 }
 
-public final class WindowsAppearanceCenter: PlatformAppearanceSource {
-    private enum Channel {
-        case appearance
-        case displayOptions
-    }
-
-    private struct Observer {
-        let channel: Channel
-        let handler: () -> Void
-    }
-
+public final class WindowsAppearanceCenter: DesktopAppearance<WindowsColorChannels> {
     private let source: WindowsSettingsSource
-    private let deliver: (@escaping () -> Void) -> Void
-    private let lock = NSLock()
-    private var state: WindowsAppearanceState
-    private var observers: [UInt64: Observer] = [:]
-    private var lastID: UInt64 = 0
     private var observation: PlatformObservation?
 
     public init(
@@ -125,84 +98,17 @@ public final class WindowsAppearanceCenter: PlatformAppearanceSource {
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.source = source
-        self.deliver = deliver
-        self.state = WindowsAppearanceState(WindowsSystemSettingsSnapshot())
-        self.observation = source.observeChanges { [weak self] in
-            self?.refresh()
-        }
-        self.refresh()
+        super.init(deliver: deliver)
+        observation = source.observeChanges { [weak self] in self?.refresh() }
+        refresh()
     }
 
-    deinit {
-        observation?.cancel()
-    }
+    deinit { observation?.cancel() }
 
-    public var effectiveAppearance: PlatformAppearance {
-        lock.withLock { state.effectiveAppearance }
-    }
-
-    public var accentColor: PlatformDeviceRGBA? {
-        lock.withLock { state.accentColor?.platformRGBA }
-    }
-
-    public var reduceMotion: Bool {
-        lock.withLock { state.reduceMotion }
-    }
-
-    public var reduceTransparency: Bool {
-        lock.withLock { state.reduceTransparency }
-    }
-
-    public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation {
-        register(channel: .appearance, handler: handler)
-    }
-
-    public func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation {
-        register(channel: .displayOptions, handler: handler)
-    }
+    public var accentColor: PlatformDeviceRGBA? { accent?.platformRGBA }
 
     public func refresh() {
         let next = WindowsAppearanceState(source.currentSettings())
-        let ids: [UInt64] = lock.withLock {
-            let previous = state
-            guard next != previous else { return [] }
-            state = next
-            let notifyAppearance = next.appearanceDiffers(from: previous)
-            let notifyDisplay = next.displayOptionsDiffer(from: previous)
-            return observers.compactMap { id, observer in
-                switch observer.channel {
-                case .appearance where notifyAppearance:
-                    return id
-                case .displayOptions where notifyDisplay:
-                    return id
-                default:
-                    return nil
-                }
-            }.sorted()
-        }
-        guard !ids.isEmpty else { return }
-        deliver { [weak self] in
-            ids.forEach { self?.notify($0) }
-        }
-    }
-
-    private func register(channel: Channel, handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64 = lock.withLock {
-            lastID += 1
-            observers[lastID] = Observer(channel: channel, handler: handler)
-            return lastID
-        }
-        return PlatformBlockObservation { [weak self] in
-            self?.remove(id)
-        }
-    }
-
-    private func remove(_ id: UInt64) {
-        let removed = lock.withLock { observers.removeValue(forKey: id) }
-        withExtendedLifetime(removed) {}
-    }
-
-    private func notify(_ id: UInt64) {
-        lock.withLock { observers[id]?.handler }?()
+        apply(DesktopAppearanceState(effectiveAppearance: next.effectiveAppearance, accent: next.accentColor, reduceMotion: next.reduceMotion, reduceTransparency: next.reduceTransparency))
     }
 }
