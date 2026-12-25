@@ -12,6 +12,8 @@ final class WidgetEngineTeardownTests: XCTestCase {
         var reason: String? { lock.withLock { died } }
         var tasks: (started: Int, completed: Int) { lock.lock(); defer { lock.unlock() }; return (started, completed) }
         var disconnected: Bool { lock.lock(); defer { lock.unlock() }; return gone }
+        private var loaded = 0
+        var loads: Int { lock.withLock { loaded } }
         func remoteTaskStarted() { lock.lock(); started += 1; lock.unlock() }
         func remoteTaskCompleted() { lock.lock(); completed += 1; lock.unlock() }
         func remoteOps(_ json: String, canvas: [Int: WidgetCanvasBatch]) {}; func remoteBinaryOps(_ payload: BinaryOpsPayload, canvas: [Int: WidgetCanvasBatch]) {}
@@ -20,7 +22,7 @@ final class WidgetEngineTeardownTests: XCTestCase {
         func remoteRequestsFrame() {}; func remoteLog(level: String, text: String) {}; func remoteDiag(kind: String, detail: String) {}
         func remoteBridge(method: String, argsJson: String) {}; func remoteCopyText(_ text: String) {}; func remoteRequest(id: Int, data: String, wallet: Bool) {}
         func remoteWallet(id: Int, payload: Data) {}; func remoteStorage(_ commitJson: String) {}; func remoteResizeAnchor(_ edge: String) {}
-        func remoteWatchesPublicData(_ on: Bool) {}; func remoteLoaded() {}; func remoteStats(_ stats: SandboxStats) {}
+        func remoteWatchesPublicData(_ on: Bool) {}; func remoteLoaded() { lock.withLock { loaded += 1 } }; func remoteStats(_ stats: SandboxStats) {}
         func remoteDied(_ reason: String) { lock.lock(); gone = true; died = reason; lock.unlock() }
         func remoteDisconnected() { lock.lock(); gone = true; lock.unlock() }
     }
@@ -139,7 +141,7 @@ final class WidgetEngineTeardownTests: XCTestCase {
         channel.close()
     }
 
-    func testHostileEngineMessagesEndTheWidget() throws {
+    func testHostileEngineMessagesEndTheWidget() {
         let hostile: [(String, (IsolatedChannel) -> Void)] = [
             ("unknown kind", { $0.send(999) }),
             ("truncated event", { $0.send(WidgetEngineEvent.log("log", text: "x").encoded.kind, Data([1])) }),
@@ -151,24 +153,29 @@ final class WidgetEngineTeardownTests: XCTestCase {
             ("oversized stats", { $0.send(WidgetEngineEvent.stats(Data(count: 520)).encoded.kind, WidgetEngineEvent.stats(Data(count: 520)).encoded.body) }),
         ]
         for (name, attack) in hostile {
-            connectWidgetEngine(answering: { channel, message in
+            let sink = ended(by: { channel, message in
                 guard let reply = message.reply else { return }
                 reply(WidgetEngineWire.encode(text: nil))
                 attack(channel)
-            }, recovery: recovery)
-            let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
-            defer { host.destroy() }
-            pumpMain { host.diagnostics.dead != nil }
-            XCTAssertNotNil(host.diagnostics.dead, name)
-            XCTAssertFalse(host.diagnostics.loaded, name)
+            })
+            XCTAssertNotNil(sink.reason, name)
+            XCTAssertEqual(sink.loads, 0, name)
         }
 
         for answer in [Data(), Data([2]), WidgetEngineWire.encode(flag: true) + Data([0]), WidgetEngineWire.encode(text: String(repeating: "x", count: 5000))] {
-            connectWidgetEngine(answering: { $1.reply?(answer) }, recovery: recovery)
-            let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
-            defer { host.destroy() }
-            pumpMain { host.diagnostics.dead != nil }
-            XCTAssertLessThanOrEqual(try XCTUnwrap(host.diagnostics.dead).utf8.count, 4096)
+            let sink = ended(by: { $1.reply?(answer) })
+            XCTAssertLessThanOrEqual(sink.reason?.utf8.count ?? .max, 4096)
         }
+    }
+
+    private func ended(by answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void) -> Sink {
+        let rig = WidgetEngineRig(answering: answer)
+        let channel = WidgetEngineXPCChannel(channels: rig.channels, features: [], backend: backend, recovery: recovery)
+        let sink = Sink()
+        channel.openTimeout = 2
+        channel.attach(sink)
+        pumpMain { sink.disconnected }
+        channel.close()
+        return sink
     }
 }

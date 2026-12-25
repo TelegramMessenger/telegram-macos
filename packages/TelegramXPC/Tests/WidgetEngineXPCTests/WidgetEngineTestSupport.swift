@@ -54,9 +54,15 @@ func connectWidgetEngine(_ rig: WidgetEngineRig, recovery: WidgetEngineRecovery,
 }
 
 func connectWidgetEngine(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void, recovery: WidgetEngineRecovery) {
-    connectWidgetEngine(WidgetEngineRig { _, channel in
-        IsolatedChannel.Handlers(onMessage: { [weak channel] message in channel.map { answer($0, message) } }, onEnd: {})
-    }, recovery: recovery, openTimeout: 0.5)
+    connectWidgetEngine(WidgetEngineRig(answering: answer), recovery: recovery, openTimeout: 0.5)
+}
+
+extension WidgetEngineRig {
+    convenience init(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void) {
+        self.init { _, channel in
+            IsolatedChannel.Handlers(onMessage: { [weak channel] message in channel.map { answer($0, message) } }, onEnd: {})
+        }
+    }
 }
 
 final class StubWidgetEngine {
