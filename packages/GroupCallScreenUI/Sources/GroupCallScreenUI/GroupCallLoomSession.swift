@@ -546,12 +546,11 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func shareSource(_ mode: VideoSourceMacMode, takeFirst: Bool) {
         guard let facts, let window = resolvedWindow() else { return }
         let sharedContext = data.call.sharedContext
-        let select: (VideoSourceMac) -> Void = { [weak self] source in
-            let isScreencast = (source is DesktopCaptureSourceMac) || ((source as? CameraCaptureDevice)?.device.capturesMuxedMedia == true)
+        let select: (String, Bool) -> Void = { [weak self] source, isScreencast in
             if isScreencast {
-                self?.data.call.requestScreencast(deviceId: source.deviceIdKey())
+                self?.data.call.requestScreencast(deviceId: source)
             } else {
-                self?.data.call.requestVideo(deviceId: source.deviceIdKey())
+                self?.data.call.requestVideo(deviceId: source)
             }
             self?.handle("sourcePicked")
         }
@@ -563,14 +562,14 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
                 let deviceId = devicesContext.currentCameraId
                 actions.add((devicesContext.signal |> take(1) |> deliverOnMainQueue).start(next: { devices in
                     let device = devices.camera.first { FastSettings.defaultVideoShare() == $0.uniqueID } ?? devices.camera.first { deviceId == $0.uniqueID }
-                    if let device { select(CameraCaptureDevice(device)) }
+                    if let device { select(device.uniqueID, device.capturesMuxedMedia) }
                 }))
             case .screencast:
                 let screens = DesktopCaptureSourceManagerMac(_s: ()).list()
                 let windows = DesktopCaptureSourceManagerMac(_w: ()).list()
                 let target = FastSettings.defaultScreenShare()
                 if let first = screens.first(where: { $0.uniqueKey() == target }) ?? windows.first(where: { $0.uniqueKey() == target }) ?? screens.first {
-                    select(first)
+                    select(first.deviceIdKey(), true)
                 }
             }
             return
@@ -578,10 +577,10 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
         if let sharing, sharing.mode == mode { sharing.orderFrontPicker(); return }
         sharing?.orderOutPicker()
-        let picker = GroupCallScreenUIHooks.shared.presentDesktopCapturerWindow(mode, { [weak self] source, wantsToSpeak in
+        let picker = GroupCallScreenUIHooks.shared.presentDesktopCapturerWindow(mode, { [weak self] source, isScreencast, wantsToSpeak in
             guard let self else { return }
-            guard !wantsToSpeak != self.facts?.isMuted else { select(source); return }
-            _ = (self.data.call.state |> map { ($0.muteState == nil && wantsToSpeak) || ($0.muteState != nil && !wantsToSpeak) } |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(completed: { select(source) })
+            guard !wantsToSpeak != self.facts?.isMuted else { select(source, isScreencast); return }
+            _ = (self.data.call.state |> map { ($0.muteState == nil && wantsToSpeak) || ($0.muteState != nil && !wantsToSpeak) } |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(completed: { select(source, isScreencast) })
             self.data.call.toggleIsMuted()
         }, CallsCoreHooks.shared.devicesContext(sharedContext), facts.isMuted, data.call.accountContext)
         sharing = picker

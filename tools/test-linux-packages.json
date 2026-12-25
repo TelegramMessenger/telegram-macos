@@ -32,6 +32,7 @@
     "AuthUI",
     "BusinessUI",
     "CallVideoLayer",
+    "CallsUI",
     "ChannelSettingsUI",
     "ChatCompactRows",
     "ChatCore",

@@ -80,7 +80,9 @@ func installGroupCallScreenUIHooks() {
         selectGroupCallJoiner(context: context, peerId: peerId, completion: completion, canBeScheduled: canBeScheduled, waiting: ambientInlineWait(context.window, bound: true))
     }
     hooks.isCallActionBlockedByPasscodeLock = callActionBlockedByPasscodeLock
-    hooks.presentDesktopCapturerWindow = presentDesktopCapturerWindow
+    hooks.presentDesktopCapturerWindow = { mode, select, devices, microIsOff, context in
+        presentDesktopCapturerWindow(mode: mode, select: { select($0.deviceIdKey(), $0.isScreencast, $1) }, devices: devices, microIsOff: microIsOff, context: context)
+    }
     hooks.findRichInput = LoomRichInputControl.find
     GroupCallScreenUIHooks.install(hooks)
 }
