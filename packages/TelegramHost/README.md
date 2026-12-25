@@ -11,7 +11,7 @@ A screen needs no code here. It opens when its package is a dependency of [`AppW
 
 The account databases are encrypted. Their key is in the keyring of the desktop. Without a keyring the key is in a file that only the user can read, and the program says so when it makes the file.
 
-The media files are encrypted too. Their key is in the encrypted database of the account. A film, a picture or a ZIP that has to be readable for a moment lies in `temp/app` of the folder of the accounts. Only the user can open it, and the next start removes what is left there.
+The media files are encrypted too. Their key is in the encrypted database of the account. A film, a picture or a ZIP that has to be readable for a moment lies in `temp/app` of the folder of the accounts. Only the user can open it, and the next start removes what is left there. The same is true of `tg-plain` in the temporary folder of the system, which holds the copies for other programs.
 
 The program uses Telegram's test servers unless it gets `--production`.
 

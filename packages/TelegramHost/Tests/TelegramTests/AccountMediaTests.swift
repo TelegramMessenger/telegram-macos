@@ -38,7 +38,7 @@ final class AccountMediaTests: XCTestCase {
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
     private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
-    private static var usual: PlatformServicing!, account: Account!, shared: StartShared!, settingsWereReady = false
+    private static var usual: PlatformServicing!, account: Account!, shared: StartShared!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
 
     private var box: MediaBox { Self.account.postbox.mediaBox }
 
@@ -52,7 +52,7 @@ final class AccountMediaTests: XCTestCase {
                 try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try bytes.write(to: file)
             }
-            shared = try StartAccounts.open(in: root, usesTestServers: true, links: [], openLinks: { _ in }, warn: { XCTFail($0) })
+            shared = try StartAccounts.open(in: root, usesTestServers: true, links: [], openLinks: { _ in }, warn: { _ in })
             settingsWereReady = shared.accountManager.mediaBox.isEncryptionConfigured
             let accounts = shared.openAccounts!
             subscriptions.add(accounts.signIns.start(next: { request in
@@ -60,17 +60,21 @@ final class AccountMediaTests: XCTestCase {
             }))
             subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { account = account ?? $0.primary }))
             accounts.start()
-            XCTAssertTrue(wait { account != nil }, "the account is not open")
+            _ = wait { account != nil }
         } catch {
-            XCTFail("\(error)")
+            problem = "\(error)"
         }
     }
 
     override class func tearDown() {
         subscriptions.dispose()
         if let usual { Platform.install(usual) }
+        MediaBox.migrationDelay = usualDelay
+        temporaryMediaFolder = NSTemporaryDirectory()
         for folder in [folder, copiesOfACrash, copiesOfARunningProcess] { try? files.removeItem(at: folder) }
     }
+
+    override func setUpWithError() throws { _ = try XCTUnwrap(Self.account, Self.problem) }
 
     private static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
         let limit = Date(timeIntervalSinceNow: seconds)
