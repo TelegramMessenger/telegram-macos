@@ -34,6 +34,7 @@ import PlatformServices
 import Postbox
 import PreviewSenderUI
 import QrStudioUI
+import SceneEffects
 import StarsUI
 import SwiftSignalKit
 import TelegramContext
@@ -108,6 +109,7 @@ public enum AppHooks {
     }
 
     public static func install(account: @escaping () -> (any AppAccountContext)?) {
+        TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
         ShareUIHooks.install(shareHooks())

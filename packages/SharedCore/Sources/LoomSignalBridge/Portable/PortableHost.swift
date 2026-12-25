@@ -173,13 +173,14 @@ final class PortableEvent: PlatformInputEvent, LoomInputEvent {
     }
 }
 
-open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, DesktopWindow, PlatformTrackedWindow {
+open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, DesktopWindow, PlatformTrackedWindow, PlatformAppearanceWindow {
     public static var commands: (PlatformInputEvent) -> [String] = { _ in [] }
     public weak var rootController: LoomController?
     public var copyhandler: (() -> Void)?
     public var pastehandler: (() -> Bool)?
     public var undoHistory: UndoManager?
     public var modalInset: CGFloat = 0
+    public var drawsToFile = false
     private var closeModals: ((HandlerWindow) -> Void)?
     private let shown = ValuePromise<Bool>(true, ignoreRepeated: true)
     private let key = ValuePromise<Bool>(true, ignoreRepeated: true)
@@ -345,6 +346,8 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     public func replaceEditedText(of field: AnyObject, with text: String) {}
     public override var isFullScreen: Bool { super.isFullScreen ?? isShownFullScreen }
     open func setTitle(_ title: String) { self.title = title }
+    public func apply(appearance: PlatformAppearance, background: PlatformColor, titlebar: PlatformColor) { root.background = background.cgColor }
+    public func layoutAfterAppearanceChange() { root.layoutSubtreeIfNeeded() }
 
     public func markDocumentEdited(_ edited: Bool) {}
     public func presentDocument(_ content: LoomScreenHost, installHandlers: () -> Void) {
@@ -602,6 +605,7 @@ final class PortableHosts: HostProvider {
     func dropStaleMoves(_ view: LoomView) {}
     func morphLayer(of host: PlatformHost) -> LoomHostLayer? { (host as? LoomHostView)?.layer }
     func morphImage(of host: PlatformHost) -> LoomPixelImage? { host is LoomInteractionView ? (host as? LoomInteractionView)?.elementSnapshot : (host as? LoomHostView)?.layer?.picture }
+    func windowImage(of window: PlatformWindow) -> LoomPixelImage? { (window as? PortableWindow).flatMap { $0.drawsToFile ? nil : LoomModalMorph.controlImage($0.root) } }
 
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { PortableFloatingPicture(image, frame: frame, in: Platform.current.application.keyWindow as? LoomViewWindow) }
     func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { (view as LoomHostView).trackHover(moved: moved, exited: exited) as AnyObject }

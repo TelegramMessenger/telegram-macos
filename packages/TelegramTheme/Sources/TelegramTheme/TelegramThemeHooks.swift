@@ -759,6 +759,7 @@ public struct TelegramThemeHooks {
     }
 
     private static var _shared: TelegramThemeHooks?
+    public static var prepareChange: ((PlatformWindow, _ animated: Bool, _ dark: Bool, _ bubbled: Bool?) -> (() -> Void)?)?
     public static var platformImage: (LoomImage) -> PlatformImage = { image in
         image.pixels.flatMap { PlatformImage(width: $0.width, height: $0.height, scale: $0.scale, pixels: PlatformPixels(premultipliedRGBA: $0.premultipliedRGBA)) } ?? .empty
     }

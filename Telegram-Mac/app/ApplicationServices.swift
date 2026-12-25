@@ -69,9 +69,7 @@ final class ApplicationServices {
         func display(_ next: TelegramPresentationTheme, settings: ThemePaletteSettings, scale: CGFloat, base: ColorPalette?, switching: Bool) {
             guard let app = owner?.app else { return }
             let chat = previous.bubbled != settings.bubbled
-            let animated = !switching && (chat || previous.fontSize == settings.fontSize && previous.palette != settings.palette
-                || previous.cloudTheme?.id != settings.cloudTheme?.id || previous.palette.isDark != settings.palette.isDark
-                || previous.contentFilter != settings.contentFilter || previous.fontFamily != settings.fontFamily)
+            let animated = !switching && settings.changesLook(from: previous)
             previous = settings
             LoomSkinHost.unskinned = base.map(skinBaseColors)
             let assets = (scale, ThemeIconRoles.generation, MessageBubbleStyle.generation)

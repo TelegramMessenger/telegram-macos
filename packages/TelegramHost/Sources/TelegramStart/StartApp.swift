@@ -11,6 +11,7 @@ import LoomUI
 import LottiePlayer
 import PlatformServices
 import Postbox
+import SceneEffects
 import SettingsUI
 import SwiftSignalKit
 import TelegramContext
@@ -35,6 +36,7 @@ final class StartApp {
     private let libraries: StartLibraries
     private let settings = UserDefaults.settings
     private let subscriptions = DisposableSet()
+    private let signInDissolve = SignInDissolve()
     private var memory: MemoryPressureMonitor?
     private var presence: AccountPresence?
     private var signIn: SignIn?
@@ -111,7 +113,7 @@ final class StartApp {
         subscriptions.add(ActionDisposable { observation.cancel() })
         subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: { fixed ?? (application.effectiveAppearance == .dark) }))
         let themes = resolvedThemeInputs(settings: themeSettingsView(accountManager: shared.accountManager), backingScale: scale, systemColors: systemThemeColorsSignal())
-        subscriptions.add(themes.start(next: { telegramUpdateTheme(updateTheme(with: $0, resolvedSystemPalette: $0.palette, scaleFactor: $1), animated: false) }))
+        subscriptions.add(StartTheme.follow(themes, in: window))
         subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self, navigation, window] in
             window.root.backgroundColor = $0.presentation.colors.background.cgColor
             navigation.applyAppearance($0.presentation)
@@ -155,6 +157,7 @@ final class StartApp {
         main = context.map { MainWindow($0, window: window, first: shared.getLaunchActionOnce(for: $0.account.id)) }
         main?.hide(shared.lock.state.isPasscodeLocked)
         if context != nil { AppHooks.prepareMenuIcons() }
+        if main != nil { signInDissolve.accountShown() }
         HiddenChatsCoordinator.shared.leaveAll()
         if let context { HiddenChatsCoordinator.shared.reconcilePins(context: context) }
         navigation.view.isHidden = main != nil
@@ -167,6 +170,7 @@ final class StartApp {
     }
 
     private func show(_ request: OpenAccounts.SignInRequest?) {
+        if request == nil, signIn != nil { signInDissolve.begin(in: window, showsAccount: main != nil) }
         signIn?.modal.close(animationType: .common)
         signIn = request.flatMap { SignIn($0, accounts: shared.openAccounts, window: window, frame: window.root.bounds, switchToAccount: { [shared] in shared.switchToAccount(id: $0, action: nil) }) }
         if let signIn { LoomScreens.present(signIn.modal, for: window, style: .sheet.animated(false), replacesSameClass: true, ordersFront: true) }

@@ -1,5 +1,6 @@
 import AppWiring
 import ChatModeTypes
+import ColorPalette
 import Colors
 import FeatureNavigation
 import FeatureScreensUI
@@ -22,6 +23,8 @@ import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMediaResources
+import TelegramTheme
+import ThemeSettings
 import XCTest
 
 final class PageWiringTests: WiringTestCase {
@@ -31,6 +34,20 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertNotNil(GroupCallScreenUIHooks.shared.settingsSession)
         XCTAssertNil(GroupCallScreenUIHooks.shared.findRichInput(LoomHostView(frame: .zero), "missing"))
         XCTAssertFalse(FeatureNavigationHooks.shared.hasFeatureModal(.previewSender, nil))
+    }
+
+    func testANewThemeUncoversTheWindowFromTheOldColorsInEveryApp() {
+        AppHooks.install { nil }
+        window.makeKeyAndOrderFront(nil)
+        let themes = [dayClassicPalette, nightAccentPalette].map { generateTheme(palette: $0, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()) }
+        telegramUpdateTheme(themes[0], window: window, animated: false)
+        let views = window.root.subviews.count
+        LoomAppearance.change {
+            telegramUpdateTheme(themes[1], window: window, animated: true)
+            XCTAssertEqual(window.root.subviews.count, views)
+        }
+        XCTAssertEqual(window.root.subviews.count, views + 1)
+        XCTAssertEqual(window.root.background, nightAccentPalette.background.cgColor)
     }
 
     func testARowOfAMenuShowsItsIcon() {

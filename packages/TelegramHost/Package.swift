@@ -4,7 +4,7 @@ import PackageDescription
 
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let packages = ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "FeatureNavigation", "InputDataUI", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
+let packages = ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "FeatureNavigation", "InputDataUI", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
 
 let shared = ["AvatarEditorUI", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "MediaRecorder", "ModelPreviewUI"]
 
@@ -73,7 +73,6 @@ let helperTests: [Target.Dependency] = [
     .product(name: "TelegramApi", package: "TelegramEngine"),
     .product(name: "TelegramCallsCore", package: "TelegramCallsCore"),
     .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
-    .product(name: "ThemeTestSupport", package: "TelegramTheme"),
 ]
 #endif
 
@@ -111,6 +110,7 @@ let package = Package(
             .product(name: "MTProtoRustEngine", package: "TelegramEngine"),
             .product(name: "NotificationsCore", package: "FeatureScreensUI"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "SceneEffects", package: "SceneEffects"),
             .product(name: "SettingsUI", package: "SettingsUI"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramCallsCore", package: "TelegramCallsCore"),
@@ -148,6 +148,7 @@ let package = Package(
             .product(name: "LottiePlayer", package: "LottiePlayer"),
             .product(name: "PeerInfoUI", package: "PeerInfoUI"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "SceneEffects", package: "SceneEffects"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
@@ -155,6 +156,7 @@ let package = Package(
             .product(name: "TelegramMedia", package: "TelegramMedia"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
+            .product(name: "ThemeTestSupport", package: "TelegramTheme"),
         ] + platform + securityKeys + helperTests, exclude: linuxTests),
     ]
 )

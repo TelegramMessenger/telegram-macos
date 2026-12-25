@@ -31,6 +31,7 @@ public protocol HostProvider: AnyObject {
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView)
     func morphLayer(of host: PlatformHost) -> LoomHostLayer?
     func morphImage(of host: PlatformHost) -> LoomPixelImage?
+    func windowImage(of window: PlatformWindow) -> LoomPixelImage?
     func dropAppearAnimations(_ view: LoomView)
     func dropStaleMoves(_ view: LoomView)
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel

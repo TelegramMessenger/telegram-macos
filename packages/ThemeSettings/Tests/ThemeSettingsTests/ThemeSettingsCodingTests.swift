@@ -55,6 +55,19 @@ final class ThemeSettingsCodingTests: XCTestCase {
         XCTAssertEqual(withBoth.withUpdatedCloudTheme(cloud).installDefaultWallpaper().wallpaper.wallpaper, .color(1))
     }
 
+    func testColorsAndStyleChangeTheLookButASizeOrABackgroundDoesNot() {
+        let cloud = TelegramTheme(id: 7, accessHash: 1, slug: "cloud", emoticon: nil, title: "Cloud", file: nil, settings: nil, isCreator: false, isDefault: false, installCount: nil)
+        let day = ThemePaletteSettings.defaultTheme.withUpdatedPalette(dayClassicPalette), accent = dayClassicPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xff5500)))
+        for next in [day.withUpdatedPalette(nightAccentPalette), day.withUpdatedPalette(accent), day.withUpdatedBubbled(!day.bubbled), day.withUpdatedCloudTheme(cloud),
+                     day.withUpdatedContentFilter(.monochrome), day.withUpdatedFontFamily(.rounded), day.withUpdatedFontSize(20).withUpdatedPalette(nightAccentPalette)] {
+            XCTAssertTrue(next.changesLook(from: day))
+            XCTAssertTrue(day.changesLook(from: next))
+        }
+        for next in [day, day.withUpdatedFontSize(20), day.withUpdatedFontSize(20).withUpdatedPalette(accent), day.updateWallpaper { $0.withUpdatedWallpaper(.color(1)) }] {
+            XCTAssertFalse(next.changesLook(from: day))
+        }
+    }
+
     private func roundTrip(_ settings: ThemePaletteSettings) -> ThemePaletteSettings? {
         return PreferencesEntry(settings)?.get(ThemePaletteSettings.self)
     }

@@ -106,7 +106,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private(set) var currentApplicationContext: AuthorizedApplicationContext?
     private var authContextValue: UnauthorizedApplicationContext?
-    private var authDissolve: ThemeDissolveCover?
+    private let signInDissolve = SignInDissolve()
     private var animateSignIn = false
     private var pendingURL: String?
     private var pendingSpotlight: SpotlightIdentifier?
@@ -868,10 +868,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         context.applyNewTheme()
         context.rootView.frame = window.contentView?.bounds ?? context.rootView.frame
         window.contentView?.addSubview(context.rootView, positioned: .below, relativeTo: window.contentView?.subviews.first)
-        if let dissolve = authDissolve {
-            authDissolve = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { dissolve.reveal() }
-        }
+        signInDissolve.accountShown()
         #if DEBUG
         LaunchTimeline.mark("context.rootViewAdded")
         #endif
@@ -897,16 +894,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         DatabaseUpgradeOverlay.existing(in: window)?.dismiss()
         if let previous = authContextValue {
             previous.account.shouldBeServiceTaskMaster.set(.single(.never))
-            if context == nil, let dissolve = authDissolveCover(window) {
-                authDissolve?.reveal()
-                authDissolve = dissolve
-                let reveal = { [weak self, weak dissolve] in
-                    dissolve?.reveal()
-                    if self?.authDissolve === dissolve { self?.authDissolve = nil }
-                }
-                if currentApplicationContext != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: reveal) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: reveal)
-            }
+            if context == nil { signInDissolve.begin(in: window, showsAccount: currentApplicationContext != nil) }
             previous.modal.close(animationType: .common)
         }
         authContextValue = context
@@ -1402,12 +1390,4 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     func applyExternalLoginCode(_ code: String) {
         authContextValue?.signIn.applyExternalLoginCode(code)
     }
-}
-
-private func authDissolveCover(_ window: Window) -> ThemeDissolveCover? {
-    guard ThemeDissolve.isAvailable, window.isVisible, window.occlusionState.contains(.visible), window.windowNumber > 0,
-          let contentView = window.contentView, !contentView.bounds.isEmpty, let image = window.windowImageShot() else {
-        return nil
-    }
-    return ThemeDissolve.cover(in: window, snapshot: image)
 }

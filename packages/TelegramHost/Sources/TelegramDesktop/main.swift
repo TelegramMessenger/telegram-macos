@@ -59,6 +59,7 @@ do {
     WindowsTimeZone.repairCurrent()
     #endif
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
+    start.window.drawsToFile = arguments.contains("--shot")
     registerLinks()
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)

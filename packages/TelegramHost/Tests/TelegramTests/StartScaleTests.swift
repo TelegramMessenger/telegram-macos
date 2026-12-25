@@ -44,18 +44,20 @@ final class StartScaleTests: XCTestCase {
             XCTAssertTrue(wait { theme.scaleFactor == scale }, "the theme is still drawn for \(theme.scaleFactor)")
         }
     }
+}
 
-    private func runAlone(_ test: String) throws {
+extension XCTestCase {
+    func runAlone(_ test: String) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-        process.arguments = ["TelegramTests.StartScaleTests/" + test]
+        process.arguments = ["TelegramTests.\(type(of: self))/" + test]
         process.environment = ProcessInfo.processInfo.environment.merging(["TELEGRAM_TEST_ALONE": "1"]) { $1 }
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0, "the app failed in its own process")
     }
 
-    private func wait(until isReady: () -> Bool) -> Bool {
+    func wait(until isReady: () -> Bool) -> Bool {
         let limit = Date(timeIntervalSinceNow: 30)
         while !isReady() {
             guard Date() < limit else { return false }

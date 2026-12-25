@@ -672,7 +672,7 @@ public func updateTheme(with settings: ThemePaletteSettings, resolvedSystemPalet
 
 public func telegramUpdateTheme(_ theme: TelegramPresentationTheme, window: (any PlatformAppearanceWindow)? = nil, animated: Bool, chatStyleChanged: Bool = false) {
     assert(Thread.isMainThread)
-    let reveal = window?.prepareAppearanceChange(animated: animated, dark: theme.colors.isDark, bubbled: chatStyleChanged ? theme.bubbled : nil)
+    let reveal = window.flatMap { TelegramThemeHooks.prepareChange?($0, animated, theme.colors.isDark, chatStyleChanged ? theme.bubbled : nil) }
     let filterChanged = presentation.contentFilter != theme.contentFilter
     updateTheme(theme)
     #if !SHARE

@@ -934,6 +934,11 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
         }
     }
 
+    public func changesLook(from previous: Self) -> Bool {
+        bubbled != previous.bubbled || fontSize == previous.fontSize && palette != previous.palette || cloudTheme?.id != previous.cloudTheme?.id
+            || palette.isDark != previous.palette.isDark || contentFilter != previous.contentFilter || fontFamily != previous.fontFamily
+    }
+
     public func withUpdatedPalette(_ palette: ColorPalette, selecting: Bool = true) -> Self {
         updating {
             $0.palette = palette
