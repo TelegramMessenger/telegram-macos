@@ -5,7 +5,6 @@ import InputDataUI
 import LocalAnimations
 import Localization
 import LoomCore
-import LoomPeerAvatarsBackend
 import LoomSignalBridge
 import LoomUI
 import LottieRemoteHooks
@@ -40,7 +39,6 @@ public final class TelegramStart {
         shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, warn: warn)
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
         LottieRemoteHooks.install(log: warn)
-        TelegramPeerAvatars.install()
         LoomScreenController.defaultLayers = .init(claims: LocalAnimationLayers.claims, make: { element, _ in LocalAnimationLayers.make(element) })
         window = PortableWindow(size: size)
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)

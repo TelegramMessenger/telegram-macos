@@ -347,7 +347,6 @@
   "AuthUI -> TelegramEngineBackend": "Holds the sign-in steps of the engine that the Mac app and the start code of Linux both open",
   "TelegramStart -> AuthUI": "Opens sign-in when no account is signed in, as the app target does on the Mac",
   "TelegramStart -> LocalAnimations": "Hands the bundled animations of the pages to the drawer, as the app target does on the Mac",
-  "TelegramStart -> LoomPeerAvatarsBackend": "Installs the avatar source of the engine for the documents, as the app target does on the Mac",
   "TelegramStart -> LottieRemoteHooks": "Installs the hook that draws animated stickers in the drawer process, as the app target does on the Mac",
   "TelegramStart -> SettingsUI": "The start code links the screens it opens by id, as the app target does on the Mac",
   "TelegramStart -> TelegramEngineBackend": "Gives the documents the app data of the engine, as the app target does on the Mac",
