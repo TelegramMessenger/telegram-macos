@@ -5,15 +5,17 @@ import Postbox
 
 enum DatabaseKey {
     enum Failure: Error, Equatable, CustomStringConvertible {
-        case damaged, locked, lost, older, passcode
+        case damaged, locked, lost, nameless, older, passcode, unreadable
 
         var description: String {
             switch self {
             case .damaged: "The key of the databases is damaged"
             case .locked: "The system keyring is locked, unlock it and start again"
             case .lost: "The system keyring doesn't have the key of the databases"
+            case .nameless: "device-key.id is missing, and without it the key of the databases can't be found in the system keyring"
             case .older: "This folder belongs to the earlier Telegram client for Linux and Windows, choose another one"
             case .passcode: "The databases are locked with a passcode, and this version can't ask for it yet"
+            case .unreadable: "device-key.id can't be read, another program may be using it"
             }
         }
     }
@@ -39,10 +41,22 @@ enum DatabaseKey {
     }
 
     private static func account(in folder: URL) throws -> String {
-        let file = folder.appendingPathComponent("device-key.id")
-        if let name = try? String(contentsOf: file, encoding: .utf8), UUID(uuidString: name) != nil { return name }
-        guard !FileManager.default.fileExists(atPath: file.path) else { throw Failure.damaged }
-        guard !FileManager.default.fileExists(atPath: folder.appendingPathComponent("storage.key").path) else { throw Failure.older }
+        let file = folder.appendingPathComponent("device-key.id"), stored: Data?
+        do { stored = try Platform.current.regularFiles.withContents(of: file) { $0 } } catch { throw Failure.unreadable }
+        if let stored {
+            guard let name = String(data: stored, encoding: .utf8), UUID(uuidString: name) != nil else { throw Failure.damaged }
+            return name
+        }
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        guard !names.contains("storage.key") else { throw Failure.older }
+        if names.contains(".tempkeyEncrypted.v2") {
+            AppEncryptionParameters.setDeviceKeyProvider({ _, _ in .missing() }, owner: false)
+            switch AppEncryptionParameters(path: folder.path).status() {
+            case .ok, .wrongPasscode: break
+            case .deviceKeyMissing: throw Failure.nameless
+            default: throw Failure.damaged
+            }
+        }
         let name = UUID().uuidString
         try Data(name.utf8).write(to: file, options: .atomic)
         return name
