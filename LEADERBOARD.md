@@ -77,7 +77,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 39 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 40 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 41 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 947 | Legend | 25 | 7 | 314 |
+| 41 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 997 | Legend | 26 | 8 | 314 |
 | 42 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 43 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
 | 44 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
