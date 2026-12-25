@@ -145,7 +145,7 @@ public final class WindowsGeocoder: PlatformGeocoder {
 
     public init(
         host: WindowsGeocoderHost,
-        preferredLanguages: [String] = Locale.preferredLanguages,
+        preferredLanguages: [String] = SystemLanguage.preferredLanguages,
         schedule: @escaping Schedule = WindowsLocation.scheduleOnBackgroundQueue,
         onMain: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
