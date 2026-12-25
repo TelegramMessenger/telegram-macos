@@ -66,7 +66,6 @@ extension ChatController {
         readMark.visible = newest ?? readMark.visible
         let keepsReadState = chatHistoryKeepsReadState(peer: view.peers[location.peerId], chatLocation: location)
         guard let index = readMark.next(canRead: interactiveReadEnabled && !chatHasCoveringModal(context), keepsReadState: keepsReadState) else { return }
-        ChatUIHooks.shared.clearNotifies(location.peerId, index.id)
         context.applyMaxReadIndex(for: location, contextHolder: chatLocationContextHolder, messageIndex: index)
     }
 
