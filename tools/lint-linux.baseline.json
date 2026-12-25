@@ -1,5 +1,5 @@
 {
-  "total": 329,
+  "total": 331,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -20,6 +20,7 @@
     "DocumentXPC",
     "FeatureNavigation",
     "FoundationUtils",
+    "GroupCallScreenUI",
     "HLSPlayback",
     "HiddenChats",
     "HostedRows",
@@ -118,6 +119,7 @@
     "FeatureScreensUI": ["AdminLogFacts", "AppRecovery", "CrashSignalMarker", "NotificationRules"],
     "FoundationUtils": ["FastBlur", "FoundationUtils"],
     "GalleryUI": ["FilePreviewRules", "GalleryPlayer", "GalleryRecognitionModel", "GalleryRules"],
+    "GroupCallScreenUI": ["GroupCallScreenUI"],
     "HLSPlayback": ["HLSPlayback"],
     "HTMLBubbles": ["HTMLBubblePolicy"],
     "HiddenChats": ["HiddenChats", "HiddenSpace", "HiddenSpaceArgon2"],
@@ -146,7 +148,7 @@
     "LoomCompilerXPC": ["LoomAssetHelper", "LoomAssetHelperServer", "LoomCompilerContract", "LoomCompilerCore", "LoomCompilerServer", "LoomCompilerXPC", "LoomTelegramAddons"],
     "LoomPlugins": ["LoomPluginPublish", "LoomPluginPublishing", "LoomPlugins", "LoomPluginsCore"],
     "LoomStore": ["DeveloperSocket", "LoomDeveloperBridge", "LoomDeveloperClient", "LoomStore", "LoomUpdates"],
-    "LoomTelegram": ["LoomTelegram", "loom-screens"],
+    "LoomTelegram": ["LoomDocumentTesting", "LoomTelegram", "loom-screens"],
     "LoomTelegramAPI": ["LoomTelegramAPI", "TextDetection"],
     "LoomTelegramCLI": ["loomc-telegram"],
     "LoomWidgets": ["LoomWidgets"],
