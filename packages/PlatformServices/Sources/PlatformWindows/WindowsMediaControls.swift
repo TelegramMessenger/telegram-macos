@@ -127,11 +127,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
         if shown != nil { host.clear() }
     }
 
-    public static func scheduleOnBackgroundQueue(_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
-        let work = DispatchWorkItem(block: action)
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: work)
-        return PlatformBlockObservation { work.cancel() }
-    }
+    public static let scheduleOnBackgroundQueue: Schedule = PlatformBlockObservation.scheduleOnBackgroundQueue
 
     public func publish(_ item: PlatformNowPlaying?) {
         lock.withLock {

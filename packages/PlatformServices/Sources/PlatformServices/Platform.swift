@@ -235,6 +235,12 @@ public protocol PlatformObservation: AnyObject {
 }
 
 public final class PlatformBlockObservation: PlatformObservation {
+    package static func scheduleOnBackgroundQueue(_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
+        let work = DispatchWorkItem(block: action)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: work)
+        return PlatformBlockObservation { work.cancel() }
+    }
+
     private let lock = NSLock()
     private var onCancel: (() -> Void)?
 
