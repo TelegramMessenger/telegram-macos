@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7310 | Legend | 337 | 60 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 6 | [@vedma1337](https://github.com/vedma1337) | 4758 | Legend | 145 | 35 | 705 |
+| 6 | [@vedma1337](https://github.com/vedma1337) | 4808 | Legend | 146 | 36 | 705 |
 | 7 | [@lincoln-study](https://github.com/lincoln-study) | 4675 | Legend | 83 | 57 | 50 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
@@ -66,7 +66,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@roxyash](https://github.com/roxyash) | 1352 | Legend | 24 | 12 | 6 |
 | 28 | [@TinyFrontier](https://github.com/TinyFrontier) | 1331 | Legend | 20 | 13 | – |
 | 29 | [@shttrkk](https://github.com/shttrkk) | 1312 | Legend | 40 | 13 | 21 |
-| 30 | [@korolevpavel](https://github.com/korolevpavel) | 1188 | Legend | 53 | 4 | 106 |
+| 30 | [@korolevpavel](https://github.com/korolevpavel) | 1217 | Legend | 55 | 4 | 106 |
 | 31 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 32 | [@bozzhik](https://github.com/bozzhik) | 1167 | Legend | 22 | 11 | 103 |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1072 | Legend | 22 | 11 | 31 |
@@ -99,8 +99,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@larrymandes](https://github.com/larrymandes) | 563 | Core | 29 | 2 | 29 |
 | 61 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 62 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 63 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
-| 64 | [@KLFzx](https://github.com/KLFzx) | 508 | Core | 11 | 4 | 3 |
+| 63 | [@KLFzx](https://github.com/KLFzx) | 523 | Core | 12 | 4 | 3 |
+| 64 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
 | 65 | [@waitmyhomie](https://github.com/waitmyhomie) | 503 | Core | 18 | 1 | 34 |
 | 66 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 67 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
@@ -113,16 +113,16 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 75 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 76 | [@vexi1es](https://github.com/vexi1es) | 361 | Core | 9 | 3 | – |
-| 77 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
-| 78 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 79 | [@SrlDnk](https://github.com/SrlDnk) | 309 | Core | 14 | 1 | – |
+| 77 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
+| 78 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
+| 79 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 80 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 81 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 82 | [@jettsba](https://github.com/jettsba) | 289 | Regular | 10 | 1 | – |
 | 83 | [@prorok210](https://github.com/prorok210) | 288 | Regular | 5 | 4 | – |
-| 84 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 85 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
-| 86 | [@expl9dE](https://github.com/expl9dE) | 257 | Regular | 16 | 0 | 3 |
+| 84 | [@expl9dE](https://github.com/expl9dE) | 272 | Regular | 17 | 0 | 3 |
+| 85 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
+| 86 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
 | 87 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 88 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 89 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
