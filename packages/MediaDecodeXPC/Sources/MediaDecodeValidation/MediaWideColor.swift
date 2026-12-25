@@ -41,16 +41,16 @@ struct MediaWideColor {
         gains = (0 ..< 1 << 16).map { Float(gain(Double(Float(bitPattern: UInt32(max(111 << 7, $0)) << 16 + 1 << 15)))) }
     }
 
-    func bgra(_ buffer: MediaPlaneBuffer) -> [UInt8] {
+    func bgra(_ buffer: MediaPlaneBuffer, rows: Range<Int>) -> [UInt8] {
         let (red, blue, weights, gain) = buffer.conversion
         let width = buffer.width, bytes = buffer.bytes, encoded = Self.encoded, green = 1 - weights.0 - weights.1
         func fixed(_ value: Double) -> Int { Int((value * 65536 * 1023 / 255).rounded()) }
         func index(_ value: Int) -> Int { min(1023, max(0, value >> 16)) }
         func byte(_ light: Float) -> UInt8 { encoded[Int(light.bitPattern >> 15)] }
-        let scale = fixed(gain.luma), offset = 32768 - fixed(gain.luma * gain.base), toRed = fixed(red * gain.chroma), toBlue = fixed(blue * gain.chroma)
+        let skipped = width * rows.lowerBound, scale = fixed(gain.luma), offset = 32768 - fixed(gain.luma * gain.base), toRed = fixed(red * gain.chroma), toBlue = fixed(blue * gain.chroma)
         let redToGreen = fixed(red * weights.0 / green * gain.chroma), blueToGreen = fixed(blue * weights.1 / green * gain.chroma)
-        var result = [UInt8](repeating: 255, count: width * buffer.height * 4)
-        for y in 0 ..< buffer.height {
+        var result = [UInt8](repeating: 255, count: width * rows.count * 4)
+        for y in rows {
             let start = y * width
             var chroma = width * buffer.height + y / 2 * ((width + 1) / 2 * 2), shift = (red: 0, green: 0, blue: 0)
             for x in 0 ..< width {
@@ -63,7 +63,7 @@ struct MediaWideColor {
                 var light = reds[red] + greens[green] + blues[blue]
                 let level = light.w + peaks[max(red, green, blue)]
                 light *= gains[Int(level.bitPattern >> 16)]
-                let target = (start &+ x) &* 4
+                let target = (start &+ x &- skipped) &* 4
                 result[target] = byte(light.z)
                 result[target &+ 1] = byte(light.y)
                 result[target &+ 2] = byte(light.x)

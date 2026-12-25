@@ -91,6 +91,7 @@ let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
             ],
+            exclude: [portableOnly ? "Mac" : "Portable"],
             linkerSettings: [
                 .unsafeFlags(coreLinkerFlags),
                 .linkedFramework("VideoToolbox"),
@@ -111,5 +112,4 @@ if portableOnly && hasEngine {
         target.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
         target.linkerSettings = nil
     }
-    package.targets.first { $0.name == "NewsUITests" }?.exclude = ["NewsFeedListMergeHoldTests.swift", "NewsFeedListTouchStopTests.swift", "NewsFeedReader.swift"]
 }

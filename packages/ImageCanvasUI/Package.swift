@@ -7,9 +7,16 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
+let macTests: [Target.Dependency] = portableOnly ? [] : [
+    .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
+    .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), "MediaDecodeXPC",
+]
+let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoStreamingWriterTests.swift", "VideoEditorSpaceKeyTests.swift"]
 
 let package: Package
-if !portableOnly {
+if !portableOnly || hasEngine {
 package = Package(
     name: "ImageCanvasUI",
     platforms: [.macOS(.v10_13)],
@@ -23,8 +30,8 @@ package = Package(
         .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "TelegramContext", path: "../TelegramContext"), .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
         .package(name: "InputDataUI", path: "../InputDataUI"), .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
-        .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"),
-    ],
+        .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"),
+    ] + macPackages,
     targets: [
         .target(name: "CanvasMetrics"),
         .testTarget(name: "CanvasMetricsTests", dependencies: ["CanvasMetrics"]),
@@ -45,11 +52,10 @@ package = Package(
             name: "ImageCanvasUITests",
             dependencies: [
                 "ImageCanvasUI", "PhotoEditing", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
-                .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
-                .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), "MediaDecodeXPC", .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-            ]),
+                .product(name: "LoomUI", package: "Loom"),
+            ] + macTests, exclude: portableOnly ? macTestFiles : []),
     ]
 )
 } else {

@@ -1,8 +1,8 @@
 import Foundation; import LoomCore; import LoomUI
 import PlatformServices
+import SwiftSignalKit
 #if os(macOS)
 import MacPixels
-import SwiftSignalKit
 #else
 import Colors
 #endif
@@ -44,7 +44,6 @@ public extension TextRecognizing {
     }
 }
 
-#if os(macOS)
 @available(macOS 14.0, *)
 public extension TextRecognizing {
     private static let subjectQueue = Queue(name: "org.telegram.Vision.subject", qos: .userInitiated)
@@ -66,4 +65,3 @@ public extension TextRecognizing {
         } |> runOn(subjectQueue)
     }
 }
-#endif

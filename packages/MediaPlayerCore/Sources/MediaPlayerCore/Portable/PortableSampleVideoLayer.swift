@@ -70,7 +70,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         lock.withLock { entries.append(entry) }
         guard display != .hidden else { return onMain { $0.advance() } }
         Self.decoding.async { [weak self] in
-            let pixels = buffer.bgra()
+            let pixels = buffer.bgra(processors: ProcessInfo.processInfo.activeProcessorCount)
             DispatchQueue.main.async {
                 entry.pixels = pixels
                 self?.advance()

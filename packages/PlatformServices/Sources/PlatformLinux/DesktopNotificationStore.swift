@@ -150,7 +150,8 @@ public struct DesktopNotificationStore {
         if let replacement = supersededReplacements.removeValue(forKey: ticket), replacement.id == id,
            let delivered = deliveredRecords[key], delivered.id == id, delivered.ticket < ticket {
             deliveredRecords[key] = replacement
-            return Update(commands: commands, events: [.delivered(replacement.notification)])
+            return Update(commands: commands, events: [.delivered(replacement.notification)],
+                          supersededTickets: releaseOlderEdits(for: key, before: ticket))
         }
         if let pending = current {
             let isCurrent = pending.id == id || deliveredRecords[key]?.id == id
@@ -165,6 +166,12 @@ public struct DesktopNotificationStore {
         return Update(commands: commands)
     }
 
+    private mutating func releaseOlderEdits(for key: Key, before ticket: UInt64) -> [UInt64] {
+        let older = supersededReplacements.keys.filter { $0 < ticket && tickets[$0] == key }
+        for previous in older { supersededReplacements[previous] = nil }
+        return older
+    }
+
     private mutating func supersede(_ older: ArraySlice<Record>, keeping id: UInt32, update: inout Update) {
         update.supersededTickets = older.map(\.ticket)
         guard let previous = older.first?.id, previous != 0, previous != id else { return }
@@ -175,6 +182,9 @@ public struct DesktopNotificationStore {
     private mutating func deliver(_ record: Record, for key: Key, id: UInt32, update: Update = Update()) -> Update {
         var pending = record
         var update = update
+        if pending.id != 0 {
+            update.supersededTickets += releaseOlderEdits(for: key, before: pending.ticket)
+        }
         update.events.append(.delivered(pending.notification))
         let closed = (closedEarly.removeValue(forKey: id) ?? 0) >= pending.ticket || (pending.replacementClosed && pending.id == id)
         defer { earlyResponses.removeAll { $0.id == id } }

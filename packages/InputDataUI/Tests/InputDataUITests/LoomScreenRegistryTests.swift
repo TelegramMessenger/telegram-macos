@@ -177,4 +177,56 @@ final class LoomScreenRegistryTests: XCTestCase {
         }
         XCTAssertNil(released)
     }
+
+    func testAPageOpensAModalFromItsRowAndHearsItsResult() throws {
+        let window = UITestBootstrap.window(420, 300, titled: true, key: true)
+        defer { window.close() }
+        let libraries = LoomTelegramLibraries.registry()
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in window }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }, opens: { id, _ in id == "test.registry.taken" }))
+        let environment = LoomUIEnvironment {
+            var context = LoomUIContext(theme: .light, localize: { $0 })
+            context.libraries = libraries
+            return context
+        }
+        try register("test.registry.details", """
+        meta presentation = "modal"
+        import app
+        import ui
+        state name = ""
+        on save() { ui.done(name + "!") }
+        on leave() { app.closeModal(true) }
+        on cancel() { app.closeModal(false) }
+        ScrollView { Text(name).id("name") }
+        """, libraries: libraries)
+        try register("test.registry.list", """
+        import app
+        state answers = []
+        on open(id) { app.presentModal(id, ["name": "Laptop"], "row", "closed") }
+        on closed(result) { answers = answers + [result ?? "none"] }
+        ScrollView { Text("Row").id("row") }
+        """, libraries: libraries)
+        let list = try XCTUnwrap(LoomScreens.controller("test.registry.list", environment: environment) as? LoomScreenController)
+        window.contentView?.addSubview(list.view)
+        func answers() -> [String] { list.loomView?.runtime.value(of: "answers")?.asList?.map(\.text) ?? [] }
+        func expect(_ answer: String, _ action: () throws -> Void) rethrows {
+            let before = answers()
+            try autoreleasepool { try action() }
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in answers().count > before.count }, object: nil)
+            _ = XCTWaiter.wait(for: [closed], timeout: 5)
+            XCTAssertEqual(answers(), before + [answer])
+        }
+        for (event, answer) in [("save", "Laptop!"), ("leave", "none"), ("cancel", "none")] {
+            try expect(answer) {
+                list.handle("open", [.string("test.registry.details")])
+                let modal = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
+                _ = modal.screen.view
+                XCTAssertEqual(modal.screen.loomView?.element(id: "name")?.style.text, "Laptop")
+                modal.screen.handle(event)
+                #if !os(macOS)
+                window.sendEvent(UITestBootstrap.event(.mouseDown, in: window))
+                #endif
+            }
+        }
+        for id in ["test.registry.missing", "test.registry.taken"] { expect("none") { list.handle("open", [.string(id)]) } }
+    }
 }
