@@ -112,7 +112,7 @@ public extension PlatformServicing {
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var mediaFiles: PlatformMediaFiles? { nil }
     var pictures: PlatformPictures { HeadlessPictures() }
-    var audio: PlatformAudio { UnavailableAudio() }
+    var audio: PlatformAudio { Platform.installedAudio ?? UnavailableAudio() }
     var callSound: PlatformCallSound { UnavailableCallSound() }
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { nil }
     var biometricsAvailable: Bool { false }
@@ -180,6 +180,7 @@ public enum Platform {
     }
     private static let lock = NSLock()
     private static var installed: PlatformServicing?
+    private static var output: PlatformAudio?
 
     public static var current: PlatformServicing {
         lock.withLock {
@@ -224,11 +225,13 @@ public enum Platform {
         lock.withLock { installed = services }
     }
 
-    public static func installAudio(_ audio: PlatformAudio) -> Bool {
-        guard let platform = current as? HeadlessPlatform else { return false }
-        platform.audio = audio
-        return true
+    @discardableResult
+    public static func installAudio(_ audio: PlatformAudio?) -> Bool {
+        lock.withLock { output = audio }
+        return audio.map { current.audio === $0 } ?? true
     }
+
+    static var installedAudio: PlatformAudio? { lock.withLock { output } }
 }
 
 public protocol PlatformObservation: AnyObject {

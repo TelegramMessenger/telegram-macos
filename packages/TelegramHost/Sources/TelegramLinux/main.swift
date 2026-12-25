@@ -29,6 +29,7 @@ func report(_ message: String) { FileHandle.standardError.write(Data((message + 
 
 do {
     LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make()))
+    StartSound.install()
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {

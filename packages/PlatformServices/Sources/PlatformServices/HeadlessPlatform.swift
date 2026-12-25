@@ -30,7 +30,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let codeSigning: PlatformCodeSigning
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
-    var audio: PlatformAudio
+    private let ownAudio: PlatformAudio?
+    var audio: PlatformAudio { ownAudio ?? Platform.installedAudio ?? UnavailableAudio() }
     let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
     let webViews: PlatformWebViews?
@@ -65,7 +66,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.mediaControls = mediaControls
         self.videoEncoder = videoEncoder
         self.speech = speech
-        self.audio = audio ?? UnavailableAudio()
+        ownAudio = audio
         self.callSound = callSound ?? UnavailableCallSound()
         self.videoMedia = videoMedia
         self.webViews = webViews
