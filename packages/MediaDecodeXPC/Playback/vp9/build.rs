@@ -118,7 +118,7 @@ fn main() {
     fs::write(output.join("vpx_config.h"), config).unwrap();
     fs::write(output.join("vpx_version.h"), VERSION).unwrap();
     for (name, definitions) in FUNCTIONS {
-        let definitions = fs::read_to_string(library.join(definitions)).unwrap();
+        let definitions = fs::read_to_string(library.join(definitions)).unwrap().replace("\r\n", "\n");
         fs::write(output.join(name).with_extension("h"), functions(name, &definitions, levels, &mut pointers, &mut choices)).unwrap();
     }
     let select = format!("#include \"vp9_rtcd.h\"\n#include \"vpx_dsp_rtcd.h\"\n#include \"vp9/common/vp9_reconintra.h\"\nint playback_vp9_fits(const tran_low_t *input, int count);\n{pointers}\nvoid playback_vp9_select(int level) {{\n{choices}    vp9_init_intra_predictors();\n}}\n");
