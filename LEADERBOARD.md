@@ -95,9 +95,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 56 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 57 | [@govbss-spec](https://github.com/govbss-spec) | 667 | Legend | 17 | 7 | 6 |
 | 58 | [@VolokhMike](https://github.com/VolokhMike) | 667 | Legend | 8 | 5 | 231 |
-| 59 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
-| 60 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 61 | [@larrymandes](https://github.com/larrymandes) | 623 | Legend | 33 | 2 | 29 |
+| 59 | [@larrymandes](https://github.com/larrymandes) | 661 | Legend | 34 | 2 | 29 |
+| 60 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
+| 61 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 62 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 63 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 64 | [@gulldan](https://github.com/gulldan) | 614 | Legend | 8 | 6 | 113 |
