@@ -14,6 +14,7 @@ import InstantPageRendering
 import InstantPageUI
 import StatisticsUI
 import FeatureNavigation
+import GalleryUI
 import FeatureScreensUI
 import Foundation
 import HTMLBubbles
@@ -25,6 +26,7 @@ import InputView
 import LockdownDialogs
 import LoomCore
 import LoomUI
+import LottiePlayer
 import MediaRecorder
 import NewsUI
 import PeerMediaUI
@@ -99,15 +101,14 @@ public enum AppHooks {
 
     public static func media(_ account: @escaping () -> (any AppAccountContext)?) -> MediaRenderHooks {
         MediaRenderHooks(interactiveSymbolData: { account()?.diceCache.interactiveSymbolData(baseSymbol: $0, synchronous: $1) ?? .complete() },
-                         savePanel: { FeatureFilePanelsHooks.savePanel(file: $0, ext: $1, for: $2, defaultName: $3) }, showSavedPathSuccess: { FeatureFilePanelsHooks.showSavedPathSuccess($0) },
-                         activeWindow: { InputDataUIHooks.shared.mainWindow() }, confirmLockdownCategory: {
-            confirmLockdownCategory(for: $0, category: $1, scope: $2, title: $3, information: $4, action: $5, blockedInformation: $6, useLoomCaption: $7, completion: $8)
-        }, alert: { LoomAppUI.info($1, for: $0) }, toast: { window, text, button, callback in
-            LoomAppUI.toast(text, button: button, for: window, callback: callback.map { action in { _ in action() } })
-        }, presentStickerPreview: { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) })
+                         presentStickerPreview: { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) }, makeLottieRendererFromData: { data, fitzModifier, maximumOutputSize in
+            LottieRemoteHooks.makeRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize).map { renderer in
+                MediaLottieRenderer(endFrame: { renderer.endFrame() }, renderFrameIfPossible: { renderer.renderFrameIfPossible(with: $0, pixels: &$1, width: $2, height: $3, bytesPerRow: $4) })
+            }
+        })
     }
 
-    public static func install(account: @escaping () -> (any AppAccountContext)?) {
+    public static func install(account: @escaping () -> (any AppAccountContext)?, appUpdateState: @escaping () -> Signal<Value?, NoError>? = { nil }) {
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
         ShareUIHooks.install(shareHooks())
@@ -122,6 +123,8 @@ public enum AppHooks {
         VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()
         ChatHistoryUIHooks.install(history)
         PeerModerationHooks.install(moderation)
+        AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, shouldBlur: false, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
+        LockdownChatNavigationHooks.isOpen = { context, peerId in context.bindings.rootNavigation().stack.contains { chatSession($0)?.chatLocation.peerId == peerId } }
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
         register(.linkPreview, or: nil) { context, preview in
             context.loomAppData.linkPreview(existing: preview.existingURL) { [weak preview] url, webpage in
@@ -134,6 +137,7 @@ public enum AppHooks {
             LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(draft.inputText)], native: ["entities": draft.messageTextEntities(), "draft": draft, "onUse": onUse, "analyticsContext": analyticsContext], window: window)
         }
         installNews()
+        installSettings(appUpdateState: appUpdateState)
         register(.articleData, or: nil) { context, article in
             context.loomAppData.article(InstantPageStoredState.self) { [weak article] source, widths, update in
                 article?.subscribe(source, widths: widths, update: update) ?? {}
@@ -169,6 +173,7 @@ public enum AppHooks {
         }
         AppActions.register(.featureOpenQrStudio) { showQrStudio(context: $0, peerId: $1.0, morphSource: $1.1, analyticsContext: $1.2) }
         AppActions.register(.dataUsageClearWidgetStorage) { HTMLWidgetStorage.shared.removeAll(basePath: $0.account.basePath, peerId: $1) }
+        installPortableActions()
     }
 
     static func register<Input, Output>(_ action: AppAction<Input, Output>, or unavailable: @autoclosure @escaping () -> Output, _ handler: @escaping (any AppAccountContext, Input) -> Output) {

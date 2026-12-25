@@ -162,6 +162,208 @@
           }
         }
       }
+    },
+    "failureShort": {
+      "libraries": {
+        "proxy.settings": {
+          "value": {
+            "enabled": true,
+            "selectedKind": "socks5",
+            "serverCount": 3,
+            "calls": true
+          }
+        },
+        "proxy.servers": {
+          "value": {
+            "saved": [
+              {
+                "id": "p1",
+                "kind": "socks5",
+                "active": true,
+                "selected": true,
+                "network": "online",
+                "availability": "available",
+                "seconds": 0.084,
+                "address": "",
+                "host": "proxy.example.com",
+                "port": "1080"
+              },
+              {
+                "id": "p2",
+                "kind": "mtp",
+                "active": false,
+                "selected": false,
+                "network": "online",
+                "availability": "unavailable",
+                "seconds": 0,
+                "address": "",
+                "host": "1.2.3.4",
+                "port": "443",
+                "failure": "ProxySettings.Error.Silent"
+              },
+              {
+                "id": "p3",
+                "kind": "web",
+                "active": false,
+                "selected": false,
+                "network": "online",
+                "availability": "checking",
+                "seconds": 0,
+                "address": "Office relay",
+                "host": "relay.example.org",
+                "port": "8443"
+              }
+            ],
+            "active": {
+              "id": "p1",
+              "kind": "socks5",
+              "active": true,
+              "selected": true,
+              "network": "online",
+              "availability": "available",
+              "seconds": 0.084,
+              "address": "",
+              "host": "proxy.example.com",
+              "port": "1080"
+            }
+          }
+        }
+      }
+    },
+    "failureLong": {
+      "libraries": {
+        "proxy.settings": {
+          "value": {
+            "enabled": true,
+            "selectedKind": "socks5",
+            "serverCount": 3,
+            "calls": true
+          }
+        },
+        "proxy.servers": {
+          "value": {
+            "saved": [
+              {
+                "id": "p1",
+                "kind": "socks5",
+                "active": true,
+                "selected": true,
+                "network": "online",
+                "availability": "available",
+                "seconds": 0.084,
+                "address": "",
+                "host": "proxy.example.com",
+                "port": "1080"
+              },
+              {
+                "id": "p2",
+                "kind": "mtp",
+                "active": false,
+                "selected": false,
+                "network": "online",
+                "availability": "unavailable",
+                "seconds": 0,
+                "address": "relay.moscow-office.example.org/telegram/access-point-4",
+                "host": "149.154.167.51",
+                "port": "443",
+                "failure": "ProxySettings.Error.Unreachable"
+              },
+              {
+                "id": "p3",
+                "kind": "web",
+                "active": false,
+                "selected": false,
+                "network": "online",
+                "availability": "checking",
+                "seconds": 0,
+                "address": "Office relay",
+                "host": "relay.example.org",
+                "port": "8443"
+              }
+            ],
+            "active": {
+              "id": "p1",
+              "kind": "socks5",
+              "active": true,
+              "selected": true,
+              "network": "online",
+              "availability": "available",
+              "seconds": 0.084,
+              "address": "",
+              "host": "proxy.example.com",
+              "port": "1080"
+            }
+          }
+        }
+      }
+    },
+    "failureLongRtl": {
+      "direction": "rtl",
+      "libraries": {
+        "proxy.settings": {
+          "value": {
+            "enabled": true,
+            "selectedKind": "socks5",
+            "serverCount": 3,
+            "calls": true
+          }
+        },
+        "proxy.servers": {
+          "value": {
+            "saved": [
+              {
+                "id": "p1",
+                "kind": "socks5",
+                "active": true,
+                "selected": true,
+                "network": "online",
+                "availability": "available",
+                "seconds": 0.084,
+                "address": "",
+                "host": "proxy.example.com",
+                "port": "1080"
+              },
+              {
+                "id": "p2",
+                "kind": "mtp",
+                "active": false,
+                "selected": false,
+                "network": "online",
+                "availability": "unavailable",
+                "seconds": 0,
+                "address": "relay.moscow-office.example.org/telegram/access-point-4",
+                "host": "149.154.167.51",
+                "port": "443",
+                "failure": "ProxySettings.Error.Unreachable"
+              },
+              {
+                "id": "p3",
+                "kind": "web",
+                "active": false,
+                "selected": false,
+                "network": "online",
+                "availability": "checking",
+                "seconds": 0,
+                "address": "Office relay",
+                "host": "relay.example.org",
+                "port": "8443"
+              }
+            ],
+            "active": {
+              "id": "p1",
+              "kind": "socks5",
+              "active": true,
+              "selected": true,
+              "network": "online",
+              "availability": "available",
+              "seconds": 0.084,
+              "address": "",
+              "host": "proxy.example.com",
+              "port": "1080"
+            }
+          }
+        }
+      }
     }
   }
 }

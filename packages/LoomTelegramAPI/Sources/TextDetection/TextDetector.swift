@@ -15,25 +15,6 @@ public struct DetectedText: Equatable {
 }
 
 public enum TextDetector {
-    public static func matches(in text: String, links: Bool, phoneNumbers: Bool) -> [DetectedText] {
-        #if canImport(Darwin)
-        guard phoneNumbers || mayHoldLink(text) else { return [] }
-        let end = ProcessInfo.processInfo.systemUptime + longestSearch
-        return systemMatches(in: text, links: links, phoneNumbers: phoneNumbers) { ProcessInfo.processInfo.systemUptime >= end }
-        #else
-        return portableMatches(in: text, links: links ? detectedTextLinks(in: text).map(\.range) : [], phoneNumbers: phoneNumbers)
-        #endif
-    }
-
-    public static func firstLink(in text: String) -> Range<Int>? {
-        #if canImport(Darwin)
-        guard mayHoldLink(text) else { return nil }
-        return linkDetector?.firstMatch(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)).flatMap(detected)?.range
-        #else
-        return matches(in: text, links: true, phoneNumbers: false).first?.range
-        #endif
-    }
-
     static func portableMatches(in text: String, links: [NSRange], phoneNumbers: Bool) -> [DetectedText] {
         let source = text as NSString
         let found = links.filter { $0.length > 0 }.map { range in
@@ -73,6 +54,17 @@ public enum TextDetector {
     }
 
     #if canImport(Darwin)
+    public static func matches(in text: String, links: Bool, phoneNumbers: Bool) -> [DetectedText] {
+        guard phoneNumbers || mayHoldLink(text) else { return [] }
+        let end = ProcessInfo.processInfo.systemUptime + longestSearch
+        return systemMatches(in: text, links: links, phoneNumbers: phoneNumbers) { ProcessInfo.processInfo.systemUptime >= end }
+    }
+
+    public static func firstLink(in text: String) -> Range<Int>? {
+        guard mayHoldLink(text) else { return nil }
+        return linkDetector?.firstMatch(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)).flatMap(detected)?.range
+    }
+
     private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
     private static let phoneNumberDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.phoneNumber.rawValue)
     private static let combinedDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.link, .phoneNumber]).rawValue)
@@ -115,6 +107,14 @@ public enum TextDetector {
         guard result.resultType == .link || result.resultType == .phoneNumber else { return nil }
         return DetectedText(kind: result.resultType == .link ? .link : .phoneNumber,
                             range: result.range.location ..< result.range.location + result.range.length, url: result.url?.absoluteString)
+    }
+    #else
+    public static func matches(in text: String, links: Bool, phoneNumbers: Bool) -> [DetectedText] {
+        portableMatches(in: text, links: links ? detectedTextLinks(in: text).map(\.range) : [], phoneNumbers: phoneNumbers)
+    }
+
+    public static func firstLink(in text: String) -> Range<Int>? {
+        matches(in: text, links: true, phoneNumbers: false).first?.range
     }
     #endif
 }

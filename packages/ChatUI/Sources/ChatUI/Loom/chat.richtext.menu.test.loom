@@ -93,11 +93,11 @@ test "The toolbar table menu inside a compact borderless table lists the table a
 }
 
 test "The format menu checks the current style and marks, and locks premium items for a free user" {
-    handle("formatMenu", args: [["premium": false, "style": "heading2", "bold": true, "italic": false, "underline": false, "strikethrough": false, "code": true, "spoiler": false, "inlineButton": true, "buttonRow": false]])
+    handle("formatMenu", args: [["premium": false, "style": "heading2", "bold": true, "italic": false, "underline": false, "strikethrough": false, "code": true, "spoiler": false, "inlineButton": false, "buttonRow": true]])
     expect(state("items")[0].title == "Heading")
     expect(state("items")[0].glyph == "menu_heading")
-    expect(state("items")[0].items[0] == ["spans": [["text": "Heading 1", "size": 16, "weight": "bold", "color": "text"]], "height": 28, "spansTop": 0, "title": "Heading 1", "glyph": "menu_heading_1", "id": "heading1", "checked": false, "lock": true])
-    expect(state("items")[0].items[1] == ["spans": [["text": "Heading 2", "size": 15, "weight": "bold", "color": "text"]], "height": 26, "spansTop": 0, "title": "Heading 2", "glyph": "menu_heading_2", "id": "heading2", "checked": true, "lock": true])
+    expect(state("items")[0].items[0] == ["spans": [["text": "Heading 1", "size": 16, "weight": "bold", "color": "text"]], "height": 28.0, "title": "Heading 1", "glyph": "menu_heading_1", "id": "heading1", "checked": false, "lock": true])
+    expect(state("items")[0].items[1] == ["spans": [["text": "Heading 2", "size": 15, "weight": "bold", "color": "text"]], "height": 27.0, "title": "Heading 2", "glyph": "menu_heading_2", "id": "heading2", "checked": true, "lock": true])
     expect(count(state("items")[0].items) == 6)
     expect(slice(state("items"), 1, 13) == [
         ["title": "Text", "glyph": "menu_text", "id": "body", "checked": false, "lock": false],
@@ -110,16 +110,18 @@ test "The format menu checks the current style and marks, and locks premium item
         ["title": "Spoiler", "glyph": "menu_spoiler", "id": "spoiler", "checked": false],
         ["title": "Formula", "glyph": "menu_formula", "id": "formula", "lock": true],
         ["separator": true],
-        ["title": "Button", "glyph": "menu_add_button", "id": "inlineButton", "lock": true, "enabled": true],
-        ["title": "Button Row", "glyph": "menu_button_row", "id": "buttonRow", "lock": true, "enabled": false],
+        ["title": "Button", "glyph": "menu_add_button", "id": "inlineButton", "lock": true, "enabled": false],
+        ["title": "Button Row", "glyph": "menu_button_row", "id": "buttonRow", "lock": true, "enabled": true],
     ])
 }
 
 test "The format menu for a premium user on body text unlocks the headings and checks Text" {
-    handle("formatMenu", args: [["premium": true, "style": "body", "bold": false, "italic": false, "underline": false, "strikethrough": false, "code": false, "spoiler": true, "inlineButton": false, "buttonRow": true]])
-    expect(state("items")[0].items[5] == ["spans": [["text": "Heading 6", "size": 12, "weight": "medium", "color": "text"]], "height": 26, "spansTop": 0, "title": "Heading 6", "glyph": "menu_heading_6", "id": "heading6", "checked": false, "lock": false])
+    handle("formatMenu", args: [["premium": true, "style": "body", "bold": false, "italic": false, "underline": false, "strikethrough": false, "code": false, "spoiler": true, "inlineButton": true, "buttonRow": false]])
+    expect(state("items")[0].items[5] == ["spans": [["text": "Heading 6", "size": 12, "weight": "medium", "color": "text"]], "height": 26, "title": "Heading 6", "glyph": "menu_heading_6", "id": "heading6", "checked": false, "lock": false])
     expect(state("items")[1] == ["title": "Text", "glyph": "menu_text", "id": "body", "checked": true, "lock": false])
     expect(state("items")[9] == ["title": "Formula", "glyph": "menu_formula", "id": "formula", "lock": false])
+    expect(state("items")[11] == ["title": "Button", "glyph": "menu_add_button", "id": "inlineButton", "lock": false, "enabled": true])
+    expect(state("items")[12] == ["title": "Button Row", "glyph": "menu_button_row", "id": "buttonRow", "lock": false, "enabled": false])
 }
 
 test "The list menu checks the current marker and is disabled in a table except indentation" {
@@ -145,10 +147,33 @@ test "A mixed list selection checks nothing and none is checked outside lists" {
 test "The quote menu offers quote, pull quote and code block, disabled in a table" {
     handle("quoteMenu", args: [["inTable": true]])
     expect(state("items") == [
-        ["title": "Quote", "glyph": "menu_quote", "id": "quote", "enabled": false],
+        ["title": "Quote", "glyph": "menu_quote", "id": "blockQuote", "enabled": false],
         ["title": "Pull Quote", "glyph": "menu_pullquote", "id": "pullQuote", "enabled": false],
         ["title": "Code Block", "glyph": "menu_code", "id": "codeBlock", "enabled": false],
     ])
+}
+
+test "Quote transformations preserve code and pull quote precedence at both steps" {
+    handle("quoteTransform", args: [["command": "blockQuote", "phase": "before", "inCodeBlock": true, "inPullQuote": true]])
+    expect(state("items") == "codeBlock")
+    handle("quoteTransform", args: [["command": "blockQuote", "phase": "before", "inCodeBlock": false, "inPullQuote": true]])
+    expect(state("items") == "pullQuote")
+    handle("quoteTransform", args: [["command": "blockQuote", "phase": "before", "inCodeBlock": false, "inPullQuote": false]])
+    expect(state("items") == nil)
+    handle("quoteTransform", args: [["command": "blockQuote", "phase": "after", "inCodeBlock": false, "inPullQuote": false]])
+    expect(state("items") == "blockQuote")
+    handle("quoteTransform", args: [["command": "pullQuote", "phase": "before", "inCodeBlock": true, "inPullQuote": false]])
+    expect(state("items") == "codeBlock")
+    handle("quoteTransform", args: [["command": "pullQuote", "phase": "before", "inCodeBlock": false, "inPullQuote": true]])
+    expect(state("items") == nil)
+    handle("quoteTransform", args: [["command": "pullQuote", "phase": "after", "inCodeBlock": false, "inPullQuote": false]])
+    expect(state("items") == "pullQuote")
+    handle("quoteTransform", args: [["command": "codeBlock", "phase": "before", "inCodeBlock": false, "inPullQuote": true]])
+    expect(state("items") == "pullQuote")
+    handle("quoteTransform", args: [["command": "codeBlock", "phase": "after", "inCodeBlock": false, "inPullQuote": false]])
+    expect(state("items") == "codeBlock")
+    handle("quoteTransform", args: [["command": "codeBlock", "phase": "after", "inCodeBlock": true, "inPullQuote": false]])
+    expect(state("items") == nil)
 }
 
 test "The attach menu offers media, file, location and audio, locked for a free user" {

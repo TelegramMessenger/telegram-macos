@@ -129,14 +129,17 @@ public enum ProxyLoomScreens {
             let disposable = (settings |> deliverOnMainQueue).start(next: { send(proxySettingsRecord($0)) })
             return { disposable.dispose() }
         }
+        if let check = ProxyCheckWatch.engine?(list.network) {
+            var watch: ProxyCheckWatch? = ProxyCheckWatch(settings, list.network.connectionStatus, check: check) { plan in
+                list.current = plan.settings
+                send(proxyServersRecord(plan.settings, plan.connection, id: list.id, status: plan.status, failure: plan.failure))
+            }
+            return { _ = watch; watch = nil }
+        }
         let statuses = ProxyServersStatuses(network: list.network, servers: settings |> map { $0.servers })
         let disposable = combineLatest(queue: .mainQueue(), settings, list.network.connectionStatus, statuses.statuses()).start(next: { settings, connection, values in
             list.current = settings
-            let network = proxyNetworkState(connection)
-            func record(_ server: ProxyServerSettings) -> Value {
-                proxyServerRecord(server, id: list.id(for: server), settings: settings, network: network, status: values[server])
-            }
-            send(["saved": .list(settings.servers.map(record)), "active": settings.effectiveActiveServer.map(record) ?? .null])
+            send(proxyServersRecord(settings, connection, id: list.id, status: { values[$0] }))
         })
         return { disposable.dispose(); _ = statuses }
     }

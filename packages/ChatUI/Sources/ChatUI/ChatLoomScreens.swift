@@ -58,7 +58,7 @@ public enum ChatLoomScreens {
             removeChatInteractively(context: context, peerId: input.0, threadId: input.1, offerDeleteForAll: true)
         }
         AppActions.register(.chatCloseDeletedSavedChat) { context, threadId in
-            closeDeletedSavedChat(context: context, threadId: threadId)
+            SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: context.peerId, threadId: threadId)
         }
         AppActions.register(.chatConfirmDiscardRecording) { context, input in
             func check<C: AccountContextProtocol>(_ ctx: C) -> Bool {

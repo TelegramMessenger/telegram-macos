@@ -1,5 +1,9 @@
-test "search matches emoji and multi-unit prefixes by character count" {
-    expect(matches("👍Yes", lower("👍"), count(lower("👍"))))
-    expect(!matches("No", lower("👍"), count(lower("👍"))))
-    expect(matches("İzmir", lower("İ"), count(lower("İ"))))
+test "the search keeps the values with the typed words" {
+    set(values: [["title": "👍Yes"], ["title": "No"], ["title": "İzmir"], ["title": "New York"], ["title": "Nice"], ["title": "Oslo"], ["title": "Bern"], ["title": "Rome"], ["title": "Riga"], ["title": "Kyiv"], ["title": "Paris"]])
+    set(query: "👍")
+    expect(element("value-0").exists && !element("value-1").exists)
+    set(query: "İ")
+    expect(element("value-2").exists && !element("value-1").exists)
+    set(query: "new york")
+    expect(element("value-3").exists && !element("value-1").exists)
 }

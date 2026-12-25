@@ -48,7 +48,7 @@ final class ChatSearchController {
     private let query: ValuePromise<SearchStateQuery> = ValuePromise()
     private let disposable = MetaDisposable()
     private var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
-    private let inputContextHelper: any ChatSearchInputContextHelper
+    private let inputContextHelper: (any ChatSearchInputContextHelper)?
     private let inputInteraction = CSearchInteraction()
     private let loadingDisposable = MetaDisposable()
     private let tokenDisposable = MetaDisposable()
@@ -78,7 +78,7 @@ final class ChatSearchController {
         self.chatInteraction = ChatInteraction(chatLocation: chatInteraction.chatLocation, context: chatInteraction.interactionContext, mode: chatInteraction.mode)
         self.chatInteraction.inheritedAnalyticsContext = origin
         self.chatInteraction.update { $0.updatingHeader { $0.peer = chatInteraction.presentation.peer } }
-        self.inputContextHelper = ChatHeaderPanelsHooks.shared.makeSearchInputContextHelper(self.chatInteraction)
+        self.inputContextHelper = ChatHeaderPanelsHooks.makeSearchInputContextHelper(self.chatInteraction)
 
         if let initialString {
             searchView.setString(initialString)
@@ -153,7 +153,7 @@ final class ChatSearchController {
 
     private func showResults(_ result: ChatPresentationInputQueryResult?, selectIndex: Int?, animated: Bool) {
         guard let document else { return }
-        inputContextHelper.present(result: result, in: document, anchor: "glass.panels", selectIndex: selectIndex, animated: animated)
+        inputContextHelper?.present(result: result, in: document, anchor: "glass.panels", selectIndex: selectIndex, animated: animated)
     }
 
     private func initialize(_ state: ChatHeaderState, document: ChatHeaderDocumentView) {
@@ -303,7 +303,7 @@ final class ChatSearchController {
     func updateLayout(width: CGFloat, animated: Bool) {
         self.width = width
         placeRow(animated: animated)
-        if let document { inputContextHelper.updateLayout(in: document) }
+        if let document { inputContextHelper?.updateLayout(in: document) }
     }
 
     private func placeRow(animated: Bool, counts: Bool = false) {
@@ -320,7 +320,7 @@ final class ChatSearchController {
         disposable.set(nil)
         contextQueryState?.1.dispose()
         contextQueryState = nil
-        inputContextHelper.dismiss()
+        inputContextHelper?.dismiss()
         parentInteractions.loadingMessage.set(.single(false))
         resetResults()
     }
@@ -406,7 +406,7 @@ final class ChatSearchController {
         let context = chatInteraction.interactionContext
         if case let .emojiTag(tag) = searchView.tokenState {
             images?.deferred = (ChatHeaderClusterImages.prefix + "tag.\(tag.file.fileId.id)", { [account = context.account] size, scale in
-                ChatHeaderPanelsHooks.shared.emojiImage(tag.file, account, size, scale, theme.colors.accent)
+                customEmojiImage(tag.file, account: account, size: size, scale: scale, textColor: theme.colors.accent)
             })
         } else { images?.deferred = nil }
         var fields: LoomRecord = [

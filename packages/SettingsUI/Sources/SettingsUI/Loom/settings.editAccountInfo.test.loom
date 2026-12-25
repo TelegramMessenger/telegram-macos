@@ -16,6 +16,19 @@ test "name fields fit the identity card at narrow width" {
     expect(element("last_name").frame.height == 33)
 }
 
+test "a last name alone becomes the first name and spaces around a name go" {
+    set(firstName: " ", lastName: " Kovalenko ")
+    handle("done")
+    expectCall("account.updateProfile", args: ["Kovalenko", "", nil], count: 1)
+}
+
+test "a name of spaces stays open" {
+    set(firstName: "  ", lastName: "")
+    handle("done")
+    expectCall("account.updateProfile", count: 0)
+    expectCall("ui.shake", args: ["first_name"], count: 1)
+}
+
 test "name fields fit the identity card at default width" {
     scenario("default")
     set(layout: 0)

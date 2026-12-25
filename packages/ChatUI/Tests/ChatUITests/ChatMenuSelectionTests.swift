@@ -180,7 +180,6 @@ extension ChatHistoryMediaModeTests {
         let chat = try resizeConversation(id: id, title: "Copied rows"), interaction = chat.interaction
         let context = try sharedCardAccount()
         interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }
-        MediaFetchPolicyHooks.install(.init())
         let group = album ? MessageGroupInfo(stableId: UInt32(id)) : nil
         var messages: [Message] = []
         for (index, line) in lines.enumerated() {

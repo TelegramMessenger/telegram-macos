@@ -24,7 +24,9 @@ Shortcuts changed on the Keyboard Shortcuts page are kept for the next start: `K
 
 One copy runs for each folder. A second start with a `tg:` link hands it to the running copy and ends with 0 (`StartLinks`). The link is the first argument after the program's own options, as the desktop file passes it, or stands behind `--`, as the command in the Windows registry does. Nothing behind `--` is read as an option. Without a link the second start stops with a message. `StartFolder` keeps the links until the main window can open them, also while the passcode is asked for.
 
-It connects through the SOCKS5 proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). The setting `usesSystemProxy` turns that off. On Windows it also follows a proxy that is turned on, off or changed while the program runs.
+Speech becomes text on the computer itself: a voice message, a recording before it is sent and dictation. `connectSpeech` in `AppWiring` gives the accounts to `SpeechModels`, for this program and for the Mac app. The list of models and the models come from the server of a signed-in account and lie in `OnDeviceSpeech` in the folder of the accounts. An account on the test servers gets none, so without `--production` speech stays off.
+
+It connects through the SOCKS5 or HTTP proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). The setting `usesSystemProxy` turns that off. On Windows it also follows a proxy that is turned on, off or changed while the program runs.
 
 Each start on Linux makes the program the one that opens `tg:` links of the desktop (`DesktopLinkHandler.registerUnlessTaken`): it writes a desktop file and the default for `x-scheme-handler/tg`, or names the `telegram.desktop` of an installed package. A link scheme that another program has stays with it.
 
@@ -34,7 +36,7 @@ The tray icon (`StartTray`) follows the switch in General Settings. A click on i
 
 ## Build and run
 
-Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [the call library](../../core-xprojects/calls/README.md#build) need, with its submodules, and stage the engine once. The first build also builds the call library and the 3D model helper. On Windows the build copies the Swift runtime DLLs from PATH so the isolated helper can load them. On Linux it also builds FFmpeg and the helpers for photos, video, audio, documents and animations. The helpers use the release configuration even in a debug build:
+Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [the call library](../../core-xprojects/calls/README.md#build) need, with its submodules, and stage the engine once. The first build also builds the call library, in a few minutes, the speech library, FFmpeg and the helpers, and puts them beside the program, `ModelPreviewService` for 3D models among them. On Windows it copies the Swift runtime DLLs from PATH, so that the helpers can load them. `LiveCaptionsService` writes the captions of a call and needs `submodules/tinyasr`, whose models take 700 MB. `MediaDecodeService` reads films and sounds and needs [FFmpeg's tools](../../core-xprojects/ffmpeg/README.md), so on Windows it is built for x64 only, and so is the speech library, which gets the sound of a voice message from it. On Windows the scripts of the libraries run in the `bash` of Git for Windows. On Linux there are also the helpers that read photos and documents and draw animations; on Windows these are still missing. The helpers are always built as release, because a debug one needs several seconds for a photo:
 
 ```sh
 python3 -B tools/engine/stage.py <folder>
@@ -48,11 +50,12 @@ PDF files get no preview outside the Mac yet, and a GIF can't be sent as a film:
 
 | Option | Effect |
 |---|---|
-| `--root <folder>` | keeps the accounts and settings in this folder. The switches that `FastSettings` keeps in `UserDefaults` are shared by all folders |
+| `--root <folder>` | keeps the accounts, settings and speech models in this folder. The switches that `FastSettings` keeps in `UserDefaults` are shared by all folders |
 | `--open <screen id>` | opens this screen instead of the sign-in and connects no account. With `--sample` a screen that is not in the program or needs a caller is named on stderr and the program ends with 1. With an account it opens beside the chat list, and a card over it |
 | `--sample <folder>` | in a Debug build, signs in to a made-up account with a few chats and no connection, the one that `TG_OFFLINE_SEED` opens on the Mac. Photos and files of its messages come from the folder, which may be empty. With `--open` the screen opens in this account |
 | `--peer <id>` | with `--sample`, the chat that `--open chat.screen` shows, by its peer id |
-| `--production` | signs in on Telegram's real servers instead of the test servers |
+| `--pages <file>` | with `--sample` in a Debug build, opens and closes the pages of this file one after another and says on stderr what each one shows and lacks. `pages.py` writes the file and reads the answers |
+| `--production` | signs in on Telegram's real servers instead of the test servers. With `--sample` the made-up account counts as one of the real servers and still has no connection |
 | `--day`, `--night` | ignores the appearance of the system |
 
 `TelegramStart` hands the animations of stickers and of the pages to `LottieRenderService` (`lottie:` names of bundled animations through `LocalAnimationLayers`, the pages of `AuthUI` through their own layers), the avatars and photos of an account to `ImageDecodeService` (`StartContext.loomImages`), and the 3D models of a chat to `ModelPreviewService` (`ModelPreviewStore`). The program never draws an animation, decodes a picture or reads a model itself. Where one of the first two is missing, or a helper can't lock itself down, the place stays empty and the next one tries again. Where `ModelPreviewService` is missing, a 3D file is a file like any other.
@@ -77,3 +80,13 @@ packages/TelegramHost/build.py --engine <folder> --services <Telegram.app>
 ```
 
 `build.py` puts `Telegram gpui.app` in the build folder. `--services` takes the helper services of a Mac app of the same commit, without them photos, stickers and films stay empty. A release build signs in to the made-up account only with `--sample-account`. [`tools/render-compare`](../../tools/render-compare/README.md) builds both apps, opens them side by side and measures them.
+
+## Every page in one table
+
+```sh
+packages/TelegramHost/pages.py --output pages.md
+```
+
+`pages.py` starts the Debug program that `build.py` made with the made-up account of `--sample`, opens every page of `LoomScreenRegistry` by day and by night, closes it again and writes a table: whether the page opened and why not, what it shows, the functions of its document that this program doesn't have, the app actions and account hooks that it asked for and nobody set, and the errors in the log. Above the table are the missing functions with their pages, and the hooks and app actions that are never set. It needs no window and no network, and runs the same way on Linux and Windows. A page that hangs or stops the program is written down as such, and a new program goes on with the next one. A page whose answers by day and by night differ is opened again, up to twice, before the table says so.
+
+A page gets the chat, the group or the channel of the made-up account when it has a slot for one. A page that needs something the account hasn't, such as a gift or an order, is in the table with what it needs. "Empty" means that no text and no picture is visible: a page that waits for Telegram's server stays empty or shows only a spinner here, and the table names the functions that gave it nothing. On Windows run the script with `python` and give it the program that `build.py` printed with `--program`. `--only <page> …` opens only these pages, `--limit` is the time after which a page counts as hanging, and `--jobs` says how many programs run at once.

@@ -3,27 +3,21 @@ import TelegramCore
 import TelegramUtils
 
 func forumTopicServiceText(
-    _ action: TelegramMediaActionType, authorName: String, authoredByAccount: Bool, titleLimit: Int? = nil
+    _ action: TelegramMediaActionType, authorName: String, authoredByAccount: Bool
 ) -> (text: String, entities: [MessageTextEntity]) {
-    func displayTitle(_ title: String) -> String {
-        guard let titleLimit else { return title }
-        return title.prefixWithDots(titleLimit)
-    }
-
     let text: String
     var iconFileId: Int64?
     switch action {
     case let .topicCreated(title, _, fileId):
         iconFileId = fileId
         if let fileId {
-            text = L.chat.serviceGroupTopicCreatedIcon("~~\(fileId)~~", displayTitle(title))
+            text = L.chat.serviceGroupTopicCreatedIcon("~~\(fileId)~~", title)
         } else {
             text = L.chat.serviceGroupTopicCreated(title)
         }
     case let .topicEdited(components):
         switch components.first {
         case let .title(title)?:
-            let title = displayTitle(title)
             text = authoredByAccount ? L.chat.serviceGroupTopicEditedYouTitle(title) : L.chat.serviceGroupTopicEditedTitle(authorName, title)
         case let .iconFileId(fileId)?:
             iconFileId = fileId

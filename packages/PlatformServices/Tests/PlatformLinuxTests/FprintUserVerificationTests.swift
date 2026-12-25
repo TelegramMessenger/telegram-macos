@@ -311,8 +311,10 @@ final class FprintUserVerificationTests: XCTestCase {
 
     func testBiometryFollowsTheReaderAndEnrolledFingers() {
         XCTAssertEqual(verification.biometry, PlatformBiometry(kind: .fingerprint, isAvailable: true))
+        XCTAssertTrue(verification.isAvailable)
         bus.fingers = []
         XCTAssertEqual(verification.biometry, PlatformBiometry(kind: .fingerprint, isAvailable: false))
+        XCTAssertFalse(verification.isAvailable)
         bus.device = nil
         XCTAssertEqual(verification.biometry, .none)
         bus.holdsDevice = true

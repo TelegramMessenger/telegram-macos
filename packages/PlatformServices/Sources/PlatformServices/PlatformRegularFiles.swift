@@ -436,8 +436,10 @@ public struct PlatformRegularFiles {
     private static func openWhenReleased(_ path: [WCHAR]) -> HANDLE? {
         let attempts = 40, retryDelay = 0.05
         for attempt in 1 ... attempts {
-            if let file = open(path, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, followLinks: true) { return file.handle }
-            guard GetLastError() == DWORD(ERROR_SHARING_VIOLATION), attempt < attempts else { break }
+            let handle = CreateFileW(path, GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING), 0, nil)
+            if let handle, handle != INVALID_HANDLE_VALUE { return handle }
+            let error = GetLastError()
+            guard error == DWORD(ERROR_SHARING_VIOLATION), attempt < attempts else { break }
             Thread.sleep(forTimeInterval: retryDelay)
         }
         return nil

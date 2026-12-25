@@ -24,14 +24,14 @@ final class MediaFetchPolicyTests: XCTestCase {
         XCTAssertNil(validDownloadedPath(paths(size: 10, mod: ts, path: url.path + ".missing"), id))
 
         let messageId = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), namespace: 0, id: 10)
-        let cases: [(TelegramMediaFile, MediaFetchCategory)] = [
+        let cases: [(TelegramMediaFile, FetchManagerCategory)] = [
             (makeTestFile(id: 1, namespace: Namespaces.Media.CloudFile, mimeType: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: nil)]), .voice),
             (makeTestFile(id: 2, namespace: Namespaces.Media.CloudFile, mimeType: "video/mp4", attributes: [.Video(duration: 5, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)]), .voice),
             (makeTestFile(id: 3, namespace: Namespaces.Media.CloudFile, mimeType: "video/mp4", attributes: [.Animated, .Video(duration: 2, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)]), .animation),
             (makeTestFile(id: 4, namespace: Namespaces.Media.CloudFile, mimeType: "application/pdf", attributes: [.FileName(fileName: "doc.pdf")]), .file),
         ]
         for (file, exp) in cases {
-            var queried: [MediaFetchCategory] = []
+            var queried: [FetchManagerCategory] = []
             _ = resolveChatMessageFileStatus(messageId: messageId, file: file, useVideoThumb: false) { cat, _, _ in queried.append(cat); return .single(.Fetching(isActive: false, progress: 0.5)) }.start()
             XCTAssertEqual(queried, [exp])
         }

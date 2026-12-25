@@ -87,8 +87,8 @@ public protocol PlatformScreens: AnyObject {
 }
 
 public extension PlatformScreens {
-    var captureAvailable: Bool { false }
-    func requestCaptureAccess() -> Bool { false }
+    var captureAvailable: Bool { Platform.current.screenSharing != nil }
+    func requestCaptureAccess() -> Bool { captureAvailable }
     var showsCaptureIndicator: Bool { false }
     var primary: PlatformScreen? { all.first }
 

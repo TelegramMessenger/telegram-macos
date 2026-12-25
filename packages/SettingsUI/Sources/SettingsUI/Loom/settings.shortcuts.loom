@@ -9,6 +9,7 @@ meta shortcuts = ["actions": catalog.actions, "commands": catalog.commands, "res
 import app
 import ui
 import catalog from "./shortcuts.catalog.loom"
+import names from "telegram:names"
 
 state stored = ["overrides": [], "custom": [], "commands": []] from app.shortcuts()
 state recording = ""
@@ -47,7 +48,7 @@ func sectionTitle(id) {
 }
 func customHolderOf(text, scope, except) = find(stored.custom, c => c.command != except && c.key == text && catalog.scopesOverlap(scopeOfCommand(c.command), scope))
 func pickable() = filter(stored.commands, c => customOf(c.id) == nil && actionById(c.id) == nil)
-func matches(command, text) = text == "" || contains(lower(l10n(command.title)), lower(trim(text))) || contains(lower(sectionTitle(command.section)), lower(trim(text)))
+func matches(command, typed) = names.fits(l10n(command.title) + "\n" + sectionTitle(command.section), typed)
 func refusal(text) = text == "" ? l10n("ShortcutsController.Notice.Unsupported") : (catalog.isSystem(text) ? l10n("ShortcutsController.Notice.System", catalog.label(text)) : (catalog.isTaken(text) ? l10n("ShortcutsController.Notice.Taken", catalog.label(text)) : (catalog.needsModifier(text) ? keyLabel(l10n("ShortcutsController.Notice.NeedsModifier")) : "")))
 
 func startRecording(id) {
@@ -373,7 +374,8 @@ SettingsPage(sections: [
                 }
                 Row(id: "add_shortcut") { ListRowTitle(text: l10n("ShortcutsController.AddShortcut"), role: .accent); Spacer() }
                 if picking {
-                    let found = filter(pickable(), c => matches(c, query))
+                    let typed = names.typed(query)
+                    let found = filter(pickable(), c => matches(c, typed))
                     RowSeparator()
                     SearchRow(text: $query, id: "command_search", placeholder: l10n("ShortcutsController.SearchActions"))
                     for command in slice(found, 0, 64) key command.id {

@@ -105,7 +105,8 @@ class MTAtomTokenizer {
             return textElement(atom, text: text, ascent: font.fontSize * 0.5, breaks: rules)
 
         case .fraction:
-            return tokenizeFraction(atom as! MTFraction)
+            let fraction = atom as! MTFraction
+            return tokenizeDisplay(fraction, penalty: MTBreakPenalty.moderate) { $0.makeFraction(fraction) }
 
         case .radical:
             return tokenizeRadical(atom as! MTRadical)
@@ -535,52 +536,14 @@ class MTAtomTokenizer {
 
     // MARK: - Complex Structure Tokenization
 
-    private func tokenizeFraction(_ fraction: MTFraction) -> MTBreakableElement? {
-        // Create a temporary typesetter to render the fraction
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeFraction(fraction) else { return nil }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.moderate,
-            penaltyAfter: MTBreakPenalty.moderate,
-            groupId: nil,
-            originalAtom: fraction,
-            indexRange: fraction.indexRange,
-            indivisible: true  // Fractions are atomic
-        )
-    }
-
     private func tokenizeRadical(_ radical: MTRadical) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeRadical(radical.radicand, range: radical.indexRange) else { return nil }
-
-        // Add degree if present
-        if let degree = MTTypesetter.createLineForMathList(radical.degree, font: font, style: .script) {
-            display.setDegree(degree, fontMetrics: font.mathTable)
+        tokenizeDisplay(radical) { typesetter in
+            guard let display = typesetter.makeRadical(radical.radicand, range: radical.indexRange) else { return nil }
+            if let degree = MTTypesetter.createLineForMathList(radical.degree, font: font, style: .script) {
+                display.setDegree(degree, fontMetrics: font.mathTable)
+            }
+            return display
         }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.good,
-            penaltyAfter: MTBreakPenalty.good,
-            groupId: nil,
-            originalAtom: radical,
-            indexRange: radical.indexRange,
-            indivisible: true  // Radicals are atomic
-        )
     }
 
     private func tokenizeLargeOperator(_ op: MTLargeOperator) -> MTBreakableElement? {

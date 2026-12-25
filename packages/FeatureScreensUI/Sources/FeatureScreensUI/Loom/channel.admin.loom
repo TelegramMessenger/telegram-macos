@@ -140,7 +140,7 @@ component Rights(list, current, enabled, all, guardRow) {
             }
         }
         if guardRow {
-            SwitchRow(title: l10n("Channel.Admin.ProcessJoinRequests"), on: joinRequestsOn(), id: "joinRequests")
+            SwitchRow(title: l10n("Channel.Admin.ProcessJoinRequests"), on: joinRequestsOn(), id: "joinRequests", controlled: true)
         }
     }
 }

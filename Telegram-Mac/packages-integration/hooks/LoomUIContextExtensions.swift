@@ -105,7 +105,6 @@ enum LoomAppDataInstall {
     private static var appBackend: LoomAppDataAppBackend?
 
     static func install(_ libraries: LoomLibraries) {
-        LoomAppData.installTokenizer(libraries, settingsSearchWordTokens)
         AppData.install(libraries, transferAddress: normalizedWalletAddress, appendShortcut: LoomAppDataAIAssistant.appendShortcut, sidebarSymbol: AIAssistantLoomScreens.sidebarSymbol) { call, scope in
             switch scope {
             case .app:
@@ -152,7 +151,7 @@ enum LoomAppDataInstall {
                 return ["assistantTab": assistantTab, "plugins": plugins, "loomDeveloper": DeveloperLoomTools.showsInGeneralSettings]
             },
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
-            proxy: .init(ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit, ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:)),
+            proxy: .settings,
             skins: (TelegramSkins.shared.observeCatalog, TelegramSkins.shared.choose, { TelegramSkins.shared.manage($1, id: $2, name: $3, context: account($0), window: AppCall.window($0)) }),
             speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { AppCall.window($0) },
             confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform
@@ -166,7 +165,6 @@ extension AccountContext {
         let account = self.account
         var hooks = LoomAppDataAccountHooks(wallet: self, visibility: LoomAppDataAccountHooks.visibility(account))
         hooks.connect(self)
-        hooks.recommendation = PeerRecommendation.record
         hooks.joinConference = { [weak self] info, reference in
             if let self { CallsUI.joinConference(context: self, info: info, reference: reference) }
         }

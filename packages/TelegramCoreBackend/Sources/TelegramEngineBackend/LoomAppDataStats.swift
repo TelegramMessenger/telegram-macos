@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -404,18 +405,9 @@ extension LoomAppDataAccountBackend {
             if case .liveStream = story.media { live = true }
         }
         return (id, peer, .record(["id": .string(id), "peer": .string(peer.map { String($0.id.toInt64()) } ?? ""),
-                                   "title": .string(peer.map(Self.forwardTitle) ?? ""), "date": .int(Int(timestamp)),
+                                   "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "date": .int(Int(timestamp)),
                                    "avatar": .string(peer.map { avatarName($0.id) } ?? ""), "kind": .string(kind), "live": .bool(live),
                                    "views": .int(views), "shares": .int(shares), "reactions": .int(reactions)]))
-    }
-    private static func forwardTitle(_ peer: Peer) -> String {
-        switch EnginePeer(peer) {
-        case let .user(user): return [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-        case let .channel(channel): return channel.title
-        case let .legacyGroup(group): return group.title
-        case let .community(community): return community.title
-        case .secretChat: return ""
-        }
     }
 }
 

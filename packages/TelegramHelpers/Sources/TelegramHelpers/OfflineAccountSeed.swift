@@ -29,11 +29,11 @@ public enum OfflineAccountSeed {
             return EmptyDisposable
         } |> runOn(Queue.concurrentDefaultQueue())
         let populate = account.postbox.transaction { transaction -> Void in
-            OfflineAccountSeed.populate(transaction: transaction, fixtures: fixtures, folder: folder, pixelSize: pixelSize)
+            OfflineAccountSeed.populate(transaction: transaction, isTesting: account.testingEnvironment, fixtures: fixtures, folder: folder, pixelSize: pixelSize)
         }
         let switchAccount = accountManager.transaction { transaction -> Void in
             transaction.updateRecord(account.id, { _ in
-                return AccountRecord(id: account.id, attributes: [.environment(AccountEnvironmentAttribute(environment: .test)), .sortOrder(AccountSortOrderAttribute(order: 1))], temporarySessionId: nil)
+                return AccountRecord(id: account.id, attributes: [.environment(AccountEnvironmentAttribute(environment: account.testingEnvironment ? .test : .production)), .sortOrder(AccountSortOrderAttribute(order: 1))], temporarySessionId: nil)
             })
             transaction.setCurrentId(account.id)
             transaction.removeAuth()
@@ -84,7 +84,7 @@ public enum OfflineAccountSeed {
         return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: item.id), partialReference: nil, resource: resource(item), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: Int64(size), attributes: attributes, alternativeRepresentations: [])
     }
 
-    private static func populate(transaction: Transaction, fixtures: String, folder: String?, pixelSize: (String) -> PixelDimensions?) {
+    private static func populate(transaction: Transaction, isTesting: Bool, fixtures: String, folder: String?, pixelSize: (String) -> PixelDimensions?) {
         transaction.updatePeersInternal([user(selfId, "Media", "Lab"), user(friendId, "Alice", "Cooper")], update: { _, updated in updated })
         if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_TABS"] == "1" {
             var config = AppConfiguration.defaultValue
@@ -97,7 +97,7 @@ public enum OfflineAccountSeed {
             transaction.updatePreferencesEntry(key: PreferencesKeys.chatListFilters) { _ in PreferencesEntry(["filters": [.allChats] + folders]) }
             transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.chatListSettings) { _ in PreferencesEntry(ChatListFoldersSettings(sidebar: true, interacted: true)) }
         }
-        transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: selfId, state: nil, invalidatedChannels: []))
+        transaction.setState(AuthorizedAccountState(isTestingEnvironment: isTesting, masterDatacenterId: 2, peerId: selfId, state: nil, invalidatedChannels: []))
         transaction.updatePeerChatListInclusion(friendId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
         if let folder {
             let downloads = folder + "/lab-downloads"

@@ -396,7 +396,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
                 |> map { $0.execute(arguments, $0.data)?.makeImage() }
         case let .sticker(file, textColor, tint):
             guard let context else { return nil }
-            signal = ChatLoomDrawnWebpageMedia.emojiImage(file, account: context.account, size: size, scale: scale, textColor: textColor, tint: tint)
+            signal = customEmojiImage(file, account: context.account, size: size, scale: scale, textColor: textColor, tint: tint)
         default:
             deliver(nil, true)
             return nil

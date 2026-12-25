@@ -34,6 +34,7 @@ func takeFlag(_ name: String) -> Bool {
 let folder = take("--root").map { URL(fileURLWithPath: $0) } ?? TelegramStart.home
 let screen = take("--open")
 let sample = take("--sample")
+let pages = take("--pages")
 let peer = take("--peer").flatMap(Int.init)
 let production = takeFlag("--production") || TelegramStart.hasOwnFolder && sample == nil
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
@@ -62,6 +63,9 @@ do {
     registerLinks()
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
+        #if DEBUG
+        try pages.map { try start.openEveryPage(of: URL(fileURLWithPath: $0)) }
+        #endif
     } else if let screen {
         guard start.open(screen) else { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "\(screen) can't be opened"]) }
     } else {

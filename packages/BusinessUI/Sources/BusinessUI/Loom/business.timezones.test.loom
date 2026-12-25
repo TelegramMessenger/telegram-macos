@@ -12,6 +12,8 @@ test "filters timezones and returns picked zone" {
     expect(element("timezone.Asia/Kathmandu").exists)
     type("search", "UTC+5.75")
     expect(!element("timezone.Europe/London").exists)
+    set(query: "kath utc+5:45 ")
+    expect(element("timezone.Asia/Kathmandu").exists && !element("timezone.Europe/London").exists)
     tap("timezone.Asia/Kathmandu")
     expectCall("ui.done", args: [["id": "Asia/Kathmandu", "offset": 20700, "title": "Kathmandu", "utc": "UTC+5.75"]], count: 1)
 }

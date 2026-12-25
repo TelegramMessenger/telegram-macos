@@ -233,6 +233,44 @@ final class LottiePlayerStateTests: XCTestCase {
         XCTAssertNil(lottieShort.image)
     }
 
+    func testRenderedPixelFramesKeepCacheAndReleaseSemantics() {
+        let size = CGSize(width: 2, height: 1)
+        let key = LottieAnimationEntryKey(key: .bundle("mirrored"), size: size, backingScale: 1, mirror: true)
+        let otherKey = LottieAnimationEntryKey(key: .bundle("other"), size: size, backingScale: 1)
+        let padding = [UInt8](repeating: 0, count: 56)
+        let pixels: [UInt8] = [1, 2, 3, 255, 4, 5, 6, 255] + padding
+        let mirrored: [UInt8] = [4, 5, 6, 255, 1, 2, 3, 255] + padding
+        let webm = RenderedWebmFrame(key: key, frame: 1, fps: 30, size: size, pixels: pixels, backingScale: 1)
+        let lottie = RenderedLottieFrame(key: key, fps: 30, frame: 1, size: size, pixels: pixels, backingScale: 1)
+        let cachedWebm = RenderedWebmFrame(key: key, frame: 2, fps: 30, size: size, pixels: pixels, backingScale: 1, fromCache: true)
+        let cachedLottie = RenderedLottieFrame(key: key, fps: 30, frame: 2, size: size, pixels: pixels, backingScale: 1, fromCache: true)
+        let reuse = RenderedLottieFrame(reusing: lottie, frame: 3)
+        XCTAssertTrue(webm.isValueEqual(to: cachedWebm))
+        XCTAssertFalse(lottie.isValueEqual(to: cachedLottie))
+        XCTAssertFalse(webm.isValueEqual(to: RenderedWebmFrame(key: otherKey, frame: 1, fps: 30, size: size, pixels: [], backingScale: 1)))
+        XCTAssertTrue(lottie.isValueEqual(to: RenderedLottieFrame(key: otherKey, fps: 30, frame: 1, size: size, pixels: [], backingScale: 1)))
+        XCTAssertFalse(webm.fromCache || lottie.fromCache)
+        XCTAssertTrue(cachedWebm.fromCache && cachedLottie.fromCache && reuse.fromCache)
+        XCTAssertNil(reuse.pixels)
+        XCTAssertEqual(reuse.frame, 3)
+        XCTAssertEqual(reuse.key, key)
+        XCTAssertTrue(reuse.image === lottie.image)
+        for (frame, expected) in [(webm as RenderedFrame, mirrored), (lottie as RenderedFrame, mirrored), (cachedWebm as RenderedFrame, pixels), (cachedLottie as RenderedFrame, pixels)] {
+            XCTAssertEqual(frame.pixels, expected)
+            XCTAssertEqual(frame.duration, 1.0 / 30.0)
+            let image = frame.image
+            XCTAssertNotNil(image)
+            frame.releaseData()
+            frame.releaseData()
+            XCTAssertNil(frame.pixels)
+            XCTAssertTrue(frame.image === image)
+        }
+        XCTAssertFalse((webm as RenderedFrame) is RenderedLottieFrame)
+        XCTAssertFalse((lottie as RenderedFrame) is RenderedWebmFrame)
+        XCTAssertNotNil(reuse.image)
+        XCTAssertTrue(reuse.image === lottie.image)
+    }
+
     func testWaitingFrameUsesAvailabilityCallbackInsteadOfOneMsBusyPolling() {
         final class WaitingContainer: RenderContainer {
             let key: LottieAnimationEntryKey

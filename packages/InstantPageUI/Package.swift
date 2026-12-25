@@ -20,7 +20,7 @@ let values: [Target.Dependency] = [
     .product(name: "TelegramMediaResources", package: "TelegramMediaResources"),
 ] : [.product(name: "SharedCore", package: "SharedCore")])
 let document: [Target] = portableOnly && engine.isEmpty ? [] : [
-    .target(name: "InstantPageDocument", dependencies: values),
+    .target(name: "InstantPageDocument", dependencies: values + [.product(name: "MessageTypes", package: "ChatModeTypes")]),
     .testTarget(name: "InstantPageDocumentTests", dependencies: ["InstantPageDocument"] + values),
 ]
 

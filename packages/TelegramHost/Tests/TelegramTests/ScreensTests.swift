@@ -77,30 +77,35 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(page.contains { $0.filter(\.isNumber) == "9990000000" }, "\(page)")
     }
 
+    func testTabSelectsTheCountryCodeSoThatATypedOneReplacesIt() throws {
+        let page = try page("--tap", "cancel", "--wait", "1", "--commit", "+4915112345", "--wait", "1", "--key", "tab", "--wait", "1", "--commit", "+380", "--wait", "1", shows: "🇺🇦 Ukraine")
+        XCTAssertTrue(page.contains("+380"), "\(page)")
+    }
+
     func testGeneralSettingsShowTheEnglishStringsAndEscapeKeepsThePage() throws {
         let page = try texts(shown("--open", "settings.general")), kept = try texts(shown("--open", "settings.general", "--key", "escape", "--wait", "2"))
         XCTAssertTrue(page.isSuperset(of: ["Power Saving Mode", "Check Spelling While Typing"]) && kept.isSuperset(of: page), "\(page) \(kept)")
     }
 
     func testTheListOfSettingsShowsItsRowsAndEachRowOpensItsPage() throws {
-        let list = try page("--sample", folder.path, "--open", "settings.root", shows: "Privacy and Security")
+        let list = try page("--sample", folder.path, "--size", "1000x1400", "--open", "settings.root", shows: "Privacy and Security")
         XCTAssertTrue(list.isSuperset(of: ["Media Lab", "General", "Notifications and Sounds", "Data and Storage", "Active Sessions", "Appearance", "Language", "Stickers and Emoji", "Chat Folders", "Ask a Question"]), "\(list)")
         let pages = [("general", "Power Saving Mode"), ("notifications", "MESSAGE NOTIFICATIONS"), ("privacy", "Two-Step Verification"), ("data", "AUTOMATIC MEDIA DOWNLOAD"), ("sessions", "Terminate all other sessions"),
                      ("appearance", "COLOR THEME"), ("language", "TRANSLATE MESSAGES"), ("stickers", "Archived Stickers"), ("proxy", "Add Proxy"), ("account-edit", "Edit Profile")]
         for (row, title) in pages {
-            XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.root", "--tap", row, "--wait", "2", shows: title).contains(title), row)
+            XCTAssertTrue(try page("--sample", folder.path, "--size", "1000x1400", "--open", "settings.root", "--tap", row, "--wait", "5", shows: title).contains(title), row)
         }
     }
 
-    func testTheAppearancePageHasTheThemesOfTheAccount() throws {
-        let page = try page("--sample", folder.path, "--open", "settings.appearance", shows: "Day Classic")
-        XCTAssertTrue(page.isSuperset(of: ["Night Accent", "System", "Dark Mode", "Bubble Mode", "Chat Wallpaper"]), "\(page)")
+    func testTheAppearancePageHasTheThemesOfTheAccountAndTheDrawnChat() throws {
+        let page = try page("--sample", folder.path, "--open", "settings.appearance", shows: "Do you know what time it is?")
+        XCTAssertTrue(page.isSuperset(of: ["Day Classic", "Night Accent", "System", "Dark Mode", "Bubble Mode", "Chat Wallpaper"]), "\(page)")
     }
 
     func testAChangedAppearanceSwitchIsKeptForTheNextStart() throws {
         let screen = ["--day", "--wait", "6", "--sample", folder.path, "--open", "settings.appearance", "--size", "1000x1400"]
         XCTAssertEqual(try Array(toggles(run(screen).elements).prefix(2)), [false, true])
-        XCTAssertEqual(try Array(toggles(run(screen + ["--click", "614,334", "--wait", "2"]).elements).prefix(2)), [false, false])
+        XCTAssertEqual(try Array(toggles(run(screen + ["--click", "914,512", "--wait", "2"]).elements).prefix(2)), [false, false])
         XCTAssertEqual(try Array(toggles(run(screen).elements).prefix(2)), [false, false])
     }
 
@@ -347,6 +352,18 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(page.isSuperset(of: ["The report", "Write a message...", "Saved Messages"]), "\(page)")
     }
 
+    private func chat(_ steps: String..., shows text: String) throws -> Set<String> {
+        let open = ["--day", "--sample", folder.path, "--open", "chat.screen", "--peer", "7770002", "--wait", "12"]
+        let page = try texts(run(open + steps).elements)
+        XCTAssertTrue(page.contains(text), "\(page)")
+        return page
+    }
+
+    func testTextTypedJustBeforeTheProgramEndsIsInTheFieldAtTheNextStart() throws {
+        XCTAssertFalse(try chat("--click", "600,615", "--wait", "1", "--commit", "Bring the keys", "--wait", "1", shows: "Bring the keys").contains("Write a message..."))
+        XCTAssertFalse(try chat(shows: "Bring the keys").contains("Write a message..."))
+    }
+
     func testAClickOpensAChatAndItsEmojiPanel() throws {
         XCTAssertTrue(try page("--sample", folder.path, "--click", "150,265", "--wait", "3", shows: "Quarterly Report.pdf").contains("Write a message..."))
         _ = try page("--sample", folder.path, "--size", "1100x720", "--click", "150,265", "--wait", "3", "--click", "1022,688", "--wait", "3", shows: "EMOJI & PEOPLE")
@@ -365,7 +382,7 @@ final class ScreensTests: XCTestCase {
     }
 
     func testTheProgramInstallsTheHooksOfTheProfile() {
-        StartChat.install()
+        StartChat.install(StartChatWindows.make())
         let hooks = PeerInfoUIHooks.shared
         XCTAssertTrue(hooks.members != nil && hooks.profileMedia != nil && hooks.makeMediaPhotosPage() != nil && AppActions.isRegistered(.peerInfoMakeInviteLinksManager))
     }

@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -73,7 +74,7 @@ final class LoomAudioPlaylistSession {
         }
         if let profile = scope.profile {
             let mode = profile.peer.id == engine.account.peerId ? "own" : "profile"
-            let title = Self.compactTitle(profile.peer._asPeer()), anchor = Self.profileKey(profile.selected)
+            let title = PeerDisplayRule.compact(profile.peer._asPeer()), anchor = Self.profileKey(profile.selected)
             return (profile.music.state |> deliverOnMainQueue).start(next: { [weak self] state in
                 guard let self else { return }
                 let files = state.files.isEmpty && state.count == nil ? [profile.selected] : state.files
@@ -86,15 +87,6 @@ final class LoomAudioPlaylistSession {
         return {}
     }
 
-    private static func compactTitle(_ peer: Peer) -> String {
-        switch peer {
-        case let user as TelegramUser: return [user.firstName, user.lastName, user.phone].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        case let channel as TelegramChannel: return channel.title
-        case let group as TelegramGroup: return group.title
-        case let community as TelegramCommunity: return community.title
-        default: return ""
-        }
-    }
 
     private func record(_ items: [Message], mode: String, anchor: String) -> Value {
         messages.removeAll(keepingCapacity: true)

@@ -93,6 +93,44 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         XCTAssertTrue(records.first?["hashtag"] == .string("news") && rows.peers.isEmpty && rows.emojis.isEmpty)
     }
 
+    func testCopyRequestExpiresByTheConfigurationOfItsAccount() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, _ in
+            defer { context.appConfiguration = .defaultValue }
+            let request = TelegramMediaAction(action: .copyProtectionRequest(hasExpired: false, previousValue: false, newValue: true))
+            let message = cardMessage(chat: peer, media: [request]).withUpdatedTimestamp(context.timestamp - 3600)
+            func texts() -> [String] { [chatListPreviewText(context: context, for: message).text, serviceMessageText(message, context: context).0] }
+            XCTAssertEqual(texts().filter { $0.contains("would like to disable sharing") }.count, 2)
+            context.appConfiguration.data = .dictionary(["no_forwards_request_expire_period": .number(60)])
+            XCTAssertEqual(texts(), Array(repeating: "Sharing request has expired", count: 2))
+        }
+    }
+
+    func testABlockedMessageShowsItsReasonWhereverItIsQuoted() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, _ in
+            defer { context.contentSettings = .default }
+            let reason = "Not available in your country."
+            let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let rule = RestrictedContentMessageAttribute(rules: [.init(platform: "all", reason: "copyright", text: reason)])
+            let blocked = cardMessage(chat: peer, media: [photo]).withUpdatedText("Hello").withUpdatedAttributes([rule]).withUpdatedAuthor(peer)
+            let pinned = cardMessage(id: 2, chat: peer, media: [TelegramMediaAction(action: .pinnedMessageUpdated)], replyTo: blocked)
+            func quoted() -> [String] {
+                let reply = ReplyModel(message: nil, replyMessageId: blocked.id, context: context, replyMessage: blocked)
+                XCTAssertEqual(reply.updatedMedia == nil, context.contentSettings == .default)
+                let found = InputContextLoomRecordCache().rows([.message(blocked)], kind: "inline", context: context, appearance: Appearance(language: appCurrentLanguage, presentation: theme), width: 400)
+                var detail = ""
+                if case let .record(row)? = found.value.asList?.first { detail = row["detail"]?.asString ?? "" }
+                return [chatListPreviewText(context: context, for: blocked).text, reply.messageSpans?.string ?? "", detail, chatListPreviewText(context: context, for: pinned).text]
+            }
+            let texts = quoted()
+            XCTAssertEqual(Array(texts.dropLast()), [reason, reason, reason])
+            XCTAssertTrue(texts[3].contains("pinned \"Not availabl"), texts[3])
+            context.contentSettings = .init(ignoreContentRestrictionReasons: ["copyright"], addContentRestrictionReasons: [])
+            XCTAssertEqual(quoted().filter { $0.contains("Hello") }.count, 4)
+        }
+    }
+
     func testGroupPreviewInvisibleRankPinnedAndPaidMessages() throws {
         try skipUnlessInvisibleTextHasNoWidth()
         applyMacEnglishStrings()
@@ -295,6 +333,8 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
         return LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     }
     var sharedContext: MediaModeTestContext { self }
+    let locks = ValuePromise(AppLockState())
+    var lockStates: Signal<AppLockState, NoError> { locks.get() }
     var peerId: PeerId { account.peerId }
     var myPeer: Peer?
     var playbackWindow: TestWindow?
@@ -303,7 +343,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var isSupport: Bool { false }
     var isExternal: Bool { true }
     var timeDifference: TimeInterval { 0 }
-    var appConfiguration: AppConfiguration { .defaultValue }
+    var appConfiguration = AppConfiguration.defaultValue
     var limitConfiguration = LimitsConfiguration.defaultValue
     var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }
@@ -312,7 +352,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var layout = SplitViewState.dual { didSet { layoutHandler.set(layout) } }
     private let layoutHandler = ValuePromise<SplitViewState>(ignoreRepeated: true)
     var timestamp: Int32 { Int32(Date().timeIntervalSince1970) }
-    var contentSettings: ContentSettings { .default }
+    var contentSettings = ContentSettings.default
     var isCurrent: Bool { true }
     var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }
     let cancelGlobalSearch = ValuePromise<Bool>(false)
@@ -354,6 +394,9 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     lazy var blockedPeersContext = BlockedPeersContext(account: account, subject: .blocked)
     var webSessions: WebSessionsContext { fatalError() }
     var isKeyWindow: Signal<Bool, NoError> { .single(playbackWindow?.isKeyWindow == true) }
+    var lockState = AppLockState() { didSet { lockHandler.set(lockState) } }
+    var lockStates: Signal<AppLockState, NoError> { lockHandler.get() }
+    private let lockHandler = ValuePromise(AppLockState(), ignoreRepeated: true)
     private(set) var reads: [(location: ChatLocation, index: MessageIndex)] = []
     var appEncryptionValue: AppEncryptionParameters { fatalError() }
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .never() }

@@ -11,6 +11,7 @@ import account
 import business
 import peers
 import "./business.shared.loom"
+import usernames from "telegram:usernames"
 
 state source = nil from business.chatbot()
 state prefixConfig = nil from account.config("me_url_prefix")
@@ -28,7 +29,7 @@ state changed = false
 
 let rightKeys = ["reply", "mark", "deleteSent", "deleteReceived", "name", "bio", "avatar", "username", "view", "sell", "settings", "transfer", "transferStars", "stories"]
 let defaultRights = ["reply", "mark", "deleteSent", "deleteReceived"]
-func searchQuery() = cfg.ready && cfg.bot == nil ? username : ""
+func searchQuery() = cfg.ready && cfg.bot == nil ? usernames.searched(username) : ""
 func botView(b) = b == nil ? nil : mergeRecord(b, ["avatar": b.avatar == "" ? "" : b.avatar + ":letters:10"])
 func searchState() = searchQuery() == "" ? nil : found == nil ? ["loading": true, "bots": []] : ["loading": false, "bots": map(found, b => botView(b))]
 func chatsOf(rows) = ["categories": filter(rows, r => r.category), "peers": map(filter(rows, r => !r.category), "id"), "contacts": map(filter(rows, r => r.isContact == true), "id")]

@@ -350,6 +350,24 @@
          self.apiEnvironment = apiEnvironment
  
          let arena = RustEngineArena()
+@@ -1723,7 +1726,7 @@
+             proxy.kind = UInt8(MTProxyKindMTProxy)
+             proxy.secret = arena.bytes(secret)
+         } else {
+-            proxy.kind = UInt8(MTProxyKindSocks5)
++            proxy.kind = UInt8(settings.httpProxy ? MTProxyKindHttp : MTProxyKindSocks5)
+             proxy.username = arena.string(settings.username)
+             proxy.password = arena.string(settings.password)
+         }
+@@ -1735,7 +1738,7 @@
+         case (nil, nil):
+             return true
+         case let (lhs?, rhs?):
+-            return lhs.ip == rhs.ip && lhs.port == rhs.port && lhs.username == rhs.username && lhs.password == rhs.password && lhs.secret == rhs.secret && lhs.webProxy == rhs.webProxy
++            return lhs.ip == rhs.ip && lhs.port == rhs.port && lhs.username == rhs.username && lhs.password == rhs.password && lhs.secret == rhs.secret && lhs.webProxy == rhs.webProxy && lhs.httpProxy == rhs.httpProxy
+         default:
+             return false
+         }
 --- a/Sources/ManagedFile/ManagedFile.swift
 +++ b/Sources/ManagedFile/ManagedFile.swift
 @@ -28,7 +28,7 @@

@@ -420,6 +420,7 @@ private final class PortableOverlay: PortableWindow, OverlayWindow {
         (self.host, self.margin) = (host, margin)
         super.init(size: host.frame.size)
         (_canBecomeKey, isVisible, isKeyWindow) = (false, false, false)
+        pointerHost = host as? LoomViewWindow
         followHost()
     }
 

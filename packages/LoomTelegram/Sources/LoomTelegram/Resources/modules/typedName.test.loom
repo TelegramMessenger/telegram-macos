@@ -1,0 +1,20 @@
+test "spaces around a person's name go and a last name alone becomes the first name" {
+    expect(person("Anna", "Kovalenko") == ["first": "Anna", "last": "Kovalenko"])
+    expect(person(" Anna ", " de la Cruz ") == ["first": "Anna", "last": "de la Cruz"])
+    expect(person("", "Kovalenko") == ["first": "Kovalenko", "last": ""])
+    expect(person("   ", " Kovalenko") == ["first": "Kovalenko", "last": ""])
+    expect(person(nil, "Kovalenko") == ["first": "Kovalenko", "last": ""])
+    expect(person("Anna", nil) == ["first": "Anna", "last": ""])
+}
+
+test "a name of spaces is no name" {
+    expect(person("   ", "").first == "" && person("", "  ").first == "" && person(nil, nil).first == "")
+    expect(title("") == "" && title("   ") == "" && title(nil) == "")
+}
+
+test "a title keeps the spaces between its words and has at most 128 letters" {
+    expect(title("  Daily  News ") == "Daily  News")
+    expect(title("abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh") == "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh")
+    expect(title(" abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh ") == "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh")
+    expect(title("abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx") == "")
+}

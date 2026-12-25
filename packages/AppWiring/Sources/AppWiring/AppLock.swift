@@ -15,6 +15,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
+import WebAppUI
 
 public final class AppLock {
     public struct Host {
@@ -32,11 +33,12 @@ public final class AppLock {
 
     public private(set) var state = AppLockState(), isResolved = false
     public var states: Signal<AppLockState, NoError> { changes.get() }
+    public var refusesChanges: Bool { !isResolved || state.isLocked }
 
     private unowned let shared: AppShared
     private let changes = ValuePromise(AppLockState(), ignoreRepeated: true), idleLimit = Promise<Int32?>()
     private let trigger = PasscodeLockTrigger(), deferral = PasscodeLockDeferral(), subscriptions = DisposableSet()
-    private var host: Host?
+    private var host: Host?, showBrowsers: () -> Void = {}
     private var observations: [PlatformObservation] = [], screens: [ModalPresentable] = []
     private var absences: Set<PlatformWorkspaceEvent> = []
     private var erasing: Signal<Bool, NoError>?
@@ -76,6 +78,8 @@ public final class AppLock {
                 let closing = screens
                 screens = []
                 closing.reversed().forEach { $0.close() }
+                showBrowsers()
+                showBrowsers = {}
             }
             isResolved = true
             update { $0.isPasscodeLocked = isLocked }
@@ -108,7 +112,7 @@ public final class AppLock {
             |> map { $0.map { Int64($0) < Int64(Platform.current.input.idleTime) } ?? false }
     }
 
-    private func update(_ change: (inout AppLockState) -> Void) {
+    func update(_ change: (inout AppLockState) -> Void) {
         var value = state
         change(&value)
         if value.isLocked, !state.isLocked { MediaBoxPlaintextLeaseStore.shared.purgeAll() }
@@ -122,12 +126,15 @@ public final class AppLock {
 
     private func lockWindows(useTouchId: Bool) -> Signal<Bool, NoError> {
         host?.willLock()
+        LoomMenuPresenter.closeAll()
+        showBrowsers = BrowserStateContext.hideAll()
         closeGalleryViewer(false)
         closePipVideo()
         QuickLookPreview.current.hide()
         shared.closeCallWindowModals()
         _ = shared.getAudioPlayer()?.pause()
         let unlocks = (host?.windows() ?? []).map { context -> Signal<Bool, NoError> in
+            LoomPopovers.closeAll(in: context.window)
             LoomModals.closeAll(in: context.window)
             let unlocked = ValuePromise(false)
             let session = PasscodeLock(shared.accountManager, useTouchId: useTouchId, logoutImpl: { [weak self] in self?.logOutAndErase() ?? .single(false) })
@@ -138,9 +145,14 @@ public final class AppLock {
             }
             screens.append(screen)
             LoomScreens.present(screen, for: context.window, style: .overlay)
+            Self.blockShortcuts(in: context.window, for: screen)
             return unlocked.get()
         }
         return .single(!unlocks.isEmpty) |> then(combineLatest(unlocks) |> map { passcodeLockIsActive(unlockedByWindow: $0, loggedOut: false) })
+    }
+
+    static func blockShortcuts(in window: HandlerWindow, for owner: AnyObject) {
+        window.set(.All, nil, with: owner, priority: .supreme) { $0.modifiers.isDisjoint(with: [.command, .control, .option]) ? .rejected : .invokeNext }
     }
 
     public func isLockScreen(_ modal: ModalPresentable?) -> Bool { screens.contains { $0 === modal } }

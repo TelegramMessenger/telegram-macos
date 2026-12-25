@@ -131,7 +131,7 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
     }
 
     public static func parseProxyString(_ raw: String, scheme: String = "https") -> SystemProxyResolution {
-        var skipsProxy = false
+        var http: SystemProxyEndpoint?, skipsProxy = false
         for rawEntry in raw.split(separator: ";") {
             guard let entry = rawEntry.trimmedNonEmpty else { continue }
 
@@ -147,18 +147,15 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
                 continue
             }
 
-            if directive == "PROXY"
-                || directive == "HTTP"
-                || directive == "HTTPS"
-                || directive == "SOCKS4"
-                || directive == "SOCKS4A" {
+            if ["PROXY", "HTTP", "HTTPS", "SOCKS4", "SOCKS4A"].contains(directive) {
+                if tokens.count >= 2, directive == "PROXY" || directive == "HTTP" { http = http ?? SystemProxyEndpoint(http: tokens[1]) }
                 skipsProxy = true
                 continue
             }
 
             for token in tokens {
                 if token.uppercased() == "DIRECT" {
-                    return skipsProxy ? .unavailable : .direct
+                    return SystemProxyResolution(http: http, skipsProxy: skipsProxy)
                 }
 
                 if let equalsIndex = token.firstIndex(of: "=") {
@@ -168,6 +165,7 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
                     if isSocks, let endpoint = SystemProxyEndpoint(socks: value) {
                         return .socks5(endpoint)
                     }
+                    if kind == scheme { http = http ?? SystemProxyEndpoint(http: value) }
                     skipsProxy = skipsProxy || isSocks || kind == scheme
                     continue
                 }
@@ -175,11 +173,12 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
                 if let endpoint = SystemProxyEndpoint(socks: token, needsScheme: true) {
                     return .socks5(endpoint)
                 }
+                http = http ?? SystemProxyEndpoint(http: token)
                 skipsProxy = true
             }
         }
 
-        return skipsProxy ? .unavailable : .direct
+        return SystemProxyResolution(http: http, skipsProxy: skipsProxy)
     }
 
     private static func makeSystemHost() -> any WindowsSystemProxyHost {
@@ -440,10 +439,10 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
             }
 
             let endpoint = "\(IPAddressText.bracketed(rawHost)):\(entry.ProxyPort)"
-            if entry.ProxyScheme == INTERNET_SCHEME(INTERNET_SCHEME_SOCKS) {
-                formattedEntries.append("SOCKS \(endpoint)")
-            } else {
-                formattedEntries.append("PROXY \(endpoint)")
+            switch entry.ProxyScheme {
+            case INTERNET_SCHEME(INTERNET_SCHEME_SOCKS): formattedEntries.append("SOCKS \(endpoint)")
+            case INTERNET_SCHEME(INTERNET_SCHEME_HTTPS): formattedEntries.append("HTTPS \(endpoint)")
+            default: formattedEntries.append("PROXY \(endpoint)")
             }
         }
 
