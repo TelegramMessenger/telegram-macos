@@ -49,3 +49,11 @@ PDF files get no preview outside the Mac yet, and a GIF can't be sent as a film:
 `TelegramStart` hands the animations of stickers and of the pages to `LottieRenderService` (`lottie:` names of bundled animations through `LocalAnimationLayers`, the pages of `AuthUI` through their own layers), and the avatars and photos of an account to `ImageDecodeService` (`StartContext.loomImages`). The program never draws an animation or decodes a picture itself: where a helper is missing or can't lock itself down, they stay empty, and the next one tries again.
 
 The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md), such as `--size`, `--click`, `--shot` and `--tree`, work too. The tests use them to read what the window shows.
+
+## Package for Linux
+
+```sh
+python3 -B tools/package-app/package.py --tree packages/TelegramHost Telegram-linux-x86_64
+```
+
+This makes the folder `Telegram-linux-x86_64` and `Telegram-linux-x86_64.tar.gz` beside it: the program with the helpers that `build.py` builds, the strings of every language, the animations, the data and the libraries, all as real files. Unpack it anywhere and start `Telegram`; the machine needs a glibc at least as new as that of the build machine, a Vulkan driver and fonts. `./add-to-menu` puts it into the menu of the desktop, for the place where the folder lies. [`package.py`](../../tools/package-app/README.md) stages the engine in `.build/engine`, or in the folder that `TELEGRAM_ENGINE` names, and runs `build.py`. `package.json` here names what else goes in.
