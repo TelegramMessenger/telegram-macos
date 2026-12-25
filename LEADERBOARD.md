@@ -85,9 +85,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@apolovenckov](https://github.com/apolovenckov) | 632 | Legend | 32 | 1 | – |
 | 47 | [@le-sanzhar](https://github.com/le-sanzhar) | 622 | Legend | 11 | 7 | 9 |
 | 48 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
-| 49 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
-| 50 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 51 | [@vezmenov](https://github.com/vezmenov) | 598 | Core | 14 | 5 | – |
+| 49 | [@vezmenov](https://github.com/vezmenov) | 613 | Legend | 15 | 5 | – |
+| 50 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
+| 51 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 52 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 53 | [@Zeosp](https://github.com/Zeosp) | 568 | Core | 16 | 5 | 50 |
 | 54 | [@korolevpavel](https://github.com/korolevpavel) | 554 | Core | 30 | 0 | 6 |
