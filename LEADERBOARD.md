@@ -113,9 +113,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@KLFzx](https://github.com/KLFzx) | 357 | Core | 8 | 3 | 3 |
 | 75 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
 | 76 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 77 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 78 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 79 | [@ballisarium](https://github.com/ballisarium) | 274 | Regular | 11 | 1 | – |
+| 77 | [@ballisarium](https://github.com/ballisarium) | 312 | Core | 12 | 1 | – |
+| 78 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
+| 79 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 80 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 81 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
 | 82 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
