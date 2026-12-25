@@ -227,7 +227,6 @@ class CallsWindowsTests(unittest.TestCase):
         with patch.object(Path, "is_file", return_value=True), patch.object(calls_windows.subprocess, "run", side_effect=[found, failed]):
             with self.assertRaisesRegex(SystemExit, "cannot select ARM64 MSVC 14.44"):
                 calls_windows.visual_studio("arm64", "14.44")
-        # Confirm the real entry point forwards the exact selection before any build.
         for args, selected_args in ((["--arch", "arm64", "--msvc-version", "14.44.35207"], ("arm64", "14.44.35207")),
                                      (["--arch", "arm64"], ("arm64",)), ([], ("x64",)), (["--arch", "x64"], ("x64",))):
             with patch.object(sys, "argv", ["calls_windows.py", str(self.folder), *args]), patch.object(sys, "platform", "win32"), patch.object(calls_windows.platform, "machine", return_value="ARM64"), patch.object(calls_windows, "check_arm64_image"), patch.object(calls_windows, "visual_studio", side_effect=RuntimeError("selection witness")) as visual:
