@@ -83,9 +83,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 955 | Legend | 22 | 11 | 9 |
 | 45 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 46 | [@v0id-core](https://github.com/v0id-core) | 841 | Legend | 39 | 6 | 16 |
-| 47 | [@ludislav](https://github.com/ludislav) | 827 | Legend | 26 | 5 | 30 |
-| 48 | [@tkorsi](https://github.com/tkorsi) | 820 | Legend | 14 | 10 | 3 |
-| 49 | [@TheStalin1](https://github.com/TheStalin1) | 818 | Legend | 73 | 3 | 48 |
+| 47 | [@TheStalin1](https://github.com/TheStalin1) | 828 | Legend | 74 | 3 | 48 |
+| 48 | [@ludislav](https://github.com/ludislav) | 827 | Legend | 26 | 5 | 30 |
+| 49 | [@tkorsi](https://github.com/tkorsi) | 820 | Legend | 14 | 10 | 3 |
 | 50 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
 | 51 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 52 | [@waitmyhomie](https://github.com/waitmyhomie) | 792 | Legend | 21 | 3 | 185 |
