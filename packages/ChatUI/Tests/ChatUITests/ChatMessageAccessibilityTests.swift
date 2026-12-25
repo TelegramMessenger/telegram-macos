@@ -14,6 +14,7 @@ final class ChatMessageAccessibilityTests: XCTestCase {
 
     private var date: String {
         let formatter = DateFormatter()
+        formatter.locale = LoomEnvironmentDefaults.locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
