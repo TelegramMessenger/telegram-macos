@@ -17,6 +17,7 @@ import ModelPreviewGLTF
 import PlatformServices
 import Postbox
 import SettingsUI
+import SettingsRules
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -187,6 +188,10 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(peers.contains { $0.id == Self.friend })
         XCTAssertTrue(peers.contains { $0 is TelegramChannel })
         for peer in peers { XCTAssertNotNil(PeerReference(peer), peer.debugDisplayTitle) }
+    }
+
+    func testOpeningTheAccountsGivesTheProxyListTheEnginesCheck() {
+        XCTAssertNotNil(ProxyCheckWatch.engine)
     }
 
     func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {

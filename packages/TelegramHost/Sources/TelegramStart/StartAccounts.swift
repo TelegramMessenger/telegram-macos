@@ -74,6 +74,7 @@ enum StartAccounts {
     static func open(_ folder: StartFolder, encryption: ValueBoxEncryptionParameters, usesTestServers: Bool) -> StartShared {
         let root = folder.url.path, key = folder.key
         initializeAccountManagement()
+        StartProxy.install()
         MediaRenderHooks.install(MediaRenderHooks())
         prepareAccountMedia()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
