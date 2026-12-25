@@ -13,8 +13,9 @@ func galleryTranslationAvailability(for text: String, context: any AccountContex
 }
 
 extension GalleryRecognition {
-    convenience init?(_ item: MGalleryItem) {
-        guard let item = item as? MGalleryPhotoItem, item.entry.message?.isCopyProtected() != true,
+    convenience init?(_ item: MGalleryItem, isProtected: Bool? = nil) {
+        let protected = isProtected ?? item.entry.isProtected(cachedData: item.cachedPeerData)
+        guard let item = item as? MGalleryPhotoItem, !protected,
               let environment = (item.context as? LoomUIContextProviding)?.loomUI else { return nil }
         let mediaId = item.entry.mediaId
         self.init(environment: environment, postbox: item.context.account.postbox, photo: item.image.get() |> map { ($0.image, $0.recognitionCacheId(for: mediaId)) },

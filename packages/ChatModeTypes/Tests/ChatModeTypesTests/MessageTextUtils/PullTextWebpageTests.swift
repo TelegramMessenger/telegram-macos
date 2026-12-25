@@ -32,11 +32,6 @@ final class PullTextWebpageTests: XCTestCase {
         let content = TelegramMediaWebpageLoadedContent(url: "https://example.com/clip", displayUrl: "example.com/clip", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: file, story: nil, attributes: [], instantPage: nil)
         let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 2), content: .Loaded(content))
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1),
-                       globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000,
-                       flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil,
-                       text: "https://example.com/clip", attributes: [], media: [webpage],
-                       peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
-                       associatedThreadInfo: nil, associatedStories: [:])
+        return MessageTextTestFixtures.message(peerId: peerId, text: "https://example.com/clip", media: [webpage])
     }
 }

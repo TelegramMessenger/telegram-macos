@@ -135,12 +135,12 @@ func chatExportSignature(_ attributes: [MessageAttribute]) -> String? {
     return attributes.compactMap { ($0 as? AuthorSignatureMessageAttribute)?.signature }.first
 }
 
-private func chatExportSkipsMessage(_ message: Message) -> Bool {
-    if message.containsSecretMedia || message.isCopyProtected() {
+func chatExportSkipsMessage(_ message: Message, cachedData: CachedPeerData? = nil) -> Bool {
+    if message.containsSecretMedia || message.isCopyProtected(cachedData: cachedData) {
         return true
     }
     if message.media.first is TelegramMediaAction, let replyAttribute = message.chatExportReplyAttribute, let target = message.associatedMessages[replyAttribute.messageId] {
-        return target.containsSecretMedia || target.isCopyProtected()
+        return target.containsSecretMedia || target.isCopyProtected(cachedData: target.id.peerId == message.id.peerId ? cachedData : nil)
     }
     return false
 }
@@ -298,6 +298,7 @@ package final class ChatExportRun {
     private var processedCount = 0
     private var totalCount = 0
     private var mediaValue: ExportMediaProgress?
+    private var peerCachedData: CachedPeerData?
 
     package private(set) var resultEntryURL: URL?
     package private(set) var resultMessageCount: Int = 0
@@ -331,6 +332,10 @@ package final class ChatExportRun {
                 return false
             }
         }
+        let peerId = self.peerId
+        peerCachedData = blockingFirst(context.postbox.transaction { transaction in
+            transaction.getPeerCachedData(peerId: peerId)
+        }, timeout: 30.0) ?? nil
         let baseURL = outputURL ?? destinationURL()
         chatBaseURL = baseURL
         if format.includesHtml {
@@ -409,7 +414,7 @@ package final class ChatExportRun {
                     continue
                 }
                 seen.insert(entry.message.id)
-                let step = selection.step(entry.index, exportable: !chatExportSkipsMessage(entry.message), exported: processedCount)
+                let step = selection.step(entry.index, exportable: !chatExportSkipsMessage(entry.message, cachedData: peerCachedData), exported: processedCount)
                 if step == .stop {
                     reachedRangeEnd = true
                     break
@@ -506,7 +511,7 @@ package final class ChatExportRun {
             guard let view = self.blockingFirst(self.loadPage(anchor: edge.map { .message($0) } ?? start, isNew: { index in edge.map { index < $0 } ?? true }, hasMore: { $0.earlierId != nil || $0.holeEarlier }), timeout: 90.0) else {
                 return nil
             }
-            let candidates = view.entries.map { ChatExportCandidate(index: $0.index, exportable: !chatExportSkipsMessage($0.message)) }
+            let candidates = view.entries.map { ChatExportCandidate(index: $0.index, exportable: !chatExportSkipsMessage($0.message, cachedData: peerCachedData)) }
             return ChatExportEarlierPage(candidates: candidates, hasMoreEarlier: view.earlierId != nil || view.holeEarlier)
         }
     }

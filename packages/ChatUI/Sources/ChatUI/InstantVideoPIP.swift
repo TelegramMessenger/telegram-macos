@@ -34,6 +34,9 @@ final class InstantVideoPIP: APDelegate {
     private var mirror: GIFPlayerMirror?
     private var page: LoomScreenController?
     private var playback: APState?
+    private var displayedProtected: Bool?
+    private var cachedDataByPeer: [PeerId: CachedPeerData] = [:]
+    private let cachedDataDisposable = MetaDisposable()
 
     private var clock: AnyObject?
 
@@ -148,10 +151,32 @@ final class InstantVideoPIP: APDelegate {
         loomHistory?.removeScroll(listener: listener)
         controller.remove(listener: self)
         navigationObserver?.dispose()
+        cachedDataDisposable.dispose()
         video.set(data: nil)
         video.clear()
         page?.view.removeFromSuperview()
         dataDisposable.dispose()
+    }
+
+    static func isProtected(_ message: Message, cachedData: CachedPeerData?) -> Bool {
+        message.id.peerId.isSecretChat || message.containsSecretMedia || message.isCopyProtected(cachedData: cachedData)
+    }
+
+    private func observeCachedData(for message: Message) {
+        let peerId = message.id.peerId
+        guard peerId.namespace == Namespaces.Peer.CloudUser else {
+            cachedDataDisposable.set(nil)
+            return
+        }
+        cachedDataDisposable.set((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId)) |> deliverOnMainQueue).start(next: { [weak self] data in
+            guard let self else { return }
+            self.cachedDataByPeer[peerId] = data
+            guard self.isShown, self.currentMessage?.id == message.id else { return }
+            let protected = Self.isProtected(message, cachedData: data)
+            if self.displayedProtected != protected {
+                self.showIfNeeded(animated: false)
+            }
+        }))
     }
 
     func showIfNeeded(animated: Bool = true) {
@@ -160,14 +185,15 @@ final class InstantVideoPIP: APDelegate {
         guard let page else { return }
         let wasShown = isShown
         isShown = true
-        if !wasShown || displayedMessageId != message.id || displayedResourceId != media.resource.id {
+        let protected = Self.isProtected(message, cachedData: cachedDataByPeer[message.id.peerId])
+        if !wasShown || displayedMessageId != message.id || displayedResourceId != media.resource.id || displayedProtected != protected {
             presentationGeneration &+= 1
             displayedMessageId = message.id
             displayedResourceId = media.resource.id
+            displayedProtected = protected
             let generation = presentationGeneration
             video.set(data: nil)
             let layout = media.videoMessageLayout
-            let protected = message.isCopyProtected() || message.containsSecretMedia
             mirror = (layout?.aspect ?? 1) > 1 ? GIFPlayerMirror(protected: protected) : nil
             let surface = GIFPlayerSurface(mirror: mirror, ticks: layout?.events.map(\.pts) ?? []) { [weak self] index in
                 guard let self, self.presentationGeneration == generation else { return }
@@ -264,8 +290,10 @@ final class InstantVideoPIP: APDelegate {
             }
             
             currentMessage = msg
+            observeCachedData(for: msg)
         } else {
             currentMessage = nil
+            cachedDataDisposable.set(nil)
             follow(nil)
         }
         updateScrolled()
@@ -302,13 +330,16 @@ final class InstantVideoPIP: APDelegate {
 
     private static var loomPip: InstantVideoPIP?
 
-    static func attach(controller: APController, context: any AccountContextProtocol, history: ChatHistoryViewport) {
+    static func attach(controller: APController, context: any AccountContextProtocol, history: ChatHistoryViewport, peerId: PeerId? = nil, cachedData: CachedPeerData? = nil) {
         if let current = loomPip, current.controller !== controller {
             current.hide(false)
             loomPip = nil
         }
         let pip = loomPip ?? InstantVideoPIP(controller, context: context)
         loomPip = pip
+        if let peerId, let cachedData {
+            pip.cachedDataByPeer[peerId] = cachedData
+        }
         pip.updateHistory(history, context: context)
     }
 }

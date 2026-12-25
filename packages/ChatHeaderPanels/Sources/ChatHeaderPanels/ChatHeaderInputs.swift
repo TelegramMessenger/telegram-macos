@@ -42,7 +42,7 @@ public struct ChatHeaderInputs {
 
     public var isCopyProtected: Bool {
         guard let view = peer, let peer = view.peers[view.peerId] else { return false }
-        return (view.cachedData as? CachedUserData).map { !$0.flags.isDisjoint(with: [.copyProtectionEnabled, .myCopyProtectionEnabled]) } ?? peer.isCopyProtectionEnabled
+        return peer.isCopyProtected(cachedData: view.cachedData)
     }
 
     public var topicLayout: MonoforumUIState? {

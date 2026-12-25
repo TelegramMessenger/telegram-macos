@@ -149,7 +149,7 @@ class MGalleryPhotoItem: MGalleryItem {
     var isLivePlaying: Bool { isLivePlaybackActive || isLiveAutoplaying }
     var livePlayingValue: Signal<Bool, NoError> { livePlaying.get() }
     override var status: Signal<MediaResourceStatus, NoError> { chatMessagePhotoStatus(account: context.account, photo: media) }
-    override var backgroundColor: LoomColor { entry.isProtected ? PlatformColor.clear.cgColor : theme.colors.transparentBackground }
+    override var backgroundColor: LoomColor { entry.isProtected(cachedData: cachedPeerData) ? PlatformColor.clear.cgColor : theme.colors.transparentBackground }
 
     func toggleLivePlayback() {
         if isLivePlaying { stopLivePhoto(animated: true) } else { setLivePlayback(true) }

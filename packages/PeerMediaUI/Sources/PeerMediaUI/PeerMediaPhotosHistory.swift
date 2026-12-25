@@ -434,7 +434,7 @@ final class PeerMediaPhotosHistory {
         let file = message.media.first as? TelegramMediaFile
         let image = message.media.first as? TelegramMediaImage
         let dimensions = image.flatMap { largestImageRepresentation($0.representations)?.dimensions }
-        let isCopyProtected = message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: cachedData) == true
+        let isCopyProtected = message.isCopyProtected(cachedData: cachedData)
         let item = MediaGridItem(message: message, context: context)
         let hasSpoiler = message.isMediaSpoilered
         let obscured = item.isSpoiler

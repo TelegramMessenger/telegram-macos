@@ -7,73 +7,10 @@ public extension MessageTextEntity {
     
     func isSameAttribute(_ rhs: MessageTextEntity) -> Bool {
         switch self.type {
-        case .Unknown:
-            return self.weight == rhs.weight
-        case .Mention:
-            return self.weight == rhs.weight
-        case .Hashtag:
-            return self.weight == rhs.weight
-        case .BotCommand:
-            return self.weight == rhs.weight
-        case .Url:
-            return self.weight == rhs.weight
-        case .Email:
-            return self.weight == rhs.weight
-        case .Bold:
-            return self.weight == rhs.weight
-        case .Italic:
-            return self.weight == rhs.weight
-        case .Code:
-            return self.weight == rhs.weight
-        case let .Pre(language):
-            if case let .Pre(otherLanguage) = rhs.type {
-                return language == otherLanguage
-            }
+        case .BlockQuote, .CustomEmoji:
             return false
-        case .PhoneNumber:
-            return self.weight == rhs.weight
-        case .Strikethrough:
-            return self.weight == rhs.weight
-        case .BlockQuote:
-            return false
-        case .Underline:
-            return self.weight == rhs.weight
-        case .BankCard:
-            return self.weight == rhs.weight
-        case .Spoiler:
-            return self.weight == rhs.weight
-        case .TonAddress:
-            return self.weight == rhs.weight
-        case .CustomEmoji(stickerPack: _, fileId: _):
-            return false
-        case .Custom(type: let type):
-            switch rhs.type {
-            case .Custom(type):
-                return true
-            default:
-                return false
-            }
-        case .TextUrl(url: let url):
-            switch rhs.type {
-            case .TextUrl(url):
-                return true
-            default:
-                return false
-            }
-        case .TextMention(peerId: let peerId):
-            switch rhs.type {
-            case .TextMention(peerId):
-                return true
-            default:
-                return false
-            }
-        case let .FormattedDate(format, date):
-            switch rhs.type {
-            case .FormattedDate(format, date):
-                return true
-            default:
-                return false
-            }
+        default:
+            return self.type == rhs.type
         }
     }
 

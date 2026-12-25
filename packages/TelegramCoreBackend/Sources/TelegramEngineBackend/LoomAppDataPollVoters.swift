@@ -1,3 +1,4 @@
+import ChatPermissions
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -34,15 +35,19 @@ package final class PollVoterPages {
         }
     }
 
+    static func allowsCopying(_ message: Message, peer: Peer?, cachedData: CachedPeerData?) -> Bool {
+        peer != nil && !message.isCopyProtected(cachedData: cachedData, peer: peer)
+    }
+
     package static func observe(_ id: MessageId, engine: TelegramEngine, source: ((MessageId, TelegramMediaPoll) -> Source)? = nil, title: @escaping (Peer) -> String, entities: @escaping ([MessageTextEntity]) -> Value,
-                        isCopyProtected: @escaping (Peer, EngineCachedPeerData?) -> Bool, opened: @escaping (PollVoterPages) -> Void, closed: @escaping (PollVoterPages) -> Void) -> Signal<LoomAppDataUpdate, NoError> {
+                                opened: @escaping (PollVoterPages) -> Void, closed: @escaping (PollVoterPages) -> Void) -> Signal<LoomAppDataUpdate, NoError> {
         let source = source ?? results(engine)
         return engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> deliverOnMainQueue |> mapToSignal { message -> Signal<LoomAppDataUpdate, NoError> in
             guard let message = message?._asMessage(), let poll = message.media.lazy.compactMap({ $0 as? TelegramMediaPoll }).first else { return .single(LoomAppDataUpdate(.null)) }
             let record = question(poll, entities), (updates, loadMore) = source(id, poll), voters = PollVoterPages(poll, loadMore: loadMore)
             let permission = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.RenderedPeer(id: id.peerId), TelegramEngine.EngineData.Item.Peer.CachedData(id: id.peerId)) |> map { rendered, data in
                 let peer = rendered?.peer?._asPeer() ?? message.peers[id.peerId]
-                return !message.flags.contains(.CopyProtected) && peer.map { !isCopyProtected($0, data) } == true
+                return Self.allowsCopying(message, peer: peer, cachedData: data)
             }
             opened(voters)
             let states: Signal<[Data: Page], NoError> = .single([:]) |> then(updates)

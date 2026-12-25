@@ -46,9 +46,7 @@ final class SendingRightsTests: XCTestCase {
         return isMonoforum ? chat.withUpdatedFlags([.isMonoforum]) : chat
     }
 
-    private func basicGroup(_ banned: TelegramChatBannedRightsFlags) -> TelegramGroup {
-        TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 10, role: .member, membership: .Member, flags: [], defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: Int32.max), migrationReference: nil, creationDate: 0, version: 0)
-    }
+    private func basicGroup(_ banned: TelegramChatBannedRightsFlags) -> TelegramGroup { testGroup(banned: banned) }
 
     private func message(_ media: Media?, attributes: [MessageAttribute] = []) -> Message { testMessage(in: friend, attributes: attributes, media: media.map { [$0] } ?? []) }
 
