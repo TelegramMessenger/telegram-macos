@@ -1960,6 +1960,426 @@
              return account.network.requestWithAdditionalInfo(Api.functions.messages.getWebPagePreview(flags: 0, message: urls.joined(separator: " "), entities: nil), info: .progress)
              |> `catch` { _ -> Signal<NetworkRequestResult<Api.messages.WebPagePreview>, NoError> in
                  return .single(.result(.webPagePreview(.init(media: .messageMediaEmpty, chats: [], users: []))))
+--- a/Sources/WalletContext/WalletBackup.swift
++++ b/Sources/WalletContext/WalletBackup.swift
+@@ -1,7 +1,7 @@
+ import Foundation
+ import SwiftSignalKit
+ import TelegramCore
+-import WalletBackupCrypto
++import WalletBackupEnvelopes
+ import WalletEngineFFI
+ 
+ @available(macOS 10.15, *)
+--- a/Sources/WalletContext/WalletSecurity.swift
++++ b/Sources/WalletContext/WalletSecurity.swift
+@@ -65,29 +65,21 @@
+ 
+     static func service(namespace: String) -> String { self.envelopeServicePrefix + namespace }
+ 
+-    static func keychainAccessGroup() throws -> String? {
+-        #if os(macOS)
+-        return nil
+-        #else
+-        return try PasscodeEnvironment.shared.privateAccessGroup()
+-        #endif
+-    }
+-
+-    static func access(namespace: String) throws -> PasscodeSession {
++    static func access(namespace: String, credentials: PasscodeCredentialStore) throws -> PasscodeSession {
+         if let session = WalletAuthorizationScope.session {
+-            try PasscodeCredentialStore.shared.validate(session, scope: .resource(namespace: namespace))
++            try credentials.validate(session, scope: .resource(namespace: namespace))
+             return session
+         }
+-        return try PasscodeCredentialStore.shared.unprotectedSession(namespace: namespace)
++        return try credentials.unprotectedSession(namespace: namespace)
+     }
+ 
+-    static func encrypt(_ data: Data, namespace: String) throws -> Data {
+-        let access = try self.access(namespace: namespace)
++    static func encrypt(_ data: Data, namespace: String, credentials: PasscodeCredentialStore) throws -> Data {
++        let access = try self.access(namespace: namespace, credentials: credentials)
+         return try JSONEncoder().encode(WalletSecretEnvelope.encrypt(data, vaultId: namespace, access: access))
+     }
+ 
+-    static func decrypt(_ data: Data, namespace: String) throws -> Data {
+-        let access = try self.access(namespace: namespace)
++    static func decrypt(_ data: Data, namespace: String, credentials: PasscodeCredentialStore) throws -> Data {
++        let access = try self.access(namespace: namespace, credentials: credentials)
+         guard let envelope = try? JSONDecoder().decode(WalletSecretEnvelope.self, from: data) else { throw PasscodeError.corrupted }
+         return try envelope.decrypt(vaultId: namespace, access: access)
+     }
+@@ -95,46 +87,15 @@
+     static let unscopedServicePrefix = "org.telegram.ton-wallet."
+ 
+     static func servicePrefix(environment: PasscodeEnvironment) -> String {
+-        #if os(macOS)
++        #if !os(iOS)
+         return PasscodeKeychainScope.service(self.unscopedServicePrefix, environment: environment)
+         #else
+         return self.unscopedServicePrefix
+         #endif
+     }
+ 
+-    static func removeAll(environment: PasscodeEnvironment = .shared) throws {
+-        try self.removeAll(environment: environment, readAttributes: { query in
+-            var result: CFTypeRef?
+-            let status = SecItemCopyMatching(query as CFDictionary, &result)
+-            return (status, result)
+-        }, delete: { query in SecItemDelete(query as CFDictionary) })
+-    }
+-
+-    static func removeAll(environment: PasscodeEnvironment, readAttributes: ([String: Any]) -> (OSStatus, CFTypeRef?), delete: ([String: Any]) -> OSStatus) throws {
+-        let group = try self.keychainAccessGroup()
+-        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+-            kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitAll,
+-            kSecAttrSynchronizable as String: false]
+-        if let group {
+-            query[kSecAttrAccessGroup as String] = group
+-        }
+-        let (status, result) = readAttributes(query)
+-        if status == errSecItemNotFound { return }
+-        guard status == errSecSuccess, let items = result as? [[String: Any]] else { throw PasscodeError.keychain(status) }
+-        let servicePrefix = self.servicePrefix(environment: environment)
+-        for item in items {
+-            guard let service = item[kSecAttrService as String] as? String,
+-                  service.hasPrefix(servicePrefix),
+-                  let account = item[kSecAttrAccount as String] as? String else { continue }
+-            var deletion: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+-                kSecAttrService as String: service, kSecAttrAccount as String: account,
+-                kSecAttrSynchronizable as String: false]
+-            if let group {
+-                deletion[kSecAttrAccessGroup as String] = group
+-            }
+-            let status = delete(deletion)
+-            guard status == errSecSuccess || status == errSecItemNotFound else { throw PasscodeError.keychain(status) }
+-        }
++    static func removeAll(environment: PasscodeEnvironment = .shared, secrets: WalletSecrets = WalletSecrets()) throws {
++        try secrets.removeAll(servicePrefix: self.servicePrefix(environment: environment))
+     }
+ }
+ 
+@@ -160,7 +121,7 @@
+     private var presenter: Presenter?
+     private var generation: UInt64 = 0
+     private var operationRevision: UInt64 = 0
+-    private let sessions = NSMapTable<NSUUID, PasscodeSession>(keyOptions: .strongMemory, valueOptions: .weakMemory)
++    private var sessions = WeakValues<UUID, PasscodeSession>()
+     private var available = false
+     private var availabilityWaiters: [UUID: CheckedContinuation<Void, Error>] = [:]
+     private var resultGenerations: [UUID: UInt64] = [:]
+@@ -195,8 +156,8 @@
+         self.lock.lock()
+         self.available = available
+         if !available { self.operationRevision &+= 1 }
+-        let revoked = available ? [] : (self.sessions.objectEnumerator()?.allObjects as? [PasscodeSession] ?? []).filter { $0.lifetime == .standard }
+-        for session in revoked { self.sessions.removeObject(forKey: session.id as NSUUID) }
++        let revoked = available ? [] : self.sessions.values.filter { $0.lifetime == .standard }
++        for session in revoked { self.sessions[session.id] = nil }
+         let waiters = available ? Array(self.availabilityWaiters.values) : []
+         if available { self.availabilityWaiters.removeAll() }
+         self.lock.unlock()
+@@ -211,8 +172,8 @@
+         self.operationRevision &+= 1
+         self.resultGenerations.removeAll()
+         if let preservedId { self.resultGenerations[preservedId] = self.generation }
+-        let sessions = self.sessions.objectEnumerator()?.allObjects as? [PasscodeSession] ?? []
+-        self.sessions.removeAllObjects()
++        let sessions = self.sessions.values
++        self.sessions.removeAll()
+         let waiters = Array(self.availabilityWaiters.values)
+         self.availabilityWaiters.removeAll()
+         self.lock.unlock()
+@@ -274,7 +235,7 @@
+         }
+         self.lock.lock(); defer { self.lock.unlock() }
+         guard self.available, self.generation == generation else { session.invalidate(); throw PasscodeError.cancelled }
+-        self.sessions.setObject(session, forKey: session.id as NSUUID)
++        self.sessions[session.id] = session
+         return session
+     }
+ 
+@@ -321,7 +282,7 @@
+     func validate(_ session: PasscodeSession, boundTo sessionId: UUID? = nil, requireAvailable: Bool = true) throws {
+         self.lock.lock()
+         let valid = (!requireAvailable || session.lifetime == .ownerManaged || self.available)
+-            && self.sessions.object(forKey: session.id as NSUUID) === session
++            && self.sessions[session.id] === session
+             && (sessionId == nil || sessionId == session.id)
+         self.lock.unlock()
+         guard valid else { throw PasscodeError.staleAuthorization }
+@@ -338,7 +299,7 @@
+ 
+     func finish(_ session: PasscodeSession?) {
+         guard let session else { return }
+-        self.lock.lock(); self.sessions.removeObject(forKey: session.id as NSUUID); self.lock.unlock()
++        self.lock.lock(); self.sessions[session.id] = nil; self.lock.unlock()
+         session.invalidate()
+     }
+ }
+@@ -392,15 +353,6 @@
+     return try credentials.authenticateBiometrics(context: context, scope: .resource(namespace: namespace), lifetime: lifetime)
+ }
+ 
+-#if os(macOS)
+-/// Copies this build's wallets and wallet passcode items into its keychain scope, each wallet's descriptor last;
+-/// see `PasscodeKeychainScope`.
+-@available(macOS 10.15, *)
+-public func migrateWalletKeychainScope(environment: PasscodeEnvironment = .shared) -> PasscodeKeychainScope.Migration {
+-    return PasscodeKeychainScope.migrateLegacyItems(walletServicePrefixes: [WalletVault.envelopeServicePrefix, WalletEngineStorage.journalServicePrefix, WalletEngineStorage.descriptorServicePrefix], environment: environment)
+-}
+-#endif
+-
+ @available(macOS 10.15, *)
+ public func resetWalletLocalSecrets(environment: PasscodeEnvironment = .shared, credentials: PasscodeCredentialStore = .shared) throws {
+     try resetWalletLocalSecrets(environment: environment, credentials: credentials) {
+--- a/Sources/WalletContext/WalletStorage.swift
++++ b/Sources/WalletContext/WalletStorage.swift
+@@ -108,19 +108,21 @@
+     private let descriptorService: String
+     private let secretService: String
+     private let journalService: String
++    let secrets: WalletSecrets
+ 
+     static let descriptorServicePrefix = "org.telegram.ton-wallet.engine.v2.descriptor."
+     static let journalServicePrefix = "org.telegram.ton-wallet.engine.v2.journal."
+ 
+-    init(namespace: String) {
++    init(namespace: String, secrets: WalletSecrets = WalletSecrets()) {
+         self.namespace = namespace
++        self.secrets = secrets
+         self.descriptorService = Self.scoped(Self.descriptorServicePrefix + namespace)
+         self.secretService = Self.scoped(WalletVault.service(namespace: namespace))
+         self.journalService = Self.scoped(Self.journalServicePrefix + namespace)
+     }
+ 
+     private static func scoped(_ service: String) -> String {
+-        #if os(macOS)
++        #if !os(iOS)
+         return PasscodeKeychainScope.service(service)
+         #else
+         return service
+@@ -242,7 +244,7 @@
+         if let existing = try self.loadReplacementCandidate(), existing != descriptor {
+             throw WalletEngineStorageError.corrupted
+         }
+-        try self.write(WalletVault.encrypt(secret, namespace: self.namespace), service: self.secretService, account: secretRef)
++        try self.write(WalletVault.encrypt(secret, namespace: self.namespace, credentials: self.secrets.credentials), service: self.secretService, account: secretRef)
+         do {
+             try self.saveReplacementCandidate(descriptor)
+         } catch let saveError {
+@@ -309,7 +311,7 @@
+         let rollbackSecretRef = "wallet:\(descriptor.recordId):key-rotation-rollback:\(operationId)"
+         let candidateSecretRef = "wallet:\(descriptor.recordId):key-rotation-candidate:\(operationId)"
+         try self.write(currentSecret, service: self.secretService, account: rollbackSecretRef)
+-        try self.write(WalletVault.encrypt(candidateSecret, namespace: self.namespace), service: self.secretService, account: candidateSecretRef)
++        try self.write(WalletVault.encrypt(candidateSecret, namespace: self.namespace, credentials: self.secrets.credentials), service: self.secretService, account: candidateSecretRef)
+         let record = WalletEngineKeyRotationRecord(
+             operationId: operationId,
+             recordId: descriptor.recordId,
+@@ -346,7 +348,7 @@
+               !candidate.isEmpty else {
+             throw WalletEngineStorageError.corrupted
+         }
+-        return try WalletVault.decrypt(candidate, namespace: self.namespace)
++        return try WalletVault.decrypt(candidate, namespace: self.namespace, credentials: self.secrets.credentials)
+     }
+ 
+     func markKeyRotationChainApplied(
+@@ -478,25 +480,18 @@
+         guard let data = try self.read(service: self.secretService, account: request.secretRef.value) else {
+             throw protectedSecretFailure(.notFound, "Protected secret was not found")
+         }
+-        return try WalletVault.decrypt(data, namespace: self.namespace)
++        return try WalletVault.decrypt(data, namespace: self.namespace, credentials: self.secrets.credentials)
+     }
+ 
+     func containsProtectedSecret(_ secretRef: ProtectedSecretRef) throws -> Bool {
+-        var query = try self.baseQuery(service: self.secretService, account: secretRef.value)
+-        query[kSecReturnAttributes as String] = true
+-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+-        var result: CFTypeRef?
+-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+-        if status == errSecItemNotFound { return false }
+-        guard status == errSecSuccess else { throw WalletEngineStorageError.keychainStatus(status) }
+-        return true
++        return try self.secrets.contains(service: self.secretService, account: secretRef.value)
+     }
+ 
+     func storeProtectedSecret(_ request: ProtectedSecretStore) throws {
+         guard !request.secretRef.value.isEmpty, !request.bytes.isEmpty else {
+             throw protectedSecretFailure(.policyViolation, "Protected secret is empty")
+         }
+-        let envelope = try WalletVault.encrypt(request.bytes, namespace: self.namespace)
++        let envelope = try WalletVault.encrypt(request.bytes, namespace: self.namespace, credentials: self.secrets.credentials)
+         try self.write(envelope, service: self.secretService, account: request.secretRef.value)
+     }
+ 
+@@ -563,60 +558,16 @@
+         }
+     }
+ 
+-    private func baseQuery(service: String, account: String) throws -> [String: Any] {
+-        var query: [String: Any] = [
+-            kSecClass as String: kSecClassGenericPassword,
+-            kSecAttrService as String: service,
+-            kSecAttrAccount as String: account,
+-            kSecAttrSynchronizable as String: false
+-        ]
+-        if let group = try WalletVault.keychainAccessGroup() {
+-            query[kSecAttrAccessGroup as String] = group
+-        }
+-        return query
+-    }
+-
+     private func read(service: String, account: String) throws -> Data? {
+-        var query = try self.baseQuery(service: service, account: account)
+-        query[kSecReturnData as String] = true
+-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+-        var item: CFTypeRef?
+-        let status = SecItemCopyMatching(query as CFDictionary, &item)
+-        if status == errSecItemNotFound {
+-            return nil
+-        }
+-        guard status == errSecSuccess, let data = item as? Data else {
+-            throw WalletEngineStorageError.keychainStatus(status)
+-        }
+-        return data
++        return try self.secrets.read(service: service, account: account)
+     }
+ 
+     private func write(_ data: Data, service: String, account: String) throws {
+-        let query = try self.baseQuery(service: service, account: account)
+-        let updateStatus = SecItemUpdate(
+-            query as CFDictionary,
+-            [kSecValueData as String: data] as CFDictionary
+-        )
+-        if updateStatus == errSecSuccess {
+-            return
+-        }
+-        guard updateStatus == errSecItemNotFound else {
+-            throw WalletEngineStorageError.keychainStatus(updateStatus)
+-        }
+-        var addQuery = query
+-        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+-        addQuery[kSecValueData as String] = data
+-        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+-        guard addStatus == errSecSuccess else {
+-            throw WalletEngineStorageError.keychainStatus(addStatus)
+-        }
++        try self.secrets.write(data, service: service, account: account)
+     }
+ 
+     private func remove(service: String, account: String) throws {
+-        let status = SecItemDelete(try self.baseQuery(service: service, account: account) as CFDictionary)
+-        guard status == errSecSuccess || status == errSecItemNotFound else {
+-            throw WalletEngineStorageError.keychainStatus(status)
+-        }
++        try self.secrets.remove(service: service, account: account)
+     }
+ }
+ 
+@@ -685,7 +636,7 @@
+     func transientProtectedSecret(secretRef: ProtectedSecretRef) throws -> Data? {
+         try WalletAuthorizationScope.$session.withValue(self.authorization) {
+             guard let envelope = self.transientProtectedSecrets[secretRef.value] else { return nil }
+-            return try WalletVault.decrypt(envelope, namespace: self.storage.namespace)
++            return try WalletVault.decrypt(envelope, namespace: self.storage.namespace, credentials: self.storage.secrets.credentials)
+         }
+     }
+ 
+@@ -698,7 +649,7 @@
+     }
+ 
+     func retainTransientProtectedSecret(secretRef: ProtectedSecretRef, bytes: Data) throws {
+-        self.transientProtectedSecrets[secretRef.value] = try WalletVault.encrypt(bytes, namespace: self.storage.namespace)
++        self.transientProtectedSecrets[secretRef.value] = try WalletVault.encrypt(bytes, namespace: self.storage.namespace, credentials: self.storage.secrets.credentials)
+     }
+ 
+     func removeAllTransientProtectedSecrets() {
+@@ -711,9 +662,9 @@
+             if let authorization = self.authorization { try await authorization.waitUntilAvailable() }
+             try self.tonConnectSigningGuard?()
+             return try await WalletAuthorizationScope.$session.withValue(self.authorization) {
+-                _ = try WalletVault.access(namespace: self.storage.namespace)
++                _ = try WalletVault.access(namespace: self.storage.namespace, credentials: self.storage.secrets.credentials)
+                 if let data = self.transientProtectedSecrets[request.secretRef.value] {
+-                    return try WalletVault.decrypt(data, namespace: self.storage.namespace)
++                    return try WalletVault.decrypt(data, namespace: self.storage.namespace, credentials: self.storage.secrets.credentials)
+                 }
+                 return try await self.storage.readProtectedSecret(request)
+             }
+@@ -737,13 +688,13 @@
+         do {
+             if let authorization = self.authorization { try await authorization.waitUntilAvailable() }
+             try await WalletAuthorizationScope.$session.withValue(self.authorization) {
+-                _ = try WalletVault.access(namespace: self.storage.namespace)
++                _ = try WalletVault.access(namespace: self.storage.namespace, credentials: self.storage.secrets.credentials)
+                 if self.captureNextProtectedSecret {
+                     self.captureNextProtectedSecret = false
+                     guard !request.secretRef.value.isEmpty, !request.bytes.isEmpty else {
+                         throw protectedSecretFailure(.policyViolation, "Protected secret is empty")
+                     }
+-                    self.transientProtectedSecrets[request.secretRef.value] = try WalletVault.encrypt(request.bytes, namespace: self.storage.namespace)
++                    self.transientProtectedSecrets[request.secretRef.value] = try WalletVault.encrypt(request.bytes, namespace: self.storage.namespace, credentials: self.storage.secrets.credentials)
+                     return
+                 }
+                 try await self.storage.storeProtectedSecret(request)
+--- a/Sources/WalletContext/WalletToncenter.swift
++++ b/Sources/WalletContext/WalletToncenter.swift
+@@ -1,5 +1,4 @@
+ import Foundation
+-import CoreFoundation
+ import SwiftSignalKit
+ import TelegramCore
+ import WalletEngineFFI
+@@ -299,7 +298,7 @@
+         let nanograms: String?
+         if let value = result["balance"] as? String {
+             nanograms = value
+-        } else if let value = result["balance"] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID() {
++        } else if let value = result["balance"] as? NSNumber, !value.isBoolean {
+             nanograms = value.stringValue
+         } else {
+             nanograms = nil
+@@ -409,7 +408,7 @@
+           root["ok"] as? Bool != false,
+           let result = root["result"] as? [String: Any],
+           let exitCode = result["exit_code"] as? NSNumber,
+-          CFGetTypeID(exitCode) != CFBooleanGetTypeID(),
++          !exitCode.isBoolean,
+           exitCode == 0 || exitCode == 1,
+           let stack = result["stack"] as? [Any],
+           let first = stack.first,
+--- a/Sources/WalletContext/WalletTransfers.swift
++++ b/Sources/WalletContext/WalletTransfers.swift
+@@ -1,5 +1,4 @@
+ import Foundation
+-import CoreFoundation
+ import SwiftSignalKit
+ import TelegramCore
+ import WalletEngineFFI
+@@ -133,7 +132,7 @@
+               json["ok"] as? Bool == true,
+               let result = json["result"] as? [String: Any],
+               let time = result["sync_utime"] as? NSNumber,
+-              CFGetTypeID(time) != CFBooleanGetTypeID(),
++              !time.isBoolean,
+               time.doubleValue >= 0, time.doubleValue < Double(UInt64.max),
+               time.doubleValue.rounded(.down) == time.doubleValue,
+               let state = result["state"] as? String else {
+--- a/Sources/WalletContext/WalletWidget.swift
++++ b/Sources/WalletContext/WalletWidget.swift
+@@ -27,7 +27,7 @@
+             var expiration: SendExpiration = .engineDefault
+             var until: UInt64?
+             if let value = object["valid_until"] as? NSNumber {
+-                guard CFGetTypeID(value) != CFBooleanGetTypeID(), value.doubleValue.isFinite,
++                guard !value.isBoolean, value.doubleValue.isFinite,
+                       value.doubleValue.rounded(.towardZero) == value.doubleValue,
+                       value.doubleValue > Double(now), value.doubleValue < Double(UInt32.max) else { throw TonConnectFailure.expired }
+                 until = value.uint64Value
 --- a/engine/crates/mtproto-core/Cargo.toml
 +++ b/engine/crates/mtproto-core/Cargo.toml
 @@ -21,7 +21,7 @@

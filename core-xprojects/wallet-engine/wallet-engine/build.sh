@@ -90,6 +90,7 @@ else
         LC_ALL=C sed -b 's/rust_eh_personality/rust_eh_personal_we/g' "$ENGINE_CARGO_DIR/lib/release/$LIBRARY" > "$BUILD_DIR/$LIBRARY"
     else
         cp "$ENGINE_CARGO_DIR/lib/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
+        objcopy --weaken-symbol=rust_eh_personality "$BUILD_DIR/$LIBRARY"
     fi
 fi
 
