@@ -16,6 +16,7 @@ public final class IsolatedHelperHost {
     private var idleWorkers: [DispatchQueue]
     private var waiting: [IsolatedHelperRequest] = []
     private let send: (IsolatedMessage) -> Void
+    private let sendReply: (IsolatedFrame) -> Void
     private let exit: () -> Void
     private let work: MessageWork
     private let channels: IsolatedChannelHost?
@@ -24,12 +25,16 @@ public final class IsolatedHelperHost {
         self.init(helper: helper, sendMessage: { send($0.data) }, exit: exit, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
     }
 
-    public init(helper: IsolatedHelper, sendMessage send: @escaping (IsolatedMessage) -> Void, exit: @escaping () -> Void, channels: IsolatedChannelHost? = nil, messageWork work: @escaping MessageWork) {
+    public init(helper: IsolatedHelper, sendMessage send: @escaping (IsolatedMessage) -> Void, sendReply: ((_ head: [UInt8], _ payload: Data) -> Void)? = nil, exit: @escaping () -> Void,
+                channels: IsolatedChannelHost? = nil, messageWork work: @escaping MessageWork) {
         self.helper = helper
         self.channels = channels
         session = IsolatedHelperSession(helper: helper)
         idleWorkers = (0..<helper.maximumConcurrentRequests).map { _ in DispatchQueue(label: "org.telegram.IsolatedHelper.work", qos: .userInitiated) }
         self.send = send
+        self.sendReply = { frame in
+            if let sendReply, frame.attachments.isEmpty { sendReply(frame.encodedHead, frame.payload) } else { send(frame.encodedMessage) }
+        }
         self.exit = exit
         self.work = work
         channels?.attach { [weak self] message in
@@ -89,19 +94,20 @@ public final class IsolatedHelperHost {
             var result = isCancelled() ? .failure(.cancelled) : work(request, isCancelled)
             if case let .success(message) = result, !helper.accepts(reply: message, to: request) { result = .failure(.internalError) }
             request.control.reporting(to: nil)
-            let (answer, next) = lock.withLock { () -> (IsolatedMessage?, IsolatedHelperRequest?) in
+            let (answer, next) = lock.withLock { () -> ((() -> Void)?, IsolatedHelperRequest?) in
                 expiries[request.id] = nil
                 controls[request.id] = nil
                 let next = waiting.isEmpty ? nil : waiting.removeFirst()
                 if next == nil { idleWorkers.append(worker) }
-                if cancelled.remove(request.id) != nil { return (session.fail(.cancelled, to: request.id), next) }
+                func refusal(_ code: IsolatedFailureCode) -> (() -> Void)? { session.fail(code, to: request.id).map { refusal in { self.send(refusal) } } }
+                if cancelled.remove(request.id) != nil { return (refusal(.cancelled), next) }
                 switch result {
-                case let .success(message): return (session.uncheckedReply(message, to: request.id), next)
-                case let .failure(code): return (session.fail(code, to: request.id), next)
+                case let .success(message): return (session.uncheckedReply(message, to: request.id).map { reply in { self.sendReply(reply) } }, next)
+                case let .failure(code): return (refusal(code), next)
                 }
             }
             if let next { run(next, on: worker) }
-            answer.map(send)
+            answer?()
         }
     }
 
