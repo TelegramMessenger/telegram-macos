@@ -17,17 +17,6 @@ import TelegramMediaImages
 import InAppSettings
 
 
-private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, isProtected: Bool) -> UniversalVideoContentView {
-    let account = engine.account
-    if isHLSVideo(file: reference.media), let hlsPlayer = HLSVideoNativeContentView(engine: engine, userLocation: reference.userLocation, fileReference: reference, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, initialQuality: FastSettings.videoQuality) {
-        return hlsPlayer
-    }
-    if shouldUseChunkedVideoPlayer(file: reference.media) {
-        return ChunkedNativeMediaPlayer(postbox: account.postbox, reference: reference, preventsCapture: isProtected)
-    }
-    return NativeMediaPlayer(postbox: account.postbox, reference: reference)
-}
-
 private final class ReleasedVideoContentView: UniversalVideoContentView {
     let view = MediaPlayerView()
     let duration: Double
@@ -65,7 +54,7 @@ public final class SVideoController {
     }
 
     private func initializer() -> SVideoView {
-        mediaPlayer = makePlayer(engine: context.engine, reference: reference, isProtected: isProtected)
+        mediaPlayer = makeGalleryPlayer(engine: context.engine, reference: reference, isProtected: isProtected)
         return SVideoView(frame: .zero, mediaPlayer: mediaPlayer, context: context)
     }
 
@@ -213,7 +202,7 @@ public final class SVideoController {
     public func restorePlayer(resumeAt timestamp: Double) {
         guard isPlayerReleased else { return }
         isPlayerReleased = false
-        let player = makePlayer(engine: context.engine, reference: reference, isProtected: isProtected)
+        let player = makeGalleryPlayer(engine: context.engine, reference: reference, isProtected: isProtected)
         swapPlayer(player)
         if timestamp > 0 { player.seek(timestamp, play: false) }
     }
@@ -423,7 +412,7 @@ public final class SVideoController {
         let account = self.account
         bind(player: mediaPlayer)
 
-        if !(mediaPlayer is HLSVideoNativeContentView), !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) {
+        if !mediaPlayer.isAdaptive, !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) {
             partDisposable.set(preloadVideoPrefix(postbox: account.postbox, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0).start())
         }
 

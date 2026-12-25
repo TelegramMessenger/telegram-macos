@@ -79,7 +79,7 @@ final class MediaDecodeFileTests: XCTestCase {
     func testMetadataIsAskedForAgainOnlyAfterTheFileChanged() throws {
         let helper = Helper(facts: metadata), url = try file(Data([1, 2, 3]))
         for _ in 0 ..< 3 {
-            XCTAssertEqual(try answer { helper.client.metadata(path: url.path, completion: $0) }?.get(), MediaDecodeMetadata(duration: 2.5, audioDuration: 2.5, hasVideo: true))
+            XCTAssertEqual(try answer { helper.client.metadata(path: url.path, completion: $0) }?.get(), MediaDecodeMetadata(duration: 2.5, audioDuration: 2.5, hasVideo: true, hasAudio: true, size: (640, 360)))
         }
         XCTAssertEqual(helper.probeCount, 1)
         try Data([1, 2, 3, 4]).write(to: url)

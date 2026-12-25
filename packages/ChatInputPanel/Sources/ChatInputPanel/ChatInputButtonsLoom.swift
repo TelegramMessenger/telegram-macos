@@ -3,18 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 
-public enum ChatInputButtonsLoomMotion {
-    public static func record(_ transition: ContainedViewLayoutTransition) -> Value {
-        if case let .animated(duration, .spring) = transition {
-            return ["mass": 3.0, "stiffness": 1000.0, "damping": 500.0, "springDuration": 0.5, "duration": .double(duration)]
-        }
-        guard transition.isAnimated else { return ["duration": .double(0)] }
-        return ChatInputDocumentMotion(transition).record
-    }
-
-    public static func value(_ transition: ContainedViewLayoutTransition) -> Value { transition.isAnimated ? record(transition) : .double(0) }
-}
-
 enum ChatInputButtonsLoomForward {
     static func drag(_ arguments: [Value]) -> (dx: CGFloat, dy: CGFloat, ended: Bool) {
         func number(_ i: Int) -> CGFloat { i < arguments.count ? CGFloat(arguments[i].asDouble ?? 0) : 0 }

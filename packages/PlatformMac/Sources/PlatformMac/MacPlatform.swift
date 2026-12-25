@@ -95,7 +95,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
     public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
 
-    public let mediaFiles: PlatformMediaFiles = MacMediaFiles()
+    public let mediaFiles: PlatformMediaFiles? = MacMediaFiles()
     public let videoMessageMovies: PlatformVideoMessageMovies? = MacVideoMessageMovies()
     public let sampleBuffers: (any PlatformSampleBuffers)? = MacSampleBuffers()
     public func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {

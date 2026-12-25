@@ -395,7 +395,10 @@ ScrollView {
                     MediaMonthHeader(text: sectionTitle(row), ink: mediaSection(data), fill: data.dateBackground, tinted: data.tinted == true).id(row.id).sticky("fixed")
                 } else {
                     if row.kind == "unsupported" { Surface(role: "plain") {}.frame(height: 1).fillWidth().id(row.id) }
-                    else { MediaRow(row: formattedRow(row)) }
+                    else {
+                        let formatted = formattedRow(row)
+                        MediaRow(row: formatted)
+                    }
                 }
             }
         }

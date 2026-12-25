@@ -5,7 +5,6 @@ import ChatHistoryModel
 import Foundation
 import InputDataUI
 import TelegramCore
-import TelegramTheme
 import TelegramContext
 import Postbox
 
@@ -84,10 +83,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
             case .attachment(nil): break
             }
         }
-        rows?.updateLocalizationAndTheme(theme: appAppearance.presentation)
     }
-
-    func pageThemeChanged(_ theme: PresentationTheme) { if page?.isLoaded() == true { rows?.updateLocalizationAndTheme(theme: theme) } }
 
     private var acceptsShortcut: Bool { !LoomModals.has(in: context.window) && !LoomMenuPresenter.isShown }
 

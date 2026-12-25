@@ -14,8 +14,8 @@ struct P256Field: Equatable {
     }
 
     private init(reducing limb0: UInt64, _ limb1: UInt64, _ limb2: UInt64, _ limb3: UInt64, carry: UInt64) {
-        let (first, b0) = limb0.subtractingReportingOverflow(.max)
-        var borrow: UInt64 = b0 ? 1 : 0
+        var borrow: UInt64 = 0
+        let first = Self.subtract(.max, from: limb0, &borrow)
         let second = Self.subtract(Self.prime1, from: limb1, &borrow)
         let third = Self.subtract(0, from: limb2, &borrow)
         let fourth = Self.subtract(Self.prime3, from: limb3, &borrow)
@@ -26,38 +26,20 @@ struct P256Field: Equatable {
 
     init?(bytes: [UInt8]) {
         guard bytes.count == Self.byteCount else { return nil }
-        @inline(__always) func readBE(_ start: Int) -> UInt64 {
-            UInt64(bytes[start]) << 56 | UInt64(bytes[start + 1]) << 48 | UInt64(bytes[start + 2]) << 40 | UInt64(bytes[start + 3]) << 32
-                | UInt64(bytes[start + 4]) << 24 | UInt64(bytes[start + 5]) << 16 | UInt64(bytes[start + 6]) << 8 | UInt64(bytes[start + 7])
+        let limbs = (0 ..< 4).map { limb in bytes[(24 - limb * 8) ..< (32 - limb * 8)].reduce(0) { $0 << 8 | UInt64($1) } }
+        var borrow: UInt64 = 0
+        for (limb, prime) in zip(limbs, [.max, Self.prime1, 0, Self.prime3]) {
+            _ = Self.subtract(prime, from: limb, &borrow)
         }
-        let l0 = readBE(24), l1 = readBE(16), l2 = readBE(8), l3 = readBE(0)
-        let (_, b0) = l0.subtractingReportingOverflow(.max)
-        var borrow: UInt64 = b0 ? 1 : 0
-        _ = Self.subtract(Self.prime1, from: l1, &borrow)
-        _ = Self.subtract(0, from: l2, &borrow)
-        _ = Self.subtract(Self.prime3, from: l3, &borrow)
         guard borrow == 1 else { return nil }
-        self = P256Field(l0, l1, l2, l3) * Self.squaredRadix
+        self = P256Field(limbs[0], limbs[1], limbs[2], limbs[3]) * Self.squaredRadix
     }
 
     var bytes: [UInt8] {
         let plain = self * P256Field(1, 0, 0, 0)
-        var out = [UInt8](repeating: 0, count: 32)
-        @inline(__always) func writeBE(_ limb: UInt64, _ start: Int) {
-            out[start] = UInt8(truncatingIfNeeded: limb >> 56)
-            out[start + 1] = UInt8(truncatingIfNeeded: limb >> 48)
-            out[start + 2] = UInt8(truncatingIfNeeded: limb >> 40)
-            out[start + 3] = UInt8(truncatingIfNeeded: limb >> 32)
-            out[start + 4] = UInt8(truncatingIfNeeded: limb >> 24)
-            out[start + 5] = UInt8(truncatingIfNeeded: limb >> 16)
-            out[start + 6] = UInt8(truncatingIfNeeded: limb >> 8)
-            out[start + 7] = UInt8(truncatingIfNeeded: limb)
+        return [plain.limb3, plain.limb2, plain.limb1, plain.limb0].flatMap { limb in
+            (0 ..< 8).reversed().map { UInt8(truncatingIfNeeded: limb >> UInt64($0 * 8)) }
         }
-        writeBE(plain.limb3, 0)
-        writeBE(plain.limb2, 8)
-        writeBE(plain.limb1, 16)
-        writeBE(plain.limb0, 24)
-        return out
     }
 
     var isZeroMask: UInt64 {
@@ -96,23 +78,14 @@ struct P256Field: Equatable {
     }
 
     var doubled: P256Field {
-        P256Field(reducing: limb0 &<< 1, (limb1 &<< 1) | (limb0 &>> 63),
-                  (limb2 &<< 1) | (limb1 &>> 63), (limb3 &<< 1) | (limb2 &>> 63), carry: limb3 &>> 63)
+        P256Field(reducing: limb0 &<< 1, limb1 &<< 1 | limb0 &>> 63, limb2 &<< 1 | limb1 &>> 63, limb3 &<< 1 | limb2 &>> 63, carry: limb3 &>> 63)
     }
 
-    var negated: P256Field {
-        let (l0, b0) = UInt64.max.subtractingReportingOverflow(limb0)
-        var borrow: UInt64 = b0 ? 1 : 0
-        let l1 = Self.subtract(limb1, from: Self.prime1, &borrow)
-        let l2 = Self.subtract(limb2, from: 0, &borrow)
-        let l3 = Self.subtract(limb3, from: Self.prime3, &borrow)
-        let nonZero = ~isZeroMask
-        return P256Field(l0 & nonZero, l1 & nonZero, l2 & nonZero, l3 & nonZero)
-    }
+    var negated: P256Field { .zero - self }
 
     static func + (left: P256Field, right: P256Field) -> P256Field {
-        let (first, c0) = left.limb0.addingReportingOverflow(right.limb0)
-        var carry: UInt64 = c0 ? 1 : 0
+        var carry: UInt64 = 0
+        let first = add(left.limb0, right.limb0, &carry)
         let second = add(left.limb1, right.limb1, &carry)
         let third = add(left.limb2, right.limb2, &carry)
         let fourth = add(left.limb3, right.limb3, &carry)
@@ -120,15 +93,13 @@ struct P256Field: Equatable {
     }
 
     static func - (left: P256Field, right: P256Field) -> P256Field {
-        let (first, b0) = left.limb0.subtractingReportingOverflow(right.limb0)
-        var borrow: UInt64 = b0 ? 1 : 0
+        var borrow: UInt64 = 0, carry: UInt64 = 0
+        let first = subtract(right.limb0, from: left.limb0, &borrow)
         let second = subtract(right.limb1, from: left.limb1, &borrow)
         let third = subtract(right.limb2, from: left.limb2, &borrow)
         let fourth = subtract(right.limb3, from: left.limb3, &borrow)
         let mask = 0 &- borrow
-        let (r0, c0) = first.addingReportingOverflow(mask)
-        var carry: UInt64 = c0 ? 1 : 0
-        return P256Field(r0, add(second, prime1 & mask, &carry),
+        return P256Field(add(first, mask, &carry), add(second, prime1 & mask, &carry),
                          add(third, 0, &carry), add(fourth, prime3 & mask, &carry))
     }
 
@@ -142,21 +113,17 @@ struct P256Field: Equatable {
     }
 
     var squared: P256Field {
-        let m01 = limb0.multipliedFullWidth(by: limb1)
-        let cross1 = m01.low
-        var carry = m01.high
-        let cross2 = Self.multiplyNoTerm(limb0, limb2, &carry)
-        var cross3 = Self.multiplyNoTerm(limb0, limb3, &carry), cross4 = carry
-        let m12 = limb1.multipliedFullWidth(by: limb2)
-        let (c3, o3) = m12.low.addingReportingOverflow(cross3)
-        cross3 = c3
-        carry = m12.high &+ (o3 ? 1 : 0)
+        var carry: UInt64 = 0
+        let cross1 = Self.multiply(limb0, limb1, adding: 0, &carry), cross2 = Self.multiply(limb0, limb2, adding: 0, &carry)
+        var cross3 = Self.multiply(limb0, limb3, adding: 0, &carry), cross4 = carry
+        carry = 0
+        cross3 = Self.multiply(limb1, limb2, adding: cross3, &carry)
         cross4 = Self.multiply(limb1, limb3, adding: cross4, &carry)
-        let cross5 = Self.multiplyNoTerm(limb2, limb3, &carry), cross6 = carry
+        let cross5 = Self.multiply(limb2, limb3, adding: 0, &carry), cross6 = carry
         let square0 = limb0.multipliedFullWidth(by: limb0), square1 = limb1.multipliedFullWidth(by: limb1)
         let square2 = limb2.multipliedFullWidth(by: limb2), square3 = limb3.multipliedFullWidth(by: limb3)
-        let (word1, c1) = (cross1 &<< 1).addingReportingOverflow(square0.high)
-        carry = c1 ? 1 : 0
+        carry = 0
+        let word1 = Self.add(cross1 &<< 1, square0.high, &carry)
         let word2 = Self.add(cross2 &<< 1 | cross1 &>> 63, square1.low, &carry)
         let word3 = Self.add(cross3 &<< 1 | cross2 &>> 63, square1.high, &carry)
         let word4 = Self.add(cross4 &<< 1 | cross3 &>> 63, square2.low, &carry)
@@ -164,15 +131,10 @@ struct P256Field: Equatable {
         let word6 = Self.add(cross6 &<< 1 | cross5 &>> 63, square3.low, &carry)
         let word7 = Self.add(cross6 &>> 63, square3.high, &carry)
         var low = Product(limb0: square0.low, limb1: word1, limb2: word2, limb3: word3)
-        low.fold()
-        low.fold()
-        low.fold()
-        low.fold()
-        let (first, fc) = low.limb0.addingReportingOverflow(word4)
-        carry = fc ? 1 : 0
-        let second = Self.add(low.limb1, word5, &carry)
-        let third = Self.add(low.limb2, word6, &carry)
-        let fourth = Self.add(low.limb3, word7, &carry)
+        for _ in 0 ..< 4 { low.fold() }
+        carry = 0
+        let first = Self.add(low.limb0, word4, &carry), second = Self.add(low.limb1, word5, &carry)
+        let third = Self.add(low.limb2, word6, &carry), fourth = Self.add(low.limb3, word7, &carry)
         return P256Field(reducing: first, second, third, fourth, carry: carry)
     }
 
@@ -181,63 +143,49 @@ struct P256Field: Equatable {
 
         @inline(__always)
         mutating func addRow(_ left: P256Field, times factor: UInt64) {
-            let m0 = left.limb0.multipliedFullWidth(by: factor)
-            let (s0, o0) = m0.low.addingReportingOverflow(limb0)
-            limb0 = s0
-            var carry = m0.high &+ (o0 ? 1 : 0)
+            var carry: UInt64 = 0
+            limb0 = P256Field.multiply(left.limb0, factor, adding: limb0, &carry)
             limb1 = P256Field.multiply(left.limb1, factor, adding: limb1, &carry)
             limb2 = P256Field.multiply(left.limb2, factor, adding: limb2, &carry)
             limb3 = P256Field.multiply(left.limb3, factor, adding: limb3, &carry)
-            let (s4, o4) = limb4.addingReportingOverflow(carry)
-            limb4 = s4
-            fold(carry: o4 ? 1 : 0)
+            var top: UInt64 = 0
+            limb4 = P256Field.add(limb4, carry, &top)
+            fold(carry: top)
         }
 
         @inline(__always)
         mutating func fold(carry top: UInt64 = 0) {
-            let low = limb0
-            let tail = low.multipliedFullWidth(by: P256Field.prime3)
-            let (r0, c0) = limb1.addingReportingOverflow(low &<< 32)
-            limb0 = r0
-            var carry: UInt64 = c0 ? 1 : 0
+            let product = limb0.multipliedFullWidth(by: P256Field.prime3), low = limb0
+            var carry: UInt64 = 0
+            limb0 = P256Field.add(limb1, low &<< 32, &carry)
             limb1 = P256Field.add(limb2, low &>> 32, &carry)
-            limb2 = P256Field.add(limb3, tail.low, &carry)
-            limb3 = P256Field.add(limb4, tail.high, &carry)
+            limb2 = P256Field.add(limb3, product.low, &carry)
+            limb3 = P256Field.add(limb4, product.high, &carry)
             limb4 = top &+ carry
         }
     }
 
     @inline(__always)
-    private static func multiplyNoTerm(_ left: UInt64, _ right: UInt64, _ carry: inout UInt64) -> UInt64 {
-        let product = left.multipliedFullWidth(by: right)
-        let (s1, o1) = product.low.addingReportingOverflow(carry)
-        carry = product.high &+ (o1 ? 1 : 0)
-        return s1
-    }
-
-    @inline(__always)
     private static func multiply(_ left: UInt64, _ right: UInt64, adding term: UInt64, _ carry: inout UInt64) -> UInt64 {
         let product = left.multipliedFullWidth(by: right)
-        let (s1, o1) = product.low.addingReportingOverflow(term)
-        let (s2, o2) = s1.addingReportingOverflow(carry)
-        carry = product.high &+ (o1 ? 1 : 0) &+ (o2 ? 1 : 0)
-        return s2
+        var first: UInt64 = 0, second: UInt64 = 0
+        let sum = add(add(product.low, term, &first), carry, &second)
+        carry = product.high &+ first &+ second
+        return sum
     }
 
     @inline(__always)
     private static func add(_ left: UInt64, _ right: UInt64, _ carry: inout UInt64) -> UInt64 {
-        let (s1, o1) = left.addingReportingOverflow(right)
-        let (s2, o2) = s1.addingReportingOverflow(carry)
-        carry = (o1 ? 1 : 0) &+ (o2 ? 1 : 0)
-        return s2
+        let sum = left &+ right &+ carry
+        carry = (left & right | (left | right) & ~sum) &>> 63
+        return sum
     }
 
     @inline(__always)
     private static func subtract(_ right: UInt64, from left: UInt64, _ borrow: inout UInt64) -> UInt64 {
-        let (d1, o1) = left.subtractingReportingOverflow(right)
-        let (d2, o2) = d1.subtractingReportingOverflow(borrow)
-        borrow = (o1 ? 1 : 0) &+ (o2 ? 1 : 0)
-        return d2
+        let difference = left &- right &- borrow
+        borrow = (~left & right | (~left | right) & difference) &>> 63
+        return difference
     }
 }
 

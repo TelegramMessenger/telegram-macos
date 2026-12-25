@@ -44,20 +44,12 @@ public extension AppAction where Input == Peer, Output == Void {
     static var peerInfoPrefetchQrStudio: Self { .init("peerInfo.prefetchQrStudio") }
 }
 
-public extension AppAction where Input == (String?, String, String), Output == Void {
-    static var peerInfoShowTranslateModal: Self { .init("peerInfo.showTranslateModal") }
-}
-
 public extension AppAction where Input == PeerId, Output == (raw: AnyObject, effectiveCount: Signal<Int32, NoError>)? {
     static var peerInfoMakeInviteLinksManager: Self { .init("peerInfo.makeInviteLinksManager") }
 }
 
 public extension AppAction where Input == PeerId, Output == Any? {
     static var peerInfoWelcomeContents: Self { .init("peerInfo.welcomeContents") }
-}
-
-public extension AppAction where Input == (PeerId, PeerAllowedReactions?, AvailableReactions, Int32?, Bool?), Output == Void {
-    static var peerInfoShowChannelReactions: Self { .init("peerInfo.showChannelReactions") }
 }
 
 public extension AppAction where Input == (PeerId, PeerInfoFragmentSubject, (String) -> Void), Output == Void {

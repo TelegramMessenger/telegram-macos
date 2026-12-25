@@ -4,8 +4,8 @@ public func markdownPreparedSource(data: Data) -> MarkdownPreparedSource? {
     guard data.count <= markdownSafetyLimits.maxFileSize,
           let decoded = markdownDecodedSourceText(data) else { return nil }
     let source = decoded.utf8.contains(0x0d) ? decoded.replacingOccurrences(of: "\r\n", with: "\n") : decoded
-    guard markdownPassesPreflight(text: source, limits: markdownSafetyLimits) else { return nil }
-    return markdownPreparedSource(text: source, limits: markdownSafetyLimits)
+    guard let isFenced = markdownFencedLines(text: source, limits: markdownSafetyLimits) else { return nil }
+    return markdownPreparedSource(text: source, limits: markdownSafetyLimits, isFenced: isFenced)
 }
 
 private let markdownVoidHTMLTags: Set<String> = [
@@ -73,10 +73,12 @@ private func markdownDecodedSourceText(_ data: Data) -> String? {
     return nil
 }
 
-private func markdownPassesPreflight(text: String, limits: MarkdownSafetyLimits) -> Bool {
+private func markdownFencedLines(text: String, limits: MarkdownSafetyLimits) -> [Bool]? {
     let bytes = Array(text.utf8)
     let count = bytes.count
-    var activeFence: UInt8 = 0
+    var budget = DocumentMarkdownBudget(bytes: count)
+    var blocks = markdownMayHaveFence(bytes) ? DocumentMarkdownBlocks(limit: count) : nil
+    var isFenced: [Bool] = []
     var htmlTagCount = 0
     var htmlDepth = 0
     var lineStart = 0
@@ -92,30 +94,37 @@ private func markdownPassesPreflight(text: String, limits: MarkdownSafetyLimits)
         }
 
         if lineEnd - lineStart > limits.maxLineLength, markdownUTF16Length(bytes, lineStart ..< lineEnd) > limits.maxLineLength {
-            return false
+            return nil
         }
 
-        if let fence = markdownLineFenceMarker(bytes, lineStart ..< lineEnd) {
-            activeFence = activeFence == fence ? 0 : fence
-        } else if activeFence == 0 {
-            if lineStart < lineEnd {
-                let first = bytes[lineStart]
-                if first == 0x20 || first == 0x09 || first == 0x3e {
-                    if markdownLineBlockquoteDepth(bytes, lineStart ..< lineEnd) > limits.maxBlockquoteDepth { return false }
-                    if markdownLineIndentWidth(bytes, lineStart ..< lineEnd) > limits.maxListIndent { return false }
-                }
-            }
-            if hasAngle {
-                let line = String(decoding: bytes[lineStart ..< lineEnd], as: UTF8.self)
-                if !markdownScanRawHTMLTags(in: line, limits: limits, tagCount: &htmlTagCount, depth: &htmlDepth) { return false }
-            }
+        var fencedStart: Int?
+        do { fencedStart = try blocks?.addLine(bytes, lineStart ..< lineEnd, &budget) } catch { return nil }
+        isFenced.append(fencedStart != nil)
+
+        let markup = lineStart ..< (fencedStart ?? lineEnd)
+        if let first = bytes[markup].first, first == 0x20 || first == 0x09 || first == 0x3e {
+            if markdownLineBlockquoteDepth(bytes, markup) > limits.maxBlockquoteDepth { return nil }
+            if markdownLineIndentWidth(bytes, markup) > limits.maxListIndent { return nil }
+        }
+        if hasAngle, fencedStart == nil {
+            let line = String(decoding: bytes[markup], as: UTF8.self)
+            if !markdownScanRawHTMLTags(in: line, limits: limits, tagCount: &htmlTagCount, depth: &htmlDepth) { return nil }
         }
 
-        if lineEnd == count { break }
+        if lineEnd == count { return isFenced }
         lineStart = lineEnd + 1
     }
+}
 
-    return true
+private func markdownMayHaveFence(_ bytes: [UInt8]) -> Bool {
+    var run = 0
+    var previous: UInt8 = 0
+    for byte in bytes {
+        run = byte == previous ? run + 1 : 1
+        if run >= 3, byte == 0x60 || byte == 0x7e { return true }
+        previous = byte
+    }
+    return false
 }
 
 private func markdownUTF16Length(_ bytes: [UInt8], _ range: Range<Int>) -> Int {
@@ -127,23 +136,6 @@ private func markdownUTF16Length(_ bytes: [UInt8], _ range: Range<Int>) -> Int {
         i += 1
     }
     return units
-}
-
-private func markdownLineFenceMarker(_ bytes: [UInt8], _ range: Range<Int>) -> UInt8? {
-    var i = range.lowerBound
-    let end = range.upperBound
-    while i < end, bytes[i] == 0x20 || bytes[i] == 0x09 { i += 1 }
-    if i < end, bytes[i] >= 0x80 {
-        return markdownFenceMarker(in: String(decoding: bytes[range], as: UTF8.self)).flatMap { $0 == "`" ? 0x60 : 0x7e }
-    }
-    guard i < end, bytes[i] == 0x60 || bytes[i] == 0x7e else { return nil }
-    let marker = bytes[i]
-    var j = i + 1
-    while j < end, bytes[j] == marker { j += 1 }
-    if j < end, bytes[j] >= 0x80 {
-        return markdownFenceMarker(in: String(decoding: bytes[range], as: UTF8.self)).flatMap { $0 == "`" ? 0x60 : 0x7e }
-    }
-    return j - i >= 3 ? marker : nil
 }
 
 private func markdownLineBlockquoteDepth(_ bytes: [UInt8], _ range: Range<Int>) -> Int {
@@ -182,20 +174,6 @@ private func markdownLineIndentWidth(_ bytes: [UInt8], _ range: Range<Int>) -> I
         }
     }
     return width
-}
-
-private func markdownFenceMarker(in line: String) -> Character? {
-    let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
-    guard let marker = trimmed.first, marker == "`" || marker == "~" else {
-        return nil
-    }
-    var count = 0
-    var index = trimmed.startIndex
-    while index < trimmed.endIndex, trimmed[index] == marker {
-        count += 1
-        index = trimmed.index(after: index)
-    }
-    return count >= 3 ? marker : nil
 }
 
 private func markdownBlockquoteDepth(in line: String) -> Int {
@@ -271,15 +249,14 @@ private func markdownScanRawHTMLTags(in line: String, limits: MarkdownSafetyLimi
     return true
 }
 
-private func markdownPreparedSource(text: String, limits: MarkdownSafetyLimits) -> MarkdownPreparedSource {
+private func markdownPreparedSource(text: String, limits: MarkdownSafetyLimits, isFenced: [Bool]) -> MarkdownPreparedSource {
     guard DocumentMarkdownScanner.markdownContainsFormulaTrigger(text) else {
         return MarkdownPreparedSource(text: text, formulasByPlaceholder: [:])
     }
 
     let lines = markdownLinesPreservingEndings(text)
-    var blockFormulas = DocumentMarkdownBlockFormulas(lines)
+    var blockFormulas = DocumentMarkdownBlockFormulas(lines, isFenced: isFenced)
 
-    var activeFence: Character?
     var formulasByPlaceholder: [String: MarkdownFormulaDescriptor] = [:]
     var acceptedFormulaCount = 0
     var totalFormulaCharacters = 0
@@ -291,20 +268,7 @@ private func markdownPreparedSource(text: String, limits: MarkdownSafetyLimits) 
     while lineIndex < lines.count {
         let line = lines[lineIndex]
 
-        if let fenceMarker = markdownFenceMarker(in: line) {
-            activeFence = activeFence == fenceMarker ? nil : fenceMarker
-            result.append(contentsOf: line)
-            lineIndex += 1
-            continue
-        }
-
-        if activeFence != nil {
-            result.append(contentsOf: line)
-            lineIndex += 1
-            continue
-        }
-
-        if !DocumentMarkdownScanner.markdownContainsFormulaTrigger(line) {
+        if isFenced[lineIndex] || !DocumentMarkdownScanner.markdownContainsFormulaTrigger(line) {
             result.append(contentsOf: line)
             lineIndex += 1
             continue

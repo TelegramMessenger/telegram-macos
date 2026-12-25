@@ -277,6 +277,6 @@ public enum LoomInterfaceActions {
                 reply(.null)
             }
         }
-        libraries.implementAction("ui.pass") { _, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.passKey() }
+        libraries.implementAction("ui.pass") { _, call in (call.origin as? LoomView)?.passEvent() }
     }
 }

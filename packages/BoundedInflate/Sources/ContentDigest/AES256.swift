@@ -225,57 +225,25 @@ struct BitSlicedBlocks {
     }
 
     init(bytes: [UInt8]) {
-        precondition(bytes.count == BitSlicedBlocks.byteCount)
-        self.init(bytes: bytes, offset: 0, count: BitSlicedBlocks.byteCount)
+        self.init(bytes: bytes, offset: 0)
     }
 
     init(bytes: [UInt8], offset: Int, count: Int) {
-        precondition(offset >= 0 && count >= 0 && count <= BitSlicedBlocks.byteCount && offset + count <= bytes.count)
         if count == BitSlicedBlocks.byteCount {
-            @inline(__always) func fullLanes(_ group: Int) -> Lanes {
-                Lanes(
-                    AES256.word(bytes, at: offset + group * 8),
-                    AES256.word(bytes, at: offset + (8 + group) * 8),
-                    AES256.word(bytes, at: offset + (16 + group) * 8),
-                    AES256.word(bytes, at: offset + (24 + group) * 8)
-                )
-            }
-            plane0 = fullLanes(0)
-            plane1 = fullLanes(1)
-            plane2 = fullLanes(2)
-            plane3 = fullLanes(3)
-            plane4 = fullLanes(4)
-            plane5 = fullLanes(5)
-            plane6 = fullLanes(6)
-            plane7 = fullLanes(7)
+            self.init(bytes: bytes, offset: offset)
         } else {
-            let end = offset + count
-            @inline(__always) func readWord(_ at: Int) -> UInt64 {
-                if at + 8 <= end {
-                    return AES256.word(bytes, at: at)
-                }
-                if at >= end { return 0 }
-                var w: UInt64 = 0
-                for i in (at ..< end).reversed() { w = w << 8 | UInt64(bytes[i]) }
-                return w
-            }
-            @inline(__always) func partialLanes(_ group: Int) -> Lanes {
-                Lanes(
-                    readWord(offset + group * 8),
-                    readWord(offset + (8 + group) * 8),
-                    readWord(offset + (16 + group) * 8),
-                    readWord(offset + (24 + group) * 8)
-                )
-            }
-            plane0 = partialLanes(0)
-            plane1 = partialLanes(1)
-            plane2 = partialLanes(2)
-            plane3 = partialLanes(3)
-            plane4 = partialLanes(4)
-            plane5 = partialLanes(5)
-            plane6 = partialLanes(6)
-            plane7 = partialLanes(7)
+            self.init(bytes: bytes[offset ..< offset + count] + [UInt8](repeating: 0, count: BitSlicedBlocks.byteCount - count))
         }
+    }
+
+    private init(bytes: [UInt8], offset: Int) {
+        precondition(offset >= 0 && offset + BitSlicedBlocks.byteCount <= bytes.count)
+        func lanes(_ group: Int) -> Lanes {
+            Lanes(AES256.word(bytes, at: offset + group * 8), AES256.word(bytes, at: offset + (8 + group) * 8),
+                  AES256.word(bytes, at: offset + (16 + group) * 8), AES256.word(bytes, at: offset + (24 + group) * 8))
+        }
+        (plane0, plane1, plane2, plane3) = (lanes(0), lanes(1), lanes(2), lanes(3))
+        (plane4, plane5, plane6, plane7) = (lanes(4), lanes(5), lanes(6), lanes(7))
         transposeBits()
         transposeBytes()
     }

@@ -3,7 +3,7 @@ import Foundation
 import ColorPalette
 import ThemeSettings
 import TelegramTheme
-import LoomAppKit; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import TelegramCore
 
 final class ThemeAccentTests: XCTestCase {

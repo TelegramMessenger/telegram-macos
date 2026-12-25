@@ -52,7 +52,8 @@ let package = Package(
         .target(
             name: "Colors",
             dependencies: ["Strings", .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])), .product(name: "PlatformServices", package: "PlatformServices")] + nativeColors,
-            path: "Sources/Colors"),
+            path: "Sources/Colors",
+            exclude: portableOnly ? [] : ["Portable"]),
         .target(name: "ColorLiterals"),
         .target(name: "PhoneNumbers", exclude: ["LICENSE"]),
         .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", "Colors"]),

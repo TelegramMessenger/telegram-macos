@@ -1,6 +1,6 @@
 test "root" {
     handle("configureTabs", args: [["hasDownloads": false, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": false, "selected": "-4"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-4", "title": "Chats"],
         ["id": "-2", "title": "Channels"],
         ["id": "-1", "title": "Apps"],
@@ -18,7 +18,7 @@ test "root" {
 
 test "downloads" {
     handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": false, "selected": "-3"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-4", "title": "Chats"],
         ["id": "-3", "title": "Downloads"],
         ["id": "-2", "title": "Channels"],
@@ -37,7 +37,7 @@ test "downloads" {
 
 test "tagged peer" {
     handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": true, "isCommunity": false, "isForumLike": false, "selected": "-4"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-4", "title": "Messages"],
         ["id": "256", "title": "Photos"],
         ["id": "512", "title": "Videos"],
@@ -52,7 +52,7 @@ test "tagged peer" {
 
 test "forum peer" {
     handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": true, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": true, "selected": "-4"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-4", "title": "Topics"],
         ["id": "256", "title": "Photos"],
         ["id": "512", "title": "Videos"],
@@ -67,7 +67,7 @@ test "forum peer" {
 
 test "forum without peer" {
     handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": true, "selected": "2"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-4", "title": "Chats"],
         ["id": "256", "title": "Photos"],
         ["id": "512", "title": "Videos"],
@@ -82,7 +82,7 @@ test "forum without peer" {
 
 test "community" {
     handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": true, "isForumLike": false, "selected": "-1"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-4", "title": "Chats"],
         ["id": "256", "title": "Photos"],
         ["id": "512", "title": "Videos"],
@@ -97,7 +97,7 @@ test "community" {
 
 test "public hashtag" {
     handle("configureTabs", args: [["hasDownloads": false, "hasForumPeer": false, "hasHashtag": true, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": false, "selected": "-5"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-4", "title": "Chats"],
         ["id": "-5", "title": "Public Posts"],
         ["id": "-2", "title": "Channels"],
@@ -116,7 +116,7 @@ test "public hashtag" {
 
 test "peer hashtag" {
     handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": true, "hasHashtag": true, "hashtagPeer": "A & B 🛰", "hasPeerTag": false, "isCommunity": false, "isForumLike": true, "selected": "-7"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-7", "title": "A & B 🛰"],
         ["id": "-6", "title": "My Messages"],
         ["id": "-5", "title": "Public Posts"],
@@ -126,7 +126,7 @@ test "peer hashtag" {
 
 test "my hashtag" {
     handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": true, "hashtagPeer": "A & B 🛰", "hasPeerTag": true, "isCommunity": true, "isForumLike": false, "selected": "-6"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-7", "title": "A & B 🛰"],
         ["id": "-6", "title": "My Messages"],
         ["id": "-5", "title": "Public Posts"],
@@ -136,7 +136,7 @@ test "my hashtag" {
 
 test "hashtag with empty peer title" {
     handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": true, "hashtagPeer": "", "hasPeerTag": false, "isCommunity": false, "isForumLike": false, "selected": "-4"]])
-    expect(state("tabs") == [
+    expect(titles() == [
         ["id": "-7", "title": ""],
         ["id": "-6", "title": "My Messages"],
         ["id": "-5", "title": "Public Posts"],
@@ -145,7 +145,7 @@ test "hashtag with empty peer title" {
 }
 
 test "topic strip keeps its selection when switching sections" {
-    set(viewportHeight: 70, selectedIcon: "9007199254740993", icons: [["id": "9007199254740993", "media": "chatlist-topic:0:9007199254740993:0:0:", "label": "Topics 1"]])
+    set(viewportHeight: 70, selectedIcon: "9007199254740993", icons: [["id": "9007199254740993", "media": "chatlist-topic:0:9007199254740993:0:0:", "number": 1]])
     handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "-4"]])
     expect(element("search-icon.9007199254740993").frame.height == 40)
     handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "256"]])

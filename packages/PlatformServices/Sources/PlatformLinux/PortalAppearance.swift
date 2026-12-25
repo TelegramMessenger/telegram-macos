@@ -183,3 +183,5 @@ public final class PortalAppearance: PlatformAppearanceSource {
         return self[keyPath: keyPath][id]?.handler
     }
 }
+
+extension PortalAppearance: PlatformAccentSource {}

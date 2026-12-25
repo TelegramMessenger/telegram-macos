@@ -13,19 +13,6 @@ import LoomUI
 import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme
 @testable import ChatUI
 
-final class AssistantContents: ChatCustomContentsProtocol {
-    let kind: ChatCustomContentsKind
-    let messageLimit: Int? = nil
-    var streaming = false
-    init(_ kind: ChatCustomContentsKind) { self.kind = kind }
-    var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { .never() }
-    func isStreaming(_ message: Message) -> Bool { streaming }
-    func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> { .single([]) }
-    func deleteMessages(ids: [EngineMessage.Id]) {}
-    func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> { .single([]) }
-    func loadMore() {}
-}
-
 final class ChatAssistantRowsTests: XCTestCase {
     private let me = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100)), firstName: "Me")
     private let assistant = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_990_777_001)), accessHash: nil, firstName: "AI", lastName: "Assistant", username: nil, phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)

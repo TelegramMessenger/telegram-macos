@@ -61,7 +61,7 @@ package = Package(
     products: [.library(name: "StoriesUI", targets: ["StoriesUI"])],
     dependencies: shared + [
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: rules + [
         .target(name: "StoryContent", dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
@@ -71,6 +71,7 @@ package = Package(
         .target(
             name: "StoriesUI",
             dependencies: [
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 "StoryContent", "StoryRules", "StoryViewerPolicy", .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),

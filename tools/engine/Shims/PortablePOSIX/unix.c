@@ -15,6 +15,9 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
@@ -237,6 +240,24 @@ int64_t posix_process_start(int32_t process) {
     return field == NULL ? 0 : strtoll(field + 1, NULL, 10);
 #else
     return kill(process, 0) == 0 ? 1 : 0;
+#endif
+}
+
+int64_t posix_boot_identity(void) {
+#ifdef __linux__
+    FILE *file = fopen("/proc/sys/kernel/random/boot_id", "r");
+    if (file == NULL) {
+        return 0;
+    }
+    unsigned int first = 0;
+    unsigned int second = 0;
+    int found = fscanf(file, "%8x-%4x", &first, &second);
+    fclose(file);
+    return found == 2 ? (int64_t)first << 16 | second : 0;
+#else
+    struct timeval started;
+    size_t size = sizeof(started);
+    return sysctlbyname("kern.boottime", &started, &size, NULL, 0) == 0 ? started.tv_sec : 0;
 #endif
 }
 

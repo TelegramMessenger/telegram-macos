@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import NewsRules
 @testable import NewsUI

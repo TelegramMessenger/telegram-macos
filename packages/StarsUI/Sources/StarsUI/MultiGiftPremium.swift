@@ -1,7 +1,10 @@
 import Foundation
+import LoomUI
 import TelegramCore
+import TelegramEngineBackend
 import SwiftSignalKit
 import Postbox
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -45,7 +48,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
         let today = birthdays.filter({ $0.birthday.isToday })
         let tomorrow = birthdays.filter({ $0.birthday.isTomorrow() })
         let yesterday = birthdays.filter({ $0.birthday.isYesterday() })
-        var blocks: [StarsGiftPeerSelectionBlock] = []
+        var blocks: [PeerPickerBlock] = []
         blocks.append(.init(separator: L.premium.giftContactSelectionThisIsYou, peerIds: [context.peerId]))
 
         
@@ -59,7 +62,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             blocks.append(.init(separator: L.birthday.separatorTomorrow, peerIds: tomorrow.map { $0.peer.id }))
         }
         
-        let additionTopItem: StarsGiftPeerSelectionTopItem?
+        let additionTopItem: PeerPickerTopAction?
         if !accountHasBirthday {
             additionTopItem = .init(title: L.birthday.addYourBirthday, color: theme.colors.accent, icon: TelegramThemeHooks.shared.image(.iconCalendar).precomposed(theme.colors.accent, flipVertical: true), callback: {
                 LoomScreens.open("calendar.picker", context: context, state: ["height": 310, "lowYear": 1900, "canBeNoYear": true]) { result in
@@ -91,7 +94,8 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             title = L.gifting.title
         }
         
-        _ = StarsHooks.shared.selectGiftPeers(context.hostWindow, context, title, limit, blocks, additionTopItem, selected, L.premium.giftContactSelectionBuySelf, morphSource) { peerIds in
+        let source: PeerPickerSource = .contacts(settings: [.contacts, .remote, .excludeBots], blocks: blocks, defaultSelected: selected, topAction: additionTopItem, isLookSavedMessage: false, savedStatus: L.premium.giftContactSelectionBuySelf)
+        let confirmation: ([PeerId]) -> Signal<Bool, NoError> = { peerIds in
             switch type {
             case .premium:
                 LoomScreens.open("premium.gifting", context: context, native: ["order": PremiumGiftOrder(context: context, recipients: peerIds)])
@@ -108,5 +112,6 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             }
             return .single(false)
         }
+        _ = LoomModalMorphContext.withSource(morphSource ?? LoomModalMorphContext.current) { LoomPeerPicker.present(window: context.hostWindow, context: context, title: title, source: source, limit: limit, confirmation: confirmation, selectedPeerIds: Set(selected)) }
     })
 }

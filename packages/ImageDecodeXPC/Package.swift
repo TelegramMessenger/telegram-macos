@@ -41,7 +41,6 @@ let package = Package(
             .product(name: "PlatformServices", package: "PlatformServices"),
             "ImageDecodeTransport",
             .target(name: "ImageDecodeTransportNative", condition: mac),
-            .product(name: "BoundedMemory", package: "BoundedInflate"),
         ]),
         .target(name: "ImageDecodeWebPNative", cSettings: [
             .unsafeFlags(["-I" + root.appendingPathComponent("submodules/libwebp/SharedHeaders/libwebp/include").path]),
@@ -89,7 +88,7 @@ let package = Package(
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "MacPixels", package: "PlatformMac"),
-        ]),
+        ], exclude: ["ImageDecodePortableColorSpaceTests.swift"]),
     ]
 )
 
@@ -112,7 +111,7 @@ if portableOnly {
         .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC"]),
         .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeTransport", "ImageDecodeXPC", services],
-                    sources: ["ClientSupport.swift"] + ["ClientCache", "ClientLifecycle", "File", "MainDelivery", "Redraw", "Starvation"].map { "ImageDecode\($0)Tests.swift" }),
+                    sources: ["ClientSupport.swift"] + ["ClientCache", "ClientLifecycle", "File", "MainDelivery", "PortableColorSpace", "Redraw", "Starvation"].map { "ImageDecode\($0)Tests.swift" }),
     ]
     #if os(Linux) || os(Windows)
     let media = root.appendingPathComponent("core-xprojects/loom-media/build").path

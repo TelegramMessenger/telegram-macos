@@ -38,7 +38,7 @@ struct WideChromaFilm {
     static let odd = Data(base64Encoded: "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAAbhtZGF0AAABrGWIglfZToSb0n1G+j4DdL5kQhS/sqbPbV1H67013jzGDkk1NSgBW6mChhJ0HT2n9PKun3a//7zUA7A/FHyK0D8rEeoOY4uhc+yM1GmcXQuhdC6F0xif/WOIZpr0Q3lv/OSJqKQ2wn+te8zT/o+/0aZbM3J9aMTwd0r79JDg+jslWg/rzy0S7lIioZQEwnLqBGuIDAO24Ua/ejgkk6siZt/6Nufde23xLb5Fg+3d4mke17bheT5Sy9nQryl8co9suwblJ3yQIweAcx6qIdOQ8zIDPjc2IPeGCsURLyv+pykwvGLFj4W8yiE0Ylv4b20ZYixWBrxZTMoY+DGUJcR383mBTEmrEk5oGjGAuf+3qibmSNUeWEHPio53pRrkL36fcdGLrRdGnCj2uWWcH9Ah2V6c43L2yhmRKAd+vMqZFOxS2DwNfQ7YIUG7rJH4EnKnZzq1uFBrnYoDWvpjp2UU8dZxNyuyFAqKP/7KtI8xUUIJHFHdGaIbjH6VvuP7xgNZIF7ibGIOQMVWCNI0WD778GsTuQO5Ttco7D+jISgA2ODZO+vrmNcPvbW5UAnxAAAC4W1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAABkAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAIwdHJhawAAAFx0a2hkAAAAAwAAAAAAAAAAAAAAAQAAAAAAAABkAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAQAAAAEAAAAAAAJGVkdHMAAAAcZWxzdAAAAAAAAAABAAAAZAAAAAAAAQAAAAABqG1kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAKAAAAAQAVcQAAAAAAC1oZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAAVmlkZW9IYW5kbGVyAAAAAVNtaW5mAAAAFHZtaGQAAAABAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAETc3RibAAAAK9zdHNkAAAAAAAAAAEAAACfYXZjMQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAQABAASAAAAEgAAAAAAAAAAQxMYXZjIGxpYngyNjQAAAAAAAAAAAAAAAAAAAAAAAAAABj//wAAADVhdmNDAfQACv/hABhn9AAKkcmEX6qEAAADAAQAAAMAUDxImEYBAAZo6EMBryz/+PgAAAAAFGJ0cnQAAAAAAACHAAAAAAAAAAAYc3R0cwAAAAAAAAABAAAAAQAABAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAEAAAABAAAAFHN0c3oAAAAAAAABsAAAAAEAAAAUc3RjbwAAAAAAAAABAAAAMAAAAD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAACGlsc3Q=")!
     static let wideProRes = Data(base64Encoded: "AAAAFGZ0eXBxdCAgAAACAHF0ICAAAAAId2lkZQAAAYhtZGF0AAABgGljcGYAlAAAYXBsMAUAABCAAAICAgAAAwQHCQsNDg8/BwcLDA4PPz8JCw0ODz8/PwsLDQ4/Pz8/Cw0OPz8/Pz8NDj8/Pz8/Pw0/Pz8/Pz8/Pz8/Pz8/Pz8EBwkLDQ4/PwcHCwwOPz8/CQsNDj8/Pz8LCw0OPz8/PwsNDj8/Pz8/DQ4/Pz8/Pz8NPz8/Pz8/Pz8/Pz8/Pz8/QAAAAOQACjAAFAAUABQAFAAUABQAFAAUABQAFDAIAAYABBl4/////BT4//wOgj//MAgABgAEGXj////8FPj//A6CP/8wCAAGAAQZeP////wU+P/8DoI//zAIAAYABBl4/////BT4//wOgj//MAgABgAEGXj////8FPj//A6CP/8wCAAGAAQZeP////wU+P/8DoI//zAIAAYABBl4/////BT4//wOgj//MAgABgAEGXj////8FPj//A6CP/8wCAAGAAQZeP////wU+P/8DoI//zAIAAYABBl4/////BT4//wOgj//AAACoW1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAABkAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAItdHJhawAAAFx0a2hkAAAAAwAAAAAAAAAAAAAAAQAAAAAAAABkAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAUAAAAAEAAAAAAAJGVkdHMAAAAcZWxzdAAAAAAAAAABAAAAZAAAAAAAAQAAAAABpW1kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAKAAAAAQAf/8AAAAAAC1oZGxyAAAAAG1obHJ2aWRlAAAAAAAAAAAAAAAADFZpZGVvSGFuZGxlcgAAAVBtaW5mAAAAFHZtaGQAAAABAAAAAAAAAAAAAAAsaGRscgAAAABkaGxydXJsIAAAAAAAAAAAAAAAAAtEYXRhSGFuZGxlcgAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAORzdGJsAAAAgHN0c2QAAAAAAAAAAQAAAHBhcGNvAAAAAAAAAAEAAAAARkZNUAAAAgAAAAIABQAAEABIAAAASAAAAAAAAAABDkxhdmMgcHJvcmVzX2tzAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAACmZpZWwBAAAAABBwYXNwAAAAAQAAAAEAAAAYc3R0cwAAAAAAAAABAAAAAQAABAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAEAAAABAAAAFHN0c3oAAAAAAAABgAAAAAEAAAAUc3RjbwAAAAAAAAABAAAAJA==")!
     static let all = common + highDepthVP9
-    #if os(Linux)
+    #if !os(macOS)
     private static let highDepthVP9 = [WideChromaFilm("VP9 4:4:4 12 bit", tenBit: true, "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAARxEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEiTbuMU6uEHFO7a1OsggRb7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBpAAAAAAAAFlSua9euAQAAAAAAAE7XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDgkLCBD7qBCZqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn1HNz0WPAi2PFiAAAAAAAAAABZ8icRaOHRU5DT0RFUkSHj0xhdmMgbGlidnB4LXZwOWfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuMjAwMDAwMDAwAB9DtnVC2ueBAKNBgYEAAICxJMGhQAAHAAQwAcEg4MAAAAEAAAB+G3Ir////42Wb8q9/tzuSYP///yvqr////7EDbgjxd/5f///h/1YNx/+0M/eLy5upEk//uSprmut9u/TS1rJk4Ew36Lxr8P/9P/90Mruw8tf+t/////p+xkf9FmYf////ld1////ytX////h+vLv3roKL////K1f///yrqSn////Kvp/////b//sv3ymFXVVEP/////K7r////lav///+mwAvidKx////ytX////twwX8q74jf////yr45E7f//+H/Vg3H/7Qz94vLm6kST/+5Kmua65p///m79Z9FxWv+tv8rtRf16QDOpzuZIUgnNZMnAmG/SZoR8d/enoOZpuk91Kb////8P15d+9dBRf///5Wr////w9Ze/y+LNSdsScP///9NgBfE6Vj////lav///+n+vv6zTGfzYZgyP///sImrF0mreXgypuJZF///+wpscP///6frzoBicvBlTcTDpoeK5rPAACjQVCBAGQAswAgSU4AIAAAAQAAABk/////SUBH/////SUBH/////SUBH/////SUBH/////SUBH////SUBH////SUBH////SUBH/////SUBH////SUBH////SUBH////SUBH/////SUBH////SUBH////SUBH////SUBH//////pr/T/////9Nf6f/////pr/T/////9Nf6f/////pr/T////9Nf6f////pr/T////9Nf6f/////pr/T////9Nf6f////pr/T////9Nf6f/////pr/T////9Nf6f////pr/T////9Nf6f/////+mvIP/////015B/////+mvIP/////015B/////+mvIP////015B////+mvIP////015B/////+mvIP////015B////+mvIP////015B/////+mvIP////015B////+mvIP////015AAAcU7trkbuPs4EAt4r3gQHxggF78IED")]
     #else
     private static let highDepthVP9: [WideChromaFilm] = []
@@ -59,11 +59,6 @@ final class MediaDecodeWideChromaTests: XCTestCase {
     private static let owner = UUID()
 
     private func withSession(_ data: Data, budgeted: Bool = false, _ body: (OpaquePointer) throws -> Void) throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try data.write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { file.closeFile() }
         var options = MDSessionOptions()
         options.video = true
         if budgeted {
@@ -71,9 +66,7 @@ final class MediaDecodeWideChromaTests: XCTestCase {
                 MediaDecodeWideChromaTests.budget.waitForWorking(owner: MediaDecodeWideChromaTests.owner, bytes: Int(bytes)) { false }
             }
         }
-        let session = try XCTUnwrap(MDSessionOpenFile(file.fileDescriptor, &options))
-        defer { MDSessionClose(session) }
-        try body(session)
+        try MediaDecodeSessionTests.withSession(data, options) { try body(XCTUnwrap($0)) }
     }
 
     private func check(_ session: OpaquePointer, _ film: WideChromaFilm, _ index: Int) {
@@ -132,7 +125,8 @@ final class MediaDecodeWideChromaTests: XCTestCase {
             let expected = (0 ..< 64).flatMap { index -> [UInt8] in
                 let xs = [index % 8 * 2, min(index % 8 * 2 + 1, side - 1)], ys = [index / 8 * 2, min(index / 8 * 2 + 1, side - 1)]
                 let positions = ys.flatMap { y in xs.map { (x: $0, y: y) } }
-                return [positions.reduce(2) { $0 + 100 + ($1.x * 5 + $1.y * 3) % 11 }, positions.reduce(2) { $0 + 150 + ($1.x * 3 + $1.y * 7) % 13 }].map { UInt8($0 / 4) }
+                let blue: Int = positions.reduce(2) { $0 + 100 + ($1.x * 5 + $1.y * 3) % 11 }, red: Int = positions.reduce(2) { $0 + 150 + ($1.x * 3 + $1.y * 7) % 13 }
+                return [UInt8(blue / 4), UInt8(red / 4)]
             }
             XCTAssertEqual(bytes, expected)
         }

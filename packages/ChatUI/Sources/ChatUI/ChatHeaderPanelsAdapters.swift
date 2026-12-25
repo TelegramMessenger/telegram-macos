@@ -2,6 +2,7 @@ import ChatCore
 import ChatHeaderPanels
 import ChatInputPanel
 import InlineStickerLayer
+import LoomCore
 import LoomUI
 import Postbox
 
@@ -21,8 +22,8 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
                        anchor: { [weak view] in view.flatMap { view in view.element(id: anchor).map(view.rect(of:)) } ?? .zero }, mount: { scene.popup(LoomSplitSlot($0)) })
     }
 
-    func updateLayout(_ transition: ContainedViewLayoutTransition) {
-        helper.updateLayout(transition)
+    func updateLayout(in document: ChatHeaderDocumentView) {
+        if case let .record(placing)? = document.scene.view.runtime.value(of: "placing"), let d = placing["d"], let c = placing["c"] { helper.updateLayout(motion: d.isTruthy ? ["duration": d, "curve": c] : .null) }
     }
 
     func dismiss() {

@@ -37,7 +37,7 @@ package = Package(
         .package(path: "../TelegramHelpers"), .package(path: "../TelegramContext"),
         .package(path: "../LoomTelegramAPI"), .package(path: "../TelegramLinks"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
         .package(path: "../UniqueGiftBackground"),
-        .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"),
+        .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"), .package(path: "../TelegramCoreBackend"),
     ],
     targets: albumTargets + [
         .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
@@ -52,7 +52,7 @@ package = Package(
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "RichTextEditorCore", package: "RichTextEditor"),
-            .product(name: "ChatInputText", package: "InputView"),
+            .product(name: "ChatInputText", package: "InputView"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
         ]),
         .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "SharedCore", "ChatModeTypes", .product(name: "InputView", package: "InputView")]),
     ]

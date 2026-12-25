@@ -34,36 +34,51 @@ extension MediaDecodeAudioFrame {
 
 public struct MediaDecodeFrames {
     let reply: MediaDecodeReply
-    let surface: MediaPlaneBuffer?
+    private let picture: Picture?
+    var surface: MediaPlaneBuffer? {
+        picture.flatMap { MediaPlaneBuffer(format: $0.format, width: $0.width, height: $0.height, bytes: [UInt8]($0.bytes)) }
+    }
+
+    private struct Picture {
+        static let headerBytes = 16
+        let format: MediaPlaneBuffer.Format
+        let width: Int
+        let height: Int
+        let bytes: Data
+
+        init(_ reader: inout IsolatedReader) throws {
+            guard let format = MediaPlaneBuffer.Format(rawValue: try reader.integer()) else { throw IsolatedFailureCode.malformedInput }
+            self.format = format
+            width = Int(try reader.integer(UInt32.self))
+            height = Int(try reader.integer(UInt32.self))
+            try reader.check(MediaDecodeLimits.validDimensions(width: width, height: height))
+            bytes = try reader.slice(maximum: IsolatedFrame.maximumPayloadBytes)
+            try reader.check(bytes.count == MediaPlaneBuffer.byteCount(format, width: width, height: height))
+        }
+    }
 
     init?(_ message: IsolatedMessage) {
         guard let parts = IsolatedInlineBulk(message), let reply = MediaDecodeReply(parts.head) else { return nil }
         self.reply = reply
         guard parts.count > 0 else {
-            surface = nil
+            picture = nil
             return
         }
-        guard let bytes = parts.copyBytes(), let surface = IsolatedReader.read(bytes, { reader -> MediaPlaneBuffer in
-            guard let format = MediaPlaneBuffer.Format(rawValue: try reader.integer()) else { throw IsolatedFailureCode.malformedInput }
-            let width = Int(try reader.integer(UInt32.self)), height = Int(try reader.integer(UInt32.self))
-            guard let buffer = MediaPlaneBuffer(format: format, width: width, height: height, bytes: [UInt8](try reader.slice(maximum: bytes.count))) else { throw IsolatedFailureCode.malformedInput }
-            return buffer
-        }) else { return nil }
-        self.surface = surface
+        guard let picture = IsolatedReader.read(parts.bytes, { try Picture(&$0) }) else { return nil }
+        self.picture = picture
     }
 
     public static func message(_ reply: MediaDecodeReply, _ surface: MediaPlaneBuffer? = nil) -> IsolatedMessage {
-        var writer = IsolatedWriter(capacity: (surface?.bytes.count ?? 0) + 16)
-        if let surface {
+        IsolatedInlineBulk.message(head: reply.data, bulkCount: surface.map { Picture.headerBytes + $0.bytes.count } ?? 0) { writer in
+            guard let surface else { return }
             for value in [surface.format.rawValue, UInt32(surface.width), UInt32(surface.height)] { writer.put(value) }
-            writer.put(Data(surface.bytes))
+            writer.put(surface.bytes)
         }
-        return IsolatedInlineBulk.message(head: reply.data, bulk: writer.data)
     }
 
     func answers(_ kind: MediaDecodeCommand.Kind, surfaces: Int) -> Bool {
         if kind.takesFile, reply.status == .waiting || reply.status == .busy { return reply.answers(.open, surfaces: surfaces) }
-        if kind == .supply, reply.status == .facts { return reply.answers(.timing, surfaces: surfaces) || reply.answers(.metadata, surfaces: surfaces) }
+        if kind == .supply { return ([.supply, .timing, .metadata, .artwork] as [MediaDecodeCommand.Kind]).contains { reply.answers($0, surfaces: surfaces) } }
         return reply.answers(kind, surfaces: surfaces)
     }
 

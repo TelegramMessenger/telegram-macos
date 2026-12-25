@@ -1,11 +1,18 @@
 import Colors
 import XCTest
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+#endif
+import PlatformServices
 @testable import RichTextEditorViews
 @testable import RichTextEditorCore
 
 @available(macOS 12, *)
 final class SyntaxHighlightTests: XCTestCase {
+    private let red = PlatformColor(red: 1, green: 0, blue: 0)
+    private let blue = PlatformColor(red: 0, green: 0, blue: 1)
     final class StubHighlighter {
         private(set) var requests: [(language: String, text: String)] = []
         private var pending: [([RichTextSyntaxToken]?) -> Void] = []
@@ -79,8 +86,8 @@ final class SyntaxHighlightTests: XCTestCase {
         XCTAssertTrue(c2.inFlightSyntaxHighlightSpecs.isEmpty)
         c2.scheduleSyntaxHighlightPass(); settle()
         XCTAssertEqual(stub2.requests.count, 2)
-        stub2.answerAll(with: [RichTextSyntaxToken(range: NSRange(location: 0, length: 3), color: .red)])
-        XCTAssertEqual(PlatformColor.attribute((c2.boxes[0] as! CodeBlockBox).layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), .red)
+        stub2.answerAll(with: [RichTextSyntaxToken(range: NSRange(location: 0, length: 3), color: red)])
+        XCTAssertEqual(PlatformColor.attribute((c2.boxes[0] as! CodeBlockBox).layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), red)
     }
 
     func test_tokenApplicationIdempotencyRepaintsModelPurityAndStaleRejection() {
@@ -88,11 +95,11 @@ final class SyntaxHighlightTests: XCTestCase {
         let canvas = makeCanvas([codeBlock("c", language: "Swift", "let x = 1")], stub: stub)
         settle()
         let beforeRepaint = canvas.codeHighlightRepaintCount
-        let tokens = [RichTextSyntaxToken(range: NSRange(location: 0, length: 3), color: .red)]
+        let tokens = [RichTextSyntaxToken(range: NSRange(location: 0, length: 3), color: red)]
         stub.answerAll(with: tokens)
         let box = canvas.boxes[0] as! CodeBlockBox
-        XCTAssertEqual(PlatformColor.attribute(box.layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), .red)
-        XCTAssertNotEqual(PlatformColor.attribute(box.layout.attributedString.attribute(.foregroundColor, at: 5, effectiveRange: nil)), .red)
+        XCTAssertEqual(PlatformColor.attribute(box.layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), red)
+        XCTAssertNotEqual(PlatformColor.attribute(box.layout.attributedString.attribute(.foregroundColor, at: 5, effectiveRange: nil)), red)
         XCTAssertGreaterThan(canvas.codeHighlightRepaintCount, beforeRepaint)
         XCTAssertFalse(box.applySyntaxHighlight(tokens))
         let afterRepaint = canvas.codeHighlightRepaintCount
@@ -107,10 +114,10 @@ final class SyntaxHighlightTests: XCTestCase {
         settle()
         let b2 = c2.boxes[0] as! CodeBlockBox
         XCTAssertFalse(b2.applySyntaxHighlight([
-            RichTextSyntaxToken(range: NSRange(location: 0, length: 1), color: .red),
-            RichTextSyntaxToken(range: NSRange(location: 2, length: 99), color: .red),
+            RichTextSyntaxToken(range: NSRange(location: 0, length: 1), color: red),
+            RichTextSyntaxToken(range: NSRange(location: 2, length: 99), color: red),
         ]))
-        XCTAssertNotEqual(PlatformColor.attribute(b2.layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), .red)
+        XCTAssertNotEqual(PlatformColor.attribute(b2.layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), red)
     }
 
     func test_paletteTokenFollowsEveryColorItReads() {
@@ -133,7 +140,7 @@ final class SyntaxHighlightTests: XCTestCase {
         let stub = StubHighlighter()
         let canvas = makeCanvas([codeBlock("c", language: "swift", "let x = 1")], stub: stub)
         settle()
-        stub.answerAll(with: [RichTextSyntaxToken(range: NSRange(location: 0, length: 3), color: .red)])
+        stub.answerAll(with: [RichTextSyntaxToken(range: NSRange(location: 0, length: 3), color: red)])
         for _ in 0 ..< 3 { canvas.editorAppearance = EditorAppearance(); settle() }
         XCTAssertEqual(stub.requests.count, 1)
 
@@ -141,13 +148,13 @@ final class SyntaxHighlightTests: XCTestCase {
         dark.isDark = true
         dark.defaultForeground = .white
         canvas.editorAppearance = dark
-        XCTAssertEqual(PlatformColor.attribute((canvas.boxes[0] as! CodeBlockBox).layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), .red)
+        XCTAssertEqual(PlatformColor.attribute((canvas.boxes[0] as! CodeBlockBox).layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), red)
         XCTAssertEqual(stub.requests.count, 1)
 
         settle()
         XCTAssertEqual(stub.requests.count, 2)
-        stub.answerAll(with: [RichTextSyntaxToken(range: NSRange(location: 0, length: 3), color: .blue)])
-        XCTAssertEqual(PlatformColor.attribute((canvas.boxes[0] as! CodeBlockBox).layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), .blue)
+        stub.answerAll(with: [RichTextSyntaxToken(range: NSRange(location: 0, length: 3), color: blue)])
+        XCTAssertEqual(PlatformColor.attribute((canvas.boxes[0] as! CodeBlockBox).layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)), blue)
 
         let stub2 = StubHighlighter()
         let c2 = makeCanvas([codeBlock("c", language: "brainfuck", "+++")], stub: stub2)

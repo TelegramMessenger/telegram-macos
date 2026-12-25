@@ -14,7 +14,6 @@ public extension CTLine {
     var descent: CGFloat { metrics.descent }
     var inkBounds: CGRect { CTLineGetImageBounds(self, nil) }
     var glyphBounds: CGRect { CTLineGetBoundsWithOptions(self, .useGlyphPathBounds) }
-    var trimmedWidth: CGFloat { width - trailingWhitespace }
     var trailingWhitespace: CGFloat { CTLineGetTrailingWhitespaceWidth(self) }
     var stringRange: NSRange { CTLineGetStringRange(self).nsRange }
     var runs: [CTRun] { CTLineGetGlyphRuns(self) as? [CTRun] ?? [] }
@@ -28,18 +27,12 @@ public extension CTLine {
     func index(at position: CGPoint) -> Int { CTLineGetStringIndexForPosition(self, position) }
     func penOffset(flush: CGFloat, width: CGFloat) -> CGFloat { CTLineGetPenOffsetForFlush(self, flush, width) }
     func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] {
-        var result: [(minX: CGFloat, maxX: CGFloat)] = [], runMax: CGFloat = 0
-        for run in runs {
-            let runMin = runMax, text = run.stringRange
-            runMax += run.width
-            let start = max(range.location, text.location), end = min(NSMaxRange(range), NSMaxRange(text))
-            guard start < end else { continue }
-            let edges = run.isRightToLeft ? (runMax, runMin) : (runMin, runMax)
-            let leading = start == text.location ? edges.0 : offset(at: start), trailing = end == NSMaxRange(text) ? edges.1 : offset(at: end)
-            let span = (minX: min(leading, trailing), maxX: max(leading, trailing))
-            if let last = result.last, abs(last.maxX - span.minX) < 0.5 { result[result.count - 1].maxX = span.maxX } else { result.append(span) }
-        }
-        return result
+        var edge: CGFloat = 0
+        return spans(of: range, in: runs.map { run in
+            let start = edge
+            edge += run.width
+            return TextLineRun(range: run.stringRange, minX: start, maxX: edge, isRightToLeft: run.isRightToLeft)
+        })
     }
     func truncated(to width: CGFloat, token: CTLine) -> CTLine? { CTLineCreateTruncatedLine(self, width, .end, token) }
 }

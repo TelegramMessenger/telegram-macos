@@ -21,6 +21,14 @@ final class SystemLanguageTests: XCTestCase {
         XCTAssertEqual(identifier(["LANG": "C.UTF-8", "LANGUAGE": "de"]), "en")
     }
 
+    func testAllLanguagesKeepTheirOrder() {
+        func languages(_ environment: [String: String]) -> [String] { SystemLanguage(environment: environment).languages }
+        XCTAssertEqual(languages(["LANG": "de_DE.UTF-8", "LANGUAGE": "gsw:de:gsw"]), ["gsw", "de", "de-DE"])
+        XCTAssertEqual(languages(["LANG": "ru_RU.UTF-8"]), ["ru-RU"])
+        XCTAssertEqual(languages(["LANG": "C.UTF-8", "LANGUAGE": "de"]), ["en"])
+        XCTAssertEqual(SystemLanguage(preferred: ["uk-UA", "../x", "en-US", "uk-UA"]).languages, ["uk-UA", "en-US"])
+    }
+
     func testUnknownNamesFallBackToEnglish() {
         for name in ["", "C", "C.UTF-8", "POSIX", "../../etc", "d e", "_DE"] { XCTAssertEqual(identifier(["LANG": name]), "en", name) }
         XCTAssertEqual(identifier([:]), "en")
@@ -72,6 +80,21 @@ final class SystemLanguageTests: XCTestCase {
             (formatter.locale, formatter.dateStyle, formatter.timeStyle) = (language.locale, .none, .short)
             let time = formatter.string(from: Date())
             XCTAssertEqual(time.contains("AM") || time.contains("PM"), expected, time)
+        }
+    }
+
+    func testNamesAreInTheOrderOfTheLanguage() {
+        for (language, names) in [
+            ("en-US", ["Chat 1", "chat 2", "Chat 10", "Émile", "emma"]),
+            ("sv-SE", ["anders", "Bo", "Zebra", "Åsa", "Ärlig", "Östen"]),
+            ("de-DE", ["Anna", "Ärzte", "Öl", "Otto", "Zorro"]),
+            ("da-DK", ["Bo", "Zebra", "Ægir", "Ørsted", "Århus"]),
+            ("cs-CZ", ["Cyril", "Čeněk", "Hana", "Chleba", "Ivan"]),
+            ("ru-RU", ["Анна", "Елена", "Ёлка", "Жук", "Bob", "Zebra"]),
+            ("uk-UA", ["Гора", "Ґава", "Ирина", "Іван", "Їжак", "Йосип"]),
+        ] {
+            let system = SystemLanguage(preferred: [language], formats: language)
+            XCTAssertEqual(names.reversed().sorted { system.compare($0, $1) == .orderedAscending }, names, language)
         }
     }
 

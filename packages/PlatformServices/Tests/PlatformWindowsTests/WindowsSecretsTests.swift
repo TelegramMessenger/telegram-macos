@@ -67,6 +67,25 @@ final class WindowsSecretsTests: XCTestCase {
         XCTAssertEqual(try secrets.read(service: "other", account: "a"), Data([3]))
     }
 
+    func testNamesThatDifferOnlyInUnicodeFormAreDifferentSecrets() throws {
+        let composed = "caf\u{E9}", decomposed = "cafe\u{301}"
+        try secrets.add(Data([1]), service: "s", account: composed)
+        XCTAssertNil(try secrets.read(service: "s", account: decomposed))
+        XCTAssertFalse(try secrets.replace(Data([2]), service: "s", account: decomposed))
+        try secrets.remove(service: "s", account: decomposed)
+        XCTAssertEqual(try secrets.read(service: "s", account: composed), Data([1]))
+        try secrets.add(Data([2]), service: "s", account: decomposed)
+        XCTAssertEqual(try secrets.read(service: "s", account: composed), Data([1]))
+        XCTAssertEqual(try secrets.read(service: "s", account: decomposed), Data([2]))
+        XCTAssertEqual(try Set(secrets.accounts(service: "s").map { Array($0.utf8) }), [Array(composed.utf8), Array(decomposed.utf8)])
+
+        try secrets.add(Data([3]), service: composed, account: "a")
+        XCTAssertEqual(try secrets.accounts(service: decomposed), [])
+        XCTAssertNil(try secrets.read(service: decomposed, account: "a"))
+        try secrets.remove(service: decomposed, account: "a")
+        XCTAssertEqual(try secrets.read(service: composed, account: "a"), Data([3]))
+    }
+
     func testTheSecretIsNotStoredInTheClear() throws {
         let secret = Data("correct horse battery staple".utf8)
         try secrets.add(secret, service: "s", account: "a")

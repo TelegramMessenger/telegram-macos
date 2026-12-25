@@ -5,7 +5,6 @@ import PlatformServices
 import PlatformMac
 
 public final class LoomLayerMount {
-    static func hasChildren(_ layer: LoomHostLayer) -> Bool { layer.appKitLayer?.sublayers?.isEmpty == false }
     public let slot = LoomLayerSlot()
     private let layer: CALayer
     public var attached: Bool { slot.view.window != nil }

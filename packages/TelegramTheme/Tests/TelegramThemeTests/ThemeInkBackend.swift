@@ -7,17 +7,76 @@ final class ThemeInkBackend: LoomInkBackend {
     private let lock = NSLock()
     private var drawn: [LoomInkScene] = []
     var scenes: [LoomInkScene] { lock.withLock { drawn } }
+    private let drawsLabels: Bool
+    private let lopsidedPictures: Bool
+    private let tracesPictures: Bool
+
+    init(drawsLabels: Bool = false, lopsidedPictures: Bool = false, tracesPictures: Bool = false) {
+        (self.drawsLabels, self.lopsidedPictures, self.tracesPictures) = (drawsLabels, lopsidedPictures, tracesPictures)
+    }
 
     func image(of picture: LoomVectorPicture) -> LoomPixelImage? {
+        if tracesPictures { return traced(picture) }
         var drawing = LoomPictureDrawing(size: picture.size, scale: picture.scale)
-        drawing.fill(drawing.bounds, picture.tint ?? .white)
+        var covered = drawing.bounds
+        if lopsidedPictures { covered.size.width /= 2 }
+        drawing.fill(covered, picture.tint ?? .white)
         return drawing.image()
     }
     func draw(_ scene: LoomInkScene, in context: LoomDrawingContext, dirtyRect: CGRect) -> Bool { false }
 
+    private func traced(_ picture: LoomVectorPicture) -> LoomPixelImage? {
+        let content = picture.vector.content, box = content.viewBox.map { CGFloat($0) }
+        let x = picture.size.width / box[2], y = picture.size.height / box[3]
+        let width = Int((picture.size.width * picture.scale).rounded()), height = Int((picture.size.height * picture.scale).rounded())
+        var coverage = [Double](repeating: 0, count: width * height)
+        var groups: [(end: Int, transform: CGAffineTransform, opacity: Float, clip: Int32)] = []
+        func mask(_ node: VectorNode, _ transform: CGAffineTransform, _ paint: String) -> [Double]? {
+            var path = "", point = Int(node.pointStart)
+            for verb in content.verbs[Int(node.verbStart) ..< Int(node.verbStart + node.verbCount)] {
+                path += ["M", "L", "Q", "C", "Z"][Int(verb)]
+                for _ in 0 ..< (VectorVerb(rawValue: verb)?.pointCount ?? 0) {
+                    path += "\(content.points[point]) \(content.points[point + 1]) "
+                    point += 2
+                }
+            }
+            let svg = "<path transform=\"matrix(\(transform.a) \(transform.b) \(transform.c) \(transform.d) \(transform.tx) \(transform.ty))\" d=\"\(path)\" \(paint)/>"
+            guard let mask = ThemeShapeMasks.shared.mask(svg, size: picture.size, scale: picture.scale), mask.width == width, mask.height == height else { return nil }
+            return (0 ..< width * height).map { Double(mask.pixels[$0 / width * mask.bytesPerRow + $0 % width * 4 + 3]) / 255 }
+        }
+        for (index, node) in content.nodes.enumerated() {
+            while let last = groups.last, last.end <= index { groups.removeLast() }
+            let parent = groups.last
+            let transform = content.transform(node.transform).concatenating(parent?.transform ?? CGAffineTransform(a: x, b: 0, c: 0, d: y, tx: -box[0] * x, ty: -box[1] * y))
+            let opacity = node.opacity * (parent?.opacity ?? 1), clip = node.clip >= 0 ? node.clip : parent?.clip ?? -1
+            if node.group {
+                groups.append((Int(node.end), transform, opacity, clip))
+                continue
+            }
+            let fill = node.fill.isNone ? "fill=\"none\"" : "fill=\"#000\" fill-opacity=\"\(node.fillOpacity)\" fill-rule=\"\(node.evenOdd ? "evenodd" : "nonzero")\""
+            let stroke = node.stroke.isNone ? "" : "stroke=\"#000\" stroke-opacity=\"\(node.strokeOpacity)\" stroke-width=\"\(node.strokeWidth)\""
+            guard var shape = mask(node, transform, fill + " " + stroke) else { continue }
+            if clip >= 0 {
+                let area = content.clips[Int(clip)]
+                var inside = [Double](repeating: 0, count: width * height)
+                for part in content.clipNodes[Int(area.start) ..< Int(area.end)] {
+                    let place = content.transform(part.transform).concatenating(content.transform(area.transform)).concatenating(transform)
+                    if let next = mask(part, place, "fill=\"#000\"") { inside = zip(inside, next).map { max($0, $1) } }
+                }
+                shape = zip(shape, inside).map { $0 * $1 }
+            }
+            coverage = zip(coverage, shape).map { $0 + $1 * Double(opacity) * (1 - $0) }
+        }
+        let tint = picture.tint ?? .black
+        let color = [tint.blue, tint.green, tint.red, 1].map { Double($0 * tint.alpha) }
+        let pixels = coverage.flatMap { part in color.map { UInt8(($0 * part * 255).rounded()) } }
+        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: pixels)
+    }
+
     func image(of scene: LoomInkScene, width: Int, height: Int, space: LoomColorSpace?, over previous: LoomPixelImage?) -> LoomPixelImage? {
         lock.withLock { drawn.append(scene) }
         var canvas = Canvas(size: scene.frame.size, scale: CGFloat(width) / scene.frame.width, width: width, height: height, theme: scene.theme)
+        canvas.drawsLabels = drawsLabels
         canvas.draw(scene.root, origin: .zero, placement: Placement())
         return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: canvas.pixels.flatMap { pixel in
             (0 ..< 4).map { channel -> UInt8 in UInt8(max(0, min(255, (pixel[channel] * 255).rounded()))) }
@@ -38,6 +97,7 @@ final class ThemeInkBackend: LoomInkBackend {
         let height: Int
         let theme: LoomTheme
         var pixels: [SIMD4<Double>]
+        var drawsLabels = false
 
         init(size: CGSize, scale: CGFloat, width: Int, height: Int, theme: LoomTheme) {
             (self.size, self.scale, self.width, self.height, self.theme) = (size, scale, width, height, theme)
@@ -52,6 +112,8 @@ final class ThemeInkBackend: LoomInkBackend {
             let placement = style.scaleX < 0 ? placement.flipped(about: frame.midX) : placement
             if element.kind == .image {
                 drawPicture(style, in: frame)
+            } else if element.kind == .text && drawsLabels {
+                drawLabel(style, in: frame)
             } else {
                 drawShape(element, in: frame, placement: placement)
             }
@@ -77,8 +139,22 @@ final class ThemeInkBackend: LoomInkBackend {
             }
         }
 
+        private mutating func drawLabel(_ style: ElementStyle, in frame: CGRect) {
+            guard !style.text.isEmpty, let color = theme.colorOrNil(style.foreground) else { return }
+            let shade = Double(style.text.unicodeScalars.reduce(UInt32(0)) { $0 &* 31 &+ $1.value } % 128 + 128) / 255
+            let source = premultiplied(color) * shade
+            for index in pixels.indices {
+                let (x, y) = place(index, in: frame)
+                guard (0 ..< 1).contains(x), (0 ..< 1).contains(y) else { continue }
+                pixels[index] *= 1 - source.w
+                pixels[index] += source
+            }
+        }
+
         private mutating func drawPicture(_ style: ElementStyle, in frame: CGRect) {
             guard let picture = theme.images?(style.image) else { return }
+            let size = CGSize(width: picture.width, height: picture.height)
+            let frame = LoomImagePlacement(style.contentMode) == .fit || style.fit ? LoomImagePlacement.fit.rect(of: size, in: frame) : frame
             let tint = theme.colorOrNil(style.tint).map(premultiplied)
             for index in pixels.indices {
                 let (x, y) = place(index, in: frame)

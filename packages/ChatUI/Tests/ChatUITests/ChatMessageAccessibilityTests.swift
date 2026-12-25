@@ -1,6 +1,6 @@
 import XCTest
 import Foundation
-import LoomAppKit; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 @testable import ChatUI
 
 final class ChatMessageAccessibilityTests: XCTestCase {

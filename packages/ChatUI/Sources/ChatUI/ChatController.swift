@@ -635,7 +635,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     public func windowKeyChanged(_ active: Bool) {
         if !active { chatInteraction.voiceTranscription?.stopForNavigation() }
         updateInteractiveReading()
-        chatInteraction.saveState(scrollState: immediateScrollState())
+        if active, !chatInteraction.hasUnsavedDraft { readDraft() } else { chatInteraction.saveState(scrollState: immediateScrollState()) }
         if active {
             genericView.history.notifyScrollHandlers()
             readMetricsManager?.resume()
@@ -887,7 +887,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         installWindowHandlers()
 
         startAppearanceSubscriptions()
-
+        readDraft()
     }
 
     var isTextFocusOutsideInput: Bool {
@@ -1186,8 +1186,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public var pageTheme: PresentationTheme? { chatView?.chatTheme }
 
-    public func pageThemeChanged(_ theme: PresentationTheme) {
-        chatView?.updateLocalizationAndTheme(theme: theme)
+    public func pageThemeChanged() {
+        chatView?.applyChatTheme()
         page?.navigationBarContentDidChange()
     }
 

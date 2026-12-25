@@ -33,7 +33,6 @@ final class StarsAppActionsTests: XCTestCase {
         AppActions.unregister(.starsSendOnchainGiftOffer)
         AppActions.unregister(.starsPerformOnchainGiftAction)
         AppActions.unregister(.starsGiftMoveToGiftsAction)
-        AppActions.unregister(.starsSelectContact)
         AppActions.unregister(.starsShowGalleryMedia)
         super.tearDown()
     }
@@ -63,7 +62,6 @@ final class StarsAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<(PlatformWindow, StarGift.UniqueGift, Int64, Int32, StarGiftOnchainOfferFundingForm?), Void>.starsSendOnchainGiftOffer.name, "stars.sendOnchainGiftOffer")
         XCTAssertEqual(AppAction<(PlatformWindow, StarGift.UniqueGift, StarGiftOnchainSaleAction, (@escaping () -> Void) -> Void, (StarGiftOnchainSaleError) -> Void), Void>.starsPerformOnchainGiftAction.name, "stars.performOnchainGiftAction")
         XCTAssertEqual(AppAction<(PlatformWindow, StarGift.UniqueGift), (() -> Void)?>.starsGiftMoveToGiftsAction.name, "stars.giftMoveToGiftsAction")
-        XCTAssertEqual(AppAction<(PlatformWindow, String, ([PeerId]) -> Signal<Bool, NoError>), Signal<[PeerId], NoError>>.starsSelectContact.name, "stars.selectContact")
         XCTAssertEqual(AppAction<([Media], Message, InteractionContentViewProtocol?), Void>.starsShowGalleryMedia.name, "stars.showGalleryMedia")
         AppActions.register(.starsOpenChat) { _, _ in }
         AppActions.register(.starsCanManageOnchainGift) { _, _ in false }

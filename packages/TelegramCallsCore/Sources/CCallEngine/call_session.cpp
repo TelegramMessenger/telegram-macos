@@ -15,8 +15,13 @@ namespace {
 
 AudioModule systemAudio(webrtc::TaskQueueFactory *factory) {
     const auto environment = webrtc::CreateEnvironment(factory);
-#ifdef WEBRTC_LINUX
-    for (const auto layer : {webrtc::AudioDeviceModule::kLinuxPulseAudio, webrtc::AudioDeviceModule::kLinuxAlsaAudio}) {
+#if defined(WEBRTC_LINUX) || defined(WEBRTC_WIN)
+#ifdef WEBRTC_WIN
+    const auto layers = {webrtc::AudioDeviceModule::kWindowsCoreAudio};
+#else
+    const auto layers = {webrtc::AudioDeviceModule::kLinuxPulseAudio, webrtc::AudioDeviceModule::kLinuxAlsaAudio};
+#endif
+    for (const auto layer : layers) {
         AudioModule module = webrtc::CreateAudioDeviceModule(environment, layer);
         if (module && module->Init() == 0) {
             return module;

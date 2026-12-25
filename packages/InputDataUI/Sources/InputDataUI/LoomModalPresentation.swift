@@ -188,7 +188,7 @@ struct ModalHeaderBadge: Equatable {
 
 public struct ModalHeaderData {
     public let title, subtitle: String?
-    public let image: LoomPixelImage?
+    public internal(set) var image: LoomPixelImage?
     public let handler: (() -> Void)?
     public let isCloseButton: Bool
     public let accessibilityLabel: String?
@@ -520,7 +520,7 @@ extension LoomNavigationHost: ModalPresentable {
         guard let modal else { return }
         modal.record?.themeBinding = LoomChromeTheme { [weak self, weak modal] theme in
             guard let modal, !modal.isClosing else { return }
-            self?.updateLocalizationAndTheme(theme: theme)
+            self?.applyAppearance(theme)
             modal.updateChrome(refreshTheme: true)
         }
         storedWindow = (window as? HandlerWindow)?.native()
@@ -599,11 +599,6 @@ extension LoomDocumentModal {
     public func setInteractionHeight(height: CGFloat) {
         interactions?.height = height
         resize(to: size, animated: true, values: ["footer": ModalChromeState.footerValue(interactions: interactions)])
-    }
-    public func updateLocalizationAndTheme(theme _: PresentationTheme) {
-        guard let controller = presentable else { return }
-        rootView.update(context: ModalChromeState.context(controller: controller, interactions: interactions))
-        updateChrome()
     }
     public func updateAppearance() {
         guard let controller = presentable else { return }
