@@ -21,6 +21,14 @@ final class SystemLanguageTests: XCTestCase {
         XCTAssertEqual(identifier(["LANG": "C.UTF-8", "LANGUAGE": "de"]), "en")
     }
 
+    func testAllLanguagesKeepTheirOrder() {
+        func languages(_ environment: [String: String]) -> [String] { SystemLanguage(environment: environment).languages }
+        XCTAssertEqual(languages(["LANG": "de_DE.UTF-8", "LANGUAGE": "gsw:de:gsw"]), ["gsw", "de", "de-DE"])
+        XCTAssertEqual(languages(["LANG": "ru_RU.UTF-8"]), ["ru-RU"])
+        XCTAssertEqual(languages(["LANG": "C.UTF-8", "LANGUAGE": "de"]), ["en"])
+        XCTAssertEqual(SystemLanguage(preferred: ["uk-UA", "../x", "en-US", "uk-UA"]).languages, ["uk-UA", "en-US"])
+    }
+
     func testUnknownNamesFallBackToEnglish() {
         for name in ["", "C", "C.UTF-8", "POSIX", "../../etc", "d e", "_DE"] { XCTAssertEqual(identifier(["LANG": name]), "en", name) }
         XCTAssertEqual(identifier([:]), "en")

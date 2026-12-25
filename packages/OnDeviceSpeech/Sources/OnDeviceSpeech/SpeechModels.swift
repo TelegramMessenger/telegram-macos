@@ -398,7 +398,7 @@ public final class SpeechModels: @unchecked Sendable {
             }
             let remembered = preferRemembered ? preferences.remembered.map { [$0] } ?? [] : []
             return routing.starting(
-                candidates: remembered + hints + [appCurrentLanguage.primaryLanguage.languageCode] + keyboards + Locale.preferredLanguages + phoneLanguages,
+                candidates: remembered + hints + [appCurrentLanguage.primaryLanguage.languageCode] + keyboards + SystemLanguage.preferredLanguages + phoneLanguages,
                 fallback: true
             )
         }
@@ -407,7 +407,7 @@ public final class SpeechModels: @unchecked Sendable {
     @available(macOS 10.15, *)
     @MainActor func startingCaptions() -> SpeechRoute? {
         let keyboards = queue.sync { keyboardLanguages }()
-        let languages = keyboards + [appCurrentLanguage.primaryLanguage.languageCode] + Locale.preferredLanguages
+        let languages = keyboards + [appCurrentLanguage.primaryLanguage.languageCode] + SystemLanguage.preferredLanguages
         return queue.sync {
             guard available else { return nil }
             guard preferences.detectsAutomatically else { return routing.starting(candidates: preferences.languages, fallback: false) }
@@ -638,7 +638,7 @@ public final class SpeechModels: @unchecked Sendable {
         if preferences.detectsAutomatically || preferences.storesOnDeviceTranscription {
             enqueue(SpeechModelKeys.lid, explicit: false)
         }
-        let candidates = [appCurrentLanguage.primaryLanguage.languageCode] + Locale.preferredLanguages
+        let candidates = [appCurrentLanguage.primaryLanguage.languageCode] + SystemLanguage.preferredLanguages
         let groups: [String]
         if preferences.detectsAutomatically {
             groups = routing.starting(candidates: candidates, fallback: true).map { [$0.key] } ?? []

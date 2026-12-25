@@ -13,11 +13,10 @@ extension WebmExportReader {
             self.init(fps: fallbackFps)
             return
         }
-        var metadata = stat()
-        if lstat(path, &metadata) != 0, errno == ENOENT {
+        do { _ = try FileManager.default.attributesOfItem(atPath: path) } catch CocoaError.fileReadNoSuchFile {
             self.init(fps: fallbackFps) { .end }
             return
-        }
+        } catch {}
         guard let source = IsolatedVideoSource.openAndWait(path: path) else {
             self.init(fps: fallbackFps)
             return

@@ -3,10 +3,14 @@
 import PackageDescription
 
 #if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let onMac = Context.environment["LOOM_PORTABLE"] != "1"
 #else
-let portableOnly = true
+let onMac = false
 #endif
+let macPackages: [Package.Dependency] = onMac ? [.package(name: "PlatformMac", path: "../PlatformMac")] : []
+let macProducts: [Target.Dependency] = onMac
+    ? [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
+    : []
 let chatTranslation: Target = .target(
     name: "ChatTranslation",
     dependencies: [
@@ -33,14 +37,6 @@ let chatHistoryRulesTests: Target = .testTarget(
         .product(name: "RepliesPeerIds", package: "TelegramUtils"),
         .product(name: "SharedCore", package: "SharedCore"),
     ])
-let portablePackages: [Package.Dependency] = [
-    .package(name: "Loom", path: "../Loom"),
-    .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
-    .package(name: "PlatformServices", path: "../PlatformServices"),
-    .package(name: "SharedCore", path: "../SharedCore"),
-    .package(name: "TelegramContext", path: "../TelegramContext"),
-    .package(name: "TelegramUtils", path: "../TelegramUtils"),
-]
 
 let package = Package(
     name: "ChatHistoryModel",
@@ -50,14 +46,20 @@ let package = Package(
         .library(name: "ChatHistoryRules", targets: ["ChatHistoryRules"]),
         .library(name: "ChatTranslation", targets: ["ChatTranslation"]),
     ],
-    dependencies: portablePackages + [
+    dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "TelegramContext", path: "../TelegramContext"),
+        .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformMac", path: "../PlatformMac"),
-    ],
+        .package(name: "InputView", path: "../InputView"),
+    ] + macPackages,
     targets: [
         chatTranslation,
         chatTranslationTests,
@@ -79,8 +81,7 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
                 .product(name: "ChatInputText", package: "InputView"),
-                .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-            ],
+            ] + macProducts,
             path: "Sources/ChatHistoryModel",
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -95,8 +96,3 @@ let package = Package(
             path: "Tests/ChatHistoryModelTests"),
     ]
 )
-if portableOnly {
-    package.products = [.library(name: "ChatHistoryRules", targets: ["ChatHistoryRules"]), .library(name: "ChatTranslation", targets: ["ChatTranslation"])]
-    package.dependencies = portablePackages
-    package.targets = [chatTranslation, chatTranslationTests, chatHistoryRules, chatHistoryRulesTests]
-}
