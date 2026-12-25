@@ -50,9 +50,26 @@ struct SvgFrame {
     let origin: SIMD2<Float>, size: SIMD2<Float>
 
     init?(_ text: SvgText?) {
-        let values = (text?.numbers ?? []).map { Float($0.value) }
-        guard values.count == 4, values.allSatisfy(\.isFinite), values[2] > 0, values[3] > 0 else { return nil }
-        (origin, size) = (SIMD2(values[0], values[1]), SIMD2(values[2], values[3]))
+        guard let text else { return nil }
+        var index = text.startIndex, count = 0
+        var v0: Float = 0, v1: Float = 0, v2: Float = 0, v3: Float = 0
+        while index < text.endIndex {
+            guard text.startsNumber(at: index) else {
+                index &+= 1
+                continue
+            }
+            let value = Float(text.nextValue(&index))
+            switch count {
+            case 0: v0 = value
+            case 1: v1 = value
+            case 2: v2 = value
+            case 3: v3 = value
+            default: return nil
+            }
+            count += 1
+        }
+        guard count == 4, v0.isFinite, v1.isFinite, v2.isFinite, v3.isFinite, v2 > 0, v3 > 0 else { return nil }
+        (origin, size) = (SIMD2(v0, v1), SIMD2(v2, v3))
     }
 
     init(_ bounds: SvgBounds, _ size: SIMD2<Float>) {
@@ -102,7 +119,6 @@ struct SvgPainter {
 
     static let depth = 64
     private static let tolerance = 0.04, mostMemory = 1 << 27
-    private static let geometry: Set = ["d", "x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2", "points"]
     private static let white = SvgPaint(SvgTint(repeating: 1))
 
     let tree: SvgTree, canvas: SvgCanvas, type: SvgTypeCase
@@ -214,13 +230,63 @@ struct SvgPainter {
     }
 
     private func paint(_ inks: [Ink], _ paths: [SvgPath], _ spot: Spot, box: SvgPath? = nil) {
-        let look = spot.look, tolerance = Self.tolerance / spot.matrix.scale, lines = lines(paths, tolerance: tolerance, workOfAPoint: box == nil ? 16 : 2)
+        let look = spot.look, tolerance = Self.tolerance / spot.matrix.scale, workOfAPoint = box == nil ? 16 : 2
+        let needsStroke = inks.contains { $0.isStroke }
+        if !needsStroke {
+            let polygons = fillPolygons(paths, tolerance: tolerance, workOfAPoint: workOfAPoint, matrix: spot.matrix)
+            for ink in inks {
+                guard let shade = shade(ink.paint, opacity: ink.opacity * spot.opacity, spot, box.map { [$0] } ?? paths) else { continue }
+                canvas.paint(polygons, isEvenOdd: box == nil && (spot.isClip ? look.clipsEvenOdd : look.isEvenOdd), shade, inside: spot.mask)
+            }
+            return
+        }
+        let lines = lines(paths, tolerance: tolerance, workOfAPoint: workOfAPoint)
         for ink in inks {
             guard let shade = shade(ink.paint, opacity: ink.opacity * spot.opacity, spot, box.map { [$0] } ?? paths) else { continue }
             var polygons = ink.isStroke ? strokes(lines, look, tolerance: tolerance) : lines.map(\.points)
             for index in polygons.indices { for corner in polygons[index].indices { polygons[index][corner] = spot.matrix.moved(polygons[index][corner]) } }
             canvas.paint(polygons, isEvenOdd: !ink.isStroke && box == nil && (spot.isClip ? look.clipsEvenOdd : look.isEvenOdd), shade, inside: spot.mask)
         }
+    }
+
+    private func fillPolygons(_ paths: [SvgPath], tolerance: Double, workOfAPoint: Int, matrix: AffineTransform) -> [[SvgPoint]] {
+        guard tolerance.isFinite else { return [] }
+        var polygons: [[SvgPoint]] = []
+        polygons.reserveCapacity(paths.count)
+        for path in paths {
+            guard canvas.allows(16) else { continue }
+            let pts = path.points
+            var current = SvgPoint(Double(pts[0]), Double(pts[1]))
+            var poly: [SvgPoint] = []
+            poly.reserveCapacity(pts.count / 3 + 2)
+            poly.append(matrix.moved(current))
+            var valid = true
+            var index = 2
+            while index < pts.count {
+                let p1 = SvgPoint(Double(pts[index]), Double(pts[index &+ 1]))
+                let p2 = SvgPoint(Double(pts[index &+ 2]), Double(pts[index &+ 3]))
+                let p3 = SvgPoint(Double(pts[index &+ 4]), Double(pts[index &+ 5]))
+                let bend = SvgBend(current, p1, p2, p3, tolerance: tolerance)
+                guard canvas.allows(bend.parts * workOfAPoint) else {
+                    valid = false
+                    break
+                }
+                if bend.parts > 1 {
+                    poly.reserveCapacity(poly.count + bend.parts)
+                    let c1 = 3 * bend.first, c2 = 3 * bend.second, inv = Double(bend.parts)
+                    for part in 1 ..< bend.parts {
+                        let t = Double(part) / inv, u = 1 - t
+                        let pt = bend.start * (u * u * u) + c1 * (u * u * t) + c2 * (u * t * t) + bend.end * (t * t * t)
+                        poly.append(matrix.moved(pt))
+                    }
+                }
+                poly.append(matrix.moved(bend.end))
+                current = bend.end
+                index &+= 6
+            }
+            if valid { polygons.append(poly) }
+        }
+        return polygons
     }
 
     func window(_ room: SIMD2<Float>, _ matrix: AffineTransform) -> [SvgPoint] {
@@ -272,7 +338,7 @@ struct SvgPainter {
         if element.isNamed("use") {
             return tree.element(element.link).flatMap { !spot.path.contains($0) && (tree.elements[$0].isDrawn || tree.elements[$0].isNamed("symbol")) ? [$0] : nil } ?? []
         }
-        guard element.isNamed("g", "svg", "symbol", "a", "switch", "clipPath", "mask", "marker"), canvas.allows(element.children.count) else { return [] }
+        guard element.isContainer, canvas.allows(element.children.count) else { return [] }
         let children = element.isNamed("switch") ? element.children.first { !tree.elements[$0].isConditional && !tree.elements[$0].isNamed("foreignObject") }.map { [$0] } ?? [] : element.children
         return children.filter { tree.elements[$0].isDrawn }
     }
@@ -337,8 +403,7 @@ struct SvgPainter {
     private func paths(_ spot: Spot) -> [SvgPath] {
         let element = tree.elements[spot.path[spot.path.count - 1]]
         guard canvas.allows(element.cost) else { return [] }
-        let attributes = element.attributes.map { (name: String(decoding: $0.name.prefix(8), as: UTF8.self), value: $0.value) }.filter { Self.geometry.contains($0.name) }
-        if let paths = SvgDocument.paths(of: String(decoding: element.name, as: UTF8.self), attributes, view: spot.view, fontSize: spot.look.fontSize, limit: Self.mostMemory) { return paths }
+        if let paths = SvgDocument.paths(of: element.name, element.attributes, view: spot.view, fontSize: spot.look.fontSize, limit: Self.mostMemory) { return paths }
         canvas.refuse()
         return []
     }
@@ -535,7 +600,8 @@ extension SvgPainter {
         guard canvas.allows(1 + text.count / 16) else { return }
         let keepsSpaces = line.looks[look].letters.keepsSpaces
         for scalar in String(decoding: text, as: UTF8.self).unicodeScalars {
-            let isSpace = [32, 9, 10, 13].contains(scalar.value)
+            let v = scalar.value
+            let isSpace = v == 32 || v == 9 || v == 10 || v == 13
             if isSpace, !keepsSpaces, line.isAfterSpace { continue }
             guard line.letters.count < Self.mostLetters, canvas.allows(16), !Self.shaped.contains(where: { $0.contains(scalar.value) }) else {
                 line.isLeftOut = true
@@ -655,7 +721,7 @@ extension SvgPainter {
     private static let turns: [(String, Float)] = [("grad", 0.9), ("rad", 180 / svgPi), ("turn", 360)]
 
     func paintMarkers(_ spot: Spot, _ paths: [SvgPath]) {
-        guard hasRoom, let shape = spot.path.last, tree.elements[shape].isNamed("path", "line", "polyline", "polygon") else { return }
+        guard hasRoom, let shape = spot.path.last, tree.elements[shape].isMarkerShape else { return }
         let all = paths.reversed().map(SvgCorners.init), count = all.reduce(0) { $0 + $1.count }
         for (slot, numbers) in [0 ..< min(1, count), 1 ..< max(1, count - 1), max(0, count - 1) ..< count].enumerated() {
             guard let user = marker(slot, spot, paths) else { continue }
@@ -688,7 +754,7 @@ extension SvgPainter {
         guard let target = tree.element(spot.look.markers.ids[slot], named: "marker"), !spot.path.contains(target), spot.path.count < Self.depth - 2 else { return nil }
         var user = Spot(look: inherited(target), matrix: spot.matrix, view: spot.view, opacity: spot.opacity, isMasked: spot.isMasked, mask: spot.mask, path: spot.path)
         user.user = [(spot, paths)]
-        let element = tree.elements[target], orient = element["orient"] ?? [], isAutomatic = orient.starts(Array("auto".utf8), at: orient.startIndex)
+        let element = tree.elements[target], orient = element["orient"] ?? [], isAutomatic = orient.starts("auto".utf8, at: orient.startIndex)
         let turn = Float(orient.number) * (Self.turns.first { orient.suffix($0.0.utf8.count).isWord($0.0) }?.1 ?? 1)
         return Marker(target, user, scale: element["markerUnits"]?.isWord("userspaceonuse") == true ? 1 : spot.look.width,
                       turn: !isAutomatic ? turn : slot == 0 && orient.isWord("auto-start-reverse") ? 180 : 0, isAutomatic: isAutomatic)

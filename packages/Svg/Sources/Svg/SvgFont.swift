@@ -65,8 +65,12 @@ struct SvgLetterLook {
     var style: SvgFontStyle { SvgFontStyle(family, isBold: isBold, isItalic: isItalic) }
 
     static func size(_ name: SvgText, _ value: SvgText, _ size: Float) -> Float? {
-        if name.elementsEqual("font".utf8) { return fontSize(in: value).flatMap { self.size("font-size".utf8.map { $0 }[...], $0, size) } }
-        guard name.elementsEqual("font-size".utf8) else { return nil }
+        if name.count == 4, name.equals("font") { return fontSize(in: value).flatMap { Self.parseSize($0, size) } }
+        guard name.count == 9, name.equals("font-size") else { return nil }
+        return parseSize(value, size)
+    }
+
+    private static func parseSize(_ value: SvgText, _ size: Float) -> Float? {
         if value.startsNumber(at: value.startIndex) {
             let result = value.suffix(3).isWord("rem") ? Float(value.number) * 16 : value.pixels(fontSize: size, from: 0, of: size)
             return result.isFinite ? max(0, result) : nil
@@ -80,28 +84,36 @@ struct SvgLetterLook {
 
     mutating func start() { (alignment, shift) = (nil, nil) }
 
-    mutating func read(_ name: String, _ value: SvgText, fontSize: Float) {
+    mutating func read(_ name: SvgText, _ value: SvgText, fontSize: Float) {
         func length() -> Float { value.startsNumber(at: value.startIndex) ? value.pixels(fontSize: fontSize, from: 0, of: fontSize) : 0 }
-        switch name {
-        case "font-family": family = Self.family(value)
-        case "font-weight": isBold = value.isWord("bold") || value.isWord("bolder") || value.number >= 600
-        case "font-style": isItalic = value.starts(Array("italic".utf8), at: value.startIndex) || value.starts(Array("oblique".utf8), at: value.startIndex)
-        case "font":
-            guard let size = Self.fontSize(in: value) else { break }
-            let words = value[..<size.startIndex].words
-            isBold = words.contains { $0.isWord("bold") || $0.isWord("bolder") || $0.number >= 600 }
-            isItalic = words.contains { $0.isWord("italic") || $0.isWord("oblique") }
-            family = Self.family(value[size.endIndex...])
-        case "text-anchor": anchor = value.isWord("middle") ? 0.5 : value.isWord("end") ? 1 : 0
-        case "letter-spacing": spacing = length()
-        case "word-spacing": wordSpacing = length()
-        case "dominant-baseline": baseline = Baseline(value) ?? .alphabetic
-        case "alignment-baseline": alignment = value.isWord("baseline") || value.isWord("auto") ? nil : Baseline(value)
-        case "baseline-shift": shift = value
-        case "xml:space": keepsSpaces = value.isWord("preserve")
-        case "white-space": keepsSpaces = value.starts(Array("pre".utf8), at: value.startIndex) && !value.isWord("pre-line") || value.isWord("break-spaces")
-        case "direction": isRightToLeft = value.isWord("rtl")
-        case "writing-mode": isVertical = value.starts(Array("vertical".utf8), at: value.startIndex) || value.starts(Array("tb".utf8), at: value.startIndex)
+        switch name.count {
+        case 4:
+            if name.equals("font"), let size = Self.fontSize(in: value) {
+                let words = value[..<size.startIndex].words
+                isBold = words.contains { $0.isWord("bold") || $0.isWord("bolder") || $0.number >= 600 }
+                isItalic = words.contains { $0.isWord("italic") || $0.isWord("oblique") }
+                family = Self.family(value[size.endIndex...])
+            }
+        case 9:
+            if name.equals("xml:space") { keepsSpaces = value.isWord("preserve") }
+            else if name.equals("direction") { isRightToLeft = value.isWord("rtl") }
+        case 10:
+            if name.equals("font-style") { isItalic = value.starts("italic".utf8, at: value.startIndex) || value.starts("oblique".utf8, at: value.startIndex) }
+        case 11:
+            if name.equals("font-family") { family = Self.family(value) }
+            else if name.equals("font-weight") { isBold = value.isWord("bold") || value.isWord("bolder") || value.number >= 600 }
+            else if name.equals("text-anchor") { anchor = value.isWord("middle") ? 0.5 : value.isWord("end") ? 1 : 0 }
+            else if name.equals("white-space") { keepsSpaces = value.starts("pre".utf8, at: value.startIndex) && !value.isWord("pre-line") || value.isWord("break-spaces") }
+        case 12:
+            if name.equals("word-spacing") { wordSpacing = length() }
+            else if name.equals("writing-mode") { isVertical = value.starts("vertical".utf8, at: value.startIndex) || value.starts("tb".utf8, at: value.startIndex) }
+        case 14:
+            if name.equals("letter-spacing") { spacing = length() }
+            else if name.equals("baseline-shift") { shift = value }
+        case 17:
+            if name.equals("dominant-baseline") { baseline = Baseline(value) ?? .alphabetic }
+        case 18:
+            if name.equals("alignment-baseline") { alignment = value.isWord("baseline") || value.isWord("auto") ? nil : Baseline(value) }
         default: break
         }
     }

@@ -223,4 +223,30 @@ final class SvgColorPictureTests: XCTestCase {
         thread.start()
         wait(for: [done], timeout: 60)
     }
+
+    func testHexColorsTwoStopGradientsAndMutatedPicturesStaySafe() throws {
+        try check(##"<rect width="1" height="4" fill="#f00"/><rect x="1" width="1" height="4" fill="#0F0F"/><rect x="2" width="1" height="4" fill="#0000FF"/><rect x="3" width="1" height="4" fill="#ff000080"/><rect x="4" width="1" height="4" fill="#xyz"/><rect x="5" width="1" height="4" fill="#12345"/>"##, [String](repeating: "RGBrKK", count: 4))
+        let clamped = ##"<linearGradient id="g"><stop offset="0.3" stop-color="#000"/><stop offset="0.7" stop-color="#fff"/></linearGradient><rect width="10" height="2" fill="url(#g)"/>"##
+        let gradLevels = try levels(clamped)
+        XCTAssertEqual(gradLevels.first, 0)
+        XCTAssertEqual(gradLevels.last, 255)
+        XCTAssertTrue(gradLevels[4] > 0 && gradLevels[4] < 255)
+        let seed = [UInt8](file(##"<defs><radialGradient id="r" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><clipPath id="c"><circle cx="3" cy="2" r="2"/></clipPath></defs><g clip-path="url(#c)" opacity=".8"><path d="M0 0C2 4 4 0 6 4z" fill="url(#r)" stroke="#123" stroke-width=".5"/></g>"##))
+        var state: UInt64 = 0xC0DE_1234_5678_9ABC
+        func next() -> UInt64 {
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            return state
+        }
+        for _ in 0 ..< 500 {
+            var bytes = seed
+            for _ in 0 ..< (Int(next() % 4) + 1) where !bytes.isEmpty {
+                let at = Int(next() % UInt64(bytes.count))
+                if next() & 1 == 0 { bytes[at] = UInt8(truncatingIfNeeded: next()) }
+                else { bytes.remove(at: at) }
+            }
+            if let pic = SvgColorPicture(Data(bytes)) { _ = pic.image(scale: 1) }
+        }
+    }
 }

@@ -64,26 +64,40 @@ struct SvgRamp {
             place = abs(place).truncatingRemainder(dividingBy: 2)
             if place > 1 { place = 2 - place }
         }
-        var low = 0, high = stops.count
-        while low < high {
-            let middle = (low + high) / 2
-            if stops[middle].offset <= place { low = middle + 1 } else { high = middle }
+        let before: Stop, after: Stop
+        if stops.count == 2 {
+            if place < stops[0].offset {
+                return svgInk(stops[0].tint, opacity)
+            } else if place >= stops[1].offset {
+                return svgInk(stops[1].tint, opacity)
+            }
+            (before, after) = (stops[0], stops[1])
+        } else {
+            var low = 0, high = stops.count
+            while low < high {
+                let middle = (low &+ high) >> 1
+                if stops[middle].offset <= place { low = middle &+ 1 } else { high = middle }
+            }
+            after = stops[min(low, stops.count - 1)]
+            before = stops[max(0, low - 1)]
         }
-        let after = stops[min(low, stops.count - 1)], before = stops[max(0, low - 1)], width = after.offset - before.offset
+        let width = after.offset - before.offset
         let tint = width > 0 ? before.tint + (after.tint - before.tint) * Float((place - before.offset) / width) : before.tint
         return svgInk(tint, opacity)
     }
 
     private func ring(_ point: SvgPoint) -> Double? {
         let half = (point * way).sum() + radius * growth, rest = (point * point).sum() - radius * radius
-        func fits(_ place: Double) -> Bool { radius + place * growth >= 0 }
+        @inline(__always) func fits(_ place: Double) -> Bool { radius + place * growth >= 0 }
         if abs(square) < 1e-12 {
             let place = rest / (2 * half)
             return half != 0 && fits(place) ? place : nil
         }
         let root = half * half - square * rest
         guard root >= 0 else { return nil }
-        let first = (half + root.squareRoot()) / square, second = (half - root.squareRoot()) / square
-        return [max(first, second), min(first, second)].first(where: fits)
+        let sq = root.squareRoot()
+        let first = (half + sq) / square, second = (half - sq) / square
+        let hi = first >= second ? first : second, lo = first >= second ? second : first
+        return fits(hi) ? hi : fits(lo) ? lo : nil
     }
 }

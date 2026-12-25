@@ -63,7 +63,7 @@ final class SvgCanvas {
 
     func setLine(width: CGFloat, miterLimit: CGFloat, cap: Int32, join: Int32) { line = SvgOutline(width: Double(width), miterLimit: Double(miterLimit), cap: cap, join: join) }
 
-    func beginPath() { subpaths = [] }
+    func beginPath() { subpaths.removeAll(keepingCapacity: true) }
 
     func move(to point: CGPoint) {
         guard allows(points: 1) else { return }
@@ -88,14 +88,14 @@ final class SvgCanvas {
 
     func fillPath(isEvenOdd: Bool) {
         paint(subpaths.map(\.points), isEvenOdd: isEvenOdd, .solid(fillInk))
-        subpaths = []
+        subpaths.removeAll(keepingCapacity: true)
     }
 
     func strokePath() {
         let line = SvgOutline(width: line.width * abs(place.across), miterLimit: line.miterLimit, cap: line.cap, join: line.join)
         guard let pieces = pieces(of: subpaths, line, tolerance: Self.tolerance) else { return }
         paint(pieces, isEvenOdd: false, .solid(strokeInk))
-        subpaths = []
+        subpaths.removeAll(keepingCapacity: true)
     }
 
     func pieces(of paths: [SvgSubpath], _ line: SvgOutline, tolerance: Double) -> [[SvgPoint]]? {
@@ -143,11 +143,19 @@ final class SvgCanvas {
         exchange(sheet)
         defer { release(sheet) }
         guard allows(1 + sheet.area.count * 2 / Self.pixelsPerWork) else { return }
+        let veil = mask?.values
         for row in sheet.area.rows {
             area.add(sheet.area.columns, row)
-            for place in row * width + sheet.area.left ..< row * width + sheet.area.right where sheet.values[place * 4 + 3] > 0 {
-                let cover = opacity * (mask.map { Float($0.values[place]) / 255 } ?? 1)
-                if cover > 0 { Self.blend(sheet.color(place) * cover, &pixels, at: place * 4) }
+            let base = row * width
+            if let veil {
+                for place in base + sheet.area.left ..< base + sheet.area.right where sheet.values[place * 4 + 3] > 0 {
+                    let cover = opacity * (Float(veil[place]) / 255)
+                    if cover > 0 { Self.blend(sheet.color(place) * cover, &pixels, at: place * 4) }
+                }
+            } else if opacity > 0 {
+                for place in base + sheet.area.left ..< base + sheet.area.right where sheet.values[place * 4 + 3] > 0 {
+                    Self.blend(sheet.color(place) * opacity, &pixels, at: place * 4)
+                }
             }
         }
     }
@@ -158,10 +166,12 @@ final class SvgCanvas {
         defer { release(sheet) }
         guard allows(1 + sheet.area.count * 2 / Self.pixelsPerWork), let result = self.sheet(1) else { return nil }
         result.area = sheet.area
+        let veil = mask?.values
         for row in sheet.area.rows {
-            for place in row * width + sheet.area.left ..< row * width + sheet.area.right where sheet.values[place * 4 + 3] > 0 {
+            let base = row * width
+            for place in base + sheet.area.left ..< base + sheet.area.right where sheet.values[place * 4 + 3] > 0 {
                 let color = sheet.color(place), light = isAlpha ? color.w : color.z * 0.2125 + color.y * 0.7154 + color.x * 0.0721
-                result.values[place] = UInt8(max(0, min(255, (light * (mask.map { Float($0.values[place]) } ?? 255)).rounded())))
+                result.values[place] = UInt8(max(0, min(255, (light * (veil.map { Float($0[place]) } ?? 255)).rounded())))
             }
         }
         return result
@@ -223,9 +233,13 @@ final class SvgCanvas {
 
     func allows(points: Int) -> Bool { allows(points * Self.workOfAPoint) }
 
+    @inline(__always)
     private static func blend(_ ink: SIMD4<Float>, _ pixels: inout [UInt8], at index: Int) {
-        let rest = 1 - ink.w
-        for channel in 0 ..< 4 { pixels[index + channel] = UInt8(max(0, min(255, (ink[channel] * 255 + Float(pixels[index + channel]) * rest).rounded()))) }
+        let rest = 1 - ink.w, scaled = ink * 255
+        pixels[index] = UInt8(max(0, min(255, (scaled.x + Float(pixels[index]) * rest).rounded())))
+        pixels[index &+ 1] = UInt8(max(0, min(255, (scaled.y + Float(pixels[index &+ 1]) * rest).rounded())))
+        pixels[index &+ 2] = UInt8(max(0, min(255, (scaled.z + Float(pixels[index &+ 2]) * rest).rounded())))
+        pixels[index &+ 3] = UInt8(max(0, min(255, (scaled.w + Float(pixels[index &+ 3]) * rest).rounded())))
     }
 
     func stamp(_ image: SvgImage, in slot: CGRect, angle: CGFloat, isPattern: Bool) {
@@ -298,9 +312,15 @@ struct SvgSubpath {
     }
 
     mutating func add(_ bend: SvgBend) {
-        for part in 1 ..< bend.parts {
-            let t = Double(part) / Double(bend.parts), u = 1 - t
-            add(bend.start * (u * u * u) + bend.first * (3 * u * u * t) + bend.second * (3 * u * t * t) + bend.end * (t * t * t), isInsideCurve: true)
+        if bend.parts > 1 {
+            points.reserveCapacity(points.count + bend.parts)
+            isInsideCurve.reserveCapacity(isInsideCurve.count + bend.parts)
+            let c1 = 3 * bend.first, c2 = 3 * bend.second, count = Double(bend.parts)
+            for part in 1 ..< bend.parts {
+                let t = Double(part) / count, u = 1 - t
+                points.append(bend.start * (u * u * u) + c1 * (u * u * t) + c2 * (u * t * t) + bend.end * (t * t * t))
+                isInsideCurve.append(true)
+            }
         }
         add(bend.end)
     }
@@ -312,7 +332,9 @@ struct SvgBend {
 
     init(_ start: SvgPoint, _ first: SvgPoint, _ second: SvgPoint, _ end: SvgPoint, tolerance: Double) {
         (self.start, self.first, self.second, self.end) = (start, first, second, end)
-        let depth = max(length(start - 2 * first + second), length(first - 2 * second + end))
+        let d1 = start - 2 * first + second, d2 = first - 2 * second + end
+        let sq = max(d1.x * d1.x + d1.y * d1.y, d2.x * d2.x + d2.y * d2.y)
+        let depth = sq.squareRoot()
         parts = depth.isFinite ? Int(max(1, min(400, (0.75 * depth / tolerance).squareRoot().rounded(.up)))) : 1
     }
 }
@@ -327,15 +349,27 @@ struct SvgOutline {
         let half = width / 2
         guard half > 0, half.isFinite, path.points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return 0 }
         var points: [SvgPoint] = [], isSmooth: [Bool] = [], used = 0
-        for (index, point) in path.points.enumerated() where points.last.map({ length(point - $0) > 1e-9 }) ?? true {
+        points.reserveCapacity(path.points.count)
+        isSmooth.reserveCapacity(path.points.count)
+        for index in path.points.indices {
+            let point = path.points[index]
+            if let last = points.last {
+                let d = point - last
+                guard d.x * d.x + d.y * d.y > 1e-18 else { continue }
+            }
             points.append(point)
             isSmooth.append(path.isInsideCurve[index])
         }
-        if path.isClosed, points.count > 1, length(points[0] - points[points.count - 1]) <= 1e-9 { points.removeLast() }
+        if path.isClosed, points.count > 1 {
+            let d = points[0] - points[points.count - 1]
+            if d.x * d.x + d.y * d.y <= 1e-18 { points.removeLast() }
+        }
         let steps = Int(max(8, min(256, (Double.pi / acos(max(0, 1 - tolerance / half))).rounded(.up)))), count = path.isClosed ? points.count : points.count - 1
         func add(_ piece: [SvgPoint]) {
-            pieces.append(Self.area(piece) < 0 ? piece.reversed() : piece)
-            used += piece.count
+            var polygon = piece
+            if Self.area(polygon) < 0 { polygon.reverse() }
+            pieces.append(polygon)
+            used += polygon.count
         }
         func way(_ index: Int) -> SvgPoint {
             let step = points[(index + 1) % points.count] - points[index]
@@ -355,18 +389,25 @@ struct SvgOutline {
                 if index == 0 { from -= after * half }
                 if index == count - 1 { to += after * half }
             }
-            add([from + side, to + side, to - side, from - side])
+            pieces.append([from - side, to - side, to + side, from + side])
+            used += 4
             before = after
         }
-        if !path.isClosed, cap == 1 { for point in [points[0], points[count]] { add(arc(point, SvgPoint(half, 0), 2 * Double.pi, steps)) } }
+        if !path.isClosed, cap == 1 {
+            add(arc(points[0], SvgPoint(half, 0), 2 * Double.pi, steps))
+            add(arc(points[count], SvgPoint(half, 0), 2 * Double.pi, steps))
+        }
         return used
     }
 
     private static func area(_ polygon: [SvgPoint]) -> Double {
-        polygon.indices.reduce(0) { sum, index in
-            let next = polygon[(index + 1) % polygon.count]
-            return sum + polygon[index].x * next.y - next.x * polygon[index].y
+        var sum = 0.0
+        let count = polygon.count
+        for index in 0 ..< count {
+            let cur = polygon[index], next = polygon[index + 1 < count ? index + 1 : 0]
+            sum += cur.x * next.y - next.x * cur.y
         }
+        return sum
     }
 
     private func arc(_ center: SvgPoint, _ start: SvgPoint, _ turn: Double, _ steps: Int) -> [SvgPoint] {

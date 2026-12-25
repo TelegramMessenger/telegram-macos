@@ -323,4 +323,88 @@ final class SvgTests: XCTestCase {
         }
     }
     #endif
+
+    func testUtf8ValidationAndDuplicateAttributeSpillPaths() {
+        let validSamples: [[UInt8]] = [
+            Array("hello world 123".utf8),
+            Array("caf\u{00E9} \u{4E2D}\u{6587} \u{1F600}\u{1F680}".utf8),
+            [0xEF, 0xBB, 0xBF] + Array("<svg viewBox=\"0 0 9 9\"/>".utf8),
+            [0xC2, 0x80, 0xDF, 0xBF, 0xE0, 0xA0, 0x80, 0xED, 0x9F, 0xBF, 0xEE, 0x80, 0x80, 0xF0, 0x90, 0x80, 0x80, 0xF4, 0x8F, 0xBF, 0xBF],
+        ]
+        for sample in validSamples {
+            let expected = sample.reduce(0) { $0 + ($1 & 0xC0 == 0x80 ? 0 : $1 >= 0xF0 ? 2 : 1) }
+            XCTAssertNotNil(String(data: Data(sample), encoding: .utf8))
+            XCTAssertEqual(svgUtf16Units(sample), expected)
+        }
+        let invalidSamples: [[UInt8]] = [
+            [0x80], [0xC0, 0xAF], [0xC1, 0xBF], [0xC2], [0xE0, 0x9F, 0x80], [0xED, 0xA0, 0x80], [0xED, 0xBF, 0xBF],
+            [0xF0, 0x8F, 0x80, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xF5, 0x80, 0x80, 0x80], [0xFE], [0xFF], [0xE2, 0x82], [0xF0, 0x9F, 0x98],
+        ]
+        for bad in invalidSamples {
+            XCTAssertNil(svgUtf16Units(bad))
+            let inAttr = Array("<svg viewBox=\"0 0 9 9\"><path id=\"".utf8) + bad + Array("\" d=\"M0 0h5v5\"/></svg>".utf8)
+            let inComment = Array("<svg viewBox=\"0 0 9 9\"><!-- ".utf8) + bad + Array(" --><rect width=\"5\" height=\"5\"/></svg>".utf8)
+            let inText = Array("<svg viewBox=\"0 0 9 9\"><title>".utf8) + bad + Array("</title></svg>".utf8)
+            for doc in [inAttr, inComment, inText] {
+                XCTAssertNil(prepareSvgImage(Data(doc)))
+            }
+        }
+        let nonAsciiDoc = svg("<title>Hi \u{1F600}</title><path data-label=\"caf\u{00E9}\" d=\"M0 0h8v8z\"/>")
+        XCTAssertNotNil(prepareSvgImage(nonAsciiDoc))
+        for count in [2, 7, 8, 9, 14] {
+            let unique = (0 ..< count).map { "a\($0)=\"1\"" }.joined(separator: " ")
+            XCTAssertNotNil(prepareSvgImage(svg("<rect \(unique) width=\"5\" height=\"5\"/>")))
+            let dup = unique + " a0=\"2\""
+            XCTAssertNil(prepareSvgImage(svg("<rect \(dup) width=\"5\" height=\"5\"/>")))
+            let dupLast = unique + " a\(count - 1)=\"2\""
+            XCTAssertNil(prepareSvgImage(svg("<rect \(dupLast) width=\"5\" height=\"5\"/>")))
+        }
+        let styledSlots = svg("<style>.a{fill:#000}</style><g id=\"GiftPatterns\"><rect x=\"2\" y=\"3\" width=\"8\" height=\"8\" fill=\"#ff00ff\"/></g><rect x=\"1\" y=\"1\" width=\"12\" height=\"12\"/>")
+        let slotPicture = SvgPicture(styledSlots, hidesSlots: false, needsSlots: true)
+        XCTAssertEqual(slotPicture?.slots, [CGRect(x: 2, y: 3, width: 8, height: 8)])
+        XCTAssertEqual(slotPicture?.recorded(width: 40, height: 80), SvgPicture(svg("<g id=\"GiftPatterns\"><rect x=\"2\" y=\"3\" width=\"8\" height=\"8\" fill=\"#ff00ff\"/></g><rect x=\"1\" y=\"1\" width=\"12\" height=\"12\"/>"), hidesSlots: false, needsSlots: true)?.recorded(width: 40, height: 80))
+        let upperIdSlots = svg("<g ID=\"giftpatterns\"><rect x=\"0\" y=\"0\" width=\"40\" height=\"80\" fill=\"#f0f\"/></g>")
+        XCTAssertEqual(SvgPicture(upperIdSlots, hidesSlots: true)?.recorded(width: 40, height: 80), SvgPicture(svg("<g ID=\"giftpatterns\"><rect x=\"0\" y=\"0\" width=\"40\" height=\"80\" fill=\"none\"/></g>"))?.recorded(width: 40, height: 80))
+    }
+
+    func testMutatedAndMalformedInputsStaySafe() {
+        let seeds: [Data] = [
+            svg("<path d=\"M0 0C10 20 30 40 50 60S70 80 90 10Q5 5 15 25T35 15A10 20 30 1 0 50 50Z\"/>"),
+            svg("<style>.a{fill:#f0f;stroke:#123456;stroke-width:2}</style><g class=\"a\" transform=\"translate(1 2) rotate(30) scale(2)\"><rect width=\"10\" height=\"10\" rx=\"2\"/></g>"),
+            svg("<g id=\"GiftPatterns\"><rect x=\"1\" y=\"2\" width=\"9\" height=\"9\" fill=\"#ff00ff\"/><rect x=\"20\" y=\"2\" width=\"9\" height=\"9\" fill=\"#f0f\"/></g>"),
+        ]
+        var state: UInt64 = 0x5EED_CAFE_BABE_1234
+        func next() -> UInt64 {
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            return state
+        }
+        let size = CGSize(width: 16, height: 16)
+        for index in 0 ..< 1000 {
+            var bytes = [UInt8](seeds[index % seeds.count])
+            let mutations = Int(next() % 5) + 1
+            for _ in 0 ..< mutations where !bytes.isEmpty {
+                let kind = next() % 4
+                let at = Int(next() % UInt64(bytes.count))
+                if kind == 0 {
+                    bytes[at] = UInt8(truncatingIfNeeded: next())
+                } else if kind == 1 {
+                    bytes.removeSubrange(at ..< min(bytes.count, at + Int(next() % 8) + 1))
+                } else if kind == 2 {
+                    bytes.insert(UInt8(truncatingIfNeeded: next()), at: at)
+                } else {
+                    bytes = Array(bytes.prefix(at))
+                }
+            }
+            let data = Data(bytes)
+            if let prepared = prepareSvgImage(data) {
+                _ = validatePreparedSvg(prepared) { $0 > 0 && $1 > 0 && $0 <= 1024 && $1 <= 1024 }
+                _ = createPreparedSvgImage(prepared, size, nil, 1)
+            }
+            _ = createSvgImage(data, size, nil, nil, 1, false)
+            _ = createSvgImageNano(data, size, nil)
+            _ = svgSlotsDataFromSVG(data, size)
+        }
+    }
 }

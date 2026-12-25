@@ -2,35 +2,50 @@ import Foundation
 
 struct SvgPen {
     enum Step {
-        case none, move(Float, Float), line(Float, Float), curves([Float])
+        case none, move(Float, Float), line(Float, Float), curve(Float, Float, Float, Float, Float, Float), arc
     }
 
     private(set) var x: Float = 0, y: Float = 0
-    var expectsFlag: Bool { isStrict && command | 32 == UInt8(ascii: "a") && (values.count == 3 || values.count == 4) }
+    private(set) var arcCurves: [Float] = []
+    var expectsFlag: Bool { isStrict && command | 32 == UInt8(ascii: "a") && (valueCount == 3 || valueCount == 4) }
     private var controlX: Float = 0, controlY: Float = 0
     private var command: UInt8 = 0, needed = 0
-    private var values: [Float] = []
+    private var low = SIMD8<Float>.zero, v8: Float = 0, v9: Float = 0, valueCount = 0
     private let isStrict: Bool
 
     init(isStrict: Bool) { self.isStrict = isStrict }
 
+    @inline(__always)
+    private func value(at index: Int) -> Float { index < 8 ? low[index] : index == 8 ? v8 : v9 }
+
+    @inline(__always)
     mutating func start(_ command: UInt8) {
         if isStrict, Self.family(command) != Self.family(self.command) { (controlX, controlY) = (x, y) }
         (self.command, needed) = (command, Self.count(command))
-        if command | 32 == UInt8(ascii: "m") || command | 32 == UInt8(ascii: "z") { values = [] }
+        if command | 32 == UInt8(ascii: "m") || command | 32 == UInt8(ascii: "z") { valueCount = 0 }
     }
 
+    @inline(__always)
     mutating func jump(to point: (Float, Float)) {
         (x, y) = point
         (controlX, controlY) = point
     }
 
-    mutating func take(_ value: Float) -> Step {
-        if values.count < 10 { values.append(value) }
-        guard values.count >= needed else { return .none }
-        defer { values.removeAll(keepingCapacity: true) }
+    @inline(__always)
+    mutating func push(_ value: Float) -> Bool {
+        if valueCount < 10 {
+            if valueCount < 8 { low[valueCount] = value } else if valueCount == 8 { v8 = value } else { v9 = value }
+            valueCount &+= 1
+        }
+        return valueCount >= needed
+    }
+
+    @inline(__always)
+    mutating func emit() -> Step {
+        let count = valueCount
+        valueCount = 0
         let isRelative = command & 32 != 0
-        func point(_ index: Int) -> (Float, Float) { isRelative ? (x + values[index], y + values[index + 1]) : (values[index], values[index + 1]) }
+        @inline(__always) func point(_ index: Int) -> (Float, Float) { isRelative ? (x + self.value(at: index), y + self.value(at: index + 1)) : (self.value(at: index), self.value(at: index + 1)) }
         switch command | 32 {
         case UInt8(ascii: "m"):
             jump(to: point(0))
@@ -39,9 +54,9 @@ struct SvgPen {
         case UInt8(ascii: "l"):
             jump(to: point(0))
         case UInt8(ascii: "h"):
-            jump(to: (isRelative ? x + values[0] : values[0], y))
+            jump(to: (isRelative ? x + low[0] : low[0], y))
         case UInt8(ascii: "v"):
-            jump(to: (x, isRelative ? y + values[0] : values[0]))
+            jump(to: (x, isRelative ? y + low[0] : low[0]))
         case UInt8(ascii: "c"):
             return curve(point(0), point(2), to: point(4))
         case UInt8(ascii: "s"):
@@ -53,7 +68,7 @@ struct SvgPen {
         case UInt8(ascii: "a"):
             return arc(to: point(5))
         default:
-            if values.count >= 2 { jump(to: (values[values.count - 2], values[values.count - 1])) }
+            if count >= 2 { jump(to: (self.value(at: count - 2), self.value(at: count - 1))) }
             return .none
         }
         return .line(x, y)
@@ -78,25 +93,28 @@ struct SvgPen {
         }
     }
 
+    @inline(__always)
     private mutating func curve(_ a: (Float, Float), _ b: (Float, Float), to end: (Float, Float)) -> Step {
         (controlX, controlY) = b
         (x, y) = end
-        return .curves([a.0, a.1, b.0, b.1, x, y])
+        return .curve(a.0, a.1, b.0, b.1, x, y)
     }
 
+    @inline(__always)
     private mutating func quadratic(_ control: (Float, Float), to end: (Float, Float)) -> Step {
         let part: Float = 2 / 3
         let first = (x + part * (control.0 - x), y + part * (control.1 - y))
         let second = (end.0 + part * (control.0 - end.0), end.1 + part * (control.1 - end.1))
         (controlX, controlY) = control
         (x, y) = end
-        return .curves([first.0, first.1, second.0, second.1, x, y])
+        return .curve(first.0, first.1, second.0, second.1, x, y)
     }
 
+    @inline(never)
     private mutating func arc(to end: (Float, Float)) -> Step {
         let start = (x, y)
-        var rx = abs(values[0]), ry = abs(values[1])
-        let turn = values[2] / 180 * svgPi, isLarge = abs(Double(values[3])) > 1e-6, isClockwise = abs(Double(values[4])) > 1e-6
+        var rx = abs(low[0]), ry = abs(low[1])
+        let turn = low[2] / 180 * svgPi, isLarge = abs(Double(low[3])) > 1e-6, isClockwise = abs(Double(low[4])) > 1e-6
         jump(to: end)
         let dx = start.0 - end.0, dy = start.1 - end.1
         if (dx * dx + dy * dy).squareRoot() < 1e-6 || rx < 1e-6 || ry < 1e-6 { return .line(x, y) }
@@ -122,14 +140,23 @@ struct SvgPen {
         guard sweep.isFinite else { return .none }
         let parts = Int(abs(sweep) / (svgPi * 0.5) + 1), half = (sweep / Float(parts)) / 2
         let length = abs(4 / 3 * (1 - cos(half)) / sin(half)), handle = sweep < 0 ? -length : length
-        var curves: [Float] = [], last = (x: Float(0), y: Float(0)), lead = (x: Float(0), y: Float(0))
+        arcCurves.removeAll(keepingCapacity: true)
+        arcCurves.reserveCapacity(parts * 6)
+        var last = (x: Float(0), y: Float(0)), lead = (x: Float(0), y: Float(0))
         for part in 0 ... parts {
             let angle = from + sweep * (Float(part) / Float(parts)), dx = cos(angle), dy = sin(angle)
             let (x, y) = middle.point(dx * rx, dy * ry), (tx, ty) = middle.vector(-dy * rx * handle, dx * ry * handle)
-            if part > 0 { curves += [last.x + lead.x, last.y + lead.y, x - tx, y - ty, x, y] }
+            if part > 0 {
+                arcCurves.append(last.x + lead.x)
+                arcCurves.append(last.y + lead.y)
+                arcCurves.append(x - tx)
+                arcCurves.append(y - ty)
+                arcCurves.append(x)
+                arcCurves.append(y)
+            }
             (last, lead) = ((x, y), (tx, ty))
         }
-        return .curves(curves)
+        return .arc
     }
 
     private static func angle(_ ux: Float, _ uy: Float, _ vx: Float, _ vy: Float) -> Float {

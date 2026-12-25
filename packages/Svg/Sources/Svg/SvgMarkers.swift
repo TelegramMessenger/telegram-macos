@@ -1,14 +1,26 @@
 import Foundation
 
 struct SvgMarkerLook {
-    private static let names = ["marker-start", "marker-mid", "marker-end"]
     private(set) var ids: [SvgText?] = []
     var isEmpty: Bool { ids.allSatisfy { $0 == nil } }
 
-    mutating func read(_ name: String, _ value: SvgText) {
-        guard name == "marker" || Self.names.contains(name) else { return }
-        if ids.isEmpty { ids = [nil, nil, nil] }
-        for index in 0 ..< 3 where name == "marker" || name == Self.names[index] { ids[index] = value.reference }
+    mutating func read(_ name: SvgText, _ value: SvgText) {
+        guard name.starts("marker".utf8, at: name.startIndex) else { return }
+        if name.count == 6 {
+            let ref = value.reference
+            ids = [ref, ref, ref]
+        } else if name.count == 12, name.equals("marker-start") {
+            if ids.isEmpty { ids = [nil, nil, nil] }
+            ids[0] = value.reference
+        } else if name.count == 10 {
+            if name.equals("marker-mid") {
+                if ids.isEmpty { ids = [nil, nil, nil] }
+                ids[1] = value.reference
+            } else if name.equals("marker-end") {
+                if ids.isEmpty { ids = [nil, nil, nil] }
+                ids[2] = value.reference
+            }
+        }
     }
 }
 

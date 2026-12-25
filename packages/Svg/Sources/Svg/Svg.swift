@@ -83,9 +83,7 @@ public func createPreparedSvgImage(_ data: Data, _ size: CGSize, _ backgroundCol
 
 public func prepareSvgImage(_ data: Data) -> Data? {
     guard let picture = SvgPicture(data), let width = Int32(exactly: picture.size.width.rounded(.towardZero)), let height = Int32(exactly: picture.size.height.rounded(.towardZero)) else { return nil }
-    let recorder = SvgRecorder(width: width, height: height)
-    picture.draw(on: recorder) { recorder.setInk(alpha: $0, isStroke: $1) }
-    return Data(recorder.bytes)
+    return Data(picture.recorded(width: width, height: height))
 }
 
 public func svgSlotsDataFromSVG(_ data: Data, _ imageSize: CGSize) -> [String: Any]? {

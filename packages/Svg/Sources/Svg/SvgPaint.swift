@@ -14,8 +14,8 @@ struct SvgPaint {
     init(_ tint: SvgTint) { (ink, server) = (.tint(tint), nil) }
 
     init?(_ text: SvgText) {
-        server = text.reference
-        let isLink = text.starts(Array("url(".utf8), at: text.startIndex, ignoresCase: true)
+        let isLink = text.count >= 4 && text.starts("url(".utf8, at: text.startIndex, ignoresCase: true)
+        server = isLink ? text.reference : nil
         let rest = isLink ? text.firstIndex(of: UInt8(ascii: ")")).map { text[($0 + 1)...].trimmed } ?? [] : text
         if rest.isWord("none") {
             ink = .none
@@ -43,19 +43,25 @@ struct SvgPaint {
 
 extension ArraySlice where Element == UInt8 {
     var trimmed: SvgText {
-        guard let first = firstIndex(where: { !svgIsSpace($0) }), let last = lastIndex(where: { !svgIsSpace($0) }) else { return [] }
-        return self[first ... last]
+        var first = startIndex, last = endIndex
+        while first < last, svgIsSpace(self[first]) { first &+= 1 }
+        while last > first, svgIsSpace(self[last &- 1]) { last &-= 1 }
+        return self[first ..< last]
     }
 
     var words: [SvgText] { split(whereSeparator: svgIsSpace) }
 
     var reference: SvgText? {
-        guard starts(Array("url(".utf8), at: startIndex, ignoresCase: true), let end = firstIndex(of: UInt8(ascii: ")")) else { return nil }
+        guard starts("url(".utf8, at: startIndex, ignoresCase: true), let end = firstIndex(of: UInt8(ascii: ")")) else { return nil }
         let name = self[(startIndex + 4) ..< end].filter { !svgIsSpace($0) && $0 != UInt8(ascii: "\"") && $0 != UInt8(ascii: "'") }
         return name.first == UInt8(ascii: "#") ? name.dropFirst() : nil
     }
 
-    func isWord(_ word: String) -> Bool { count == word.utf8.count && starts(Array(word.utf8), at: startIndex, ignoresCase: true) }
+    @inline(__always)
+    func isWord(_ word: String) -> Bool {
+        let utf8 = word.utf8
+        return count == utf8.count && starts(utf8, at: startIndex, ignoresCase: true)
+    }
 
     var fraction: Float? { startsNumber(at: startIndex) ? Float(Swift.max(0, Swift.min(1, last == UInt8(ascii: "%") ? number / 100 : number))) : nil }
 
@@ -63,26 +69,53 @@ extension ArraySlice where Element == UInt8 {
         var index = startIndex, result: [(value: Double, isPercent: Bool)] = []
         while index < endIndex {
             guard startsNumber(at: index) else {
-                index += 1
+                index &+= 1
                 continue
             }
-            let value = nextNumber(&index).number
+            let value = nextValue(&index)
             result.append((value, byte(index) == UInt8(ascii: "%")))
         }
         return result
     }
 }
 
+@inline(__always)
+private func svgHexDigit(_ byte: UInt8) -> Int? {
+    if byte >= 48 && byte <= 57 { return Int(byte - 48) }
+    if byte >= 97 && byte <= 102 { return Int(byte - 87) }
+    if byte >= 65 && byte <= 70 { return Int(byte - 55) }
+    return nil
+}
+
 func svgTint(_ text: SvgText) -> SvgTint? {
-    guard text.count <= 64 else { return nil }
+    guard !text.isEmpty, text.count <= 64 else { return nil }
+    if text[text.startIndex] == UInt8(ascii: "#") {
+        var end = text.startIndex &+ 1
+        while end < text.endIndex, !svgIsSpace(text[end]), text[end] != UInt8(ascii: "(") { end &+= 1 }
+        let s = text.startIndex &+ 1, len = end &- s
+        switch len {
+        case 6:
+            guard let r0 = svgHexDigit(text[s]), let r1 = svgHexDigit(text[s &+ 1]),
+                  let g0 = svgHexDigit(text[s &+ 2]), let g1 = svgHexDigit(text[s &+ 3]),
+                  let b0 = svgHexDigit(text[s &+ 4]), let b1 = svgHexDigit(text[s &+ 5]) else { return nil }
+            return SvgTint(Float(b0 * 16 + b1) / 255, Float(g0 * 16 + g1) / 255, Float(r0 * 16 + r1) / 255, 1)
+        case 3:
+            guard let r = svgHexDigit(text[s]), let g = svgHexDigit(text[s &+ 1]), let b = svgHexDigit(text[s &+ 2]) else { return nil }
+            return SvgTint(Float(b * 17) / 255, Float(g * 17) / 255, Float(r * 17) / 255, 1)
+        case 8:
+            guard let r0 = svgHexDigit(text[s]), let r1 = svgHexDigit(text[s &+ 1]),
+                  let g0 = svgHexDigit(text[s &+ 2]), let g1 = svgHexDigit(text[s &+ 3]),
+                  let b0 = svgHexDigit(text[s &+ 4]), let b1 = svgHexDigit(text[s &+ 5]),
+                  let a0 = svgHexDigit(text[s &+ 6]), let a1 = svgHexDigit(text[s &+ 7]) else { return nil }
+            return SvgTint(Float(b0 * 16 + b1) / 255, Float(g0 * 16 + g1) / 255, Float(r0 * 16 + r1) / 255, Float(a0 * 16 + a1) / 255)
+        case 4:
+            guard let r = svgHexDigit(text[s]), let g = svgHexDigit(text[s &+ 1]), let b = svgHexDigit(text[s &+ 2]), let a = svgHexDigit(text[s &+ 3]) else { return nil }
+            return SvgTint(Float(b * 17) / 255, Float(g * 17) / 255, Float(r * 17) / 255, Float(a * 17) / 255)
+        default: return nil
+        }
+    }
     func part(_ value: Double) -> Float { Float(max(0, min(1, value))) }
     let word = String(decoding: text.prefix { !svgIsSpace($0) && $0 != UInt8(ascii: "(") }, as: UTF8.self).lowercased()
-    if word.first == "#" {
-        let digits = word.dropFirst().compactMap(\.hexDigitValue), size = digits.count > 4 ? 2 : 1
-        guard digits.count == word.utf8.count - 1, [3, 4, 6, 8].contains(digits.count) else { return nil }
-        let parts = stride(from: 0, to: digits.count, by: size).map { Float(digits[$0] * 16 + digits[$0 + size - 1]) / 255 }
-        return SvgTint(parts[2], parts[1], parts[0], parts.count > 3 ? parts[3] : 1)
-    }
     if ["rgb", "rgba", "hsl", "hsla"].contains(word) {
         let values = text.numbers
         guard values.count == 3 || values.count == 4 else { return nil }
