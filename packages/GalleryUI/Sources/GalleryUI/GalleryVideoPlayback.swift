@@ -164,12 +164,12 @@ final class GalleryVideoPlayback {
             adArguments?.invoke(message)
         case "showAdAbout":
             guard let window = currentWindow() else { return }
-            AppActions.perform(.galleryShowAdAbout, context, window)
+            LoomScreens.present("monetization.fragment_ads_info", context: context, state: ["searchAd": true], window: window)
         case "hideAd":
             setAd(message: nil, arguments: nil)
         case "showPremiumNoAds":
             guard let window = currentWindow() else { return }
-            AppActions.perform(.featureShowPremiumBoarding, context, (window, .noAds, true, nil, nil))
+            context.showPremium(.no_ads, features: true, in: window)
         case "nextAd":
             guard let message = adMessage else { return }
             if let arguments = adArguments {

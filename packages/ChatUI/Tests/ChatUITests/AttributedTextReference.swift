@@ -1,4 +1,7 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import ChatCompactRows
 import LoomUI
 @testable import ChatDrawnRows
@@ -8,18 +11,41 @@ import LoomUI
 @testable import InlineText
 import InputView
 import InputTextView
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore
+import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import TelegramTheme
+
+private extension PlatformColor {
+    var textValue: Any {
+        #if canImport(AppKit)
+        return nsColor
+        #else
+        return cgColor
+        #endif
+    }
+}
 
 extension NSMutableAttributedString {
     func add(link: Any, for range: NSRange, color: PlatformColor = theme.colors.link) {
         addAttribute(.link, value: link, range: range)
-        addAttribute(.foregroundColor, value: color.nsColor, range: range)
+        addAttribute(.foregroundColor, value: color.textValue, range: range)
     }
 }
 
 extension NSAttributedString {
     var range: NSRange { NSMakeRange(0, length) }
+
+    func isDrawn(in color: PlatformColor, font: LoomFont? = nil) -> Bool {
+        var colored = NSRange(), typeset = NSRange()
+        let ink = attribute(.foregroundColor, at: 0, longestEffectiveRange: &colored, in: range)
+        let face = attribute(.font, at: 0, longestEffectiveRange: &typeset, in: range)
+        #if canImport(AppKit)
+        let matches = (ink as? NSColor)?.cgColor == color.cgColor && (font == nil || (face as? NSFont) == font.map { $0 as NSFont })
+        #else
+        let matches = (ink as? LoomColor) == color.cgColor && (font == nil || (face as? LoomFont) == font)
+        #endif
+        return matches && colored == range && (font == nil || typeset == range)
+    }
 
     static func initialize(string:String?, color:PlatformColor? = nil, font:LoomFont? = .normal(.text)) -> NSAttributedString {
         guard let string, !string.isEmpty else {
@@ -31,7 +57,7 @@ extension NSAttributedString {
         let attr = NSMutableAttributedString(string: string)
         let range = NSRange(location: 0, length: attr.length)
         if let color {
-            attr.addAttribute(.foregroundColor, value: color.nsColor, range: range)
+            attr.addAttribute(.foregroundColor, value: color.textValue, range: range)
         }
         if let font {
             attr.addAttribute(.font, value: font, range: range)
@@ -95,11 +121,11 @@ extension ChatLoomDrawnHostText.BlockMarks {
 }
 
 extension ChatCompactCaption.Text {
-    var attributed: NSAttributedString { spans.selectionText ?? NSAttributedString() }
+    var attributed: NSAttributedString { spans.selectionText ?? NSAttributedString(string: "") }
 }
 
 extension ChatCompactTextItem {
-    var text: NSAttributedString { textSpans.selectionText ?? NSAttributedString() }
+    var text: NSAttributedString { textSpans.selectionText ?? NSAttributedString(string: "") }
 }
 
 extension ChatCompactRowHelpers {

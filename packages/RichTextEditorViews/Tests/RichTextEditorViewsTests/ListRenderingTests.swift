@@ -1,20 +1,22 @@
 import XCTest
-import AppKit
+import Foundation
+import PlatformServices
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class ListRenderingTests: XCTestCase {
+final class ListRenderingTests: AppKitTestCase {
     func test_listIndentsFollowTheMarkerAndLevel() throws {
         let step = StyleSheet.listIndentStep, inset = StyleSheet.orderedListTextInset
         XCTAssertEqual(inset, 4, accuracy: 0.001)
         for (marker, level, expected) in [(nil, 0, 0), (.bullet, 0, step / 2), (.bullet, 1, step * 3 / 2), (.ordered, 0, step / 2 + inset),
                                           (.ordered, 1, step * 3 / 2 + inset)] as [(ListMarker?, Int, CGFloat)] {
             let block = ParagraphBlock(id: BlockID("a"), list: marker.map { ListMembership(marker: $0, level: level) }, runs: [TextRun(text: "Item")])
-            let text = AttributedStringMapper().attributedString(for: block)
-            let style = try XCTUnwrap(text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
-            XCTAssertEqual(style.firstLineHeadIndent, expected, accuracy: 0.5)
-            XCTAssertEqual(style.headIndent, expected, accuracy: 0.5)
+            let mapper = AttributedStringMapper()
+            let attribute = mapper.attributedString(for: block).attribute(.paragraphStyle, at: 0, effectiveRange: nil)
+            let style = try XCTUnwrap(shownParagraph(attribute, mapper.styleSheet.paragraphStyle(for: block.style, attributes: block.paragraph, list: block.list)))
+            XCTAssertEqual(style.firstIndent, expected, accuracy: 0.5)
+            XCTAssertEqual(style.indent, expected, accuracy: 0.5)
         }
     }
 

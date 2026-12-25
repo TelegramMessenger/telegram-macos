@@ -5,7 +5,6 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
 import TelegramMedia
 import InlineStickerLayer
@@ -534,11 +533,13 @@ final class NewsPostRowItem: NewsRow {
         let eventTime = Int32(clamping: Int64(Date().timeIntervalSince1970))
         let post = self.post
         let service = arguments.service
-        AppActions.perform(.newsOpenGallery, context, (media.map { $0.1 }, message, index, source, { durationMs in
+        let transition = NewsGalleryTransition(source: source, ids: media.indices.map { AnyHashable(ChatHistoryEntryId.mediaId($0, message)) })
+        NewsGalleryTransition.current = transition
+        context.openGallery(.media(media.map { $0.1 }, index: index, parent: message, closed: { durationMs in
             if let kind = EngineFeedMediaKind(media: selectedMedia) {
                 post.report(.openMedia(kind), service: service, messageId: message.id, durationMs: durationMs, eventTime: eventTime)
             }
-        }))
+        }), from: transition)
     }
 
     func menuData(key: Int) -> Value {
@@ -574,9 +575,12 @@ final class NewsPostRowItem: NewsRow {
             arguments.open(post)
         case "forward":
             guard !post.message.isCopyProtected() else { return }
-            AppActions.perform(.newsForward, context, (post.albumMessages.isEmpty ? [post.messageId] : post.albumMessages.map { $0.id }, {
-                post.report(.forward(.copyLink), service: arguments.service)
-            }))
+            let ids = post.albumMessages.isEmpty ? [post.messageId] : post.albumMessages.map(\.id), context = context
+            _ = (context.engine.data.get(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Messages.Message(id: $0) })) |> deliverOnMainQueue).startStandalone(next: { values in
+                let messages = ids.compactMap { (values[$0] ?? nil)?._asMessage() }
+                guard let first = messages.first, !messages.contains(where: { $0.isCopyProtected() }) else { return }
+                LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.messages(first, group: messages) { post.report(.forward(.copyLink), service: arguments.service) }])
+            })
         case "shareExternally":
             guard !post.message.isCopyProtected(), let url = link.flatMap(URL.init(string:)), let anchor, let window = anchor.hostWindow else { return }
             Platform.current.sharing.showPicker(items: [.url(url)], relativeTo: anchor.rect(anchor.bounds, toHost: nil), in: window, preferredEdge: .maxY) { shared in
@@ -603,5 +607,16 @@ final class NewsPostRowItem: NewsRow {
         default:
             break
         }
+    }
+}
+
+private final class NewsGalleryTransition: InteractionContentViewProtocol {
+    static var current: NewsGalleryTransition?
+    private let source: (Int) -> LoomHost?
+    private let ids: [AnyHashable]
+    init(source: @escaping (Int) -> LoomHost?, ids: [AnyHashable]) { (self.source, self.ids) = (source, ids) }
+    func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? { ids.firstIndex(of: stableId).flatMap(source).map(InteractionContentAnchor.init(host:)) }
+    func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
+        if Self.current === self { Self.current = nil }
     }
 }

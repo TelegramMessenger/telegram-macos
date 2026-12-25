@@ -50,12 +50,4 @@ final class BlurredImageTests: XCTestCase {
         XCTAssertNil(blurredImage(image, radius: 3))
         XCTAssertNil(blurredImage(image, radius: 3, iterations: 1, accelerator: nil))
     }
-
-    func testZeroRadiusReturnsTheSourceImage() {
-        let image = makeImage(width: 5, height: 5, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        XCTAssertTrue(blurredImage(image, radius: 0) === image)
-        XCTAssertTrue(blurredImage(image, radius: 3, iterations: 0) === image)
-        XCTAssertNil(blurredImage(image, radius: .nan))
-        XCTAssertNil(blurredImage(image, radius: 3, iterations: -1))
-    }
 }

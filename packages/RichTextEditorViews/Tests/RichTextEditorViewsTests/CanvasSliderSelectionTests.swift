@@ -1,10 +1,11 @@
-import AppKit
+import Foundation
+import LoomNavigation
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
-private final class SelectedSliderView: NSView, MediaGroupSliderSelectionProviding {
+private final class SelectedSliderView: TestHostView, MediaGroupSliderSelectionProviding {
     var currentMediaIndex: Int?
 }
 

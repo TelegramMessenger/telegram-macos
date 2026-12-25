@@ -1,18 +1,18 @@
-import AppKit
-import LoomAppKit; import Colors
+import Foundation
+import LoomSignalBridge
+import LoomUI
+import PlatformServices
 import XCTest
 @testable import ChatUI
 
 final class ChatSilentSendShortcutTests: XCTestCase {
-    private func event(_ code: UInt16 = 36, flags: NSEvent.ModifierFlags = [.command, .shift], repeated: Bool = false) -> NSEvent {
-        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: repeated, keyCode: code)!
-    }
+    private func event(_ code: UInt16 = 36, flags: PlatformModifierFlags = [.command, .shift]) -> PlatformInputEvent { UITestBootstrap.key(code, flags) }
 
     func testExactModifiersAndBothReturnKeys() {
         XCTAssertTrue(ChatSilentSendShortcut.matches(event()))
         XCTAssertTrue(ChatSilentSendShortcut.matches(event(76)))
         XCTAssertTrue(ChatSilentSendShortcut.matches(event(flags: [.command, .shift, .capsLock, .numericPad, .function])))
-        let flags: [NSEvent.ModifierFlags] = [[], .command, .shift, [.command, .shift, .option], [.command, .shift, .control]]
+        let flags: [PlatformModifierFlags] = [[], .command, .shift, [.command, .shift, .option], [.command, .shift, .control]]
         for value in flags {
             XCTAssertFalse(ChatSilentSendShortcut.matches(event(flags: value)))
         }

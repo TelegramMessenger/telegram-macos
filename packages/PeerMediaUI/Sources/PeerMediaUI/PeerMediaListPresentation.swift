@@ -5,6 +5,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import ChatModeTypes
+import PlatformServices
 import Postbox
 import SharedMediaRows
 import SwiftSignalKit
@@ -15,10 +16,6 @@ import TelegramMediaImages
 
 import TelegramTheme
 import TelegramUtils
-
-public extension AppAction where Input == RichText, Output == Bool {
-    static var peerMediaHasNonEmptyRichText: Self { .init("peerMedia.hasNonEmptyRichText") }
-}
 
 final class PeerMediaListPresentation {
     let images: LoomMediaImages
@@ -229,7 +226,7 @@ final class PeerMediaListPresentation {
     }
 
     func hasInstantPage(_ message: Message) -> Bool {
-        SharedMediaRow.hasInstantPage(message.anyMedia) { AppActions.perform(.peerMediaHasNonEmptyRichText, context, $0) ?? false }
+        SharedMediaRow.hasInstantPage(message.anyMedia)
     }
 
     private func linkRow(_ message: Message, id: String, interface: any PeerMediaChatInteraction) -> [String: Value] {
@@ -371,7 +368,7 @@ struct PeerMediaListChromeCache {
             "secondary": profile.map { hex($0.grayTextColor) } ?? .string("secondary"),
             "section": profile.map { hex($0.grayTextColor) } ?? .string("listGray"),
             "link": profile.map { hex($0.grayTextColor) } ?? .string("link"),
-            "decimalSeparator": .string(NumberFormatter().decimalSeparator ?? "."),
+            "decimalSeparator": .string(SystemLanguage.formats.decimalSeparator ?? "."),
             "captionHeight": .double(Double(LoomCoreTextBackend.LabelLayout(.init("A", font: theme.fonts.normal(12.5))).size.height)),
             "border": profile.map { hex($0.borderColor) } ?? .string("separator"),
             "accent": profile.map { hex($0.accentColor) } ?? .string("accent"),

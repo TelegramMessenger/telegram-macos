@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation
 import LoomUI; import PlatformServices
 import Postbox
@@ -37,14 +38,6 @@ public enum ConferenceCallJoinResult {
     case success(any GroupCallContextProtocol), fail, samePeer(any GroupCallContextProtocol)
 }
 
-public extension AppAction where Input == (PlatformWindow, String, Set<PeerId>), Output == Signal<[PeerId], NoError> {
-    static var phoneCallSelectModalPeers: Self { .init("phoneCall.selectModalPeers") }
-}
-
-public extension AppAction where Input == (PlatformWindow, Int32, String, () -> Void), Output == Signal<[PeerId], NoError> {
-    static var phoneCallSelectNewCallPeers: Self { .init("phoneCall.selectNewCallPeers") }
-}
-
 public extension AppAction where Input == (GroupCallInfo, InternalGroupCallReference), Output == Signal<ConferenceCallJoinResult, NoError> {
     static var callsRequestOrJoinConferenceCall: Self { .init("calls.requestOrJoinConferenceCall") }
 }
@@ -65,7 +58,10 @@ public struct PhoneCallUIHooks {
     private static var box = HookBox("PhoneCallUIHooks", placeholder: placeholder)
     public static var isInstalled: Bool { box.isInstalled }
     public static var shared: PhoneCallUIHooks { box.shared }
-    public static func install(_ hooks: PhoneCallUIHooks) { box.install(hooks) }
+    public static func install(_ hooks: PhoneCallUIHooks) {
+        box.install(hooks)
+        AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1, context: $0) }
+    }
 }
 
 public func callActionBlockedByPasscodeLock(_ window: PlatformWindow?) -> Bool {

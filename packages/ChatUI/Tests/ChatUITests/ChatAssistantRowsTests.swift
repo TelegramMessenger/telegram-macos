@@ -10,21 +10,8 @@ import InputDataUI
 import LoomCompiler
 import LoomCore
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme
+import LoomSignalBridge; import FoundationUtils; import Colors; import TelegramTheme
 @testable import ChatUI
-
-final class AssistantContents: ChatCustomContentsProtocol {
-    let kind: ChatCustomContentsKind
-    let messageLimit: Int? = nil
-    var streaming = false
-    init(_ kind: ChatCustomContentsKind) { self.kind = kind }
-    var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { .never() }
-    func isStreaming(_ message: Message) -> Bool { streaming }
-    func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> { .single([]) }
-    func deleteMessages(ids: [EngineMessage.Id]) {}
-    func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> { .single([]) }
-    func loadMore() {}
-}
 
 final class ChatAssistantRowsTests: XCTestCase {
     private let me = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100)), firstName: "Me")
@@ -90,8 +77,8 @@ extension ChatHistoryMediaModeTests {
         let interaction = ChatInteraction(chatLocation: .peer(assistant), context: context, mode: .customChatContents(contents: AssistantContents(.aiAssistant(title: "Assistant", status: ""))))
         let frame = CGRect(x: 0, y: 0, width: 420, height: 300)
         let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = list.view; defer { window.close() }
+        let window = UITestBootstrap.window(size: frame.size, deferred: false)
+        window.mount(list.view); defer { window.close() }
         func show(_ card: TestAssistantCard) throws -> ChatCompactEmbeddedCardItem {
             let message = makeChatTestMessage(stableId: 9, id: MessageId(peerId: assistant, namespace: Namespaces.Message.Local, id: 9), timestamp: 1, flags: [.Incoming], author: nil,
                                               attributes: [ChatEmbeddedCardAttribute(card)])

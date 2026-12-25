@@ -4,6 +4,7 @@ import Foundation
 import InlineStickerLayer
 import LoomTelegram
 import InputDataUI
+import LoomCore
 import LoomUI
 import Postbox
 import TelegramContext
@@ -54,9 +55,9 @@ final class InputContextLoomHost {
     var view: LoomView { screen.view }
     var resultKind: String? { view.runtime.value(of: "kind")?.asString }
 
-    func place(in viewport: CGRect, field: CGRect, height: CGFloat?, inset: CGFloat?, above: Bool, motion: ChatInputDocumentMotion) {
+    func place(in viewport: CGRect, field: CGRect, height: CGFloat?, inset: CGFloat?, above: Bool, motion: Value) {
         view.runtime.handle("place", [ChatInputRootPlanner.rectValue(viewport), ChatInputRootPlanner.rectValue(field), height.map(loomD) ?? .null,
-                                      inset.map(loomD) ?? .null, .bool(above), .double(motion.duration), .string(motion.curve)])
+                                      inset.map(loomD) ?? .null, .bool(above), motion])
         if let stage = ChatInputRootPlanner.rect(view.runtime.value(of: "stage")), view.frame != stage { view.frame = stage }
     }
 

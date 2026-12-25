@@ -14,10 +14,6 @@ public struct MediaPart {
 }
 
 public protocol MediaPartsPlayer: AnyObject {
-    typealias PartInfo = (audioDuration: Double?, videoCodecName: String?)
-
-    static func info(path: String) -> PartInfo?
-
     var status: Signal<MediaPlayerStatus, NoError> { get }
     var onVideoFrameDimensions: ((CGSize) -> Void)? { get set }
 

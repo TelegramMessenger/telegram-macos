@@ -1,6 +1,6 @@
 import PlatformServices
 import XCTest
-import AppKit
+import Foundation
 @testable import InputView
 @testable import ChatInputText
 
@@ -8,14 +8,14 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
     private let typed = "Hello, how are you doing today? I wanted to ask you about the wor"
     private let prediction = "ld and everything that happened there yesterday"
 
+    #if os(macOS)
     func testAMarkedPredictionAcceptedWhileTheTextIsReplacedIsIgnored() {
-        let window = NSWindow(contentRect: NSMakeRect(0, 0, 300, 80), styleMask: [.titled], backing: .buffered, defer: false)
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        window.contentView?.addSubview(input.scrollView)
+        prepareEditors()
+        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80)), window = hosted(input)
         let textView = input.textView
         textView.textStorage.setAttributedString(NSAttributedString(string: typed, attributes: textView.typingAttributes))
         textView.setSelectedRange(NSMakeRange((typed as NSString).length, 0))
-        window.makeFirstResponder(input.editorResponder)
+        input.scrollView.window?.makeFirstResponder(input.editorResponder)
         textView.setMarkedText(prediction, selectedRange: NSMakeRange(0, 0), replacementRange: textView.selectedRange())
         input.updateTextContainerInset()
         XCTAssertTrue(textView.hasMarkedText())
@@ -49,15 +49,15 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
         _ = window
     }
 
-    func testAPredictionMarkedAgainWhileTheTextIsClearedIsIgnored() throws {
-        let window = NSWindow(contentRect: NSMakeRect(0, 0, 300, 80), styleMask: [.titled], backing: .buffered, defer: false)
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        window.contentView?.addSubview(input.scrollView)
+    #endif
+
+    func testAPredictionMarkedAgainWhileTheTextIsClearedIsIgnored() {
+        prepareEditors()
+        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80)), window = hosted(input)
         let textView = input.textView
-        let layoutManager = try XCTUnwrap(textView.layoutManager)
         textView.textStorage.setAttributedString(NSAttributedString(string: typed, attributes: textView.typingAttributes))
         textView.setSelectedRange(NSMakeRange((typed as NSString).length, 0))
-        window.makeFirstResponder(input.editorResponder)
+        input.scrollView.window?.makeFirstResponder(input.editorResponder)
         textView.setMarkedText(prediction, selectedRange: NSMakeRange(0, 0), replacementRange: textView.selectedRange())
         input.updateTextContainerInset()
         let marked = textView.markedRange()
@@ -71,13 +71,15 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
         }
         defer { NotificationCenter.default.removeObserver(observer) }
 
-        input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: typed), be: NSAttributedString(), wasRange: NSMakeRange((typed as NSString).length, 0), beRange: NSMakeRange(0, 0)))
+        input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: typed), be: NSAttributedString(string: ""), wasRange: NSMakeRange((typed as NSString).length, 0), beRange: NSMakeRange(0, 0)))
 
         XCTAssertEqual(accepted, 1)
         XCTAssertEqual(textView.string, "")
         XCTAssertFalse(textView.hasMarkedText() && textView.markedRange().length > 0)
-        XCTAssertEqual(layoutManager.numberOfGlyphs, 0)
-        XCTAssertEqual(layoutManager.firstUnlaidCharacterIndex(), 0)
+        #if os(macOS)
+        XCTAssertEqual(textView.layoutManager?.numberOfGlyphs, 0)
+        XCTAssertEqual(textView.layoutManager?.firstUnlaidCharacterIndex(), 0)
+        #endif
 
         textView.setMarkedText("abc", selectedRange: NSMakeRange(3, 0), replacementRange: textView.selectedRange())
         textView.unmarkText()

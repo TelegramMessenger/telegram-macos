@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -72,11 +73,16 @@ class CopyTests(FolderTests):
         self.assertEqual((self.root / "to/a.h").read_bytes(), b"header")
         self.assertEqual((self.root / "to/all/a.h").read_bytes(), b"header")
 
+    def test_windows_import_does_not_need_the_ios_checkout(self):
+        with patch.object(sys, "platform", "win32"), patch.object(files, "links") as links:
+            runpy.run_path(stage.__file__)
+            links.assert_not_called()
+
     def test_staging_follows_its_links_and_exclusions(self):
         link = self.put("part/a.h", b"../shared/a.h")
         for name in ("shared/a.h", "part/b.h", "part/left out"):
             self.put(name, name.encode())
-        with patch.object(stage, "LINKED", {link}), patch.dict(stage.EXCLUDED, {"part": ("left out",)}):
+        with patch.object(stage, "linked_paths", return_value={link}), patch.dict(stage.EXCLUDED, {"part": ("left out",)}):
             stage.copy(self.root / "part", self.root / "to")
         self.assertEqual({name: (self.root / "to" / name).read_bytes() for name in files.listed(self.root / "to")}, {"a.h": b"shared/a.h", "b.h": b"part/b.h"})
 
@@ -334,11 +340,11 @@ class EngineTests(FolderTests):
 
     def test_manifest_has_every_engine_module_the_packages_take(self):
         shims = {shim.name for shim in (stage.HERE / "Shims").iterdir() if shim.is_dir()}
-        modules = shims | set(stage.SWIFT_SOURCES) | {Path(name).name for name in stage.TREES if name.startswith("Sources/")} | {"FlatSerialization", "LeanSyncCoreC", "TelegramApi"}
+        modules = shims | {suite.name for suite in (stage.HERE / "Tests").iterdir() if suite.is_dir()} | set(stage.SWIFT_SOURCES) | {Path(name).parts[1] for name in stage.FILES} | {Path(name).name for name in stage.TREES if name.startswith("Sources/")} | {"FlatSerialization", "LeanSyncCoreC", "TelegramApi"}
         text = stage.manifest()
-        self.assertEqual(set(re.findall(r'^    (?:module\(|\.target\(\s*name: )"(\w+)"', text, re.M)), modules)
+        self.assertEqual(set(re.findall(r'^    (?:module\(|suite\(|\.target\(\s*name: )"(\w+)"', text, re.M)), modules)
         needed = {name for names in re.findall(r'^    module\("\w+", \[(.*?)\]', text, re.M | re.S) for name in re.findall(r'"(\w+)"', names)}
-        self.assertEqual(needed - modules, {"PlatformServices"})
+        self.assertEqual(needed - modules, {"PlatformServices", "BoundedInflate", "WalletBackupEnvelopes", "WalletEngine", "WalletEngineFFI"})
         self.assertIn(f'let servicesPackage = "{stage.SERVICES.resolve().as_posix()}"\n', text)
         found = 0
         for package in sorted((stage.REPO / "packages").glob("*/Package.swift")):

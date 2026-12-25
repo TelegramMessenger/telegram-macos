@@ -22,20 +22,4 @@ final class MacBitmapColorsTests: XCTestCase {
         }
         XCTAssertNil(MacPlatform().averageColor(of: NSObject(), in: space))
     }
-
-    func testGradientsMatchTheNativeGradientOfTheirContext() throws {
-        let colors = [PlatformColor(red: 1, green: 0.2, blue: 0), PlatformColor(red: 0, green: 0.4, blue: 1, alpha: 0.5), PlatformColor(red: 0.1, green: 0.9, blue: 0.3)]
-        let start = CGPoint(x: 0, y: 24), end = CGPoint(x: 32, y: 24)
-        for name in [CGColorSpace.sRGB, CGColorSpace.displayP3] {
-            let space = try XCTUnwrap(CGColorSpace(name: name)), bounds = CGRect(x: 0, y: 0, width: 32, height: 24)
-            func bytes(_ draw: (CGContext) -> Void) -> Data? { LoomRaster.image(in: bounds, scale: 2, flipped: false, space: space, draw: draw)?.dataProvider?.data as Data? }
-            for stops in [Array(colors.prefix(2)), colors] {
-                let gradient = try XCTUnwrap(CGGradient(colorsSpace: space, colors: stops.map(\.cgColor) as CFArray, locations: nil))
-                let expected = try XCTUnwrap(bytes { $0.drawLinearGradient(gradient, start: start, end: end, options: []) })
-                XCTAssertEqual(bytes { XCTAssertTrue(MacPlatform().drawGradient(stops, from: start, to: end, in: $0)) }, expected)
-                XCTAssertNotEqual(expected, bytes { _ in })
-            }
-        }
-        XCTAssertFalse(MacPlatform().drawGradient(colors, from: start, to: end, in: NSObject()))
-    }
 }

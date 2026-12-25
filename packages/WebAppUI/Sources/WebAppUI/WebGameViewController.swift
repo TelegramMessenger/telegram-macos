@@ -3,10 +3,8 @@ import LockdownMode
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import InAppSettings
 import InputDataUI
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
 import LockdownDialogs
 import LoomCore

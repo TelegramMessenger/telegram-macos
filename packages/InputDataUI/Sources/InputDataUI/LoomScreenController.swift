@@ -110,8 +110,8 @@ public enum LoomScreenSource {
         }
     }
     private final class CachedDocument<Key> { let document: Document; let version: Key; init(_ document: Document, version: Key) { self.document = document; self.version = version } }
-    private static func documentCache<Key>(_ version: Key.Type, limit: Int) -> NSCache<NSString, CachedDocument<Key>> {
-        let cache = NSCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
+    private static func documentCache<Key>(_ version: Key.Type, limit: Int) -> PlatformCache<NSString, CachedDocument<Key>> {
+        let cache = PlatformCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
     }
     private static let decoded = documentCache(UInt64?.self, limit: 8 << 20), compiledSources = documentCache(Void.self, limit: 1 << 20)
     private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
@@ -167,7 +167,7 @@ public enum LoomScreenSource {
         if origin.isUserChange, resolver.refusesSensitive, !origin.isOfficialSkin { context.libraries = context.libraries.refusingSensitive() }
         return context
     }
-    private static func cache<Key>(_ document: Document, version: Key, in cache: NSCache<NSString, CachedDocument<Key>>, key: NSString, bytes: Int, overhead: Int = 0) {
+    private static func cache<Key>(_ document: Document, version: Key, in cache: PlatformCache<NSString, CachedDocument<Key>>, key: NSString, bytes: Int, overhead: Int = 0) {
         let cost = bytes * 8 + overhead
         guard cost <= cache.totalCostLimit else { return }
         cache.setObject(CachedDocument(document, version: version), forKey: key, cost: cost)
@@ -459,12 +459,12 @@ public enum LoomScreenCatalog {
 }
 public protocol LoomPageContent: AnyObject {
     func pageLoaded()
-    func pageThemeChanged(_ theme: PresentationTheme)
 }
 public protocol LoomPageSession: LoomPageContent, LoomPageFocusing {
     var swipeBackUsesDistanceThreshold: Bool { get }
     var backTitle: String? { get }
     var pageTheme: PresentationTheme? { get }
+    func pageThemeChanged()
     func pageResized(_ size: NSSize)
     func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, transition: ContainedViewLayoutTransition)
     func windowKeyChanged(_ active: Bool)
@@ -875,7 +875,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
             guard let self, !self.isModalScreen, self.hostModal == nil, self.appliedAppearance != appearance else { return }
             self.appliedAppearance = appearance
-            self.updateLocalizationAndTheme(theme: appearance.presentation)
+            self.applyAppearance(appearance.presentation)
         }))
         view.onEmit = { [weak self] in self?.onEvent?($0, $1) }
         view.onUpdate = { [weak self] metrics in
@@ -1185,7 +1185,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var isEmbeddedPage = false { didSet { if isEmbeddedPage { barHeight = 0 } } }
     open override func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
         super.updateContainerContentInsets(insets, transition: transition)
-        sections?.updateInsets(sectionsContainerInsets, transition: transition)
+        sections?.updateInsets(sectionsContainerInsets)
         if contentSectionsBar != nil, isLoaded() {
             sections?.pager.view.frame = sectionsFrame(view.bounds.size)
             layoutContentSectionsBar(view.bounds.size)
@@ -1358,7 +1358,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? false }
     open override func applyAppearance(_ theme: AnyObject) {
         guard let theme = (theme as? PresentationTheme).map({ navigationSession?.pageTheme ?? $0 }) else { return }
-        defer { pageSession?.pageThemeChanged(theme) }
+        defer { navigationSession?.pageThemeChanged() }
         let language = appAppearance.language
         if appliedTheme === theme, appliedLanguage === language, loomView != nil { return }
         let languageChanged = appliedLanguage !== language

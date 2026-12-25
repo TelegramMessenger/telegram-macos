@@ -1,5 +1,5 @@
-import LoomAppKit
-import AppKit
+import Foundation
+import LoomNavigation
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -42,7 +42,7 @@ final class CanvasMediaGroupTests: AppKitTestCase {
         XCTAssertTrue((kind, ids.count, cap.map(\.text).joined()) == ("slideshow", 10, "hey"))
 
         let vs = seeded()
-        vs.mediaGroupSliderUpdateProvider = hostedSlider { _, _, w, _ in NSView(frame: CGRect(x: 0, y: 0, width: w, height: 250)) }
+        vs.mediaGroupSliderUpdateProvider = hostedSlider { _, _, w, _ in TestHostView(frame: CGRect(x: 0, y: 0, width: w, height: 250)) }
         vs.insertMediaGroup(kind: .slideshow, mediaIDs: ["a", "b", "c"]); vs.layoutSubtreeIfNeeded()
         XCTAssertEqual(groups(vs).first?.hostHeight ?? 0, 250, accuracy: 0.5)
 
@@ -90,8 +90,7 @@ final class CanvasMediaGroupTests: AppKitTestCase {
         XCTAssertTrue(groups(vDel).isEmpty)
 
         let vm = seeded()
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
-                                                     windowNumber: vm.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let event = pointerEvent(.rightMouseDown, in: nil)
         var kinds: [String] = []
         vm.menuPresenter = { if case let .record(f) = $0.facts { kinds.append(f["kind"]?.asString ?? "") } }
         vm.contextMenuRequested = { _, _, _, _ in true }; vm.presentContextMenu(for: event); XCTAssertEqual(kinds, [])

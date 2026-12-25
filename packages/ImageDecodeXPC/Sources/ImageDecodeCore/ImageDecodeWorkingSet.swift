@@ -7,7 +7,7 @@ public final class ImageDecodeWorkingSet {
     }
 
     public static let maximumBytes = 512 * 1024 * 1024
-    private static let sharedBudget = ImageDecodeOutputBudget(maximumBytes: maximumBytes)
+    public static let sharedBudget = ImageDecodeOutputBudget(maximumBytes: maximumBytes)
     private let budget: ImageDecodeOutputBudget
     private let maximumBytes: Int
     public private(set) var bytes = 0

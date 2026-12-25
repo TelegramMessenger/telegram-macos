@@ -10,6 +10,7 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramMediaResources
 import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
@@ -2443,7 +2444,7 @@ private final class StoryCreationSession {
 
     func showPremium() {
         guard let context, let window else { return }
-        AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, theme, nil))
+        context.showPremium(in: window, theme: theme)
     }
 
     func cropMedia() {

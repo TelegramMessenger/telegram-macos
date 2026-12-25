@@ -1,5 +1,6 @@
 import PlatformServices
 import AppAnalytics
+import MiniAppSecurity
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -29,7 +30,7 @@ final class BrowserPreparedShareAction {
         return self.generation == generation
     }
 
-    func open(context: any AccountContextProtocol, bot: Peer, id: String, window: PlatformWindow, analyticsContext: AnalyticsContext, canPresent: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+    func open(context: any AccountContextProtocol, bot: Peer, id: String, window: PlatformWindow, analyticsContext: AnalyticsContext, canPresent: @escaping () -> Bool, completion: @escaping (MiniAppAnswer.ShareFailure?) -> Void) {
         guard !active, !id.isEmpty else { return }
         generation &+= 1; let generation = self.generation; active = true
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(peerId: bot.id)
@@ -46,19 +47,20 @@ final class BrowserPreparedShareAction {
             received = true
             guard canPresent() else { _ = self.finish(generation); return }
             guard let preparedMessage else {
-                if self.finish(generation) { journey.metadataUnavailable(); completion(false) }
+                if self.finish(generation) { journey.metadataUnavailable(); completion(.unknown) }
                 return
             }
             let origin = origin.restricting(peerId: preparedMessage.botId)
             let presentation = origin.beginPresentation(); defer { presentation.end() }
             journey.metadataReady()
+            let share = WebbotShareMessage(context: context, bot: EnginePeer(bot), message: preparedMessage, window: window, origin: origin, journey: journey)
             guard let preview = LoomScreens.modal("webapp.sharemessage", context: context,
-                native: ["share": WebbotShareMessage(context: context, bot: EnginePeer(bot), message: preparedMessage, window: window, origin: origin, journey: journey), "analyticsContext": origin], onResult: { [weak self] result in
+                native: ["share": share, "analyticsContext": origin], onResult: { [weak self] result in
                 guard let self, self.finish(generation), canPresent() else { return }
                 let delivery = origin.beginPresentation(); defer { delivery.end() }
-                completion(result.isTruthy)
+                completion(result.isTruthy ? nil : share.failure)
             }) else {
-                if self.finish(generation) { journey.discard(); completion(false) }
+                if self.finish(generation) { journey.discard(); completion(.unknown) }
                 return
             }
             guard canPresent(), self.isCurrent(generation) else { _ = self.finish(generation); preview.close(); return }
@@ -68,7 +70,7 @@ final class BrowserPreparedShareAction {
         }, completed: { [weak self] in
             guard !received, let self, self.finish(generation), canPresent() else { return }
             journey.metadataUnavailable()
-            completion(false)
+            completion(.unknown)
         }))
     }
 

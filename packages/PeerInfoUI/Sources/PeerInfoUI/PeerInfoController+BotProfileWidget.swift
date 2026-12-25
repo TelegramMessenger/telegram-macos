@@ -2,6 +2,7 @@ import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
+import TelegramScreenBackend
 import TelegramTheme
 import InputDataUI
 import LoomCore
@@ -52,9 +53,7 @@ extension PeerInfoSession {
             botProfileWidgetTitleBar?.update(peerView: peerView, addressStatus: chrome["addressStatus"]?.asString, context: context)
         }
         botProfileWidgetShowsInfo = chrome["showsInfo"] == .null ? nil : chrome["showsInfo"] == .bool(true)
-        let duration = chrome["duration"]?.asFiniteDouble ?? 0
-        surface.setCard(inset: chrome.dimension("cardInset"), cornerRadius: chrome.dimension("cardCornerRadius"),
-                            transition: duration > 0 ? .animated(duration: duration, curve: .easeInEaseOut) : .immediate)
+        surface.setCard(inset: chrome.dimension("cardInset"), cornerRadius: chrome.dimension("cardCornerRadius"), animated: chrome["animated"] == .bool(true))
         if chrome["changed"] == .bool(true) {
             applyBotProfileWidgetScrollState(shown)
             requestUpdateCenterBar()
@@ -98,7 +97,7 @@ extension PeerInfoSession {
         case "mute":
             arguments.toggleNotifications(isMuted)
         case "invite":
-            PeerInfoUIHooks.shared.presentBotInvitePicker(context, context.window, user)
+            LoomPeerPicker.presentBotInvite(context: context, window: context.window, bot: user)
         case "share":
             if let username = user.addressName {
                 arguments.botShare(username)

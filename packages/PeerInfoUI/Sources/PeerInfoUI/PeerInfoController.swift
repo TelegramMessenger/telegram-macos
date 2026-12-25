@@ -10,6 +10,7 @@ import PlatformServices
 import LoomCore
 import LoomUI
 import TelegramCore
+import TelegramEngineBackend
 
 import SwiftSignalKit
 import Postbox
@@ -242,7 +243,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         }
     }
 
-    func openStory(_ initialId: StoryInitialIndex?) { PeerInfoUIHooks.shared.showStories(context, initialId, captureAnalyticsContext()) }
+    func openStory(_ initialId: StoryInitialIndex?) { context.showStories(initialId, analyticsContext: captureAnalyticsContext()) }
 
     func openFragment(_ subject: PeerInfoFragmentSubject) {
         AppActions.perform(.peerInfoOpenFragment, context, (peerId, subject, { [weak self] in self?.copy($0) }))
@@ -568,7 +569,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     private(set) var cardInset: CGFloat = 0
 
-    func setCard(inset: CGFloat, cornerRadius: CGFloat, transition: ContainedViewLayoutTransition = .immediate) {
+    func setCard(inset: CGFloat, cornerRadius: CGFloat, animated: Bool) {
         guard cardInset != inset || list.screen?.view.layer?.cornerRadius != cornerRadius else { return }
         cardInset = inset
         list.setCardRadius(cornerRadius)
@@ -576,8 +577,8 @@ final class PeerInfoView<Context: AccountContextProtocol> {
             let previous = layer.cornerRadius
             layer.cornerRadius = cornerRadius
             if #available(macOS 10.15, *) { layer.cornerCurve = .continuous }
-            if case let .animated(duration, _) = transition, previous != cornerRadius,
-               let motion = list.screen?.loomView, motion.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius)), .double(duration)]) {
+            if animated, previous != cornerRadius,
+               let motion = list.screen?.loomView, motion.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius))]) {
                 motion.mirrorKeyframes(of: "page.card-corner", onto: listView)
             }
         }
@@ -1036,7 +1037,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
 
     private func viewWillAppear() {
         _userArguments?.setEmojiPermissionRequestsActive(true)
-        AppActions.perform(.peerInfoPrefetchQrStudio, context, peer)
+        LoomShareArtwork.preload(context.engine, peer: peer)
         if !pushedManagement && initialState == .Edit && state != .Edit { update(with: initialState) }
     }
 

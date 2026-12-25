@@ -1,6 +1,7 @@
 import PlatformServices
 import Foundation
 import AppAnalytics
+import ChatModeTypes
 import InputDataUI
 import LoomSignalBridge
 import LoomCore
@@ -60,14 +61,6 @@ public extension AppAction where Input == (PlatformWindow, ([PeerId]) -> Void), 
     static var browserShareViaCallback: Self { .init("browser.shareViaCallback") }
 }
 
-public extension AppAction where Input == PeerId, Output == Void {
-    static var browserOpenPeerInfo: Self { .init("browser.openPeerInfo") }
-}
-
-public extension AppAction where Input == (PeerId, AnalyticsContext), Output == Void {
-    static var browserOpenChat: Self { .init("browser.openChat") }
-}
-
 public extension AppAction where Input == (TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Output == Void {
     static var browserOpenInvoice: Self { .init("browser.openInvoice") }
 }
@@ -76,16 +69,8 @@ public extension AppAction where Input == (String, Peer, MessageActionUrlAuthRes
     static var browserShowLoginWidget: Self { .init("browser.showLoginWidget") }
 }
 
-public extension AppAction where Input == (PlatformWindow, String, () -> Void), Output == Void {
-    static var browserShowSavedToDownloads: Self { .init("browser.showSavedToDownloads") }
-}
-
 public extension AppAction where Input == (String, Peer, String?, PlatformWindow), Output == Void {
     static var browserUploadStory: Self { .init("browser.uploadStory") }
-}
-
-public extension AppAction where Input == (ReplyMarkupButtonRequestPeerType, PeerId, String, Int32, Int32, PlatformWindow, (Bool) -> Void), Output == Void {
-    static var browserSelectPeerForWebView: Self { .init("browser.selectPeerForWebView") }
 }
 
 
@@ -94,7 +79,7 @@ enum BrowserAppActions {
         let origin = analyticsContext.restricting(peerId: peerId)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        AppActions.perform(.browserOpenChat, context, (peerId, origin))
+        context.openChat(.peer(peerId), analyticsContext: origin)
     }
 
     static func openInvoiceObserved(_ context: any AccountContextProtocol, _ invoice: TelegramMediaInvoice, _ slug: String, _ window: PlatformWindow, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {
@@ -199,8 +184,6 @@ public struct BrowserHooks {
     public var prepareWebApp: ((any AccountContextProtocol, BrowserTabData.Data, Bool, [String: Any]) -> (String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>)?)?
     public var linkAuthorization: ((any AccountContextProtocol, @escaping LoginRequest) -> (key: String, cancel: () -> Void, close: () -> Void)?)?
     public var game: ((any AccountContextProtocol, MessageId, @escaping (TelegramMediaGame, Peer?) -> Void, @escaping (@escaping ([PeerId]) -> Void) -> Void) -> (key: String, close: () -> Void)?)?
-    public var presentBotInvitePicker: (any AccountContextProtocol, PlatformWindow, TelegramUser) -> Void = { _, _, _ in }
-    public var saveFilePanel: (String, String, PlatformWindow, @escaping (String) -> Void) -> Void = { _, _, _, _ in }
     public var requestMediaPermission: (BrowserMediaPermission) -> Signal<Bool, NoError> = { _ in .single(false) }
     public var makeToolbarLottieHost: () -> (any BrowserToolbarLottieHost)? = { nil }
     public var folderBotThumbFile: () -> TelegramMediaFile? = { nil }

@@ -243,7 +243,7 @@ The account's studio (`assistant-studio/` beside `loom-plugins/`) owns the assis
 | APP-B5 | Medium | Fixed | A mini app whose page fails to load spins forever; the error state is never set | `WebAppPageLoadErrorTests` |
 | APP-B6 | Low | Fixed | A stale "invalid code" error survives Back and shows on the next code screen | `AuthStaleCodeErrorTests` |
 | APP-B7 | Low-Medium | Fixed | Untracked code-verification completions mutate the login flow after the user left the step | none (controller wiring) |
-| APP-B8 | Low | Fixed | The sleep and wake observers are swapped | none (app target) |
+| APP-B8 | Low | Fixed | The sleep and wake observers are swapped | `AccountPresenceTests` |
 | APP-B9 | Low | Fixed | `WebappRecentlyUsed.==` is inverted, so the store drops reorder updates | `WebappRecentlyUsedTests` |
 | APP-B10 | Low | Confirmed | In-app purchase: `.assignFailed` can never reach the buyer; success is reported before the receipt is assigned | |
 | APP-B11 | Low | Fixed | In QR login mode, every state update re-requests a login token | `AuthLoginTokenRefreshTests` |
@@ -771,7 +771,7 @@ A listener of a large call gets one-second parts: Ogg Opus with a map of speaker
 
 Live streams (`GroupCallStreamPlayer`) still hand their MP4 slices to the FFmpeg player of telegram-ios in the app; only the part header is read in Swift.
 
-Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`. On Linux `CallPartsProcessTests` sends parts to the real helper process; it needs the headers and libraries of FFmpeg: `MEDIA_DECODE_FFMPEG=1 swift test --package-path packages/CallsMediaIsolation`.
+Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`. On Linux `CallPartsProcessTests` sends parts to the real helper process; build [our FFmpeg](../core-xprojects/calls/README.md#only-ffmpeg) first, then run `swift test --package-path packages/CallsMediaIsolation`.
 
 ## Media playback and recording
 
@@ -843,7 +843,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 - Documented deviation from hls.js: a seek does not cut a pending retry short. hls.js leaves `FRAG_LOADING_WAITING_RETRY` when seeking. telegram-ios `docs/native-hls-player.md:98` records this as intended, so it is not reported as a bug.
 
 #### MEDIA-M2. HLS native glue: waiters, part store, player source
-**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift`.
+**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryPlayer/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift`.
 
 **States**
 - **Waiter** (`LevelState.waiters[id]`) goes from created (161) to exactly one of:
@@ -861,7 +861,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 
 #### Decoder range reads shared by Gallery and Stories
 
-[Gallery video](../packages/GalleryUI/Sources/GalleryUI/NativeMediaPlayer.swift) and [prerecorded Stories](../packages/StoriesUI/Sources/StoriesUI/StoryLayoutView.swift) use `MediaPlayer`. When the resource size is known, `IsolatedMediaFrameSource` opens a range-reader stream in the decoder service. Stories use this path for the selected rendition. The [RTMP group-call player](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift) also reaches the callback through its chunk reader. RTC renders frames from the call engine.
+[Gallery video](../packages/GalleryUI/Sources/GalleryPlayer/NativeMediaPlayer.swift) and [prerecorded Stories](../packages/StoriesUI/Sources/StoriesUI/StoryLayoutView.swift) use `MediaPlayer`. When the resource size is known, `IsolatedMediaFrameSource` opens a range-reader stream in the decoder service. Stories use this path for the selected rendition. The [RTMP group-call player](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift) also reaches the callback through its chunk reader. RTC renders frames from the call engine.
 
 | From state | Event | Guard | To state | Effect |
 | --- | --- | --- | --- | --- |
@@ -884,7 +884,7 @@ The media-p3 signed runner requires paired production scenarios and full-module 
 
 **Files:**
 - `packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift`.
-- Gallery wrappers: `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift` and `packages/GalleryUI/Sources/GalleryUI/ChunkedNativeMediaPlayer.swift`.
+- Gallery wrappers: `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift` and `packages/GalleryUI/Sources/GalleryPlayer/ChunkedNativeMediaPlayer.swift`.
 - UI mirror: `packages/GalleryUI/Sources/GalleryUI/SVideoController.swift`.
 
 **States**
@@ -1433,7 +1433,7 @@ Invariants that the code relies on:
   `!forwardMessages.isEmpty && !forwardMessageIds.isEmpty` (`ChatInputAccessoryLoom.swift:503`), but `slowModeMultipleLocked`
   (`CPIS:974-996`) and the paid-stars count (`ChatInputView.swift:2265`) read the stale array until the loader re-emits.
 - I5 All composer fields are scoped to `chatLocation` (peer + thread): they are persisted per `(peerId, threadId)`
-  (`CI:1632-1666`) and loaded once per controller (`CC:8974-8993`, `take(1)`). **Violated by CHAT-B2.**
+  (`CI:1632-1666`), loaded when the chat opens (`CC:8974-8993`, `take(1)`) and read again as in the draft table below. **Violated by CHAT-B2.**
 - I6 `state == .editing` ⇒ the send path edits instead of sending, except when I2's suggest mode is set (`CC:5136-5151`).
 
 Transition table:
@@ -1455,6 +1455,18 @@ Transition table:
 | Start recording | Normal | Recording (after async permission + 0.1 s) | `CC:4547-4747` |
 | Enter selection | Normal | Selecting | `CC:13254-13256` |
 | Location change (topic switch) | any | **same composer state under new location** | `CC:8577-8636`, `CPIS:1767` |
+
+The stored draft can also change on another device. `DraftSaves` answers one question for writing and reading: does the field (text,
+formatting, reply, new suggested post) differ from the draft that was last loaded, stored or taken. It also remembers that the field
+holds a draft taken from another device while the chat is open (`isTaken`), unless this Mac stored
+the same text last; loading a draft or any change of the field resets that.
+
+| Event | Field equals the last draft | Field differs, or a message left this chat after the last save |
+|---|---|---|
+| Window becomes active, page returns on screen | Read the stored draft and show it, write nothing | Active window: store the field. Page: keep the field |
+| Window loses focus, chat closes, topic switch, quit | Store the local part (scroll, pins, forward), keep the stored draft | Store the field |
+| Stored draft was cleared on another device | `isTaken`, or a reply without text: empty the field. Any other text, also in an open send window: keep it and store it again on that activation | As in the rows above |
+| Stored draft arrives during an edit, forward, send, open send window or in another topic | Not taken, read again on the next activation | Not taken |
 
 #### CHAT-M2. Send gate and post-send cleanup (implicit lock)
 
@@ -2186,9 +2198,9 @@ Regression coverage: `CallbackAdmissionTests` stalls both the engine and downstr
 
 `ModelPreviewStoreTests` also covers withdrawal of abandoned offscreen imports (service imports 7 → 2 for one visible model behind five abandoned ones), an immediate re-request joining a running import, transient versus final failures, and the byte-bounded model cache.
 
-#### APP-M8. Sleep/wake and presence — `Telegram-Mac/account/SharedWakeupManager.swift`, `AppDelegate.swift:1299-1333`
+#### APP-M8. Sleep/wake and presence — `packages/TelegramContext/Sources/TelegramContext/AccountPresence.swift`
 
-`isSleeping` (`:49-53`) drives `updatePeerPresence` (`AppDelegate.swift:1327-1333`) and per-account `shouldBeServiceTaskMaster` (`:99-116`). `updateAccounts` (`:172-186`) unconditionally sets `.always` and runs on every `inForeground` emission, which `AppDelegate` refreshes every 5 s (`AppDelegate.swift:1308-1311`, `:1332`). Invariant: `isSleeping` iff the system/displays are asleep. Wiring defect: APP-B8.
+`AccountPresence` follows the accounts of `OpenAccounts` on every platform. Every opened account keeps its connection (`shouldBeServiceTaskMaster`) unless the system or its displays sleep. The primary account and an open support account are online while the app is active, not hidden and not locked, and the last input is less than 30 s old. The state is read again and set on every account when the app becomes active, resigns or hides, when the lock or the sleep state changes, and every 5 s.
 
 #### APP-M9. Crash marker / recovery — `packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI`, `AppDelegate.swift:1408-1440`
 
@@ -2208,7 +2220,7 @@ Regression coverage: `CallbackAdmissionTests` stalls both the engine and downstr
 | Passcode released | `locked(primary)` → `main(primary)` or `signIn` | Resume without reinstalling the account. |
 | Login account changed | Preserve the primary | `presentSignIn` closes the old modal and shows the new one if present. |
 
-`ApplicationServices` owns app observers, appearance, presence polling and the replaceable updater subscription. `stopServices` disposes app and account subscriptions at termination. Each `AuthorizedApplicationContext` owns its per-account subscriptions. Run `python3 -B tools/tests/app-lifecycle/run.py` for the offscreen transition tests and `python3 -B tools/tests/passcode-integration/run.py --launch` for cold launch, migration, lock models and local wipe.
+`ApplicationServices` owns app observers, appearance and the replaceable updater subscription. `stopServices` disposes app and account subscriptions at termination. Each `AuthorizedApplicationContext` owns its per-account subscriptions. Run `python3 -B tools/tests/app-lifecycle/run.py` for the offscreen transition tests and `python3 -B tools/tests/passcode-integration/run.py --launch` for cold launch, migration, lock models and local wipe.
 
 #### APP-M10a. Launch window reveal — `AppDelegate.swift` (`hideWindowUntilLaunchContent`, `revealLaunchWindow`)
 
@@ -2435,7 +2447,7 @@ Unsigned checks cover the framework build, production harness compilation, feed 
 - **Status: FIXED.** The step requests now go through one `stepRequestDisposable` instead of `_ =`: code and word verification, email setup verification, password and sign-up. Leaving the step disposes it, so a late result never runs its handler. That covers "edit number", confirmed Back, Back that removes the auth, and a new `sendCode`. No unit test: the requests need an `UnauthorizedAccount`, and the controller has no seam for them.
 
 #### APP-B8. Sleep/wake observers are wired backwards
-- **Status: FIXED.** `willSleepNotification` now goes to `receiveSleepNote` and `didWakeNotification` to `receiveWakeNote`, matching the screen notifications. No regression test: the wiring is in the app target, which has no test target.
+- **Status: FIXED.** `willSleepNotification` now goes to `receiveSleepNote` and `didWakeNotification` to `receiveWakeNote`, matching the screen notifications. The wiring is in `AccountPresence` now, and `AccountPresenceTests` covers it.
 - **Impact: Low** (mostly masked) — at system wake `isSleeping` becomes `true` and every account is set to `shouldBeServiceTaskMaster = .never`; on system sleep it becomes `false`/`.always`. The network part is overwritten within 5 s by `updateAccounts` (`SharedWakeupManager.swift:172-174`, triggered by the 5-second presence timer `AppDelegate.swift:1308-1311`). But if `screensDidWake` arrives before `didWake`, `isSleeping` stays `true` after wake and presence reports offline (`AppDelegate.swift:1329`) until the next display sleep/wake.
 - **Confidence: CONFIRMED wiring; PLAUSIBLE user-visible impact** (depends on the OS's notification order)
 - Evidence: `SharedWakeupManager.swift:60-61` registers `receiveWakeNote` for `willSleepNotification` and `receiveSleepNote` for `didWakeNotification`, while `:64-65` registers the display notifications correctly. Handlers: `:99-116`.
@@ -3519,22 +3531,6 @@ The focused regressions reproduced the original failures. The final checks passe
 
 Call-state observation can still start after TelegramCore has removed a short-lived call context. The late-observer path in `CallSessionManagerContext.callState` waits for a future context by ID. The terminal-before-subscribe interleaving has not been replayed in the running app. Group-call creation and live receipt assignment were also outside this pass.
 
-## Portable media playback
-
-[PlaybackSession](../packages/MediaDecodeXPC/Sources/MediaPlayback/PlaybackSession.swift) owns one decoder ID. A lease keeps its helper alive. The transport can carry a queued `open` into a new process after revoking its lease, so `releaseDecoder` closes the ID even when the lease is gone.
-
-| State | Event | Transition and effects |
-|---|---|---|
-| Idle or ready | Open | Close any previous ID. Take a fresh ID and lease and start opening. |
-| Opening | Another open, frames or sound request | Join the same open. On success, deliver metadata and resume waiting requests. On failure, release the decoder and return nil. |
-| Opening or decoding | Missing range | Wait for the source. Consume each read once. Only the matching ID and live lease may receive bytes. |
-| Opening | Successful reply or range callback after lease loss | Retire the old ID and retry the open once with a fresh lease. A rejected open or a second loss ends the request. |
-| Decoding | Failure, replacement or lease loss | Join an open in progress, use the replacement or start one. Retry the original frames or sound request once, discarding any obsolete bytes. |
-| Any | Close or deinit | Enter closed before callbacks. Release the ID and finish all open waiters and pending source reads with nil. |
-| Closed | Late reply, source callback or new request | Send no more work. Ignore consumed callbacks and fail outstanding transport requests as their replies arrive. |
-
-Each request completes at most once. A recovery open shares the request's single retry. [PlaybackSessionTests](../packages/MediaDecodeXPC/Tests/MediaPlaybackTests/PlaybackSessionTests.swift) exercise these transitions on the isolated transport.
-
 ## Isolated media
 
 Rounds 2–3 migrate the main MediaPlayer source, chunk readers, direct resource playback, scrub previews, WebM renderer, software GIF frame manager, and downloaded-media thumbnail callers.
@@ -3610,14 +3606,16 @@ Since [#760](https://github.com/TelegramMessenger/telegram-macos/issues/760), `M
 | Step parked | `supply` with the same offset and no more bytes than asked | Continue where the decoder stopped. Another offset or a longer reply is refused; missing bytes are a failed read. |
 | Step parked | `close` | Wake the thread with a failed read, wait for it, and return the decoder's memory and place. |
 | Stream (helper) | 16 frames not released | Answer `busy`. Releases travel with the next read or seek, or alone after 50 ms without one. |
+| Film (FFmpeg helper) | The next picture needs more memory than is free | Close the decoder, give back everything it reserved, keep the picture's time and place in the file, and answer `busy`. The next read reserves the full amount in one step, opens the decoder at the key picture before that place and goes on with that picture; one read skips at most 16 large pictures. A film whose place a seek can't find again keeps its decoder and its memory while it waits: an MPEG transport stream, an MP4 of several pieces out of order, a film that begins before zero. |
+| Film (FFmpeg helper) | A film whose pictures were converted to 4:2:0 ends | Close the decoder and give back everything it reserved. A seek and a read open it again. Any other film and a transport stream keep their memory until they are closed. |
 | Stream (client) | A step is running | No second one starts. Closing waits for its answer, then sends `close`; the stream's place is free once that is acknowledged. |
 | Stream (client) | A read was delivered | Decode one answer ahead, for video and for sound files up to 64 KiB. A seek or a lost helper discards it. |
 | Stream (client) | Its request crashed the helper or exceeded the time limit | Fail as poisoned, record the file and stop every other stream of the same file from reopening. |
-| Stream (client) | The helper was lost while it was idle, or because of another request | Reopen under a new random ID, check that size, rate and format are the same, and seek to the end of the last delivered frame. Three attempts in 15 s without progress. |
+| Stream (client) | The helper was lost while it was idle, or because of another request | Reopen under a new random ID, check that size, rate and format are the same, and seek to the end of the last delivered frame. Three attempts in 15 s without progress. An open that is answered `busy` is asked again after 100 ms and is no attempt. |
 | Client | The active helper is lost and the standby is warm | Swap them, move the streams over and warm the other one. |
 | Client | A reply has a wrong shape, an unknown status, an invalid surface or values out of range | Fail that stream as an invalid reply and close its decoder. |
 
-Tests: MediaDecodeClientTests (scripted and hostile helpers), MediaDecodeHelperTests (the real decoder over the transport), MediaDecodeMessagesTests, and the signed harness in `packages/PlatformMac/Harness/IsolatedXPC`, which kills both helpers while a video plays.
+Tests: MediaDecodeClientTests (scripted and hostile helpers), MediaDecodeHelperTests (the real decoder over the transport), MediaDecodeFilmsTogetherTests (films that share the helper's memory), MediaDecodeMessagesTests, and the signed harness in `packages/PlatformMac/Harness/IsolatedXPC`, which kills both helpers while a video plays.
 
 
 ### Media-c round 2 review follow-up
@@ -3996,7 +3994,7 @@ These are lab-only transitions shared by the unchanged beta and isolated inputs.
 | Owner reserves output surfaces | Pool allocation or frame lease | Draw on the owner's headroom first; the owner is charged max(headroom, surfaces in use). Only surfaces beyond the headroom compete for the shared budget, so every admitted stream can always hold six frames. Unused headroom counts as pending for the resident-memory check. Releasing working memory releases the headroom. |
 | Stream admission | Client prepare or service open | Both the client admissions and the service stream budget keep 4 of the 64 slots for audio; video and thumbnails stop at 60. |
 | Client read | Service or reader reports `busy` | Prefetch, read-ahead, frame-source tracks and chunk readers retry with jittered exponential backoff (1–2 ms doubling to 32 ms), resetting on the next non-busy result. Generation, close and failure checks are unchanged. |
-| `IsolatedVideoSource.open` | Open requested | Build the file input (identity included) once on a worker, then retry `busy` opens with jittered backoff from 10 ms to 200 ms for at most 10 s. The owner's cancellation check (GIF generation, frame manager deinit, released WebM renderer) runs before every attempt and after open and first read; a cancelled open closes its stream and completes once with nil. |
+| `IsolatedVideoSource.open` | Open requested | Build the file input (identity included) once on a worker, then retry `busy` opens and a `busy` first read with jittered backoff from 10 ms to 200 ms for at most 10 s together. The owner's cancellation check (GIF generation, frame manager deinit, released WebM renderer) runs before every attempt and after open and first read; a cancelled open closes its stream and completes once with nil. |
 | File input identity | Same file opened again | Reuse the content SHA-256 identity from a 64-entry LRU keyed by device, inode, size, mtime and ctime. The identity is stored only when the file's stat signature is unchanged after hashing; any change misses the cache and rehashes. |
 
 Measurements with the review harnesses (Apple Silicon, H.264 fixtures, six streams holding six frames): hardware working reservation per stream 720p 32.0 → 5.8 MiB, 1080p 65.8 → 10.0 MiB, against measured helper footprints of 5.6 and 10.3 MiB including output frames; software reservations are unchanged. A refused open costs 0.06–0.07 ms CPU and 2 input reads instead of 0.8–3.4 ms and 3 reads (480p–1080p). The budget simulation now admits 27 hardware 720p streams and grants 135 of 135 output surfaces, instead of 13 streams with 1 of 65 surfaces. Regressions: `MediaDecodeResourcesTests` (headroom, shrink/growth refusal, audio slots) and `MediaDecodeAdmissionTests` (backoff bounds, starved prefetch and read-ahead retry counts, pre-probe refusal and hardware shrink on the H.264 fixture). Hardware-to-software runtime fallback growth has no fixture; it is covered only by the budget refusal test.

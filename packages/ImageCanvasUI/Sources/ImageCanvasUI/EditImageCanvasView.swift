@@ -404,6 +404,7 @@ final class EditImageCanvasArea {
     }
 
     private func startEditor(entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text) {
+        guard Platform.textEditors != nil else { return }
         let editor = EditImageCanvasTextEditor()
         editor.onChange = { [weak self] string in
             self?.session?.updateEditorText(string)
@@ -568,7 +569,7 @@ final class EditImageCanvasArea {
         drawView.activeTouch = EditImageDrawTouch(action: tool.action, point: point, canvasSize: frame.size, color: color.platformColor, width: width)
         dragMode = .stroke
 
-        let timer = Timer(timeInterval: 0.7, repeats: false) { [weak self] _ in
+        let timer = Timer(fire: Date(timeIntervalSinceNow: 0.7), interval: 0.7, repeats: false) { [weak self] _ in
             self?.fillCanvas()
         }
         fillTimer = timer

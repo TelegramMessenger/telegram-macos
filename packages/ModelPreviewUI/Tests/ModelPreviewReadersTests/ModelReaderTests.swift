@@ -236,6 +236,27 @@ final class ModelReaderTests: XCTestCase {
         }
     }
 
+    func testNumbersOfTextUSDAreReadLikeSwiftReadsThem() throws {
+        let words = ["0", "-0", "1.5", "-2.25e-3", "1E+05", "0.1", ".5", "5.", "+7", "1e400", "nan", "-inf", "0x1p3", "00012.50", "9007199254740993", "123456789012345678901", "1e-45"]
+        func values(_ text: String) throws -> USDValue? {
+            try USDAParser.layer(Array("#usda 1.0\ndef \"A\" {\nfloat3[] x = \(text)\n}\n".utf8)).prims[1].properties["x"]?.value
+        }
+        func check(_ value: USDValue?, _ expected: [String], width: Int, line: UInt = #line) {
+            guard case let .numbers(numbers, found)? = value else { return XCTFail("no numbers", line: line) }
+            XCTAssertEqual(numbers.map(\.bitPattern), expected.compactMap { Double($0)?.bitPattern }, line: line)
+            XCTAssertEqual(found, width, line: line)
+        }
+        check(try values("[" + words.joined(separator: ", ") + "]"), words, width: 1)
+        check(try values("[" + words.map { "(1, \($0) ,-3)" }.joined(separator: ",\n") + ",]"), words.flatMap { ["1", $0, "-3"] }, width: 3)
+        check(try values("[(1,2,3,), # one\n(4 /* two */, 5, true)]"), ["1", "2", "3", "4", "5", "1"], width: 3)
+        check(try values("(1, 2)"), ["1", "2"], width: 2)
+        check(try values("((1, 2), (3, 4))"), ["1", "2", "3", "4"], width: 2)
+        check(try values("[(), ()]"), [], width: 1)
+        check(try values("[(1, 2), (3, \"a\")]"), ["1", "2"], width: 2)
+        XCTAssertEqual(try values("[1, (2, 3), \"a\"]")?.names, ["a"])
+        for broken in ["[1, 1:2]", "[(1, 2)", "[(1 2)]", "[(1, 2)) ]"] { XCTAssertThrowsError(try values(broken), broken) }
+    }
+
     func testLinesOfAnyKindAreReadTheSame() throws {
         let plain = try read("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1 4//1\n", "obj")
         for text in ["v 0 0 0\r\nv 1 0 0\r\nv 1 1 0\r\nv 0 1 0\r\nvn 0 0 1\r\nf 1//1 2//1 3//1 4//1",

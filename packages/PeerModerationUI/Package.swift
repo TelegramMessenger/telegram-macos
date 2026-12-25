@@ -40,7 +40,7 @@ package = Package(
         rulesProduct,
     ],
     dependencies: [
-        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + chatPackages + deps.map { .package(name: $0.0, path: $0.1) },
@@ -48,6 +48,7 @@ package = Package(
         .target(
             name: "PeerModerationUI",
             dependencies: [
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 "ModerationRules",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -60,7 +61,6 @@ package = Package(
             dependencies: [
                 "PeerModerationUI",
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + chatTests,

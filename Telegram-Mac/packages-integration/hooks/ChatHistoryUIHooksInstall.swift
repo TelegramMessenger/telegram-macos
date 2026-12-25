@@ -3,7 +3,6 @@ import LoomCore
 import InstantPageRendering
 import AppAnalytics
 import LoomUI
-import TelegramContext
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -250,15 +249,7 @@ func installChatHistoryUIHooks() {
         return parts
     },
     generateSyntaxThemeParams: generateSyntaxThemeParams(_:bubbled:isIncoming:),
-    showShareMessages: { context, message, groupedMessages, analyticsContext in
-        let journey = AnalyticsShareJourney(context: analyticsContext, entry: groupedMessages == nil ? .messageAction : .albumAction)
-        guard let controller = LoomScreens.modal("share.modal", context: context, native: ["share": ShareMessageObject(context.concrete, message, groupedMessages ?? []), "analyticsContext": analyticsContext as Any, "shareJourney": journey as Any]) else {
-            journey.discard()
-            return
-        }
-        controller.analyticsContext = analyticsContext
-        LoomScreens.present(controller, for: context.window)
-    }, pushReactionPeerInfo: { context, peerId, messageId, analyticsContext in
+    pushReactionPeerInfo: { context, peerId, messageId, analyticsContext in
         PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, source: .reaction(messageId), analyticsContext: analyticsContext)
     }, pushEditPeerInfo: { context, peerId in
         PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context as! AccountContext, peerId: peerId, initialState: .Edit)
@@ -288,8 +279,6 @@ func installChatHistoryUIHooks() {
     antiSpamBotConfiguration: AntiSpamBotConfiguration.with(appConfiguration:),
     checkForUpdates: {
         (Platform.current.application.delegate as? AppDelegate)?.checkForUpdates("")
-    }, navigateToScheduledChat: { context, chatLocation in
-        navigateToChat(navigation: context.bindings.rootNavigation(), context: context as! AccountContext, chatLocation: chatLocation, mode: .scheduled)
     }, messageNewReactions: { message, reaction, isTags in
         return message.newReactions(with: reaction, isTags: isTags)
     }, makeReactionsWindow: { context, peerId, selectedItems, picker, react, reactLarge in
@@ -339,16 +328,6 @@ func installChatHistoryUIHooks() {
         let entry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(message), true, presentation.bubbled ? .bubble : .list, .Full(rank: rank, rankType: rank != nil ? badgeType : .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
 
         return ChatMessagePreview.makeRow(CGSize(width: width + 40, height: 0), entry: entry, interaction: chatInteraction, presentation: presentation)
-    }
-    moderationHooks.selectAddMembers = { context, title in
-        LoomPeerPicker.present(window: context.window, context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]))
-    }
-    moderationHooks.selectSearchChannelMember = { context, peerId, manager, title, makeContextMenuItems in
-        let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
-        let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { peer, closeSearch in
-            makeContextMenuItems(peer, closeSearch, participants.with { $0[peer.id] })
-        })
-        return LoomPeerPicker.present(window: context.window, context: context, title: title, source: source, limit: 1) |> deliverOnMainQueue |> map { $0.first }
     }
     PeerModerationHooks.install(moderationHooks)
 }

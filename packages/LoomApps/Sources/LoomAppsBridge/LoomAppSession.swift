@@ -142,6 +142,10 @@ public final class LoomAppSession {
         switch frame.message {
         case .ready:
             guard phase == .starting else { return }
+            guard process?.isContained == true else {
+                record("the app is not in a protected process")
+                return terminate()
+            }
             phase = .running
             let hello = LoomAppFrame(.hello, [
                 "app": .string(id), "title": .string(manifest.title),

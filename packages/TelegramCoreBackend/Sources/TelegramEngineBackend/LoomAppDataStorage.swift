@@ -89,9 +89,15 @@ final class LoomStorageUsageSession {
             selectedMessages = []
         }
 
-        var messages: [EngineMessage.Id: EngineMessage] {
-            rawMessages.filter { !ignoreMsgIds.contains($0.key) && visibility.isVisible($0.key.peerId) }
+        var selectionToClear: (messages: [EngineMessage], excluded: [EngineMessage]) {
+            let messages = selectedMessages.compactMap(message)
+            let excluded = selectedPeers.flatMap { id in (allStats?.peers[id].map { Self.msgIds($0.stats) } ?? []).compactMap { selectedMessages.contains($0) ? nil : message($0) } }
+            return (messages, excluded)
         }
+
+        private func isShown(_ id: EngineMessage.Id) -> Bool { !ignoreMsgIds.contains(id) && visibility.isVisible(id.peerId) }
+        private func message(_ id: EngineMessage.Id) -> EngineMessage? { rawMessages[id].flatMap { isShown(id) ? $0 : nil } }
+        var messages: [EngineMessage.Id: EngineMessage] { rawMessages.filter { isShown($0.key) } }
         var peer: Peer? { peerId.flatMap { allStats?.peers[$0]?.peer._asPeer() } }
         var peers: [PeerId: AllStorageUsageStats.PeerStats] {
             (allStats?.peers ?? [:]).filter { !ignorePeerIds.contains($0.key) && visibility.isVisible($0.key) }
@@ -124,7 +130,7 @@ final class LoomStorageUsageSession {
                 guard let p = allStats.peers[id] else { continue }
                 size += Self.totalCount(p.stats)
                 let ids = Self.msgIds(p.stats), sizes = Self.msgSizes(p.stats)
-                for msgId in ids.subtracting(selectedMessages) { size -= sizes[msgId] ?? 0 }
+                for msgId in ids where !selectedMessages.contains(msgId) { size -= sizes[msgId] ?? 0 }
                 ignore.formUnion(ids)
             }
             for id in selectedMessages where !ignore.contains(id) { size += msgSizes[id] ?? 0 }
@@ -324,10 +330,8 @@ final class LoomStorageUsageSession {
             if all { host.clearWidgetStorage(current.peerId) }
             update { s in s.cleared = all; s.editing = false; s.selectedPeers = []; s.selectedMessages = [] }
         case .storageUsageClearSelected:
-            let current = stateValue.with { $0 }
-            let messages = current.selectedMessages.compactMap { current.messages[$0] }, peerIds = current.selectedPeers
-            let excluded = peerIds.flatMap { id in (current.allStats?.peers[id].map { Snapshot.msgIds($0.stats).subtracting(current.selectedMessages) } ?? []).compactMap { current.messages[$0] } }
-            _ = engine.resources.clearStorage(peerIds: peerIds, includeMessages: messages, excludeMessages: excluded).start(completed: refresh)
+            let current = stateValue.with { $0 }, (messages, excluded) = current.selectionToClear
+            _ = engine.resources.clearStorage(peerIds: current.selectedPeers, includeMessages: messages, excludeMessages: excluded).start(completed: refresh)
             update { $0.clearSelection(removed: messages.map(\.id), kept: excluded.map(\.id)) }
         case .storageUsageScrollTop: host.scrollTop(call)
         case .storageUsageChatToggle(let inputId):

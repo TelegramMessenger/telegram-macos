@@ -2,6 +2,14 @@
 
 import PackageDescription
 
+#if os(Windows)
+let linux: [Target.Dependency] = []
+let linuxOnly = ["LinuxSoundServerTests.swift"]
+#else
+let linux: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
+let linuxOnly: [String] = []
+#endif
+
 let audio: [Target] = [
     .target(
         name: "MediaPlayerAudio",
@@ -9,7 +17,8 @@ let audio: [Target] = [
         path: "Sources/MediaPlayerAudio"),
     .testTarget(
         name: "MediaPlayerAudioTests",
-        dependencies: ["MediaPlayerAudio", .product(name: "PlatformServices", package: "PlatformServices")]),
+        dependencies: ["MediaPlayerAudio", .product(name: "PlatformServices", package: "PlatformServices")] + linux,
+        exclude: linuxOnly),
 ]
 
 #if os(macOS)
@@ -17,11 +26,15 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
 let native: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac")]
 let nativeTests: [String] = []
+let nativeExclusions = ["Portable"]
+let portableDependencies: [Target.Dependency] = []
 #else
 let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 let platform: [Package.Dependency] = []
 let native: [Target.Dependency] = []
 let nativeTests = ["DecodedMediaTrackFrameBufferTests.swift", "MediaPlayerAudioRendererTests.swift", "MediaPlayerSurfaceTests.swift", "NativeTypesSupport.swift"]
+let nativeExclusions: [String] = []
+let portableDependencies: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")]
 #endif
 
 let package: Package
@@ -50,9 +63,9 @@ package = Package(
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])),
-            ],
-            path: "Sources/MediaPlayerCore"),
+            ] + portableDependencies,
+            path: "Sources/MediaPlayerCore",
+            exclude: nativeExclusions),
         .testTarget(
             name: "MediaPlayerCoreTests",
             dependencies: [
@@ -81,13 +94,13 @@ package = Package(
         .target(
             name: "MediaPlayerVideo",
             dependencies: [
+                "MediaPlayerAudio",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
             ],
-            path: "Sources/MediaPlayerCore",
-            sources: ["PortableSampleVideoLayer.swift"]),
+            path: "Sources/MediaPlayerCore/Portable"),
         .testTarget(name: "MediaPlayerVideoTests", dependencies: ["MediaPlayerVideo", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "LoomUI", package: "Loom"),
                                                                   .product(name: "LoomCore", package: "Loom"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC")]),
     ]

@@ -1,5 +1,5 @@
 import Foundation; import PlatformServices
-import FoundationUtils; import Colors
+import Colors
 import SwiftSignalKit
 import LoomCore
 import LoomTelegram
@@ -133,9 +133,9 @@ public final class ScreenSections {
 
     deinit { readiness.dispose() }
 
-    public func updateInsets(_ value: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
+    public func updateInsets(_ value: NSEdgeInsets) {
         insets = value
-        pages.forEach { $0.updateContainerContentInsets(value, transition: transition) }
+        pages.forEach { $0.updateContainerContentInsets(value, transition: .immediate) }
     }
 
     public func send(_ event: String, _ index: Int? = nil, _ animated: Bool = false) {
@@ -257,7 +257,7 @@ extension LoomScreenController {
         }
         state.ids = spec.ids
         sections = state
-        state.updateInsets(sectionsContainerInsets, transition: .immediate)
+        state.updateInsets(sectionsContainerInsets)
         let container = state.pager
         container.view.update(context: environment.context)
         container.view.backgroundToken = "background"
@@ -361,7 +361,7 @@ extension LoomScreenController {
         if let bar = contentSectionsBar { bar.view.handle("search", [.bool(shown), .bool(animated)]); return }
         var insets = containerContentInsets
         if shown { insets.top += searchBand?.height ?? 0 }
-        state.updateInsets(insets, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+        state.updateInsets(insets)
     }
 
     public var selectedSectionId: String? {

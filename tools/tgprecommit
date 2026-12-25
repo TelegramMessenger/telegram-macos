@@ -31,7 +31,7 @@ Checks: forbidden files (.loomb, symlinks, moved submodule pointers), no comment
 Localizable.strings stays UTF-16, localization accessors are fresh, tools/lint-deps (when present), no new full-window
 modal progress (tools/lint-modal-progress, for Swift and .loom changes), no new NSView use across app and package sources,
 no new native UI in feature code (tools/lint-native-ui; AppKit dependency growth only warns), no new platform API calls
-outside PlatformMac (tools/lint-platform), no new AppKit, UIKit or other Apple UI framework imports outside the platform layers
+outside PlatformMac (tools/lint-platform), no new whole file or class behind a platform gate (tools/lint-platform-gates), no new AppKit, UIKit or other Apple UI framework imports outside the platform layers
 (tools/lint-portable), no Loom screen registered in Swift (tools/lint-screen-registrations), screen libraries that only shrink (tools/lint-libraries, for
 *LoomLibrary*.swift changes), skin branches
 (tools/lint-skin-branches), raw visual markup in done waves and contracts redefined in core screens (tools/lint-skin-coverage,
@@ -44,6 +44,7 @@ STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 ALLOWED_GITLINKS = ("packages/Loom", "tools/agent-harness")
 COMMENT_MARKERS = ("//TODOLANG", "//TODOLOOM(", "// swift-tools-version", "//swift-tools-version")
 WINDOWS = os.name == "nt"
+MACOS = sys.platform == "darwin"
 
 
 def git(*arguments, check=False):
@@ -341,6 +342,13 @@ def check_portable(change, report):
     run_tool("portable packages (tools/lint-portable --ci)", [sys.executable, "-B", os.path.join(ROOT, "tools", "lint-portable"), "--ci"], report)
 
 
+def check_platform_gates(change, report):
+    if not change.paths((".swift",)) and not [p for p in change.paths(include_deleted=True) if p.startswith("tools/lint-platform-gates")]:
+        report.add("platform gates", "skip", ["no Swift changes"])
+        return
+    run_tool("platform gates (tools/lint-platform-gates --ci)", [sys.executable, "-B", os.path.join(ROOT, "tools", "lint-platform-gates"), "--ci"], report)
+
+
 def check_screen_registry(change, report):
     if not change.paths((".swift",)) and not [p for p in change.paths(include_deleted=True) if p.startswith("tools/lint-screen-registrations") or p.endswith("TelegramLibraries.json")]:
         report.add("screen registry", "skip", ["no Swift or library changes"])
@@ -402,7 +410,8 @@ def check_skins(change, report):
         report.add("skin gates", "skip", ["tools/skins/verify requires the macOS LoomTelegramCLI, unavailable on Windows"])
         return
     base = change.fork_point() if change.mode == "base" else "HEAD"
-    verify = [sys.executable, "-B", os.path.join(ROOT, "tools", "skins", "verify"), "--base", base]
+    skins = ["builtin"] if not MACOS and not os.environ.get("LOOM_BIN") else []
+    verify = [sys.executable, "-B", os.path.join(ROOT, "tools", "skins", "verify"), *skins, "--base", base]
     if shared:
         run_tool("skin gates (tools/skins/verify)", verify, report, timeout=1800)
     else:
@@ -684,6 +693,7 @@ def main(argv):
     check_native_ui(change, report)
     check_platform(change, report)
     check_portable(change, report)
+    check_platform_gates(change, report)
     check_screen_registry(change, report)
     check_libraries(change, report)
     check_skin_branches(change, report)

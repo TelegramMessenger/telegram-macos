@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -17,6 +18,7 @@ public enum ExportMediaRender {
     case checklist(title: String, items: [(text: String, completed: Bool)])
     case webpage(siteName: String?, title: String?, text: String?, url: String?, photo: String?, accent: String?)
     case unsupported(title: String, status: String?)
+    indirect case unavailable(ExportMediaRender)
 
     static func poll(_ poll: TelegramMediaPoll) -> ExportMediaRender {
         let results = ExportPollResults(poll)
@@ -124,7 +126,7 @@ final class ChatExportHtmlWriter {
     private let timeFormatter: DateFormatter
     private let fullDateFormatter: DateFormatter
 
-    init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil) {
+    init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil, locale: Locale = SystemLanguage.formats) {
         self.baseURL = baseURL
         self.chatName = chatName
         self.headerAvatarSrc = avatarSrc
@@ -139,14 +141,17 @@ final class ChatExportHtmlWriter {
         self.dayFormatter = day
 
         let divider = DateFormatter()
+        divider.locale = locale
         divider.dateFormat = "d MMMM yyyy"
         self.dividerFormatter = divider
 
         let time = DateFormatter()
+        time.locale = locale
         time.dateFormat = "HH:mm"
         self.timeFormatter = time
 
         let full = DateFormatter()
+        full.locale = locale
         full.dateFormat = "d MMMM yyyy, HH:mm:ss"
         self.fullDateFormatter = full
     }
@@ -357,16 +362,19 @@ final class ChatExportHtmlWriter {
 
     private static let notIncluded = "Not included, change data exporting settings to download."
 
-    func renderMedia(_ media: ExportMediaRender) throws -> String {
+    func renderMedia(_ media: ExportMediaRender, unavailable: String? = nil) throws -> String {
+        let missing = unavailable ?? Self.notIncluded
         switch media {
+        case let .unavailable(media):
+            return try renderMedia(media, unavailable: "Unavailable, please try again later.")
         case let .photo(src, width, height):
             if let src = src {
                 let style = sizeStyle(width, height)
                 return try imageAttachment(kind: "photo", href: src, source: src, size: style)
             }
-            return try mediaBlock(type: "photo", href: nil, thumb: nil, title: "Photo", description: nil, status: Self.notIncluded)
+            return try mediaBlock(type: "photo", href: nil, thumb: nil, title: "Photo", description: nil, status: missing)
         case let .video(thumb, nil, duration, _, _):
-            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: "Video", description: duration, status: Self.notIncluded)
+            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: "Video", description: duration, status: missing)
         case let .video(thumb, src?, duration, width, height):
             if let thumb = thumb {
                 let style = sizeStyle(width, height)
@@ -374,14 +382,14 @@ final class ChatExportHtmlWriter {
             }
             return try mediaBlock(type: "video", href: src, thumb: nil, title: "Video", description: nil, status: duration)
         case let .gif(thumb, nil):
-            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: "GIF", description: nil, status: Self.notIncluded)
+            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: "GIF", description: nil, status: missing)
         case let .gif(thumb, src?):
             if let thumb = thumb {
                 return try videoAttachment(href: src, thumb: thumb, size: "", gif: true)
             }
             return try mediaBlock(type: "video", href: src, thumb: nil, title: "GIF", description: nil, status: nil)
         case let .roundVideo(thumb, nil, duration):
-            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: "Video message", description: duration, status: Self.notIncluded)
+            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: "Video message", description: duration, status: missing)
         case let .roundVideo(thumb, src?, duration):
             if let thumb = thumb {
                 return try videoAttachment(href: src, thumb: thumb, size: " style=\"border-radius: 50%\"", duration: duration, round: true)
@@ -396,13 +404,13 @@ final class ChatExportHtmlWriter {
                     return try imageAttachment(kind: "sticker", wrap: wrap, href: src, source: source, size: style)
                 }
             }
-            return try mediaBlock(type: "photo", href: src, thumb: nil, title: "Sticker\(emoji.map { " \($0)" } ?? "")", description: nil, status: nil)
+            return try mediaBlock(type: "photo", href: src, thumb: src == nil ? thumb : nil, title: "Sticker\(emoji.map { " \($0)" } ?? "")", description: nil, status: src == nil ? unavailable : nil)
         case let .voice(src, status):
-            return try mediaBlock(type: "voice_message", href: src, thumb: nil, title: "Voice message", description: nil, status: status)
+            return try mediaBlock(type: "voice_message", href: src, thumb: nil, title: "Voice message", description: nil, status: src == nil ? unavailable ?? status : status)
         case let .audio(src, title, status):
-            return try mediaBlock(type: "audio_file", href: src, thumb: nil, title: title, description: nil, status: status)
+            return try mediaBlock(type: "audio_file", href: src, thumb: nil, title: title, description: nil, status: src == nil ? unavailable ?? status : status)
         case let .file(src, thumb, title, status):
-            return try mediaBlock(type: "file", href: src, thumb: thumb, title: title, description: nil, status: status)
+            return try mediaBlock(type: "file", href: src, thumb: thumb, title: title, description: nil, status: src == nil ? unavailable ?? status : status)
         case let .contact(firstName, lastName, phone):
             let name = [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ")
             return try mediaBlock(type: "contact", href: nil, thumb: nil, title: name.isEmpty ? phone : name, description: nil, status: phone)

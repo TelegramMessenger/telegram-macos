@@ -189,21 +189,15 @@ final class MacSampleSynchronizer: PlatformSampleSynchronizer {
 }
 
 final class MacAudioSampleNormalizer: PlatformAudioSampleNormalizer {
-    private struct TimingState {
-        var sampleRate: CMTimeScale
-        var anchorPts: CMTime
-        var nextSampleOffset: Int64
-    }
-
-    private var state: TimingState?
+    private var continuity = PlatformAudioContinuity<CMTime>()
 
     func reset() {
-        state = nil
+        continuity.reset()
     }
 
     func normalize(_ sample: AnyObject) -> AnyObject {
         guard let sampleBuffer = sampleBuffer(from: sample) else {
-            state = nil
+            continuity.reset()
             return sample
         }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
@@ -211,7 +205,7 @@ final class MacAudioSampleNormalizer: PlatformAudioSampleNormalizer {
         guard pts.seconds.isFinite, sampleCount > 0,
               let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
               let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription) else {
-            state = nil
+            continuity.reset()
             return sampleBuffer
         }
 
@@ -219,44 +213,20 @@ final class MacAudioSampleNormalizer: PlatformAudioSampleNormalizer {
         let roundedSampleRate = sampleRateValue.rounded()
         guard sampleRateValue.isFinite, roundedSampleRate > 0.0, roundedSampleRate <= Double(Int32.max),
               abs(sampleRateValue - roundedSampleRate) < 0.001 else {
-            state = nil
-            return sampleBuffer
-        }
-        let sampleRate = CMTimeScale(roundedSampleRate)
-        let sampleCountValue = Int64(sampleCount)
-
-        guard var currentState = state, currentState.sampleRate == sampleRate else {
-            state = TimingState(sampleRate: sampleRate, anchorPts: pts, nextSampleOffset: sampleCountValue)
+            continuity.reset()
             return sampleBuffer
         }
 
-        let expectedPts = CMTimeAdd(currentState.anchorPts, CMTime(value: currentState.nextSampleOffset, timescale: currentState.sampleRate))
-        let inputDelta = CMTimeSubtract(pts, expectedPts).seconds
-        guard inputDelta.isFinite, abs(inputDelta) <= 2.0 / 1000.0 else {
-            state = TimingState(sampleRate: sampleRate, anchorPts: pts, nextSampleOffset: sampleCountValue)
-            return sampleBuffer
+        var normalized = sampleBuffer
+        continuity.add(Int64(sampleCount), sampleRate: CMTimeScale(roundedSampleRate), at: pts,
+                       expected: { CMTimeAdd($0, CMTime(value: $1, timescale: $2)) },
+                       seconds: { CMTimeSubtract($1, $0).seconds }) { due in
+            guard CMTimeCompare(pts, due) != 0 else { return true }
+            guard let shifted = shiftedSampleBuffer(sampleBuffer, by: CMTimeSubtract(due, pts)) else { return false }
+            normalized = shifted
+            return true
         }
-
-        let normalizedSampleBuffer: CMSampleBuffer
-        if CMTimeCompare(pts, expectedPts) == 0 {
-            normalizedSampleBuffer = sampleBuffer
-        } else {
-            let timeOffset = CMTimeSubtract(expectedPts, pts)
-            guard let updatedSampleBuffer = shiftedSampleBuffer(sampleBuffer, by: timeOffset) else {
-                state = TimingState(sampleRate: sampleRate, anchorPts: pts, nextSampleOffset: sampleCountValue)
-                return sampleBuffer
-            }
-            normalizedSampleBuffer = updatedSampleBuffer
-        }
-
-        let (nextSampleOffset, overflow) = currentState.nextSampleOffset.addingReportingOverflow(sampleCountValue)
-        if overflow {
-            state = TimingState(sampleRate: sampleRate, anchorPts: pts, nextSampleOffset: sampleCountValue)
-        } else {
-            currentState.nextSampleOffset = nextSampleOffset
-            state = currentState
-        }
-        return normalizedSampleBuffer
+        return normalized
     }
 }
 
@@ -297,38 +267,28 @@ final class MacSampleBuffers: PlatformSampleBuffers {
     func isVideoPreroll(_ sample: AnyObject, before: Double?, seekingVideo: Bool) -> Bool {
         guard let before, let buffer = sampleBuffer(from: sample) else { return false }
         let start = CMSampleBufferGetPresentationTimeStamp(buffer)
-        guard start.seconds < before else { return false }
-        guard seekingVideo, CMSampleBufferGetImageBuffer(buffer) != nil else { return true }
-        let end = CMTimeAdd(start, CMSampleBufferGetDuration(buffer)).seconds
-        return !end.isFinite || end <= before
+        return PlatformSampleRules.isPreroll(start: start.seconds, before: before, seekingVideo: seekingVideo,
+                                             isPicture: { CMSampleBufferGetImageBuffer(buffer) != nil },
+                                             end: { CMTimeAdd(start, CMSampleBufferGetDuration(buffer)).seconds })
     }
 
     func audioSampleAfterSeek(_ sample: AnyObject, from: Double?) -> AnyObject? {
         guard let from else { return sample }
         guard let buffer = sampleBuffer(from: sample) else { return nil }
         let start = CMSampleBufferGetPresentationTimeStamp(buffer)
-        guard start.seconds < from else { return buffer }
-        let end = CMTimeAdd(start, CMSampleBufferGetDuration(buffer)).seconds
-        guard end.isFinite, end > from else { return nil }
-
-        let count = CMSampleBufferGetNumSamples(buffer)
-        var lower = 1
-        var upper = count
-        while lower < upper {
-            let index = lower + (upper - lower) / 2
+        return PlatformSampleRules.audioAfterSeek(buffer, from: from, start: start.seconds,
+                                                  end: { CMTimeAdd(start, CMSampleBufferGetDuration(buffer)).seconds },
+                                                  count: { CMSampleBufferGetNumSamples(buffer) },
+                                                  time: { index in
             var timing = CMSampleTimingInfo()
             guard CMSampleBufferGetSampleTimingInfo(buffer, at: index, timingInfoOut: &timing) == noErr else { return nil }
-            if timing.presentationTimeStamp.seconds < from {
-                lower = index + 1
-            } else {
-                upper = index
-            }
-        }
-        guard lower < count else { return nil }
-        let range = CFRange(location: lower, length: count - lower)
-        var result: CMSampleBuffer?
-        guard CMSampleBufferCopySampleBufferForRange(allocator: nil, sampleBuffer: buffer, sampleRange: range, sampleBufferOut: &result) == noErr else { return nil }
-        return result
+            return timing.presentationTimeStamp.seconds
+        }, tail: { first, count in
+            var result: CMSampleBuffer?
+            let range = CFRange(location: first, length: count)
+            guard CMSampleBufferCopySampleBufferForRange(allocator: nil, sampleBuffer: buffer, sampleRange: range, sampleBufferOut: &result) == noErr else { return nil }
+            return result
+        })
     }
 
     func videoPresentationDimensions(_ sample: AnyObject) -> CGSize {

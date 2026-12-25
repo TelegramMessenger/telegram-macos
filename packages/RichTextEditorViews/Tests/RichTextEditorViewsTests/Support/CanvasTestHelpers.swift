@@ -1,10 +1,10 @@
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
+import LoomCore
+import LoomUI
+import PlatformServices
 @testable import RichTextEditorViews
 import RichTextEditorCore
+import XCTest
 
 final class FakePasteboard: TextPasteboard {
     var string: String? { didSet { richFragment = nil } }
@@ -16,9 +16,17 @@ func cell(_ id: String, _ text: String) -> Cell {
     Cell(id: BlockID(id), blocks: [.paragraph(ParagraphBlock(id: BlockID(id + "p"), runs: [TextRun(text: text)]))])
 }
 
-#if os(macOS)
-private var retainedTestWindows: [NSWindow] = []
-#endif
+private var retainedTestWindows: [TestWindow] = []
+
+@discardableResult
+func showInWindow(_ view: TestHostView) -> TestWindow {
+    let window = makeTestWindow()
+    guard let content = window.contentView else { preconditionFailure("The window has no content") }
+    content.addSubview(view)
+    view.frame = content.bounds
+    window.makeFirstResponder(view)
+    return window
+}
 
 @available(macOS 12, *)
 func makeCanvas(_ blocks: [Block], width: CGFloat = 320, height: CGFloat = 600, host: Bool = false) -> DocumentCanvasSession {
@@ -27,19 +35,11 @@ func makeCanvas(_ blocks: [Block], width: CGFloat = 320, height: CGFloat = 600, 
 
 @available(macOS 12, *)
 func makeCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320, height: CGFloat = 600, host: Bool = false) -> DocumentCanvasSession {
+    prepareTestPlatform()
     let v = DocumentCanvasSession()
     v.setModelBlocks(blocks, width: width)
     v.frame = CGRect(x: 0, y: 0, width: width, height: height)
-    #if os(macOS)
-    if host {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800),
-                         styleMask: [.borderless], backing: .buffered, defer: false)
-        w.contentView?.addSubview(v.view)
-        v.view.frame = w.contentView!.bounds
-        w.makeFirstResponder(v.view)
-        retainedTestWindows.append(w)
-    }
-    #endif
+    if host { retainedTestWindows.append(showInWindow(v.view)) }
     v.layoutSubtreeIfNeeded()
     return v
 }
@@ -115,39 +115,89 @@ func hasTable(_ v: DocumentCanvasSession) -> Bool {
     v.currentBlocks().contains { if case .table = $0 { return true } else { return false } }
 }
 
-#if os(macOS)
 @available(macOS 12, *)
-func pressReturn(_ v: DocumentCanvasSession, shift: Bool, in win: NSWindow) {
-    pressReturn(v, shift: shift, window: win.windowNumber)
+func pressReturn(_ canvas: DocumentCanvasSession, keyCode: UInt16 = 36, shift: Bool = false, in window: LoomPlatformWindow? = nil) {
+    sendKey(keyEvent("\r", code: keyCode, shift: shift, in: window), to: canvas)
 }
 
 @available(macOS 12, *)
-func pressReturn(_ canvas: DocumentCanvasSession, keyCode: UInt16 = 36, shift: Bool = false, window: Int = 0) {
-    let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? [.shift] : [],
-                                 timestamp: 0, windowNumber: window, context: nil, characters: "\r",
-                                 charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: keyCode)!
-    canvas.view.keyDown(with: event)
+func shownParagraph(_ attribute: Any?, _ expected: PlatformParagraph) -> PlatformParagraph? {
+    (attribute as? NSObject)?.isEqual(expected.attribute) == true ? expected : nil
 }
 
 @available(macOS 12, *)
-func hostedBlocks(_ provider: @escaping (String, String, Bool, CGFloat) -> NSView?) -> (String, String, Bool, CGFloat) -> HostedMediaBlock? {
+func shownParagraph(of box: BlockBox) -> PlatformParagraph? {
+    shownParagraph(box.layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil),
+                   box.mapper.styleSheet.paragraphStyle(for: box.style, attributes: box.displayParagraphAttributes, list: box.listMembership))
+}
+
+@available(macOS 12, *)
+class AppKitTestCase: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        prepareTestPlatform()
+    }
+
+    func host(_ paragraphs: [ParagraphBlock]) -> (DocumentCanvasSession, TestWindow) { host(blocks: paragraphs.map { .paragraph($0) }) }
+
+    func host(blocks: [Block]) -> (DocumentCanvasSession, TestWindow) {
+        let canvas = DocumentCanvasSession()
+        canvas.setBlocks(blocks, width: 400)
+        let window = hostInWindow(canvas)
+        canvas.layoutSubtreeIfNeeded()
+        return (canvas, window)
+    }
+
+    @discardableResult
+    func hostInWindow(_ canvas: DocumentCanvasSession) -> TestWindow { showInWindow(canvas.view) }
+
+    @discardableResult
+    func hostInWindow(_ view: TestHostView) -> TestWindow { showInWindow(view) }
+}
+
+@available(macOS 12, *)
+func hostedBlocks(_ provider: @escaping (String, String, Bool, CGFloat) -> TestHostView?) -> (String, String, Bool, CGFloat) -> HostedMediaBlock? {
     { kind, mediaID, spoiler, width in provider(kind, mediaID, spoiler, width).map { HostedMediaBlock(view: $0) } }
 }
 
 @available(macOS 12, *)
-func hostedTiles(_ provider: @escaping (String, Bool, CGSize) -> NSView?) -> (String, Bool, CGSize) -> HostedMediaBlock? {
+func hostedTiles(_ provider: @escaping (String, Bool, CGSize) -> TestHostView?) -> (String, Bool, CGSize) -> HostedMediaBlock? {
     { mediaID, spoiler, size in provider(mediaID, spoiler, size).map { HostedMediaBlock(view: $0) } }
 }
 
 @available(macOS 12, *)
-func hostedSlider(_ provider: @escaping ([String], [Bool], CGFloat, NSView?) -> NSView?) -> ([String], [Bool], CGFloat, HostedMediaBlock?) -> HostedMediaBlock? {
+func hostedSlider(_ provider: @escaping ([String], [Bool], CGFloat, TestHostView?) -> TestHostView?) -> ([String], [Bool], CGFloat, HostedMediaBlock?) -> HostedMediaBlock? {
     { ids, spoilers, width, current in
         provider(ids, spoilers, width, current?.view.appKitView).map { view in current.flatMap { $0.view === view ? $0 : nil } ?? HostedMediaBlock(view: view) }
     }
 }
 
 @available(macOS 12, *)
-func hostedControls(_ provider: @escaping (MediaControlsContext) -> NSView?) -> (MediaControlsContext) -> HostedMediaControls? {
+func hostedControls(_ provider: @escaping (MediaControlsContext) -> TestHostView?) -> (MediaControlsContext) -> HostedMediaControls? {
     { context in provider(context).map { HostedMediaControls(view: $0, context: context) } }
 }
-#endif
+
+@available(macOS 12, *)
+extension DocumentCanvasSession {
+    func box(containingGlobal pos: Int) -> (box: CanvasBlock, local: Int)? {
+        for box in boxes where pos >= box.textStart && pos <= box.textStart + box.textLength { return (box, pos - box.textStart) }
+        return nil
+    }
+
+    func setParagraphs(_ paragraphs: [ParagraphBlock], width: CGFloat) { setBlocks(paragraphs.map { .paragraph($0) }, width: width) }
+    func currentParagraphs() -> [ParagraphBlock] { boxes.compactMap { ($0 as? BlockBox)?.currentParagraph() } }
+
+    func mediaBoxesInSelection<T: CanvasBlock>(of type: T.Type) -> [T] {
+        guard selFrom != selTo else { return [] }
+        return boxes.compactMap { box in
+            guard let media = box as? T, selFrom <= media.nodeStart, media.nodeStart < selTo else { return nil }
+            return media
+        }
+    }
+}
+
+extension PlatformColor {
+    static let purple = PlatformColor(red: 0.5, green: 0, blue: 0.5)
+    static let red = PlatformColor(red: 1, green: 0, blue: 0)
+    static let blue = PlatformColor(red: 0, green: 0, blue: 1)
+}

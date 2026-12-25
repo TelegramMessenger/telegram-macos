@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import LoomCore
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -43,9 +44,8 @@ final class ButtonRowTests: AppKitTestCase {
     func test_packingAlignmentRTLWrappingTruncationBadgesAndArtwork() throws {
         for title in ["Open", "Test 👻", "", "Long clipped label with several letters"] {
             let a = mapper.buttonAttachment(button: button(title), isBlockPill: true, maxWidth: 120)
-            let img = try XCTUnwrap(a.attachmentImage as? NSImage)
-            XCTAssertGreaterThan(img.size.width, 0)
-            XCTAssertGreaterThan(img.size.height, 0)
+            XCTAssertGreaterThan(a.size.width, 0)
+            XCTAssertGreaterThan(a.size.height, 0)
         }
 
         XCTAssertTrue(pack([], alignment: .justify, width: 300).frames.isEmpty)
@@ -125,9 +125,9 @@ final class ButtonRowTests: AppKitTestCase {
         let attrs = mapper.attributes(for: ca, style: .body)
         let inline = try XCTUnwrap(ButtonTextAttachment.attribute(attrs[.attachment]))
         XCTAssertEqual(mapper.characterAttributes(from: attrs).button, ca.button)
-        XCTAssertEqual(inline.label.firstFont, NSFont.systemFont(ofSize: metrics.inlineFontSize, weight: .medium))
+        XCTAssertEqual(inline.label.firstFont, LoomFont.systemFont(ofSize: metrics.inlineFontSize, weight: .medium))
         XCTAssertEqual(mapper.buttonAttachment(button: ca.button!, isBlockPill: true, maxWidth: nil).label.firstFont,
-                       NSFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold))
+                       LoomFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold))
 
         var linkCa = CharacterAttributes(); linkCa.button = ButtonRef(label: [TextRun(text: "Tap")], action: .url("https://t.me"), isLink: true)
         let linkAtt = try XCTUnwrap(ButtonTextAttachment.attribute(mapper.attributes(for: linkCa, style: .body)[.attachment]))
@@ -142,7 +142,7 @@ final class ButtonRowTests: AppKitTestCase {
         var eAttrs = CharacterAttributes(); eAttrs.emoji = EmojiRef(id: "42", instanceID: "i1")
         let withCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: "Go "), TextRun(text: "\u{FFFC}", attributes: eAttrs)], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
         let plainCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: "Go ")], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
-        let pillFont = NSFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold)
+        let pillFont = LoomFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold)
         XCTAssertEqual(withCE.size.width - plainCE.size.width, pillFont.ascender - pillFont.descender, accuracy: 0.5)
         XCTAssertEqual(withCE.label.size.width, withCE.size.width - withCE.horizontalPadding * 2, accuracy: 1.0)
     }

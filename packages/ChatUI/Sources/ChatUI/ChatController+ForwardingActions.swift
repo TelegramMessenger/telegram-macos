@@ -1,4 +1,5 @@
 import ChatModeTypes
+import InputDataUI
 
 extension ChatController {
     func installForwardingActions() {
@@ -22,9 +23,8 @@ extension ChatController {
             if let customChatContents = strongSelf.chatInteraction.mode.customChatContents, customChatContents.canForwardMessages {
                 journey?.discard()
                 if let object = customChatContents.forwardObject(messages.map { $0.id }) {
-                    ChatUIHooks.shared.showShare(context, object) {
-                        strongSelf.chatInteraction.update({ $0.withoutSelectionState() })
-                    }
+                    strongSelf.chatInteraction.update({ $0.withoutSelectionState() })
+                    LoomScreens.present("share.modal", context: object.context, native: ["share": object], window: context.window)
                 }
                 return
             }

@@ -26,10 +26,21 @@ public func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows
 }
 #endif
 
+public extension NSNumber {
+    var isBoolean: Bool {
+        return ["B", "c"].contains(String(cString: self.objCType))
+    }
+}
+
 public func posix_open(_ path: String, _ flags: Int32) -> Int32 {
     return posix_open(path, flags, 0)
 }
 
 public func posix_fcntl(_ descriptor: Int32, _ command: Int32) -> Int32 {
     return posix_fcntl(descriptor, command, 0)
+}
+
+public final class LAContext {
+    public init() {
+    }
 }

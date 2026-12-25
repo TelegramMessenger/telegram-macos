@@ -13,11 +13,10 @@ extension WebmExportReader {
             self.init(fps: fallbackFps)
             return
         }
-        var metadata = stat()
-        if lstat(path, &metadata) != 0, errno == ENOENT {
+        do { _ = try FileManager.default.attributesOfItem(atPath: path) } catch CocoaError.fileReadNoSuchFile {
             self.init(fps: fallbackFps) { .end }
             return
-        }
+        } catch {}
         guard let source = IsolatedVideoSource.openAndWait(path: path) else {
             self.init(fps: fallbackFps)
             return
@@ -138,10 +137,17 @@ public final class IsolatedVideoSource {
                     }
                     guard case let .success(stream) = result else { completion(nil); return }
                     guard !isCancelled() else { stream.close(); completion(nil); return }
-                    stream.read { result in
-                        guard !isCancelled(), case let .success(.video(first)) = result else { stream.close(); completion(nil); return }
-                        completion(IsolatedVideoSource(stream: stream, first: first, capacity: capacity))
+                    func readFirst() {
+                        stream.read { result in
+                            if case .failure(.busy) = result, !isCancelled(), DispatchTime.now() < deadline {
+                                queue.asyncAfter(deadline: .now() + busy.next()) { readFirst() }
+                                return
+                            }
+                            guard !isCancelled(), case let .success(.video(first)) = result else { stream.close(); completion(nil); return }
+                            completion(IsolatedVideoSource(stream: stream, first: first, capacity: capacity))
+                        }
                     }
+                    readFirst()
                 }
             }
             attempt()

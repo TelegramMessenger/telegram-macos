@@ -6,11 +6,16 @@ struct SvgPen {
     }
 
     private(set) var x: Float = 0, y: Float = 0
+    var expectsFlag: Bool { isStrict && command | 32 == UInt8(ascii: "a") && (values.count == 3 || values.count == 4) }
     private var controlX: Float = 0, controlY: Float = 0
     private var command: UInt8 = 0, needed = 0
     private var values: [Float] = []
+    private let isStrict: Bool
+
+    init(isStrict: Bool) { self.isStrict = isStrict }
 
     mutating func start(_ command: UInt8) {
+        if isStrict, Self.family(command) != Self.family(self.command) { (controlX, controlY) = (x, y) }
         (self.command, needed) = (command, Self.count(command))
         if command | 32 == UInt8(ascii: "m") || command | 32 == UInt8(ascii: "z") { values = [] }
     }
@@ -52,6 +57,14 @@ struct SvgPen {
             return .none
         }
         return .line(x, y)
+    }
+
+    private static func family(_ command: UInt8) -> Int {
+        switch command | 32 {
+        case UInt8(ascii: "c"), UInt8(ascii: "s"): return 1
+        case UInt8(ascii: "q"), UInt8(ascii: "t"): return 2
+        default: return 0
+        }
     }
 
     private static func count(_ command: UInt8) -> Int {

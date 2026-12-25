@@ -78,7 +78,7 @@ export func modifiersOf(text) {
 
 export func label(text) {
     let symbols = map(modifiersOf(text), m => modifierSymbols[m] ?? "")
-    return join(symbols, "") + (keySymbols[keyOf(text)] ?? keyOf(text))
+    return keyLabel(join(symbols, "") + (keySymbols[keyOf(text)] ?? keyOf(text)))
 }
 
 export func labels(keys) = join(map(keys, k => label(k)), " / ")

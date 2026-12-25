@@ -1,4 +1,5 @@
 import argparse
+import functools
 import os
 import re
 import shutil
@@ -16,6 +17,7 @@ REPO = HERE.parent.parent
 IOS = REPO / "submodules/telegram-ios"
 SUB = IOS / "submodules"
 SERVICES = REPO / "packages/PlatformServices"
+WALLET_ENGINE = REPO / "packages/WalletEngine" / ("wallet_engineFFI.xcframework" if sys.platform == "darwin" else "Sources/wallet_engineFFI")
 PATCH = HERE / "Patches/engine.patch"
 GENERATOR_REVISION = "52a7bbfe55^"
 TOOLS = {"git": "install Git", "swift": "install Swift 6.2 or newer from swift.org"}
@@ -29,10 +31,14 @@ SWIFT_SOURCES = {
     "SimBindRules": SUB / "SimBindRules/Sources",
     "RichTextEditorCore": SUB / "TelegramUI/Components/RichTextEditor/Sources/RichTextEditorCore",
     "FlatBuffers": SUB / "TelegramCore/FlatBuffers/Sources",
+    "PasscodeCore": SUB / "PasscodeCore/Sources",
+    "PasscodeCoreTests": SUB / "PasscodeCore/Tests/PasscodeCoreTests",
     "Postbox": SUB / "Postbox/Sources",
     "TelegramCore": SUB / "TelegramCore/Sources",
     "MTProtoRustEngine": SUB / "MTProtoRustEngine/Sources/MTProtoRustEngine",
     "MTProtoRustEngineMapping": SUB / "MTProtoRustEngine/Sources/MTProtoRustEngineMapping",
+    "WalletContext": SUB / "WalletContext/Sources",
+    "WalletContextTests": SUB / "WalletContext/Tests",
 }
 
 TREES = {
@@ -44,19 +50,24 @@ TREES = {
 
 FILES = {
     "Sources/MTProtoEngineFFI/include/mtproto_engine.h": IOS / "third-party/mtproto-engine/crates/mtproto-ffi/include/mtproto_engine.h",
+    "Sources/PasscodeAccountManager/AccountManagerIntegration.swift": SUB / "PasscodeCore/Sources/AccountManagerIntegration.swift",
     "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
 }
 
 PARTS = (".cargo", "Sources", "Tests", "engine", "native")
 EDITED = ("Sources", "engine")
 SERVICES_PACKAGE = 'let servicesPackage = "'
-LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
+HAS_WALLET_ENGINE = "let hasWalletEngine = "
 
 EXCLUDED = {
     "mtproto-engine": ["bench", "docs", "fuzz", "security", "scripts"],
 }
 
 DROPPED = [
+    "Sources/PasscodeCore/AccountManagerIntegration.swift",
+    "Sources/PasscodeCore/PasscodeKeychainScope.swift",
+    "Sources/PasscodeCoreTests/PasscodeKeychainScopeDecisionTests.swift",
+    "Sources/PasscodeCoreTests/PasscodeKeychainScopeTests.swift",
     "Sources/Postbox/MappedFile.swift",
     "Sources/MTProtoRustEngine/RustCarrierStreams.swift",
     "Sources/MTProtoRustEngine/RustStreamHost.swift",
@@ -66,7 +77,7 @@ DROPPED = [
 POSIX_CALLS = "open close read write pread pwrite lseek ftruncate fsync fcntl flock lstat fstat unlink rename mkdir rmdir opendir readdir closedir link utime chmod usleep gettimeofday localtime_r gmtime_r timegm getpid getuid".split()
 POSIX_TYPES = "dirent DIR utimbuf timeval".split()
 POSIX_VALUES = "O_RDONLY O_WRONLY O_RDWR O_APPEND O_CREAT O_TRUNC O_EXCL S_IFMT S_IFDIR S_IFREG S_IFLNK S_IRWXU S_IRUSR S_IWUSR S_IXUSR LOCK_SH LOCK_EX LOCK_NB LOCK_UN F_GETFD F_GETPATH F_FULLFSYNC DT_UNKNOWN DT_DIR DT_REG DT_LNK".split()
-POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit"}
+POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit", "PasscodeCore"}
 
 RENAMES = [
     (re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
@@ -82,6 +93,9 @@ RENAMES = [
 ]
 
 COMMON_RENAMES = [
+    (re.compile(r"^import CryptoKit$", re.M), "import PortableCrypto"),
+    (re.compile(r"^import LocalAuthentication\n", re.M), ""),
+    (re.compile(r"^import (Darwin|Security)$", re.M), r"#if canImport(\1)\nimport \1\n#endif"),
     (re.compile(r"^import CoreGraphics$", re.M), "#if canImport(CoreGraphics)\nimport CoreGraphics\n#else\nimport Foundation\n#endif"),
     (re.compile(r"\blet thread = pthread_self\(\)"), "let thread: pthread_t! = pthread_self()"),
     (re.compile(r"\bclock_gettime_nsec_np\((CLOCK_\w+)\)"), r"posix_clock_nanoseconds(POSIX_\1)"),
@@ -96,8 +110,13 @@ def run(*command, cwd=None, **options):
     return subprocess.run([str(part) for part in command], cwd=cwd, check=True, **options)
 
 
+@functools.cache
+def linked_paths():
+    return files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
+
+
 def copy(source, target):
-    files.copy(source, target, EXCLUDED.get(source.name, ()), LINKED)
+    files.copy(source, target, EXCLUDED.get(source.name, ()), linked_paths())
 
 
 def reduced_lean_io(source):
@@ -252,7 +271,8 @@ def patch(base, pristine=None, recorded=None):
 
 
 def manifest():
-    return read(HERE / "Package.swift").replace(SERVICES_PACKAGE, SERVICES_PACKAGE + SERVICES.resolve().as_posix(), 1)
+    text = read(HERE / "Package.swift").replace(SERVICES_PACKAGE, SERVICES_PACKAGE + SERVICES.resolve().as_posix(), 1)
+    return text.replace(HAS_WALLET_ENGINE + "false", HAS_WALLET_ENGINE + str(WALLET_ENGINE.is_dir()).lower(), 1)
 
 
 def check_folder(output):

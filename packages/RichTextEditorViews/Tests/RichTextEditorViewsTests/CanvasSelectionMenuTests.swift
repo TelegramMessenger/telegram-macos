@@ -1,10 +1,10 @@
 import XCTest
-import AppKit
+import Foundation
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class CanvasSelectionMenuTests: XCTestCase {
+final class CanvasSelectionMenuTests: AppKitTestCase {
     func canvas() -> DocumentCanvasSession {
         let v = makeCanvas([
             para("h", "Hello world"),
@@ -72,8 +72,7 @@ final class CanvasEditMenuActionTests: AppKitTestCase {
         canvas.pasteboard = FakePasteboard()
         var pick: ((String) -> Void)?
         canvas.menuPresenter = { pick = $0.pick }
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: click, modifierFlags: [], timestamp: 0,
-                                                    windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let event = pointerEvent(.rightMouseDown, at: click, in: nil)
         canvas.presentContextMenu(for: event)
         return try XCTUnwrap(pick)
     }
@@ -89,7 +88,7 @@ final class CanvasEditMenuActionTests: AppKitTestCase {
         canvas.selectionActions.lookUp = { definitions.append(($0, $1, $2)) }
         canvas.selectionActions.share = { shares.append(($0, $1, $2)) }
 
-        func check(_ pick: (String) -> Void, text: String, from: Int, window: NSWindow) throws {
+        func check(_ pick: (String) -> Void, text: String, from: Int, window: TestWindow) throws {
             let rect = canvas.caretRect(forGlobal: from)
             let corner = CGPoint(x: rect.minX, y: rect.maxY)
             let content = try XCTUnwrap(window.contentView)
@@ -115,7 +114,7 @@ final class CanvasEditMenuActionTests: AppKitTestCase {
         try check(openMenu(canvas), text: "Hello", from: start, window: first)
         let pick = try openMenu(canvas)
         let second = hostInWindow(canvas)
-        second.contentView?.setBoundsOrigin(CGPoint(x: 7, y: 13))
+        moveContent(of: second, by: CGPoint(x: 7, y: 13))
         canvas.view.setFrameOrigin(CGPoint(x: 40, y: 60))
         canvas.anchor = start + 11
         canvas.head = start + 6

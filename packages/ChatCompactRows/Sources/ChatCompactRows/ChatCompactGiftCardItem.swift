@@ -221,7 +221,7 @@ public final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGif
         let hooks = ChatNavigationHooks.shared
         switch data.source {
         case let .premium(months):
-            hooks.showPremiumGift(context, data.from, data.to, months, nil, false)
+            context.showPremium(.gift(from: data.from, to: data.to, months: months, slug: nil, unclaimed: false))
         case let .stars(amount, date, _, from):
             hooks.showGiftTransaction(context, from, Self.transaction(amount: amount, currency: .stars, date: date, peer: .unsupported, starGift: nil), .gift, nil)
         case let .ton(amount, date, _, from):

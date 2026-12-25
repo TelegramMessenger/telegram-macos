@@ -28,7 +28,7 @@ public final class DesktopPasteboard: PlatformPasteboard {
         }
         var contents: [DesktopClipboardContent] {
             links.contents + declared.filter { $0 != .url }.flatMap { type in
-                data[type].map { DesktopClipboardFormat.contents($0, for: type) } ?? []
+                DesktopClipboardFormat.contents(data[type], for: type)
             }
         }
 
@@ -233,17 +233,20 @@ public final class DesktopPasteboard: PlatformPasteboard {
 
     private func links(for offered: Offered, turn: Int) -> DesktopClipboardLinks? {
         if let links = offered.links { return links }
+        var result: DesktopClipboardLinks?
         for format in DesktopClipboardFormat.links(offered.formats) {
             guard changeCount == turn else { return nil }
             guard let data = bus.read(format, limit: Self.linkLimit) else { continue }
             let links = DesktopClipboardLinks(data, format: format)
-            return lock.withLock {
-                guard count == turn else { return nil }
-                owner = .other(Offered(formats: offered.formats, links: links))
-                return links
-            }
+            result = links
+            if !links.files.isEmpty || !links.web.isEmpty { break }
         }
-        return changeCount == turn ? DesktopClipboardLinks() : nil
+        guard let result else { return changeCount == turn ? DesktopClipboardLinks() : nil }
+        return lock.withLock {
+            guard count == turn else { return nil }
+            owner = .other(Offered(formats: offered.formats, links: result))
+            return result
+        }
     }
 
     private func link(_ type: PlatformPasteboardType) -> URL? {

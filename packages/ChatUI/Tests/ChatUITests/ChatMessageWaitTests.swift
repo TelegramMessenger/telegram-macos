@@ -1,6 +1,7 @@
 import ChatCore
 import LocalAnimations
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI
+import Foundation; import LoomSignalBridge; import PlatformServices; import FoundationUtils; import Colors
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -26,7 +27,7 @@ extension ChatHistoryMediaModeTests {
     private func withMessageWaitFixture(_ body: (ChatInteraction, MessageId, () -> [Bool]) throws -> Void) throws {
         let context = try sharedCardAccount()
         let prev = context.playbackWindow
-        context.playbackWindow = Window(contentRect: NSMakeRect(0, 0, 400, 300), styleMask: [], backing: .buffered, defer: true)
+        context.playbackWindow = UITestBootstrap.window(size: CGSize(width: 400, height: 300))
         defer { context.playbackWindow = prev }
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         let interaction = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history)

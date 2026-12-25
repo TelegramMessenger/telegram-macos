@@ -4,8 +4,9 @@ import PlatformServices
 func editImageCanvasCutoutImage(_ subject: PlatformImage, in rect: CGRect) -> PlatformImage? {
     let width = (CGFloat(subject.width) / rect.width).rounded(), height = (CGFloat(subject.height) / rect.height).rounded()
     let frame = CGRect(x: (rect.minX * width).rounded(), y: ((1 - rect.maxY) * height).rounded(), width: CGFloat(subject.width), height: CGFloat(subject.height))
+    guard rect.width > 0, rect.height > 0, [width, height, abs(frame.minX), abs(frame.minY)].allSatisfy({ $0 <= 4096 }) else { return nil }
     let visible = frame.intersection(CGRect(x: 0, y: 0, width: width, height: height))
-    guard rect.width > 0, rect.height > 0, [width, height, abs(frame.minX), abs(frame.minY)].allSatisfy({ $0 <= 4096 }), !visible.isEmpty,
+    guard !visible.isEmpty,
           let pixels = subject.pixels(width: subject.width, height: subject.height, colorSpace: .sRGB)?.premultipliedRGBA else { return nil }
     let row = subject.width * 4, stride = Int(width) * 4, count = Int(visible.width) * 4
     var canvas = Data(count: stride * Int(height))

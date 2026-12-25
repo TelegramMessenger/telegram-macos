@@ -131,6 +131,7 @@ public struct TIFFPicture {
         var scaler = TIFFScaler(from: (width, height), to: reduced)
         var line = [UInt8](repeating: 0, count: rowBytes), values = [UInt16](repeating: 0, count: cell.width * samples), row = [UInt8](repeating: 0, count: width * 4)
         let reversed = isReversed ? (0 ... 255).map { value in (0 ..< 8).reduce(UInt8(0)) { $0 << 1 | UInt8(value >> $1 & 1) } } : []
+        let isDirect = !isPlanar && (bits == 8 || bits < 8 && samples == 1)
         var isBlank = false
         for band in 0 ..< bands {
             var cells: [(bytes: [UInt8], range: Range<Int>)] = []
@@ -159,18 +160,26 @@ public struct TIFFPicture {
                     let start = column * cell.width, count = min(cell.width, width - start)
                     for plane in 0 ..< planes {
                         let (bytes, range) = cells[column * planes + plane], from = min(range.upperBound, range.lowerBound + y * rowBytes), length = min(rowBytes, range.upperBound - from)
+                        if isDirect, !isPredicted, length == rowBytes {
+                            painter.paint(bytes, from: from, bits: bits, count: count, into: &row, at: start * 4)
+                            continue
+                        }
                         line.replaceSubrange(0 ..< length, with: bytes[from ..< from + length])
                         for index in length ..< rowBytes { line[index] = 0 }
                         if isPredicted { undoPrediction(&line) }
-                        unpack(line, count: count, plane: plane, into: &values)
+                        if isDirect {
+                            painter.paint(line, from: 0, bits: bits, count: count, into: &row, at: start * 4)
+                        } else {
+                            unpack(line, count: count, plane: plane, into: &values)
+                        }
                     }
-                    painter.paint(values, count: count, into: &row, at: start * 4)
+                    if !isDirect { painter.paint(values, count: count, into: &row, at: start * 4) }
                 }
                 scaler.append(row)
             }
         }
         let pixels = scaler.enlarged(to: (targetWidth, targetHeight))
-        return isTurned ? turned(pixels, width: targetWidth, height: targetHeight) : pixels
+        return isTurned ? TIFFScaler.turned(pixels, width: targetWidth, height: targetHeight, orientation: orientation) : pixels
     }
 
     private func expanded(_ range: Range<Int>, reversed: [UInt8], isCancelled: () -> Bool, jpeg: ([UInt8], Int, Int) -> [UInt8]?) -> [UInt8] {
@@ -199,7 +208,13 @@ public struct TIFFPicture {
         let step = isPlanar ? 1 : samples
         if bits == 8 {
             guard step < line.count else { return }
-            for index in step ..< line.count { line[index] &+= line[index - step] }
+            for channel in 0 ..< step {
+                var sum: UInt8 = 0
+                for index in stride(from: channel, to: line.count, by: step) {
+                    sum &+= line[index]
+                    line[index] = sum
+                }
+            }
         } else {
             let low = file.isLittleEndian ? 0 : 1
             for index in stride(from: step * 2, to: line.count - 1, by: 2) {
@@ -249,21 +264,5 @@ public struct TIFFPicture {
         case .cmyk: colors = .cmyk
         }
         return TIFFPainter(colors: colors, blend: blend, samples: samples, channels: model.channels, scale: scale)
-    }
-
-    private func turned(_ pixels: [UInt8], width: Int, height: Int) -> [UInt8] {
-        guard orientation > 1 else { return pixels }
-        let swaps = orientation > 4, size = swaps ? (height, width) : (width, height)
-        let mirrorsX = [2, 3, 7, 8].contains(orientation), mirrorsY = [3, 4, 6, 7].contains(orientation)
-        var result: [UInt8] = []
-        result.reserveCapacity(pixels.count)
-        for y in 0 ..< size.1 {
-            for x in 0 ..< size.0 {
-                let column = swaps ? y : x, line = swaps ? x : y
-                let start = ((mirrorsY ? height - 1 - line : line) * width + (mirrorsX ? width - 1 - column : column)) * 4
-                for channel in 0 ..< 4 { result.append(pixels[start + channel]) }
-            }
-        }
-        return result
     }
 }

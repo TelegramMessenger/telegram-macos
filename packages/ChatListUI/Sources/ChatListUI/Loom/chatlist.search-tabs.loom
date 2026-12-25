@@ -56,39 +56,39 @@ on sidebarResults(active) {
 on receiveIcons(ids) {
     let unique = reduce(ids, [], (kept, id) => count(kept) == 5 || contains(kept, id) ? kept : kept + [id])
     icons = map(unique, (id, index) => [
-        "id": id, "media": "chatlist-topic:0:" + id + ":0:0:",
-        "label": l10n("ChatList.TopicsTag") + " " + str(index + 1)
+        "id": id, "media": "chatlist-topic:0:" + id + ":0:0:", "number": index + 1
     ])
     resultsTop = resultInset()
 }
 
-func tab(id, title) = ["id": id, "title": title]
+func tab(id, key) = ["id": id, "key": key]
+func titles() = map(tabs, tab => ["id": tab.id, "title": tab.title ?? l10n(tab.key)])
 
 func regularTabs(input) {
-    let chats = input.hasForumPeer ? l10n("ChatList.TopicsTag") : (input.hasPeerTag ? l10n("ChatList.MessagesTag") : l10n("ChatList.ChatsTag"))
-    let posts = input.hasHashtag ? [tab("-5", l10n("Chat.Hashtag.PublicPosts"))] : []
+    let chats = input.hasForumPeer ? "ChatList.TopicsTag" : (input.hasPeerTag ? "ChatList.MessagesTag" : "ChatList.ChatsTag")
+    let posts = input.hasHashtag ? [tab("-5", "Chat.Hashtag.PublicPosts")] : []
     let showsDirectory = !input.hasPeerTag && !input.hasForumPeer && !input.isForumLike && !input.isCommunity
-    let directory = showsDirectory ? (input.hasDownloads ? [tab("-3", l10n("ChatList.DownloadsTag"))] : []) + [
-        tab("-2", l10n("ChatList.ChannelsTag")),
-        tab("-1", l10n("ChatList.AppsTag")),
-        tab("0", l10n("ChatList.Posts.Tag")),
+    let directory = showsDirectory ? (input.hasDownloads ? [tab("-3", "ChatList.DownloadsTag")] : []) + [
+        tab("-2", "ChatList.ChannelsTag"),
+        tab("-1", "ChatList.AppsTag"),
+        tab("0", "ChatList.Posts.Tag"),
     ] : []
     return [tab("-4", chats)] + posts + directory + [
-        tab("256", l10n("Search.Filter.Photos")),
-        tab("512", l10n("Search.Filter.Videos")),
-        tab("8", l10n("Search.Filter.Links")),
-        tab("4", l10n("Search.Filter.Music")),
-        tab("16", l10n("Search.Filter.Voice")),
-        tab("128", l10n("Search.Filter.GIFs")),
-        tab("2", l10n("Search.Filter.Files")),
+        tab("256", "Search.Filter.Photos"),
+        tab("512", "Search.Filter.Videos"),
+        tab("8", "Search.Filter.Links"),
+        tab("4", "Search.Filter.Music"),
+        tab("16", "Search.Filter.Voice"),
+        tab("128", "Search.Filter.GIFs"),
+        tab("2", "Search.Filter.Files"),
     ]
 }
 
 on configureTabs(input) {
     let items = input.hashtagPeer != nil ? [
-        tab("-7", input.hashtagPeer),
-        tab("-6", l10n("Chat.Hashtag.MyMessages")),
-        tab("-5", l10n("Chat.Hashtag.PublicPosts")),
+        ["id": "-7", "title": input.hashtagPeer],
+        tab("-6", "Chat.Hashtag.MyMessages"),
+        tab("-5", "Chat.Hashtag.PublicPosts"),
     ] : regularTabs(input)
     topics = input.selected == "-4"
     resultsTop = resultInset()
@@ -106,7 +106,7 @@ component TopicIconTags() {
                 selectedIcon = selectedIcon == icon.id ? "" : icon.id
                 emit("selectIcon", selectedIcon)
             }.pressScale(sidebar ? 1.03 : 0.95).cursor(sidebar ? "pointingHand" : "")
-                .accessibility(icon.label, role: "radioButton", value: icon.id == selectedIcon ? "1" : "0")
+                .accessibility(l10n("ChatList.TopicsTag") + " " + str(icon.number), role: "radioButton", value: icon.id == selectedIcon ? "1" : "0")
         }
     }.padding(h: 10).frame(height: 40)
 }
@@ -119,7 +119,7 @@ SearchTabsReveal(entering: entering, leaving: leaving,
         ZStack(alignment: .bottomLeading) {
             Separator()
             ScrollView(.horizontal, reveal: "search-tab." + selected, justify: .center, wheel: "horizontal") {
-                for tab in tabs key tab.id {
+                for tab in titles() key tab.id {
                     SearchTabSurface(selected: tab.id == selected) {
                         SearchTabLabel(title: tab.title, selected: tab.id == selected)
                             .padding(h: 10).frame(height: 40).margin(top: -10)

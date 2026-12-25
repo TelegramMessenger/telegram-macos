@@ -5,72 +5,25 @@ import TelegramCore
 import HiddenChats
 import CallsUI
 import TelegramCallsCore
-import PlatformServices
+import TelegramContext
 
 final class SharedWakeupManager {
-    private var accounts: [(Account, Bool)] = []
-    private let subscriptions = DisposableSet()
+    let presence: AccountPresence
     private let sharedContext: SharedAccountContext
-    
+    private let accounts = MetaDisposable()
+
     private var ringingStatesDisposables: [AccountRecordId: Disposable] = [:]
     private var presentingIncomingCallId: CallSessionInternalId?
-    private var inForeground: Bool = false
 
-    private var systemSleeping = false
-    private var screensSleeping = false
-
-    var isSleeping: Bool {
-        systemSleeping || screensSleeping
-    }
-
-    var onSleepValueUpdated:((Bool)->Void)?
-    private var workspaceObservations: [PlatformObservation] = []
-    
-    init(sharedContext: SharedAccountContext, inForeground: Signal<Bool, NoError>) {
+    init(sharedContext: SharedAccountContext, isLocked: @escaping () -> Bool) {
         self.sharedContext = sharedContext
-
-        let workspace = Platform.current.workspace
-        self.workspaceObservations = [
-            workspace.observe(.willSleep) { [weak self] in self?.setSleeping(true, system: true) },
-            workspace.observe(.didWake) { [weak self] in self?.setSleeping(false, system: true) },
-            workspace.observe(.screensDidWake) { [weak self] in self?.setSleeping(false, system: false) },
-            workspace.observe(.screensDidSleep) { [weak self] in self?.setSleeping(true, system: false) },
-        ]
-
-        subscriptions.add((inForeground |> deliverOnMainQueue).start(next: { [weak self] value in
-            self?.inForeground = value
-            self?.updateAccounts()
-        }))
-
-        let active = sharedContext.activeAccounts |> mapToSignal { state -> Signal<[(Account, Bool)], NoError> in
-            combineLatest(state.accounts.map { _, account, _ in
-                let primary = state.primary?.id == account.id
-                return account.importantTasksRunning |> map { _ in (account, primary) }
-            })
-        }
-        subscriptions.add((active |> deliverOnMainQueue).start(next: { [weak self] accounts in
-            guard let self else { return }
-            self.accounts = accounts
-            self.updateRingingStates(accounts.map { $0.0 })
-            self.updateAccounts()
-        }))
+        presence = AccountPresence(sharedContext.openAccounts, isLocked: isLocked, isSupport: { appDelegate?.supportAccountContextValue?.find($0) != nil })
+        accounts.set((sharedContext.activeAccounts |> deliverOnMainQueue).start(next: { [weak self] in self?.updateRingingStates($0.accounts.map { $0.1 }) }))
     }
 
     deinit {
-        subscriptions.dispose()
+        accounts.dispose()
         for disposable in ringingStatesDisposables.values { disposable.dispose() }
-    }
-
-    private func setSleeping(_ value: Bool, system: Bool) {
-        let previous = isSleeping
-        if system {
-            systemSleeping = value
-        } else {
-            screensSleeping = value
-        }
-        guard previous != isSleeping else { return }
-        onSleepValueUpdated?(isSleeping)
-        updateAccounts()
     }
 
     private func updateRingingStates(_ accounts: [Account]) {
@@ -127,20 +80,4 @@ final class SharedWakeupManager {
             })
         }
     }
-
-    private func updateAccounts() {
-        for (account, primary) in accounts {
-            account.shouldBeServiceTaskMaster.set(.single(isSleeping ? .never : .always))
-            account.shouldExplicitelyKeepWorkerConnections.set(.single(false))
-            
-            let based = appDelegate?.supportAccountContextValue?.find(account.id)
-            
-            let foreground = !isSleeping && (primary || based != nil) && inForeground
-            account.applicationInForeground.set(.single(foreground))
-            account.shouldKeepOnlinePresence.set(.single(foreground))
-            account.shouldKeepBackgroundDownloadConnections.set(.single(false))
-
-        }
-    }
-
 }

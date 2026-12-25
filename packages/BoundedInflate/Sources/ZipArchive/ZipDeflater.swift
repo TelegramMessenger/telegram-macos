@@ -1,52 +1,60 @@
 #if os(Windows)
 import PlatformServices
+#else
+import ZipDeflate
+#endif
 
 final class ZipDeflater {
+    #if os(Windows)
     static let sizeLimit = UInt64(Int32.max) - 65536
-
     private var deflate = PlatformDeflate(isRaw: true), checksum = PlatformCRC32()
     private var seen = [Bool](repeating: false, count: 256)
+    #else
+    static let sizeLimit = UInt64(UInt32.max)
+    private static let outputSize = 65536
+    private let deflater: OpaquePointer
+    private var output = [UInt8](repeating: 0, count: ZipDeflater.outputSize), written = 0
+    #endif
 
-    var crc: UInt32 { checksum.value }
-    var isText: Bool {
-        let bytes = seen.indices.filter { seen[$0] }
-        return !bytes.contains { $0 < 7 || 14 ..< 26 ~= $0 || 28 ..< 32 ~= $0 } && bytes.contains { $0 >= 32 || [9, 10, 13].contains($0) }
+    init() throws {
+        #if !os(Windows)
+        guard let deflater = telegram_zip_deflater_create() else { throw ZipError.zipFail }
+        self.deflater = deflater
+        #endif
     }
 
-    init() throws {}
+    deinit {
+        #if !os(Windows)
+        telegram_zip_deflater_free(deflater)
+        #endif
+    }
+
+    var crc: UInt32 {
+        #if os(Windows)
+        return checksum.value
+        #else
+        return telegram_zip_deflater_crc(deflater)
+        #endif
+    }
+
+    var isText: Bool {
+        #if os(Windows)
+        let bytes = seen.indices.filter { seen[$0] }
+        return !bytes.contains { $0 < 7 || 14 ..< 26 ~= $0 || 28 ..< 32 ~= $0 } && bytes.contains { $0 >= 32 || [9, 10, 13].contains($0) }
+        #else
+        return telegram_zip_deflater_is_text(deflater) != 0
+        #endif
+    }
 
     func run(_ input: [UInt8], count: Int, write: ([UInt8], Int) throws -> Void) throws {
+        #if os(Windows)
         let bytes = count < input.count ? Array(input[..<count]) : input
         checksum.update(bytes)
         for byte in bytes { seen[Int(byte)] = true }
         if count > 0 { deflate.write(bytes) } else { deflate.finish() }
         let output = deflate.takeOutput()
         try write(output, output.count)
-    }
-}
-#else
-import ZipDeflate
-
-final class ZipDeflater {
-    static let sizeLimit = UInt64(UInt32.max)
-    private static let outputSize = 65536
-
-    private let deflater: OpaquePointer
-    private var output = [UInt8](repeating: 0, count: ZipDeflater.outputSize), written = 0
-
-    var crc: UInt32 { telegram_zip_deflater_crc(deflater) }
-    var isText: Bool { telegram_zip_deflater_is_text(deflater) != 0 }
-
-    init() throws {
-        guard let deflater = telegram_zip_deflater_create() else { throw ZipError.zipFail }
-        self.deflater = deflater
-    }
-
-    deinit {
-        telegram_zip_deflater_free(deflater)
-    }
-
-    func run(_ input: [UInt8], count: Int, write: ([UInt8], Int) throws -> Void) throws {
+        #else
         var consumed = 0, result = telegram_zip_deflate_more
         repeat {
             if written == Self.outputSize {
@@ -58,6 +66,6 @@ final class ZipDeflater {
             guard result != telegram_zip_deflate_failed else { throw ZipError.zipFail }
         } while result != telegram_zip_deflate_finished
         try write(output, written)
+        #endif
     }
 }
-#endif

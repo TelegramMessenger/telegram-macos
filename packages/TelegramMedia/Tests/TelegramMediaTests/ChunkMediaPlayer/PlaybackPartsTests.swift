@@ -1,7 +1,6 @@
 import MediaDecodeXPC
 import Postbox
 import SwiftSignalKit
-import TelegramMediaPlayer
 import XCTest
 @testable import TelegramMedia
 
@@ -15,7 +14,8 @@ final class PlaybackPartsTests: XCTestCase {
         return ChunkMediaPlayerPart(startTime: start, clippedStartTime: clipped, endTime: end, content: .init(file: file), codecName: "h264", offsetTime: start)
     }
 
-    func testPausedSeekUsesIdleUpdatesAndOrderingPreservesParameters() {
+    #if canImport(AVFoundation)
+    func testPausedSeekUsesIdleUpdates() {
         let source = StubPlayerSource(usePipe: true), ready = expectation(description: "Seek completed")
         let player = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .custom(source), video: true, enableSound: false, onSeeked: { ready.fulfill() }, playerSurface: .init())
         player.seek(timestamp: 7, play: false)
@@ -28,7 +28,10 @@ final class PlaybackPartsTests: XCTestCase {
         source.parts.putNext(.init(duration: 30, content: .parts([part(10, 12)])))
         XCTAssertGreaterThan(source.updateCount, idle); XCTAssertFalse(source.isPlaying)
         player.play(); XCTAssertTrue(source.isPlaying); player.pause()
+    }
+    #endif
 
+    func testOrderingPreservesParameters() {
         let first = part(0, 2), second = part(2, 4), overlap = part(2, 5)
         let input = ChunkMediaPlayerPartsState(duration: 10, content: .parts([second, first, overlap]), startNotBefore: 65, minimumPlayableDuration: 0.2)
         let ordered = ChunkMediaPlayerV2.orderedPartsState(input)

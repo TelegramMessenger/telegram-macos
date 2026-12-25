@@ -52,8 +52,9 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let platformServices = Package.Dependency.package(name: "PlatformServices", path: "../PlatformServices")
-let package = portableOnly ? Package(name: "NewsUI", platforms: [.macOS(.v10_13)], dependencies: [platformServices], targets: rules) : Package(
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+
+let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.macOS(.v10_13)], dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: rules) : Package(
     name: "NewsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -61,7 +62,7 @@ let package = portableOnly ? Package(name: "NewsUI", platforms: [.macOS(.v10_13)
     ],
     dependencies: [
         .package(name: "LockdownMode", path: "../LockdownMode"),
-        platformServices,
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -90,6 +91,7 @@ let package = portableOnly ? Package(name: "NewsUI", platforms: [.macOS(.v10_13)
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
             ],
+            exclude: [portableOnly ? "Mac" : "Portable"],
             linkerSettings: [
                 .unsafeFlags(coreLinkerFlags),
                 .linkedFramework("VideoToolbox"),
@@ -104,3 +106,10 @@ let package = portableOnly ? Package(name: "NewsUI", platforms: [.macOS(.v10_13)
             ]),
     ]
 )
+
+if portableOnly && hasEngine {
+    package.targets.filter { $0.name.hasPrefix("NewsUI") }.forEach { target in
+        target.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
+        target.linkerSettings = nil
+    }
+}

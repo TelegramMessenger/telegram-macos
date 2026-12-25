@@ -1,11 +1,13 @@
-import AppKit
+import Foundation
+import LoomNavigation
 import XCTest
 @testable import RichTextEditorViews
+import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasMediaReconciliationTests: AppKitTestCase {
-    private final class Preview: NSView {
+    private final class Preview: TestHostView {
         var mediaIDs: [String] = []
         var spoilers: [Bool] = []
         var kind: String?
@@ -64,7 +66,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
     func test_singleReplacementUndoRedoReconcilesPreviewAndOverlay() throws {
         let canvas = canvas([single()])
         let manager = undoManager(canvas)
-        var removed: [NSView] = []
+        var removed: [TestHostView] = []
         canvas.mediaBlockViewWillRemove = { removed.append($0.view.appKitView!) }
         let original = try XCTUnwrap(canvas.mediaBlockViews["single"])
         edit(manager) { canvas.replaceMedia(blockID: "single", newMediaID: "b") }
@@ -211,7 +213,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
     func test_sliderAddReplaceRemoveUndoRedoReconcilesLegacyProvider() {
         let canvas = canvas([group(.slideshow)])
         let manager = undoManager(canvas)
-        var removed: [NSView] = []
+        var removed: [TestHostView] = []
         canvas.mediaBlockViewWillRemove = { removed.append($0.view.appKitView!) }
         edit(manager) { canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"]) }
         layout(canvas)
@@ -266,7 +268,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
 
     func test_groupKindAndDeletionTearDownHostedPreviewsOnce() {
         let canvas = canvas([group(.slideshow)])
-        var removed: [NSView] = []
+        var removed: [TestHostView] = []
         canvas.mediaBlockViewWillRemove = { removed.append($0.view.appKitView!) }
         canvas.setMediaGroupKind(groupID: BlockID("group"), kind: .collage)
         layout(canvas)

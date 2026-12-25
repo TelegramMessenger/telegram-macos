@@ -1,8 +1,6 @@
-#if canImport(AVFoundation)
 import Foundation
 import MediaPlayerCore
 import SwiftSignalKit
-import TelegramMediaPlayer
 
 public final class LiveMediaPartsPlayer: MediaPartsPlayer {
     private final class Source: ChunkMediaPlayerSourceImpl {
@@ -24,11 +22,6 @@ public final class LiveMediaPartsPlayer: MediaPartsPlayer {
         func updatePlaybackState(seekTimestamp _: Double, position _: Double, isPlaying _: Bool) {}
     }
 
-    public static func info(path: String) -> PartInfo? {
-        guard let info = extractFFMpegMediaInfo(path: path), info.audio != nil || info.video != nil else { return nil }
-        return (info.audio?.duration.seconds, info.video?.codecName)
-    }
-
     private let source = Source()
     private let player: ChunkMediaPlayerV2
 
@@ -46,4 +39,3 @@ public final class LiveMediaPartsPlayer: MediaPartsPlayer {
     public func seek(timestamp: Double, play: Bool) { self.player.seek(timestamp: timestamp, play: play) }
     public func pause() { self.player.pause() }
 }
-#endif

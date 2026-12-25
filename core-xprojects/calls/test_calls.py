@@ -63,7 +63,27 @@ class CallsTests(unittest.TestCase):
                     self.assertFalse([part for part in command if "{" in part or "None" in part], command)
             self.assertIn(f"CC=clang-18 --target={machine}-linux-gnu", calls.commands("openh264", known)[0])
             self.assertIn(f"-DCMAKE_C_COMPILER_TARGET={machine}-linux-gnu", calls.commands("jpeg", known)[0])
-            self.assertIn(f"--cc=clang-18 --target={machine}-linux-gnu", calls.commands("ffmpeg", known)[0])
+            self.assertIn(f"--cc=clang-18 --target={machine}-linux-gnu", calls.commands("ffmpeg", known)[1])
+
+    def test_ffmpeg_reads_the_formats_of_the_mac(self):
+        script = self.folder / "build.sh"
+        script.write_text('FF_VERSION="8.1"\nCONFIGURE_FLAGS="--enable-cross-compile --enable-avcodec --enable-libdav1d \\\n --enable-audiotoolbox --enable-decoder=hevc,alac_at,libopus \\\n --enable-encoder=aac_at --enable-hwaccel=hevc_videotoolbox"\n')
+        with patch.dict(calls.PINS, {"ffmpeg": script}):
+            flags = calls.ffmpeg_formats().split()
+        self.assertEqual([flag for flag in flags if "decoder" in flag], ["--enable-decoder=hevc,alac,libopus"])
+        self.assertEqual([flag for flag in flags if "encoder" in flag], ["--enable-encoder=aac", "--enable-encoder=libopenh264"])
+        self.assertIn("--enable-libdav1d", flags)
+        self.assertFalse([flag for flag in flags if "toolbox" in flag or "cross" in flag])
+        self.assertIn("hevc", calls.ffmpeg_formats())
+
+    @unittest.skipIf(sys.platform == "win32", "a shell script")
+    def test_ffmpeg_finds_the_codecs_that_were_built(self):
+        def answer(*question):
+            return subprocess.run([calls.HERE / "pkg-config", *question], env={"CALLS_OUTPUT": "/out", "CALLS_CXX_LIBRARIES": "-lstdc++"}, check=True, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(answer("--cflags", "dav1d >= 0.5.0"), "-I/out/build/dav1d/include")
+        self.assertEqual(answer("--libs", "vpx >= 1.4.0"), "-L/out/lib -lvpx -lm")
+        self.assertEqual(answer("--libs", "openh264"), "-L/out/lib -lopenh264 -lstdc++ -lm")
+        self.assertEqual(answer("--cflags", "zlib"), "")
 
     def test_only_a_foreign_architecture_needs_the_emulator(self):
         for arch, machine, emulator in (("x64", "x86_64", ""), ("arm64", "x86_64", "/usr/bin/qemu-aarch64-static"), ("arm64", "aarch64", ""), ("x64", "aarch64", "/usr/bin/qemu-x86_64-static")):
@@ -83,6 +103,9 @@ class CallsTests(unittest.TestCase):
             for arch, packages in (("x64", "install lld-18 nasm$"), ("arm64", "install lld-18 nasm qemu-user-static$")):
                 with self.assertRaisesRegex(SystemExit, packages):
                     calls.check(arch)
+        with patch.object(calls.platform, "machine", return_value="x86_64"), patch.object(calls.shutil, "which", side_effect=lambda name: None if name in {"cmake", "gperf", "make"} else name):
+            with self.assertRaisesRegex(SystemExit, "install make$"):
+                calls.check("x64", calls.FFMPEG)
 
     def test_refuses_missing_submodules_and_other_commits(self):
         with patch.dict(calls.DOWNLOADS, {"opus": self.folder / "opus"}), patch.dict(calls.TREES, {"tde2e": self.folder / "td"}), patch.object(calls.shutil, "which", return_value="tool"), patch.object(calls, "run") as run:
@@ -95,6 +118,8 @@ class CallsTests(unittest.TestCase):
                 calls.check("x64")
             (self.folder / "td/CMakeLists.txt").touch()
             calls.check("x64")
+            (self.folder / "td/CMakeLists.txt").unlink()
+            calls.check("x64", calls.FFMPEG)
             for state in "+-":
                 run.return_value.stdout = f" cb21 submodules/tg_owt (cb21)\n{state}15d8 submodules/tgcalls\n"
                 with self.assertRaisesRegex(SystemExit, "git submodule update --init -- submodules/tg_owt submodules/tgcalls"):

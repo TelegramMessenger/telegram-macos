@@ -5,6 +5,7 @@ import UniqueGiftBackground
 import TelegramCore
 import Postbox
 import SwiftSignalKit
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
 import InlineStickerLayer
@@ -13,7 +14,6 @@ import InputDataUI
 import TelegramMedia
 import FoundationUtils
 import InputView
-import InputTextView
 import AppAnalytics
 import LoomCore
 import LoomTelegram
@@ -582,7 +582,7 @@ public final class GiftPresentation: LoomBoundLibrary {
     }
 
     public func prepaidDone() {
-        if case let .giftUpgrade(peer, _, _) = state.source { AppActions.perform(.starsOpenChat, context, (peer.id, nil)) }
+        if case let .giftUpgrade(peer, _, _) = state.source { context.pushChat(peer.id) }
     }
 
     public func applyUpgrade(_ converted: ProfileGiftsContext.State.StarGift, reference: StarGiftReference) {
@@ -841,7 +841,7 @@ public final class GiftPresentation: LoomBoundLibrary {
     public func theme(_ event: String, _ call: LoomCall, apply: @escaping (PeerId, StarGift.UniqueGift) -> Signal<Void, NoError>) {
         guard let gift = state.gift.unique, let lookup = checkout?.peer else { return }
         let window = resolveWindow(call)
-        _ = (AppActions.perform(.starsSelectContact, context, (window, L.selectPeers.titleSelectChat, { [context, weak window] peerIds in
+        _ = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectChat, limit: 1, confirmation: { [context, weak window] peerIds in
             if gift.themePeerId == peerIds.first {
                 return .single(true)
             } else if let themePeerId = gift.themePeerId {
@@ -860,7 +860,7 @@ public final class GiftPresentation: LoomBoundLibrary {
             } else {
                 return .single(true)
             }
-        })) ?? .single([])).start(next: { [weak self] peerIds in
+        }).start(next: { [weak self] peerIds in
             guard let self, let peerId = peerIds.first else { return }
             let signal = apply(peerId, gift) |> deliverOnMainQueue
             self.actionsDisposable.add(signal.start(completed: { [weak self] in
@@ -870,7 +870,7 @@ public final class GiftPresentation: LoomBoundLibrary {
                 } else {
                     self.closeModal()
                 }
-                AppActions.perform(.starsOpenChat, self.context, (peerId, nil))
+                self.context.pushChat(peerId)
             }))
         })
     }
@@ -901,9 +901,9 @@ public final class GiftPresentation: LoomBoundLibrary {
     private func openPeer(_ peer: EnginePeer, toChat: Bool) {
         closeModal(noMorph: true)
         if toChat {
-            AppActions.perform(.starsOpenChat, context, (peer.id, nil))
+            context.pushChat(peer.id)
         } else {
-            AppActions.perform(.starsOpenPeerInfo, context, peer.id)
+            context.openProfile(peer.id)
         }
     }
 
@@ -973,7 +973,7 @@ public final class GiftPresentation: LoomBoundLibrary {
     public var isWorn: Bool { state.weared }
     public var ownerCreatedGroup: Bool { state.owner?._asPeer().groupAccess.isCreator == true }
     public var restrictsResale: Bool { StarsHooks.shared.restrictGiftResaleToStars }
-    public var liquidGlass: Bool { System.liquidGlass }
+    public var liquidGlass: Bool { Platform.current.glass.enabled }
     public var hasGiftPurpose: Bool {
         if case .starGift = state.purpose { return true }
         return false

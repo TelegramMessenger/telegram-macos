@@ -233,6 +233,25 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertEqual(bus.cancellations, 2)
     }
 
+    func testTimeoutWhileRegisteringSharedRequest() throws {
+        try store(.normal, width: 128, height: 64)
+        bus.answers = false
+        var widths: [CGFloat?] = []
+        bus.onRequest = { [unowned self] in
+            self.load(side: 96, scale: 2) { widths.append($0?.size.width) }
+            self.timers.forEach { $0() }
+            XCTAssertEqual(widths, [100, 96])
+        }
+        load(side: 100, scale: 2) { widths.append($0?.size.width) }
+        XCTAssertEqual(bus.cancellations, 1)
+        bus.finish.forEach { $0() }
+        timers.forEach { $0() }
+        XCTAssertEqual(widths, [100, 96])
+        XCTAssertEqual(bus.requests.count, 1)
+        XCTAssertEqual(bus.decoded, ["normal:128"])
+        XCTAssertEqual(bus.cancellations, 1)
+    }
+
     func testSilentServiceTimesOutOnceAndIsCancelled() throws {
         bus.answers = false
         var results: [PlatformImage?] = []

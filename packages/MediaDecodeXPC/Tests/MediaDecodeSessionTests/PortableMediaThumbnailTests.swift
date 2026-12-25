@@ -1,4 +1,3 @@
-#if os(Linux)
 import Foundation
 import MediaDecodeValidation
 import XCTest
@@ -100,4 +99,3 @@ final class PortableMediaThumbnailTests: XCTestCase {
         }
     }
 }
-#endif

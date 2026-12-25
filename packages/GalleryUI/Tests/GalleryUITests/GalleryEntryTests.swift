@@ -19,7 +19,7 @@ final class GalleryEntryTests: XCTestCase {
 
     private func instant(_ index: Int, namespace: Int32 = Namespaces.Media.CloudWebpage) -> GalleryInstantMedia {
         let page = TelegramMediaWebpage(webpageId: MediaId(namespace: namespace, id: 5), content: .Pending(0, nil))
-        return GalleryInstantMedia(index: index, media: image(1), webpage: page, url: nil, caption: nil, credit: nil)
+        return GalleryInstantMedia(index: index, media: image(1), webpage: page)
     }
 
     func testEntryComparisonKeepsTheExistingIdentityAndOrderingRules() {

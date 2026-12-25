@@ -4,7 +4,7 @@ import IsolatedBulk
 import MacVideoPixels
 import PlatformServices
 
-typealias MediaDecodeSurface = PlatformFrameSurface
+public typealias MediaDecodeSurface = PlatformFrameSurface
 
 struct MediaDecodeFrames {
     let reply: MediaDecodeReply

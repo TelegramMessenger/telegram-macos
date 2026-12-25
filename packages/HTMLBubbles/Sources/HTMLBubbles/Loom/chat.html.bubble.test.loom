@@ -1,3 +1,10 @@
+test "a system without a widget engine shows the label with every engine" {
+    set(runs: false)
+    expect(element("unavailable").frame.y == 142)
+    set(webKit: true, directRenderer: true)
+    expect(element("unavailable").visible)
+}
+
 test "service outage is scoped to missing native hosts" {
     expect(element("surface").frame.height == 300)
     expect(!element("unavailable").exists)

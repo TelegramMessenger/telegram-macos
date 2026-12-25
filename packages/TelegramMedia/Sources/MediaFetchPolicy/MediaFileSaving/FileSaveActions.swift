@@ -1,4 +1,5 @@
 import TelegramMediaImages
+import TelegramMediaResources
 import Foundation
 import TelegramCore
 import Postbox
@@ -153,43 +154,6 @@ private func fetchedSaveMediaData(data: Signal<MediaResourceData, NoError>, stat
             disposables.dispose()
         }
     } |> runOn(.mainQueue())
-}
-
-public struct SaveMediaDestination {
-    private let url: URL
-    private let attributes: NSDictionary?
-
-    public init(url: URL) throws {
-        self.url = url
-        self.attributes = try SaveMediaDestination.attributes(at: url)
-    }
-
-    private static func attributes(at url: URL) throws -> NSDictionary? {
-        do {
-            return try FileManager.default.attributesOfItem(atPath: url.path) as NSDictionary
-        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
-            return nil
-        }
-    }
-
-    public func copy(from path: String) throws {
-        let manager = FileManager.default
-        let directory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: self.url, create: true)
-        defer {
-            try? manager.removeItem(at: directory)
-        }
-        let temporary = directory.appendingPathComponent(self.url.lastPathComponent)
-        try MediaBoxContent.copyItem(atPath: path, toPath: temporary.path)
-        guard self.attributes == (try SaveMediaDestination.attributes(at: self.url)) else {
-            throw CocoaError(.fileWriteFileExists)
-        }
-        if self.attributes != nil {
-            try Platform.current.regularFiles.replaceItem(at: self.url, with: temporary)
-        } else {
-            try Platform.current.regularFiles.moveFile(temporary.path, toUnused: self.url.path)
-        }
-        Platform.current.workspace.markDownloaded(self.url)
-    }
 }
 
 private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, context: any AccountContextProtocol, message: Message, ext: String, defaultName: String? = nil, contentType: MediaResourceUserContentType, statsCategory: MediaResourceStatsCategory) {

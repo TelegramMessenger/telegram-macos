@@ -7,6 +7,7 @@ import TelegramTheme
 import LoomAppKit; import Colors
 import XCTest
 @testable import LockdownDialogs
+@testable import LockdownMode
 
 final class LockdownConfirmationSliderTests: XCTestCase {
     func testThumbInkMatchesTheLegacyHSBBlend() throws {
@@ -69,5 +70,23 @@ final class LockdownConfirmationSliderTests: XCTestCase {
         let perFrame = (CACurrentMediaTime() - start) / Double(frames) * 1_000_000
         print("lockdown slider document update per frame: \(Int(perFrame)) us")
         XCTAssertEqual(view.runtime.value(of: "shown"), .double(Double((frames - 1) % 120) / 120))
+    }
+
+    func testLockdownModeTurnsOffOnlyAfterItsConfirmation() throws {
+        AlertsTestTheme.installIfNeeded()
+        let suite = "LockdownDialogsTests-\(UUID().uuidString)", stored = LockdownMode.defaults
+        LockdownMode.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { LockdownMode.defaults.removePersistentDomain(forName: suite); LockdownMode.defaults = stored }
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { LoomModals.closeAll(in: window); window.close() }
+        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } }))
+        LockdownMode.isEnabled = true
+        for confirmed in [false, true] {
+            disableLockdownMode(for: window, title: "Title", information: "Information", action: "Turn Off")
+            let modal = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
+            try XCTUnwrap(modal.screen.host(LockdownConfirmationSession.self)).finish(.bool(confirmed))
+            XCTAssertEqual(LockdownMode.isEnabled, !confirmed)
+        }
     }
 }

@@ -1,10 +1,11 @@
 import XCTest
-import AppKit
+import Foundation
+import LoomCore
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class BlockBoxTests: XCTestCase {
+final class BlockBoxTests: AppKitTestCase {
     func test_emptyParagraphAndBullet_reserveOneTypedLine() {
         let mapper = AttributedStringMapper()
         for list in [nil, ListMembership(marker: .bullet)] {
@@ -33,15 +34,13 @@ final class BlockBoxTests: XCTestCase {
         for (alignment, bold) in [(TextAlignment.center, false), (.left, true), (.left, false)] {
             let mapper = AttributedStringMapper()
             let box = BlockBox(paragraph: ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "Hi")]), mapper: mapper, width: 200)
-            func attribute<T>(_ key: NSAttributedString.Key) throws -> T {
-                try XCTUnwrap(box.layout.attributedString.attribute(key, at: 0, effectiveRange: nil) as? T)
-            }
-            let before: NSFont = try attribute(.font)
+            func font() throws -> LoomFont { try XCTUnwrap(LoomFont.attribute(box.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil))) }
+            let before = try font()
             box.applyDisplayOverride(alignment: alignment, forceBold: bold, mapper: mapper)
-            let after: NSFont = try attribute(.font), style: NSParagraphStyle = try attribute(.paragraphStyle)
-            XCTAssertEqual(style.alignment, alignment == .center ? .center : .left)
+            let after = try font()
+            XCTAssertEqual(shownParagraph(of: box)?.alignment, alignment == .center ? .center : .left)
             XCTAssertEqual(box.currentParagraph().paragraph.alignment, .natural)
-            XCTAssertEqual(after.fontDescriptor.symbolicTraits.contains(.bold), bold)
+            XCTAssertEqual(after.isBold, bold)
             XCTAssertEqual(before.pointSize, after.pointSize)
         }
     }

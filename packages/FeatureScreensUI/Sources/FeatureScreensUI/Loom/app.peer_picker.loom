@@ -1,5 +1,5 @@
 requires account
-meta host = "TelegramCoreBackend.PeerPickerSession"
+meta host = "TelegramScreenBackend.PeerPickerSession"
 title "SelectPeers.Title.SelectChat"
 meta presentation = "modal"
 meta button = "Modal.OK"

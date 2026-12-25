@@ -51,8 +51,8 @@ extension ChatHistoryMediaModeTests {
         func compose(width: CGFloat) throws {
             let facts: Value = ["w": loomD(width + 24), "h": 52, "kind": "recording", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0]
             guard case let .record(bar)? = host.drive("compose", [facts, ["duration": 0]])["recording"] else { return XCTFail("the composer placed no recording bar") }
-            host.place(transition: .immediate)
-            panel.place(bar, transition: .immediate)
+            host.place(motion: .null)
+            panel.place(bar, motion: .null)
         }
         func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 
@@ -249,7 +249,7 @@ extension ChatHistoryMediaModeTests {
         context.playbackWindow = window
         let chat = ChatControllerView(frame: NSRect(x: 0, y: 0, width: 600, height: 420), chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history))
         window.contentView = chat.view
-        chat.updateLayout(transition: .immediate)
+        chat.updateLayout()
         let field = chat.inputView.textFieldContainer
         chat.setActionChips([.init(id: "sum", title: "Summarize", icon: "", style: .suggested, tap: { _ in })])
         let chips = try XCTUnwrap(chat.view.element(id: try XCTUnwrap(chat.actionChipsLoom).screen.prefix + "chips.root"))

@@ -3,13 +3,15 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
+import ChatModeTypes
+import InputDataUI
 
 public enum BusinessChatPicker {
-    private static let categories: [(name: String, filter: ChatListFilterPeerCategories, picker: BusinessChatCategory)] = [
-        ("existingChats", .existingChats, .existingChats),
-        ("newChats", .newChats, .newChats),
-        ("contacts", .contacts, .contacts),
-        ("nonContacts", .nonContacts, .nonContacts),
+    private static let categories: [(name: String, filter: ChatListFilterPeerCategories)] = [
+        ("existingChats", .existingChats),
+        ("newChats", .newChats),
+        ("contacts", .contacts),
+        ("nonContacts", .nonContacts),
     ]
 
     public static func category(_ name: String) -> (peer: Peer, title: String)? {
@@ -41,22 +43,14 @@ public enum BusinessChatPicker {
         let selected = Set(options.selected.compactMap { id in
             categories.first(where: { $0.name == id }).map { TelegramFilterCategory(category: $0.filter).id } ?? Int64(id).map(PeerId.init)
         })
-        let offered = options.categories.compactMap { name in categories.first(where: { $0.name == name })?.picker }
+        let offered = options.categories.compactMap { name in category(name).map { ShareAdditionItem(peer: $0.peer, status: "") } }
+        let additional = offered.isEmpty ? nil : ShareAdditionItems(items: offered, topSeparator: options.categoriesTitle, bottomSeparator: options.chatsTitle)
         _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false)) |> deliverOnMainQueue).startStandalone(next: { list in
-            AppActions.perform(.businessSelectChats, context, BusinessSelectChatsRequest(
-                categories: offered,
-                categoriesTopSeparator: options.categoriesTitle,
-                categoriesBottomSeparator: options.chatsTitle,
-                selected: selected,
-                contacts: Set(list.peers.map(\.id)),
-                limit: options.limit,
-                limitReachedText: options.limitText,
-                excludePeerIds: [context.peerId],
-                callback: { picked in
-                    onPicked(picked.map { names[$0] ?? String($0.toInt64()) })
-                    return .complete()
-                }
-            ))
+            let share = BusinessSelectChatsCallbackObject(context, defaultSelectedIds: selected, contacts: Set(list.peers.map(\.id)), additionTopItems: additional, limit: options.limit, limitReachedText: options.limitText, callback: { picked in
+                onPicked(picked.map { names[$0] ?? String($0.toInt64()) })
+                return .complete()
+            }, excludePeerIds: [context.peerId])
+            LoomScreens.present("share.modal", context: context, native: ["share": share])
         })
     }
 }

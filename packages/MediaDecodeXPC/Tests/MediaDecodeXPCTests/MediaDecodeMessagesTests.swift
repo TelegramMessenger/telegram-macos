@@ -8,7 +8,9 @@ final class MediaDecodeMessagesTests: XCTestCase {
         .warmUp, .open(stream: 1, size: 2, audio: true, hardware: false, ignoreEditList: true), .read(stream: .max, released: [1, 2]),
         .supply(stream: 3, offset: 4, bytes: Data([5])), .supply(stream: 3, offset: 0, bytes: nil), .supply(stream: 3, offset: 0, bytes: Data()),
         .seek(stream: 1, value: 0, timescale: 600, released: []), .release(stream: 1, frames: Array(1 ... 16)), .close(stream: 9),
-        .firstFrame(stream: 1, size: MediaDecodeLimits.maximumInputBytes, width: 2048, height: 1), .timing(fragment: true), .metadata(fileExtension: "mp4"),
+        .firstFrame(stream: 1, size: MediaDecodeLimits.maximumInputBytes, width: 2048, height: 1), .timing(fragment: true), .metadata(fileExtension: "mp4"), .artwork,
+        .encode(stream: 1, .pictures(.init(width: 1920, height: 1080, thousandthsOfFrameRate: 29_970, keyFrameInterval: 60, timescale: 90_000, bitRate: 6_000_000, isBT601: false, isFullRange: true))),
+        .write(stream: 1, time: 3003, bytes: Data([1, 2])), .finish(stream: 7),
     ]
 
     func testCommandsRoundTripAndTruncatedOrPaddedOnesAreRefused() {
@@ -21,6 +23,9 @@ final class MediaDecodeMessagesTests: XCTestCase {
     }
 
     func testCommandsOutsideTheirBoundsAreRefused() {
+        func pictures(_ width: Int32, _ height: Int32, bitRate: Int32 = 1) -> MediaEncodeFormat {
+            .pictures(.init(width: width, height: height, thousandthsOfFrameRate: 30_000, keyFrameInterval: 1, timescale: 1, bitRate: bitRate, isBT601: false, isFullRange: false))
+        }
         let hostile: [MediaDecodeCommand] = [
             .open(stream: 0, size: 1, audio: false, hardware: false, ignoreEditList: false), .open(stream: 1, size: 0, audio: false, hardware: false, ignoreEditList: false),
             .open(stream: 1, size: MediaDecodeLimits.maximumInputBytes + 1, audio: false, hardware: false, ignoreEditList: false),
@@ -28,8 +33,22 @@ final class MediaDecodeMessagesTests: XCTestCase {
             .supply(stream: 1, offset: -1, bytes: nil), .supply(stream: 1, offset: 0, bytes: Data(count: MediaDecodeNeed.maximumBytes + 1)),
             .seek(stream: 1, value: -1, timescale: 1, released: []), .seek(stream: 1, value: 0, timescale: 0, released: []),
             .firstFrame(stream: 1, size: 1, width: 0, height: 1), .firstFrame(stream: 1, size: 1, width: 1, height: 2049), .metadata(fileExtension: String(repeating: "a", count: 17)),
+            .encode(stream: 1, pictures(65, 48)), .encode(stream: 1, pictures(64, 14)), .encode(stream: 1, pictures(3842, 16)), .encode(stream: 1, pictures(2162, 2162)), .encode(stream: 1, pictures(64, 48, bitRate: 0)),
+            .encode(stream: 1, .sounds(.init(inputRate: 0, inputChannels: 1, rate: 48_000, channels: 1, bitRate: 1))), .encode(stream: 1, .sounds(.init(inputRate: 48_000, inputChannels: 3, rate: 48_000, channels: 1, bitRate: 1))),
+            .write(stream: 1, time: -1, bytes: Data()), .write(stream: 1, time: 0, bytes: Data(count: MediaEncodeFormat.maximumBytes + 1)), .finish(stream: 0),
         ]
         for command in hostile { XCTAssertNil(MediaDecodeCommand(command.kind, command.data), "\(command)") }
+    }
+
+    func testPacketsOfAnEncoderRoundTripAndDamagedOnesAreRefused() {
+        for packets in [[], [MediaEncodePacket(data: Data([1, 2, 3]), time: 90_000, isKeyFrame: true), MediaEncodePacket(data: Data([4]), time: 93_003)]] {
+            let reply = MediaDecodeReply(packets: packets)
+            XCTAssertEqual(MediaDecodeReply(reply.data)?.packets, packets)
+            for kind in [MediaDecodeCommand.Kind.encode, .write, .finish] { XCTAssertTrue(reply.answers(kind, surfaces: 0)) }
+            XCTAssertFalse(reply.answers(.read, surfaces: 0))
+            XCTAssertNil(MediaDecodeReply(.encoded, bytes: reply.bytes + Data([0])).packets)
+            XCTAssertNil(MediaDecodeReply(.encoded, bytes: reply.bytes.dropLast()).packets)
+        }
     }
 
     func testRepliesRoundTripAndMalformedBytesAreRefused() {
@@ -41,7 +60,7 @@ final class MediaDecodeMessagesTests: XCTestCase {
         XCTAssertNil(MediaDecodeReply(Data([200]) + reply.data.dropFirst()))
         for hostile in [MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: -1, count: 1)), MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 0, count: 0)),
                         MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 0, count: MediaDecodeNeed.maximumBytes + 1)), MediaDecodeReply(.facts, values: Array(repeating: 0, count: 17)),
-                        MediaDecodeReply(.audio, values: [1, 0], bytes: Data(count: MediaDecodeLimits.audioCapacity + 1)),
+                        MediaDecodeReply(.audio, values: [1, 0], bytes: Data(count: MediaDecodeLimits.audioCapacity + 1)), MediaDecodeReply(.artwork, bytes: Data(count: MediaDecodeLimits.maximumArtworkBytes + 1)),
                         MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: String(repeating: "a", count: MediaDecodeLimits.maximumMetadataStringBytes + 1)),
                         MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), performer: String(repeating: "b", count: MediaDecodeLimits.maximumMetadataStringBytes + 1))] {
             XCTAssertNil(MediaDecodeReply(hostile.data))
@@ -73,7 +92,7 @@ final class MediaDecodeMessagesTests: XCTestCase {
             (.open, MediaDecodeReply(.opened, info: info, values: [1, 0], bytes: Data([1])), 0), (.read, MediaDecodeReply(.frame, values: frame), 1), (.supply, MediaDecodeReply(.waiting, need: need), 0),
             (.read, MediaDecodeReply(.audio, need: need, values: [1, 0], bytes: Data([1])), 0), (.seek, MediaDecodeReply(.sought), 0), (.firstFrame, MediaDecodeReply(.picture, values: [0, 0, 0]), 1),
             (.timing, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 7)), 0), (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9)), 0),
-            (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: "Title", performer: "Artist"), 0),
+            (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: "Title", performer: "Artist"), 0), (.artwork, MediaDecodeReply(.artwork, bytes: Data(count: MediaDecodeLimits.audioCapacity + 1)), 0),
         ]
         for (kind, reply, surfaces) in accepted {
             XCTAssertTrue(reply.answers(kind, surfaces: surfaces), "\(kind) \(reply)")
@@ -90,7 +109,7 @@ final class MediaDecodeMessagesTests: XCTestCase {
             (.metadata, MediaDecodeReply(.rejected, title: "Title"), 0),
             (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: oversized), 0),
             (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), performer: oversized), 0),
-            (.warmUp, MediaDecodeReply(.done, title: "Title"), 0),
+            (.warmUp, MediaDecodeReply(.done, title: "Title"), 0), (.artwork, MediaDecodeReply(.artwork), 0), (.artwork, MediaDecodeReply(.facts, values: [1]), 0), (.metadata, MediaDecodeReply(.artwork, bytes: Data([1])), 0),
             (.read, MediaDecodeReply(.frame, values: frame, performer: "Artist"), 1),
         ]
         for (kind, reply, surfaces) in refused { XCTAssertFalse(reply.answers(kind, surfaces: surfaces), "\(kind) \(reply)") }
@@ -100,10 +119,10 @@ final class MediaDecodeMessagesTests: XCTestCase {
         func accepts(_ command: MediaDecodeCommand) -> Bool { MediaDecodePortableCommand(command.kind, command.data) != nil }
         let end = MediaDecodeLimits.maximumInputBytes
         for command in commands where !command.kind.takesFile { XCTAssertTrue(accepts(command), "\(command)") }
-        for command in [MediaDecodeCommand.timing(fragment: true), .metadata(fileExtension: "mp4"), .seek(stream: 1, value: .max, timescale: 1, released: []),
+        for command in [MediaDecodeCommand.timing(fragment: true), .metadata(fileExtension: "mp4"), .artwork, .seek(stream: 1, value: .max, timescale: 1, released: []),
                         .supply(stream: 1, offset: end, bytes: Data([0]))] { XCTAssertFalse(accepts(command), "\(command)") }
         for (stream, size, isAccepted) in [(1, 1, true), (1, end, true), (0, 1, false), (1, 0, false), (1, end + 1, false)] as [(Int64, Int64, Bool)] {
-            let probe = MediaDecodePortableCommand.probe(stream: stream, size: size, timing: true)
+            let probe = MediaDecodePortableCommand.probe(stream: stream, size: size, .timing(fragment: false))
             XCTAssertEqual(MediaDecodePortableCommand(probe.kind, probe.data) != nil, isAccepted)
         }
         for (offset, count, fits) in [(4, 2, true), (4, 3, false), (.max, 1, false), (0, .max, false), (0, 0, false)] as [(Int64, Int, Bool)] {
@@ -114,10 +133,10 @@ final class MediaDecodeMessagesTests: XCTestCase {
     func testProbeWireFormatOnlyExtendsFragmentTiming() throws {
         let original = Data([0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 1, 2])
         let fragment = original + Data([1])
-        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: false, fragment: false).data, original)
-        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: false, fragment: true).data, original)
-        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: true, fragment: false).data, original)
-        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: true, fragment: true).data, fragment)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, .metadata(fileExtension: "mp3")).data, original)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, .artwork).data, original)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, .timing(fragment: false)).data, original)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, .timing(fragment: true)).data, fragment)
         XCTAssertEqual(try XCTUnwrap(MediaDecodePortableCommand(.metadata, original)).data, original)
         XCTAssertEqual(try XCTUnwrap(MediaDecodePortableCommand(.timing, original)).data, original)
         XCTAssertEqual(try XCTUnwrap(MediaDecodePortableCommand(.timing, fragment)).data, fragment)

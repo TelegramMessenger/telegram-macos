@@ -1,5 +1,8 @@
 import LockdownMode
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import HTMLBubblePolicy
 import LoomAssetClient
 import PlatformServices

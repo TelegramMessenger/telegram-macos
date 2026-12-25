@@ -11,11 +11,13 @@ state settings = nil from archive.settings()
 on primary() { ui.done() }
 on link(url) { if url == "settings" { ui.open("settings.archive", [:], "modal") } }
 
-ArchiveGuide(title: l10n("Archive.Guide.Title"), about: [
-    ["text": l10n(settings.keepArchivedUnmuted == true ? "Archive.Guide.Keep" : "Archive.Guide.Return") + " "],
-    ["text": l10n("Archive.Guide.Change") + " ›", "tone": "accent", "link": "settings"]
-], entries: [
-    ["title": l10n("Archive.Guide.Chats"), "text": l10n("Archive.Guide.ChatsInfo"), "icon": "archive"],
-    ["title": l10n("Archive.Guide.Hide"), "text": l10n("Archive.Guide.HideInfo"), "icon": "stealth"],
-    ["title": l10n("Archive.Guide.Stories"), "text": l10n("Archive.Guide.StoriesInfo"), "icon": "stories_saved_section"]
-])
+FillScreen(bottom: 0, surface: "card") {
+    ArchiveGuide(title: l10n("Archive.Guide.Title"), about: [
+        ["text": l10n(settings.keepArchivedUnmuted == true ? "Archive.Guide.Keep" : "Archive.Guide.Return") + " "],
+        ["text": l10n("Archive.Guide.Change") + " ›", "tone": "accent", "link": "settings"]
+    ], entries: [
+        ["title": l10n("Archive.Guide.Chats"), "text": l10n("Archive.Guide.ChatsInfo"), "icon": "archive"],
+        ["title": l10n("Archive.Guide.Hide"), "text": l10n("Archive.Guide.HideInfo"), "icon": "stealth"],
+        ["title": l10n("Archive.Guide.Stories"), "text": l10n("Archive.Guide.StoriesInfo"), "icon": "stories_saved_section"]
+    ])
+}

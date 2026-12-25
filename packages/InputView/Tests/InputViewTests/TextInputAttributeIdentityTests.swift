@@ -1,4 +1,8 @@
+#if os(macOS)
 import LoomAppKit
+#endif
+import Colors
+import Foundation
 import LoomUI
 import Postbox
 import TelegramCore
@@ -7,10 +11,10 @@ import XCTest
 @testable import ChatInputText
 
 final class TextInputAttributeIdentityTests: XCTestCase {
-    private func runs(_ key: NSAttributedString.Key, _ first: Any, _ second: Any) -> Int {
+    private func runs<Mark: Hashable>(_ key: NSAttributedString.Key, _ first: Mark, _ second: Mark) -> Int {
         let text = NSMutableAttributedString(string: "abcdef")
-        text.addAttribute(key, value: first, range: NSRange(location: 0, length: 3))
-        text.addAttribute(key, value: second, range: NSRange(location: 3, length: 3))
+        text.addAttribute(key, value: comparableValue(first), range: NSRange(location: 0, length: 3))
+        text.addAttribute(key, value: comparableValue(second), range: NSRange(location: 3, length: 3))
         var count = 0
         text.enumerateAttribute(key, in: NSRange(location: 0, length: text.length)) { value, _, _ in if value != nil { count += 1 } }
         return count
@@ -30,7 +34,7 @@ final class TextInputAttributeIdentityTests: XCTestCase {
         view.textStorage.setAttributedString(NSAttributedString(string: string))
         let storage = view.textStorage
         for range in ranges {
-            storage.addAttribute(TextInputAttributes.textMention, value: sharing ? shared : ChatTextInputTextMentionAttribute(peerId: peer), range: range)
+            storage.addAttribute(TextInputAttributes.textMention, value: comparableValue(sharing ? shared : ChatTextInputTextMentionAttribute(peerId: peer)), range: range)
         }
         refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false, availableEmojis: [])
         var found: [NSRange] = []

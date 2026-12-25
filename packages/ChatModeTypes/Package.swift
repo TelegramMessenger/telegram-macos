@@ -30,7 +30,7 @@ package = Package(
     dependencies: [
         .package(path: "../Loom"), .package(path: "../SharedCore"),
         .package(path: "../TelegramUtils"), .package(path: "../TelegramLinks"),
-        .package(path: "../TelegramContext"), .package(path: "../TelegramTheme"),
+        .package(path: "../TelegramContext"), .package(path: "../TelegramTheme"), .package(path: "../AppAnalytics"),
         .package(path: "../TelegramMediaImages"), .package(path: "../InlineStickerLayer"),
         .package(path: "../OnDeviceSpeech"),
         .package(name: "InputView", path: "../InputView"),
@@ -48,11 +48,11 @@ package = Package(
         .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", "SharedCore"]),
         .target(name: "ChatModeTypes", dependencies: [
             "ChatPermissions", "MessageTypes", "PreviewRanges", "SharedCore", "TelegramUtils", "TelegramLinks",
-            "TelegramContext", "TelegramTheme", "TelegramMediaImages", "OnDeviceSpeech",
+            "TelegramContext", "TelegramTheme", "TelegramMediaImages", "OnDeviceSpeech", "AppAnalytics",
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "ChatInputText", package: "InputView"), .product(name: "InlineText", package: "InlineStickerLayer"),
-        ] + (portableOnly ? [] : [.product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))])),
+        ] + (portableOnly ? [] : [.product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]), exclude: portableOnly ? [] : ["Portable"]),
         .testTarget(name: "ChatModeTypesTests", dependencies: ["ChatModeTypes", "SharedCore", "TelegramTheme", "TelegramUtils"],
                     exclude: ["MessageDateFormatting/FormattingGolden.txt"]),
     ]

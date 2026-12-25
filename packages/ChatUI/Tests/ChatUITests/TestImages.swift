@@ -1,5 +1,10 @@
-import AppKit
 import Colors
+import Foundation
+#if canImport(AppKit)
+import AppKit
+#endif
+import LoomCore
+import LoomUI
 import TelegramTheme
 
 enum TestImages {
@@ -25,6 +30,23 @@ enum TestImages {
         }
         return map
     }()
+
+    static func icon(_ value: TelegramThemeImage) -> LoomImage {
+        #if canImport(AppKit)
+        return LoomImage(theme(value))
+        #else
+        return TelegramVectorIcons.named(value.rawValue) ?? LoomImage(size: CGSize(width: 16, height: 16))
+        #endif
+    }
+
+    #if canImport(AppKit)
+    private static var retained: [NSImage] = []
+
+    static func install(_ name: String) {
+        let image = named(name)
+        _ = image.setName(name)
+        retained.append(image)
+    }
 
     static func load(_ directory: URL) -> NSImage? {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent("Contents.json")),
@@ -65,4 +87,7 @@ enum TestImages {
             return true
         }
     }
+    #else
+    static func install(_ name: String) {}
+    #endif
 }

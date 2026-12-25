@@ -42,6 +42,10 @@ let portablePackages: [Package.Dependency] = [
     .package(name: "TelegramUtils", path: "../TelegramUtils"),
 ]
 
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
+let macPlatform: [Target.Dependency] = portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
+
 let package = Package(
     name: "ChatHistoryModel",
     platforms: [.macOS(.v10_13)],
@@ -55,9 +59,11 @@ let package = Package(
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
+        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformMac", path: "../PlatformMac"),
-    ],
+        .package(name: "InputView", path: "../InputView"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"),
+    ] + macPackages,
     targets: [
         chatTranslation,
         chatTranslationTests,
@@ -77,10 +83,10 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
-                .product(name: "ChatInputText", package: "InputView"),
-                .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-            ],
+                .product(name: "ChatInputText", package: "InputView"), .product(name: "AppAnalytics", package: "AppAnalytics"),
+            ] + macPlatform,
             path: "Sources/ChatHistoryModel",
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -95,7 +101,7 @@ let package = Package(
             path: "Tests/ChatHistoryModelTests"),
     ]
 )
-if portableOnly {
+if portableOnly && !hasEngine {
     package.products = [.library(name: "ChatHistoryRules", targets: ["ChatHistoryRules"]), .library(name: "ChatTranslation", targets: ["ChatTranslation"])]
     package.dependencies = portablePackages
     package.targets = [chatTranslation, chatTranslationTests, chatHistoryRules, chatHistoryRulesTests]

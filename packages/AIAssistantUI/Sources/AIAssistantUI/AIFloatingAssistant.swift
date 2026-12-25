@@ -1674,8 +1674,8 @@ public final class AIFloatingAssistant {
     }
 
     private func removeMorphAnimations(_ panel: AIFloatingPanelView) {
-        for layer in [panel.content.layer, panel.clip, panel.sheets.layer] {
-            for key in AIFloatingAssistant.morphKeys { layer?.removeAnimation(forKey: key) }
+        for remove in [panel.content.layer?.removeAnimation(forKey:), panel.clip.removeAnimation(forKey:), panel.sheets.layer?.removeAnimation(forKey:)] as [((String) -> Void)?] {
+            for key in AIFloatingAssistant.morphKeys { remove?(key) }
         }
         panel.content.handle("fly", [.null])
     }
@@ -2012,7 +2012,7 @@ public final class AIFloatingAssistant {
     }
 
     private func refreshHeaderIcon() {
-        chat?.updateLocalizationAndTheme(theme: theme)
+        chat?.applyAppearance(theme)
     }
 
     private func pin(_ id: Int32?) {

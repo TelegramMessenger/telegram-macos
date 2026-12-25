@@ -1,6 +1,6 @@
 import Foundation
 import SvgPlayback
-#if os(macOS)
+#if canImport(PlatformRasterMac)
 import PlatformRasterMac
 
 typealias SvgCanvas = MacVectorCanvas

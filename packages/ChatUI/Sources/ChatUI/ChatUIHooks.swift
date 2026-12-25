@@ -29,9 +29,6 @@ public struct ChatUIHooks {
     public var clearNotifies: (PeerId, MessageId) -> Void = { _, _ in }
     public var closeEntertainmentPopover: (any AccountContextProtocol) -> Void = { _ in }
     public var updateEntertainment: (any AccountContextProtocol, ChatInteraction) -> Void = { _, _ in }
-    public typealias ForwardPicker = (any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, AnalyticsContext, AnalyticsFlows.ChatForwardPicker.EntryPoint?, AnalyticsForwardPickerJourney?) -> Void
-    public var presentForwardPicker: ForwardPicker = { _, _, _, _, _, journey in journey?.discard() }
-    public var showShare: (any AccountContextProtocol, ShareObject, () -> Void) -> Void = { _, _, _ in }
     public func showForwardPicker(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?, journey: AnalyticsForwardPickerJourney?) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(messages: messages)
         let presentation = origin.beginPresentation()
@@ -47,22 +44,21 @@ public struct ChatUIHooks {
             })
         }
         journey?.restrict(to: origin)
-        presentForwardPicker(context, messages, lookup, origin, entry, journey)
-    }
-    public var showReplyForward: (any AccountContextProtocol, Message, EngineMessageReplySubject, @escaping () -> Void) -> Void = { _, _, _, _ in }
-    public typealias ChatRoute = (LoomScreenController?, any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?, Bool, AnalyticsContext?) -> Void
-    public var openChat: ChatRoute = { _, _, _, _, _, _, _ in }
-    public func navigateToChat(_ context: any AccountContextProtocol, _ location: ChatLocation) {
-        navigateToChatWithFocus(context, location, nil, nil)
-    }
-    public func navigateToChatWithFocus(_ context: any AccountContextProtocol, _ location: ChatLocation, _ focus: ChatFocusTarget?, _ action: ChatInitialAction?) {
-        openChat(nil, context, location, focus, action, false, nil)
+        let tracking = journey ?? entry.map { AnalyticsForwardPickerJourney(context: origin, entry: $0) }
+        guard let modal = LoomScreens.modal("share.modal", context: context, native: ["request": ShareRequest.forward(messages, lookup: lookup), "analyticsContext": origin, "forwardJourney": tracking as Any]) else {
+            tracking?.discard()
+            return
+        }
+        var resolved = origin
+        if !origin.isExcluded, let child = modal.analyticsContext {
+            let captured = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: child)
+            if captured.isExcluded || captured.scope == nil { resolved = captured }
+        }
+        modal.analyticsContext = resolved
+        LoomScreens.present(modal, for: context.window)
     }
     public typealias PeerInfoRoute = (LoomScreenController?, any AccountContextProtocol, PeerId, ThreadInfo?, PeerExpiringStoryListContext?, PeerMediaCollectionMode?, Int32?, AnalyticsContext) -> Void
     public var pushPeerInfo: PeerInfoRoute = { _, _, _, _, _, _, _, _ in }
-    public func navigateToChatObserved(_ source: LoomScreenController?, _ context: any AccountContextProtocol, _ location: ChatLocation, _ focus: ChatFocusTarget?, _ action: ChatInitialAction?, _ additional: Bool, analyticsContext: AnalyticsContext) {
-        withChatPresentation(context, location.peerId, inherited: analyticsContext) { openChat(source, context, location, focus, action, additional, $0) }
-    }
     public func pushPeerInfoObserved(_ source: LoomScreenController?, _ context: any AccountContextProtocol, _ peerId: PeerId, _ thread: ThreadInfo?, _ stories: PeerExpiringStoryListContext?, _ mode: PeerMediaCollectionMode?, _ album: Int32?, analyticsContext: AnalyticsContext) {
         withChatPresentation(context, peerId, inherited: analyticsContext) { pushPeerInfo(source, context, peerId, thread, stories, mode, album, $0) }
     }
@@ -71,9 +67,8 @@ public struct ChatUIHooks {
         withChatPresentation(context, storyId.peerId, inherited: analyticsContext) { showSingleStory(context, storyId, initialId, emptyCallback, $0) }
     }
     public func showStoriesObserved(_ context: any AccountContextProtocol, _ isHidden: Bool, _ initialId: StoryInitialIndex?, _ singlePeer: Bool, analyticsContext: AnalyticsContext) {
-        withChatPresentation(context, initialId?.peerId ?? context.peerId, inherited: analyticsContext) { showStories(context, isHidden, initialId, singlePeer, $0) }
+        withChatPresentation(context, initialId?.peerId ?? context.peerId, inherited: analyticsContext) { context.showStories(initialId, isHidden: isHidden, singlePeer: singlePeer, analyticsContext: $0) }
     }
-    public var showStories: (any AccountContextProtocol, Bool, StoryInitialIndex?, Bool, AnalyticsContext?) -> Void = { _, _, _, _, _ in }
     public var showInlineAudioPlayer: (APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _ in }
     public var restoreInlineAudioPlayer: (LoomNavigationHost, APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _, _ in }
     public typealias PreviewSender = ([URL], ChatInteraction, Bool, Updated_ChatTextInputState?, AnalyticsContext, AnalyticsMediaJourney?, @escaping () -> Bool, @escaping () -> ModalMorphRegion?) -> Void

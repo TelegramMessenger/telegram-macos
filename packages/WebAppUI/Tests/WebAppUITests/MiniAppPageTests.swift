@@ -271,6 +271,35 @@ final class MiniAppPageTests: WebPageTestCase {
         XCTAssertEqual(answers(), 1)
     }
 
+    func testMissingFeaturesAreAnsweredAndTheScannerCloses() throws {
+        try open()
+        for (request, answer) in [("web_app_check_home_screen", "home_screen_checked"), ("web_app_add_to_home_screen", "home_screen_failed"), ("web_app_start_accelerometer", "accelerometer_failed"),
+                                  ("web_app_start_gyroscope", "gyroscope_failed"), ("web_app_start_device_orientation", "device_orientation_failed"), ("web_app_open_scan_qr_popup", "scan_qr_popup_closed")] {
+            view.send(message(request, from: "https://shop.example"))
+            XCTAssertEqual(replies(answer).count, 1, request)
+        }
+    }
+
+    func testARefusedCustomMethodIsAnsweredWithAnError() throws {
+        try open()
+        for method in ["getStorageKeys", "refused"] {
+            view.send(message("web_app_invoke_custom_method", "{\"req_id\":\"\(method)\",\"method\":\"\(method)\",\"params\":{}}", from: "https://shop.example"))
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        XCTAssertEqual(replies("custom_method_invoked").map { $0.contains("\"error\":\"UNKNOWN_ERROR\"") }, [false, true])
+        XCTAssertEqual(replies("custom_method_invoked").last?.contains("\"req_id\":\"refused\""), true)
+    }
+
+    func testAHiddenPageIsToldSoUntilItShowsAgain() throws {
+        try open()
+        XCTAssertEqual(replies("visibility_changed"), [])
+        view.send(.window(nil))
+        view.send(.window(window))
+        windows.update(window) { $0.isMinimized = true }
+        windows.update(window) { $0.isMinimized = false }
+        XCTAssertEqual(replies("visibility_changed").map { $0.contains("true") }, [false, true, false, true])
+    }
+
     func testClosingStopsMessagesQuestionsAndNavigation() throws {
         try open()
         let last = view

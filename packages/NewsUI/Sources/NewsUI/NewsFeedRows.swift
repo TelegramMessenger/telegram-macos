@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import InputDataUI
 import TelegramUtils
@@ -840,7 +841,7 @@ final class NewsFeedRows {
             guard let self else { return }
             if case .Local = current {
                 NewsFeedTrace.log("file \(id) open")
-                AppActions.perform(.newsQuickLook, context, (file.file, file.message))
+                context.openGallery(.file(file.file, file.message))
                 return
             }
             guard self.fileFetches[id] == nil else { return }
@@ -858,7 +859,7 @@ final class NewsFeedRows {
                     fetches.dispose()
                     self.showFileProgress(key, index, nil)
                     NewsFeedTrace.log("file \(id) downloaded, open")
-                    AppActions.perform(.newsQuickLook, context, (file.file, file.message))
+                    context.openGallery(.file(file.file, file.message))
                 case .Remote, .Paused: break
                 }
             }))

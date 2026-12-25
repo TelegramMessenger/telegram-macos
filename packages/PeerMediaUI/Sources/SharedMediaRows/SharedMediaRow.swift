@@ -42,13 +42,13 @@ public enum SharedMediaRow: String {
         return host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
     }
 
-    public static func hasInstantPage(_ media: Media?, hasText: (RichText) -> Bool) -> Bool {
+    public static func hasInstantPage(_ media: Media?) -> Bool {
         guard case let .Loaded(content)? = (media as? TelegramMediaWebpage)?.content, let page = content.instantPage, content.type != "telegram_album",
               !["instagram", "twitter", "telegram"].contains(content.websiteName?.lowercased() ?? "") else { return false }
         let blocks = page._parse().blocks
         guard blocks.count == 3 else { return true }
         switch blocks[2] {
-        case let .collage(_, caption), let .slideshow(_, caption): return hasText(caption.text)
+        case let .collage(_, caption), let .slideshow(_, caption): return !caption.text.plainText.isEmpty
         default: return true
         }
     }

@@ -10,7 +10,7 @@ enum EditableQuoteContinuationPresentation {
         let previousIndex = selection.location - 1
         let previous = Int(text.character(at: previousIndex))
         let next: Value = selection.location < text.length ? .int(Int(text.character(at: selection.location))) : .null
-        let quote = storage.attribute(TextInputAttributes.quote, at: previousIndex, effectiveRange: nil) as? TextInputTextQuoteAttribute
+        let quote = originalValue(storage.attribute(TextInputAttributes.quote, at: previousIndex, effectiveRange: nil)) as? TextInputTextQuoteAttribute
         guard runtime.handle("resolveContinuation", [.int(selection.length), .int(previous), next, .bool(quote != nil)]),
               runtime.value(of: "continuesQuote")?.isTruthy == true else { return nil }
         return quote

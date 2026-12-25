@@ -73,12 +73,7 @@ func newsSearchItems(results: Signal<NewsSearchResults?, NoError>, presentation:
             post.isTextExpanded = fields["expanded"]?.isTruthy == true
             let entry = NewsEntry(index: index, content: .post(post: post, isActive: false, hidesSeparator: false, feedback: nil))
             let wrapped = AppearanceWrapperEntry(entry: entry, appearance: appearance)
-            let item: NewsRow
-            if let cached = cache[entry.stableId], cached.entry == wrapped {
-                item = cached.item
-            } else {
-                item = makeRow(entry, initialSize.with { $0 })
-            }
+            let item = cache[entry.stableId].flatMap { $0.entry == wrapped ? $0.item : nil } ?? makeRow(entry, initialSize.with { $0 })
             next[entry.stableId] = (wrapped, item)
             items.append(item)
         }

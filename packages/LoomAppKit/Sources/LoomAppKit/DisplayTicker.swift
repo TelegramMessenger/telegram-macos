@@ -111,25 +111,3 @@ public final class LoomHostedMetalLayer: LoomHostedLayer {
         }
     }
 }
-
-public final class LoomHostedImageLayer: LoomHostedLayer {
-    public let layer = CALayer()
-    private let onResize: (CGSize) -> Void
-
-    public init(onResize: @escaping (CGSize) -> Void = { _ in }) {
-        self.onResize = onResize
-        layer.contentsGravity = .resizeAspect
-        layer.actions = Dictionary(uniqueKeysWithValues: ["position", "bounds", "frame", "contents", "contentsScale", "opacity", "hidden"].map { ($0, NSNull() as CAAction) })
-    }
-
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        onResize(size)
-    }
-
-    public func setImage(_ image: CGImage?, scale: CGFloat) {
-        withoutLayerActions {
-            layer.contentsScale = scale
-            layer.contents = image
-        }
-    }
-}

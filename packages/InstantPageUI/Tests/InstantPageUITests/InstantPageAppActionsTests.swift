@@ -11,21 +11,13 @@ import InstantPageRendering
 
 final class InstantPageAppActionsTests: XCTestCase {
     override func tearDown() {
-        AppActions.unregister(.instantPageOpenPeer)
         AppActions.unregister(.instantPageOpenUrl)
-        AppActions.unregister(.instantPageShowGallery)
         super.tearDown()
     }
 
     func testInstantPageAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(PeerId, Bool, MessageId?, ChatInitialAction?), Void>.instantPageOpenPeer.name, "instantPage.openPeer")
-        XCTAssertEqual(AppAction<(String, MediaId?, (CGFloat) -> Void, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, (Disposable?) -> Void), Void>.instantPageOpenUrl.name, "instantPage.openUrl")
-        XCTAssertEqual(AppAction<([InstantPageMedia], Int, Any?), Void>.instantPageShowGallery.name, "instantPage.showGallery")
-        AppActions.register(.instantPageOpenPeer) { _, _ in }
+        XCTAssertEqual(AppAction<(String, MediaId?, (CGFloat) -> Void, (Disposable?) -> Void), Void>.instantPageOpenUrl.name, "instantPage.openUrl")
         AppActions.register(.instantPageOpenUrl) { _, _ in }
-        AppActions.register(.instantPageShowGallery) { _, _ in }
-        XCTAssertTrue(AppActions.isRegistered(.instantPageOpenPeer))
         XCTAssertTrue(AppActions.isRegistered(.instantPageOpenUrl))
-        XCTAssertTrue(AppActions.isRegistered(.instantPageShowGallery))
     }
 }

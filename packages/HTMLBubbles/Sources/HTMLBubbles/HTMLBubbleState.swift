@@ -787,9 +787,7 @@ public final class HTMLBubbleState {
         if engine == .webKit {
             options.sharedWebKit = true
             options.recyclesRenderers = true
-            RendererPool.shared.width = width
-            RendererPool.shared.theme = theme
-            RendererPool.shared.targetSize = 2
+            HTMLWidgetSystem.prepareWebKitPool(width: width, theme: theme)
         }
         var made: ((TwidgetRendering) -> Void)?
         let remoteAllowed = usesRemoteRenderer
@@ -853,7 +851,7 @@ public final class HTMLBubbleState {
         }
         let create = bubble.slot.create
         bubble.slot.create = { [weak self] in
-            guard let self, !self.widgetStopped else { return false }
+            guard let self, HTMLWidgetSystem.runsWidgets, !self.widgetStopped else { return false }
             guard self.engine != .twidget || !TwidgetRemoteRendering.inServiceBackoff else { return false }
             return create?() ?? false
         }
@@ -952,7 +950,7 @@ public final class HTMLBubbleState {
             bubble.captureSnapshotAsync = { [weak bubble] completion in
                 guard let host = bubble?.host else { return completion(nil) }
                 host.snapshot { image in
-                    completion(image.flatMap { HTMLTwidgetSnapshot.capture($0) })
+                    completion((image as AnyObject as? PlatformBitmapSnapshotSource).flatMap(HTMLTwidgetSnapshot.capture))
                 }
             }
         }
@@ -1197,7 +1195,7 @@ public final class HTMLBubbleState {
 
     func measureTwidget(appearance: HTMLBubbleAppearance, width: CGFloat, timeout: Double, completion: @escaping () -> Void) {
         assert(Thread.isMainThread)
-        guard !widgetStopped, twidgetBubble(appearance: appearance, width: width).ensureHost() != nil else {
+        guard HTMLWidgetSystem.runsWidgets, !widgetStopped, twidgetBubble(appearance: appearance, width: width).ensureHost() != nil else {
             completion()
             return
         }

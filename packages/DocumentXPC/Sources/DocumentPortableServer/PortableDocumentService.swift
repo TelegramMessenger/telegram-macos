@@ -9,9 +9,17 @@ import PlatformServices
 public enum PortableDocumentService {
     private static let importer = DocumentImporter(formatPhone: formatPhone)
 
-    public static func prepare() { PortableFormulas.prepare() }
+    public static func prepare() {
+        PortableFormulas.prepare()
+        PortableFonts.prepare()
+    }
 
-    public static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
+    public static func answer(_ request: IsolatedHelperRequest, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        answer(request, isCancelled: isCancelled) { _, _, _ in throw IsolatedFailureCode.unsupportedInput }
+    }
+
+    public static func answer(_ request: IsolatedHelperRequest, isCancelled: @escaping () -> Bool,
+                              readText: (DocumentSurface, IsolatedRequestControl, Bool) throws -> [DocumentRecognition]) -> Result<Data, IsolatedFailureCode> {
         guard let document = DocumentRequest(request.message, as: request.operation), let data = document.copyData() else { return .failure(.malformedInput) }
         switch document.kind {
         case .warmUp: return .success(Data())
@@ -22,18 +30,53 @@ public enum PortableDocumentService {
             guard data.count <= 16384, let source = String(data: data, encoding: .utf8),
                   let formatted = formatPhone(source), let reply = DocumentWire.encode(DocumentPhone(formatted: formatted)) else { return .failure(.malformedInput) }
             return .success(reply)
-        #if os(Linux)
+        #if os(Linux) || os(Windows)
         case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
         #endif
         case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)
-        case .recognize(.qr, _):
+        case .native(.preparedSVG): return PortableDocumentPicture.preparedSVG(data)
+        case .native(.boundedImage), .naturalPDF: return PortableDocumentPicture.answer(document.kind, data: data)
+        case let .recognize(mode, reportsProgress):
             guard !isCancelled() else { return .failure(.cancelled) }
-            guard let surface = document.surface, let image = DocumentLimits.image(surface) else { return .failure(.malformedInput) }
-            let codes = Platform.current.qrCodes.codes(in: image).map(recognition)
+            guard let surface = document.surface else { return .failure(.malformedInput) }
+            var values: [DocumentRecognition] = []
+            if mode != .qr {
+                do { values = try readText(surface, request.control, reportsProgress) }
+                catch let failure as IsolatedFailureCode { return .failure(failure) }
+                catch { return .failure(.internalError) }
+            }
+            if mode != .text {
+                guard !isCancelled() else { return .failure(.cancelled) }
+                guard let image = DocumentLimits.image(surface) else { return .failure(.malformedInput) }
+                values += Platform.current.qrCodes.codes(in: image).map(recognition)
+            }
             guard !isCancelled() else { return .failure(.cancelled) }
-            guard let reply = DocumentRecordWire.encodeRecognitions(codes) else { return .failure(.malformedInput) }
+            guard let reply = DocumentRecordWire.encodeRecognitions(values) else { return .failure(.malformedInput) }
             return .success(reply)
-        case .text, .native, .receivedPDF, .naturalPDF, .recognize, .liftSubject: return .failure(.unsupportedInput)
+        case .liftSubject: return subject(document, data: data, control: request.control, isCancelled: isCancelled)
+        case .text, .native, .receivedPDF: return .failure(.unsupportedInput)
+        }
+    }
+
+    private static func subject(_ document: DocumentRequest, data: Data, control: IsolatedRequestControl, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
+        previews.liftSubject = { surface, space, point, register in
+            guard DocumentSubjectWire.decode(space) != nil,
+                  let reader = PortableSubjectReader(surface.pixels, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow,
+                                                     isBGRA: surface.pixelFormat == DocumentSurface.bgraFormat, point: point),
+                  let lifted = DocumentSubjectLift.lift(reader, at: point, register: register, output: { subject, rgba -> (Data, DocumentSurface)? in
+                      guard let metadata = DocumentWire.encode(subject),
+                            let picture = DocumentSurface(width: subject.width, height: subject.height, bytesPerRow: subject.width * 4, pixelFormat: DocumentSurface.rgbaFormat, pixels: rgba) else { return nil }
+                      return (metadata, picture)
+                  }) else { return nil }
+            return lifted.map { ($0.0, $0.1) } ?? (Data(), nil)
+        }
+        switch previews.reply(to: document.kind, data: data, surface: document.surface, isCancelled: isCancelled, whenCancelled: control.whenCancelled) {
+        case let .picture(metadata, picture): return .success(DocumentReply.picture(metadata, surface: picture).data)
+        case .empty: return .success(Data())
+        case .cancelled: return .failure(.cancelled)
+        case .internalError: return .failure(.internalError)
+        case .bytes, .malformedInput, .unavailable: return .failure(.malformedInput)
         }
     }
 
@@ -41,12 +84,19 @@ public enum PortableDocumentService {
         var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         var failure = IsolatedFailureCode.malformedInput
         previews.favicon = { input, size in
-            guard let icon = PortableIcon(input.data) else {
+            if let icon = PortableIcon(input.data) {
+                let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
+                return icon.preview(fitting: size, pixelLimit: limit / 4)
+            }
+            guard PortableDocumentPicture.isMarkup(input.data) else {
                 failure = .unsupportedInput
                 return nil
             }
-            let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
-            return icon.preview(fitting: size, pixelLimit: limit / 4)
+            switch PortableDocumentPicture.icon(input, fitting: size) {
+            case let .success(preview): return preview
+            case let .failure(code): failure = code
+            }
+            return nil
         }
         guard case let .bytes(reply) = previews.reply(to: kind, data: data) else { return .failure(failure) }
         return .success(reply)

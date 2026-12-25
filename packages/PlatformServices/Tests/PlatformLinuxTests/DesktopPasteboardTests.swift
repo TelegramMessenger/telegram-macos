@@ -169,9 +169,9 @@ final class DesktopPasteboardTests: XCTestCase {
     }
 
     func testFilesFromAFileManager() {
-        clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\n".utf8)])
-        XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф"])
-        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/home/u/a b.txt", "/home/u/ф"])
+        clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\nfile:/home/u/c%23d.txt\r\n".utf8)])
+        XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
+        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
         XCTAssertEqual(pasteboard.string(forType: .fileURL), "file:///home/u/a%20b.txt")
         XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
         XCTAssertEqual(pasteboard.availableType(from: [.string, .fileURL]), .fileURL)
@@ -206,8 +206,24 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.filePaths, ["/tmp/one", "/tmp/two"])
     }
 
+    func testUnusableURIListFallsBackWithinTheSameCopy() throws {
+        let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
+        clipboard.copyElsewhere([uri: Data("file:///tmp/".utf8) + [0xff], gnome: Data("copy\nfile:///tmp/a".utf8)])
+        XCTAssertEqual(pasteboard.filePaths, ["/tmp/a"])
+        XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
+        XCTAssertEqual(clipboard.reads, [uri, gnome])
+        clipboard.copyElsewhere([uri: Data(), "text/x-moz-url": try XCTUnwrap("https://telegram.org/\nTitle".data(using: .utf16LittleEndian))])
+        XCTAssertEqual(pasteboard.string(forType: .url), "https://telegram.org/")
+    }
+
+    func testBadFileBytesDoNotRenameOrHideOtherFiles() {
+        let data = Data("file:///tmp/a".utf8) + [0xff] + Data("\r\nfile:///tmp/b\n".utf8)
+        clipboard.copyElsewhere(["text/uri-list": data])
+        XCTAssertEqual(pasteboard.filePaths, ["/tmp/b"])
+    }
+
     func testUnsafeFileAddressesAreIgnored() {
-        let list = ["file://server/share", "file:///a?b", "file:///a#b", "file:///a%00b", "file:relative", "javascript:alert(1)", "/etc/passwd", "http://"]
+        let list = ["file://server/share", "file:///a?b", "file:///a#b", "file:///a%00b", "file:relative", "file:localhost/a", "file:/bad%00", "javascript:alert(1)", "/etc/passwd", "http://"]
         clipboard.copyElsewhere(["text/uri-list": Data(list.joined(separator: "\r\n").utf8)])
         XCTAssertNil(pasteboard.filePaths)
         XCTAssertNil(pasteboard.string(forType: .fileURL))
@@ -323,6 +339,18 @@ final class DesktopPasteboardTests: XCTestCase {
         }
         clipboard.copyElsewhere(["text/plain": Data("text".utf8)])
         XCTAssertFalse(pasteboard.canReadImage)
+    }
+
+    func testDeclaredConcealmentMarksTheFirstOfferAndEndsWithTheCopy() {
+        pasteboard.declareTypes([.string, .concealed])
+        pasteboard.setString("private", forType: .string)
+        settle()
+        XCTAssertEqual(clipboard.text("text/plain"), "private")
+        XCTAssertEqual(clipboard.text("x-kde-passwordManagerHint"), "secret")
+        pasteboard.copy("ordinary")
+        settle()
+        XCTAssertEqual(clipboard.text("text/plain"), "ordinary")
+        XCTAssertNil(clipboard.text("x-kde-passwordManagerHint"))
     }
 
     func testAPasswordIsMarkedWithoutBeingRepeatedInTheMark() {

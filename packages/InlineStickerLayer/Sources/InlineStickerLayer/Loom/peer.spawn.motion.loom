@@ -5,6 +5,7 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 state spawn = nil
+state fade = nil
 state plan = nil
 
 let rings = [
@@ -51,8 +52,14 @@ on place(w, h, center, fraction, darken, opacity, scale) {
         "items": reduce(range(count(rings)), [], (items, row) => items + ring(row, fraction, darken, opacity, scale))]
 }
 
+on fadeItems(tracks, duration) {
+    fade = ["tracks": tracks, "duration": duration, "n": (fade.n ?? 0) + 1]
+}
+
 on spawnIn(offsets, delay, duration) {
-    spawn = ["offsets": offsets, "delay": delay, "duration": duration, "n": spawn == nil ? 1 : spawn.n + 1]
+    let flies = offsets != nil
+    spawn = ["offsets": offsets ?? [], "delay": delay, "duration": duration, "n": (spawn.n ?? 0) + 1,
+        "reveal": flies ? 0.01 : delay + duration, "wait": flies ? delay : 0, "curve": flies ? "linear" : "easeOut"]
 }
 
 func frameCount() = 61
@@ -64,6 +71,13 @@ func springProgress(t, duration) = 1 - motion.springRemaining(0.5 * min(t, durat
 func spawnTrack(from) = map(clock(0.4), t => from * (1 - springProgress(t, 0.4)))
 
 ZStack(alignment: .topLeading) {
+    if fade != nil {
+        for track, i in fade.tracks key i {
+            Spacer().frame(width: 0, height: 0)
+                .keyframes(opacity: track, duration: fade.duration, curve: "easeOut", restart: fade.n)
+                .id("fade.item.\(i)")
+        }
+    }
     if spawn != nil {
         for offset, i in spawn.offsets key i {
             Spacer().frame(width: 0, height: 0)
@@ -71,7 +85,7 @@ ZStack(alignment: .topLeading) {
                 .id("spawn.item.\(i)")
         }
         Spacer().frame(width: 0, height: 0)
-            .keyframes(opacity: [0, 1], duration: 0.01, delay: spawn.delay, curve: "linear", restart: spawn.n)
+            .keyframes(opacity: [0, 1], duration: spawn.reveal, delay: spawn.wait, curve: spawn.curve, restart: spawn.n)
             .id("spawn.container")
     }
 }

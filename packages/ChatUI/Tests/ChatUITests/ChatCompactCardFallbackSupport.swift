@@ -1,9 +1,9 @@
-import AppKit
+import Foundation
 import ChatHistoryModel
 import Postbox
 import TelegramCore
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 
@@ -47,7 +47,6 @@ func installChatHistoryTestHooks(
         copyContextText: { _ in "" },
         codeSyntax: { _, _, _, _, _, _, _, _, _, _, _ in [] },
         generateSyntaxThemeParams: { _, _, _ in [:] },
-        showShareMessages: { _, _, _, _ in },
         pushReactionPeerInfo: { _, _, _, _ in },
         pushEditPeerInfo: { _, _ in },
         showChannelParticipant: { _, _, _, _, _ in },
@@ -58,7 +57,6 @@ func installChatHistoryTestHooks(
         makeForwardMessagesObject: { _, _, _, _, _ in forwardObject() },
         antiSpamBotConfiguration: { _ in fatalError() },
         checkForUpdates: {},
-        navigateToScheduledChat: { _, _ in },
         messageNewReactions: { _, _, _ in
             XCTFail("A preview reaction must not change the message")
             return []
@@ -84,24 +82,20 @@ private func detectPreviewLink(_ string: NSMutableAttributedString) {
     let range = (string.string as NSString).range(of: "https://example.com/shoes")
     guard range.location != NSNotFound else { return }
     string.addAttribute(.link, value: NSObject(), range: range)
+    #if canImport(AppKit)
     string.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: range)
     string.addAttribute(.cursor, value: NSCursor.pointingHand, range: range)
+    #endif
 }
 
 private var cachedCardAccount: MediaModeTestContext?
-private var retainedPreviewImages: [NSImage] = []
-
 extension ChatHistoryMediaModeTests {
     func installLinkDetectingHooks() {
         installChatHistoryTestHooks(detectLinks: detectPreviewLink)
     }
 
     func installPreviewHooks() {
-        for name in ["Icon_InlineBotWeb"] where NSImage(named: name) == nil {
-            let image = TestImages.named(name)
-            _ = image.setName(name)
-            retainedPreviewImages.append(image)
-        }
+        TestImages.install("Icon_InlineBotWeb")
         installChatHistoryTestHooks(inAppLink: { PreviewInAppLink() }, detectLinks: detectPreviewLink)
     }
 

@@ -103,7 +103,7 @@ private func settingsRootSource<Context: AccountContextProtocol>(peerView:PeerVi
 
     var walletInstalled = false
     if #available(macOS 10.15, *) {
-        walletInstalled = AppActions.perform(.settingsHasWallet, context) == true
+        walletInstalled = AppActions.perform(.featureHasWallet, context) == true
     }
 
     return SettingsRootSource(

@@ -76,7 +76,7 @@ private func searchSponsoredRowMenu(_ adPeer: AdPeer, context: any AccountContex
             }, error: { error in
                 switch error {
                 case .premiumRequired:
-                    AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .noAds, true, nil, nil))
+                    context.showPremium(.no_ads, features: true)
                 case .generic:
                     LoomAppUI.info(L.unscoped.unknownError, for: context.window)
                 }
@@ -87,7 +87,7 @@ private func searchSponsoredRowMenu(_ adPeer: AdPeer, context: any AccountContex
                 removeAd(adPeer, true)
                 LoomAppUI.toast(L.chat.disableAdTooltip, for: context.window)
             } else {
-                AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .noAds, true, nil, nil))
+                context.showPremium(.no_ads, features: true)
             }
         default:
             break
@@ -481,7 +481,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             }
         case "story":
             guard let peer = loomSearch.peerForKey(key) else { return }
-            AppActions.perform(.chatShowStories, context, (false, loomSearch.storyIndex(peerId: peer.id, key: key, token: token), true))
+            context.showStories(loomSearch.storyIndex(peerId: peer.id, key: key, token: token))
         case "menu":
             var menu: Signal<ChatListRowMenu?, NoError>?
             if row.kind == "message" {
@@ -533,7 +533,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
 
     private func approveLoomSearch(query: String, postState: TelegramGlobalPostSearchState?, valid: @escaping () -> Bool) {
         guard let postState else {
-            AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .settings, false, nil, nil))
+            context.showPremium()
             return
         }
         let approve: (String, StarsAmount?) -> Void = { [weak self] q, stars in
@@ -555,7 +555,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                 guard valid() else { return }
                 approve(query, price)
             } else {
-                AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, "global_search", price.value, nil))
+                context.showStars(.buy(suffix: "global_search", amount: price.value))
             }
         })
     }
@@ -678,7 +678,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         }
 
         if let peerId, searchTags?.listType == .bots, peer != nil, !isRecentApp {
-            AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peerId))
+            context.openProfile(peerId)
             return
         }
 

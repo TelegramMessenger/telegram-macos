@@ -74,8 +74,6 @@ final class EditablePlaceholderLabel {
 extension LoomView {
     func clipsEditor(_ wanted: Bool) {
         clipsContent(wanted)
-        #if canImport(AppKit)
         if #available(macOS 14.0, *) { clipsToBounds = wanted }
-        #endif
     }
 }

@@ -252,7 +252,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }()
     lazy var messageManagers = ChatMessageNeed.managers { [weak self] in self?.process($0, $1) }
     var readMetricsManager: MessageReadMetricsManager?
-    public var newsRecommendationVisit: NewsRecommendationVisit?
+    var newsRecommendationVisit: NewsRecommendationVisit?
     public var isAdditionalChat = false
     var feedEventSurface: EngineFeedSurface {
         if self.chatInteraction.peerId == self.context.account.peerId {
@@ -416,7 +416,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                   let seconds = toast["seconds"]?.asDouble, context.account.network.claimNetworkSpeedLimitToast(for: event) else { return }
             speedToastUntil = Date.timeIntervalSinceReferenceDate + seconds
             _ = LoomToast.present(ToastRequest(text: text, title: title, seconds: seconds, callback: { _ in
-                AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .uploadLimit, true, nil, nil))
+                context.showPremium(.upload_limit, features: true)
             }), for: context.window)
         }
 
@@ -624,7 +624,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             LoomViewSlot(chat).move(to: NSRect(origin: .zero, size: frame.size), curve: transition.curve)
         }
         genericView.currentHeaderInset = inset
-        genericView.updateLayout(transition: transition)
+        genericView.updateLayout(transition.motion)
     }
 
     func openScheduledChat() {
@@ -635,7 +635,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     public func windowKeyChanged(_ active: Bool) {
         if !active { chatInteraction.voiceTranscription?.stopForNavigation() }
         updateInteractiveReading()
-        chatInteraction.saveState(scrollState: immediateScrollState())
+        if active, !chatInteraction.hasUnsavedDraft { readDraft() } else { chatInteraction.saveState(scrollState: immediateScrollState()) }
         if active {
             genericView.history.notifyScrollHandlers()
             readMetricsManager?.resume()
@@ -887,7 +887,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         installWindowHandlers()
 
         startAppearanceSubscriptions()
-
+        readDraft()
     }
 
     var isTextFocusOutsideInput: Bool {
@@ -997,7 +997,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         if mode == .scheduled { page.set("removeOnExit", .bool(true)) }
         page.hostedAgentScreen = { [weak self] in self?.chatAgentScreen }
         page.hostedHeaderOverflow = { [weak self] overflow, transition in
-            self?.chatView?.updateNavigationOverflow(overflow, transition: transition)
+            self?.chatView?.updateNavigationOverflow(overflow, transition.motion)
         }
         page.hostedEscape = { [weak self] in self?.chatEscapeKeyAction() ?? .rejected }
         page.hostedReturn = { [weak self] in self?.handleChatReturn() ?? .rejected }
@@ -1152,7 +1152,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     var tempImportersContext: PeerInvitationImportersContext? = nil
 
     func relayoutForSelectionColumn(animated: Bool) {
-        genericView.syncScreenChrome(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+        genericView.syncScreenChrome(animated ? "panels" : .null)
     }
 
     func playUnseenReactions(_ messageIds: Set<MessageId>, checkUnseen: Bool = false) {
@@ -1186,8 +1186,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public var pageTheme: PresentationTheme? { chatView?.chatTheme }
 
-    public func pageThemeChanged(_ theme: PresentationTheme) {
-        chatView?.updateLocalizationAndTheme(theme: theme)
+    public func pageThemeChanged() {
+        chatView?.applyChatTheme()
         page?.navigationBarContentDidChange()
     }
 

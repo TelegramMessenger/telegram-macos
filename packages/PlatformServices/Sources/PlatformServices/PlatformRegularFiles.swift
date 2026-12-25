@@ -113,8 +113,7 @@ public struct PlatformRegularFiles {
         var info = WIN32_FIND_DATAW()
         guard let search = FindFirstFileW(nativePath(path), &info), search != INVALID_HANDLE_VALUE else { return false }
         FindClose(search)
-        let nameSurrogate: DWORD = 0x2000_0000
-        return info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 && info.dwReserved0 & nameSurrogate != 0
+        return info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 && info.dwReserved0 & Self.nameSurrogate != 0
         #else
         var info = stat()
         return lstat(path, &info) == 0 && info.st_mode & mode_t(S_IFMT) == mode_t(S_IFLNK)
@@ -133,14 +132,15 @@ public struct PlatformRegularFiles {
     public func readFile(_ path: String, range: (UInt64) -> Range<UInt64>) -> (bytes: [UInt8], length: UInt64)? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
-        guard let file = openFile(path, GENERIC_READ) else { return nil }
+        guard let file = Self.openForReading(nativePath(path)) else { return nil }
         defer { CloseHandle(file.handle) }
-        let range = range(file.length)
+        guard let info = file.info, info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0 else { return nil }
+        let length = UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow), range = range(length)
         var position = LARGE_INTEGER(), count: DWORD = 0
         position.QuadPart = LONGLONG(range.lowerBound)
         var bytes = [UInt8](repeating: 0, count: range.count)
         guard SetFilePointerEx(file.handle, position, nil, DWORD(FILE_BEGIN)), ReadFile(file.handle, &bytes, DWORD(bytes.count), &count, nil) else { return nil }
-        return (Array(bytes.prefix(Int(count))), file.length)
+        return (Array(bytes.prefix(Int(count))), length)
         #else
         let descriptor = open(path, readFlags | O_NOFOLLOW)
         guard descriptor >= 0 else { return nil }
@@ -167,6 +167,15 @@ public struct PlatformRegularFiles {
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
         return write(descriptor, bytes, bytes.count)
+        #endif
+    }
+
+    public func moveFile(_ source: String, replacing destination: String) -> Bool {
+        guard !source.utf8.contains(0), !destination.utf8.contains(0) else { return false }
+        #if os(Windows)
+        return MoveFileExW(nativePath(source), nativePath(destination), DWORD(MOVEFILE_REPLACE_EXISTING))
+        #else
+        return rename(source, destination) == 0
         #endif
     }
 
@@ -211,11 +220,24 @@ public struct PlatformRegularFiles {
         return try body()
     }
 
+    public func withStagedFile<R>(for file: URL, _ body: (URL) throws -> R) throws -> R {
+        #if canImport(Darwin)
+        let directory = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        return try body(directory.appendingPathComponent(file.lastPathComponent))
+        #else
+        let staged = file.deletingLastPathComponent().appendingPathComponent("." + UUID().uuidString)
+        defer { removeFile(staged.path) }
+        return try body(staged)
+        #endif
+    }
+
     public func replaceItem(at original: URL, with replacement: URL) throws {
         let manager = FileManager.default
         #if canImport(Darwin)
         _ = try manager.replaceItemAt(original, withItemAt: replacement)
         #else
+        if isFolder(original), !isFolder(replacement) { throw CocoaError(.fileWriteFileExists) }
         #if os(Windows)
         let current = nativePath(original.path)
         if GetFileAttributesW(current) != INVALID_FILE_ATTRIBUTES,
@@ -239,6 +261,12 @@ public struct PlatformRegularFiles {
         try? manager.removeItem(at: previous)
         #endif
     }
+
+    #if !canImport(Darwin)
+    private func isFolder(_ url: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType) == .typeDirectory
+    }
+    #endif
 
     public func isProcessRunning(_ identifier: Int32) -> Bool {
         #if os(Windows)
@@ -329,14 +357,51 @@ public struct PlatformRegularFiles {
         return (handle, UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow), info)
     }
 
-    private func readFile(_ path: String, _ member: String?, _ maximum: Int, followLinks: Bool = false) -> (bytes: [UInt8], isMember: Bool)? {
-        let options = DWORD(FILE_FLAG_BACKUP_SEMANTICS | (followLinks ? 0 : FILE_FLAG_OPEN_REPARSE_POINT))
-        guard let handle = CreateFileW(nativePath(path), GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
-                                      nil, DWORD(OPEN_EXISTING), options, nil), handle != INVALID_HANDLE_VALUE else { return nil }
-        defer { CloseHandle(handle) }
+    private static let nameSurrogate: DWORD = 0x2000_0000
+
+    static func openForReading(_ path: [WCHAR], followLinks: Bool = false) -> (handle: HANDLE, info: BY_HANDLE_FILE_INFORMATION?)? {
+        if let file = open(path, FILE_SHARE_READ | FILE_SHARE_WRITE, followLinks: followLinks) { return file }
+        guard GetLastError() == DWORD(ERROR_SHARING_VIOLATION),
+              let file = open(path, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, followLinks: followLinks) else { return nil }
+        guard let info = file.info, info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0 else {
+            CloseHandle(file.handle)
+            SetLastError(DWORD(ERROR_SHARING_VIOLATION))
+            return nil
+        }
+        return file
+    }
+
+    private static func open(_ path: [WCHAR], _ sharing: Int32, followLinks: Bool = false) -> (handle: HANDLE, info: BY_HANDLE_FILE_INFORMATION?)? {
+        guard let handle = CreateFileW(path, GENERIC_READ, DWORD(sharing), nil, DWORD(OPEN_EXISTING),
+                                       DWORD(FILE_FLAG_BACKUP_SEMANTICS | (followLinks ? 0 : FILE_FLAG_OPEN_REPARSE_POINT)), nil), handle != INVALID_HANDLE_VALUE else { return nil }
         var info = BY_HANDLE_FILE_INFORMATION()
-        guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info),
-              info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0 else { return nil }
+        guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info) else { return (handle, nil) }
+        guard !followLinks, info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 else { return (handle, info) }
+        var tag = FILE_ATTRIBUTE_TAG_INFO()
+        guard GetFileInformationByHandleEx(handle, FileAttributeTagInfo, &tag, DWORD(MemoryLayout<FILE_ATTRIBUTE_TAG_INFO>.size)), tag.ReparseTag & nameSurrogate == 0 else {
+            CloseHandle(handle)
+            SetLastError(DWORD(ERROR_ACCESS_DENIED))
+            return nil
+        }
+        let file = open(path, sharing, followLinks: true), error = GetLastError()
+        CloseHandle(handle)
+        guard let file else {
+            SetLastError(error)
+            return nil
+        }
+        guard let opened = file.info, opened.dwVolumeSerialNumber == info.dwVolumeSerialNumber,
+              opened.nFileIndexHigh == info.nFileIndexHigh, opened.nFileIndexLow == info.nFileIndexLow else {
+            CloseHandle(file.handle)
+            SetLastError(DWORD(ERROR_ACCESS_DENIED))
+            return nil
+        }
+        return file
+    }
+
+    private func readFile(_ path: String, _ member: String?, _ maximum: Int, followLinks: Bool = false) -> (bytes: [UInt8], isMember: Bool)? {
+        guard let file = Self.openForReading(nativePath(path), followLinks: followLinks) else { return nil }
+        defer { CloseHandle(file.handle) }
+        guard let info = file.info else { return nil }
         if info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 {
             guard let member, let result = readFile((path as NSString).appendingPathComponent(member), nil, maximum) else { return nil }
             return (result.bytes, true)
@@ -345,7 +410,7 @@ public struct PlatformRegularFiles {
         guard info.nFileSizeHigh == 0, size > 0, size <= maximum, info.nFileSizeLow < DWORD.max else { return nil }
         var bytes = [UInt8](repeating: 0, count: size + 1)
         var count: DWORD = 0
-        guard ReadFile(handle, &bytes, DWORD(bytes.count), &count, nil), Int(count) == size else { return nil }
+        guard ReadFile(file.handle, &bytes, DWORD(bytes.count), &count, nil), Int(count) == size else { return nil }
         bytes.removeLast()
         return (bytes, false)
     }

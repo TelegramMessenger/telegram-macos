@@ -53,11 +53,11 @@ public final class WindowsAudio: PlatformAudio {
     }
 
     public func makeOutputClock() -> PlatformMediaClock {
-        HeadlessMediaClock(now: host.monotonicTime)
+        PortableMediaClock(now: host.monotonicTime)
     }
 
     public func makeHostClock() -> PlatformMediaClock {
-        HeadlessMediaClock(now: host.monotonicTime)
+        PortableMediaClock(now: host.monotonicTime)
     }
 
     public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {

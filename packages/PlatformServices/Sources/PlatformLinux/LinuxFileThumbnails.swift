@@ -109,8 +109,8 @@ final class LinuxFileThumbnails {
                         cached(lookup, in: fitting + smaller, completion: finish)
                     }
                 }
-                pending.keep(bus.createThumbnail(request) { pending.finish() })
                 schedule(timeout) { pending.finish() }
+                pending.keep(bus.createThumbnail(request) { pending.finish() })
             }
         }
     }

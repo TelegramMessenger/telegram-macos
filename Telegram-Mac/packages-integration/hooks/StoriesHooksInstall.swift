@@ -62,7 +62,7 @@ private final class StoryCaptionSuggestionsHostImpl: StoryCaptionSuggestionsHost
     }
 
     func updateLayoutIfVisible(animated: Bool) {
-        helper.updateLayout(animated ? .animated(duration: 0.4, curve: .spring) : .immediate)
+        helper.updateLayout(motion: animated ? "follow" : .null)
     }
 
     func showMentions(_ peers: [Peer], in view: PlatformHost, relativeView: PlatformHost, animated: Bool) {
@@ -297,9 +297,7 @@ extension AppEmojiPicker: StoryEmojiPopoverHost {
 }
 
 func installStoriesUIHooks() {
-    var hooks = StoriesHooks(
-        executeInAppLink: { link, afterComplete in execute(inapp: link as! inAppLink, afterComplete: afterComplete) }
-    )
+    var hooks = StoriesHooks()
     hooks.storyMedia = { context, input in
         guard let context = context as? AccountContext else { return nil }
         return context.loomAppData.storyMedia(peerId: input.peerId, archived: input.archived, panel: input.panel,
@@ -345,9 +343,6 @@ func installStoriesUIHooks() {
         makeStorySearchMapHost(coordinate: coordinate, appearance: presentation.colors.appearance)
     }
     hooks.fixUndefinedEmojies = { text, entities in fixingUndefinedEmojies(text, entities: entities) }
-    hooks.selectStoryPrivacyPeers = { window, context, title, presentation, selectedPeerIds in
-        LoomPeerPicker.present(window: window, context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]), selectedPeerIds: selectedPeerIds, presentation: presentation)
-    }
     hooks.makeStoryEntertainment = { context, size, presentation, analyticsContext in
         guard let context = context as? AccountContext else { return nil }
         return StoryEntertainmentHostImpl(context: context, size: size, presentation: presentation, analyticsContext: analyticsContext)
@@ -382,9 +377,6 @@ func installStoriesUIHooks() {
         return state
     }
     hooks.closeStoryVideoRecorder = { VideoRecorderPresentationHooks.shared.closeModal() }
-    hooks.showStarsTopupPurchase = { context, peer, value, window in
-        showStarsTopup(context: context, source: .purchase(peer, value), for: window)
-    }
     hooks.makeStoryChatSession = { context, origin in StoryChatSessionAdapter(context: context, origin: origin) }
     hooks.makeStoryCaptionSuggestions = { context, getHeight, onSelectPeer in
         StoryCaptionSuggestionsHostImpl(context: context, getHeight: getHeight, onSelectPeer: onSelectPeer)
@@ -445,7 +437,7 @@ private func makeStoryCanvas(context: any AccountContextProtocol, image: CGImage
     options.maximumStoryLinks = limit("stories_area_url_max", fallback: defaults.maxStoriesLinksCount)
     options.pickStoryLink = { window, existing, completion in
         guard existing != nil || context.isPremium else {
-            AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, theme, nil)); return
+            context.showPremium(in: window, theme: theme); return
         }
         let preview = StoryLinkPreview(context: context, existing: existing)
         LoomScreens.open("media.story_link", context: context, state: ["address": .string(existing?.url ?? ""), "label": .string(existing?.title ?? "")], native: ["preview": preview], window: window) { if let link = preview.link($0) { completion(link) } }
@@ -556,7 +548,7 @@ private func makeStoryReactionPicker(context: AccountContext, reaction: EditImag
                 } else if file.isCustomEmoji {
                     guard context.isPremium else {
                         picker?.closePopover()
-                        AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .premiumStickers, false, nil, nil))
+                        context.showPremium(.premium_stickers)
                         return .complete()
                     }
                     reaction = .custom(file.fileId.id)

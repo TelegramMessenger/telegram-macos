@@ -193,7 +193,7 @@ component PasscodeForm() {
         if mode == "disable" && settings.walletProtection.enabled == true {
             Footer(text: l10n("PasscodeController.WalletDisableWarning"), bold: false)
         }
-        Footer(text: l10n("PasscodeController.Text"), bold: false)
+        Footer(text: keyLabel(l10n("PasscodeController.Text")), bold: false)
     }
     SectionGap()
 }

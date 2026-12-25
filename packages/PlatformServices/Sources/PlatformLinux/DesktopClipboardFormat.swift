@@ -33,7 +33,8 @@ struct DesktopClipboardLinks: Equatable {
             }
             return
         }
-        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+        for bytes in data.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
+            guard let line = String(data: bytes, encoding: .utf8) else { continue }
             let uri = line.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0")))
             if let file = DesktopFileURI.fileURL(uri, isDirectory: uri.hasSuffix("/")) {
                 files.append(file)
@@ -114,8 +115,8 @@ enum DesktopClipboardFormat {
         DesktopClipboardLinks.formats.compactMap { wanted in formats.first { normalized($0) == wanted } }
     }
 
-    static func contents(_ data: Data, for type: PlatformPasteboardType) -> [DesktopClipboardContent] {
-        let data = type == .concealed ? Data("secret".utf8) : data
+    static func contents(_ data: Data?, for type: PlatformPasteboardType) -> [DesktopClipboardContent] {
+        guard let data = type == .concealed ? Data("secret".utf8) : data else { return [] }
         let formats = entries.first { $0.type == type }?.written ?? privateFormat(type)
         return formats.map { DesktopClipboardContent(format: $0, data: data) }
     }

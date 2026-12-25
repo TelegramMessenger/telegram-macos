@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 @testable import RichTextEditorViews
+import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)

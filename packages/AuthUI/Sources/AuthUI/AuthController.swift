@@ -114,7 +114,7 @@ public final class AuthStepsHost {
     }
 
     public func bindSecret(key: String, call: LoomCall, onSubmit: @escaping (String) -> Void, onAttach: @escaping () -> Void) -> (text: () -> String, submit: () -> Void, clear: () -> Void, fill: (String, Bool) -> Void, isAttached: () -> Bool)? {
-        guard let secret = (call.origin as? any LoomSecretFieldHost)?.secretField(key) else { return nil }
+        guard let secret = (call.origin as? LoomView)?.secretField(key) else { return nil }
         secret.onSubmit = onSubmit
         secret.onAttach = onAttach
         return (

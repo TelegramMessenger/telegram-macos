@@ -13,19 +13,15 @@ import TelegramTheme
 import TelegramUtils
 
 extension ChatControllerView {
-    func syncScreenChrome(transition: ContainedViewLayoutTransition) {
-        _ = planScreen("chrome", transition)
+    func syncScreenChrome(_ motion: Value = .null) {
+        _ = screenLayout?.request("chrome", screenFacts + [motion])
         screenHost.flush()
-    }
-
-    private func planScreen(_ name: String, _ transition: ContainedViewLayoutTransition) -> LoomRecord? {
-        screenLayout?.request(name, screenFacts + [.double(transition.duration), .string(transition.timingFunction.loomMotionCurve)])
     }
 
     private func moveFloatingColumn(_ args: [Value]) {
         guard args.count == 3, let duration = args[1].asFiniteDouble, let curve = args[2].asString else { return }
         let anchor = args[0].asFiniteDouble.map { view.convert(NSPoint(x: 0, y: $0), to: nil) }
-        inputView.updateFloatingColumnAnchor(anchor, transition: duration > 0 ? .named(curve, duration: duration) : .immediate)
+        inputView.updateFloatingColumnAnchor(anchor, motion: duration > 0 ? ["duration": .double(duration), "curve": .string(curve)] : .null)
     }
 
     func show(unread: ChatUnreadCounts) {
@@ -37,9 +33,7 @@ extension ChatControllerView {
                           .bool(Platform.current.input.pressedMouseButtons & 1 != 0))
     }
 
-    func panelTransition(animated: Bool) -> ContainedViewLayoutTransition {
-        animated && window != nil ? .animated(duration: panelDuration, curve: .easeOut) : .immediate
-    }
+    func movePanels(animated: Bool) { updateLayout(animated && window != nil ? "panels" : .null) }
 
     func screenPlan() -> LoomRecord? {
         screenLayout?.request("resolve", screenFacts)
@@ -78,7 +72,6 @@ public final class ChatControllerView: ChatInputDelegate {
     var textInputSuggestionsView: InputSwapSuggestionsPanel?
 
     public let inputView:ChatInputView
-    let panelDuration: Double
 
     var actionChipsLoom: ChatActionChipsLoom?
     var launchChipFlight: ((ChatTextSendFlightSource) -> Void)?
@@ -101,7 +94,7 @@ public final class ChatControllerView: ChatInputDelegate {
         didSet {
             guard chatTheme != oldValue else { return }
             if appliedChatTheme != chatTheme ?? theme {
-                updateLocalizationAndTheme(theme: chatTheme ?? theme)
+                applyChatTheme()
             } else {
                 bubblesView.updatePresentation(chatInteraction.presentation, force: true)
             }
@@ -129,7 +122,6 @@ public final class ChatControllerView: ChatInputDelegate {
         screenLayout = layout
         screenHost = host
         view = host.view
-        panelDuration = initial?["duration"]?.asFiniteDouble ?? 0
         if let bottom = initial?["bottom"]?.asFiniteDouble {
             _ = chatInteraction.bottomInset.swap(CGFloat(bottom))
         }
@@ -157,8 +149,8 @@ public final class ChatControllerView: ChatInputDelegate {
 
         screenHost.partClaims = { [weak bubblesView, weak composer = inputView.document] in bubblesView?.claims($0) == true || composer?.claims($0) == true }
         header.glassStack = bubblesView
-        bubblesView.updateHeaderLayout = { [weak self] transition in
-            self?.updateLayout(transition: transition)
+        bubblesView.updateHeaderLayout = { [weak self] animated in
+            self?.updateLayout(animated ? "header" : .null)
         }
         inputView.delegate = self
         screenHost.onEvent = { [weak self, weak chatInteraction] name, args in
@@ -185,7 +177,7 @@ public final class ChatControllerView: ChatInputDelegate {
         searchInteractions = ChatScreenHeaderLibrary.search(chatInteraction)
 
         view.onHostLayout = { [weak self] in
-            self?.updateLayout(transition: .immediate)
+            self?.updateLayout()
         }
 
         history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
@@ -199,65 +191,60 @@ public final class ChatControllerView: ChatInputDelegate {
     var navigationOverflow: CGFloat = 0
     private var hasLayout = false, holdsLayout = false
 
-    func updateNavigationOverflow(_ overflow: CGFloat, transition: ContainedViewLayoutTransition) {
+    func updateNavigationOverflow(_ overflow: CGFloat, _ motion: Value) {
         guard navigationOverflow != overflow else {
             return
         }
         navigationOverflow = overflow
-        updateLayout(transition: transition)
+        updateLayout(motion)
     }
 
     func layoutOnce(_ changes: () -> Void) {
         holdsLayout = true
         changes()
         holdsLayout = false
-        updateLayout(transition: .immediate)
+        updateLayout()
     }
 
-    func updateLayout(transition: ContainedViewLayoutTransition) {
+    func updateLayout(_ motion: Value = .null) {
         guard !holdsLayout else { return }
         bubblesView.batchHeaderDocument {
-            applyLayout(hasLayout ? transition : .immediate)
+            applyLayout(hasLayout ? motion : .null)
         }
     }
 
-    private func applyLayout(_ transition: ContainedViewLayoutTransition) {
+    private func applyLayout(_ motion: Value) {
         hasLayout = true
-        guard var screen = planScreen("place", transition) else { return }
+        guard var screen = screenLayout?.request("place", screenFacts + [motion]) else { return }
         if screen["again"]?.isTruthy == true {
             screenHost.flush()
-            screen = planScreen("place", transition) ?? screen
+            screen = screenLayout?.request("place", screenFacts + [motion]) ?? screen
         }
         updateHeaderInsets(screen)
-        mountHeader(screen, transition: transition)
-        loomHistoryList.holdContent(transition) { screenHost.flush() }
-        mountComposer(screen, transition: transition)
+        mountHeader(screen, animated: motion != .null)
+        loomHistoryList.holdContent(screen["slide"]) { screenHost.flush() }
+        mountComposer(screen)
         if isCopyProtectionEnabled { protectHistory() }
-        self.textInputSuggestionsView?.updateRect(transition: transition)
+        self.textInputSuggestionsView?.updateRect(transition: motion == .null ? .immediate : .animated(duration: 0, curve: .easeOut))
     }
 
     public var responder: LoomFocusTarget? {
         return inputView.responder
     }
 
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {
-        for child in view.subviews where !screenHost.slots.contains(ObjectIdentifier(child)) {
-            (child as? AppearanceViewProtocol)?.updateLocalizationAndTheme(theme: theme)
-        }
-        inputView.updateLocalizationAndTheme(theme: theme)
-
-        let chatTheme = self.chatTheme ?? theme as! TelegramPresentationTheme
+    func applyChatTheme() {
+        let chatTheme = self.chatTheme ?? theme
         appliedChatTheme = chatTheme
-
-        header.updateLocalizationAndTheme(theme: chatTheme)
+        inputView.applyAppearance(chatTheme)
+        header.applyAppearance(chatTheme)
         if let topicTabs { showTopics(topicTabs, animated: false) }
         loomHistoryList.list.updateTheme(chatTheme)
         loomHistoryList.pins.headers.update()
 
-        bubblesView.updateLocalizationAndTheme(theme: chatTheme)
+        bubblesView.applyAppearance(chatTheme)
         bubblesView.updatePresentation(chatInteraction.presentation, force: true)
         screenHost.updateTheme(chatTheme)
-        syncScreenChrome(transition: .immediate)
+        syncScreenChrome()
     }
 
 }

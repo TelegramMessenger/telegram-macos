@@ -100,7 +100,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
             default: member = event.peers[event.event.peerId]; participant = nil
             }
             guard let member, String(member.id.toInt64()) == id else { return [] }
-            return AppActions.perform(.channelAdminParticipantModerationMenuItems, context, (channel, member, participant)) ?? []
+            return AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, member, participant)) ?? []
         }) { call.send("menuPicked", [$0]) }
         call.ownerScreen?.loomView?.showMenu(items)
     }
@@ -111,7 +111,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
     }
     func openPeer(_ id: PeerId, _ call: LoomCall) {
         guard let navigation = call.ownerScreen?.navigationController else { return }
-        AppActions.perform(.channelAdminPushPeerInfo, context, (navigation, id))
+        context.openProfile(id, in: navigation)
     }
     func focusMessage(_ id: Int, _ call: LoomCall) {
         guard let focus = focusTargets.removeValue(forKey: id), let navigation = call.ownerScreen?.navigationController else { return }

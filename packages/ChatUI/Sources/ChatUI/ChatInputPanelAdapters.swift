@@ -129,7 +129,6 @@ extension ChatControllerView {
             current.remove(animated: false)
         }
         dictationEnhanceLoom = loom
-        loom.updateLocalizationAndTheme(theme: theme)
         loom.show(in: inputView)
         inputView.dictationEnhance = loom
         loom.animateIn()

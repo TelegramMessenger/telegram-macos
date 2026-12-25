@@ -39,7 +39,9 @@ final class PeerCallChromePrewarmTests: XCTestCase {
                 return
             }
             XCTAssertNil(loadedLoomView.window)
+            #if canImport(AppKit)
             XCTAssertGreaterThan(loadedLoomView.metrics.liveLayers, 0)
+            #endif
             guard case let .record(data)? = loadedLoomView.runtime.value(of: "data") else {
                 XCTFail("The call document has no data record")
                 return
