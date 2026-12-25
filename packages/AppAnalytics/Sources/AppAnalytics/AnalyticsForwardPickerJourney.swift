@@ -172,27 +172,7 @@ public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
         searched = false
     }
 
-    var retainedStateCount: Int {
-        return scope?.policy.sync { () -> Int in
-            var count: Int = flow?.storedStepCount ?? 0
-            if stage != nil {
-                count += 1
-            }
-            if retryPending {
-                count += 1
-            }
-            if retryCount != 0 {
-                count += 1
-            }
-            if submission != nil {
-                count += 1
-            }
-            if searched {
-                count += 1
-            }
-            return count
-        } ?? 0
-    }
+    var retainedStateCount: Int { retained([stage != nil, retryPending, retryCount != 0, submission != nil, searched]) }
 
     deinit { discard() }
 }

@@ -10,7 +10,7 @@
   "packages/AIAssistantUI:tests": 5929,
   "packages/ApiCredentials:sources": 199,
   "packages/ApiCredentials:tests": 16,
-  "packages/AppAnalytics:sources": 5621,
+  "packages/AppAnalytics:sources": 5540,
   "packages/AppAnalytics:tests": 3187,
   "packages/AppWiring:sources": 7310,
   "packages/AppWiring:tests": 1003,
