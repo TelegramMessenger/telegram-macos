@@ -1,4 +1,5 @@
 import Foundation
+import MediaDecodeSession
 import MediaDecodeValidation
 import XCTest
 @testable import MediaDecodeXPC
@@ -87,6 +88,93 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
             }
         }
         stream.close()
+    }
+
+    private func checkTheCardAgainstTheProcessor(_ name: String, pictures count: Int, seekTo seconds: Double, in client: MediaDecodeClient) throws {
+        let film = try Self.film(name)
+        let runs = try [false, true].map { hardware -> [(pts: MediaTime, bytes: [UInt8]?)] in
+            let stream = try value { client.open(input: ClipInput(film), size: Int64(film.count), identity: UUID().uuidString, audio: false, hardware: hardware, completion: $0) }.get()
+            defer { stream.close() }
+            var pictures: [(pts: MediaTime, bytes: [UInt8]?)] = []
+            while let frame = try picture(stream) { pictures.append((frame.pts, frame.pixels.native?.bytes)) }
+            XCTAssertTrue(try value { stream.seek(toSeconds: seconds, preferredTimescale: 600, completion: $0) })
+            while let frame = try picture(stream) { pictures.append((frame.pts, frame.pixels.native?.bytes)) }
+            return pictures
+        }
+        XCTAssertEqual(runs[0].count, count, name)
+        XCTAssertEqual(runs[1].map(\.pts), runs[0].map(\.pts), name)
+        XCTAssertTrue(zip(runs[0], runs[1]).allSatisfy { $0.bytes != nil && $0.bytes == $1.bytes }, name)
+    }
+
+    func testTheGraphicsCardGivesThePicturesOfTheProcessor() throws {
+        let client = client()
+        for name in ["card-h264.mp4", "open-gop.mp4", "card-av1.mp4"] { try checkTheCardAgainstTheProcessor(name, pictures: 33, seekTo: 0.6, in: client) }
+    }
+
+    private static func usesCard(_ name: String, hardware: Bool = true) throws -> Bool {
+        var options = MDSessionOptions(), frame = MDSessionFrame()
+        (options.video, options.hardware) = (true, hardware)
+        return try MediaDecodeSessionTests.withSession(film(name), options) { session in
+            XCTAssertEqual(Int(MDSessionRead(try XCTUnwrap(session), &frame)), Int(MDDecodeFrame), name)
+            return frame.hardwareAccelerated
+        }
+    }
+
+    func testTheGraphicsCardDecodesLargeFilmsWhenItIsAskedFor() throws {
+        XCTAssertFalse(try Self.usesCard("card-h264.mp4", hardware: false))
+        XCTAssertFalse(try Self.usesCard("tone.mp4"))
+        for name in ["card-h264.mp4", "open-gop.mp4", "card-av1.mp4", "card-large.mp4"] {
+            try XCTSkipUnless(try Self.usesCard(name), "no graphics card decodes \(name) here")
+        }
+    }
+
+    func testAFilmThatIsTooLargeForTheProcessorPlaysOnTheGraphicsCard() throws {
+        let film = try Self.film("card-large.mp4"), client = client()
+        func open(hardware: Bool) throws -> MediaDecodeStream {
+            try value { client.open(input: ClipInput(film), size: Int64(film.count), identity: UUID().uuidString, audio: false, hardware: hardware, completion: $0) }.get()
+        }
+        XCTAssertThrowsError(try open(hardware: false)) { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
+        try XCTSkipUnless(try Self.usesCard("card-large.mp4"), "no graphics card decodes HEVC with 10 bits here")
+        let stream = try open(hardware: true)
+        defer { stream.close() }
+        var times: [Double] = []
+        while let frame = try picture(stream) {
+            XCTAssertEqual([frame.pixels.native?.width, frame.pixels.native?.height], [3840, 2160])
+            times.append((frame.pts.seconds * 24).rounded())
+        }
+        XCTAssertEqual(times, (0 ..< 6).map(Double.init))
+    }
+
+    private static var workingLimit = Int64.max
+
+    func testAFilmThatLeavesTheGraphicsCardWaitsForItsMemory() throws {
+        try XCTSkipUnless(try Self.usesCard("card-changes.mp4"), "no graphics card decodes AV1 here")
+        var options = MDSessionOptions(), frame = MDSessionFrame()
+        (options.video, options.hardware) = (true, true)
+        options.reserveWorking = { _, bytes in bytes <= MediaDecodeFilmTests.workingLimit }
+        defer { Self.workingLimit = .max }
+        try MediaDecodeSessionTests.withSession(Self.film("card-changes.mp4"), options) { session in
+            let session = try XCTUnwrap(session)
+            Self.workingLimit = 12 << 20
+            var times: [Int64] = [], status = 0
+            func readOn() {
+                repeat {
+                    status = Int(MDSessionRead(session, &frame))
+                    if status == Int(MDDecodeFrame) { times.append(frame.pts * 24 / Int64(frame.timescale)) }
+                } while status == Int(MDDecodeFrame)
+            }
+            readOn()
+            XCTAssertEqual(times, Array(0 ..< 12))
+            XCTAssertEqual(status, Int(MDDecodeBackpressure))
+            Self.workingLimit = .max
+            readOn()
+            XCTAssertEqual(times, Array(0 ..< 24))
+            XCTAssertEqual(status, Int(MDDecodeEnd))
+        }
+    }
+
+    func testTheProcessorGoesOnWhereTheGraphicsCardCannot() throws {
+        try checkTheCardAgainstTheProcessor("card-changes.mp4", pictures: 45, seekTo: 0.125, in: client())
     }
 
     func testTheFirstFrameIsTurnedAndScaledIntoTheAskedSize() throws {

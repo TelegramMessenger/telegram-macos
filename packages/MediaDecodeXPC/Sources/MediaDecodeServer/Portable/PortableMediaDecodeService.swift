@@ -31,8 +31,8 @@ public final class PortableMediaDecodeService {
     private func perform(_ command: MediaDecodePortableCommand) -> MediaDecodeAnswer {
         switch command {
         case .session(.warmUp): return MediaDecodeAnswer(.done)
-        case let .session(.open(id, size, sound, _, ignoreEditList)):
-            return start(id, PortableMediaStream(size: size, kind: .playback(audio: sound), budget: sound ? audio : video), ignoreEditList: ignoreEditList)
+        case let .session(.open(id, size, sound, hardware, ignoreEditList)):
+            return start(id, PortableMediaStream(size: size, kind: .playback(audio: sound), budget: sound ? audio : video), hardware: hardware, ignoreEditList: ignoreEditList)
         case let .session(.firstFrame(id, size, width, height)):
             return start(id, PortableMediaStream(size: size, kind: .picture(Int(width), Int(height)), budget: video))
         case let .probe(id, size, command): return start(id, PortableMediaStream(size: size, kind: .probe(command), budget: video))
@@ -57,7 +57,7 @@ public final class PortableMediaDecodeService {
         }
     }
 
-    private func start(_ id: Int64, _ stream: PortableMediaStream, ignoreEditList: Bool = false) -> MediaDecodeAnswer {
+    private func start(_ id: Int64, _ stream: PortableMediaStream, hardware: Bool = false, ignoreEditList: Bool = false) -> MediaDecodeAnswer {
         guard admit(stream.kind) else { return MediaDecodeAnswer(.busy) }
         let isNew = lock.withLock { () -> Bool in
             guard streams[id] == nil else { return false }
@@ -68,7 +68,7 @@ public final class PortableMediaDecodeService {
             releaseAdmission(of: stream.kind)
             return MediaDecodeAnswer(.rejected)
         }
-        return settle(id, stream, stream.open(ignoreEditList: ignoreEditList))
+        return settle(id, stream, stream.open(hardware: hardware, ignoreEditList: ignoreEditList))
     }
 
     private func admit(_ kind: PortableMediaStream.Kind) -> Bool {

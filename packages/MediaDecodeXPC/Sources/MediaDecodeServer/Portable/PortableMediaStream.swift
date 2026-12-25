@@ -62,10 +62,10 @@ final class PortableMediaStream {
         budget.releaseWorking(owner: owner)
     }
 
-    func open(ignoreEditList: Bool) -> MediaDecodeAnswer {
+    func open(hardware: Bool = false, ignoreEditList: Bool) -> MediaDecodeAnswer {
         token = Self.contexts.register(self)
         guard budget.reserveWorking(owner: owner, bytes: 4 << 20) else { return .init(.busy) }
-        return answer(lane.start { self.start(ignoreEditList) })
+        return answer(lane.start { self.start(hardware, ignoreEditList) })
     }
 
     func read() -> MediaDecodeAnswer {
@@ -109,9 +109,10 @@ final class PortableMediaStream {
         return true
     }
 
-    private func start(_ ignoreEditList: Bool) -> MediaDecodeAnswer {
+    private func start(_ hardware: Bool, _ ignoreEditList: Bool) -> MediaDecodeAnswer {
         var options = MDSessionOptions()
         options.video = !audio
+        options.hardware = hardware
         options.ignoreEditList = ignoreEditList
         options.workingContext = MDSessionContext(token)
         options.reserveWorking = { context, bytes in
