@@ -282,7 +282,7 @@ test "craft wait message floors to the original time unit at month boundaries" {
     handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 2419199]])
     expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 3 weeks."], count: 1)
     handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 2419200]])
-    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 1 months."], count: 1)
+    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 1 month."], count: 1)
 }
 
 test "a too-early unlock date counts down from the server time" {

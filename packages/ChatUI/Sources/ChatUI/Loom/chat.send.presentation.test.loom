@@ -2,8 +2,8 @@ test "a paid message prompts before offering to replenish Stars" {
     handle("format", args: [["kind": "payment", "answer": nil, "peer": "Example", "price": 5, "skipConfirmation": false, "priceIsCurrent": true, "canAfford": false]])
     expect(state("output") == ["action": "ask", "spec": [
         "title": "Confirm Payment",
-        "text": "**Example** charges **5 Stars** per incoming message. Would you like to pay **5 Stars** to send **1 messages**?",
-        "ok": "Pay for 1 Messages", "option": "Don't ask again", "checked": false
+        "text": "**Example** charges **5 Stars** per incoming message. Would you like to pay **5 Stars** to send **1 message**?",
+        "ok": "Pay for 1 Message", "option": "Don't ask again", "checked": false
     ]])
 }
 
