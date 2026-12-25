@@ -472,7 +472,6 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         profileViewDidMoveToWindow()
         screen.view.background = .clear
         screen.clipsContent = headerOverflow == nil
-        screen.loomView?.backgroundToken = "clear"
         screen.onStateUpdate = { [weak self] in
             guard let self else { return }
             self.appliedProfileTabIds = self.declaredSectionIds
