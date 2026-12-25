@@ -37,7 +37,9 @@ final class LoomAppsSmokeTests: XCTestCase {
     private static let showsIcon = false
     private static let folder: URL = {
         let build = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-        return try! IsolatedHelperFolder.make(["loom-app-host": "loom-app-host"], files: [build.appendingPathComponent("LoomTelegram_LoomTelegram.resources")])
+        let names = try! FileManager.default.contentsOfDirectory(atPath: build.path)
+        let resources = names.filter { $0.hasPrefix("Loom") && $0.hasSuffix(".resources") }.map { build.appendingPathComponent($0) }
+        return try! IsolatedHelperFolder.make(["loom-app-host": "loom-app-host"], files: resources)
     }()
 
     override class func tearDown() { IsolatedHelperFolder.remove(folder) }
@@ -119,6 +121,15 @@ final class LoomAppsSmokeTests: XCTestCase {
         }
     }
 
+    #if os(Windows)
+    private func width(of id: String, _ session: LoomAppSession) -> Int {
+        for case let .record(row) in probe(session)["elements"]?.asList ?? [] where row["id"]?.asString == id {
+            return row["frame"]?.asList?[2].asInt ?? 0
+        }
+        return 0
+    }
+    #endif
+
     private func start(_ manager: LoomAppsManager, _ id: String) throws -> LoomAppSession {
         var outcome: Result<LoomAppSession, LoomAppStoreError>?
         manager.run(id) { outcome = $0 }
@@ -176,6 +187,57 @@ final class LoomAppsSmokeTests: XCTestCase {
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 70)
+    }
+
+    private func shownWindow(of pid: Int32) -> HWND? {
+        var next = FindWindowExW(nil, nil, nil, nil)
+        while let window = next {
+            var owner: DWORD = 0
+            GetWindowThreadProcessId(window, &owner)
+            if owner == DWORD(pid), IsWindowVisible(window), GetWindowTextLengthW(window) > 0 { return window }
+            next = FindWindowExW(nil, window, nil, nil)
+        }
+        return nil
+    }
+
+    func testAppHasAWindowThatFollowsClicksAndEndsTheAppWhenItCloses() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: Self.folder.appendingPathComponent("loom_gpui.dll").path), "Build Loom/Devkit/gpui first")
+        let manager = makeManager(Recorder())
+        manager.extraArguments = []
+        let manifest = try LoomAppManifest(id: "window", title: "Window test", width: 480, height: 360)
+        try manager.store.save(manifest, source: """
+        state taps = 0
+        VStack {
+            Text(str(taps)).id("taps")
+        }.fillWidth().fillHeight().background("#3366cc").onTap { taps = taps + 1 }.id("area")
+        """)
+        let session = try start(manager, "window")
+        var found: HWND?
+        XCTAssertTrue(waitFor(20) {
+            found = shownWindow(of: session.processIdentifier)
+            return found != nil
+        }, "log: \(session.log)")
+        let window = try XCTUnwrap(found)
+        var text = [WCHAR](repeating: 0, count: 64)
+        GetWindowTextW(window, &text, 64)
+        XCTAssertEqual(String(decodingCString: text, as: UTF16.self), "Window test")
+        XCTAssertTrue(waitFor(10) { elements(probe(session)).contains { $0.id == "taps" && $0.text == "0" } })
+        XCTAssertEqual(probe(session)["sandboxed"], .bool(true))
+        let point = LPARAM(200 << 16 | 200)
+        PostMessageW(window, UINT(WM_MOUSEMOVE), 0, point)
+        PostMessageW(window, UINT(WM_LBUTTONDOWN), WPARAM(MK_LBUTTON), point)
+        PostMessageW(window, UINT(WM_LBUTTONUP), 0, point)
+        XCTAssertTrue(waitFor(10) { elements(probe(session)).contains { $0.id == "taps" && $0.text == "1" } }, "\(probe(session))")
+        let width = { self.width(of: "area", session) }
+        let narrow = width()
+        XCTAssertGreaterThan(narrow, 0)
+        var place = RECT()
+        GetWindowRect(window, &place)
+        SetWindowPos(window, nil, 0, 0, place.right - place.left + 200, place.bottom - place.top, UINT(SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+        XCTAssertTrue(waitFor(10) { width() > narrow }, "\(probe(session))")
+        PostMessageW(window, UINT(WM_CLOSE), 0, 0)
+        XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
+        XCTAssertEqual(session.phase, .ended("exited (0)"))
     }
 
     func testThemeChangeReachesTheRunningApp() throws {

@@ -253,13 +253,20 @@ public struct PlatformRegularFiles {
     }
 
     public func version(ofFile path: String) -> (size: Int64, stamp: String)? {
+        version(ofFile: path, avoidingRecall: false)
+    }
+
+    public func version(ofFile path: String, avoidingRecall: Bool) -> (size: Int64, stamp: String)? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
-        guard let handle = CreateFileW(nativePath(path), DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
-                                      DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil), handle != INVALID_HANDLE_VALUE else { return nil }
+        let access: DWORD = avoidingRecall ? 0 : DWORD(FILE_READ_ATTRIBUTES)
+        let flags = DWORD(FILE_FLAG_BACKUP_SEMANTICS) | (avoidingRecall ? DWORD(FILE_FLAG_OPEN_NO_RECALL) : 0)
+        guard let handle = CreateFileW(nativePath(path), access, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
+                                      DWORD(OPEN_EXISTING), flags, nil), handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
         var info = BY_HANDLE_FILE_INFORMATION()
         guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info) else { return nil }
+        if avoidingRecall, info.dwFileAttributes & (0x10 | 0x1000 | 0x4_0000 | 0x40_0000) != 0 { return nil }
         let size = UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow)
         let modified = UInt64(info.ftLastWriteTime.dwHighDateTime) << 32 | UInt64(info.ftLastWriteTime.dwLowDateTime)
         let index = UInt64(info.nFileIndexHigh) << 32 | UInt64(info.nFileIndexLow)

@@ -8,6 +8,7 @@ typedef struct {
     int64_t output;
     int32_t failure;
     int64_t memory_watch;
+    int32_t shows_window;
 } isolated_process;
 
 isolated_process isolated_process_launch(const char *program, int32_t cpu_seconds);
@@ -24,6 +25,7 @@ int32_t isolated_process_status_value(const char *path, const char *name);
 
 #ifdef _WIN32
 void isolated_process_share_file(const char *path);
+isolated_process isolated_process_launch_window(const char *program, int32_t cpu_seconds);
 #endif
 
 isolated_process isolated_process_enter(void);
