@@ -99,7 +99,7 @@ public struct TIFFPicture {
         switch compression {
         case .none: copies = isReversed ? 1 : 0
         case .lzw, .packBits: copies = 1
-        case .group3, .group4, .deflate, .oldDeflate: copies = 3
+        case .ccittRLE, .group3, .group4, .ccittRLEW, .deflate, .oldDeflate: copies = 3
         case .jpeg: copies = 5
         }
         let spare = compression.isDeflate ? 2 * TIFFCompression.spareBytes * planes * columns : 0, source = compression != .none && (isReversed || compression == .jpeg) ? file.bytes.count : 0
@@ -189,7 +189,7 @@ public struct TIFFPicture {
         if compression == .none { return source }
         guard compression.isFax else { return compression.expanded(source, in: range, size: rowBytes * cell.height, isCancelled: isCancelled) }
         var fax = TIFFFax(source, in: range, width: cell.width)
-        return fax.rows(cell.height, isGroup4: compression == .group4, isCompared: (directory.value(.faxOptions, in: file) ?? 0) & 1 != 0, isCancelled: isCancelled)
+        return fax.rows(cell.height, compression: compression, isCompared: (directory.value(.faxOptions, in: file) ?? 0) & 1 != 0, isCancelled: isCancelled)
     }
 
     private func joined(_ range: Range<Int>, _ jpeg: ([UInt8], Int, Int) -> [UInt8]?) -> [UInt8]? {
