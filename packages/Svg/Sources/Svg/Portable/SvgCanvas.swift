@@ -26,6 +26,10 @@ final class SvgCanvas {
     private var fillInk = SIMD4<Float>(0, 0, 0, 1), strokeInk = SIMD4<Float>(0, 0, 0, 1)
     private var line = SvgOutline(width: 1, miterLimit: 10, cap: 0, join: 0)
     private var subpaths: [SvgSubpath] = []
+    private var activeEdges: [SvgCoverage.Edge] = []
+    private var crossings: [(x: Double, winding: Int)] = []
+    private var parts: [Float]
+    private var spans: [Float]
     private(set) var mostWork: Int, work = 0
     private var aside: (mostWork: Int, work: Int), isAside = false
     var hasRoomAside: Bool { isAside ? work <= mostWork / 3 * 2 : aside.work <= aside.mostWork / 3 * 2 }
@@ -35,6 +39,8 @@ final class SvgCanvas {
         guard width.isFinite, height.isFinite, width >= 1, height >= 1, width <= 16384, height <= 16384, width * height <= 16_777_216 else { return nil }
         (self.width, self.height, self.mostWork, aside) = (Int(width), Int(height), mostWork, (mostWork / 4 * 3, 0))
         pixels = [UInt8](repeating: 0, count: self.width * self.height * 4)
+        parts = [Float](repeating: 0, count: self.width + 2)
+        spans = [Float](repeating: 0, count: self.width + 2)
         place = SvgPlace(x: 0, y: Double(height), across: Double(scale), down: -Double(scale))
     }
 
@@ -114,22 +120,38 @@ final class SvgCanvas {
         var coverage = SvgCoverage(polygons, width: width, height: height, isEvenOdd: isEvenOdd)
         guard allows(coverage.rows) else { return }
         let ink = shade.ink, veil = mask?.values
-        let solid = ink.flatMap { ink in ink.w < 1 ? nil : (0 ..< 4).map { UInt8(max(0, min(255, (ink[$0] * 255).rounded()))) } }
-        var pixels = self.pixels
+        let solid: (UInt8, UInt8, UInt8, UInt8)? = ink.flatMap { ink in
+            guard ink.w >= 1 else { return nil }
+            func byte(_ value: Float) -> UInt8 { UInt8(max(0, min(255, (value * 255).rounded()))) }
+            return (byte(ink.x), byte(ink.y), byte(ink.z), byte(ink.w))
+        }
+        var pixels = self.pixels, activeEdges = self.activeEdges, crossings = self.crossings, parts = self.parts, spans = self.spans
         self.pixels = []
-        coverage.forEachRow { row, columns, values in
+        self.activeEdges = []
+        self.crossings = []
+        self.parts = []
+        self.spans = []
+        coverage.forEachRow(active: &activeEdges, crossings: &crossings, parts: &parts, spans: &spans) { row, columns, values in
             guard allows(1 + columns.count * (ink == nil ? 4 : 1) / Self.pixelsPerWork) else { return }
             area.add(columns, row)
             for column in columns where values[column] > 0 {
                 let place = row * width + column, cover = min(1, values[column]) * (veil.map { Float($0[place]) / 255 } ?? 1)
                 if cover >= 1, let solid {
-                    for channel in 0 ..< 4 { pixels[place * 4 + channel] = solid[channel] }
+                    let at = place * 4
+                    pixels[at] = solid.0
+                    pixels[at + 1] = solid.1
+                    pixels[at + 2] = solid.2
+                    pixels[at + 3] = solid.3
                 } else if cover > 0 {
                     Self.blend((ink ?? shade.color(column, row)) * cover, &pixels, at: place * 4)
                 }
             }
         }
         self.pixels = pixels
+        self.activeEdges = activeEdges
+        self.crossings = crossings
+        self.parts = parts
+        self.spans = spans
     }
 
     func begin() {
@@ -388,7 +410,7 @@ struct SvgOutline {
 }
 
 struct SvgCoverage {
-    private struct Edge {
+    struct Edge {
         let top: Double, bottom: Double, x: Double, slope: Double
         let winding: Int
 
@@ -418,10 +440,17 @@ struct SvgCoverage {
         edges.sort { $0.top < $1.top }
     }
 
-    mutating func forEachRow(_ visit: (_ row: Int, _ columns: Range<Int>, _ values: [Float]) -> Void) {
+    mutating func forEachRow(
+        active: inout [Edge],
+        crossings: inout [(x: Double, winding: Int)],
+        parts: inout [Float],
+        spans: inout [Float],
+        _ visit: (_ row: Int, _ columns: Range<Int>, _ values: inout [Float]) -> Void
+    ) {
         guard let first = edges.first else { return }
-        var active: [Edge] = [], next = 0, crossings: [(x: Double, winding: Int)] = []
-        var parts = [Float](repeating: 0, count: width + 2), spans = parts, row = Int(max(0, first.top))
+        active.removeAll(keepingCapacity: true)
+        crossings.removeAll(keepingCapacity: true)
+        var next = 0, row = Int(max(0, first.top))
         while row < height, next < edges.count || !active.isEmpty {
             active.removeAll { $0.bottom <= Double(row) }
             while next < edges.count, edges[next].top < Double(row + 1) {
@@ -471,7 +500,7 @@ struct SvgCoverage {
                     parts[column] = (parts[column] + level) / Float(Self.lines)
                     spans[column] = 0
                 }
-                visit(row, left ..< right, parts)
+                visit(row, left ..< right, &parts)
                 for column in left ... right { parts[column] = 0 }
             }
             row += 1
