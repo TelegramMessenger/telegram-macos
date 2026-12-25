@@ -54,172 +54,64 @@ public protocol MprisBus: AnyObject {
 }
 
 public final class MprisMediaControls: PlatformMediaControls {
-    private struct Shown {
-        var player: MprisPlayer
-        var position: Double
-        var at: Double
-
-        func expected(at time: Double) -> Double {
-            guard player.status == .playing, let length = player.metadata.length else { return position }
-            return min(Double(length) / 1_000_000, position + max(0, time - at) * player.rate)
-        }
-    }
-
-    private let bus: MprisBus
-    private let now: () -> Double
-    private let handlers = PlatformMediaCommandHandlers()
-    private let lock = NSLock()
-    private var item: PlatformNowPlaying?
-    private var publishedAt = 0.0
-    private var track = 0
-    private var rate = 1.0
-    private var available: PlatformMediaCommands = []
-    private var busAvailable = true
-    private var pendingExport: UUID?
-    private var shown: Shown?
-    private var observation: PlatformObservation?
+    private static let scale = 1_000_000.0
+    private let core: DesktopMediaControls<MprisPlayer>
 
     public init(bus: MprisBus, now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
-        self.bus = bus
-        self.now = now
-        observation = bus.observe { [weak self] in self?.receive($0) }
-    }
-
-    deinit {
-        observation?.cancel()
-        if pendingExport != nil || shown != nil { bus.withdraw() }
-    }
-
-    public var position: Int64 { lock.withLock { Self.microseconds(currentPosition(at: now())) } }
-
-    public func publish(_ item: PlatformNowPlaying?) {
-        lock.lock()
-        let wasPublished = pendingExport != nil || shown != nil
-        if let item = item, isNewTrack(item) { track += 1 }
-        if let item = item, item.rate > 0 { rate = item.rate }
-        self.item = item
-        publishedAt = now()
-        if item == nil {
-            pendingExport = nil
-            shown = nil
-        }
-        lock.unlock()
-        if item != nil { sync() } else if wasPublished { bus.withdraw() }
-    }
-
-    public func setAvailable(_ commands: PlatformMediaCommands) {
-        lock.withLock { available = commands }
-        sync()
-    }
-
-    public func observeCommands(_ handler: @escaping (PlatformMediaCommand) -> Bool) -> PlatformObservation { handlers.add(handler) }
-
-    private func isNewTrack(_ next: PlatformNowPlaying) -> Bool {
-        guard let item = item else { return true }
-        if item.trackIdentity != nil || next.trackIdentity != nil { return item.trackIdentity != next.trackIdentity }
-        return item.title != next.title || item.artist != next.artist || item.kind != next.kind
-    }
-
-    private func sync() {
-        lock.lock()
-        guard busAvailable, let player = player(), pendingExport == nil else {
-            lock.unlock()
-            return
-        }
-        let time = now(), position = currentPosition(at: time)
-        guard let last = shown else {
-            let attempt = UUID()
-            pendingExport = attempt
-            lock.unlock()
-            bus.export(player) { [weak self] in self?.exported(attempt, Shown(player: player, position: position, at: time), accepted: $0) }
-            return
-        }
-        let changed = player.changes(from: last.player)
-        let isSameTrack = player.metadata.trackID == last.player.metadata.trackID
-        let expected = isSameTrack ? last.expected(at: time) : 0
-        let isPlaying = (isSameTrack ? last.player : player).status == .playing
-        let jumped = abs(position - expected) > (isPlaying ? 0.5 : 0.01)
-        shown = Shown(player: player, position: position, at: time)
-        lock.unlock()
-        if !changed.isEmpty { bus.update(player, changed: changed) }
-        if jumped { bus.seeked(to: Self.microseconds(position)) }
-    }
-
-    private func exported(_ attempt: UUID, _ exported: Shown, accepted: Bool) {
-        lock.lock()
-        guard pendingExport == attempt else {
-            lock.unlock()
-            return
-        }
-        pendingExport = nil
-        shown = accepted ? exported : nil
-        lock.unlock()
-        if accepted { sync() }
-    }
-
-    private func player() -> MprisPlayer? {
-        guard let item = item else { return nil }
-        let status: MprisPlayer.Status
-        switch item.state {
-        case .playing: status = .playing
-        case .paused: status = .paused
-        case .stopped: status = .stopped
-        }
-        let artists = item.artist.map(Self.text).flatMap { $0.isEmpty ? nil : [$0] } ?? []
-        let metadata = MprisMetadata(trackID: "/org/telegram/desktop/track/\(track)", length: item.duration > 0 ? Self.microseconds(item.duration) : nil,
-                                     title: Self.text(item.title), artists: artists)
-        return MprisPlayer(status: status, rate: rate, metadata: metadata, canGoNext: available.contains(.nextTrack),
-                           canGoPrevious: available.contains(.previousTrack), canSeek: available.contains(.seek) && item.duration > 0)
-    }
-
-    private func currentPosition(at time: Double) -> Double {
-        guard let item else { return 0 }
-        return item.state == .playing ? item.advanced(by: time - publishedAt).elapsed : item.elapsed
-    }
-
-    private func receive(_ event: MprisEvent) {
-        switch event {
-        case .busAvailable:
-            lock.withLock { busAvailable = true }
-            sync()
-        case .busLost:
-            lock.withLock {
-                busAvailable = false
-                pendingExport = nil
-                shown = nil
+        let core = DesktopMediaControls<MprisPlayer>(now: now, plan: { state, shown in
+            let player = Self.player(state)
+            let limit = player.metadata.length.map { Double($0) / Self.scale }
+            let position = DesktopMediaPosition(state.position, at: state.at, advance: player.status == .playing && limit != nil ? player.rate : 0, limit: limit)
+            guard let last = shown else { return .export(player, position) { bus.export(player, reply: $0) } }
+            let changed = player.changes(from: last.snapshot)
+            let sameTrack = player.metadata.trackID == last.snapshot.metadata.trackID
+            let isPlaying = (sameTrack ? last.snapshot : player).status == .playing
+            let jumped = sameTrack ? last.position.jumped(to: state.position, at: state.at, isPlaying: isPlaying) : abs(state.position) > (isPlaying ? 0.5 : 0.01)
+            return .apply(player, position) {
+                if !changed.isEmpty { bus.update(player, changed: changed) }
+                if jumped { bus.seeked(to: DesktopMediaState.ticks(state.position, perSecond: Self.scale)) }
+                return true
             }
-        default:
-            guard let command = lock.withLock({ command(for: event) }) else { return }
-            _ = handlers.send(command)
-        }
+        }, clear: { bus.withdraw() })
+        self.core = core
+        core.keep(bus.observe { [weak core] event in
+            switch event {
+            case .busAvailable: core?.setPresent(true)
+            case .busLost: core?.setPresent(false)
+            default: core?.dispatch { Self.command(event, $0, $1) }
+            }
+        })
     }
 
-    private func command(for event: MprisEvent) -> PlatformMediaCommand? {
-        guard let player = player(), shown != nil else { return nil }
-        let command: PlatformMediaCommand
+    public var position: Int64 { core.scaledPosition(by: Self.scale) }
+    public func publish(_ item: PlatformNowPlaying?) { core.publish(item) }
+    public func setAvailable(_ commands: PlatformMediaCommands) { core.setAvailable(commands) }
+    public func observeCommands(_ handler: @escaping (PlatformMediaCommand) -> Bool) -> PlatformObservation { core.observeCommands(handler) }
+
+    private static func player(_ state: DesktopMediaState) -> MprisPlayer {
+        let item = state.item
+        let artists = item.artist.map(DesktopMediaState.text).flatMap { $0.isEmpty ? nil : [$0] } ?? []
+        let metadata = MprisMetadata(trackID: "/org/telegram/desktop/track/\(state.track)", length: item.duration > 0 ? DesktopMediaState.ticks(item.duration, perSecond: scale) : nil,
+                                     title: DesktopMediaState.text(item.title), artists: artists)
+        return MprisPlayer(status: state.status(playing: .playing, paused: .paused, stopped: .stopped), rate: state.rate, metadata: metadata,
+                           canGoNext: state.available.contains(.nextTrack), canGoPrevious: state.available.contains(.previousTrack), canSeek: state.available.contains(.seek) && item.duration > 0)
+    }
+
+    private static func command(_ event: MprisEvent, _ state: DesktopMediaState, _ player: MprisPlayer) -> PlatformMediaCommand? {
         switch event {
-        case .play: command = .play
-        case .pause, .stop: command = .pause
-        case .playPause: command = .togglePlayPause
-        case .next: command = .nextTrack
-        case .previous: command = .previousTrack
+        case .play: return .play
+        case .pause, .stop: return .pause
+        case .playPause: return .togglePlayPause
+        case .next: return .nextTrack
+        case .previous: return .previousTrack
         case let .seek(offset):
             guard player.canSeek, let length = player.metadata.length else { return nil }
-            let position = Self.microseconds(currentPosition(at: now()))
-            command = offset > length - position ? .nextTrack : .seek(Double(max(0, position + offset)) / 1_000_000)
+            let position = DesktopMediaState.ticks(state.position, perSecond: scale)
+            return offset > length - position ? .nextTrack : .seek(Double(max(0, position + offset)) / scale)
         case let .setPosition(trackID, position):
             guard player.canSeek, trackID == player.metadata.trackID, let length = player.metadata.length, (0 ... length).contains(position) else { return nil }
-            command = .seek(Double(position) / 1_000_000)
+            return .seek(Double(position) / scale)
         case .busAvailable, .busLost: return nil
         }
-        return available.allows(command) ? command : nil
-    }
-
-    private static func text(_ value: String) -> String {
-        String(String.UnicodeScalarView(value.unicodeScalars.filter { $0.value != 0 }))
-    }
-
-    private static func microseconds(_ seconds: Double) -> Int64 {
-        Int64(exactly: (seconds * 1_000_000).rounded()) ?? .max
     }
 }
