@@ -339,7 +339,7 @@ component AmountField(d, text, selection, focused, layout, revision, refusals, c
                     .keyframes(opacity: introducing ? amountIntroCaret() : nil, duration: 1.2, restart: intro)
                 }
             }.frame(width: canvasWidth - 64, height: 52).anchor(.topLeading).scale(fit).offset(x: floor(left * 2) / 2)
-        }.frame(width: 360, height: 52)
+        }.frame(width: 360, height: 52).layoutDirection(.leftToRight)
     }.frame(height: 52).fillWidth().pixelCenter()
     .keyframes(x: refusals > 0 && !reduce ? amountRefusalX() : nil, duration: 0.42, restart: refusals)
 }

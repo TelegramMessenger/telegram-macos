@@ -93,8 +93,8 @@ component AnimatedTextLine(plan, clock, frame, font, atlas, m, centered, boxWidt
         : map(plan.glyphs, g => txtIdleQuad(g, g.x + shiftX, cap45, cap17, cap18, limit, packed, frame))
     ZStack(alignment: .topLeading) {
         MetalView("walletAmountGlyph", [cap / 2], [0, 0, 0, 0], instances: instances, textures: [atlas])
-            .frame(width: canvasWidth, height: boxHeight + 64).offset(x: originX - 32, y: -32).accessibility(role: "none")
-    }.frame(width: boxWidth, height: boxHeight).scale(liveScale).accessibility(role: "none")
+            .frame(width: canvasWidth, height: boxHeight + 64).offset(x: originX - 32, y: -32).accessibility(role: "none").id("line." + font)
+    }.frame(width: boxWidth, height: boxHeight).layoutDirection(.leftToRight).scale(liveScale).accessibility(role: "none")
 }
 
 component SendButtonBody(titlePlan, titleClock, subPlan, subClock, hasSub, frame, titleAtlas, subAtlas, m, width, height, enabled, reduce) {
