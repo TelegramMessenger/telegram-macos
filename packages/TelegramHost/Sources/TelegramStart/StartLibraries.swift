@@ -70,6 +70,7 @@ final class StartLibraries {
     func context() -> LoomUIContext {
         var context = LoomUIContext(theme: AppTheme.loomTheme(theme), localize: _NSLocalizedString)
         context.libraries = functions
+        context.locale = SystemLanguage.formats
         context.copyText = { Platform.current.pasteboard.copy($0) }
         context.format = { Value.localized($0, $1) }
         return context
