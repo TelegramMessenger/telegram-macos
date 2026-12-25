@@ -227,8 +227,9 @@ final class DesktopMapViewTests: XCTestCase {
         clock.run(1)
         XCTAssertEqual(events, ["will by hand", "did"])
         surface.send(.mouseDown, 10, 10)
+        let still = map.coordinate(at: beside)
         surface.onMagnify?(0.5, point)
-        assertNear(map.coordinate(at: point), place)
+        XCTAssertEqual(map.coordinate(at: beside), still)
     }
 
     func testAnAnimatedFocusArrivesAndAPressStopsIt() throws {
@@ -373,6 +374,18 @@ final class DesktopMapViewTests: XCTestCase {
         XCTAssertEqual(location.requests.count, 3)
         map.showsUserLocation = false
         XCTAssertNil(surface.scene?.user)
+    }
+
+    func testAnAnswerThatTellsNothingNewLeavesTheMapAlone() throws {
+        let map = map(Surface(CGSize(width: 600, height: 400)))
+        map.showsUserLocation = true
+        for (latitude, accuracy, isNews) in [(25.2, 100.0, true), (25.2, 100, false), (25.2005, 90, false), (25.202, 100, true), (25.202, 40, true)] {
+            events = []
+            location.requests.last?(.success(try XCTUnwrap(PlatformLocationFix(latitude: latitude, longitude: 55.27, accuracy: accuracy, date: Date()))))
+            XCTAssertEqual(events, isNews ? ["user \(latitude)"] : [], "\(latitude) \(accuracy)")
+            clock.run(15)
+        }
+        XCTAssertEqual(location.requests.count, 6)
     }
 
     func testTilesLoadAFewAtATimeAndStopWhenTheyLeave() throws {

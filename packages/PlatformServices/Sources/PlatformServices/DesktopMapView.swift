@@ -306,17 +306,22 @@ public final class DesktopMapView: PlatformPreviewMap {
     private func located(_ result: Result<PlatformLocationFix, PlatformLocationError>) {
         guard showsUserLocation else { return }
         switch result {
-        case let .success(fix):
+        case let .success(fix) where isNews(fix):
             user = fix
             onEvent?(.userLocation(fix))
             guard showsUserLocation else { return }
             if let focusesUser { focus(nil, span: focusesUser.span, animated: focusesUser.animated) } else { show() }
-        case .failure(.unavailable): break
+        case .success, .failure(.unavailable): break
         case .failure:
             onEvent?(.locationDenied)
             return
         }
         userRequest = timing.after(Self.locate) { [weak self] in self?.locate() }
+    }
+
+    private func isNews(_ fix: PlatformLocationFix) -> Bool {
+        guard let user, let old = PlatformCoordinate(latitude: user.latitude, longitude: user.longitude), let new = PlatformCoordinate(latitude: fix.latitude, longitude: fix.longitude) else { return true }
+        return old.distance(to: new) > user.accuracy || fix.accuracy <= user.accuracy / 2 && fix.accuracy < user.accuracy
     }
 
     private var pinFrame: CGRect? { pin.map { frame(of: $0.pin, at: camera.point(of: $0.coordinate, in: size)) } }
