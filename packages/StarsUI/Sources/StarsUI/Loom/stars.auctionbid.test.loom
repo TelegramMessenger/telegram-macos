@@ -106,7 +106,7 @@ test "bid colours, countdowns, amounts and rank widths come from the document" {
     expect(countdownText(0) == "00:00")
     expect(countdownText(65) == "01:05")
     expect(countdownText(3725) == "01:02:05")
-    expect(countdownText(90000) == "1 days")
+    expect(countdownText(90000) == "1 day")
     expect(countdownText(1209600) == "2 weeks")
     expect(contains(currency(12500), "12,500"))
     expect(rankWidth(1) == 24)

@@ -1,18 +1,19 @@
 import FeatureNavigation
 import Foundation
+import InputDataUI
 import PlatformServices
 import XCTest
 
 private final class ScriptedPanels: PlatformFilePanels {
     final class Panel: PlatformPanel { func cancel() {} }
     var answer: URL?
-    var silent = false
+    var silent = false, fails = false
     private(set) var opened: PlatformOpenPanelRequest?, suggestedName: String?
 
     func open(_ request: PlatformOpenPanelRequest, host _: PlatformPanelHost, willPresent _: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
         opened = request
         guard !silent else { return Panel() }
-        completion(answer.map { .chosen([$0, $0.deletingPathExtension().appendingPathExtension("exe")]) } ?? .cancelled)
+        completion(answer.map { .chosen([$0, $0.deletingPathExtension().appendingPathExtension("exe")]) } ?? (fails ? .failed : .cancelled))
         return Panel()
     }
 
@@ -36,15 +37,22 @@ private final class Window: PlatformWindow {
 
 final class FilePanelsTests: XCTestCase {
     private let panels = ScriptedPanels(), previous = Platform.current
+    private let presentToast = LoomToast.presentProvider
+    private var notices: [ObjectIdentifier] = []
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     override func setUpWithError() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         Platform.install(Platform.headless(filePanels: panels))
+        LoomToast.presentProvider = { [unowned self] in
+            notices.append(ObjectIdentifier($1))
+            return nil
+        }
     }
 
     override func tearDown() {
         Platform.install(previous)
+        LoomToast.presentProvider = presentToast
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -106,6 +114,35 @@ final class FilePanelsTests: XCTestCase {
         FeatureFilePanelsHooks.selectFolder(for: window) { picked.append($0) }
         settle()
         XCTAssertEqual(picked, [folder.path])
+    }
+
+    func testAPanelThatFailsIsAnnouncedOnceInItsWindowAndACancelIsNot() {
+        let window = Window()
+        func open() -> [[String]?] { result { FeatureFilePanelsHooks.filePanel(for: window, appearance: .light, cancelled: { XCTFail("a failure is no cancel") }, completion: $0) } }
+        panels.fails = true
+        XCTAssertEqual(open(), [nil])
+        settle()
+        XCTAssertEqual(notices, [ObjectIdentifier(window)])
+
+        FeatureFilePanelsHooks.selectFolder(for: window) { _ in XCTFail("no folder was chosen") }
+        settle()
+        XCTAssertEqual(notices.count, 2)
+
+        panels.fails = false
+        XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: window, appearance: .light, completion: $0) }, [nil])
+        FeatureFilePanelsHooks.selectFolder(for: window) { _ in XCTFail("no folder was chosen") }
+        settle()
+        panels.answer = folder
+        XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: window, appearance: .light, completion: $0) }.count, 1)
+        settle()
+        XCTAssertEqual(notices.count, 2)
+    }
+
+    func testAPlatformWithoutAFileDialogSaysThatItFailed() {
+        Platform.install(Platform.headless())
+        XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: Window(), appearance: .light, completion: $0) }, [nil])
+        settle()
+        XCTAssertEqual(notices.count, 1)
     }
 
     func testSavingAFileOverItselfSucceedsAndACancelReportsNothing() throws {

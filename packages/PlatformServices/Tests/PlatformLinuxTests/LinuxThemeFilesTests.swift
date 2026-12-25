@@ -51,6 +51,66 @@ final class LinuxThemeFilesTests: XCTestCase {
         XCTAssertEqual(scheme("sway", ["XDG_CONFIG_HOME": root.path + "/own"]), 2)
     }
 
+    func testGTK4MotionUsesTheLastEntryOfTheFirstValidFile() throws {
+        let user = ".config/gtk-4.0/settings.ini", system = "system/gtk-4.0/settings.ini"
+        let key = "gtk-interface-reduced-motion"
+        let settings = try XCTUnwrap(files("sway"))
+        try write("[Settings]\n\(key)=reduce", to: ".config/gtk-3.0/settings.ini")
+        for value in ["", "1", "REDUCE", "true", "reduce-more"] {
+            try write("[Settings]\n\(key)=\(value)\n#\(key)=reduce\n[Other]\n\(key)=reduce", to: user)
+            XCTAssertNil(settings.read().enableAnimations, value)
+        }
+        try write("[Settings]\n\(key) = reduce ", to: system)
+        XCTAssertEqual(settings.read().enableAnimations, false)
+        XCTAssertNil(files("KDE")?.read().enableAnimations)
+        try write("[Settings]gtk-\ninterface-reduced-motion=no-preference", to: user)
+        XCTAssertEqual(settings.read().enableAnimations, false)
+        try write("[Settings]\n\(key)=reduce\n\(key)=no-preference", to: user)
+        XCTAssertNil(settings.read().enableAnimations)
+        try write("[Settings]\ngtk-enable-animations=true\n\(key)=no-preference", to: user)
+        XCTAssertEqual(settings.read().enableAnimations, true)
+        try write("[Settings]\n\(key)=no-preference\n\(key)=unknown", to: user)
+        XCTAssertEqual(settings.read().enableAnimations, false)
+        try write("[Settings]\n\(key)=no-preference", to: system)
+        try write("[Settings]\n\(key)=reduce\n\(key)=unknown", to: user)
+        XCTAssertNil(settings.read().enableAnimations)
+        try write("[Settings]\n\(key)=no-preference\n\(key)=reduce", to: user)
+        XCTAssertEqual(settings.read().enableAnimations, false)
+    }
+
+    func testGTK4MotionChangesOnlyNotifyWhenTheEffectivePreferenceChanges() throws {
+        let path = ".config/gtk-4.0/settings.ini"
+        let bus = Bus()
+        var poll: (() -> Void)?
+        let appearance = PortalAppearance(bus: bus, themeFiles: files("sway"), schedule: { poll = $0; return PlatformBlockObservation {} }, deliver: { $0() })
+        let refresh = try XCTUnwrap(poll)
+        var motions: [Bool] = []
+        let token = appearance.observeDisplayOptions { motions.append(appearance.reduceMotion) }
+        let theme = appearance.observeAppearance { XCTFail("motion changed the theme") }
+        defer { token.cancel(); theme.cancel() }
+        XCTAssertFalse(appearance.reduceMotion)
+        try write("[Settings]\ngtk-enable-animations=true\ngtk-interface-reduced-motion=reduce", to: path)
+        refresh()
+        refresh()
+        XCTAssertEqual(motions, [true])
+        bus.snapshot = PortalAppearanceSnapshot(enableAnimations: true)
+        bus.changed?(.changed)
+        XCTAssertTrue(appearance.reduceMotion)
+        try write("[Settings]\ngtk-enable-animations=true", to: path)
+        refresh()
+        XCTAssertEqual(motions, [true, false])
+        bus.snapshot = PortalAppearanceSnapshot(enableAnimations: false)
+        bus.changed?(.changed)
+        try write("[Settings]\ngtk-interface-reduced-motion=no-preference", to: path)
+        refresh()
+        XCTAssertTrue(appearance.reduceMotion)
+        try write("[Settings]\ngtk-enable-animations=0\ngtk-interface-reduced-motion=no-preference", to: path)
+        bus.snapshot = nil
+        bus.changed?(.invalidated)
+        XCTAssertTrue(appearance.reduceMotion)
+        XCTAssertEqual(motions, [true, false, true])
+    }
+
     func testXfceThemeComesBeforeTheGTKFile() throws {
         try write("[Settings]\ngtk-theme-name=Adwaita\n", to: ".config/gtk-3.0/settings.ini")
         try write("""
@@ -71,10 +131,19 @@ final class LinuxThemeFilesTests: XCTestCase {
         XCTAssertNil(scheme("KDE"))
         try write("[General]\nColorScheme=BreezeDark\n\n[KDE]\nAnimationDurationFactor=0\n", to: "system/kdeglobals")
         XCTAssertEqual(files("KDE")?.read(), PortalAppearanceSnapshot(colorScheme: 1, enableAnimations: false))
-        for (color, expected) in [("239,240,241", 2), ("32,35,38", 1), ("192,192,192", 2), ("191,191,191,255", 1), ("300,0,0", 1)] {
+        for (color, expected) in [("239,240,241", 2), ("32,35,38", 1), ("192,192,192", 2), ("191,191,191,255", 1), ("300,0,0", 1), ("255,255,255,x", 1)] {
             try write("[Colors:View]\nBackgroundNormal=0,0,0\n[Colors:Window]\nBackgroundNormal=\(color)\n[KDE]\nAnimationDurationFactor=0.5\n", to: ".config/kdeglobals")
             XCTAssertEqual(files("KDE")?.read(), PortalAppearanceSnapshot(colorScheme: expected, enableAnimations: true), color)
         }
+    }
+
+    func testPlasmaHexColorsMatchByteTriples() throws {
+        for accent in ["#369", "#336699", "#80336699"] {
+            try write("[Colors:Window]\nBackgroundNormal=#c0C0c0\n[Colors:Selection]\nBackgroundNormal=\(accent)", to: ".config/kdeglobals")
+            XCTAssertEqual(files("KDE")?.read(), PortalAppearanceSnapshot(colorScheme: 2, accentColor: PortalRGB(red: 0.2, green: 0.4, blue: 0.6)), accent)
+        }
+        try write("[Colors:Window]\nBackgroundNormal=#ffBFBFBF", to: ".config/kdeglobals")
+        XCTAssertEqual(scheme("KDE"), 1)
     }
 
     func testPlasmaSelectionColorUsesTheFirstConfiguredByteTriple() throws {
@@ -86,7 +155,7 @@ final class LinuxThemeFilesTests: XCTestCase {
         try write(selection + " 51, 102,153 , 42\n", to: ".config/kdeglobals")
         XCTAssertEqual(files("KDE")?.read().accentColor, PortalRGB(red: 0.2, green: 0.4, blue: 0.6))
         XCTAssertNil(files("sway")?.read().accentColor)
-        for value in ["", "1,2", "1,,2,3", "1,2,3,", "1,2,3,4,5", "1,2,+3", "-1,2,3", "1,2,x", "256,0,0", "1,2,3,256", "1,2,3,x"] {
+        for value in ["", "#", "#1234", "#12xz56", "#+12345", "1,2", "1,,2,3", "1,2,3,", "1,2,3,4,5", "1,2,+3", "-1,2,3", "1,2,x", "256,0,0", "1,2,3,256", "1,2,3,x"] {
             try write(selection + value, to: ".config/kdeglobals")
             XCTAssertNil(files("KDE")?.read().accentColor, value)
         }

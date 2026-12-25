@@ -112,6 +112,21 @@ final class MprisMediaControlsTests: XCTestCase {
         XCTAssertEqual(bus.takeCalls(), ["update PlaybackStatus", "seeked 30200000"])
     }
 
+    func testReachingTheEndIsNotASeek() {
+        publish(elapsed: 59, rate: 2)
+        clock += 1
+        XCTAssertEqual(controls.position, 60_000_000)
+        controls.setAvailable(.seek)
+        clock += 3
+        controls.setAvailable(.seek)
+        XCTAssertEqual(bus.takeCalls(), ["export", "update CanSeek"])
+        clock += 1
+        publish(state: .paused, elapsed: 60, rate: 0)
+        XCTAssertEqual(bus.takeCalls(), ["update PlaybackStatus"])
+        publish(elapsed: 15, rate: 2)
+        XCTAssertEqual(bus.takeCalls(), ["update PlaybackStatus", "seeked 15000000"])
+    }
+
     func testBufferingIsCorrectedOncePlaybackContinues() {
         publish(elapsed: 10)
         publish(elapsed: 10, rate: 0)
@@ -169,6 +184,9 @@ final class MprisMediaControlsTests: XCTestCase {
     func testAnUnknownLengthIsLeftOutAndCannotBeSeeked() {
         controls.setAvailable(.seek)
         publish(artist: "", duration: .infinity)
+        clock += 2
+        controls.setAvailable(.seek)
+        XCTAssertEqual(bus.takeCalls(), ["export"])
         XCTAssertNil(bus.player?.metadata.length)
         XCTAssertEqual(bus.player?.metadata.artists, [])
         XCTAssertEqual(bus.player?.canSeek, false)

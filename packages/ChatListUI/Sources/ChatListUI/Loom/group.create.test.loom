@@ -55,7 +55,7 @@ test "timer 0" {
 test "timer 1" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 1])
-    expect(contains(element("timer").text, "1 seconds"))
+    expect(contains(element("timer").text, "1 second"))
 }
 
 test "timer 59" {
@@ -91,7 +91,7 @@ test "timer 86399" {
 test "timer 86400" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 86400])
-    expect(contains(element("timer").text, "1 days"))
+    expect(contains(element("timer").text, "1 day"))
 }
 
 test "timer 604799" {
@@ -103,7 +103,7 @@ test "timer 604799" {
 test "timer 604800" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 604800])
-    expect(contains(element("timer").text, "1 weeks"))
+    expect(contains(element("timer").text, "1 week"))
 }
 
 test "timer 2591999" {
@@ -115,7 +115,7 @@ test "timer 2591999" {
 test "timer 2592000" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 2592000])
-    expect(contains(element("timer").text, "1 months"))
+    expect(contains(element("timer").text, "1 month"))
 }
 
 test "timer 31103999" {
@@ -127,13 +127,13 @@ test "timer 31103999" {
 test "timer 31104000" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 31104000])
-    expect(contains(element("timer").text, "1 years"))
+    expect(contains(element("timer").text, "1 year"))
 }
 
 test "timer 31536000" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 31536000])
-    expect(contains(element("timer").text, "1 years"))
+    expect(contains(element("timer").text, "1 year"))
 }
 
 test "timer 63072000" {

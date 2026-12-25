@@ -32,8 +32,8 @@ test "A forward's menu offers names, captions and another chat" {
         ["title": "Show Senders' Names", "id": "forward.showNames"],
         ["title": "Hide Senders' Names", "id": "forward.hideNames", "icon": "menu_check_selected"],
         ["separator": true],
-        ["title": "Show Captions", "id": "forward.showCaptions", "icon": "menu_check_selected"],
-        ["title": "Hide Captions", "id": "forward.hideCaptions"],
+        ["title": "Show Caption", "id": "forward.showCaptions", "icon": "menu_check_selected"],
+        ["title": "Hide Caption", "id": "forward.hideCaptions"],
         ["separator": true],
         ["title": "Forward to Another Chat", "id": "forward.another", "icon": "menu_replace"]
     ]], count: 1)
@@ -43,8 +43,8 @@ test "A protected forward without captions offers only the names" {
     scenario("forwardProtected")
     menu("panel")
     expectCall("ui.menu", args: [[
-        ["title": "Show Senders' Names", "id": "forward.showNames", "icon": "menu_check_selected"],
-        ["title": "Hide Senders' Names", "id": "forward.hideNames"],
+        ["title": "Show Sender's Name", "id": "forward.showNames", "icon": "menu_check_selected"],
+        ["title": "Hide Sender's Name", "id": "forward.hideNames"],
         ["separator": true]
     ]], count: 1)
 }

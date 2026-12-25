@@ -949,8 +949,12 @@ final class DocumentProcessTests: XCTestCase {
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
         let bytes = Data("%PDF-1.4".utf8)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
+        #if os(Windows)
+        let requests = [DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes)]
+        #else
         let requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes),
                         DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes)]
+        #endif
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
             var unsupported = requests
@@ -968,11 +972,114 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertEqual(running(helper).count, 1)
         }
         let service = service(), client = client(service)
+        #if !os(Windows)
         XCTAssertNil(answer { client.renderPDFNatural(data: bytes, completion: $0) } as DocumentPDFPage?)
+        #endif
         XCTAssertNil(answer { client.importSanitizedText(data: Data("{\\rtf1 text}".utf8), format: .rtfd, completion: $0) } as DocumentAttributedText?)
         XCTAssertNil(poison)
         XCTAssertNotNil(html(client, "<p>next</p>"))
     }
+
+    #if os(Windows)
+    private func makePDF(pages: [(width: Int, height: Int, rgb: String)], encrypted: Bool = false) -> Data {
+        var body = Data("%PDF-1.4\n".utf8)
+        var offsets = [0]
+        func appendObject(_ content: String) {
+            offsets.append(body.count)
+            body.append(Data("\(offsets.count - 1) 0 obj\n\(content)\nendobj\n".utf8))
+        }
+        let kids = (0 ..< pages.count).map { "\(3 + $0 * 2) 0 R" }.joined(separator: " ")
+        appendObject("<< /Type /Catalog /Pages 2 0 R >>")
+        appendObject("<< /Type /Pages /Kids [\(kids)] /Count \(pages.count) >>")
+        for (index, page) in pages.enumerated() {
+            let stream = "\(page.rgb) rg 0 0 \(page.width) \(page.height) re f"
+            let contentNumber = 4 + index * 2
+            appendObject("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 \(page.width) \(page.height)] /Contents \(contentNumber) 0 R >>")
+            appendObject("<< /Length \(stream.utf8.count) >>\nstream\n\(stream)\nendstream")
+        }
+        let encryptClause: String
+        if encrypted {
+            let encryptNumber = offsets.count
+            let padding = String(repeating: "0", count: 32)
+            appendObject("<< /Filter /Standard /V 1 /R 2 /O (\(padding)) /U (\(padding)) /P -4 >>")
+            encryptClause = " /Encrypt \(encryptNumber) 0 R"
+        } else {
+            encryptClause = ""
+        }
+        let xrefOffset = body.count
+        body.append(Data("xref\n0 \(offsets.count)\n0000000000 65535 f \n".utf8))
+        for offset in offsets.dropFirst() {
+            body.append(Data(String(format: "%010d 00000 n \n", offset).utf8))
+        }
+        body.append(Data("trailer\n<< /Size \(offsets.count) /Root 1 0 R\(encryptClause) >>\nstartxref\n\(xrefOffset)\n%%EOF\n".utf8))
+        return body
+    }
+
+    private func assertColor(_ actual: [UInt8], equals expected: [UInt8], tolerance: Int = 2, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(actual.count, 4, message, file: file, line: line)
+        guard actual.count == 4 else { return }
+        for channel in 0 ..< 4 {
+            XCTAssertLessThanOrEqual(abs(Int(actual[channel]) - Int(expected[channel])), tolerance, "\(message) channel \(channel): \(actual) vs \(expected)", file: file, line: line)
+        }
+    }
+
+    func testWindowsPDFRendersReceivedAndNaturalPagesThroughBothPrograms() throws {
+        let twoPage = makePDF(pages: [(40, 20, "1 0 0"), (60, 30, "0 0 1")])
+        let red: [UInt8] = [255, 0, 0, 255]
+        let blue: [UInt8] = [0, 0, 255, 255]
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let service = service(helper), client = client(service)
+            let received = try XCTUnwrap(answer { client.renderReceivedPDFPreview(data: twoPage, completion: $0) } as DocumentPDFPage?, helper.name)
+            XCTAssertEqual(received.pageCount, 2, helper.name)
+            XCTAssertEqual(received.imageSize, CGSize(width: 40, height: 20), helper.name)
+            let receivedRaster = try XCTUnwrap(received.raster, helper.name)
+            let receivedCenter = try colors(receivedRaster, [(receivedRaster.width / 2, receivedRaster.height / 2)])[0]
+            assertColor(receivedCenter, equals: red, "\(helper.name) receivedPDF")
+            for includeText in [false, true] {
+                let first = try XCTUnwrap(answer { client.renderPDFNatural(data: twoPage, page: 0, includeText: includeText, completion: $0) } as DocumentPDFPage?, "\(helper.name) page 0 text=\(includeText)")
+                XCTAssertEqual(first.pageCount, 2)
+                XCTAssertEqual(first.imageSize, CGSize(width: 40, height: 20))
+                let firstRaster = try XCTUnwrap(first.raster)
+                assertColor(try colors(firstRaster, [(firstRaster.width / 2, firstRaster.height / 2)])[0], equals: red, "\(helper.name) natural page 0 text=\(includeText)")
+                let second = try XCTUnwrap(answer { client.renderPDFNatural(data: twoPage, page: 1, includeText: includeText, completion: $0) } as DocumentPDFPage?, "\(helper.name) page 1 text=\(includeText)")
+                XCTAssertEqual(second.pageCount, 2)
+                XCTAssertEqual(second.imageSize, CGSize(width: 60, height: 30))
+                let secondRaster = try XCTUnwrap(second.raster)
+                assertColor(try colors(secondRaster, [(secondRaster.width / 2, secondRaster.height / 2)])[0], equals: blue, "\(helper.name) natural page 1 text=\(includeText)")
+            }
+            XCTAssertEqual(running(helper).count, 1, helper.name)
+        }
+        XCTAssertNil(poison)
+    }
+
+    func testWindowsPDFRejectsInvalidInputsAndKeepsTheHelperRunning() throws {
+        let valid = makePDF(pages: [(40, 20, "1 0 0"), (60, 30, "0 0 1")])
+        let encrypted = makePDF(pages: [(40, 20, "1 0 0")], encrypted: true)
+        let oversized = makePDF(pages: [(9000, 20, "1 0 0")])
+        let truncated = Data("%PDF-1.4".utf8)
+        let corrupt = Data("%PDF-1.4\nnot a valid pdf body\n%%EOF\n".utf8)
+        let badPDFs = [truncated, corrupt, encrypted, oversized]
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let service = service(helper), client = client(service)
+            XCTAssertNotNil(answer { client.renderReceivedPDFPreview(data: valid, completion: $0) } as DocumentPDFPage?, helper.name)
+            let before = running(helper)
+            XCTAssertEqual(before.count, 1, helper.name)
+            XCTAssertEqual(try outcome(service, DocumentRequest(.naturalPDF(page: 2, includeText: false), data: valid)), .failure(.rejected(.malformedInput)), helper.name)
+            XCTAssertNil(answer { client.renderPDFNatural(data: valid, page: 2, includeText: false, completion: $0) } as DocumentPDFPage?, helper.name)
+            for bad in badPDFs {
+                XCTAssertEqual(try outcome(service, DocumentRequest(.receivedPDF, data: bad)), .failure(.rejected(.malformedInput)), helper.name)
+                XCTAssertEqual(try outcome(service, DocumentRequest(.naturalPDF(page: 0, includeText: false), data: bad)), .failure(.rejected(.malformedInput)), helper.name)
+            }
+            for kind in [DocumentNativeKind.favicon, .boundedImage] {
+                XCTAssertEqual(try outcome(service, iconRequest(valid, kind: kind, size: CGSize(width: 64, height: 64))), .failure(.rejected(.unsupportedInput)), "\(helper.name) \(kind)")
+            }
+            let recovered = try XCTUnwrap(answer { client.renderPDFNatural(data: valid, page: 1, includeText: false, completion: $0) } as DocumentPDFPage?, helper.name)
+            XCTAssertEqual(recovered.pageCount, 2, helper.name)
+            XCTAssertEqual(recovered.imageSize, CGSize(width: 60, height: 30), helper.name)
+            XCTAssertEqual(running(helper), before, helper.name)
+        }
+    }
+    #endif
 
     #if os(Linux) || os(Windows)
     private static let wallpaper = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red" opacity="0.5"/></svg>"#.utf8)

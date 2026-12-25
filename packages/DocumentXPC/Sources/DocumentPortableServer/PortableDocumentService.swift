@@ -13,6 +13,7 @@ public enum PortableDocumentService {
     public static func prepare() {
         PortableFormulas.prepare()
         PortableFonts.prepare()
+        PortableDocumentPDF.prepare()
     }
 
     public static func answer(_ request: IsolatedHelperRequest, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
@@ -55,7 +56,8 @@ public enum PortableDocumentService {
             guard let reply = DocumentRecordWire.encodeRecognitions(values) else { return .failure(.malformedInput) }
             return .success(reply)
         case .liftSubject: return subject(document, data: data, control: request.control, isCancelled: isCancelled)
-        case .text, .native, .receivedPDF: return .failure(.unsupportedInput)
+        case .receivedPDF: return PortableDocumentPDF.answerReceived(data)
+        case .text, .native: return .failure(.unsupportedInput)
         }
     }
 
