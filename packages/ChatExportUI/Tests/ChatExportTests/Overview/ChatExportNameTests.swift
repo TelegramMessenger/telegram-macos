@@ -6,6 +6,7 @@ final class ChatExportNameTests: XCTestCase {
     func testTheNeutralNameKeepsThePrefixAndOnlyAPlainExtension() {
         func neutral(_ name: String, isDirectory: Bool = false) -> String { ChatExportName(name, prefix: "12_", isDirectory: isDirectory).neutral.component(lengthUnit: .utf8) }
         XCTAssertEqual(neutral("a\u{378}b.PDF"), "12_file.PDF")
+        XCTAssertEqual(neutral("a\u{378}b.library-ms"), "12_file.library-ms")
         for name in ["report", "a.t\u{378}t", "a.b c", "a." + String(repeating: "x", count: 40)] { XCTAssertEqual(neutral(name), "12_file") }
         XCTAssertEqual(neutral("a\u{378}b.pdf", isDirectory: true), "12_chat")
     }

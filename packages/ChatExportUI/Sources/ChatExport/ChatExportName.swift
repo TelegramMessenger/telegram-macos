@@ -72,7 +72,7 @@ package struct ChatExportName {
     }
 
     package var neutral: ChatExportName {
-        let isPlain = fileExtension.count <= 16 && fileExtension.dropFirst().allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        let isPlain = PlatformDownloadName.isPlainExtension(fileExtension.dropFirst())
         return ChatExportName(isDirectory ? "chat" : "file" + (isPlain ? fileExtension : ""), prefix: prefix, isDirectory: isDirectory)
     }
 

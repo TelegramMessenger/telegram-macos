@@ -124,6 +124,46 @@ final class PlatformDownloadNameTests: XCTestCase {
         XCTAssertEqual(attempts, 1)
     }
 
+    func testARefusedNameBecomesNeutralAndNeverReplacesAFile() throws {
+        for (raw, expected) in [("report\u{378}.PDF", "file.PDF"), ("report.p\u{378}df", "file"), ("a.library-ms", "file.library-ms"), ("run.command ", "file"),
+                                ("a.b c", "file"), ("a." + String(repeating: "x", count: 40), "file"), ("report", "file")] {
+            let name = try XCTUnwrap(PlatformDownloadName(raw, fallbackExtension: nil, windows: false))
+            XCTAssertEqual(name.neutral.fileName, expected, raw.debugDescription)
+            let present = folder.appendingPathComponent(expected)
+            try Data("other file".utf8).write(to: present)
+            defer { try? FileManager.default.removeItem(at: present) }
+            var attempts: [String] = []
+            let path = name.copy(in: folder.path) {
+                attempts.append(($0 as NSString).lastPathComponent)
+                if attempts.count == 1 { throw CocoaError(.fileWriteUnknown) }
+            }
+            let next = expected.replacingOccurrences(of: "file", with: "file (1)")
+            XCTAssertEqual(attempts, [name.fileName, next])
+            XCTAssertEqual(path, folder.appendingPathComponent(next).path)
+            XCTAssertEqual(try String(contentsOf: present, encoding: .utf8), "other file")
+        }
+        var attempts = 0
+        XCTAssertNil(PlatformDownloadName("notes", fallbackExtension: nil)?.copy(in: folder.path) { _ in
+            attempts += 1
+            throw CocoaError(.fileWriteUnknown)
+        })
+        XCTAssertEqual(attempts, 2)
+    }
+
+    #if os(macOS)
+    func testNamesThatTheDiskRefusesAreSaved() throws {
+        for (raw, expected) in [("a\u{378}.pdf", "file.pdf"), ("a\u{FFFF}.sh", "file.sh"), ("a.p\u{378}df", "file")] {
+            let name = try XCTUnwrap(PlatformDownloadName(raw, fallbackExtension: nil))
+            XCTAssertThrowsError(try Data().write(to: folder.appendingPathComponent(name.fileName)))
+            let staged = folder.appendingPathComponent("staged")
+            try Data(raw.utf8).write(to: staged)
+            let path = name.copy(in: folder.path) { try PlatformRegularFiles().moveFile(staged.path, toUnused: $0) }
+            XCTAssertEqual(path, folder.appendingPathComponent(expected).path)
+            XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(expected), encoding: .utf8), raw)
+        }
+    }
+    #endif
+
     func testReplacesBidiControlsAndPreservesRtlAndJoiners() {
         let bidiScalars: [Unicode.Scalar] = [
             "\u{061C}", "\u{200E}", "\u{200F}",

@@ -220,10 +220,16 @@ public func showInFinder(_ file:TelegramMediaFile, account:Account)  {
     confirmLockdownFileExport(file, for: window) { confirmed in
         if confirmed {
             _ = (copyToDownloads(file, postbox: account.postbox) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in
-                if let path, lockdownFileRule(file, scope: .extended) != .never {
+                guard let path else { return explainUnsavedFile(file, for: window) }
+                if lockdownFileRule(file, scope: .extended) != .never {
                     Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                 }
             })
         }
     }
+}
+
+func explainUnsavedFile(_ file: TelegramMediaFile, for window: PlatformWindow) {
+    guard lockdownFileRule(file, scope: .extended) != .never else { return explainLockdownFileBlock(for: window) }
+    MediaFetchPolicyHooks.shared.toast(window, L.unscoped.unknownError, nil, nil)
 }
