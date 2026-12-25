@@ -13,7 +13,8 @@ final class ChatRowPresentationTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         let root = (0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-        let strings = try XCTUnwrap(NSDictionary(contentsOf: root.appendingPathComponent("Telegram-Mac/en.lproj/Localizable.strings")) as? [String: String])
+        let data = try Data(contentsOf: root.appendingPathComponent("Telegram-Mac/en.lproj/Localizable.strings"))
+        let strings = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
         let localization = TelegramCore.Localization(version: 0, entries: strings.map { .string(key: $0.key, value: $0.value) })
         applyUILocalization(LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: localization, customPluralizationCode: nil), secondaryComponent: nil))
     }

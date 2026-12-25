@@ -48,16 +48,25 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(reader.offsetInFile, 2)
         XCTAssertEqual(try Data(contentsOf: target), Data([4]))
     }
+    #endif
 
     func testMovedFileNeverReplacesAnotherOne() throws {
         let source = root.appendingPathComponent("source"), taken = root.appendingPathComponent("taken"), link = root.appendingPathComponent("link")
         try Data([1]).write(to: source)
         try Data([2]).write(to: taken)
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("missing"))
+        do {
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("missing"))
+        } catch {
+            #if os(Windows)
+            try FileManager.default.createDirectory(at: link, withIntermediateDirectories: false)
+            #else
+            throw error
+            #endif
+        }
         for url in [taken, link] {
             XCTAssertThrowsError(try files.moveFile(source.path, toUnused: url.path)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteFileExists) }
         }
-        XCTAssertThrowsError(try files.moveFile(source.path, toUnused: root.path + "/no/folder"))
+        for path in [root.path + "/no/folder", root.path + "/free\0"] { XCTAssertThrowsError(try files.moveFile(source.path, toUnused: path)) }
         XCTAssertEqual(try Data(contentsOf: taken), Data([2]))
         try files.moveFile(source.path, toUnused: root.appendingPathComponent("free").path)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["free", "link", "taken"])
@@ -69,11 +78,19 @@ final class PlatformRegularFileTests: XCTestCase {
         let file = root.appendingPathComponent("file"), folder = root.appendingPathComponent("folder"), next = root.appendingPathComponent("next")
         try Data([1]).write(to: file)
         try Data([2]).write(to: next)
+        #if !canImport(Darwin)
+        XCTAssertThrowsError(try files.replaceItem(at: folder, with: next))
+        XCTAssertFalse(manager.fileExists(atPath: folder.path))
+        #endif
+        #if !os(Windows)
         try manager.setAttributes([.posixPermissions: 0o640], ofItemAtPath: file.path)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: next.path)
+        #endif
         try files.replaceItem(at: file, with: next)
         XCTAssertEqual(try Data(contentsOf: file), Data([2]))
+        #if !os(Windows)
         XCTAssertEqual(try manager.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o640)
+        #endif
         let copies: [(place: URL, member: String)] = [(folder, "old"), (next, "new")]
         for (place, member) in copies {
             try manager.createDirectory(at: place, withIntermediateDirectories: true)
@@ -86,6 +103,7 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(try manager.contentsOfDirectory(atPath: root.path).sorted(), ["file", "folder"])
     }
 
+    #if !os(Windows)
     func testOnlyBoundedReadOnlyRegularFilesAreAccepted() throws {
         let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
         try Data().write(to: file)
@@ -145,6 +163,35 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(input.offsetInFile, 12)
     }
     #endif
+
+    func testAnOpenFileIsReadInPiecesAndItsIdentityFollowsItsContents() throws {
+        let file = root.appendingPathComponent("видео 1.mp4")
+        XCTAssertNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        try Data().write(to: file)
+        XCTAssertNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        try Data(0 ..< 9).write(to: file)
+        XCTAssertNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 8))
+        XCTAssertNil(files.openReadOnlyWithIdentity(root.path, maximumBytes: 9))
+        let first = try XCTUnwrap(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        XCTAssertEqual(first.size, 9)
+        XCTAssertEqual(files.openReadOnlyWithIdentity(file.path, maximumBytes: .max)?.identity, first.identity)
+        var bytes = [UInt8](repeating: 0xFF, count: 4)
+        XCTAssertEqual(files.readChunk(first.handle, at: 6, count: 2, into: &bytes), 2)
+        XCTAssertEqual(bytes, [6, 7, 0xFF, 0xFF])
+        XCTAssertEqual(files.readChunk(first.handle, at: 7, count: 4, into: &bytes), 2)
+        XCTAssertEqual(bytes, [7, 8, 0xFF, 0xFF])
+        XCTAssertEqual(files.readChunk(first.handle, at: 0, count: 4, into: &bytes), 4)
+        XCTAssertEqual(bytes, [0, 1, 2, 3])
+        for end in [9, 1 << 33] as [Int64] { XCTAssertEqual(files.readChunk(first.handle, at: end, count: 1, into: &bytes), 0) }
+        XCTAssertNil(files.readChunk(first.handle, at: -1, count: 1, into: &bytes))
+        XCTAssertNil(files.readChunk(first.handle, at: 0, count: 5, into: &bytes))
+        try Data(1 ..< 10).write(to: file)
+        let second = try XCTUnwrap(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        XCTAssertNotEqual(second.identity, first.identity)
+        try FileManager.default.removeItem(at: file)
+        XCTAssertEqual(files.readChunk(second.handle, at: 0, count: 4, into: &bytes), 4)
+        XCTAssertEqual(bytes, [1, 2, 3, 4])
+    }
 
     func testOnlyASingleRegularChildCanBeReadFromADirectory() throws {
         let bundle = root.appendingPathComponent("note.rtfd", isDirectory: true)
@@ -238,6 +285,13 @@ final class PlatformRegularFileTests: XCTestCase {
             XCTAssertEqual(files.readFile(file) { 1 ..< $0 }?.bytes, [4, 5], "\(length)")
             XCTAssertEqual(files.readFile(URL(fileURLWithPath: file), maximumBytes: 3)?.bytes, [3, 4, 5], "\(length)")
             XCTAssertEqual(try files.openFile(file).read(upTo: 9), Data([3, 4, 5]), "\(length)")
+            XCTAssertEqual(files.version(ofFile: file)?.size, 3, "\(length)")
+            let saved = root.appendingPathComponent("saved").path
+            try files.moveFile(file, toUnused: saved)
+            XCTAssertNoThrow(try files.moveFile(saved, toUnused: file), "\(length)")
+            try Data([6]).write(to: URL(fileURLWithPath: saved))
+            try files.replaceItem(at: URL(fileURLWithPath: file), with: URL(fileURLWithPath: saved))
+            XCTAssertEqual(files.readFile(URL(fileURLWithPath: file), maximumBytes: 1)?.bytes, [6], "\(length)")
             files.removeFile(file)
             XCTAssertFalse(FileManager.default.fileExists(atPath: file), "\(length)")
         }

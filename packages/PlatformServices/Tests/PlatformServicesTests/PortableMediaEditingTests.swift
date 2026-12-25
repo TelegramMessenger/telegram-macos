@@ -216,8 +216,11 @@ final class PortableMediaEditingTests: XCTestCase {
         }
         XCTAssertEqual(size(0, 0), [64, 32])
         XCTAssertEqual(size(40, 0), [40, 20])
-        XCTAssertEqual(size(25, 50), [25, 13])
+        XCTAssertEqual(size(25, 50), [25, 12])
         XCTAssertEqual(size(500, 500), [64, 32])
+        movies.movies["still"]?.size = (854, 480)
+        XCTAssertEqual(size(480, 480), [480, 269])
+        XCTAssertEqual(size(120, 120), [120, 67])
         XCTAssertNil(editing.frame(of: .url(url), at: 0.6, maximumSize: CGSize(width: 0, height: 0), tolerance: 0))
         XCTAssertNotNil(editing.frame(of: .url(url), at: 5, maximumSize: CGSize(width: 0, height: 0), tolerance: .infinity))
         XCTAssertNil(editing.frame(of: .url(FixtureMovies.url("missing")), at: 0, maximumSize: CGSize(width: 0, height: 0), tolerance: 0))

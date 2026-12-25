@@ -1,30 +1,32 @@
 import FoundationUtils
 import LoomCore
-import PlatformMac
-import PlatformServices
+import LoomUI
 import XCTest
 @testable import TelegramUtils
 
 final class QRCodeTests: XCTestCase {
-    func testDrawnModulesMatchTheEncodedCode() throws {
+    func testModulesMatchTheEncodedCode() throws {
         for payload in ["tg://login?token=AQJ0ZWxlZ3JhbS1sb2dpbi10b2tlbg", "https://t.me/proxy?server=proxy.example.org&port=443&secret=" + String(repeating: "dd", count: 60)] {
             let code = try XCTUnwrap(QRCodeEncoder(payload, correction: .medium))
+            guard case let .record(matrix) = QRCode.matrix(payload, scale: 2), case let .list(rows)? = matrix["rows"] else { return XCTFail(payload) }
+            let modules = -1 ... code.size
+            XCTAssertEqual(rows, modules.map { y in .list(modules.map { x in .int(code[x, y] ? 1 : 0) }) })
+            #if os(macOS)
             for side in [186, 256, 768] {
                 let drawn = try XCTUnwrap(QRCode.image(payload, ink: .black, paper: .white, emblem: nil, side: CGFloat(side), radius: 10, scale: 2))
-                let image = PlatformImage(drawn)
-                let pixels = [UInt8](try XCTUnwrap(image.pixels).premultipliedRGBA)
+                let image = try XCTUnwrap(LoomImage(drawn, size: CGSize(width: side, height: side)).pixels)
+                let pixels = [UInt8](image.premultipliedRGBA)
                 XCTAssertEqual([image.width, image.height], [side * 2, side * 2])
                 let count = code.size + 2, module = side * 2 / count, inset = (side * 2 - module * count) / 2 + module / 2
                 let roundedCorners = [0, 6, code.size - 7, code.size - 1]
-                var wrong: [String] = []
-                for y in -1 ... code.size {
-                    for x in -1 ... code.size where max(abs(x * 2 + 1 - code.size), abs(y * 2 + 1 - code.size)) * 3 > count && !(roundedCorners.contains(x) && roundedCorners.contains(y)) {
+                for y in modules {
+                    for x in modules where max(abs(x * 2 + 1 - code.size), abs(y * 2 + 1 - code.size)) * 3 > count && !(roundedCorners.contains(x) && roundedCorners.contains(y)) {
                         let offset = ((inset + (y + 1) * module) * image.width + inset + (x + 1) * module) * 4
-                        if (pixels[offset + 1] < 128) != code[x, y] { wrong.append("\(x), \(y)") }
+                        XCTAssertEqual(pixels[offset + 1] < 128, code[x, y], "\(side): \(x), \(y)")
                     }
                 }
-                XCTAssertEqual(wrong, [], "\(side)")
             }
+            #endif
         }
         XCTAssertNil(QRCode.image("Привет", ink: .black, paper: .white, emblem: nil, side: 256))
         XCTAssertNil(QRCode.image("", ink: .black, paper: .white, emblem: nil, side: 256))

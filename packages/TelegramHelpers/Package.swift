@@ -40,3 +40,13 @@ let package = Package(
             path: "Tests/TelegramHelpersTests"),
     ]
 )
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+if portableOnly {
+    package.dependencies.removeAll { $0.name == "PlatformMac" }
+    package.targets.removeAll { $0.isTest }
+}

@@ -17,6 +17,10 @@ struct MediaOrientation {
     }
 
     var isIdentity: Bool { transform == AffineTransform() }
+
+    static func upward(_ t: AffineTransform, _ edges: CGSize, in size: CGSize) -> AffineTransform {
+        AffineTransform(m11: t.m11, m12: -t.m12, m21: -t.m21, m22: t.m22, tX: t.tX + t.m21 * edges.height, tY: size.height - t.tY - t.m22 * edges.height)
+    }
 }
 
 private struct MediaColorWeights {

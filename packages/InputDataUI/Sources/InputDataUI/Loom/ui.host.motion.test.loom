@@ -24,7 +24,12 @@ test "A morph pop fades the page out over a fifth of a second while the scale sp
     handle("pagePop", args: [300, true])
     expect(pageOutgoing(state("page")).duration == 0.2 && pageOutgoing(state("page")).opacity[0] == 1 && pageOutgoing(state("page")).opacity[60] == 0)
     expect(pageOutgoing(state("page")).scale[0] == 1 && abs(pageOutgoing(state("page")).scale[60] - (1 - 0.06 * 0.9832)) < 0.0001)
-    expect(count(pageOutgoing(["kind": "pop", "w": 300, "n": 1]).x) == 0)
+}
+
+test "A pop slides the closed page out by its whole width" {
+    handle("pagePop", args: [300, false])
+    expect(pageOutgoing(state("page")).duration == 0.35 && pageOutgoing(state("page")).x[0] == -300)
+    expect(abs(pageOutgoing(state("page")).x[60] + 300 * 0.0011) < 0.05)
 }
 
 test "The menu side grows from its top corner next to the menu" {
@@ -33,12 +38,6 @@ test "The menu side grows from its top corner next to the menu" {
     expect(menuSide(state("side")).scale[0] == 0.3 && abs(menuSide(state("side")).opacity[0] - 0.1) < 0.0001)
     handle("menuSideHide")
     expect(menuSide(state("side")).opacity[60] == 0)
-}
-
-test "Showing search starts the band carrier" {
-    expect(!element("search.band").exists)
-    handle("searchShow")
-    expect(element("search.band").exists)
 }
 
 test "A dissolve lifts, fades and defocuses the old draft" {

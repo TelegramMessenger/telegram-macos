@@ -28,7 +28,9 @@ final class CrashReportStoreTests: XCTestCase {
         var data = try JSONSerialization.data(withJSONObject: header)
         data.append(UInt8(ascii: "\n")); data.append(try JSONSerialization.data(withJSONObject: body, options: [.prettyPrinted]))
         let url = directory.appendingPathComponent(name)
-        try data.write(to: url); try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        let unfinished = FileManager.default.temporaryDirectory.appendingPathComponent(directory.lastPathComponent + name)
+        try data.write(to: unfinished); try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: unfinished.path)
+        try FileManager.default.moveItem(at: unfinished, to: url)
         return url.lastPathComponent
     }
 

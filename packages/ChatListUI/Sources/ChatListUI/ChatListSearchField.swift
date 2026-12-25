@@ -20,7 +20,7 @@ public final class ChatListSearchField {
     public var searchInteractions: SearchInteractions?
 
     public var externalScroll: ((PlatformInputEvent) -> Void)? {
-        didSet { loom.onScroll = externalScroll.map { scroll in { scroll($0) } } }
+        didSet { loom.onScroll = externalScroll.map { scroll in { if let event = $0.platformEvent { scroll(event) } } } }
     }
 
     init(frame frameRect: NSRect, searchTheme: SearchTheme?, imageScale: CGFloat) {

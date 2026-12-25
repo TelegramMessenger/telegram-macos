@@ -1,6 +1,7 @@
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta keepsTimers = true
 
 import text
 import "./stories.stream.row.loom"
@@ -11,6 +12,12 @@ state rows = []
 state fixed = []
 state bubbles = []
 state hidden = false
+state gone = false
+
+on leave() {
+    gone = true
+    after(0.2) { emit("left") }
+}
 
 func streamOpacity(t) = t <= 0.15 ? 0.5 + t / 0.3 : t <= 0.7 ? 1 - 0.2 * (t - 0.15) / 0.55 : 0.8 * (1 - t) / 0.3
 func streamScale(t) = t <= 0.25 ? 0.9 + 0.6 * t : 1.05 - 0.05 * (t - 0.25) / 0.75
@@ -142,3 +149,6 @@ ZStack(alignment: .topLeading) {
         .id("ssm.reactions")
 }
     .frame(width: w, height: h)
+    .opacity(gone ? 0 : 1)
+    .animation(duration: gone ? 0.2 : 0, curve: "easeOut")
+    .id("ssm")

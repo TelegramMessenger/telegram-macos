@@ -255,7 +255,6 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     let backCaption = WebpageBackCaption()
     private var webView: PlatformWebView?
     private var slot: WebPageSlot?
-    private var lastOpacity: CGFloat?
     private lazy var findTargetStorage = WebPageFindTarget { [weak self] in self?.webView }
     var findTarget: (any BrowserPageFindTarget)? { findTargetStorage }
 
@@ -363,16 +362,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         setup.isTransparent = true
         let view = webViews.makeView(setup) { [weak self] in self?.receive($0) }
         webView = view
-        slot = WebPageSlot(view) { [weak self] in self?.updateSlot($0, theme: $1, animated: $2) }
-    }
-
-    private func updateSlot(_ element: Element, theme: LoomTheme, animated: Bool) {
-        guard let view = slot?.view else { return }
-        if lastOpacity != element.style.opacity {
-            lastOpacity = element.style.opacity
-            view._change(opacity: element.style.opacity, animated: animated)
+        slot = WebPageSlot(view) { [weak self] element, theme, _ in
+            self?.slot?.view.layer?.backgroundColor = theme.colorOrNil(element.style.background) ?? .clear
         }
-        view.layer?.backgroundColor = theme.colorOrNil(element.style.background) ?? .clear
     }
 
     private func receive(_ event: PlatformWebEvent) {

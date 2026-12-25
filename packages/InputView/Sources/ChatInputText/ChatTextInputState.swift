@@ -47,7 +47,7 @@ public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
     case url(Range<Int>, String)
     case animated(Range<Int>, String, Int64, TelegramMediaFile?, ItemCollectionId?)
     case quote(Range<Int>, Bool)
-    case date(Range<Int>, Int32)
+    case date(Range<Int>, Int32, format: MessageTextEntityType.DateTimeFormat? = .dateAndTime)
     case analyticsExcluded(Range<Int>)
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
@@ -81,7 +81,8 @@ public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
         case 10:
             self = .quote(range, try container.decodeIfPresent(Bool.self, forKey: "collapsed") ?? false)
         case 11:
-            self = .date(range, try container.decode(Int32.self, forKey: "date"))
+            let format = try container.decodeIfPresent(Int32.self, forKey: "format")
+            self = .date(range, try container.decode(Int32.self, forKey: "date"), format: format.map(MessageTextEntityType.DateTimeFormat.init(stored:)) ?? .dateAndTime)
         case 12:
             self = .analyticsExcluded(range)
         default:
@@ -169,9 +170,10 @@ public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
         case let .quote(_, collapsed):
             try container.encode(Int32(10), forKey: "_rawValue")
             try container.encode(collapsed, forKey: "collapsed")
-        case let .date(_, date):
+        case let .date(_, date, format):
             try container.encode(Int32(11), forKey: "_rawValue")
             try container.encode(date, forKey: "date")
+            try container.encode(format?.rawValue ?? 0, forKey: "format")
         case .analyticsExcluded:
             try container.encode(Int32(12), forKey: "_rawValue")
         }
@@ -195,9 +197,9 @@ public extension ChatTextInputAttribute {
         case let .url(_, url):
             guard case let .url(_, otherUrl) = rhs else { return false }
             return url.utf8.elementsEqual(otherUrl.utf8)
-        case let .date(_, date):
-            guard case let .date(_, otherDate) = rhs else { return false }
-            return date == otherDate
+        case let .date(_, date, format):
+            guard case let .date(_, otherDate, otherFormat) = rhs else { return false }
+            return date == otherDate && format == otherFormat
         case .quote, .animated:
             return false
         }
@@ -226,7 +228,7 @@ public extension ChatTextInputAttribute {
             return range
         case let .quote(range, _):
             return range
-        case let .date(range, _), let .analyticsExcluded(range):
+        case let .date(range, _, _), let .analyticsExcluded(range):
             return range
         }
     }
@@ -255,8 +257,8 @@ public extension ChatTextInputAttribute {
             return .animated(range, id, fileId, file, info)
         case let .quote(_, collapsed):
             return .quote(range, collapsed)
-        case let .date(_, date):
-            return .date(range, date)
+        case let .date(_, date, format):
+            return .date(range, date, format: format)
         case .analyticsExcluded:
             return .analyticsExcluded(range)
         }
@@ -290,8 +292,8 @@ public func chatTextAttributes(from entities:TextEntitiesMessageAttribute, assoc
             inputAttributes.append(.animated(entity.range, "\(UInt32.random(in: .min ... .max))", fileId, nil, nil))
         case let .BlockQuote(collapsed):
             inputAttributes.append(.quote(entity.range, collapsed))
-        case let .FormattedDate(_, date):
-            inputAttributes.append(.date(entity.range, date))
+        case let .FormattedDate(format, date):
+            inputAttributes.append(.date(entity.range, date, format: format))
         default:
             break
         }
@@ -349,7 +351,7 @@ public func chatTextAttributes(from attributedText: NSAttributedString) -> [Chat
             } else if key == TextInputAttributes.spoiler {
                 parsedAttributes.append(.spoiler(range))
             } else if key == TextInputAttributes.formattedDate, let value = value as? TextInputTextDateAttribute {
-                parsedAttributes.append(.date(range, value.date))
+                parsedAttributes.append(.date(range, value.date, format: value.format))
             } else if key == TextInputAttributes.code {
                 hasCode = true
             } else if key == TextInputAttributes.quote {
@@ -869,8 +871,8 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                 entities.append(.init(range: range, type: .CustomEmoji(stickerPack: nil, fileId: fileId)))
             case let .quote(range, collapsed):
                 entities.append(.init(range: range, type: .BlockQuote(isCollapsed: collapsed)))
-            case let .date(range, date):
-                entities.append(.init(range: range, type: .FormattedDate(format: .full(timeFormat: .short, dateFormat: .short, dayOfWeek: false), date: date)))
+            case let .date(range, date, format):
+                entities.append(.init(range: range, type: .FormattedDate(format: format, date: date)))
             case .analyticsExcluded:
                 break
             }
@@ -891,7 +893,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
             for extracted in extractedDates {
                 let overlaps = entities.contains { entity in
                     switch entity.type {
-                    case .Bold, .Italic, .Strikethrough, .Underline, .Spoiler, .FormattedDate:
+                    case .Bold, .Italic, .Strikethrough, .Underline, .Spoiler:
                         return false
                     default:
                         return entity.range.overlaps(extracted.range)
@@ -953,8 +955,8 @@ package func chatInputStateText(_ inputText: String, attributes: [ChatTextInputA
             result.addAttribute(TextInputAttributes.spoiler, value: true as NSNumber, range: range)
         case let .quote(_, collapsed):
             result.addAttribute(TextInputAttributes.quote, value: comparableValue(reusable.flatMap { reusableQuote(in: $0, range: range, collapsed: collapsed) } ?? TextInputTextQuoteAttribute(collapsed: collapsed)), range: range)
-        case let .date(_, date):
-            result.addAttribute(TextInputAttributes.formattedDate, value: comparableValue(TextInputTextDateAttribute(date: date)), range: range)
+        case let .date(_, date, format):
+            result.addAttribute(TextInputAttributes.formattedDate, value: comparableValue(TextInputTextDateAttribute(date: date, format: format)), range: range)
         case .analyticsExcluded:
             result.addAttribute(chatInputAnalyticsExcludedAttribute, value: true as NSNumber, range: range)
         }

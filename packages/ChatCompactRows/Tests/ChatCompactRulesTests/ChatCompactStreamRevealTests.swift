@@ -8,7 +8,7 @@ final class ChatCompactStreamRevealTests: XCTestCase {
         XCTAssertNil(ChatCompactStreamReveal.update(missing, text: "hello", at: 10))
 
         let key = "stream-grow-\(UUID().uuidString)"
-        ChatCompactStreamReveal.begin(key)
+        ChatCompactStreamReveal.begin(key, at: 0)
         let first = try XCTUnwrap(ChatCompactStreamReveal.update(key, text: "HelloWorld", at: 100))
         XCTAssertEqual(first.from, 0)
         XCTAssertEqual(first.to, 10)
@@ -24,7 +24,7 @@ final class ChatCompactStreamRevealTests: XCTestCase {
 
     func testDivergentPrefixAndSurrogatePairsComputeUTF16Ranges() throws {
         let key = "stream-utf16-\(UUID().uuidString)"
-        ChatCompactStreamReveal.begin(key)
+        ChatCompactStreamReveal.begin(key, at: 0)
         let emoji = "Hi😀!"
         let first = try XCTUnwrap(ChatCompactStreamReveal.update(key, text: emoji, at: 50))
         XCTAssertEqual(first.to, 5)
@@ -38,7 +38,7 @@ final class ChatCompactStreamRevealTests: XCTestCase {
 
     func testBlocksSliceWindowAcrossRangesAndExpireAtDurationEnd() throws {
         let key = "stream-blocks-\(UUID().uuidString)"
-        ChatCompactStreamReveal.begin(key)
+        ChatCompactStreamReveal.begin(key, at: 0)
         let window = try XCTUnwrap(ChatCompactStreamReveal.update(key, text: "0123456789abcdefghij", at: 200))
         let ranges = [NSRange(location: 0, length: 6), NSRange(location: 6, length: 8), NSRange(location: 14, length: 6)]
 
@@ -58,11 +58,11 @@ final class ChatCompactStreamRevealTests: XCTestCase {
     func testFinishedTracksAreEvictedBeyondCapacity() {
         let prefix = "stream-evict-\(UUID().uuidString)-"
         let first = prefix + "0"
-        ChatCompactStreamReveal.begin(first)
+        ChatCompactStreamReveal.begin(first, at: 0)
         _ = ChatCompactStreamReveal.update(first, text: "a", at: 0)
         for index in 1 ... 40 {
             let key = prefix + "\(index)"
-            ChatCompactStreamReveal.begin(key)
+            ChatCompactStreamReveal.begin(key, at: 1)
             _ = ChatCompactStreamReveal.update(key, text: "x", at: 0)
         }
         XCTAssertNil(ChatCompactStreamReveal.update(first, text: "ab", at: 1))

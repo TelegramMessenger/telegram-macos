@@ -259,4 +259,70 @@ final class LoomStoreLifetimeTests: XCTestCase {
         XCTAssertEqual(active.value(of: "count"), .int(7))
         active.stopSources()
     }
+
+    func testFlushWaitsForWritesOfNamespacesThatAreStillLoading() throws {
+        let backend = LateBackend(), limits = LoomStoreLimits(maxBytes: 64)
+        let store = LoomStore(backend: backend, configuration: LoomStoreConfiguration(limits: [.widget: limits], flushDelay: 60, untrustedFlushDelay: 60))
+        backend.holdsLoads = false
+        loaded(store, screen)
+        backend.holdsLoads = true
+        let session = store.session(notes), flushed = DispatchSemaphore(value: 0)
+        var refused: LoomStoreError?
+        store.apply(notes, [.set("big", .string(String(repeating: "a", count: 40))), .set("more", .string(String(repeating: "b", count: 40)))]) { error, _ in
+            refused = error
+            store.flushNow {}
+            XCTAssertEqual(flushed.wait(timeout: .now() + 0.2), .timedOut, "the next batch is not saved yet")
+        }
+        store.apply(notes, [.set("draft", .string("keep"))])
+        store.apply(screen, [.set("open", .bool(true))])
+        session.flush { XCTAssertTrue($0); flushed.signal() }
+        spin(2) { backend.saved.blobs[screen.id] != nil }
+        XCTAssertNotNil(backend.saved.blobs[screen.id], "a slow namespace does not hold back the others")
+        XCTAssertEqual(flushed.wait(timeout: .now() + 0.2), .timedOut)
+
+        backend.finishLoads()
+        XCTAssertEqual(flushed.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(refused, .quota)
+        XCTAssertFalse(session.isRevoked)
+        let blob = try XCTUnwrap(backend.saved.blobs[notes.id])
+        XCTAssertEqual(LoomStoreCodec.decodeBlob(blob, limits: limits)?.mapValues(\.0), ["draft": .string("keep")])
+    }
+
+    func testFlushEndsWhenTheWaitingWritesAreDropped() {
+        let backend = LateBackend(), store = LoomStore(backend: backend, configuration: LoomStoreConfiguration(flushDelay: 60, untrustedFlushDelay: 60))
+        store.apply(notes, [.set("k", .int(1))])
+        let removed = DispatchSemaphore(value: 0)
+        store.flushNow { removed.signal() }
+        XCTAssertEqual(removed.wait(timeout: .now() + 0.2), .timedOut)
+        store.remove(namespace: notes)
+        XCTAssertEqual(removed.wait(timeout: .now() + 5), .success)
+
+        backend.saved.corrupt(screen.id, with: Data([1]))
+        let unread = LoomStore(backend: backend, isolatesPersistence: true), failed = DispatchSemaphore(value: 0)
+        var refused: LoomStoreError?
+        unread.apply(screen, [.set("k", .int(1))]) { error, _ in refused = error }
+        unread.flushNow { failed.signal() }
+        XCTAssertEqual(failed.wait(timeout: .now() + 0.2), .timedOut)
+        backend.finishLoads()
+        XCTAssertEqual(failed.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(refused, .unavailable)
+    }
+}
+
+private final class LateBackend: LoomStoreBackend {
+    let saved = LoomStoreMemoryBackend()
+    var holdsLoads = true
+    private var replies: [() -> Void] = []
+
+    func loadRegistry(_ done: @escaping (Data?) -> Void) { done(nil) }
+    func load(_ ids: [Data], _ done: @escaping ([Data: Data]) -> Void) {
+        let reply = { [saved] in saved.load(ids, done) }
+        if holdsLoads { replies.append(reply) } else { reply() }
+    }
+    func finishLoads() {
+        let ready = replies
+        replies = []
+        ready.forEach { $0() }
+    }
+    func commit(_ blobs: [Data: Data?], registry: Data, _ done: @escaping () -> Void) { saved.commit(blobs, registry: registry, done) }
 }

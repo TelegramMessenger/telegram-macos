@@ -5,7 +5,7 @@ import PlatformServices
 
 extension LoomView {
     var platformHost: PlatformHost? { self as? PlatformHost }
-    var platformWindow: PlatformWindow? { platformHost?.hostWindow }
+    var platformWindow: PlatformWindow? { platformHost?.hostWindow ?? window as? PlatformWindow }
 }
 
 extension LoomPluginInterface {

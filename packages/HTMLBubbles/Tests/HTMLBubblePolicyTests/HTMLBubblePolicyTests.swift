@@ -111,6 +111,19 @@ final class HTMLBubblePolicyTests: XCTestCase {
         XCTAssertNil(HTMLBubbleLinks.contentLink("https://a.com/\u{7}x"))
     }
 
+    func testBodyTagScanHandlesShortAndBoundaryInputs() {
+        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag(""))
+        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("<"))
+        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("<bod"))
+        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("<body"))
+        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("<BoDy class=x>"))
+        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("<<bod<body"))
+        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag(String(repeating: "x", count: 10_000) + "<body"))
+        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag(String(repeating: "<bod", count: 2_000)))
+        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("<bodу"))
+        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("привет<body>"))
+    }
+
     func testContainsBodyTagAndWrap() {
         XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("div"))
         XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("<p>hi</p>"))

@@ -1,7 +1,10 @@
 import Foundation
 import PlatformServices
 import ColorPalette
+import FoundationUtils
+import Postbox
 import SwiftSignalKit
+import TelegramCore
 import ThemeSettings
 
 public func isSolarNight(at time: Date, sunrise: Date, sunset: Date, timeZone: TimeZone) -> Bool {
@@ -108,4 +111,40 @@ func systemThemeColorsSignal(notificationCenter: NotificationCenter, application
             appearanceObservation?.cancel()
         }
     } |> distinctUntilChanged
+}
+
+public extension AutoNightThemePreferences {
+    func isDark(at now: Date, systemIsDark: Bool, timeZone: TimeZone = .current) -> Bool? {
+        switch schedule {
+        case let .sunrise(latitude, longitude, _)?:
+            guard let sun = SunTimes(date: now, timeZone: timeZone, latitude: latitude, longitude: longitude) else { return false }
+            return isSolarNight(at: now, sunrise: sun.sunrise, sunset: sun.sunset, timeZone: timeZone)
+        case let .timeSensitive(from, to)?:
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            let hour = Int32(calendar.component(.hour, from: now))
+            return from <= to ? hour >= from && hour < to : hour >= from || hour < to
+        case nil:
+            return systemBased ? systemIsDark : nil
+        }
+    }
+}
+
+public extension ThemePaletteSettings {
+    func applyingNight(_ isDark: Bool, _ night: DefaultTheme) -> ThemePaletteSettings {
+        let settings = withUpdatedToDefault(dark: isDark)
+        guard isDark, settings.skin?.selected != true else { return settings }
+        guard let theme = night.cloud else {
+            return settings.withUpdatedPalette(night.local.palette).withUpdatedCloudTheme(nil).installDefaultWallpaper().installDefaultAccent()
+        }
+        return settings.withUpdatedCloudTheme(theme.cloud).withUpdatedPalette(theme.palette).updateWallpaper { _ in ThemeWallpaper(wallpaper: theme.wallpaper.wallpaper, associated: theme.wallpaper) }
+    }
+}
+
+public func followNightTheme(accountManager: AccountManager<TelegramAccountManagerTypes>, appearanceChanges: Signal<Bool, NoError>, systemIsDark: @escaping () -> Bool) -> Disposable {
+    let ticks = Signal<Void, NoError>.single(()) |> delay(60, queue: .mainQueue()) |> restart
+    return automaticThemeUpdates(preferences: autoNightSettings(accountManager: accountManager), appearanceChanges: appearanceChanges, ticks: ticks).start(next: { preference in
+        guard let isDark = preference.isDark(at: Date(), systemIsDark: systemIsDark()) else { return }
+        _ = updateThemeInteractivetly(accountManager: accountManager) { $0.applyingNight(isDark, preference.theme) }.start()
+    })
 }

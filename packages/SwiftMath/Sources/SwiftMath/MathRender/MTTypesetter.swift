@@ -255,14 +255,26 @@ func styleCharacter(_ ch:Character, fontStyle:MTFontStyle) -> UInt32 {
     }
 }
 
+private let styledASCII: [MTFontStyle: [String]] = {
+    let characters = (0 ..< 128).map { Character(Unicode.Scalar(UInt8($0))) }
+    let styles: [MTFontStyle] = [.defaultStyle, .roman, .bold, .caligraphic, .typewriter, .italic, .sansSerif, .fraktur, .blackboard, .boldItalic]
+    return Dictionary(uniqueKeysWithValues: styles.map { style in
+        (style, characters.map { character in
+            guard character == "." || character.isNumber || character.isLowerEnglish || character.isUpperEnglish else { return "" }
+            return String(UnicodeScalar(styleCharacter(character, fontStyle: style))!)
+        })
+    })
+}()
+
 func changeFont(_ str:String, fontStyle:MTFontStyle) -> String {
+    let ascii = styledASCII[fontStyle]!
     var retval = ""
-    let codes = Array(str)
-    for i in 0..<str.count {
-        let ch = codes[i]
-        let unicode = styleCharacter(ch, fontStyle: fontStyle);
-        let charStr = String(UnicodeScalar(unicode)!)
-        retval.append(charStr)
+    for ch in str {
+        if let code = ch.asciiValue, !ascii[Int(code)].isEmpty {
+            retval.append(ascii[Int(code)])
+        } else {
+            retval.unicodeScalars.append(UnicodeScalar(styleCharacter(ch, fontStyle: fontStyle))!)
+        }
     }
     return retval
 }

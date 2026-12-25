@@ -66,7 +66,7 @@ extension ChatLoomHistoryList {
             guard let self, let registration = self.drawnRows.registration(for: key) else { return false }
             return registration.texts.contains(where: { $0.layout.isSameText(as: layout) })
         }
-        root.pointerCursor = { [weak self] point in self?.drawnCursor(at: point)?.nativeCursor }
+        root.setPointerCursor { [weak self] point in (self?.drawnCursor(at: point)).map { "\($0)" } }
         bindNative(interaction)
     }
 
@@ -202,7 +202,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
             if name == "surfaceInstall" || name == "surfaceMenu" {
                 guard let self, let key = arguments.first?.asInt, let row = self.item(for: key) as? ChatCompactLoomWidgetItem else { return }
                 if name == "surfaceInstall" { return row.install() }
-                guard let event = self.root.menuEvent else { return }
+                guard let event = self.root.menuInput else { return }
                 self.surfaceMenu.set((row.menuItems(in: .zero) |> deliverOnMainQueue |> take(1)).start(next: { [weak self] in
                     self?.root.showMenu($0, event: event)
                 }))
@@ -215,7 +215,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
             guard let native = self?.interaction.native, arguments.count == 3, let key = arguments[0].asInt,
                   case let .string(kind) = arguments[1] else { return }
             if kind == "menu" {
-                if let event = self?.root.menuEvent {
+                if let event = self?.root.menuInput {
                     _ = native.showMenu(key: key, event: event)
                 }
             } else if kind == "action", let index = arguments[2].asInt {
@@ -282,7 +282,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
 
     func drawnTarget(atRoot point: CGPoint) -> ChatLoomDrawnRowTarget? {
         guard let hit = realizedRow(at: point), let element = realizedRowElement(key: hit.key),
-              root.unprojectedFrame(of: element) == nil else { return nil }
+              !root.isLifted(element) else { return nil }
         return drawnTarget(key: hit.key, rect: hit.rect)
     }
 

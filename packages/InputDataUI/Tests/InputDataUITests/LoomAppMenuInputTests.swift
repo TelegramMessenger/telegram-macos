@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -6,21 +6,19 @@ import XCTest
 @testable import InputDataUI
 
 final class LoomAppMenuInputTests: XCTestCase {
-    private final class KeyWindow: Window {
-        override var isKeyWindow: Bool { true }
-    }
     override func setUpWithError() throws {
         try super.setUpWithError()
+        #if os(macOS)
         try XCTSkipIf(NSScreen.screens.isEmpty, "menu presentation requires an active display")
-    }
-    private func menuWindow() -> (KeyWindow, NSView) {
+        #endif
         UITestBootstrap.install()
+    }
+    private func menuWindow() -> (Window, LoomPlatformView) {
         let previous = LoomAppMenuHooks.context
         LoomAppMenuHooks.context = { _ in LoomUIContext(theme: .light, localize: { $0 }) }
-        let window = KeyWindow(contentRect: NSRect(x: 200, y: 200, width: 420, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let anchor = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 300))
-        window.contentView = anchor
+        let window = UITestBootstrap.window(420, 300, x: 200, titled: true, key: true)
+        let anchor = LoomPlatformView(frame: CGRect(x: 0, y: 0, width: 420, height: 300))
+        window.contentView?.addSubview(anchor)
         window.makeKeyAndOrderFront(nil)
         addTeardownBlock { LoomMenuPresenter.closeAll(); window.close(); LoomAppMenuHooks.context = previous }
         return (window, anchor)
@@ -29,37 +27,33 @@ final class LoomAppMenuInputTests: XCTestCase {
         let (window, anchor) = menuWindow()
         let owner = NSObject()
         var received: [String] = []
-        window.set(handler: { _ in received.append("delete"); return .invoked }, with: owner, for: .Delete, priority: .low)
-        window.set(handler: { _ in received.append("tab"); return .invoked }, with: owner, for: .Tab, priority: .high)
-        window.set(handler: { _ in received.append("command-down"); return .invoked }, with: owner, for: .DownArrow, priority: .low, modifierFlags: [.command])
-        func send(_ code: UInt16, _ characters: String, flags: NSEvent.ModifierFlags = []) throws {
-            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
-            NSApp.sendEvent(event)
-        }
-        let openingEvent = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 100, y: 180), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        window.set(.Delete, nil, with: owner) { _ in received.append("delete"); return .invoked }
+        window.set(.Tab, nil, with: owner, priority: .high) { _ in received.append("tab"); return .invoked }
+        window.set(.DownArrow, .command, with: owner) { _ in received.append("command-down"); return .invoked }
+        let openingEvent = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
         for mode in [LoomMenuPresenter.AppearMode.click, .hover] {
             var pickCount = 0
             let menu = LoomMenuHost()
             menu.items.append(ContextMenuItem("Reply", handler: { pickCount += 1 }))
             LoomAppMenu(menu: menu, appearMode: mode).show(event: openingEvent, view: anchor)
             XCTAssertTrue(menu.isShown)
-            try send(51, "\u{7f}")
-            try send(51, "\u{7f}", flags: .option)
-            try send(48, "\t")
-            try send(125, "\u{f701}", flags: .command)
+            UITestBootstrap.press(.Delete, "\u{7f}", in: window)
+            UITestBootstrap.press(.Delete, "\u{7f}", .option, in: window)
+            UITestBootstrap.press(.Tab, "\t", in: window)
+            UITestBootstrap.press(.DownArrow, "\u{f701}", .command, in: window)
             XCTAssertEqual(received, ["command-down"])
             XCTAssertTrue(menu.isShown)
-            try send(125, "\u{f701}")
-            try send(36, "\r")
+            UITestBootstrap.press(.DownArrow, "\u{f701}", in: window)
+            UITestBootstrap.press(.Return, "\r", in: window)
             XCTAssertEqual(pickCount, 1)
             XCTAssertFalse(menu.isShown)
             LoomAppMenu(menu: menu, appearMode: mode).show(event: openingEvent, view: anchor)
             XCTAssertTrue(menu.isShown)
-            try send(53, "\u{1b}")
+            UITestBootstrap.press(.Escape, "\u{1b}", in: window)
             XCTAssertFalse(menu.isShown)
             XCTAssertEqual(pickCount, 1)
-            try send(51, "\u{7f}", flags: .option)
-            try send(48, "\t")
+            UITestBootstrap.press(.Delete, "\u{7f}", .option, in: window)
+            UITestBootstrap.press(.Tab, "\t", in: window)
             XCTAssertEqual(received, ["command-down", "delete", "tab"])
             received.removeAll()
         }
@@ -76,31 +70,44 @@ final class LoomAppMenuInputTests: XCTestCase {
         LoomAppMenu(menu: newest).show(event: openingEvent, view: anchor)
         XCTAssertTrue(oldest.isShown)
         XCTAssertTrue(newest.isShown)
-        window.copyFromFirstResponder(window)
+        UITestBootstrap.copy(in: window)
         wait(for: [copied], timeout: 1)
         XCTAssertFalse(oldest.isShown)
         XCTAssertFalse(newest.isShown)
-        window.copyFromFirstResponder(window)
+        UITestBootstrap.copy(in: window)
         XCTAssertEqual(received, ["newest-copy", "parent-copy"])
     }
+    #if !os(macOS)
+    func testTheWindowTakesPasteAndNamedShortcutsAndLeavesTheirVariants() {
+        let window = UITestBootstrap.window(420, 300)
+        var received: [String] = []
+        window.pastehandler = { received.append("paste"); return true }
+        PortableWindow.commands = { $0.keyPress == KeyboardKey.K.rawValue ? ["quick_search"] : [] }
+        defer { PortableWindow.commands = { _ in [] } }
+        window.set(shortcut: "quick_search", with: self) { _ in received.append("search"); return .invoked }
+        UITestBootstrap.press(.V, "v", .command, in: window)
+        UITestBootstrap.press(.V, "V", [.command, .shift], in: window)
+        UITestBootstrap.press(.V, "v", in: window)
+        UITestBootstrap.press(.K, "k", .command, in: window)
+        XCTAssertEqual(received, ["paste", "search"])
+    }
+    #endif
     func testLoomMenuRequiresOptInToOpenOverAnotherMenu() throws {
-        UITestBootstrap.install()
-        let frame = NSRect(x: 200, y: 200, width: 420, height: 300)
-        let window = KeyWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(420, 300, x: 200, titled: true, key: true)
         let document = try XCTUnwrap(LoomMenuDocument.document)
         let context = LoomUIContext(theme: .light, localize: { $0 })
         let parentView = LoomView(document: document, context: context, trust: .app)
         let top = LoomView(document: document, context: context, trust: .app)
-        let anchor = top.popoverAnchor(frame: NSRect(x: 45, y: 10, width: 35, height: 35), slot: "nested")
-        window.contentView = parentView
+        let anchor = top.popoverAnchor(frame: CGRect(x: 45, y: 10, width: 35, height: 35), slot: "nested")
+        parentView.frame = CGRect(x: 0, y: 0, width: 420, height: 300)
+        window.contentView?.addSubview(parentView)
         window.makeKeyAndOrderFront(nil)
         defer {
             LoomMenuPresenter.closeAll()
             window.close()
         }
-        let opening = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 100, y: 180), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        let parentOptions = LoomMenuOptions(topPanel: .init(view: top, size: NSSize(width: 180, height: 55)))
+        let opening = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
+        let parentOptions = LoomMenuOptions(topPanel: .init(view: top, size: CGSize(width: 180, height: 55)))
         weak var parent: LoomMenuPresenter?
         parentView.withMenu(parentOptions) {
             parent = parentView.showMenu([LoomMenuItem(title: "Parent", reply: .string("parent"))], context: context, media: nil, hasIcon: { _ in false }, event: opening) { _ in
@@ -108,9 +115,9 @@ final class LoomAppMenuInputTests: XCTestCase {
             }
         }
         XCTAssertEqual(parent?.isClosed, false)
-        let menuWindow = try XCTUnwrap(top.window)
-        let point = anchor.convert(NSPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: nil)
-        let nestedOpening = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: menuWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let menuWindow = try XCTUnwrap(top.hostWindow)
+        let point = anchor.convert(CGPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: nil)
+        let nestedOpening = UITestBootstrap.event(.rightMouseDown, in: menuWindow, at: point)
         let children = [LoomMenuItem(title: "Set As Quick", reply: .string("quick"))]
         XCTAssertNil(top.showMenu(children, context: context, media: nil, hasIcon: { _ in false }, event: nestedOpening) { _ in })
         var options = LoomMenuOptions(anchor: anchor)
@@ -126,18 +133,20 @@ final class LoomAppMenuInputTests: XCTestCase {
         }
         presentChild()
         XCTAssertEqual(child?.isClosed, false)
+        #if os(macOS)
         XCTAssertTrue(anchor.isAccessibilitySelected())
+        #endif
         child?.close()
+        #if os(macOS)
         XCTAssertFalse(anchor.isAccessibilitySelected())
+        #endif
         XCTAssertEqual(parent?.isClosed, false)
         XCTAssertTrue(selections.isEmpty)
         presentChild()
         let presenter = try XCTUnwrap(child)
-        func key(_ code: UInt16, _ text: String) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: menuWindow.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
-        }
-        XCTAssertTrue(presenter.handleKeyDown(try key(125, "\u{f701}")))
-        XCTAssertTrue(presenter.handleKeyDown(try key(36, "\r")))
+        func key(_ key: KeyboardKey, _ text: String) -> PlatformInputEvent { UITestBootstrap.event(.keyDown, in: menuWindow, key: key, text) }
+        XCTAssertTrue(presenter.handleKeyDown(key(.DownArrow, "\u{f701}")))
+        XCTAssertTrue(presenter.handleKeyDown(key(.Return, "\r")))
         XCTAssertEqual(selections, ["quick"])
         XCTAssertEqual(child?.isClosed, true)
         XCTAssertEqual(parent?.isClosed, true)
@@ -145,47 +154,45 @@ final class LoomAppMenuInputTests: XCTestCase {
     func testAnimatedAccessoryMountsDirectlyInTheLoomMenu() throws {
         let (window, anchor) = menuWindow()
         final class Artwork: LoomHostedLayer {
+            #if os(macOS)
             let layer = CALayer()
-            weak var host: NSView?
-            func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
             func hosted(in view: NSView?) { host = view }
+            #else
+            let layer = SimpleLayer()
+            var mountLayer: LoomHostLayer { layer }
+            func mount(in host: LoomHost?) { self.host = host?.hostView }
+            #endif
+            weak var host: LoomPlatformView?
+            func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
         }
         final class Item: ContextMenuItem {
             let artwork = Artwork()
-            lazy var accessory = LoomMenuLayerAccessory(size: NSSize(width: 16, height: 16)) { [artwork] in artwork }
+            lazy var accessory = LoomMenuLayerAccessory(size: CGSize(width: 16, height: 16)) { [artwork] in artwork }
             override var rowFields: [String: Any] { ["accessory": ["layer": accessory, "gap": 6]] }
         }
         let item = Item("Reaction", handler: {})
         let menu = LoomMenuHost()
         menu.items.append(item)
         let host = LoomAppMenu(menu: menu)
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 100, y: 180), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let event = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
         host.show(event: event, view: anchor)
         XCTAssertTrue(menu.isShown)
         XCTAssertTrue(item.artwork.host is LoomView)
+        #if os(macOS)
         XCTAssertNotNil(item.artwork.layer.superlayer)
-        XCTAssertEqual(item.artwork.layer.frame.size, NSSize(width: 16, height: 16))
+        #endif
+        XCTAssertEqual(item.artwork.layer.frame.size, CGSize(width: 16, height: 16))
     }
-    func testMenuImagesDeduplicatesSameCGImage() throws {
-        let context = try XCTUnwrap(CGContext(
-            data: nil,
-            width: 8,
-            height: 8,
-            bitsPerComponent: 8,
-            bytesPerRow: 32,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ))
-        let image = try XCTUnwrap(context.makeImage())
+    func testMenuImagesDeduplicatesSameImage() {
+        let image = UITestBootstrap.pixels(8, 8)
         let store = LoomAppMenuImages(fallback: nil)
         let first = store.register(image)
         let second = store.register(image)
         XCTAssertEqual(first, second)
     }
     func testWaitingMenuEarlyReturnDoesNotLeakInShown() throws {
-        UITestBootstrap.install()
-        let detachedAnchor = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let detachedAnchor = LoomPlatformView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let event = UITestBootstrap.event(.rightMouseDown, in: nil)
         let menu = LoomMenuHost()
         weak var weakHost: LoomAppMenu?
         autoreleasepool {
@@ -197,19 +204,8 @@ final class LoomAppMenuInputTests: XCTestCase {
         XCTAssertNil(weakHost)
     }
     func testMenuImageCacheFollowsTheItemImages() throws {
-        func makeImage(_ color: PlatformColor, size: NSSize = NSSize(width: 18, height: 18)) -> LoomImage {
-            let image = NSImage(size: size, flipped: false) { rect in
-                color.nsColor.setFill()
-                rect.fill()
-                return true
-            }
-            image.cacheMode = .never
-            return LoomImage(image)
-        }
-        let firstIcon = makeImage(PlatformColor(0xff0000))
-        let secondIcon = makeImage(PlatformColor(0x00ff00))
-        let firstCheck = makeImage(PlatformColor(0x0000ff), size: NSSize(width: 16, height: 16))
-        let secondCheck = makeImage(PlatformColor(0xffff00), size: NSSize(width: 16, height: 16))
+        let firstIcon = LoomImage(UITestBootstrap.pixels(18, 18)), secondIcon = LoomImage(UITestBootstrap.pixels(18, 18))
+        let firstCheck = LoomImage(UITestBootstrap.pixels(16, 16)), secondCheck = LoomImage(UITestBootstrap.pixels(16, 16))
         let menu = LoomMenuHost()
         let item = ContextMenuItem("Item", handler: {}, image: firstIcon, state: .on)
         item.stateOnImage = firstCheck

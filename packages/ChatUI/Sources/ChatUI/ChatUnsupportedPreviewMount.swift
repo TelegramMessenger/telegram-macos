@@ -84,7 +84,7 @@ final class ChatUnsupportedPreviewMount: HostedRowPreviewMount {
     }
 
     private func showMenu() {
-        guard let event = view.menuEvent, let window = view.window else { return }
+        guard let event = view.menuInput, let window = view.window else { return }
         let item = self.item
         menuRevision += 1
         let revision = menuRevision

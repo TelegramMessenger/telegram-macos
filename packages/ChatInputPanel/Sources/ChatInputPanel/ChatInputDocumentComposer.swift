@@ -267,7 +267,7 @@ final class ChatInputDocumentComposer {
         guard case let .record(field)? = plan["field"] else { return }
 
         accessory.updateLayout(field.inputFrame("accessory").size)
-        if let pluginAccessory { transition.updateFrame(view: pluginAccessory.slot.view, frame: field.inputFrame("plugin")) }
+        if let pluginAccessory { LoomViewSlot(pluginAccessory.slot.view).move(to: field.inputFrame("plugin"), curve: transition.curve) }
 
         let rightToLeft = LoomView.interfaceRightToLeft
         textView.view.rightToLeftInterface = rightToLeft
@@ -277,7 +277,7 @@ final class ChatInputDocumentComposer {
         let preview = ChatInputRootPlanner.rect(field["preview"])
         textView.scrollView.isHidden = preview != nil
         if let preview, let view = richDraftPreview?.screen.view {
-            transition.updateFrame(view: view, frame: inFieldDirection(preview))
+            LoomViewSlot(view).move(to: inFieldDirection(preview), curve: transition.curve)
         } else {
             textView.textAnchorHeight = field["textAnchor"]?.asDouble.map { CGFloat($0) }
             document.updateTextEditor(frame: inFieldDirection(field.inputFrame("text")), textHeight: input.length("measured"), transition: transition)
