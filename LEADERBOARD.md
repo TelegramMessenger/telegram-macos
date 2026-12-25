@@ -92,10 +92,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 54 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 55 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
-| 56 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 57 | [@govbss-spec](https://github.com/govbss-spec) | 595 | Core | 12 | 7 | 6 |
-| 58 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
-| 59 | [@amrual](https://github.com/amrual) | 568 | Core | 14 | 3 | 50 |
+| 56 | [@amrual](https://github.com/amrual) | 606 | Legend | 15 | 3 | 50 |
+| 57 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
+| 58 | [@govbss-spec](https://github.com/govbss-spec) | 595 | Core | 12 | 7 | 6 |
+| 59 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
 | 60 | [@larrymandes](https://github.com/larrymandes) | 563 | Core | 29 | 2 | 29 |
 | 61 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 62 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
