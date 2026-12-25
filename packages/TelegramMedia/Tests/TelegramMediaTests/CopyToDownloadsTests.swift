@@ -3,7 +3,7 @@ import InAppSettings
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMedia
+@testable import TelegramMedia
 import XCTest
 
 final class CopyToDownloadsTests: XCTestCase {
@@ -33,7 +33,85 @@ final class CopyToDownloadsTests: XCTestCase {
     }
     #endif
 
+    func testOnlyAFolderInsideTheHomeFolderIsCreatedAgain() throws {
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? manager.removeItem(at: root) }
+        let home = root.appendingPathComponent("home").path, disk = root.appendingPathComponent("disk").path
+        for folder in [home + "/kept", disk] { try manager.createDirectory(atPath: folder, withIntermediateDirectories: true) }
+        for (link, target) in [("disk", disk), ("inside", home + "/kept"), ("gone", root.path + "/gone"), ("ejected", root.path + "/ejected/Files")] {
+            try manager.createSymbolicLink(atPath: home + "/" + link, withDestinationPath: target)
+        }
+        try manager.createSymbolicLink(atPath: root.path + "/alias", withDestinationPath: home)
+        func isCreated(_ folder: String, isStandard: Bool = false, home: String) -> Bool {
+            XCTAssertFalse(manager.fileExists(atPath: folder), folder)
+            restoreDownloadFolder(folder, standard: isStandard ? folder : home + "/Downloads", home: home)
+            return manager.fileExists(atPath: folder)
+        }
+        for folder in ["/a", "/kept/Файлы 1", "/inside/b"] { XCTAssertTrue(isCreated(home + folder, home: home), folder) }
+        XCTAssertTrue(isCreated(home + "/c", home: root.path + "/alias"))
+        XCTAssertTrue(isCreated(home + "/new/Downloads", isStandard: true, home: home))
+        for folder in [home + "/no/parent", home + "/disk/a", home + "/gone", home + "/gone/a", home + "/ejected", home + "/../a", home + "2", disk + "/a", root.path + "/missing/a", ""] {
+            XCTAssertFalse(isCreated(folder, home: home), folder)
+        }
+        for folder in [home + "/disk/new/a", home + "/gone/new/a", disk + "/new/a", root.path + "/missing/new/a", ""] {
+            XCTAssertFalse(isCreated(folder, isStandard: true, home: home), folder)
+        }
+        XCTAssertFalse(isCreated(root.path + "/away/Downloads", isStandard: true, home: root.path + "/away"))
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: root.path).sorted(), ["alias", "disk", "home"])
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: disk), [])
+    }
+
+    func testDownloadCreatesItsMissingFolder() throws {
+        try withPostbox { postbox, root in
+            let folder = root.appendingPathComponent("Files")
+            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
+            for index in 1...2 {
+                let file = makeTestFile(id: Int64(index), attributes: [.FileName(fileName: "report.pdf")])
+                postbox.mediaBox.storeResourceData(file.resource.id, data: Data("report".utf8), synchronous: true)
+                XCTAssertEqual(try read(copyToDownloads(file, postbox: postbox, automatic: index == 1, home: root.path)), folder.appendingPathComponent("report.pdf").path)
+                XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["report.pdf"])
+                try manager.removeItem(at: folder)
+            }
+        }
+    }
+
+    func testDownloadIsNotSavedWhereItCanNotBe() throws {
+        try withPostbox { postbox, root in
+            let missing = root.appendingPathComponent("missing/Files"), locked = root.appendingPathComponent("locked")
+            try manager.createDirectory(at: locked, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o500])
+            for (index, folder) in [missing, locked].enumerated() {
+                if folder == locked, manager.isWritableFile(atPath: locked.path) { throw XCTSkip("root may write everywhere") }
+                try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
+                let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: "report.pdf")])
+                postbox.mediaBox.storeResourceData(file.resource.id, data: Data("report".utf8), synchronous: true)
+                XCTAssertNil(try read(copyToDownloads(file, postbox: postbox, automatic: index == 0)))
+            }
+            XCTAssertFalse(manager.fileExists(atPath: missing.deletingLastPathComponent().path))
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: locked.path), [])
+        }
+    }
+
+    #if os(macOS)
+    func testDownloadWithARefusedNameIsSaved() throws {
+        try withPostbox { postbox, root in
+            let folder = root.appendingPathComponent("Files")
+            try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
+            for (index, (name, expected)) in [("a\u{378}.pdf", "file.pdf"), ("b\u{1FAFF}.pdf", "file (1).pdf"), ("c.p\u{378}df", "file")].enumerated() {
+                let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: name)])
+                postbox.mediaBox.storeResourceData(file.resource.id, data: Data(name.utf8), synchronous: true)
+                XCTAssertEqual(try read(copyToDownloads(file, postbox: postbox, automatic: index == 0)), folder.appendingPathComponent(expected).path)
+                XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(expected), encoding: .utf8), name)
+            }
+        }
+    }
+    #endif
+
     private func checkDownloads(in parents: [URL]) throws {
+        try withPostbox { postbox, _ in try checkDownloads(in: parents, postbox: postbox) }
+    }
+
+    private func withPostbox(_ body: (Postbox, URL) throws -> Void) throws {
         ensureTestTempBox()
         let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try manager.createDirectory(at: root, withIntermediateDirectories: false)
@@ -42,6 +120,10 @@ final class CopyToDownloadsTests: XCTestCase {
         let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
         let opened = openPostbox(basePath: root.appendingPathComponent("postbox").path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
         let postbox = try read(opened |> mapToSignal { result -> Signal<Postbox, NoError> in if case let .postbox(postbox) = result { return .single(postbox) }; return .complete() })
+        try body(postbox, root)
+    }
+
+    private func checkDownloads(in parents: [URL], postbox: Postbox) throws {
         for (number, parent) in parents.enumerated() {
             let folder = parent.appendingPathComponent(UUID().uuidString)
             try manager.createDirectory(at: folder, withIntermediateDirectories: false)
