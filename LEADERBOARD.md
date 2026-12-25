@@ -112,10 +112,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 73 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 74 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 75 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
-| 76 | [@jettsba](https://github.com/jettsba) | 470 | Core | 17 | 1 | – |
-| 77 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
-| 78 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 79 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 432 | Core | 11 | 3 | 3 |
+| 76 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 470 | Core | 12 | 3 | 3 |
+| 77 | [@jettsba](https://github.com/jettsba) | 470 | Core | 17 | 1 | – |
+| 78 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
+| 79 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 80 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
 | 81 | [@Tomato1337](https://github.com/Tomato1337) | 416 | Core | 10 | 6 | – |
 | 82 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
