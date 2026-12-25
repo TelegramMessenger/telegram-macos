@@ -1,9 +1,15 @@
-import PlatformServices; import FoundationUtils
+import PlatformServices
 import Foundation
 import LoomCore
 import LoomUI
-import LoomAppKit
 import InputDataUI
+#if canImport(AppKit)
+import FoundationUtils
+import LoomAppKit
+#else
+import CallVideoCore
+import LoomSignalBridge
+#endif
 
 extension CallWindowTransition: LoomWindowFlight {
     public static let document = try? LoomScreenSource.bundled(id: "call.window.transition", bundle: .module).bundledDocument()
@@ -36,6 +42,7 @@ public protocol PeerCallWindow: CallWindow {
     func fold(_ content: LoomHost, source: WindowSource?, completion: @escaping () -> Void)
 }
 
+#if canImport(AppKit)
 extension Window: PeerCallWindow {
     public func comeForward() {
         let fades = !isOnActiveSpace
@@ -77,3 +84,4 @@ public func peerCallWindow(_ size: CGSize) -> PeerCallWindow {
     window.isReleasedWhenClosed = false
     return window
 }
+#endif

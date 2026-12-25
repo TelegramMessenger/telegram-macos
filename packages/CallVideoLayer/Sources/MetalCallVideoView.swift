@@ -1,3 +1,4 @@
+#if canImport(Darwin)
 import PlatformMac
 import LoomCore
 import FoundationUtils
@@ -166,3 +167,4 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer, LoomLayerPr
         if videoLayer.blurredLayer.isHidden != isCovered { videoLayer.blurredLayer.isHidden = isCovered }
     }
 }
+#endif
