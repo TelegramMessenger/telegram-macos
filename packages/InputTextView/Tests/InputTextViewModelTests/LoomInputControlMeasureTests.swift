@@ -8,10 +8,7 @@ final class LoomInputControlMeasureTests: XCTestCase {
     private let font = LoomFont.normal(.text)
 
     private func fresh(_ text: String, width: CGFloat, font: LoomFont) -> CGFloat {
-        if text.isEmpty {
-            return LoomTypesetter.containerSize(NSAttributedString(string: "", attributes: [.font: font]), width: 10000).height
-        }
-        return LoomTypesetter.containerSize(NSAttributedString(string: text, attributes: [.font: font]), width: width).height
+        LoomTypesetter.Text(text, font: font).containerSize(width: text.isEmpty ? 10000 : width).height
     }
 
     private func assertMatches(_ text: String, width: CGFloat, font: LoomFont? = nil, file: StaticString = #filePath, line: UInt = #line) {
