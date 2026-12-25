@@ -150,6 +150,28 @@ final class MediaDecodeMessagesTests: XCTestCase {
         for (width, height, count) in [(3, 3, 16), (3, 3, 18), (0, 3, 0), (.max, .max, 17), (8193, 1, 16387)] as [(UInt32, UInt32, Int)] { XCTAssertNil(picture(width, height, count)) }
     }
 
+    func testTheAppRefusesAHelperThatSendsAWrongPicture() throws {
+        let frame = MediaDecodeReply(.frame, values: Array(repeating: 1, count: MediaDecodeReply.frameWords)), read = MediaDecodeCommand.read(stream: 1, released: [])
+        func answer(_ message: IsolatedMessage) -> Result<Data, Error> {
+            let helpers = HeadlessIsolatedHelpers()
+            helpers.handle(IsolatedHelper.mediaDecode.name) { $1(.uncheckedMessage(message)) }
+            let service = Platform.headless(isolatedHelpers: helpers).isolatedService(.mediaDecode)
+            return Result { try service.submitAndWait(read.kind.id, payload: read.data, timeout: 10) }
+        }
+        func picture(_ format: UInt32 = MediaPlaneBuffer.Format.videoRange.rawValue, width: UInt32 = 3, height: UInt32 = 3, length: UInt32 = 17, count: Int = 17) -> IsolatedMessage {
+            IsolatedInlineBulk.message(head: frame.data, bulkCount: 16 + count) { writer in
+                for value in [format, width, height, length] { writer.put(value) }
+                for _ in 0 ..< count { writer.put(UInt8(7)) }
+            }
+        }
+        XCTAssertEqual(try answer(picture()).get(), picture().data)
+        let side = UInt32(MediaDecodeLimits.maximumSide)
+        for wrong in [picture(1), picture(width: 4), picture(height: 4), picture(length: 16), picture(length: 18), picture(count: 16), picture(count: 18), picture(length: .max),
+                      picture(width: 0, length: 0, count: 0), picture(width: side + 1, height: 1), picture(width: .max, height: .max), MediaDecodeFrames.message(frame)] {
+            XCTAssertThrowsError(try answer(wrong).get()) { XCTAssertEqual($0 as? IsolatedServiceError, .invalidReply) }
+        }
+    }
+
     func testProbesAreAnsweredInParts() throws {
         func answers(_ kind: MediaDecodeCommand.Kind, _ reply: MediaDecodeReply) throws -> Bool {
             try XCTUnwrap(MediaDecodeFrames(MediaDecodeFrames.message(reply))).answers(kind, surfaces: 0)

@@ -37,6 +37,7 @@ final class IsolatedFrameTests: XCTestCase {
     func testFramesMatchTheGoldenBytes() throws {
         for (frame, bytes) in vectors {
             XCTAssertEqual(frame.encoded, bytes)
+            XCTAssertEqual(Data(frame.encodedHead) + frame.payload, bytes)
             XCTAssertEqual(try decode([bytes]), [frame])
         }
     }
