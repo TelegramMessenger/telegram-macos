@@ -114,13 +114,13 @@ public extension LoomTiming {
     static func curve(_ curve: PlatformCurve) -> LoomTiming { curve == .spring ? LoomRevealMotion.far : .named(curve.rawValue) }
 }
 
+public extension PlatformImage {
+    init(_ image: LoomImage) { self = Hosts.current.picture(image) }
+}
+
 #if os(macOS)
 public extension LoomView {
     @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { pagerWheel($0) } == true }
-}
-
-public extension PlatformImage {
-    init(_ image: LoomImage) { self = Hosts.current.picture(image) }
 }
 
 public extension LoomPluginTransform { static let identity = CATransform3DIdentity }

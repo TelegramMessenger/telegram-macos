@@ -9,10 +9,16 @@ import XCTest
 final class ManagedAudioRecorderTests: XCTestCase {
     private var devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
     private var paths: [String] = []
+    #if MEDIA_RECORDER_OPUS_PACKETS
+    private var previousCodec: OpusPacketCodec?
+    #endif
 
     override func setUp() {
         super.setUp()
         #if !canImport(OpusBinding)
+        #if MEDIA_RECORDER_OPUS_PACKETS
+        previousCodec = VoicePackets.codec
+        #endif
         VoicePackets.codec = PlainPackets()
         #endif
         devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
@@ -21,7 +27,12 @@ final class ManagedAudioRecorderTests: XCTestCase {
 
     override func tearDown() {
         #if !canImport(OpusBinding)
+        #if MEDIA_RECORDER_OPUS_PACKETS
+        VoicePackets.codec = previousCodec
+        previousCodec = nil
+        #else
         VoicePackets.codec = nil
+        #endif
         #endif
         Platform.install(Platform.headless())
         for path in paths { try? FileManager.default.removeItem(atPath: path) }

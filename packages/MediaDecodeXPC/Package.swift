@@ -36,8 +36,8 @@ if let ffmpeg = ffmpeg {
     server.dependencies += ["MediaDecodeSession", "HLSPlayback", platform, process]
     package.dependencies += ["HLSPlayback", "PlatformIsolation"].map { .package(name: $0, path: "../" + $0) }
     package.products += services.map { .executable(name: $0, targets: [$0]) }
-    let search: LinkerSetting = .unsafeFlags(["-L" + ffmpeg + "/lib"]), everywhere: [LinkerSetting] = ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d"].map { .linkedLibrary($0) }
-    let onLinux: [LinkerSetting] = ["openh264", "z", "stdc++", "m"].map { .linkedLibrary($0, .when(platforms: [.linux])) }, onWindows: [LinkerSetting] = ["bcrypt", "ws2_32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }
+    let search: LinkerSetting = .unsafeFlags(["-L" + ffmpeg + "/lib"]), everywhere: [LinkerSetting] = ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d", "openh264"].map { .linkedLibrary($0) }
+    let onLinux: [LinkerSetting] = ["z", "stdc++", "m"].map { .linkedLibrary($0, .when(platforms: [.linux])) }, onWindows: [LinkerSetting] = ["bcrypt", "ws2_32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }
     let tested: [Target.Dependency] = ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeServer", "MediaDecodeXPC", platform, process, checks, .product(name: "BoundedMemory", package: "BoundedInflate")], helpers: [Target.Dependency] = services.map { .target(name: $0) }
     package.targets += services.map { .executableTarget(name: $0, dependencies: ["MediaDecodeServer"]) }
     package.targets.append(.target(name: "MediaDecodeSession", cSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: [search] + everywhere + onLinux + onWindows))

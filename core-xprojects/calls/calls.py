@@ -132,7 +132,7 @@ def unpack(archive, checksum, target):
     if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
         sys.exit(f"{archive} is not the archive that the build for macOS pins")
     with tarfile.open(archive) as contents:
-        contents.extractall(target.parent, filter="data")
+        contents.extractall(target.parent, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
     (target.parent / archive.name.removesuffix(".tar.gz")).rename(target)
 
 

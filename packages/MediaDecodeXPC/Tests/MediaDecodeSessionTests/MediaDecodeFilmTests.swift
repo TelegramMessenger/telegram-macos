@@ -73,6 +73,22 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         stream.close()
     }
 
+    func testASeekLandsOnThePictureJustBeforeAKeyPicture() throws {
+        let stream = try open(Self.film("open-gop.mp4"), in: client())
+        var whole: [(pts: MediaTime, bytes: [UInt8]?)] = []
+        while let frame = try picture(stream) { whole.append((frame.pts, frame.pixels.native?.bytes)) }
+        XCTAssertEqual(whole.map { ($0.pts.seconds * 25).rounded() }, (0 ..< 24).map(Double.init))
+        for index in whole.indices.reversed() {
+            XCTAssertTrue(try value { stream.seek(toSeconds: Double(index) / 25 + 0.001, preferredTimescale: 12800, completion: $0) })
+            for expected in whole[index...].prefix(2) {
+                let frame = try picture(stream)
+                XCTAssertEqual(frame?.pts, expected.pts, "\(index)")
+                XCTAssertEqual(frame?.pixels.native?.bytes, expected.bytes, "\(index)")
+            }
+        }
+        stream.close()
+    }
+
     func testTheFirstFrameIsTurnedAndScaledIntoTheAskedSize() throws {
         let client = client()
         func pixels(_ data: Data, _ width: Int, _ height: Int) throws -> (MediaDecodeFirstFrame, [UInt8]) {
