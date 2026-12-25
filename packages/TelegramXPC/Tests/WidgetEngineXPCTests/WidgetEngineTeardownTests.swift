@@ -1,4 +1,6 @@
 import XCTest
+import PlatformServices
+import WidgetEngineContract
 import WidgetSandbox
 import WidgetSandboxProtocol
 @testable import WidgetEngineXPC
@@ -10,6 +12,8 @@ final class WidgetEngineTeardownTests: XCTestCase {
         var reason: String? { lock.withLock { died } }
         var tasks: (started: Int, completed: Int) { lock.lock(); defer { lock.unlock() }; return (started, completed) }
         var disconnected: Bool { lock.lock(); defer { lock.unlock() }; return gone }
+        private var loaded = 0
+        var loads: Int { lock.withLock { loaded } }
         func remoteTaskStarted() { lock.lock(); started += 1; lock.unlock() }
         func remoteTaskCompleted() { lock.lock(); completed += 1; lock.unlock() }
         func remoteOps(_ json: String, canvas: [Int: WidgetCanvasBatch]) {}; func remoteBinaryOps(_ payload: BinaryOpsPayload, canvas: [Int: WidgetCanvasBatch]) {}
@@ -18,7 +22,7 @@ final class WidgetEngineTeardownTests: XCTestCase {
         func remoteRequestsFrame() {}; func remoteLog(level: String, text: String) {}; func remoteDiag(kind: String, detail: String) {}
         func remoteBridge(method: String, argsJson: String) {}; func remoteCopyText(_ text: String) {}; func remoteRequest(id: Int, data: String, wallet: Bool) {}
         func remoteWallet(id: Int, payload: Data) {}; func remoteStorage(_ commitJson: String) {}; func remoteResizeAnchor(_ edge: String) {}
-        func remoteWatchesPublicData(_ on: Bool) {}; func remoteLoaded() {}; func remoteStats(_ stats: SandboxStats) {}
+        func remoteWatchesPublicData(_ on: Bool) {}; func remoteLoaded() { lock.withLock { loaded += 1 } }; func remoteStats(_ stats: SandboxStats) {}
         func remoteDied(_ reason: String) { lock.lock(); gone = true; died = reason; lock.unlock() }
         func remoteDisconnected() { lock.lock(); gone = true; lock.unlock() }
     }
@@ -28,6 +32,7 @@ final class WidgetEngineTeardownTests: XCTestCase {
     private var helper: StubWidgetEngine!, recovery: WidgetEngineRecovery!
 
     override func setUp() { helper = StubWidgetEngine(); recovery = WidgetEngineRecovery() }
+    override func tearDown() { SandboxEngine.remoteChannelFactory = nil }
     private var scope: String { backend.rawValue }
 
     private func run(_ html: String, completesTask: Bool) -> Widget {
@@ -119,5 +124,58 @@ final class WidgetEngineTeardownTests: XCTestCase {
         let settled = expectation(description: "past timeout")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.16) { settled.fulfill() }
         wait(for: [settled], timeout: 2); XCTAssertEqual(ch.timeoutWakeups, 0)
+    }
+
+    func testSilentOperationsHaveAWholeRequestDeadline() {
+        let server = StubWidgetEngine()
+        server.answersPings = true
+        server.answersOperations = false
+        let channel = WidgetEngineXPCChannel(channels: server.rig.channels, features: [])
+        channel.requestTimeout = 0.5
+        var morphed: Bool?, evaluated = false
+        channel.morph(html: "<p>x</p>") { morphed = $0 }
+        channel.evaluateTrusted("return 1") { _ in evaluated = true }
+        pumpMain(6) { morphed != nil && evaluated }
+        XCTAssertEqual(morphed, false)
+        XCTAssertTrue(evaluated)
+        channel.close()
+    }
+
+    func testHostileEngineMessagesEndTheWidget() {
+        let hostile: [(String, (IsolatedChannel) -> Void)] = [
+            ("unknown kind", { $0.send(999) }),
+            ("truncated event", { $0.send(WidgetEngineEvent.log("log", text: "x").encoded.kind, Data([1])) }),
+            ("trailing bytes", { $0.send(WidgetEngineEvent.loaded.encoded.kind, Data([0])) }),
+            ("unexpected surface", { $0.send(WidgetEngineEvent.loaded.encoded.kind, attachments: IsolatedAttachments(surfaces: [NSObject()])) }),
+            ("query without a reply", { $0.send(WidgetEngineEvent.query, WidgetEngineWire.encode(text: "{}")) }),
+            ("event as a call", { $0.call(WidgetEngineEvent.loaded.encoded.kind) { _ in } }),
+            ("query without text", { $0.call(WidgetEngineEvent.query, WidgetEngineWire.encode(text: nil)) { _ in } }),
+            ("oversized stats", { $0.send(WidgetEngineEvent.stats(Data(count: 520)).encoded.kind, WidgetEngineEvent.stats(Data(count: 520)).encoded.body) }),
+        ]
+        for (name, attack) in hostile {
+            let sink = ended(by: { channel, message in
+                guard let reply = message.reply else { return }
+                reply(WidgetEngineWire.encode(text: nil))
+                attack(channel)
+            })
+            XCTAssertNotNil(sink.reason, name)
+            XCTAssertEqual(sink.loads, 0, name)
+        }
+
+        for answer in [Data(), Data([2]), WidgetEngineWire.encode(flag: true) + Data([0]), WidgetEngineWire.encode(text: String(repeating: "x", count: 5000))] {
+            let sink = ended(by: { $1.reply?(answer) })
+            XCTAssertLessThanOrEqual(sink.reason?.utf8.count ?? .max, 4096)
+        }
+    }
+
+    private func ended(by answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void) -> Sink {
+        let rig = WidgetEngineRig(answering: answer)
+        let channel = WidgetEngineXPCChannel(channels: rig.channels, features: [], backend: backend, recovery: recovery)
+        let sink = Sink()
+        channel.openTimeout = 2
+        channel.attach(sink)
+        pumpMain { sink.disconnected }
+        channel.close()
+        return sink
     }
 }
