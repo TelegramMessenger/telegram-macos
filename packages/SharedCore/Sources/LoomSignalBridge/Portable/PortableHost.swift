@@ -179,6 +179,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     private let key = ValuePromise<Bool>(true, ignoreRepeated: true)
     private var observers: [PlatformObservation] = []
     private var attached: [PortableWindow] = []
+    private var wasKeyBeforeResign = false
 
     public override init(size: CGSize) {
         super.init(size: size)
@@ -198,6 +199,23 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
                 self?.announce(event)
             }
         } + [observe(LoomHostView.frameDidChangeNotification, of: root) { [weak self] in self?.announce(.windowDidResize) }]
+        // As on the Mac: when the program loses the focus its key window stops being key, and the same window is key again when the program comes back.
+        let application = Platform.current.application
+        observers += [
+            NotificationCenter.default.observe([application.notification(.didResignActive)]) { [weak self] in self?.programResigned() },
+            NotificationCenter.default.observe([application.notification(.didBecomeActive)]) { [weak self] in self?.programBecameActive() },
+        ]
+    }
+
+    private func programResigned() {
+        wasKeyBeforeResign = isKeyWindow
+        if isKeyWindow { isKeyWindow = false }
+    }
+
+    private func programBecameActive() {
+        guard wasKeyBeforeResign else { return }
+        wasKeyBeforeResign = false
+        if isVisible, canBecomeKey { isKeyWindow = true }
     }
 
     deinit { observers.forEach { $0.cancel() } }

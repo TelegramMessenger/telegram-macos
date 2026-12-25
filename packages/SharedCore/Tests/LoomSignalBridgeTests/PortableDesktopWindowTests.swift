@@ -56,6 +56,30 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertEqual(shown, [false, true, false])
     }
 
+    func testAWindowStopsBeingKeyWhenTheProgramLosesTheFocusAndIsKeyAgainWhenItComesBack() {
+        let window = PortableWindow(size: CGSize(width: 400, height: 300))
+        window.makeKeyAndOrderFront(nil)
+        var keys: [Bool] = []
+        let watching = window.keyWindowUpdater.start(next: { keys.append($0) })
+        defer { watching.dispose() }
+        let application = Platform.current.application
+        NotificationCenter.default.post(name: application.notification(.didResignActive), object: nil)
+        XCTAssertFalse(window.isKeyWindow)
+        NotificationCenter.default.post(name: application.notification(.didBecomeActive), object: nil)
+        XCTAssertTrue(window.isKeyWindow)
+        XCTAssertEqual(keys, [true, false, true])
+    }
+
+    func testAWindowThatWasNotKeyStaysSoWhenTheProgramComesBack() {
+        let window = PortableWindow(size: CGSize(width: 400, height: 300))
+        window.orderOut(nil)
+        XCTAssertFalse(window.isKeyWindow)
+        let application = Platform.current.application
+        NotificationCenter.default.post(name: application.notification(.didResignActive), object: nil)
+        NotificationCenter.default.post(name: application.notification(.didBecomeActive), object: nil)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+
     func testAGalleryWindowWithoutAScreenKeepsItsFrame() {
         let frame = CGRect(x: 10, y: 20, width: 300, height: 200)
         XCTAssertEqual(Hosts.current.galleryWindow(frame, title: "", on: nil).frame, frame)
