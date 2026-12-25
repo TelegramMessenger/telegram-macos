@@ -122,7 +122,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 83 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 84 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 85 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 86 | [@expl9dE](https://github.com/expl9dE) | 300 | Core | 20 | 0 | 3 |
+| 86 | [@expl9dE](https://github.com/expl9dE) | 310 | Core | 21 | 0 | 3 |
 | 87 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 88 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 89 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
