@@ -73,11 +73,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1197 | Legend | 25 | 12 | 31 |
 | 35 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1161 | Legend | 17 | 10 | 259 |
-| 37 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 38 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 39 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 40 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 41 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1022 | Legend | 27 | 8 | 314 |
+| 37 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1047 | Legend | 28 | 8 | 314 |
+| 38 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 39 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 40 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
+| 41 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 42 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 43 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 842 | Legend | 20 | 10 | 9 |
 | 44 | [@vezmenov](https://github.com/vezmenov) | 825 | Legend | 22 | 6 | – |
