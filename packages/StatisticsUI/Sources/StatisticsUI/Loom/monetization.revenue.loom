@@ -298,7 +298,7 @@ component WithdrawalForm() {
         Surface(shape: .tile) { HStack(spacing: 10, alignment: .top) {
             TintedRichLabel(spans: withStar("🤡"), font: "row").frame(height: 40).pixelCenter()
             ValidatedAmountInput(text: $amount, placeholder: l10n("Fragment.Star.AmountPlaceholder"), options: ["transforms": false, "digits": true, "selectOnShake": false], invalid: !validAmount())
-                .frame(height: 26).margin(top: 7).fillWidth().onChange { emit("input", newValue.text) }.onTap { emit("submit", "amount") }.id("amount")
+                .frame(height: 26).margin(top: 7).fillWidth().onChange { emit("input", newValue.text ?? newValue) }.onTap { emit("submit", "amount") }.id("amount")
         }.padding(h: 10).frame(height: 40).fillWidth() }.fillWidth()
         if validAmount() {
             Surface(role: .accent, shape: .capsule) { TintedRichLabel(spans: withStar(l10n("Fragment.Star.WithdrawInput", "🤡" + amount)), font: 14, ink: "accentText", weight: "medium")
