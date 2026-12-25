@@ -22,7 +22,7 @@ final class ConfirmationParticleField {
         guard let pipeline, frame.values.count == ConfirmationParticles.stateCount else { return nil }
         let rgb = background.sRGB
         let color = SIMD4<Float>(Float(rgb.redComponent), Float(rgb.greenComponent), Float(rgb.blueComponent), 1)
-        let phase = Float(ProcessInfo.processInfo.systemUptime.truncatingRemainder(dividingBy: 1.6))
+        let phase = Float(LoomHostClock.now.truncatingRemainder(dividingBy: 1.6))
         let rect = caption?.rect ?? .zero
         let uniforms = frame.uniforms(color: color, scale: scale, phase: phase, caption: rect)
         return pipeline.draw(on: track, overlay: ash, mask: caption, values: frame.values, instances: frame.spriteBuffer, uniforms: uniforms) {
