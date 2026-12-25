@@ -4034,16 +4034,17 @@ component MediaDuration(text, live = false, smooth = false, kind = "tile", varia
         .margin(leading: variant == "grid" ? 5 : 0, top: variant == "grid" ? 5 : 0)
 }
 
-func storyRingModel(count, unseen, size, active, close, live, rounded, palette, lineWidth, seenWidth, spacing, loading, upload) {
+func storyRingModel(count, unseen, size, active, close, live, rounded, colors, lineWidth, seenWidth, spacing, loading, upload) {
     let pi = 3.141592653589793
     let total = max(0, floor(count ?? 0))
     let fresh = max(0, min(floor(unseen ?? 0), total))
     let lit = active ?? fresh > 0
     let gap = 3 * clamp(spacing ?? 1, 0, 1)
     let line = max(0, lit ? lineWidth ?? 2 : seenWidth ?? 1)
-    let basic = palette.colors ?? ["#34C76F", "#3DA1FD"]
-    let shown = live ? palette.live ?? ["#FF3777", "#FF2D55"] : close ? palette.close ?? ["#7CD636", "#26B470"] : basic
-    let dim = palette.seen ?? [color(light: "#D8D8E1", dark: "secondary@0.5")]
+    let basic = colors ?? ["storyUnreadStart", "storyUnreadEnd"]
+    let shown = live ? ["storyLiveStart", "storyLiveEnd"] : close ? colors ?? ["storyCloseStart", "storyCloseEnd"] : basic
+    let dim = ["storyRead"]
+    let face = live || lit ? shown : dim
     let radius = (size - line) / 2
     let c = size / 2
     let piece = radius > 0 ? (2 * pi * radius - gap * total) / max(1, total) : 0
@@ -4060,9 +4061,9 @@ func storyRingModel(count, unseen, size, active, close, live, rounded, palette, 
     let outline = segmented ? "" : rounded
         ? "M\(inset + corner) \(inset)H\(size - inset - corner)A\(corner) \(corner) 0 0 1 \(size - inset) \(inset + corner)V\(size - inset - corner)A\(corner) \(corner) 0 0 1 \(size - inset - corner) \(size - inset)H\(inset + corner)A\(corner) \(corner) 0 0 1 \(inset) \(size - inset - corner)V\(inset + corner)A\(corner) \(corner) 0 0 1 \(inset + corner) \(inset)Z"
         : "M\(c) \(inset)A\(radius) \(radius) 0 1 1 \(c) \(size - inset)A\(radius) \(radius) 0 1 1 \(c) \(inset)Z"
-    let whole = !segmented ? (live || lit ? shown : dim) : seenArcs != "" ? dim : shown
+    let whole = !segmented ? face : seenArcs != "" ? dim : shown
     let progressing = loading || upload != nil
-    let progressColors = !progressing ? [] : upload != nil ? basic : palette.loading ?? (lit ? (close ? ["#7CD636", "#26B470"] : ["#34C76F", "#3DA1FD"]) : dim)
+    let progressColors = !progressing ? [] : upload != nil ? basic : face
     let pr = (size - (lineWidth ?? 2)) / 2
     return [
         "line": line, "dim": dim, "shown": shown, "whole": whole, "seen": seenArcs, "fresh": freshArcs,
@@ -4075,9 +4076,9 @@ func storyRingModel(count, unseen, size, active, close, live, rounded, palette, 
     ]
 }
 
-component StoryRing(count, unseen, size = 40, active = nil, close = false, live = false, rounded = false, colors = nil, closeColors = nil, liveColors = nil, seen = nil,
-                    lineWidth = 2, seenWidth = 1, spacing = 1, loading = false, loadingColors = nil, upload = nil) {
-    let r = storyRingModel(count, unseen, size, active, close, live, rounded, ["colors": colors, "close": closeColors, "live": liveColors, "seen": seen, "loading": loadingColors], lineWidth, seenWidth, spacing, loading, upload)
+component StoryRing(count, unseen, size = 40, active = nil, close = false, live = false, rounded = false, colors = nil,
+                    lineWidth = 2, seenWidth = 1, spacing = 1, loading = false, upload = nil) {
+    let r = storyRingModel(count, unseen, size, active, close, live, rounded, colors, lineWidth, seenWidth, spacing, loading, upload)
     ZStack(alignment: .topLeading) {
         if upload != nil {
             Rect().gradient(colors: r.progressColors, angle: 90).frame(width: size, height: size)
@@ -4086,28 +4087,34 @@ component StoryRing(count, unseen, size = 40, active = nil, close = false, live 
                         .frame(width: size, height: size).animation(duration: 0.3, curve: "easeInOut")
                         .keyframes(rotation: [0, 360], duration: 2, repeat: true, curve: "linear")
                 }
-        } else if loading {
-            Rect().gradient(colors: r.progressColors, angle: 90).frame(width: size, height: size)
-                .mask {
-                    ZStack(alignment: .topLeading) {
-                        Path(r.circle).contentMode("original").border("#FFFFFFFF", r.progressLine).lineCap("round").stroke(start: 0, end: 0.0333)
-                            .frame(width: size, height: size)
-                            .keyframes(strokeStart: [0, 0.0333, 0.0333, 0], times: [0, 0.45, 0.55, 1], duration: 2.5, repeat: true, curve: "linear")
-                    }.frame(width: size, height: size).replicate(count: 30, rotation: 12, delay: 0.025).keyframes(rotation: [0, 360], duration: 4, repeat: true, curve: "linear")
-                }
-        } else if r.pair {
-            if r.flatDim { Path(r.seen).contentMode("original").border(r.dim[0], r.line).lineCap("round").frame(width: size, height: size) }
-            else { Rect().gradient(colors: r.dim, angle: 90).frame(width: size, height: size).mask(path: r.seen, stroke: r.line, cap: "round") }
-            if r.flatShown { Path(r.fresh).contentMode("original").border(r.shown[0], r.line).lineCap("round").frame(width: size, height: size) }
-            else { Rect().gradient(colors: r.shown, angle: 90).frame(width: size, height: size).mask(path: r.fresh, stroke: r.line, cap: "round") }
-            if r.overlap {
-                if r.flatShown { Path(r.seen).contentMode("original").border(r.shown[0], r.line).lineCap("round").frame(width: size, height: size).opacity(1 - spacing) }
-                else { Rect().gradient(colors: r.shown, angle: 90).frame(width: size, height: size).mask(path: r.seen, stroke: r.line, cap: "round").opacity(1 - spacing) }
-            }
-        } else if r.flatWhole {
-            Path(r.single).contentMode("original").border(r.whole[0], r.line).lineCap("round").frame(width: size, height: size)
         } else {
-            Rect().gradient(colors: r.whole, angle: 90).frame(width: size, height: size).mask(path: r.single, stroke: r.line, cap: "round")
+            ZStack(alignment: .topLeading) {
+                if r.pair {
+                    if r.flatDim { Path(r.seen).contentMode("original").border(r.dim[0], r.line).lineCap("round").frame(width: size, height: size) }
+                    else { Rect().gradient(colors: r.dim, angle: 90).frame(width: size, height: size).mask(path: r.seen, stroke: r.line, cap: "round") }
+                    if r.flatShown { Path(r.fresh).contentMode("original").border(r.shown[0], r.line).lineCap("round").frame(width: size, height: size) }
+                    else { Rect().gradient(colors: r.shown, angle: 90).frame(width: size, height: size).mask(path: r.fresh, stroke: r.line, cap: "round") }
+                    if r.overlap {
+                        if r.flatShown { Path(r.seen).contentMode("original").border(r.shown[0], r.line).lineCap("round").frame(width: size, height: size).opacity(1 - spacing) }
+                        else { Rect().gradient(colors: r.shown, angle: 90).frame(width: size, height: size).mask(path: r.seen, stroke: r.line, cap: "round").opacity(1 - spacing) }
+                    }
+                } else if r.flatWhole {
+                    Path(r.single).contentMode("original").border(r.whole[0], r.line).lineCap("round").frame(width: size, height: size)
+                } else {
+                    Rect().gradient(colors: r.whole, angle: 90).frame(width: size, height: size).mask(path: r.single, stroke: r.line, cap: "round")
+                }
+            }.frame(width: size, height: size).opacity(loading ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+            if loading {
+                Rect().gradient(colors: r.progressColors, angle: 90).frame(width: size, height: size)
+                    .mask {
+                        ZStack(alignment: .topLeading) {
+                            Path(r.circle).contentMode("original").border("#FFFFFFFF", r.progressLine).lineCap("round").stroke(start: 0, end: 0.0333)
+                                .frame(width: size, height: size)
+                                .keyframes(strokeStart: [0, 0.0333, 0.0333, 0], times: [0, 0.45, 0.55, 1], duration: 2.5, repeat: true, curve: "linear")
+                        }.frame(width: size, height: size).replicate(count: 30, rotation: 12, delay: 0.025).keyframes(rotation: [0, 360], duration: 4, repeat: true, curve: "linear")
+                    }
+                    .transition(.fade).animation(duration: 0.2, curve: "easeOut")
+            }
         }
     }.frame(width: size, height: size)
 }

@@ -7,7 +7,7 @@ import LoomUI
 public extension LoomTheme {
     static func telegram(_ colors: ColorPalette, nextIcon: LoomPixelImage?, images extra: @escaping (String) -> LoomPixelImage? = { _ in nil }) -> LoomTheme {
         var cg = colors.documentColors.mapValues(\.cgColor)
-        LoomSkinThemeKeys.complete(&cg, dark: colors.isDark)
+        LoomSkinThemeKeys.cascade(&cg)
         let fonts: [String: (CGFloat, String)] = [
             "largeTitle": (18, "semibold"), "title": (15, "medium"), "title2": (14, "medium"), "headline": (13, "medium"),
             "body": (13, "regular"), "row": (14, "regular"), "callout": (12, "regular"), "subheadline": (12, "regular"),

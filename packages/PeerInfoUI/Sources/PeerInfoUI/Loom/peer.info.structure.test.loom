@@ -2371,8 +2371,10 @@ test "Profile rings show live stories, preserve both colors and omit empty story
                   "main": [0.2, 0.4, 0.6, 1], "secondary": [0.6, 0.2, 0.4, 1]]]])
     expect(result.story && !result.flags.canExpandAvatar && result.avatar.live.monochrome == false)
     expect(result.ringStory.count == 5 && result.ringStory.unseen == 2 && result.ringStory.active && result.ringStory.close && result.ringStory.live)
-    expect(result.ringStory.rounded && result.ringStory.dark && result.ringStory.lineWidth == 2 && result.ringStory.seenWidth == 1)
-    expect(result.ringStory.profileMain == "#336699ff" && result.ringStory.profileSecondary == "#993366ff" && result.ringStory.profileFallback == "#336699cc")
+    expect(result.ringStory.rounded && result.ringStory.colors == ["#336699ff", "#993366ff"])
+    expect(headerStory(["flags": ["forum": false], "story": ["count": 1, "main": [0.2, 0.4, 0.6, 1]]]).colors == ["#336699ff", "#336699cc"])
+    expect(headerStory(["flags": ["forum": false], "story": ["count": 1, "monochrome": true, "main": [0.2, 0.4, 0.6, 1]]]).colors == nil)
+    expect(headerStory(["flags": ["forum": false], "story": ["count": 1]]).colors == nil)
     handle("headerRow", args: [["flags": ["kind": "user", "largeImage": true], "story": ["count": 0, "live": true],
         "palette": ["named": false, "filter": ["saturation": 1, "tint": nil]]]])
     expect(result.ringStory == nil && result.avatar.live == nil && result.flags.canExpandAvatar)

@@ -302,13 +302,8 @@ component PreviewAvatar(peer, video, animated, ringEntering) {
     ZStack(alignment: .topLeading) {
         if inset > 0 {
             ZStack(alignment: .topLeading) {
-                let mono = peer.storyMonochrome == true
                 StoryRing(count: peer.storyCount ?? 1, unseen: peer.storyUnseen ?? 0, active: (peer.storyUnseen ?? 0) > 0,
-                          close: peer.storyClose == true, live: peer.storyLive == true,
-                          colors: mono ? ["accent", "darkGrayText"] : nil,
-                          closeColors: mono ? ["darkGrayText", "accent"] : nil,
-                          liveColors: mono ? ["accent", "accent"] : nil,
-                          loading: avatarStoryLoading, size: 36)
+                          close: peer.storyClose == true, live: peer.storyLive == true, loading: avatarStoryLoading, size: 36)
                     .frame(width: 36, height: 36).id("preview-avatar-ring")
             }.frame(width: 36, height: 36).transition(ringEntering ? "softGrow/0.2|fade/0.2/easeOut" : "|fade/0.2/easeOut")
                 .accessibility(role: "none").hitThrough()

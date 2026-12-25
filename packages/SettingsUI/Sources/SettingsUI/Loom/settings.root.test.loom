@@ -612,12 +612,12 @@ test "the proxy row reads connected only while online and connecting for every o
     expect(proxyText(["enabled": false, "status": "online"]) == "Disabled")
 }
 
-test "the version line, the proxy row and the muted ring follow raw facts" {
+test "the version line and the proxy row follow raw facts" {
     set(expandedPreferences: true)
     set(data: ["ready": true, "g": 1, "proxy": ["servers": 0, "enabled": true, "status": "online"], "monochrome": false], appInfo: ["version": "13.5.0", "build": "283867", "channel": "Beta"])
-    expect(versionText() == "13.5.0.283867 Beta" && !showsProxy() && !element("proxy").exists && storyMuted() == nil)
+    expect(versionText() == "13.5.0.283867 Beta" && !showsProxy() && !element("proxy").exists)
     set(data: ["ready": true, "g": 1, "proxy": ["servers": 2, "enabled": false, "status": "connecting"], "monochrome": true], appInfo: nil)
-    expect(versionText() == "" && element("proxy").exists && storyMuted() == "darkGrayText")
+    expect(versionText() == "" && element("proxy").exists)
 }
 
 test "privacy opens at Lockdown Mode only while it is on" {

@@ -1120,10 +1120,8 @@ test "The icons of the editor stand inside the row, before its title" {
     expect(element("icons/action-icon:a0").frame.y - element("icons/row:a0").frame.y == 9)
 }
 
-test "The avatar ring accepts an explicit size and inherits the profile colors" {
+test "The avatar ring accepts an explicit size" {
     expect(headerRingSize([:]) == 120 && headerRingSize(["ring": 132]) == 132)
-    expect(headerStoryPalette(["profileMain": "#336699ff", "profileFallback": "#336699cc"]).basic == ["#336699ff", "#336699cc"])
-    expect(headerStoryPalette(["monochrome": true]).live == ["accent", "accent"])
 }
 
 test "draft fields come from the first editable session and survive updates" {

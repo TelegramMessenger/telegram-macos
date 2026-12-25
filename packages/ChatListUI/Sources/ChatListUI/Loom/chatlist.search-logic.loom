@@ -45,7 +45,7 @@ func globalPeerStatus(p) {
 
 func peerRing(p) =
     (p.storyTotal ?? 0) > 0
-        ? "chatlist-ring:\(p.storyTotal):\(p.storyUnseen ?? 0):\((p.storyCloseFriends ?? false) ? 1 : 0)\((p.isForum ?? false) ? "f" : "")"
+        ? "chatlist-ring:\(p.storyTotal):\(p.storyUnseen ?? 0):\((p.storyCloseFriends ?? false) ? 1 : 0)\((p.isForum ?? false) ? "f" : "")\((p.storyLive ?? false) ? "l" : "")"
         : nil
 
 func voiceOverLabel(name, status, unread) {
