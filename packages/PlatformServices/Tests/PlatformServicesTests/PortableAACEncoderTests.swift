@@ -293,9 +293,10 @@ final class PortableAACEncoderTests: XCTestCase {
     func testTheTransformMatchesItsDefinition() {
         let samples = noise(2_048, amplitude: 1_000)
         var transform = AACTransform()
+        var lines: [Float] = []
         for (sequence, left, right) in [(AACWindowSequence.long, 0, 0), (.long, 1, 0), (.long, 0, 1), (.start, 0, 1), (.short, 1, 1), (.stop, 1, 0)] {
             guard let shapes = (AACWindowShape(rawValue: left), AACWindowShape(rawValue: right)) as? (AACWindowShape, AACWindowShape) else { return XCTFail() }
-            let lines = transform.spectrum(of: samples, sequence: sequence, shapes: shapes)
+            transform.spectrum(of: samples, sequence: sequence, shapes: shapes, into: &lines)
             for (window, (start, weights)) in AACReader.windows(sequence.rawValue, left, right).enumerated() {
                 let count = weights.count / 2
                 for line in Array(stride(from: 0, to: count, by: 9)) + [count - 1] {
@@ -311,25 +312,32 @@ final class PortableAACEncoderTests: XCTestCase {
     }
 
     func testNeighbouringFactorsStayWithinOneCode() {
-        let layout = AACLayout(sequence: .long, groups: [1], widths: [4, 4, 4], bands: 3)
+        var layout = AACLayout()
+        layout.configure(sequence: .long, groups: [1], widths: [4, 4, 4], bands: 3)
         let lines: [SIMD4<Float>] = [SIMD4(repeating: 10), SIMD4(repeating: 1e6), SIMD4(repeating: 1e8)]
-        var quantizer = AACQuantizer(lines: lines, energies: layout.energies(lines), layout: layout)
-        let factors = quantizer.factors(allowed: [1e-6, 1e11, 1e-6], relief: 1).compactMap { $0 }
+        let energies = lines.map { ($0 * $0).sum() }
+        let allowed: [Float] = [1e-6, 1e11, 1e-6]
+        var quantizer = AACQuantizer()
+        quantizer.reset(lines: lines, energies: energies, allowed: allowed, layout: layout)
+        var rawFactors: [Int32] = []
+        _ = quantizer.factors(relief: 1, logRelief: 0, into: &rawFactors)
+        let factors = rawFactors.filter { $0 >= 0 }.map(Int.init)
         XCTAssertEqual(factors.count, 3)
         XCTAssertEqual((factors.max() ?? 0) - (factors.min() ?? 0), 60)
     }
 
     func testSectionsAreCounted() {
         var noise = Noise(3)
+        var states: ContiguousArray<UInt32> = []
+        var books: ContiguousArray<Int> = []
         for (count, isShort, escape, width) in [(51, false, 31, 5), (31, false, 31, 5), (15, true, 7, 3), (7, true, 7, 3), (1, true, 7, 3)] {
             for spread in [0, 6, 90] as [Float] {
-                let costs = (0 ..< count).map { _ -> SIMD16<Int32> in
-                    var cost = SIMD16<Int32>(repeating: 50)
-                    for book in 0 ..< 12 { cost[book] += Int32(spread * noise.next()) }
-                    for book in 12 ..< 16 { cost[book] = 1 << 20 }
+                let costs = ContiguousArray((0 ..< count).map { _ -> SIMD16<UInt16> in
+                    var cost = SIMD16<UInt16>(repeating: AACBooks.unavailable)
+                    for book in 0 ..< 12 { cost[book] = UInt16(max(1, 50 + Int(spread * noise.next()))) }
                     return cost
-                }
-                let (books, bits) = AACBooks.shared.sections(costs, isShort: isShort)
+                })
+                let bits = AACBooks.shared.sections(costs, isShort: isShort, states: &states, books: &books)
                 var (wanted, length) = (0, 0)
                 for band in 0 ..< count {
                     wanted += Int(costs[band][books[band]])
@@ -347,12 +355,14 @@ final class PortableAACEncoderTests: XCTestCase {
 
     func testSectionsAreTheCheapest() {
         var noise = Noise(5)
+        var states: ContiguousArray<UInt32> = []
+        var books: ContiguousArray<Int> = []
         for spread in [1, 9, 30] as [Float] {
-            let costs = (0 ..< 6).map { _ -> SIMD16<Int32> in
-                var cost = SIMD16<Int32>(repeating: 1 << 20)
-                for book in [0, 7, 11] { cost[book] = 40 + Int32(spread * noise.next()) }
+            let costs = ContiguousArray((0 ..< 6).map { _ -> SIMD16<UInt16> in
+                var cost = SIMD16<UInt16>(repeating: AACBooks.unavailable)
+                for book in [0, 7, 11] { cost[book] = UInt16(40 + Int(spread * noise.next())) }
                 return cost
-            }
+            })
             var cheapest = Int.max
             for plan in 0 ..< 729 {
                 var (bits, rest, last) = (0, plan, -1)
@@ -363,27 +373,51 @@ final class PortableAACEncoderTests: XCTestCase {
                 }
                 cheapest = min(cheapest, bits)
             }
-            XCTAssertEqual(AACBooks.shared.sections(costs, isShort: false).bits, cheapest, "\(spread)")
+            XCTAssertEqual(AACBooks.shared.sections(costs, isShort: false, states: &states, books: &books), cheapest, "\(spread)")
         }
-        XCTAssertEqual(AACBooks.shared.sections([], isShort: false).bits, 0)
+        XCTAssertEqual(AACBooks.shared.sections([], isShort: false, states: &states, books: &books), 0)
     }
 
     func testCountedBitsAreWrittenBits() {
         let books = AACBooks.shared
         var noise = Noise(9)
-        for largest in [0, 1, 2, 4, 7, 12, 15, 16, 200, 8_191] {
-            let levels = (0 ..< 8).map { _ in SIMD4<Int32>(Int32(abs(noise.next()) * Float(largest)), 0, Int32(abs(noise.next()) * Float(largest)), Int32(largest)) }
-            let signs = levels.map { _ in SIMD4<Float>(noise.next(), noise.next(), noise.next(), noise.next()) }
-            var lengths = AACBooks.Lengths()
-            for (level, sign) in zip(levels, signs) { books.add(level, sign: sign, largest: largest, to: &lengths) }
-            let costs = books.costs(largest: largest, lengths: lengths)
-            for book in 1 ... 11 where costs[book] < 1 << 20 {
+        let ones = SIMD4<Int32>(repeating: 1)
+        let weights = SIMD4<Int32>(27, 9, 3, 1)
+        for largest in [0, 1, 2, 3, 4, 7, 12, 15, 16, 200, 8_191] {
+            var quads = ContiguousArray<AACQuad>()
+            var energy: Float = 0
+            for _ in 0 ..< 8 {
+                let level = SIMD4<Int32>(Int32(abs(noise.next()) * Float(largest)), 0, Int32(abs(noise.next()) * Float(largest)), Int32(largest))
+                let signSource = SIMD4<Float>(noise.next(), noise.next(), noise.next(), noise.next())
+                let sign = ones.replacing(with: -1, where: signSource .< 0)
+                let curved = SIMD4<Float>(Float(level.x), Float(level.y), Float(level.z), Float(level.w))
+                let size = SIMD4<Float>(books.powers[Int(level.x)], books.powers[Int(level.y)], books.powers[Int(level.z)], books.powers[Int(level.w)])
+                energy += (size * size).sum()
+                quads.append(AACQuad(size: size, curved: curved, sign: sign, quadWeight: sign &* weights))
+            }
+            var noisePrice = SIMD2<Float>.zero
+            var costs = SIMD16<UInt16>.zero
+            books.measure(quads: quads, start: 0, end: quads.count, factor: 100, peak: Float(largest), energy: energy, noisePrice: &noisePrice, bandCosts: &costs)
+            for book in 1 ... 11 where costs[book] < AACBooks.unavailable {
                 var bits = AACBits()
-                for (level, sign) in zip(levels, signs) { books.write(level, signs: sign, book: book, to: &bits) }
-                let whole = 8 * bits.bytes.count
-                XCTAssertTrue((whole ..< whole + 8).contains(Int(costs[book])), "\(largest) \(book)")
-                if largest == 0 { XCTAssertEqual(costs[book], books.silence(quads: levels.count)[book]) }
+                for _ in 0 ..< 8 {
+                    books.writeBand(quads: quads, start: 0, end: quads.count, scale: 1, book: book, isSilent: largest == 0, to: &bits)
+                }
+                bits.align()
+                XCTAssertEqual(8 * bits.bytes.count, 8 * Int(costs[book]), "\(largest) \(book)")
+                if largest == 0 { XCTAssertEqual(costs[book], books.silence(quads: quads.count)[book]) }
             }
         }
+    }
+
+    func testReusableEncodersAndCachedResamplersStayConsistent() throws {
+        let sound = zip(noise(10_000, seed: 11), tones([440, 2_800], rate: 48_000, count: 10_000)).map { $0 + $1 }
+        let first = try packets(sound, inputRate: 48_000, rate: 44_100, channels: 1, bitRate: 64_000)
+        let second = try packets(sound, inputRate: 48_000, rate: 44_100, channels: 1, bitRate: 64_000)
+        XCTAssertEqual(first, second)
+        let stereo = interleaved(sound, noise(10_000, seed: 13))
+        let stereoFirst = try packets(stereo, inputRate: 48_000, rate: 44_100, channels: 2, bitRate: 128_000)
+        let stereoSecond = try packets(stereo, inputRate: 48_000, rate: 44_100, channels: 2, bitRate: 128_000)
+        XCTAssertEqual(stereoFirst, stereoSecond)
     }
 }

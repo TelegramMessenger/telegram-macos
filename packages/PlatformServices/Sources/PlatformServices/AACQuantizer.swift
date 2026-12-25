@@ -1,47 +1,75 @@
 import Foundation
 
-struct AACLayout {
-    let sequence: AACWindowSequence
-    let groups: [Int]
-    let bands: Int
-    let starts: [Int]
-    private let widths: [Int]
+struct AACQuad {
+    let size: SIMD4<Float>
+    let curved: SIMD4<Float>
+    let sign: SIMD4<Int32>
+    let quadWeight: SIMD4<Int32>
+}
 
-    init(sequence: AACWindowSequence, groups: [Int], widths: [Int], bands: Int) {
-        (self.sequence, self.groups, self.widths, self.bands) = (sequence, groups, widths, bands)
-        starts = groups.reduce(into: [0]) { starts, group in
-            for width in widths.prefix(bands) { starts.append(starts[starts.count - 1] + width / 4 * group) }
+struct AACLayout {
+    var sequence: AACWindowSequence = .long
+    var groups: [Int] = []
+    var bands = 0
+    var starts: [Int] = []
+    private var widths: [Int] = []
+
+    mutating func configure(sequence: AACWindowSequence, groups: [Int], widths: [Int], bands: Int) {
+        self.sequence = sequence
+        self.groups = groups
+        self.widths = widths
+        self.bands = bands
+        starts.removeAll(keepingCapacity: true)
+        let needed = groups.count * bands + 1
+        if starts.capacity < needed { starts.reserveCapacity(needed) }
+        starts.append(0)
+        var cursor = 0
+        for group in groups {
+            for band in 0 ..< bands {
+                cursor += (widths[band] >> 2) * group
+                starts.append(cursor)
+            }
         }
     }
 
     var isShort: Bool { sequence == .short }
 
+    var bandCount: Int { starts.count - 1 }
+
+    @inline(__always)
     func range(_ band: Int) -> Range<Int> { starts[band] ..< starts[band + 1] }
 
+    @inline(__always)
     func bands(of group: Int) -> Range<Int> { group * bands ..< (group + 1) * bands }
 
-    func arranged(_ lines: [Float]) -> [SIMD4<Float>] {
-        var result: [SIMD4<Float>] = []
-        result.reserveCapacity(starts[starts.count - 1])
+    func arrangeAndMeasure(_ spectrum: [Float], lines: inout [SIMD4<Float>], energies: inout [Float]) {
+        let totalQuads = starts[starts.count - 1]
+        lines.removeAll(keepingCapacity: true)
+        if lines.capacity < totalQuads { lines.reserveCapacity(totalQuads) }
+        energies.removeAll(keepingCapacity: true)
+        if energies.capacity < bandCount { energies.reserveCapacity(bandCount) }
         var first = 0
         for group in groups {
             var offset = first
-            for width in widths.prefix(bands) {
+            for band in 0 ..< bands {
+                let width = widths[band]
+                var energy = SIMD4<Float>.zero
                 for window in 0 ..< group {
                     let start = offset + window * AACTransform.shortFrame
-                    for line in stride(from: start, to: start + width, by: 4) {
-                        result.append(SIMD4(lines[line], lines[line + 1], lines[line + 2], lines[line + 3]))
+                    var line = start
+                    let end = start + width
+                    while line < end {
+                        let quad = SIMD4(spectrum[line], spectrum[line + 1], spectrum[line + 2], spectrum[line + 3])
+                        lines.append(quad)
+                        energy += quad * quad
+                        line += 4
                     }
                 }
+                energies.append(energy.sum())
                 offset += width
             }
             first += group * AACTransform.shortFrame
         }
-        return result
-    }
-
-    func energies(_ lines: [SIMD4<Float>]) -> [Float] {
-        (0 ..< starts.count - 1).map { band in lines[range(band)].reduce(into: SIMD4<Float>.zero) { $0 += $1 * $1 }.sum() }
     }
 }
 
@@ -54,152 +82,287 @@ struct AACBandChoice {
 struct AACQuantizer {
     private static let factorBias = 100
     private static let maximumLevel: Float = 8191
-    private static let rounding: Float = 0.4054
     private static let candidates = 6
-    private static let wholeNumbers: Float = 8_388_608
+    private static let uncached = SIMD2<Float>(-1, 0)
 
-    private struct Quad {
-        let line: SIMD4<Float>
-        let size: SIMD4<Float>
-        let curved: SIMD4<Float>
-    }
-
-    private struct Probe {
-        let noise: Float
-        let price: Float
-        let costs: SIMD16<Int32>
+    private struct BandInfo {
+        let start: Int
+        let end: Int
+        let lowestFactor: Int
+        let inGroupPlus1: Int
+        let energy: Float
+        let allowed: Float
+        let peak: Float
+        let baseLog: Float
+        let baseWeight: Float
     }
 
     private let books = AACBooks.shared
-    private let layout: AACLayout
-    private let energies: [Float]
-    private var quads: [Quad]
-    private var roots: [Float] = []
-    private var peaks: [Float] = []
-    private var lowestFactors: [Int] = []
-    private var probes: [Probe] = []
-    private var known: [Int32]
+    private var groupCount = 0
+    private var bandsPerGroup = 0
+    private var isShort = false
+    private var bands: ContiguousArray<BandInfo> = []
+    private var quads: ContiguousArray<AACQuad> = []
+    private var knownNoisePrice: ContiguousArray<SIMD2<Float>> = []
+    private var knownCostIndex: ContiguousArray<Int16> = []
+    private var probeCosts: ContiguousArray<SIMD16<UInt16>> = []
+    private var touched: ContiguousArray<Int> = []
+    private var steps: ContiguousArray<(band: Int, lowest: Int, origins: SIMD8<UInt8>)> = []
+    private var costsBuffer: ContiguousArray<SIMD16<UInt16>> = []
+    private var sectionStates: ContiguousArray<UInt32> = []
+    private var sectionBooks: ContiguousArray<Int> = []
 
-    init(lines: [SIMD4<Float>], energies: [Float], layout: AACLayout) {
-        (self.energies, self.layout) = (energies, layout)
-        quads = []
-        quads.reserveCapacity(lines.count)
-        known = [Int32](repeating: -1, count: energies.count << 8)
-        for band in energies.indices {
-            var (root, peak) = (SIMD4<Float>.zero, SIMD4<Float>.zero)
-            for index in layout.range(band) {
-                let line = lines[index], size = line.replacing(with: -line, where: line .< 0), half = size.squareRoot()
+    mutating func reset(lines: [SIMD4<Float>], energies: [Float], allowed: [Float], layout: AACLayout) {
+        for key in touched {
+            knownNoisePrice[key] = Self.uncached
+            knownCostIndex[key] = -1
+        }
+        touched.removeAll(keepingCapacity: true)
+        probeCosts.removeAll(keepingCapacity: true)
+        quads.removeAll(keepingCapacity: true)
+        bands.removeAll(keepingCapacity: true)
+
+        groupCount = layout.groups.count
+        bandsPerGroup = layout.bands
+        isShort = layout.isShort
+
+        let bandCount = energies.count
+        let knownNeeded = bandCount << 8
+        if knownNoisePrice.count < knownNeeded {
+            knownNoisePrice.append(contentsOf: repeatElement(Self.uncached, count: knownNeeded - knownNoisePrice.count))
+            knownCostIndex.append(contentsOf: repeatElement(-1, count: knownNeeded - knownCostIndex.count))
+        }
+        if quads.capacity < lines.count { quads.reserveCapacity(lines.count) }
+        if bands.capacity < bandCount { bands.reserveCapacity(bandCount) }
+        let probeCap = bandCount * 16
+        if probeCosts.capacity < probeCap { probeCosts.reserveCapacity(probeCap) }
+
+        let ones = SIMD4<Int32>(repeating: 1)
+        let weights = SIMD4<Int32>(27, 9, 3, 1)
+        let starts = layout.starts
+        var inGroup = 0
+        for band in 0 ..< bandCount {
+            var root = SIMD4<Float>.zero
+            var peak = SIMD4<Float>.zero
+            let start = starts[band], end = starts[band + 1]
+            for index in start ..< end {
+                let line = lines[index]
+                let negative = line .< 0
+                let size = line.replacing(with: -line, where: negative)
+                let half = size.squareRoot()
                 root += half
                 peak.replace(with: size, where: size .> peak)
-                quads.append(Quad(line: line, size: size, curved: (size * half).squareRoot()))
+                let sign = ones.replacing(with: -1, where: negative)
+                quads.append(AACQuad(size: size, curved: (size * half).squareRoot(), sign: sign, quadWeight: sign &* weights))
             }
-            roots.append(root.sum())
-            peaks.append((peak.max() * peak.max().squareRoot()).squareRoot())
-            let lowest = Float(Self.factorBias) + (16 / 3 * log2(max(peaks[band], 1) / (Self.maximumLevel - 1))).rounded(.up)
-            lowestFactors.append(Int(max(0, min(255, lowest))))
+            let r = root.sum()
+            let th = allowed[band]
+            let maxPeak = peak.max()
+            let curvedPeak = (maxPeak * maxPeak.squareRoot()).squareRoot()
+            let lowest = Float(Self.factorBias) + (16 / 3 * log2(max(curvedPeak, 1) / (Self.maximumLevel - 1))).rounded(.up)
+            inGroup += 1
+            bands.append(BandInfo(
+                start: start,
+                end: end,
+                lowestFactor: Int(max(0, min(255, lowest))),
+                inGroupPlus1: inGroup,
+                energy: energies[band],
+                allowed: th,
+                peak: curvedPeak,
+                baseLog: log2(6.75 * th / r),
+                baseWeight: Float(4 * (end - start)) / th
+            ))
+            if inGroup == bandsPerGroup { inGroup = 0 }
         }
-        probes.reserveCapacity(energies.count * 16)
     }
 
-    mutating func factors(allowed: [Float], relief: Float) -> [Int?] {
-        var factors = [Int?](repeating: nil, count: energies.count)
-        var steps: [(band: Int, lowest: Int, origins: SIMD8<Int32>)] = []
+    mutating func factors(relief: Float, logRelief: Float, into factors: inout [Int32]) -> Int {
+        let bandCount = bands.count
+        if factors.count != bandCount {
+            factors = [Int32](repeating: -1, count: bandCount)
+        } else {
+            for i in 0 ..< bandCount { factors[i] = -1 }
+        }
+        if relief.isInfinite { return 0 }
+
+        var localNoisePrice = ContiguousArray<SIMD2<Float>>()
+        var localCostIndex = ContiguousArray<Int16>()
+        var localTouched = ContiguousArray<Int>()
+        var localCosts = ContiguousArray<SIMD16<UInt16>>()
+        var localSteps = ContiguousArray<(band: Int, lowest: Int, origins: SIMD8<UInt8>)>()
+        swap(&localNoisePrice, &knownNoisePrice)
+        swap(&localCostIndex, &knownCostIndex)
+        swap(&localTouched, &touched)
+        swap(&localCosts, &probeCosts)
+        swap(&localSteps, &steps)
+        defer {
+            swap(&localNoisePrice, &knownNoisePrice)
+            swap(&localCostIndex, &knownCostIndex)
+            swap(&localTouched, &touched)
+            swap(&localCosts, &probeCosts)
+            swap(&localSteps, &steps)
+        }
+
+        localSteps.removeAll(keepingCapacity: true)
+        if localSteps.capacity < bandCount { localSteps.reserveCapacity(bandCount) }
         var totals = SIMD8<Float>.zero
-        steps.reserveCapacity(energies.count)
-        for band in energies.indices where energies[band] > allowed[band] * relief {
-            let weight = Float(4 * layout.range(band).count) / (allowed[band] * relief)
-            let guess = (8 / 3 * log2(6.75 * allowed[band] * relief / roots[band])).rounded()
-            let lowest = min(256 - Self.candidates, max(lowestFactors[band], Self.factorBias - 2 + Int(max(-200, min(200, guess)))))
-            var (costs, least) = (SIMD8<Float>(repeating: .infinity), Float.infinity)
-            for candidate in 0 ..< Self.candidates {
-                let index = probe(band, lowest + candidate), cost = weight * probes[index].noise + probes[index].price
-                costs[candidate] = cost
-                least = min(least, cost)
+        var lastLowest = -1
+        let books = self.books
+        let bands = self.bands
+        let invRelief: Float = 1 / relief
+        precondition((bandCount << 8) <= localNoisePrice.count && (bandCount << 8) <= localCostIndex.count)
+
+        for band in 0 ..< bandCount {
+            let info = bands[band]
+            guard info.energy > info.allowed * relief else { continue }
+            let weight = info.baseWeight * invRelief
+            let g = (8 / 3) * (info.baseLog + logRelief)
+            let clamped = max(-200, min(200, g))
+            let rounded = clamped >= 0 ? Int(clamped + 0.5) : Int(clamped - 0.5)
+            let lowest = min(256 - Self.candidates, max(info.lowestFactor, Self.factorBias - 2 + rounded))
+            let baseKey = band << 8 + lowest
+            var np0 = localNoisePrice[baseKey]
+            var np1 = localNoisePrice[baseKey + 1]
+            var np2 = localNoisePrice[baseKey + 2]
+            var np3 = localNoisePrice[baseKey + 3]
+            var np4 = localNoisePrice[baseKey + 4]
+            var np5 = localNoisePrice[baseKey + 5]
+            if np0.x < 0 || np1.x < 0 || np2.x < 0 || np3.x < 0 || np4.x < 0 || np5.x < 0 {
+                if np0.x < 0 { np0 = Self.fillProbe(books: books, quads: quads, start: info.start, end: info.end, factor: lowest, peak: info.peak, energy: info.energy, key: baseKey, knownNoisePrice: &localNoisePrice, knownCostIndex: &localCostIndex, touched: &localTouched, costs: &localCosts) }
+                if np1.x < 0 { np1 = Self.fillProbe(books: books, quads: quads, start: info.start, end: info.end, factor: lowest + 1, peak: info.peak, energy: info.energy, key: baseKey + 1, knownNoisePrice: &localNoisePrice, knownCostIndex: &localCostIndex, touched: &localTouched, costs: &localCosts) }
+                if np2.x < 0 { np2 = Self.fillProbe(books: books, quads: quads, start: info.start, end: info.end, factor: lowest + 2, peak: info.peak, energy: info.energy, key: baseKey + 2, knownNoisePrice: &localNoisePrice, knownCostIndex: &localCostIndex, touched: &localTouched, costs: &localCosts) }
+                if np3.x < 0 { np3 = Self.fillProbe(books: books, quads: quads, start: info.start, end: info.end, factor: lowest + 3, peak: info.peak, energy: info.energy, key: baseKey + 3, knownNoisePrice: &localNoisePrice, knownCostIndex: &localCostIndex, touched: &localTouched, costs: &localCosts) }
+                if np4.x < 0 { np4 = Self.fillProbe(books: books, quads: quads, start: info.start, end: info.end, factor: lowest + 4, peak: info.peak, energy: info.energy, key: baseKey + 4, knownNoisePrice: &localNoisePrice, knownCostIndex: &localCostIndex, touched: &localTouched, costs: &localCosts) }
+                if np5.x < 0 { np5 = Self.fillProbe(books: books, quads: quads, start: info.start, end: info.end, factor: lowest + 5, peak: info.peak, energy: info.energy, key: baseKey + 5, knownNoisePrice: &localNoisePrice, knownCostIndex: &localCostIndex, touched: &localTouched, costs: &localCosts) }
             }
-            guard least < weight * energies[band] else { continue }
-            var origins = SIMD8<Int32>.zero
-            if let last = steps.last {
-                var next = SIMD8<Float>(repeating: .infinity)
-                for origin in 0 ..< Self.candidates {
-                    let total = totals[origin] + books.stepPrices(from: last.lowest + origin, to: lowest), isLess = total .< next
-                    next.replace(with: total, where: isLess)
-                    origins.replace(with: Int32(origin), where: isLess)
-                }
-                totals = next
+            let c0 = weight * np0.x + np0.y
+            let c1 = weight * np1.x + np1.y
+            let c2 = weight * np2.x + np2.y
+            let c3 = weight * np3.x + np3.y
+            let c4 = weight * np4.x + np4.y
+            let c5 = weight * np5.x + np5.y
+            let least = min(min(min(c0, c1), min(c2, c3)), min(c4, c5))
+            guard least < weight * info.energy else { continue }
+            var origins = SIMD8<UInt8>.zero
+            if lastLowest >= 0 {
+                totals = books.transition(totals: totals, from: lastLowest, to: lowest, origins: &origins)
             }
-            totals += costs
-            steps.append((band, lowest, origins))
+            totals += SIMD8(c0, c1, c2, c3, c4, c5, .infinity, .infinity)
+            localSteps.append((band, lowest, origins))
+            lastLowest = lowest
         }
-        var candidate = (0 ..< Self.candidates).reduce(0) { totals[$1] < totals[$0] ? $1 : $0 }
-        for step in steps.reversed() {
-            factors[step.band] = step.lowest + candidate
+        var candidate = 0
+        var bestTotal = totals[0]
+        for index in 1 ..< Self.candidates {
+            if totals[index] < bestTotal {
+                bestTotal = totals[index]
+                candidate = index
+            }
+        }
+        var highest: Int32 = 0
+        var stepIndex = localSteps.count - 1
+        while stepIndex >= 0 {
+            let step = localSteps[stepIndex]
+            let value = Int32(step.lowest + candidate)
+            factors[step.band] = value
+            if value > highest { highest = value }
             candidate = Int(step.origins[candidate])
+            stepIndex -= 1
         }
-        let highest = factors.reduce(0) { max($0, $1 ?? 0) }
-        for band in factors.indices {
-            guard let factor = factors[band].map({ max($0, highest - AACBooks.largestStep) }) else { continue }
-            factors[band] = probes[probe(band, factor)].costs[0] == 0 ? nil : factor
+        let floorFactor = highest - Int32(AACBooks.largestStep)
+        var activeBands = 0
+        let curvedScales = books.curvedScales
+        for band in 0 ..< bandCount {
+            let raw = factors[band]
+            if raw < 0 { continue }
+            let clamped = raw < floorFactor ? floorFactor : raw
+            let info = bands[band]
+            if info.peak * curvedScales[Int(clamped) & 255] + AACBooks.rounding < 1 {
+                factors[band] = -1
+            } else {
+                factors[band] = clamped
+                if info.inGroupPlus1 > activeBands { activeBands = info.inGroupPlus1 }
+            }
         }
-        return factors
+        return activeBands
     }
 
-    mutating func choices(_ factors: [Int?], bands: Int) -> (choices: [AACBandChoice], bits: Int) {
-        var choices: [AACBandChoice] = [], bits = 0
-        choices.reserveCapacity(layout.groups.count * bands)
-        var last = factors.lazy.compactMap { $0 }.first ?? 0
-        for group in layout.groups.indices {
-            let range = layout.bands(of: group).prefix(bands)
-            var costs: [SIMD16<Int32>] = []
-            costs.reserveCapacity(range.count)
-            for band in range {
-                if let factor = factors[band] { costs.append(probes[probe(band, factor)].costs) } else { costs.append(books.silence(quads: layout.range(band).count)) }
+    mutating func choices(_ factors: [Int32], bands active: Int, into choices: inout [AACBandChoice]) -> Int {
+        choices.removeAll(keepingCapacity: true)
+        let total = groupCount * active
+        if choices.capacity < total { choices.reserveCapacity(total) }
+        var last = 0
+        for factor in factors where factor >= 0 {
+            last = Int(factor)
+            break
+        }
+        var bits = 0
+        for group in 0 ..< groupCount {
+            let base = group * bandsPerGroup
+            costsBuffer.removeAll(keepingCapacity: true)
+            if costsBuffer.capacity < active { costsBuffer.reserveCapacity(active) }
+            for offset in 0 ..< active {
+                let band = base + offset
+                let factor = factors[band]
+                let info = bands[band]
+                if factor >= 0 {
+                    let key = band << 8 + Int(factor)
+                    let index = Int(knownCostIndex[key])
+                    if index >= 0 {
+                        costsBuffer.append(probeCosts[index])
+                    } else {
+                        let newIndex = probeCosts.count
+                        knownCostIndex[key] = Int16(newIndex)
+                        touched.append(key)
+                        var np = SIMD2<Float>.zero
+                        var bc = SIMD16<UInt16>.zero
+                        books.measure(quads: quads, start: info.start, end: info.end, factor: Int(factor), peak: info.peak, energy: info.energy, noisePrice: &np, bandCosts: &bc)
+                        knownNoisePrice[key] = np
+                        probeCosts.append(bc)
+                        costsBuffer.append(bc)
+                    }
+                } else {
+                    costsBuffer.append(books.silence(quads: info.end - info.start))
+                }
             }
-            let sections = books.sections(costs, isShort: layout.isShort)
-            bits += sections.bits
-            for (band, book) in zip(range, sections.books) {
-                let factor = book == 0 ? last : factors[band] ?? last
+            bits += books.sections(costsBuffer, isShort: isShort, states: &sectionStates, books: &sectionBooks)
+            for offset in 0 ..< active {
+                let band = base + offset
+                let book = sectionBooks[offset]
+                let raw = factors[band]
+                let factor = book == 0 ? last : (raw >= 0 ? Int(raw) : last)
                 if book > 0 { bits += books.stepBits(from: last, to: factor) }
-                choices.append(AACBandChoice(book: book, factor: factor, isSilent: factors[band] == nil))
+                choices.append(AACBandChoice(book: book, factor: factor, isSilent: raw < 0))
                 last = factor
             }
         }
-        return (choices, bits)
-    }
-
-    @inline(__always)
-    private mutating func probe(_ band: Int, _ factor: Int) -> Int {
-        let index = Int(known[band << 8 + factor])
-        return index >= 0 ? index : measured(band, factor)
+        return bits
     }
 
     @inline(never)
-    private mutating func measured(_ band: Int, _ factor: Int) -> Int {
-        let step = books.steps[factor], scale = books.curvedScales[factor], largest = Int(peaks[band] * scale + Self.rounding)
-        var noise = SIMD4<Float>.zero, lengths = AACBooks.Lengths()
-        for quad in quads[layout.range(band)] {
-            let level = Self.level(quad, scale), error = quad.size - step * books.power(level)
-            noise += error * error
-            books.add(level, sign: quad.line, largest: largest, to: &lengths)
-        }
-        let costs = books.costs(largest: largest, lengths: lengths)
-        known[band << 8 + factor] = Int32(probes.count)
-        probes.append(Probe(noise: noise.sum(), price: AACBooks.priceOfBit * Float(AACBooks.least(costs)), costs: costs))
-        return probes.count - 1
+    private static func fillProbe(books: AACBooks, quads: borrowing ContiguousArray<AACQuad>, start: Int, end: Int, factor: Int, peak: Float, energy: Float, key: Int, knownNoisePrice: inout ContiguousArray<SIMD2<Float>>, knownCostIndex: inout ContiguousArray<Int16>, touched: inout ContiguousArray<Int>, costs: inout ContiguousArray<SIMD16<UInt16>>) -> SIMD2<Float> {
+        let index = costs.count
+        knownCostIndex[key] = Int16(index)
+        touched.append(key)
+        var np = SIMD2<Float>.zero
+        var bc = SIMD16<UInt16>.zero
+        books.measure(quads: quads, start: start, end: end, factor: factor, peak: peak, energy: energy, noisePrice: &np, bandCosts: &bc)
+        knownNoisePrice[key] = np
+        costs.append(bc)
+        return np
     }
 
-    @inline(__always)
-    private static func level(_ quad: Quad, _ scale: Float) -> SIMD4<Int32> {
-        let value = quad.curved * scale + Self.rounding, shifted = value + Self.wholeNumbers
-        let bits = SIMD4(shifted.x.bitPattern, shifted.y.bitPattern, shifted.z.bitPattern, shifted.w.bitPattern)
-        let nearest = SIMD4<Int32>(truncatingIfNeeded: bits & 0x7f_ffff)
-        return nearest.replacing(with: nearest &- 1, where: shifted - Self.wholeNumbers .> value)
-    }
-
-    func write(_ choices: [AACBandChoice], bands: Int, to bits: inout AACBits) {
-        let coded = layout.groups.indices.flatMap { layout.bands(of: $0).prefix(bands) }
-        for (band, choice) in zip(coded, choices) where choice.book > 0 {
-            for index in layout.range(band) {
-                books.write(choice.isSilent ? .zero : Self.level(quads[index], books.curvedScales[choice.factor]), signs: quads[index].line, book: choice.book, to: &bits)
+    func write(_ choices: [AACBandChoice], bands active: Int, to bits: inout AACBits) {
+        var choiceIndex = 0
+        for group in 0 ..< groupCount {
+            let base = group * bandsPerGroup
+            for offset in 0 ..< active {
+                let choice = choices[choiceIndex]
+                choiceIndex += 1
+                if choice.book > 0 {
+                    let info = bands[base + offset]
+                    books.writeBand(quads: quads, start: info.start, end: info.end, scale: books.curvedScales[choice.factor & 255], book: choice.book, isSilent: choice.isSilent, to: &bits)
+                }
             }
         }
     }

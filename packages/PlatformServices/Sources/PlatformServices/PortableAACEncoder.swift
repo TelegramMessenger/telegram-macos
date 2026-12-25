@@ -52,10 +52,14 @@ private final class AACStream {
     private static let quietest: Float = 1e-20
 
     private let channels: Int
+    private let resamples: Bool
     private var resampler: AudioResampler
     private var encoder: AACFrameEncoder
     private var transients: [AACTransients]
     private var pending = [SIMD2<Float>](repeating: .zero, count: frame)
+    private var pendingStart = 0
+    private var soundBuffer: [SIMD2<Float>] = []
+    private var channelBuffers: [[Float]]
     private var sequence = AACWindowSequence.long
     private var isSudden: Bool?
 
@@ -63,32 +67,64 @@ private final class AACStream {
         guard let encoder = AACFrameEncoder(rate: configuration.outputSampleRate, channels: configuration.outputChannels, bitRate: configuration.bitRate) else { return nil }
         self.encoder = encoder
         channels = configuration.outputChannels
+        resamples = inputRate != configuration.outputSampleRate
         resampler = AudioResampler(from: inputRate, to: configuration.outputSampleRate)
         transients = [AACTransients](repeating: AACTransients(), count: channels)
+        channelBuffers = [[Float]](repeating: [Float](repeating: 0, count: 2 * Self.frame), count: channels)
     }
 
     func encode(_ buffer: PlatformAudioSampleBuffer) -> [Data] {
-        let sound = stride(from: 0, to: buffer.samples.count, by: buffer.channels).map { index -> SIMD2<Float> in
-            let frame = SIMD2(buffer.samples[index], buffer.samples[index + buffer.channels - 1])
-            let limited = pointwiseMin(pointwiseMax(frame, -Self.loudest), Self.loudest)
-            let audible = limited.replacing(with: 0, where: limited * limited .< Self.quietest) * Self.fullScale
-            return channels == 1 ? SIMD2(repeating: audible.sum() / 2) : audible
+        if resamples {
+            soundBuffer.removeAll(keepingCapacity: true)
+            Self.appendPrepared(buffer.samples, inputChannels: buffer.channels, outputChannels: channels, into: &soundBuffer)
+            resampler.write(soundBuffer, into: &pending)
+        } else {
+            Self.appendPrepared(buffer.samples, inputChannels: buffer.channels, outputChannels: channels, into: &pending)
         }
-        resampler.write(sound, into: &pending)
-        return drain(pending.count >= Self.lookahead ? (pending.count - Self.lookahead) / Self.frame + 1 : 0)
+        let available = pending.count - pendingStart
+        return drain(available >= Self.lookahead ? (available - Self.lookahead) / Self.frame + 1 : 0)
+    }
+
+    private static func appendPrepared(_ samples: [Float], inputChannels: Int, outputChannels: Int, into target: inout [SIMD2<Float>]) {
+        let frameCount = samples.count / inputChannels
+        if target.capacity < target.count + frameCount { target.reserveCapacity(target.count + frameCount) }
+        if inputChannels == 1 {
+            for index in 0 ..< frameCount {
+                let sample = samples[index]
+                let frame = SIMD2(sample, sample)
+                let limited = pointwiseMin(pointwiseMax(frame, -Self.loudest), Self.loudest)
+                let audible = limited.replacing(with: 0, where: limited * limited .< Self.quietest) * Self.fullScale
+                target.append(outputChannels == 1 ? SIMD2(repeating: audible.sum() / 2) : audible)
+            }
+        } else {
+            var index = 0
+            while index < samples.count {
+                let frame = SIMD2(samples[index], samples[index + 1])
+                let limited = pointwiseMin(pointwiseMax(frame, -Self.loudest), Self.loudest)
+                let audible = limited.replacing(with: 0, where: limited * limited .< Self.quietest) * Self.fullScale
+                target.append(outputChannels == 1 ? SIMD2(repeating: audible.sum() / 2) : audible)
+                index += 2
+            }
+        }
     }
 
     func finish() -> [Data] {
         resampler.finish(into: &pending)
-        let count = (pending.count + Self.frame - 1) / Self.frame
+        let available = pending.count - pendingStart
+        let count = (available + Self.frame - 1) / Self.frame
         pending += repeatElement(.zero, count: Self.lookahead)
         return drain(count)
     }
 
     private func drain(_ count: Int) -> [Data] {
-        let packets = (0 ..< count).map { index -> Data in
-            let start = index * Self.frame
-            let isSudden = self.isSudden ?? hasTransient(at: start + Self.attacks), isNextSudden = hasTransient(at: start + Self.attacks + Self.frame)
+        guard count > 0 else { return [] }
+        var packets: [Data] = []
+        packets.reserveCapacity(count)
+        let windowLength = 2 * Self.frame
+        for index in 0 ..< count {
+            let start = pendingStart + index * Self.frame
+            let isSudden = self.isSudden ?? hasTransient(at: start + Self.attacks)
+            let isNextSudden = hasTransient(at: start + Self.attacks + Self.frame)
             switch (sequence, isSudden, isNextSudden) {
             case (_, true, _), (.short, _, true): sequence = .short
             case (.short, _, _): sequence = .stop
@@ -96,16 +132,33 @@ private final class AACStream {
             default: sequence = .long
             }
             self.isSudden = isNextSudden
-            return encoder.encode((0 ..< channels).map { channel in pending[start ..< start + 2 * Self.frame].map { $0[channel] } }, sequence: sequence)
+            if channels == 1 {
+                for offset in 0 ..< windowLength {
+                    channelBuffers[0][offset] = pending[start + offset].x
+                }
+            } else {
+                for offset in 0 ..< windowLength {
+                    let pair = pending[start + offset]
+                    channelBuffers[0][offset] = pair.x
+                    channelBuffers[1][offset] = pair.y
+                }
+            }
+            packets.append(encoder.encode(channelBuffers, sequence: sequence))
         }
-        pending.removeFirst(count * Self.frame)
+        pendingStart += count * Self.frame
+        if pendingStart >= 4 * Self.frame {
+            pending.removeFirst(pendingStart)
+            pendingStart = 0
+        }
         return packets
     }
 
     private func hasTransient(at start: Int) -> Bool {
-        transients.indices.reduce(false) { found, channel in
-            transients[channel].find(in: pending[start ..< start + Self.frame].lazy.map { $0[channel] }) || found
+        var found = transients[0].find(in: pending, start: start, channel: 0)
+        if channels == 2 {
+            found = transients[1].find(in: pending, start: start, channel: 1) || found
         }
+        return found
     }
 }
 
@@ -115,14 +168,34 @@ private struct AACTransients {
     private var last: Float = 0
     private var average: Float = 0
 
-    mutating func find<Samples: Collection>(in samples: Samples) -> Bool where Samples.Element == Float {
-        var (found, energy) = (false, Float(0))
-        for (index, sample) in samples.enumerated() {
-            energy += (sample - last) * (sample - last)
-            last = sample
-            guard index % AACTransform.shortFrame == AACTransform.shortFrame - 1 else { continue }
+    mutating func find(in samples: [SIMD2<Float>], start: Int, channel: Int) -> Bool {
+        var found = false
+        var offset = 0
+        while offset < AACTransform.frame {
+            var energy: Float = 0
+            let blockEnd = offset + AACTransform.shortFrame
+            if channel == 0 {
+                var i = offset
+                while i < blockEnd {
+                    let sample = samples[start + i].x
+                    let diff = sample - last
+                    energy += diff * diff
+                    last = sample
+                    i += 1
+                }
+            } else {
+                var i = offset
+                while i < blockEnd {
+                    let sample = samples[start + i].y
+                    let diff = sample - last
+                    energy += diff * diff
+                    last = sample
+                    i += 1
+                }
+            }
             if energy > max(Self.quietest, Self.ratio * average) { found = true }
-            (average, energy) = (0.7 * average + 0.3 * energy, 0)
+            average = 0.7 * average + 0.3 * energy
+            offset = blockEnd
         }
         return found
     }

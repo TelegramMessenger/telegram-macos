@@ -25,13 +25,28 @@ struct AACMasking {
         below = zip(barks, barks.dropFirst()).map { Float(pow(10, -3 * ($1 - $0))) } + [0]
     }
 
-    func thresholds(_ energies: ArraySlice<Float>, windows: Int) -> [Float] {
-        var result = energies.map { $0 * Self.ratio }
-        for band in result.indices.dropFirst() { result[band] = max(result[band], result[band - 1] * above[band]) }
-        for band in result.indices.dropLast().reversed() { result[band] = max(result[band], result[band + 1] * below[band]) }
-        return result.indices.map { band in
-            let threshold = max(result[band], quiet[band] * Float(windows))
-            return threshold * pow(threshold / Float(widths[band] * windows), -Self.favorOfLoudBands)
+    func appendThresholds(for energies: [Float], range: Range<Int>, windows: Int, into output: inout [Float], scratch: inout [Float]) {
+        let count = range.count
+        scratch.removeAll(keepingCapacity: true)
+        if scratch.capacity < count { scratch.reserveCapacity(count) }
+        let start = range.lowerBound
+        for band in 0 ..< count {
+            scratch.append(energies[start + band] * Self.ratio)
+        }
+        if count > 1 {
+            for band in 1 ..< count {
+                scratch[band] = max(scratch[band], scratch[band - 1] * above[band])
+            }
+            var band = count - 2
+            while band >= 0 {
+                scratch[band] = max(scratch[band], scratch[band + 1] * below[band])
+                band -= 1
+            }
+        }
+        let windowScale = Float(windows)
+        for band in 0 ..< count {
+            let threshold = max(scratch[band], quiet[band] * windowScale)
+            output.append(threshold * pow(threshold / Float(widths[band] * windows), -Self.favorOfLoudBands))
         }
     }
 

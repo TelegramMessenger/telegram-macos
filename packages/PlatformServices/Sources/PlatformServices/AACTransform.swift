@@ -14,39 +14,30 @@ struct AACTransform {
     static let shortWindows = 8
 
     private static let flat = (frame - shortFrame) / 2
-    private let sine = (0 ..< frame).map { Float(sin(Double.pi / Double(2 * frame) * (Double($0) + 0.5))) }
-    private let kaiser = Self.kaiser(frame, 4)
-    private let short = Self.kaiser(shortFrame, 6)
-    private let steep = [Float](repeating: 0, count: flat) + Self.kaiser(shortFrame, 6) + [Float](repeating: 1, count: flat)
-    private var longCosine = CosineTransform(size: frame)
-    private var shortCosine = CosineTransform(size: shortFrame)
-    private var windowed = [Float](repeating: 0, count: 2 * frame)
+    private static let sine = ContiguousArray((0 ..< frame).map { Float(sin(Double.pi / Double(2 * frame) * (Double($0) + 0.5))) })
+    private static let kaiserLong = ContiguousArray(Self.kaiser(frame, 4))
+    private static let short = ContiguousArray(Self.kaiser(shortFrame, 6))
+    private static let steep = ContiguousArray([Float](repeating: 0, count: flat) + Array(short) + [Float](repeating: 1, count: flat))
+    private static let longTables = CosineTables(size: frame)
+    private static let shortTables = CosineTables(size: shortFrame)
 
-    mutating func spectrum(of samples: [Float], sequence: AACWindowSequence, shapes: (left: AACWindowShape, right: AACWindowShape)) -> [Float] {
-        var lines = [Float](repeating: 0, count: Self.frame)
+    private var longCosine = CosineTransform(tables: longTables)
+    private var shortCosine = CosineTransform(tables: shortTables)
+
+    mutating func spectrum(of samples: [Float], sequence: AACWindowSequence, shapes: (left: AACWindowShape, right: AACWindowShape), into lines: inout [Float]) {
+        if lines.count != Self.frame { lines = [Float](repeating: 0, count: Self.frame) }
         guard sequence == .short else {
-            let left = sequence == .stop ? steep : slope(shapes.left), right = sequence == .start ? steep : slope(shapes.right)
-            for index in 0 ..< Self.frame {
-                let mirrored = 2 * Self.frame - 1 - index
-                windowed[index] = samples[index] * left[index]
-                windowed[mirrored] = samples[mirrored] * right[index]
-            }
-            longCosine.transform(windowed, into: &lines, at: 0)
-            return lines
+            let left = sequence == .stop ? Self.steep : Self.slope(shapes.left), right = sequence == .start ? Self.steep : Self.slope(shapes.right)
+            longCosine.transformWindowed(samples, base: 0, left: left, right: right, into: &lines, at: 0)
+            return
         }
+        let shortWindow = Self.short
         for window in 0 ..< Self.shortWindows {
-            let start = Self.flat + window * Self.shortFrame
-            for index in 0 ..< Self.shortFrame {
-                let mirrored = 2 * Self.shortFrame - 1 - index
-                windowed[index] = samples[start + index] * short[index]
-                windowed[mirrored] = samples[start + mirrored] * short[index]
-            }
-            shortCosine.transform(windowed, into: &lines, at: window * Self.shortFrame)
+            shortCosine.transformWindowed(samples, base: Self.flat + window * Self.shortFrame, left: shortWindow, right: shortWindow, into: &lines, at: window * Self.shortFrame)
         }
-        return lines
     }
 
-    private func slope(_ shape: AACWindowShape) -> [Float] { shape == .sine ? sine : kaiser }
+    private static func slope(_ shape: AACWindowShape) -> ContiguousArray<Float> { shape == .sine ? sine : kaiserLong }
 
     private static func kaiser(_ size: Int, _ alpha: Double) -> [Float] {
         let weights = (0 ... size).map { KaiserWindow.weight(2 * Double($0) / Double(size) - 1, shape: Double.pi * alpha) }
@@ -59,101 +50,175 @@ struct AACTransform {
     }
 }
 
-private struct CosineTransform {
-    private struct Points {
-        var real: SIMD4<Float>
-        var imaginary: SIMD4<Float>
+private struct CosinePoints {
+    var real: SIMD4<Float>
+    var imaginary: SIMD4<Float>
 
-        @inline(__always)
-        static func + (a: Points, b: Points) -> Points { Points(real: a.real + b.real, imaginary: a.imaginary + b.imaginary) }
-
-        @inline(__always)
-        static func - (a: Points, b: Points) -> Points { Points(real: a.real - b.real, imaginary: a.imaginary - b.imaginary) }
-
-        @inline(__always)
-        static func * (a: Points, b: Points) -> Points {
-            Points(real: a.real * b.real - a.imaginary * b.imaginary, imaginary: a.real * b.imaginary + a.imaginary * b.real)
-        }
+    @inline(__always)
+    static func + (a: CosinePoints, b: CosinePoints) -> CosinePoints {
+        CosinePoints(real: a.real + b.real, imaginary: a.imaginary + b.imaginary)
     }
 
-    private let size: Int
-    private let twiddles: [Points]
-    private let roots: [Points]
-    private var points: [Points]
-    private var spare: [Points]
+    @inline(__always)
+    static func - (a: CosinePoints, b: CosinePoints) -> CosinePoints {
+        CosinePoints(real: a.real - b.real, imaginary: a.imaginary - b.imaginary)
+    }
+
+    @inline(__always)
+    static func * (a: CosinePoints, b: CosinePoints) -> CosinePoints {
+        CosinePoints(real: a.real * b.real - a.imaginary * b.imaginary, imaginary: a.real * b.imaginary + a.imaginary * b.real)
+    }
+}
+
+private final class CosineTables {
+    let size: Int
+    let twiddles: ContiguousArray<CosinePoints>
+    let roots: ContiguousArray<CosinePoints>
+    let secondStageRoots: ContiguousArray<CosinePoints>
+    let scalarRoots: ContiguousArray<CosinePoints>
 
     init(size: Int) {
         self.size = size
         let half = size / 2
-        twiddles = Self.roots(half / 4) { -($0 + 0.125) / Double(2 * size) }
-        roots = Self.roots(half / 8) { -$0 / Double(half) }
-        points = [Points](repeating: Points(real: .zero, imaginary: .zero), count: half / 4)
+        let twiddles = Self.makeRoots(half / 4) { -($0 + 0.125) / Double(2 * size) }
+        let roots = Self.makeRoots(half / 8) { -$0 / Double(half) }
+        self.twiddles = twiddles
+        self.roots = roots
+        secondStageRoots = ContiguousArray(roots.map { root in
+            CosinePoints(real: SIMD4(root.real.x, root.real.x, root.real.z, root.real.z),
+                         imaginary: SIMD4(root.imaginary.x, root.imaginary.x, root.imaginary.z, root.imaginary.z))
+        })
+        scalarRoots = ContiguousArray(roots.map { root in
+            CosinePoints(real: SIMD4(repeating: root.real.x), imaginary: SIMD4(repeating: root.imaginary.x))
+        })
+    }
+
+    private static func makeRoots(_ count: Int, turns: (Double) -> Double) -> ContiguousArray<CosinePoints> {
+        ContiguousArray((0 ..< count).map { group in
+            let angles = (0 ..< 4).map { 2 * Double.pi * turns(Double(4 * group + $0)) }
+            return CosinePoints(real: SIMD4(angles.map { Float(cos($0)) }), imaginary: SIMD4(angles.map { Float(sin($0)) }))
+        })
+    }
+}
+
+private struct CosineTransform {
+    private let tables: CosineTables
+    private var points: ContiguousArray<CosinePoints>
+    private var spare: ContiguousArray<CosinePoints>
+
+    init(tables: CosineTables) {
+        self.tables = tables
+        let count = tables.size / 8
+        points = ContiguousArray(repeating: CosinePoints(real: .zero, imaginary: .zero), count: count)
         spare = points
     }
 
-    private static func roots(_ count: Int, turns: (Double) -> Double) -> [Points] {
-        (0 ..< count).map { group in
-            let angles = (0 ..< 4).map { 2 * Double.pi * turns(Double(4 * group + $0)) }
-            return Points(real: SIMD4(angles.map { Float(cos($0)) }), imaginary: SIMD4(angles.map { Float(sin($0)) }))
-        }
+    @inline(__always)
+    private static func up(_ samples: [Float], _ base: Int, _ window: borrowing ContiguousArray<Float>, _ index: Int) -> SIMD4<Float> {
+        SIMD4(samples[base + index], samples[base + index + 2], samples[base + index + 4], samples[base + index + 6])
+            * SIMD4(window[index], window[index + 2], window[index + 4], window[index + 6])
     }
 
     @inline(__always)
-    private static func everySecond(_ input: [Float], from start: Int) -> SIMD4<Float> {
-        SIMD4(input[start], input[start + 2], input[start + 4], input[start + 6])
+    private static func down(_ samples: [Float], _ base: Int, _ window: borrowing ContiguousArray<Float>, _ index: Int) -> SIMD4<Float> {
+        SIMD4(samples[base + index], samples[base + index - 2], samples[base + index - 4], samples[base + index - 6])
+            * SIMD4(window[index], window[index - 2], window[index - 4], window[index - 6])
     }
 
     @inline(__always)
-    private static func everySecond(_ input: [Float], downFrom start: Int) -> SIMD4<Float> {
-        SIMD4(input[start], input[start - 2], input[start - 4], input[start - 6])
+    private static func upMirrored(_ samples: [Float], _ base: Int, _ size2: Int, _ window: borrowing ContiguousArray<Float>, _ index: Int) -> SIMD4<Float> {
+        let m = size2 - 1 - index
+        return SIMD4(samples[base + index], samples[base + index + 2], samples[base + index + 4], samples[base + index + 6])
+            * SIMD4(window[m], window[m - 2], window[m - 4], window[m - 6])
     }
 
-    mutating func transform(_ input: [Float], into output: inout [Float], at start: Int) {
-        let half = size / 2, groups = size / 16
+    @inline(__always)
+    private static func downMirrored(_ samples: [Float], _ base: Int, _ size2: Int, _ window: borrowing ContiguousArray<Float>, _ index: Int) -> SIMD4<Float> {
+        let m = size2 - 1 - index
+        return SIMD4(samples[base + index], samples[base + index - 2], samples[base + index - 4], samples[base + index - 6])
+            * SIMD4(window[m], window[m + 2], window[m + 4], window[m + 6])
+    }
+
+    mutating func transformWindowed(_ samples: [Float], base: Int, left: borrowing ContiguousArray<Float>, right: borrowing ContiguousArray<Float>, into output: inout [Float], at start: Int) {
+        let size = tables.size, size2 = 2 * size, half = size / 2, groups = size / 16
+        let twiddles = tables.twiddles
+        precondition(base >= 0 && base + size2 <= samples.count && left.count == size && right.count == size && points.count == 2 * groups && twiddles.count == 2 * groups && start >= 0 && start + size <= output.count)
         for group in 0 ..< groups {
             let low = 8 * group
-            let first = Points(real: -Self.everySecond(input, downFrom: 3 * half - 1 - low) - Self.everySecond(input, from: 3 * half + low),
-                               imaginary: Self.everySecond(input, downFrom: half - 1 - low) - Self.everySecond(input, from: half + low))
-            let second = Points(real: Self.everySecond(input, from: low) - Self.everySecond(input, downFrom: size - 1 - low),
-                                imaginary: -Self.everySecond(input, from: size + low) - Self.everySecond(input, downFrom: 2 * size - 1 - low))
+            let first = CosinePoints(
+                real: -Self.downMirrored(samples, base, size2, right, 3 * half - 1 - low) - Self.upMirrored(samples, base, size2, right, 3 * half + low),
+                imaginary: Self.down(samples, base, left, half - 1 - low) - Self.up(samples, base, left, half + low)
+            )
+            let second = CosinePoints(
+                real: Self.up(samples, base, left, low) - Self.down(samples, base, left, size - 1 - low),
+                imaginary: -Self.upMirrored(samples, base, size2, right, size + low) - Self.downMirrored(samples, base, size2, right, size2 - 1 - low)
+            )
             points[group] = first * twiddles[group]
             points[groups + group] = second * twiddles[groups + group]
         }
         turn()
-        for group in 0 ..< 2 * groups {
-            let turned = points[group] * twiddles[group], rising = 2 * turned.real, falling = -2 * turned.imaginary
-            for lane in 0 ..< 4 {
-                output[start + 8 * group + 2 * lane] = rising[lane]
-                output[start + size - 1 - 8 * group - 2 * lane] = falling[lane]
-            }
+        for group in 0 ..< groups {
+            let first = points[group], second = points[groups + group]
+            let low = (first + second) * twiddles[group]
+            let high = (first - second) * twiddles[groups + group]
+            let r0 = 2 * low.real, f0 = -2 * low.imaginary
+            let r1 = 2 * high.real, f1 = -2 * high.imaginary
+            let rs0 = start + 8 * group, fs0 = start + size - 1 - 8 * group
+            output[rs0] = r0.x; output[fs0] = f0.x
+            output[rs0 + 2] = r0.y; output[fs0 - 2] = f0.y
+            output[rs0 + 4] = r0.z; output[fs0 - 4] = f0.z
+            output[rs0 + 6] = r0.w; output[fs0 - 6] = f0.w
+            let rs1 = start + 8 * (groups + group), fs1 = start + size - 1 - 8 * (groups + group)
+            output[rs1] = r1.x; output[fs1] = f1.x
+            output[rs1 + 2] = r1.y; output[fs1 - 2] = f1.y
+            output[rs1 + 4] = r1.z; output[fs1 - 4] = f1.z
+            output[rs1 + 6] = r1.w; output[fs1 - 6] = f1.w
         }
     }
 
     private mutating func turn() {
         let half = points.count / 2
+        let roots = tables.roots
+        let secondStage = tables.secondStageRoots
+        let scalarRoots = tables.scalarRoots
+        precondition(points.count == 2 * half && spare.count == 2 * half && roots.count >= half && secondStage.count >= half && scalarRoots.count >= half)
         for group in 0 ..< half {
-            let sum = points[group] + points[half + group], turned = (points[group] - points[half + group]) * roots[group]
+            let first = points[group], second = points[half + group]
+            let sum = first + second, turned = (first - second) * roots[group]
             let (low, high) = Self.woven(sum.real, turned.real), (lower, higher) = Self.woven(sum.imaginary, turned.imaginary)
-            spare[2 * group] = Points(real: low, imaginary: lower)
-            spare[2 * group + 1] = Points(real: high, imaginary: higher)
+            spare[2 * group] = CosinePoints(real: low, imaginary: lower)
+            spare[2 * group + 1] = CosinePoints(real: high, imaginary: higher)
         }
         swap(&points, &spare)
         for group in 0 ..< half {
-            let real = roots[group].real, imaginary = roots[group].imaginary
-            let root = Points(real: SIMD4(real.x, real.x, real.z, real.z), imaginary: SIMD4(imaginary.x, imaginary.x, imaginary.z, imaginary.z))
-            let sum = points[group] + points[half + group], turned = (points[group] - points[half + group]) * root
-            spare[2 * group] = Points(real: SIMD4(lowHalf: sum.real.lowHalf, highHalf: turned.real.lowHalf),
-                                      imaginary: SIMD4(lowHalf: sum.imaginary.lowHalf, highHalf: turned.imaginary.lowHalf))
-            spare[2 * group + 1] = Points(real: SIMD4(lowHalf: sum.real.highHalf, highHalf: turned.real.highHalf),
-                                          imaginary: SIMD4(lowHalf: sum.imaginary.highHalf, highHalf: turned.imaginary.highHalf))
+            let first = points[group], second = points[half + group]
+            let sum = first + second, turned = (first - second) * secondStage[group]
+            spare[2 * group] = CosinePoints(real: SIMD4(lowHalf: sum.real.lowHalf, highHalf: turned.real.lowHalf),
+                                            imaginary: SIMD4(lowHalf: sum.imaginary.lowHalf, highHalf: turned.imaginary.lowHalf))
+            spare[2 * group + 1] = CosinePoints(real: SIMD4(lowHalf: sum.real.highHalf, highHalf: turned.real.highHalf),
+                                                imaginary: SIMD4(lowHalf: sum.imaginary.highHalf, highHalf: turned.imaginary.highHalf))
         }
         swap(&points, &spare)
-        var stride = 1
-        while stride <= half {
-            for group in 0 ..< half {
-                let start = group & ~(stride - 1), corner = roots[start], first = points[group], second = points[half + group]
-                spare[start + group] = first + second
-                spare[start + stride + group] = (first - second) * Points(real: SIMD4(repeating: corner.real.x), imaginary: SIMD4(repeating: corner.imaginary.x))
+        for group in 0 ..< half {
+            let first = points[group], second = points[half + group]
+            spare[2 * group] = first + second
+            spare[2 * group + 1] = (first - second) * scalarRoots[group]
+        }
+        swap(&points, &spare)
+        var stride = 2
+        while stride < half {
+            var blockStart = 0
+            while blockStart + stride <= half {
+                let corner = scalarRoots[blockStart]
+                let destLow = 2 * blockStart, destHigh = destLow + stride
+                precondition(destHigh + stride <= spare.count)
+                for offset in 0 ..< stride {
+                    let group = blockStart + offset
+                    let first = points[group], second = points[half + group]
+                    spare[destLow + offset] = first + second
+                    spare[destHigh + offset] = (first - second) * corner
+                }
+                blockStart += stride
             }
             swap(&points, &spare)
             stride *= 2
