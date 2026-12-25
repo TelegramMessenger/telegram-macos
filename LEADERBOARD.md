@@ -37,12 +37,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14506 | Legend | 201 | 120 | 2665 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12370 | Legend | 745 | 114 | 1351 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14544 | Legend | 201 | 120 | 2703 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12420 | Legend | 745 | 114 | 1401 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
 | 5 | [@vedma1337](https://github.com/vedma1337) | 6012 | Legend | 154 | 39 | 1533 |
-| 6 | [@lincoln-study](https://github.com/lincoln-study) | 5886 | Legend | 108 | 67 | 138 |
+| 6 | [@lincoln-study](https://github.com/lincoln-study) | 5901 | Legend | 108 | 67 | 153 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
@@ -93,8 +93,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 54 | [@SrlDnk](https://github.com/SrlDnk) | 732 | Legend | 23 | 6 | – |
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 56 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 57 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
-| 58 | [@govbss-spec](https://github.com/govbss-spec) | 657 | Legend | 16 | 7 | 6 |
+| 57 | [@govbss-spec](https://github.com/govbss-spec) | 667 | Legend | 17 | 7 | 6 |
+| 58 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
 | 59 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 60 | [@larrymandes](https://github.com/larrymandes) | 623 | Legend | 33 | 2 | 29 |
 | 61 | [@VolokhMike](https://github.com/VolokhMike) | 619 | Legend | 8 | 5 | 183 |
