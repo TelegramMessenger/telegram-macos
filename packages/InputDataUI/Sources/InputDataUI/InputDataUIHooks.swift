@@ -21,14 +21,10 @@ public struct InputDataUIHooks {
         self.globalLinkExecutor = globalLinkExecutor
     }
 
-    private static var installed: InputDataUIHooks?
-
-    static var current: InputDataUIHooks? {
-        return installed
-    }
+    public private(set) static var current: InputDataUIHooks?
 
     public static var shared: InputDataUIHooks {
-        guard let hooks = installed else {
+        guard let hooks = current else {
             preconditionFailure("Install InputDataUIHooks before using input controllers")
         }
         return hooks
@@ -36,7 +32,7 @@ public struct InputDataUIHooks {
 
     public static func install(_ hooks: InputDataUIHooks) {
         precondition(Thread.isMainThread)
-        installed = hooks
+        current = hooks
         #if !os(macOS)
         PortableWindow.commands = { KeyboardShortcut(event: $0).map(Shortcuts.shared.commands) ?? [] }
         #endif

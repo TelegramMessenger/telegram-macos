@@ -107,7 +107,7 @@ func installLoomEngines() {
     menuIconFrames.registerNames(Platform.current.application.registerNativeImage)
     LoomImageNames.named = TelegramVectorIcons.bundledNamed
     LoomSkinHost.bundledIcons = bundledIconsContext
-    InlineStickerLayerHooks.install(InlineStickerLayerHooks(loomTheme: { telegramLoomUI.refreshTheme().theme }))
+    PremiumStatusControl.prefetch()
     TelegramPeerAvatars.resolver = { account, peerIds in
         combineLatest(TelegramEngine(account: account).data.subscribe(EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) })), HiddenChatsContext.context(for: account).visibility)
         |> map { peers, visibility in peerIds.compactMap { id in id == account.peerId || visibility.allowsActivity(from: id) ? peers[id]??._asPeer() : nil } }
