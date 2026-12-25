@@ -1,4 +1,5 @@
 @testable import ContentDigest
+import Foundation
 import XCTest
 
 final class SHA512DigestTests: XCTestCase {
@@ -25,7 +26,18 @@ final class SHA512DigestTests: XCTestCase {
 
     func testLengthsAroundBlockBoundaries() {
         for (count, digest) in Self.patternDigests {
-            XCTAssertEqual(hex((0..<count).map { UInt8(truncatingIfNeeded: $0 * 31 + 7) }), digest, "\(count) bytes")
+            let bytes = (0..<count).map { UInt8(truncatingIfNeeded: $0 * 31 + 7) }
+            XCTAssertEqual(hex(bytes), digest, "\(count) bytes")
+            var hasher = SHA512Digest.Hasher()
+            var offset = 0
+            for piece in [1, 7, 63, 127, 128, 129, 255] {
+                guard offset < bytes.count else { break }
+                let end = min(bytes.count, offset + piece)
+                hasher.update(bytes[offset ..< end])
+                offset = end
+            }
+            if offset < bytes.count { hasher.update(Data(bytes[offset...])) }
+            XCTAssertEqual(SHA256Digest.hexadecimal(hasher.finalize()), digest, "streamed \(count) bytes")
         }
     }
 }

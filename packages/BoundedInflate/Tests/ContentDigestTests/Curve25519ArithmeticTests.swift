@@ -51,16 +51,30 @@ final class Curve25519ArithmeticTests: XCTestCase {
             XCTAssertEqual((element + element).squared, (element + element) * (element + element), "\(value)")
             XCTAssertEqual((.zero - element).squared, element * element, "\(value)")
             if element != .zero { XCTAssertEqual(element.inverse * element, .one, "\(value)") }
+            let small: UInt64 = 121665
+            XCTAssertEqual(element.scaled(bySmall: small), element * Curve25519Field(small), "\(value)")
+            XCTAssertEqual(element.plus(element).scaled(bySmall: small), (element + element) * Curve25519Field(small), "\(value)")
+        }
+        let nonZero = Self.edges.map(Curve25519Field.init(words:)).filter { $0 != .zero }
+        let inverses = Curve25519Field.batchInverse(nonZero)
+        XCTAssertEqual(inverses.count, nonZero.count)
+        for (value, inv) in zip(nonZero, inverses) {
+            XCTAssertEqual(inv, value.inverse)
+            XCTAssertEqual(value * inv, .one)
         }
     }
 
     func testBothWaysToMultiplyTheBasePointAgree() {
         var scalars: [[UInt64]] = (0..<40).map { [$0, 0, 0, 0] }
-        for bit in 0..<253 {
+        for bit in 0..<256 {
             var scalar: [UInt64] = [0, 0, 0, 0]
             scalar[bit / 64] = 1 << UInt64(bit % 64)
             scalars.append(scalar)
         }
+        scalars.append([.max, .max, .max, .max])
+        scalars.append([.max, .max, .max, .max >> 1])
+        scalars.append([0, 0, 0, 0x8000_0000_0000_0000])
+        scalars.append([0x8888_8888_8888_8888, 0x8888_8888_8888_8888, 0x8888_8888_8888_8888, 0x8888_8888_8888_8888])
         for _ in 0..<100 { scalars.append(Ed25519.reduced(words(8))) }
         for scalar in scalars {
             let secret = EdwardsPoint.baseMultiplied(bySecret: scalar).words

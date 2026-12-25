@@ -1,34 +1,38 @@
 struct MontgomeryPoint {
-    private static let coefficient = Curve25519Field(121665)
-
-    private let x, z: Curve25519Field
+    private static let coefficient: UInt64 = 121665
 
     static func multiple(of u: Curve25519Field, bySecret scalar: [UInt64]) -> Curve25519Field {
-        var lower = MontgomeryPoint(x: .one, z: .zero), upper = MontgomeryPoint(x: u, z: .one)
-        for bit in (0..<255).reversed() {
-            let mask = 0 &- (scalar[bit / 64] >> UInt64(bit % 64) & 1)
-            let sum = lower.adding(upper, difference: u)
-            let doubled = lower.replaced(by: upper, where: mask).doubled
-            lower = doubled.replaced(by: sum, where: mask)
-            upper = sum.replaced(by: doubled, where: mask)
+        let s0 = scalar[0], s1 = scalar[1], s2 = scalar[2], s3 = scalar[3]
+        var x2 = Curve25519Field.one, z2 = Curve25519Field.zero
+        var x3 = u, z3 = Curve25519Field.one
+        var swapState: UInt64 = 0
+        var bit = 254
+        while bit >= 0 {
+            let word = bit >= 192 ? s3 : (bit >= 128 ? s2 : (bit >= 64 ? s1 : s0))
+            let current = (word &>> UInt64(bit & 63)) & 1
+            let swapMask = 0 &- (swapState ^ current)
+            swapState = current
+            Curve25519Field.swap(&x2, &x3, where: swapMask)
+            Curve25519Field.swap(&z2, &z3, where: swapMask)
+
+            let a = x2.plus(z2)
+            let aa = a.squared
+            let b = x2.minus(z2)
+            let bb = b.squared
+            let e = aa.minus(bb)
+            let c = x3.plus(z3)
+            let d = x3.minus(z3)
+            let da = d * a
+            let cb = c * b
+            x3 = da.plus(cb).squared
+            z3 = u * da.minus(cb).squared
+            x2 = aa * bb
+            z2 = e * aa.plus(e.scaled(bySmall: Self.coefficient))
+            bit -= 1
         }
-        return lower.x * lower.z.inverse
-    }
-
-    private var doubled: MontgomeryPoint {
-        let sum = x + z, difference = x - z
-        let sumSquare = sum * sum, differenceSquare = difference * difference
-        let product = sumSquare - differenceSquare
-        return MontgomeryPoint(x: sumSquare * differenceSquare, z: product * (sumSquare + Self.coefficient * product))
-    }
-
-    private func adding(_ other: MontgomeryPoint, difference u: Curve25519Field) -> MontgomeryPoint {
-        let first = (x + z) * (other.x - other.z), second = (x - z) * (other.x + other.z)
-        let sum = first + second, difference = first - second
-        return MontgomeryPoint(x: sum * sum, z: u * (difference * difference))
-    }
-
-    private func replaced(by other: MontgomeryPoint, where mask: UInt64) -> MontgomeryPoint {
-        MontgomeryPoint(x: x.replaced(by: other.x, where: mask), z: z.replaced(by: other.z, where: mask))
+        let finalMask = 0 &- swapState
+        Curve25519Field.swap(&x2, &x3, where: finalMask)
+        Curve25519Field.swap(&z2, &z3, where: finalMask)
+        return x2 * z2.inverse
     }
 }
