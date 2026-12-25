@@ -1,6 +1,13 @@
 // swift-tools-version:5.9
 
+import Foundation
 import PackageDescription
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
 
 let deps: [(String, String)] = [
     ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("BusinessUI", "../BusinessUI"), ("CallsUI", "../CallsUI"), ("ChatCore", "../ChatCore"), ("ChatExportUI", "../ChatExportUI"), ("ChatHistoryModel", "../ChatHistoryModel"), ("ChatListUI", "../ChatListUI"), ("ChatMessageContent", "../ChatMessageContent"), ("ChatModeTypes", "../ChatModeTypes"), ("DataUsageUI", "../DataUsageUI"),
@@ -23,13 +30,8 @@ let package = Package(
         ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
         .testTarget(name: "AppWiringTests", dependencies: [
             "AppWiring",
-            .product(name: "FeatureNavigation", package: "FeatureNavigation"),
-            .product(name: "GroupCallScreenUI", package: "GroupCallScreenUI"),
-            .product(name: "InputDataUI", package: "InputDataUI"),
-            .product(name: "LoomCore", package: "Loom"),
-            .product(name: "LoomUI", package: "Loom"),
-            .product(name: "PollResultsUI", package: "PollResultsUI"),
-            .product(name: "SharedCore", package: "SharedCore"),
-        ]),
+            .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomNavigation", package: "Loom"),
+            .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+        ] + ["FeatureNavigation", "GroupCallScreenUI", "HiddenChats", "InputDataUI", "LoomTelegram", "PeerMediaUI", "PlatformServices", "PollResultsUI", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) }, exclude: portableOnly ? [] : ["Portable"]),
     ]
 )
