@@ -1,5 +1,5 @@
 {
-  "total": 328,
+  "total": 329,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -146,7 +146,7 @@
     "LoomCompilerXPC": ["LoomAssetHelper", "LoomAssetHelperServer", "LoomCompilerContract", "LoomCompilerCore", "LoomCompilerServer", "LoomCompilerXPC", "LoomTelegramAddons"],
     "LoomPlugins": ["LoomPluginPublish", "LoomPluginPublishing", "LoomPlugins", "LoomPluginsCore"],
     "LoomStore": ["DeveloperSocket", "LoomDeveloperBridge", "LoomDeveloperClient", "LoomStore", "LoomUpdates"],
-    "LoomTelegram": ["LoomTelegram", "loom-screens"],
+    "LoomTelegram": ["LoomDocumentTesting", "LoomTelegram", "loom-screens"],
     "LoomTelegramAPI": ["LoomTelegramAPI", "TextDetection"],
     "LoomTelegramCLI": ["loomc-telegram"],
     "LoomWidgets": ["LoomWidgets"],
