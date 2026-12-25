@@ -72,7 +72,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
 
     func testEveryPageShowsTheDateOfItsFirstMessage() throws {
         let directory = try makeDirectory()
-        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2)
+        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2, locale: Locale(identifier: "en_US"))
         var message = ExportMessageModel(
             id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
             forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
@@ -84,12 +84,30 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         }
         _ = try writer.finish()
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
         formatter.dateFormat = "d MMMM yyyy"
         let date = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
 
         for name in ["messages.html", "messages2.html", "messages3.html"] {
             let page = try String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)
             XCTAssertEqual(page.components(separatedBy: "\n\(date)\n").count, 2, name)
+        }
+    }
+
+    func testDatesUseTheLanguageOfTheSystem() throws {
+        for (identifier, month) in [("ru-RU", "ноября"), ("de-DE", "November"), ("fr-FR", "novembre"), ("ja-JP", "11月")] {
+            let directory = try makeDirectory()
+            let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", locale: Locale(identifier: identifier))
+            try writer.begin()
+            try writer.appendMessage(ExportMessageModel(
+                id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
+                forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
+            ))
+            let page = try String(contentsOf: writer.finish(), encoding: .utf8)
+            let day = Calendar(identifier: .gregorian).component(.day, from: Date(timeIntervalSince1970: 1_700_000_000))
+
+            XCTAssertTrue(page.contains("\n\(day) \(month) 2023\n"), identifier)
+            XCTAssertTrue(page.contains("title=\"\(day) \(month) 2023, "), identifier)
         }
     }
 
