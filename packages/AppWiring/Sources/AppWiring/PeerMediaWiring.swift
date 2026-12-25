@@ -4,9 +4,13 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramEngineBackend
 import TelegramMedia
+import TelegramScreenBackend
 
 public enum AppHooks {
-    public static func install() { PeerMediaUIHooks.install(peerMediaHooks { _, _ in }) }
+    public static func install() {
+        PeerMediaUIHooks.install(peerMediaHooks { _, _ in })
+        PeerPickerHooks.install(peerPickerHooks())
+    }
 }
 
 public func peerMediaHooks(showInlineAudioPlayer: @escaping (AnyObject, any AccountContextProtocol) -> Void) -> PeerMediaUIHooks {

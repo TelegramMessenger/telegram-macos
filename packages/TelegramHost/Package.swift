@@ -4,7 +4,7 @@ import PackageDescription
 
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let packages = ["ApiCredentials", "AppWiring", "AuthUI", "InputDataUI", "LinuxServices", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "SettingsUI", "SharedCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils"]
+let packages = ["ApiCredentials", "AppWiring", "AuthUI", "FeatureNavigation", "InputDataUI", "LinuxServices", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "SettingsUI", "SharedCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils"]
 
 let screens = ["AvatarEditorUI"]
 
@@ -53,6 +53,6 @@ let package = Package(
         .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "LinuxServices", package: "LinuxServices"), .product(name: "LoomDesktopHost", package: "LoomDesktop")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath=$ORIGIN", "-Xlinker", "-rpath=" + hostLibrary], .when(platforms: [.linux])),
                                            .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
-        .testTarget(name: "TelegramTests", dependencies: ["TelegramLinux", "TelegramStart", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramUtils", package: "TelegramUtils")]),
+        .testTarget(name: "TelegramTests", dependencies: ["TelegramLinux", "TelegramStart", .product(name: "AppWiring", package: "AppWiring"), .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramUtils", package: "TelegramUtils")]),
     ]
 )
