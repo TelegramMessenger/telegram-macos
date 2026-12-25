@@ -11,19 +11,19 @@ final class LoomAppDataCalendarStore {
         private let disposable = DisposableSet()
         let changed = ValuePipe<Void>()
         var messagesByDay: [Int: Message] = [:]
+        private var days = LoomCalendarDays()
         var refs = 0
         var releaseTimer: SwiftSignalKit.Timer?
         init(engine: TelegramEngine, peerId: PeerId, timeDifference: @escaping () -> Double) {
             source = engine.messages.sparseMessageCalendar(peerId: peerId, threadId: nil, tag: .photoOrVideo, displayMedia: true)
             disposable.add((source.state |> deliverOnMainQueue).start(next: { [weak self] state in
                 guard let self else { return }
-                let calendar = Calendar(identifier: .gregorian), offset = timeDifference()
+                self.days.use(Calendar(identifier: .gregorian), offset: timeDifference())
                 var messages: [Int: Message] = [:]
                 for entry in state.messagesByDay.values {
                     let message = entry.message
                     guard !message.containsSecretMedia, message.media.contains(where: { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.isVideo == true }) else { continue }
-                    let date = Date(timeIntervalSince1970: TimeInterval(message.timestamp) - offset)
-                    let timestamp = Int(calendar.startOfDay(for: date).timeIntervalSince1970)
+                    let timestamp = self.days.start(of: message.timestamp)
                     if let existing = messages[timestamp], existing.index >= message.index { continue }
                     messages[timestamp] = message
                 }
@@ -93,20 +93,13 @@ extension LoomAppDataAccountBackend {
             Queue.mainQueue().async {
                 let s = store.acquire(engine: engine, peerId: peerId, timeDifference: clock)
                 session = s
+                var days = month.map(LoomCalendarMonth.init)
                 func emit() {
-                    guard let month else { return subscriber.putNext(LoomAppDataUpdate(.record([:]))) }
-                    let cal = Calendar(identifier: .gregorian)
-                    let monthDate = Date(timeIntervalSince1970: TimeInterval(month))
-                    guard let firstDay = cal.date(from: cal.dateComponents([.year, .month], from: monthDate)),
-                          let days = cal.range(of: .day, in: .month, for: firstDay) else {
-                        return subscriber.putNext(LoomAppDataUpdate(.record([:])))
-                    }
+                    guard let starts = days?.dayStarts(in: Calendar(identifier: .gregorian)) else { return subscriber.putNext(LoomAppDataUpdate(.record([:]))) }
                     var map: [String: Value] = [:]
                     var items: [String: ImageMediaReference] = [:], files: [String: FileMediaReference] = [:]
                     var secretItems: [String: ImageMediaReference] = [:], secretFiles: [String: FileMediaReference] = [:]
-                    for day in days {
-                        guard let date = cal.date(bySetting: .day, value: day, of: firstDay) else { continue }
-                        let sec = Int(cal.startOfDay(for: date).timeIntervalSince1970)
+                    for sec in starts {
                         guard let message = s.messagesByDay[sec] else { continue }
                         let spoiler = message.attributes.contains { $0 is MediaSpoilerMessageAttribute }
                         let name = "calendarPreview:\(sec):\(accountPeerId.toInt64()):\(spoiler):\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)"
