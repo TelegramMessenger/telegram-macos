@@ -165,3 +165,25 @@ test "call picker drops an already invited peer but keeps selections outside a s
     expect(!isSelected("1") && isSelected("6"))
     expect(query == "Ann")
 }
+
+test "multi-select toggles, resets search, enforces limit and removes tokens" {
+    set(
+        query: "al",
+        initData: ["ready": true, "selected": [], "limit": 2, "okTitle": "Add"],
+        list: ["ready": true, "items": [
+            ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "", "title": "Deleted", "avatar": "peer:1", "enabled": true],
+            ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:2", "enabled": true],
+            ["id": "peer:3", "kind": "peer", "peerId": "3", "shortTitle": "Cat", "title": "Cat", "avatar": "peer:3", "enabled": true]
+        ]]
+    )
+    tap("1")
+    expect(query == "" && selectedIds() == ["1"] && tokenItems()[0].title == "Deleted Account")
+    tap("2")
+    tap("3")
+    expect(selectedIds() == ["1", "2"])
+    expectCall("ui.request", args: [["limitReached"]])
+    handle("removeToken", args: [1])
+    expect(selectedIds() == ["2"] && !isSelected("1"))
+    tap("2")
+    expect(count(selected) == 0 && !isSelected("2"))
+}

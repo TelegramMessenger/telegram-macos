@@ -3,6 +3,9 @@ import Foundation
 import PlatformServices
 @testable import TelegramStart
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 
 final class DatabaseKeyTests: XCTestCase {
     private final class Keyring: PlatformSecrets {
@@ -21,6 +24,7 @@ final class DatabaseKeyTests: XCTestCase {
     }
 
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("database-key-" + UUID().uuidString), keyring = Keyring()
+    private var nameFile: URL { folder.appendingPathComponent("device-key.id") }
 
     override func setUpWithError() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
 
@@ -55,6 +59,7 @@ final class DatabaseKeyTests: XCTestCase {
         var warnings = 0
         let made = try key { _ in warnings += 1 }
         XCTAssertEqual(warnings, 1)
+        try FileManager.default.removeItem(at: nameFile)
         keyring.failure = nil
         XCTAssertEqual(try key(), made)
         XCTAssertEqual(keyring.kept.count, 1)
@@ -77,9 +82,57 @@ final class DatabaseKeyTests: XCTestCase {
     func testAPasscodeAndAnUnknownAccountFileAreNotOverwritten() throws {
         XCTAssertTrue(try DatabaseKey.open(in: folder, secrets: keyring) { XCTFail($0) }.key.change("1234"))
         assertFails(.passcode)
-        let file = folder.appendingPathComponent("device-key.id")
-        try Data("{".utf8).write(to: file)
+        try Data("{".utf8).write(to: nameFile)
         assertFails(.damaged)
-        XCTAssertEqual(try Data(contentsOf: file), Data("{".utf8))
+        XCTAssertEqual(try Data(contentsOf: nameFile), Data("{".utf8))
     }
+
+    func testAKeyOfTheKeyringGetsNoNewName() throws {
+        let made = try key(), kept = try Data(contentsOf: nameFile)
+        try FileManager.default.removeItem(at: nameFile)
+        assertFails(.nameless)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: nameFile.path))
+        XCTAssertEqual(keyring.kept.count, 1)
+        try kept.write(to: nameFile)
+        XCTAssertEqual(try key(), made)
+    }
+
+    #if os(Windows)
+    private func hold(_ url: URL, sharing: Int32 = 0) throws -> HANDLE {
+        let handle = CreateFileW(Array(url.path.utf16) + [0], GENERIC_READ, DWORD(sharing), nil, DWORD(OPEN_EXISTING), 0, nil)
+        guard let handle, handle != INVALID_HANDLE_VALUE else { throw CocoaError(.fileReadNoPermission) }
+        return handle
+    }
+
+    func testAHeldNameIsWaitedForAndNeverReplaced() throws {
+        let made = try key(), kept = try Data(contentsOf: nameFile)
+        for sharing in [0, FILE_SHARE_WRITE | FILE_SHARE_DELETE] {
+            let held = try hold(nameFile, sharing: sharing)
+            assertFails(.unreadable)
+            CloseHandle(held)
+            XCTAssertEqual(try Data(contentsOf: nameFile), kept)
+            let address = try UInt(bitPattern: hold(nameFile, sharing: sharing))
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { CloseHandle(HANDLE(bitPattern: address)) }
+            XCTAssertEqual(try key(), made)
+        }
+        XCTAssertEqual(keyring.kept.count, 1)
+    }
+
+    func testAHeldFileOfTheEarlierClientIsRecognised() throws {
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("storage.key"))
+        let held = try hold(folder.appendingPathComponent("storage.key"))
+        defer { CloseHandle(held) }
+        assertFails(.older)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["storage.key"])
+    }
+    #else
+    func testANameThatCannotBeReadIsNotReplaced() throws {
+        try XCTSkipIf(geteuid() == 0, "root reads every file")
+        let made = try key()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: nameFile.path)
+        assertFails(.unreadable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: nameFile.path)
+        XCTAssertEqual(try key(), made)
+    }
+    #endif
 }

@@ -168,10 +168,8 @@ package enum PeerPickerRules {
 
     package static func groupMembers(_ participants: [GroupParticipant], peers: [PeerId: Peer], query: String, accountPeerId: PeerId, title: (Peer) -> String) -> [RenderedChannelParticipant]? {
         guard let creator = participants.first(where: { if case .creator = $0 { return true }; return false }).flatMap({ peers[$0.peerId] }) else { return nil }
-        let lower = query.lowercased()
         return participants.compactMap { part in
-            guard let peer = peers[part.peerId] else { return nil }
-            guard lower.isEmpty || title(peer).lowercased().components(separatedBy: " ").contains(where: { $0.hasPrefix(lower) }) else { return nil }
+            guard let peer = peers[part.peerId], matchesWord(title(peer), query) else { return nil }
             if case .creator = part { return RenderedChannelParticipant(participant: .creator(id: peer.id, adminInfo: nil, rank: nil), peer: .init(peer)) }
             var admin: ChannelParticipantAdminInfo?
             if case .admin = part { admin = ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: .internal_groupSpecific), promotedBy: creator.id, canBeEditedByAccountPeer: creator.id == accountPeerId) }
@@ -198,7 +196,13 @@ package enum PeerPickerRules {
         return rows
     }
 
-    package static func ownerRows(admins: [RenderedChannelParticipant], members: [RenderedChannelParticipant], accountPeerId: PeerId) -> [PeerPickerRow] {
+    private static func matchesWord(_ title: String, _ query: String) -> Bool {
+        let lower = query.lowercased()
+        return lower.isEmpty || title.lowercased().components(separatedBy: " ").contains { $0.hasPrefix(lower) }
+    }
+
+    package static func ownerRows(admins: [RenderedChannelParticipant], members: [RenderedChannelParticipant], query: String, accountPeerId: PeerId, title: (Peer) -> String) -> [PeerPickerRow] {
+        let admins = admins.filter { matchesWord(title($0.peer._asPeer()), query) }
         var seen: Set<PeerId> = [accountPeerId], rows: [PeerPickerRow] = []
         for (section, list) in [(PeerPickerSection.groupAdmins, admins), (.groupMembers, members)] {
             let added = list.filter { !PickerPeerKind($0.peer._asPeer()).isBot && seen.insert($0.peer.id).inserted }
