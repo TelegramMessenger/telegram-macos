@@ -317,6 +317,7 @@
   "DocumentXPC -> MacPixels": "Turns portable document rasters into CGImage only at the Apple edge of the client",
   "ExportArchive -> ContentDigest": "Encrypts and authenticates exported chats with AES-256 and SHA-256 without CommonCrypto",
   "HiddenSpace -> ContentDigest": "Derives and authenticates hidden space keys with SHA-256 without CommonCrypto",
+  "LocalAnimations -> TelegramHelpers": "Takes a newer order of the emoji from the channel of the animations and hands it to the store that keeps it",
   "LocalAnimationsCore -> ContentDigest": "Checks downloaded animations against the SHA-256 in the manifest without CommonCrypto",
   "LocalAnimationsCore -> PlatformServices": "Reads cached animations through the shared regular file reader, without the Telegram engine",
   "LoomDeveloperBridge -> ContentDigest": "Stores pairing tokens as SHA-256 hashes without CommonCrypto",

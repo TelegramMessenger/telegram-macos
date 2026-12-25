@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
+import TelegramHelpers
 import Postbox
 import TelegramMediaResources
 import LocalAnimationsCore
@@ -222,12 +223,11 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
     }
 
     private func updateEmojiOrdering(account: Account) -> Signal<Void, NoError> {
-        let emojiHooks = RemoteAnimationsEmojiHooks.shared
-        let maxSize = emojiHooks.maximumSize()
-        guard let channelPeerId = self.channelPeerId, maxSize > 0 else {
+        guard let channelPeerId = self.channelPeerId else {
             return .complete()
         }
-        let installed = emojiHooks.installedVersion()
+        let maxSize = EmojiOrdering.maximumSize
+        let installed = EmojiPanelStore.shared.installedVersion
         let engine = TelegramEngine(account: account)
         return engine.peers.resolvePeerByName(name: self.username, referrer: nil)
         |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
@@ -264,7 +264,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
                 let data = (account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)).start(next: { resource in
                     if resource.size <= Int64(maxSize), let bytes = resource.read(), bytes.count <= maxSize {
                         do {
-                            try emojiHooks.installRemoteOrdering(bytes, signature)
+                            try EmojiPanelStore.shared.installRemoteOrdering(data: bytes, signature: signature)
                             Logger.shared.log("RemoteAnimations", "installed emoji ordering \(version)")
                         } catch {
                             Logger.shared.log("RemoteAnimations", "rejected emoji ordering \(version): \(error)")
