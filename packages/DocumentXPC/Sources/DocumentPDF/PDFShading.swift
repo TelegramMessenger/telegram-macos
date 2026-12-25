@@ -5,18 +5,20 @@ struct PDFShading {
         case plain(PDFMatrix, [Double])
         case line([Double], domain: [Double], extend: (Bool, Bool))
         case rings([Double], domain: [Double], extend: (Bool, Bool))
-        case mesh([(points: [PDFPoint], colors: [PDFColor])])
+        case mesh([Triangle])
     }
+
+    private struct Triangle { let first: PDFPoint, second: PDFPoint, third: PDFPoint, colors: (PDFColor, PDFColor, PDFColor) }
 
     private static let mostTriangles = 1 << 19
 
     let background: PDFColor?, box: PDFBox?
     private let kind: Kind
-    private let space: PDFColorSpace, function: PDFFunction?
+    private let space: PDFColorSpace, function: PDFFunction?, budget: PDFBudget
 
     init?(_ object: PDFObject?, _ resources: [String: PDFObject], _ file: PDFFile) {
         guard let values = file.dictionary(object), let space = PDFColorSpace.read(values["ColorSpace"], resources, file), space.components > 0 else { return nil }
-        self.space = space
+        (self.space, budget) = (space, file.budget)
         function = values["Function"].flatMap { PDFFunction.read($0, file) }
         background = file.numbers(values["Background"]).map(space.color)
         box = file.box(values["BBox"])
@@ -69,7 +71,7 @@ struct PDFShading {
             return { x, y in
                 let step = back(PDFPoint(x, y)) - start, share = (step.x * way.x + step.y * way.y) / size
                 if share < 0 && !extend.0 || share > 1 && !extend.1 { return clear }
-                return colors[Int(max(0, min(255, share * 255 + 0.5)))]
+                return colors[PDFCheck.nearest(share * 255 + 0.5, 0 ... 255)]
             }
         case let .rings(places, domain, extend):
             let colors = table(domain), start = PDFPoint(places[0], places[1]), way = PDFPoint(places[3], places[4]) - start, first = places[2], grow = places[5] - places[2]
@@ -85,46 +87,46 @@ struct PDFShading {
                     let side = root.squareRoot()
                     shares = [(b + side) / a, (b - side) / a].sorted(by: >)
                 }
-                for share in shares where first + share * grow >= 0 && (share >= 0 || extend.0) && (share <= 1 || extend.1) { return colors[Int(max(0, min(255, share * 255 + 0.5)))] }
+                for share in shares where first + share * grow >= 0 && (share >= 0 || extend.0) && (share <= 1 || extend.1) { return colors[PDFCheck.nearest(share * 255 + 0.5, 0 ... 255)] }
                 return clear
             }
         case let .mesh(triangles):
-            guard width * height <= 1 << 24 else { return nil }
+            guard let hold = budget.hold(width * height * 16), budget.spend(width, height) else { return nil }
             var pixels = [PDFColor](repeating: clear, count: width * height)
-            var room = width * height * 8
-            for triangle in triangles where room > 0 {
-                let points = triangle.points.map { matrix($0) }
+            for triangle in triangles {
+                let points = [matrix(triangle.first), matrix(triangle.second), matrix(triangle.third)]
                 let area = (points[1].x - points[0].x) * (points[2].y - points[0].y) - (points[2].x - points[0].x) * (points[1].y - points[0].y)
                 guard area != 0, area.isFinite else { continue }
-                func side(_ value: Double, _ limit: Int) -> Int { Int(max(0, min(Double(limit), value))) }
+                func side(_ value: Double, _ limit: Int) -> Int { PDFCheck.nearest(value, 0 ... limit) }
                 let left = side((points.map(\.x).min() ?? 0).rounded(.down), width), right = side((points.map(\.x).max() ?? 0).rounded(.up), width)
                 let top = side((points.map(\.y).min() ?? 0).rounded(.down), height), bottom = side((points.map(\.y).max() ?? 0).rounded(.up), height)
-                room -= (right - left) * (bottom - top) + 8
+                guard budget.spend(max(0, right - left) * max(0, bottom - top) + 32, 4) else { return nil }
                 for y in top ..< max(top, bottom) {
                     for x in left ..< max(left, right) {
                         let place = PDFPoint(Double(x) + 0.5, Double(y) + 0.5)
                         let second = ((place.x - points[0].x) * (points[2].y - points[0].y) - (points[2].x - points[0].x) * (place.y - points[0].y)) / area
                         let third = ((points[1].x - points[0].x) * (place.y - points[0].y) - (place.x - points[0].x) * (points[1].y - points[0].y)) / area
                         guard second >= -0.001, third >= -0.001, second + third <= 1.001 else { continue }
-                        var color = triangle.colors[0] * Float(1 - second - third) + triangle.colors[1] * Float(second) + triangle.colors[2] * Float(third)
+                        var color = triangle.colors.0 * Float(1 - second - third) + triangle.colors.1 * Float(second) + triangle.colors.2 * Float(third)
                         color.w = 1
                         pixels[y * width + x] = color
                     }
                 }
             }
+            let sheet = PDFSheet(pixels, hold)
             return { x, y in
                 let column = Int(x), row = Int(y)
-                return column >= 0 && row >= 0 && column < width && row < height ? pixels[row * width + column] : clear
+                return column >= 0 && row >= 0 && column < width && row < height ? sheet.values[row * width + column] : clear
             }
         }
     }
 
-    private static func mesh(_ type: Int, _ bytes: [UInt8], _ values: [String: PDFObject], _ file: PDFFile, _ space: PDFColorSpace, _ function: PDFFunction?) -> [(points: [PDFPoint], colors: [PDFColor])]? {
+    private static func mesh(_ type: Int, _ bytes: [UInt8], _ values: [String: PDFObject], _ file: PDFFile, _ space: PDFColorSpace, _ function: PDFFunction?) -> [Triangle]? {
         guard let coordinate = file.integer(values["BitsPerCoordinate"]), [1, 2, 4, 8, 12, 16, 24, 32].contains(coordinate), let component = file.integer(values["BitsPerComponent"]), [1, 2, 4, 8, 12, 16].contains(component),
               let decode = file.numbers(values["Decode"]) else { return nil }
         let flag = type == 5 ? 0 : file.integer(values["BitsPerFlag"]) ?? 8, count = function == nil ? space.components : 1
         guard [0, 2, 4, 8].contains(flag), decode.count >= 4 + count * 2 else { return nil }
-        var at = 0, triangles: [(points: [PDFPoint], colors: [PDFColor])] = []
+        var at = 0, triangles: [Triangle] = []
         let end = bytes.count * 8
         func number(_ bits: Int, _ index: Int) -> Double {
             defer { at += bits }
@@ -140,7 +142,11 @@ struct PDFShading {
             return PDFFunction.bits(bytes, at, flag) & 3
         }
         typealias Corner = (place: PDFPoint, color: PDFColor)
-        func add(_ first: Corner, _ second: Corner, _ third: Corner) { triangles.append(([first.place, second.place, third.place], [first.color, second.color, third.color])) }
+        func add(_ first: Corner, _ second: Corner, _ third: Corner) {
+            guard file.budget.spend(128) else { return }
+            triangles.append(Triangle(first: first.place, second: second.place, third: third.place, colors: (first.color, second.color, third.color)))
+        }
+        guard file.budget.spend(bytes.count, 4) else { return nil }
         if type < 6 {
             let size = flag + coordinate * 2 + component * count
             var corners: [Corner] = [], columns = 0

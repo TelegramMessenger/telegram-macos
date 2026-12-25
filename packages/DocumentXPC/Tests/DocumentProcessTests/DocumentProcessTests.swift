@@ -1035,6 +1035,7 @@ final class DocumentProcessTests: XCTestCase {
         }
     }
 
+    #if os(Windows)
     private func bitmap(width: Int, height: Int, topDown: Bool = false, _ pixel: (Int, Int) -> [UInt8]) -> [UInt8] {
         func word(_ value: Int) -> [UInt8] { (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
         var bytes = Array("BM".utf8) + word(54 + width * height * 4) + word(0) + word(54) + word(40) + word(width) + word(topDown ? -height : height)
@@ -1071,6 +1072,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNil(shrunk(Array(page.prefix(53)), 2, 2))
         XCTAssertNil(shrunk(Array(page.prefix(18)) + [1, 0, 0, 0x40] + page.dropFirst(22), 2, 2))
     }
+    #endif
 
     func testALargePDFPageGetsItsRequestedSize() throws {
         let size = (width: 2600, height: 1700), service = service(), client = client(service)

@@ -16,7 +16,7 @@ enum PDFObject {
     case null, bool(Bool), number(Double), string([UInt8]), name(String), array([PDFObject]), dictionary([String: PDFObject]), stream(PDFStream), reference(PDFReference), word(String)
 
     var number: Double? { if case let .number(value) = self { return value } else { return nil } }
-    var integer: Int? { number.flatMap { Int(exactly: $0.rounded(.towardZero)) } }
+    var integer: Int? { number.flatMap { PDFCheck.whole($0, -PDFCheck.largest ... PDFCheck.largest) } }
     var name: String? { if case let .name(value) = self { return value } else { return nil } }
     var word: String? { if case let .word(value) = self { return value } else { return nil } }
     var string: [UInt8]? { if case let .string(value) = self { return value } else { return nil } }
@@ -26,12 +26,13 @@ enum PDFObject {
 }
 
 struct PDFLexer {
-    private static let deepest = 64, mostItems = 1 << 20
+    private static let deepest = 64, mostItems = 1 << 20, mostMade = 1 << 24
 
     let bytes: [UInt8]
     let end: Int
     let hasReferences: Bool
     var at: Int
+    private(set) var made = 0
 
     init(_ bytes: [UInt8], at start: Int = 0, end: Int? = nil, hasReferences: Bool = false) {
         self.bytes = bytes
@@ -78,7 +79,8 @@ struct PDFLexer {
 
     mutating func next(_ depth: Int = 0) -> PDFObject? {
         skipSpace()
-        guard at < end, depth < Self.deepest else { return nil }
+        guard at < end, depth < Self.deepest, made < (hasReferences ? Self.mostItems * 2 : Self.mostMade) else { return nil }
+        made += 1
         let byte = bytes[at]
         switch byte {
         case 0x2F: return .name(readName())
@@ -111,7 +113,7 @@ struct PDFLexer {
         let start = at
         var value = 0
         while at < end, (0x30 ... 0x39).contains(bytes[at]) {
-            guard value < 1 << 50 else { return nil }
+            guard value < 1 << 36 else { return nil }
             value = value * 10 + Int(bytes[at] - 0x30)
             at += 1
         }

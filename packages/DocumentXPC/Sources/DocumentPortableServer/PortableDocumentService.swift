@@ -35,7 +35,7 @@ public enum PortableDocumentService {
         #endif
         case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)
         case .native(.preparedSVG): return PortableDocumentPicture.preparedSVG(data)
-        case .native(.boundedImage), .naturalPDF: return PortableDocumentPicture.answer(document.kind, data: data)
+        case .native(.boundedImage), .naturalPDF: return PortableDocumentPicture.answer(document.kind, data: data, isCancelled: isCancelled)
         case let .recognize(mode, reportsProgress):
             guard !isCancelled() else { return .failure(.cancelled) }
             guard let surface = document.surface else { return .failure(.malformedInput) }
@@ -54,7 +54,7 @@ public enum PortableDocumentService {
             guard let reply = DocumentRecordWire.encodeRecognitions(values) else { return .failure(.malformedInput) }
             return .success(reply)
         case .liftSubject: return subject(document, data: data, control: request.control, isCancelled: isCancelled)
-        case .receivedPDF: return PortableDocumentPDF.answerReceived(data)
+        case .receivedPDF: return PortableDocumentPDF.answerReceived(data, isCancelled: isCancelled)
         case .text, .native: return .failure(.unsupportedInput)
         }
     }

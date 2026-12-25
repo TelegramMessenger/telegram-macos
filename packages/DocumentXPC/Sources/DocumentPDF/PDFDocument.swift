@@ -5,12 +5,12 @@ public final class PDFDocument {
     public static let mostPixels = 1 << 24
 
     private let file: PDFFile
-    private let fonts: SvgFonts
+    private let fonts: SvgFonts, isCancelled: () -> Bool
     public var pageCount: Int { file.pages.count }
 
-    public init?(_ data: Data, fonts: @escaping SvgFonts) {
-        guard let file = PDFFile(data) else { return nil }
-        (self.file, self.fonts) = (file, fonts)
+    public init?(_ data: Data, isCancelled: @escaping () -> Bool = { false }, fonts: @escaping SvgFonts) {
+        guard let file = PDFFile(data, isCancelled: isCancelled) else { return nil }
+        (self.file, self.fonts, self.isCancelled) = (file, fonts, isCancelled)
     }
 
     public func size(ofPage index: Int) -> CGSize? {
@@ -20,19 +20,24 @@ public final class PDFDocument {
     }
 
     public func pixels(ofPage index: Int, width: Int, height: Int) -> [UInt8]? {
-        guard file.pages.indices.contains(index), width > 0, height > 0, width <= Self.mostPixels / height else { return nil }
-        let canvas = PDFCanvas(width: width, height: height)
+        guard width > 0, height > 0, width <= Self.mostPixels / height, let canvas = canvas(ofPage: index, width, height) else { return nil }
         if file.pages[index].dictionary["Group"] == nil { canvas.erase(255) }
         PDFPainter(file, canvas, matrix(file.pages[index], Double(width), Double(height)), fonts: fonts).draw(file.pages[index])
         canvas.flatten()
-        return canvas.pixels
+        return file.budget.isStopped ? nil : canvas.pixels
+    }
+
+    private func canvas(ofPage index: Int, _ width: Int, _ height: Int) -> PDFCanvas? {
+        guard file.pages.indices.contains(index) else { return nil }
+        file.budget = PDFBudget(PDFBudget.page, isCancelled: isCancelled)
+        return PDFCanvas(width: width, height: height, file.budget)
     }
 
     public func text(ofPage index: Int) -> String? {
-        guard file.pages.indices.contains(index), let size = size(ofPage: index) else { return nil }
-        let painter = PDFPainter(file, PDFCanvas(width: 1, height: 1), matrix(file.pages[index], Double(size.width), Double(size.height)), isTextOnly: true, fonts: fonts)
+        guard let size = size(ofPage: index), let canvas = canvas(ofPage: index, 1, 1) else { return nil }
+        let painter = PDFPainter(file, canvas, matrix(file.pages[index], Double(size.width), Double(size.height)), isTextOnly: true, fonts: fonts)
         painter.draw(file.pages[index])
-        return painter.string
+        return file.budget.isStopped ? nil : painter.string
     }
 
     private func matrix(_ page: PDFFile.Page, _ width: Double, _ height: Double) -> PDFMatrix {

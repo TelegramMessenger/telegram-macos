@@ -20,13 +20,16 @@ struct PDFBytes {
 }
 
 final class PDFTrueType {
+    private static let mostSteps = 1 << 16
+
     private let tables: [String: PDFBytes]
     private let unitsPerEm: Double, glyphs: Int, metrics: Int, hasLongLocations: Bool
     private var maps: [(platform: Int, encoding: Int, map: PDFBytes)] = []
+    private let budget: PDFBudget
     private lazy var names = readNames()
     var compact: PDFBytes? { tables["CFF "] }
 
-    init?(_ data: [UInt8]) {
+    init?(_ data: [UInt8], _ budget: PDFBudget) {
         let file = PDFBytes(data[...])
         var start = 0
         if file.uint(0, 4) == 0x7474_6366 { start = file.uint(12, 4) ?? 0 }
@@ -37,7 +40,7 @@ final class PDFTrueType {
             guard let offset = file.uint(entry + 8, 4), let size = file.uint(entry + 12, 4), let name = file.part(entry, 4), let table = file.part(offset, size) else { continue }
             tables[String(decoding: name.bytes, as: UTF8.self)] = table
         }
-        self.tables = tables
+        (self.tables, self.budget) = (tables, budget)
         unitsPerEm = Double(max(16, tables["head"]?.uint(18, 2) ?? 1000))
         hasLongLocations = tables["head"]?.uint(50, 2) == 1
         glyphs = tables["maxp"]?.uint(4, 2) ?? (tables["loca"]?.count ?? 0) / (hasLongLocations ? 4 : 2)
@@ -55,13 +58,13 @@ final class PDFTrueType {
     var hasSymbols: Bool { map(3, 0) != nil }
     var anyMap: PDFBytes? { maps.first?.map }
 
-    static func glyph(_ code: Int, _ map: PDFBytes?) -> Int? {
-        guard let map, let format = map.uint(0, 2) else { return nil }
+    func glyph(_ code: Int, _ map: PDFBytes?) -> Int? {
+        guard code >= 0, let map, let format = map.uint(0, 2) else { return nil }
         var glyph = 0
         switch format {
         case 0: glyph = code < 256 ? map.uint(6 + code, 1) ?? 0 : 0
         case 4:
-            guard code < 0x10000, let size = map.uint(6, 2) else { return nil }
+            guard code < 0x10000, let size = map.uint(6, 2), budget.spend(size, 2) else { return nil }
             for index in stride(from: 0, to: size, by: 2) {
                 guard let end = map.uint(14 + index, 2) else { return nil }
                 guard code <= end else { continue }
@@ -93,7 +96,7 @@ final class PDFTrueType {
     func glyph(named name: String) -> Int? { names[name] }
 
     private func readNames() -> [String: Int] {
-        guard let post = tables["post"], post.uint(0, 4) == 0x20000, let count = post.uint(32, 2) else { return [:] }
+        guard let post = tables["post"], post.uint(0, 4) == 0x20000, let count = post.uint(32, 2), budget.spend(post.count, 4) else { return [:] }
         var words: [String] = [], at = 34 + count * 2, names: [String: Int] = [:]
         while let size = post.uint(at, 1), let word = post.part(at + 1, size) {
             words.append(String(decoding: word.bytes, as: UTF8.self))
@@ -113,8 +116,10 @@ final class PDFTrueType {
     }
 
     func outline(_ glyph: Int) -> [PDFContour] {
-        var contours: [PDFContour] = [], room = 1 << 16
+        var contours: [PDFContour] = [], room = Self.mostSteps
+        guard !budget.isSpent else { return [] }
         _ = draw(glyph, 0, &room, &contours)
+        budget.spend(Self.mostSteps - room, 32)
         return contours.map { PDFContour(points: $0.points.map { $0 / unitsPerEm }, isClosed: true) }
     }
 
@@ -154,6 +159,8 @@ final class PDFTrueType {
     }
 
     private func simple(_ file: PDFBytes, _ count: Int, _ room: inout Int, _ contours: inout [PDFContour]) -> Bool {
+        room -= count
+        guard room > 0 else { return false }
         let ends = (0 ..< count).compactMap { file.uint(10 + $0 * 2, 2) }
         guard ends.count == count, let last = ends.last, last < room, zip(ends, ends.dropFirst()).allSatisfy({ $0 < $1 }), let hints = file.uint(10 + count * 2, 2) else { return count == 0 }
         var at = 12 + count * 2 + hints, flags: [Int] = [], points = [PDFPoint](repeating: PDFPoint(), count: last + 1)

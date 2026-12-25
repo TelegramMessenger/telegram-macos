@@ -19,6 +19,7 @@ PLATFORM = "windows" if sys.platform == "win32" else "linux"
 SUITES = [
     {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": []},
+    {"package": "BoundedInflate", "suite": "PictureCompressionTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "ZipArchiveTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "submodules": ["submodules/tlottie"], "tlottie": True},
@@ -33,6 +34,7 @@ SUITES = [
     {"package": "DocumentXPC", "suite": "DocumentClientCoreTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentTextCoreTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentImportCoreTests", "submodules": ["packages/Loom"]},
+    {"package": "DocumentXPC", "suite": "DocumentPDFTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentProcessTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentXPCTests", "submodules": ["packages/Loom"], "platform": "windows"},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},

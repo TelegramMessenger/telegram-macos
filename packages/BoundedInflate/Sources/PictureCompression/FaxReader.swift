@@ -1,4 +1,6 @@
-struct TIFFFax {
+public struct FaxReader {
+    public enum Layout: Equatable { case plain, lines(isCompared: Bool), compared }
+
     private enum Mode: UInt16 {
         case pass
         case horizontal
@@ -18,7 +20,9 @@ struct TIFFFax {
     private var position: Int
     private var hasLineEnds = false
 
-    init(_ source: [UInt8], in range: Range<Int>, width: Int) {
+    public var usedBytes: Int { min(last, position + 7) / 8 }
+
+    public init(_ source: [UInt8], in range: Range<Int>, width: Int) {
         (self.source, self.width, position, end, last) = (source, width, range.lowerBound * 8, range.upperBound * 8, range.upperBound * 8)
     }
 
@@ -134,15 +138,19 @@ struct TIFFFax {
         return (edges, true)
     }
 
-    mutating func rows(_ count: Int, compression: TIFFCompression, isCompared: Bool, isCancelled: () -> Bool) -> [UInt8] {
+    public mutating func skipEnd() {
+        end = last
+        for _ in 0 ..< 2 where position + 12 <= end && peek(12) == 1 { position += 12 }
+    }
+
+    public mutating func rows(_ count: Int, _ layout: Layout, alignment: Int = 1, isCancelled: () -> Bool) -> [UInt8] {
         let rowBytes = (width + 7) / 8, start = position
-        let alignment = compression == .ccittRLEW ? 16 : compression == .ccittRLE ? 8 : 1
         var output = [UInt8](repeating: 0, count: rowBytes * count), above: [Int] = []
         for row in 0 ..< count {
             if row & 63 == 0, isCancelled() { return [] }
             end = last
-            var isPlain = compression != .group4
-            if compression == .group3 {
+            var isPlain = layout != .compared
+            if case let .lines(isCompared) = layout {
                 guard skipLineEnds(isCancelled: isCancelled) else { return Array(output.prefix(row * rowBytes)) }
                 if isCompared {
                     isPlain = peek(1) == 1

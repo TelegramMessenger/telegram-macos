@@ -12,45 +12,55 @@ final class PDFFunction {
         case same
     }
 
+    private static let mostOutputs = 32, mostNodes = 1 << 13, mostSteps = 1 << 14
+
     private let kind: Kind
-    private let domain: [Double], range: [Double]
+    private let domain: [Double], range: [Double], budget: PDFBudget
     let outputs: Int
 
-    private init(_ kind: Kind, domain: [Double] = [], range: [Double] = [], outputs: Int) {
-        (self.kind, self.domain, self.range, self.outputs) = (kind, domain, range, outputs)
+    private init(_ kind: Kind, _ file: PDFFile, domain: [Double] = [], range: [Double] = [], outputs: Int) {
+        (self.kind, self.domain, self.range, self.outputs, budget) = (kind, domain, range, outputs, file.budget)
     }
 
-    static func read(_ object: PDFObject?, _ file: PDFFile, _ depth: Int = 0) -> PDFFunction? {
-        guard depth < 8 else { return nil }
+    static func read(_ object: PDFObject?, _ file: PDFFile) -> PDFFunction? {
+        var nodes = mostNodes
+        return read(object, file, 0, &nodes)
+    }
+
+    private static func read(_ object: PDFObject?, _ file: PDFFile, _ depth: Int, _ nodes: inout Int) -> PDFFunction? {
+        nodes -= 1
+        guard depth < 8, nodes > 0, file.budget.spend(256) else { return nil }
         if let list = file.array(object) {
-            let functions = list.prefix(32).compactMap { read($0, file, depth + 1) }
-            return functions.count == list.count && !list.isEmpty ? PDFFunction(.list(functions), outputs: functions.count) : nil
+            let functions = list.prefix(mostOutputs).compactMap { read($0, file, depth + 1, &nodes) }
+            return functions.count == list.count && !list.isEmpty ? PDFFunction(.list(functions), file, outputs: functions.count) : nil
         }
-        if file.name(object) == "Identity" { return PDFFunction(.same, outputs: 1) }
+        if file.name(object) == "Identity" { return PDFFunction(.same, file, outputs: 1) }
         guard let values = file.dictionary(object), let domain = file.numbers(values["Domain"]), domain.count >= 2 else { return nil }
         let range = file.numbers(values["Range"]) ?? []
+        guard range.count / 2 <= mostOutputs else { return nil }
         switch file.integer(values["FunctionType"]) {
         case 0:
             guard let stream = file.stream(object), let bytes = PDFFilters.data(stream, file), let bits = file.integer(values["BitsPerSample"]), [1, 2, 4, 8, 12, 16, 24, 32].contains(bits),
-                  let sizes = file.numbers(values["Size"])?.map({ Int(max(1, min(65536, $0))) }), sizes.count == domain.count / 2, sizes.count <= 6, range.count >= 2 else { return nil }
-            let total = sizes.reduce(1) { min(1 << 28, $0 * $1) }
-            guard total * (range.count / 2) * bits <= bytes.count * 8 else { return nil }
+                  let sizes = file.numbers(values["Size"])?.compactMap({ PDFCheck.whole($0, 1 ... 65536) }), sizes.count == domain.count / 2, sizes.count <= 6, range.count >= 2 else { return nil }
+            var total: Int? = range.count / 2 * bits
+            for size in sizes { total = total.flatMap { PDFCheck.product($0, size, most: bytes.count * 8) } }
+            guard total != nil else { return nil }
             let encode = file.numbers(values["Encode"]).flatMap { $0.count >= sizes.count * 2 ? $0 : nil } ?? sizes.flatMap { [0, Double($0 - 1)] }
             let decode = file.numbers(values["Decode"]).flatMap { $0.count >= range.count ? $0 : nil } ?? range
-            return PDFFunction(.samples(bytes, bits: bits, sizes: sizes, encode: encode, decode: decode), domain: domain, range: range, outputs: range.count / 2)
+            return PDFFunction(.samples(bytes, bits: bits, sizes: sizes, encode: encode, decode: decode), file, domain: domain, range: range, outputs: range.count / 2)
         case 2:
             let first = file.numbers(values["C0"]) ?? [0], last = file.numbers(values["C1"]) ?? [1]
             let count = min(first.count, last.count)
-            return count > 0 ? PDFFunction(.power(first, last, file.number(values["N"]) ?? 1), domain: domain, range: range, outputs: count) : nil
+            return (1 ... mostOutputs).contains(count) ? PDFFunction(.power(first, last, file.number(values["N"]) ?? 1), file, domain: domain, range: range, outputs: count) : nil
         case 3:
-            guard let parts = file.array(values["Functions"])?.prefix(4096).compactMap({ read($0, file, depth + 1) }), let first = parts.first,
+            guard let parts = file.array(values["Functions"])?.prefix(4096).compactMap({ read($0, file, depth + 1, &nodes) }), let first = parts.first,
                   let bounds = file.numbers(values["Bounds"]), let encode = file.numbers(values["Encode"]), bounds.count == parts.count - 1, encode.count >= parts.count * 2 else { return nil }
-            return PDFFunction(.parts(parts, bounds: bounds, encode: encode), domain: domain, range: range, outputs: first.outputs)
+            return PDFFunction(.parts(parts, bounds: bounds, encode: encode), file, domain: domain, range: range, outputs: first.outputs)
         case 4:
             guard let stream = file.stream(object), let bytes = PDFFilters.data(stream, file), range.count >= 2 else { return nil }
             var lexer = PDFLexer(bytes), room = 1 << 16
             guard lexer.next()?.word == "{", let program = program(&lexer, 0, &room) else { return nil }
-            return PDFFunction(.program(program), domain: domain, range: range, outputs: range.count / 2)
+            return PDFFunction(.program(program), file, domain: domain, range: range, outputs: range.count / 2)
         default: return nil
         }
     }
@@ -81,32 +91,40 @@ final class PDFFunction {
     }
 
     func callAsFunction(_ inputs: [Double]) -> [Double] {
+        guard budget.spend(16 + outputs * 8) else { return [Double](repeating: 0, count: outputs) }
+        if case .same = kind { return inputs }
         if case let .list(functions) = kind { return functions.map { $0(inputs).first ?? 0 } }
         var values = inputs
         for index in values.indices where index * 2 + 1 < domain.count { values[index] = max(domain[index * 2], min(domain[index * 2 + 1], values[index])) }
-        var result: [Double]
-        switch kind {
-        case .same, .list: return inputs
-        case let .power(first, last, exponent):
-            let power = exponent == 1 ? values.first ?? 0 : pow(values.first ?? 0, exponent)
-            result = (0 ..< outputs).map { first[$0] + power * (last[$0] - first[$0]) }
-        case let .parts(parts, bounds, encode):
-            let value = values.first ?? 0, index = bounds.firstIndex { value < $0 } ?? parts.count - 1
-            let low = index == 0 ? domain[0] : bounds[index - 1], high = index == bounds.count ? domain[1] : bounds[index]
-            let share = high > low ? (value - low) / (high - low) : 0
-            result = parts[index]([encode[index * 2] + share * (encode[index * 2 + 1] - encode[index * 2])])
-        case let .samples(bytes, bits, sizes, encode, decode): result = sample(values, bytes, bits, sizes, encode, decode)
-        case let .program(steps):
-            var stack = values, room = 1 << 14
-            Self.run(steps, &stack, &room)
-            result = Array(stack.suffix(outputs))
-            while result.count < outputs { result.append(0) }
-        }
+        var result = found(values)
         for index in result.indices {
             if index * 2 + 1 < range.count { result[index] = max(range[index * 2], min(range[index * 2 + 1], result[index])) }
             if !result[index].isFinite { result[index] = 0 }
         }
         return result
+    }
+
+    private func found(_ values: [Double]) -> [Double] {
+        switch kind {
+        case .same, .list: return values
+        case let .power(first, last, exponent):
+            let power = exponent == 1 ? values.first ?? 0 : pow(values.first ?? 0, exponent)
+            return (0 ..< outputs).map { first[$0] + power * (last[$0] - first[$0]) }
+        case let .parts(parts, bounds, encode):
+            budget.spend(bounds.count)
+            let value = values.first ?? 0, index = bounds.firstIndex { value < $0 } ?? parts.count - 1
+            let low = index == 0 ? domain[0] : bounds[index - 1], high = index == bounds.count ? domain[1] : bounds[index]
+            let share = high > low ? (value - low) / (high - low) : 0
+            return parts[index]([encode[index * 2] + share * (encode[index * 2 + 1] - encode[index * 2])])
+        case let .samples(bytes, bits, sizes, encode, decode):
+            budget.spend((outputs + sizes.count) * 16, 1 << sizes.count)
+            return sample(values, bytes, bits, sizes, encode, decode)
+        case let .program(steps):
+            var stack = values, room = Self.mostSteps
+            Self.run(steps, &stack, &room)
+            budget.spend(Self.mostSteps - room, 32)
+            return Array(stack.suffix(outputs)) + [Double](repeating: 0, count: max(0, outputs - stack.count))
+        }
     }
 
     private func sample(_ values: [Double], _ bytes: [UInt8], _ bits: Int, _ sizes: [Int], _ encode: [Double], _ decode: [Double]) -> [Double] {
@@ -150,7 +168,7 @@ final class PDFFunction {
     }
 
     private static func run(_ steps: [Step], _ stack: inout [Double], _ room: inout Int) {
-        func whole(_ value: Double) -> Int { Int(max(-2_147_483_648, min(2_147_483_647, value.isFinite ? value : 0))) }
+        func whole(_ value: Double) -> Int { PDFCheck.nearest(value.isFinite ? value : 0, -2_147_483_648 ... 2_147_483_647) }
         for step in steps {
             room -= 1
             guard room > 0, stack.count < 256 else { return }
@@ -168,6 +186,7 @@ final class PDFFunction {
                 case "exch": if stack.count > 1 { stack.swapAt(stack.count - 1, stack.count - 2) }
                 case "copy":
                     let count = whole(stack.popLast() ?? 0)
+                    room -= max(0, min(128, count)) / 8
                     if count > 0, count <= stack.count, count <= 128 { stack += stack.suffix(count) }
                 case "index":
                     let index = whole(stack.popLast() ?? 0)
@@ -175,6 +194,7 @@ final class PDFFunction {
                 case "roll":
                     let turn = whole(stack.popLast() ?? 0), count = whole(stack.popLast() ?? 0)
                     guard count > 0, count <= stack.count else { continue }
+                    room -= count / 8
                     let values = Array(stack.suffix(count)), start = stack.count - count
                     for index in 0 ..< count { stack[start + ((index + turn) % count + count) % count] = values[index] }
                 case "abs", "neg", "ceiling", "floor", "round", "truncate", "sqrt", "sin", "cos", "ln", "log", "cvi", "cvr", "not":

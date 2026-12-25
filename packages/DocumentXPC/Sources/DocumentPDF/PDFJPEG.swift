@@ -94,8 +94,11 @@ struct PDFJPEG {
     private var planes: [Plane] = [], tables = [[Int]](repeating: [Int](repeating: 1, count: 64), count: 4)
     private var direct = [Codes?](repeating: nil, count: 4), alternating = [Codes?](repeating: nil, count: 4)
     private var isProgressive = false, interval = 0, transform: Int?, across = 1, down = 1, hasScan = false
+    private let budget: PDFBudget
+    private var hold: PDFHold?
 
-    init?(_ bytes: [UInt8], transform chosen: Int?, mostPixels: Int) {
+    init?(_ bytes: [UInt8], transform chosen: Int?, _ budget: PDFBudget) {
+        self.budget = budget
         var at = 0
         func number(_ place: Int) -> Int { Int(bytes[place]) << 8 | Int(bytes[place + 1]) }
         scanning: while at + 3 < bytes.count {
@@ -113,14 +116,14 @@ struct PDFJPEG {
             var body = bytes[at + 2 ..< end]
             switch marker {
             case 0xC0, 0xC1, 0xC2:
-                guard planes.isEmpty, readFrame(body, mostPixels) else { return nil }
+                guard planes.isEmpty, readFrame(body) else { return nil }
                 isProgressive = marker == 0xC2
             case 0xC3, 0xC5 ... 0xC7, 0xC9 ... 0xCB, 0xCD ... 0xCF: return nil
             case 0xC4:
                 while body.count >= 17, let kind = body.popFirst() {
                     let counts = body.prefix(16), total = counts.reduce(0) { $0 + Int($1) }
                     body = body.dropFirst(16)
-                    guard kind & 15 < 4, total <= 256, body.count >= total, let codes = Codes(counts, body.prefix(total)) else { return nil }
+                    guard kind & 15 < 4, total <= 256, body.count >= total, budget.spend(1 << 14), let codes = Codes(counts, body.prefix(total)) else { return nil }
                     if kind >> 4 == 0 { direct[Int(kind & 15)] = codes } else { alternating[Int(kind & 15)] = codes }
                     body = body.dropFirst(total)
                 }
@@ -141,12 +144,13 @@ struct PDFJPEG {
             }
             at = end
         }
-        guard hasScan else { return nil }
+        guard hasScan, budget.take(width * height * planes.count), budget.spend(planes.reduce(0) { $0 + $1.values.count }, 4) else { return nil }
         draw(chosen)
+        hold = nil
     }
 
-    private mutating func readFrame(_ body: ArraySlice<UInt8>, _ mostPixels: Int) -> Bool {
-        let body = Array(body)
+    private mutating func readFrame(_ body: ArraySlice<UInt8>) -> Bool {
+        let body = Array(body), mostPixels = min(PDFPlate.mostPixels, budget.data / 4)
         guard body.count >= 6, body[0] == 8 else { return false }
         (height, width) = (Int(body[1]) << 8 | Int(body[2]), Int(body[3]) << 8 | Int(body[4]))
         let count = Int(body[5])
@@ -160,7 +164,8 @@ struct PDFJPEG {
         across = planes.map(\.across).max() ?? 1
         down = planes.map(\.down).max() ?? 1
         let columns = (width + 8 * across - 1) / (8 * across), rows = (height + 8 * down - 1) / (8 * down)
-        guard columns * rows * planes.reduce(0, { $0 + $1.across * $1.down }) * 64 <= mostPixels * 4 + 4096 else { return false }
+        guard let hold = budget.hold(columns * rows * planes.reduce(0, { $0 + $1.across * $1.down }) * 128), budget.spend(width, height) else { return false }
+        self.hold = hold
         for index in planes.indices {
             planes[index].columns = columns * planes[index].across
             planes[index].rows = rows * planes[index].down
@@ -195,7 +200,9 @@ struct PDFJPEG {
             columns = (width + 8 * across - 1) / (8 * across)
             rows = (height + 8 * down - 1) / (8 * down)
         }
+        let blocks = isSingle ? columns : columns * chosen.reduce(0) { $0 + planes[$1].across * planes[$1].down }
         for row in 0 ..< rows {
+            guard budget.spend(blocks, 32) else { return nil }
             for column in 0 ..< columns {
                 if interval > 0, left == 0 {
                     guard reader.restart() else { return reader.at }

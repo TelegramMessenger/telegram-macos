@@ -1,5 +1,6 @@
 import Foundation
 import ImageDecodeValidation
+import PictureCompression
 
 public protocol RowPicture {
     var width: Int { get }
@@ -255,8 +256,9 @@ public struct TIFFPicture: RowPicture {
         let source = reversed.isEmpty ? file.bytes : file.bytes[range].map { reversed[Int($0)] }, range = reversed.isEmpty ? range : 0 ..< range.count
         if compression == .none { return source }
         guard compression.isFax else { return compression.expanded(source, in: range, size: size, isCancelled: isCancelled) }
-        var fax = TIFFFax(source, in: range, width: cell.width)
-        return fax.rows(cell.height, compression: compression, isCompared: (directory.value(.faxOptions, in: file) ?? 0) & 1 != 0, isCancelled: isCancelled)
+        var fax = FaxReader(source, in: range, width: cell.width)
+        let layout: FaxReader.Layout = compression == .group4 ? .compared : compression == .group3 ? .lines(isCompared: (directory.value(.faxOptions, in: file) ?? 0) & 1 != 0) : .plain
+        return fax.rows(cell.height, layout, alignment: compression == .ccittRLEW ? 16 : compression == .ccittRLE ? 8 : 1, isCancelled: isCancelled)
     }
 
     private func joined(_ range: Range<Int>, _ jpeg: ([UInt8], Int, Int) -> [UInt8]?) -> [UInt8]? {

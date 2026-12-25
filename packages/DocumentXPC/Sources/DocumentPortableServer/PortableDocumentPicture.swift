@@ -33,9 +33,9 @@ struct PortableDocumentPicture: DocumentPicture {
         return SvgImage(width: image.width, height: image.height, bytesPerRow: image.width * 4, pixels: swapRedBlue([UInt8](image.data)))
     }
 
-    static func answer(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
+    static func answer(_ kind: DocumentRequestKind, data: Data, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
         if case .naturalPDF = kind, DocumentReceivedMedia.requiresPDFService(data, isLocal: false) {
-            return PortableDocumentPDF.answerNatural(kind, data: data)
+            return PortableDocumentPDF.answerNatural(kind, data: data, isCancelled: isCancelled)
         }
         var failure = IsolatedFailureCode.malformedInput, previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         let renderer = DocumentPictureRenderer { data -> PortableDocumentPicture? in

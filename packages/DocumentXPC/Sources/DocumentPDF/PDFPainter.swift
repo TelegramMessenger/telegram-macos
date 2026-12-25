@@ -1,4 +1,5 @@
 import Foundation
+import PathRaster
 import Svg
 
 final class PDFPainter {
@@ -9,26 +10,27 @@ final class PDFPainter {
 
     private struct State {
         var matrix: PDFMatrix, clip: PDFClip
-        var fill = Ink(), stroke = Ink(), fillAlpha: Float = 1, strokeAlpha: Float = 1, blend = PDFBlend.normal, mask: [UInt8]?
+        var fill = Ink(), stroke = Ink(), fillAlpha: Float = 1, strokeAlpha: Float = 1, blend = PDFBlend.normal, mask: PDFSheet<UInt8>?
         var width = 1.0, cap: Int32 = 0, join: Int32 = 0, miter = 10.0, dash: [Double] = [], phase = 0.0
         var font: PDFFont?, size = 0.0, spacing = 0.0, wordSpacing = 0.0, stretch = 1.0, leading = 0.0, rise = 0.0, mode = 0
     }
 
+    private struct Tint { let pattern: PDFReference, matrix: PDFMatrix, color: PDFColor, paint: PDFPaint }
     private struct Piece { let place: PDFPoint, end: PDFPoint, size: Double, text: String }
 
-    private static let deepest = 24
+    private static let deepest = 24, mostContours = 1 << 20, mostPictures = 64 << 20
     private static let shortNames = ["W": "Width", "H": "Height", "BPC": "BitsPerComponent", "CS": "ColorSpace", "F": "Filter", "DP": "DecodeParms", "IM": "ImageMask", "D": "Decode", "I": "Interpolate"]
 
     private let file: PDFFile
     private let findFonts: SvgFonts
-    private var canvas: PDFCanvas
+    private let canvas: PDFCanvas
     private let isTextOnly: Bool
     private var state: State, saved: [State] = []
     private var path: [PDFContour] = [], place = PDFPoint(), waitingClip: Bool?
-    private var text = PDFMatrix(), line = PDFMatrix(), textClip: [[PDFPoint]] = []
+    private var text = PDFMatrix(), line = PDFMatrix(), textClip: [[PDFPoint]] = [], textPoints = 0
     private var fonts: [PDFReference: PDFFont] = [:], systems: [SvgFontStyle: [SvgFont]] = [:], pictures: [PDFReference: (key: [Int], picture: PDFPicture)] = [:]
-    private var base: PDFMatrix
-    private var depth = 0, isInked = false, room = 1 << 22, hidden = 0, marks: [Bool] = []
+    private var base: PDFMatrix, tint: Tint?
+    private var depth = 0, isInked = false, hidden = 0, marks: [Bool] = []
     private var pieces: [Piece] = [], units = 0
     private lazy var hiddenGroups = readHiddenGroups()
 
@@ -75,7 +77,8 @@ final class PDFPainter {
         let ink = color("C"), corners = file.numbers(note["QuadPoints"]) ?? []
         state.width = file.number(file.dictionary(note["BS"])?["W"]) ?? file.numbers(note["Border"]).flatMap { $0.count > 2 ? $0[2] : nil } ?? 1
         (state.stroke.color, state.fill.color) = (ink ?? state.stroke.color, ink ?? state.fill.color)
-        (state.strokeAlpha, state.fillAlpha) = (Float(file.number(note["CA"]) ?? 1), Float(file.number(note["CA"]) ?? 1))
+        state.strokeAlpha = Float(max(0, min(1, file.number(note["CA"]) ?? 1)))
+        state.fillAlpha = state.strokeAlpha
         switch kind {
         case "Highlight", "Underline", "StrikeOut", "Squiggly":
             guard ink != nil else { return }
@@ -154,8 +157,7 @@ final class PDFPainter {
                 if values.count > 512 { values.removeFirst(256) }
                 continue
             }
-            room -= 1
-            guard room > 0, !canvas.isSpent else { return }
+            guard file.budget.spend(512) else { return }
             if word == "BI" { inline(&lexer, resources) } else if word == "Q" {
                 if saved.count > floor, let last = saved.popLast() { state = last }
             } else {
@@ -186,7 +188,7 @@ final class PDFPainter {
         case "gs": if let look = file.dictionary(named("ExtGState")) { apply(look, resources) }
         case "m":
             place = point(0)
-            path.append(PDFContour(place))
+            if path.count < Self.mostContours { path.append(PDFContour(place)) }
         case "l":
             place = point(0)
             if path.isEmpty { path.append(PDFContour(place)) } else {
@@ -207,7 +209,7 @@ final class PDFPainter {
             box.line(to: start + size)
             box.line(to: start + PDFPoint(0, size.y))
             box.isClosed = true
-            path.append(box)
+            if path.count < Self.mostContours { path.append(box) }
             place = start
         case "S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n":
             if word == "s" || word.hasPrefix("b"), !path.isEmpty { path[path.count - 1].isClosed = true }
@@ -251,7 +253,7 @@ final class PDFPainter {
         case "BT": (text, line) = (PDFMatrix(), PDFMatrix())
         case "ET":
             if !textClip.isEmpty { state.clip = canvas.clip(textClip, isEvenOdd: false, state.clip) }
-            textClip = []
+            (textClip, textPoints) = ([], 0)
         case "Tc": state.spacing = number(0)
         case "Tw": state.wordSpacing = number(0)
         case "Tz": state.stretch = number(0) / 100
@@ -305,6 +307,7 @@ final class PDFPainter {
     }
 
     private func apply(_ look: [String: PDFObject], _ resources: [String: PDFObject]) {
+        file.budget.spend(look.count, 64)
         for (key, object) in look {
             let value = file.resolve(object)
             switch key {
@@ -343,7 +346,7 @@ final class PDFPainter {
     private func finish(fills: Bool, strokes: Bool, isEvenOdd: Bool, _ resources: [String: PDFObject]) {
         defer { (path, waitingClip) = ([], nil) }
         guard !isTextOnly else { return }
-        let polygons = path.isEmpty || !(fills || waitingClip != nil) ? [] : path.map { $0.flat(state.matrix, tolerance: PDFCanvas.tolerance).points }
+        let polygons = path.isEmpty || !(fills || waitingClip != nil) ? [] : canvas.lines(path, state.matrix).map(\.points)
         if hidden == 0 {
             if fills { fill(polygons.map(Self.visible), isEvenOdd: isEvenOdd, state.fill, state.fillAlpha, resources) }
             if strokes { stroke(path, state.matrix, resources) }
@@ -367,18 +370,20 @@ final class PDFPainter {
         let scale = matrix.scale
         guard !path.isEmpty, scale > 1e-9, let paint = paint(state.stroke, resources) else { return }
         let tolerance = PDFCanvas.tolerance / scale, width = state.width * scale < 0.3 ? 1 / scale * (state.width == 0 ? 1 : 0.5) : state.width
-        let pen = SvgOutline(width: width, miterLimit: state.miter, cap: state.cap, join: state.join)
+        let pen = PathStroke(width: width, miterLimit: state.miter, cap: state.cap, join: state.join)
         var pieces: [[PDFPoint]] = [], left = 1 << 20
-        for contour in path {
-            for part in dashed(contour.flat(PDFMatrix(), tolerance: tolerance)) where left > 0 { left -= pen.outline(part, tolerance: tolerance, room: left, into: &pieces) }
+        for part in canvas.lines(path, PDFMatrix(), tolerance: tolerance).flatMap(dashed) where left > 0 {
+            let used = pen.outline(part, tolerance: tolerance, room: left, into: &pieces)
+            left -= used
+            guard file.budget.spend(used + part.points.count, 32) else { return }
         }
         canvas.fill(pieces.map { $0.map { matrix($0) } }, isEvenOdd: false, paint, alpha: state.strokeAlpha, blend: state.blend, state.clip, state.mask)
     }
 
-    private func dashed(_ path: SvgSubpath) -> [SvgSubpath] {
+    private func dashed(_ path: PathLine) -> [PathLine] {
         guard !state.dash.isEmpty else { return [path] }
         let dash = state.dash, total = dash.reduce(0, +) * (dash.count % 2 == 1 ? 2 : 1)
-        var points = path.points, parts: [SvgSubpath] = [], index = 0, left = state.phase.truncatingRemainder(dividingBy: total)
+        var points = path.points, parts: [PathLine] = [], index = 0, left = state.phase.truncatingRemainder(dividingBy: total)
         if path.isClosed { points.append(points[0]) }
         var length = 0.0
         for (from, to) in zip(points, points.dropFirst()) {
@@ -386,13 +391,13 @@ final class PDFPainter {
             length += square.squareRoot()
         }
         let marks: Double = length / total * Double(dash.count)
-        guard marks < 16384, left.isFinite, canvas.spend(Int(marks) << 10) else { return [path] }
+        guard marks < 16384, left.isFinite, file.budget.spend(Int(marks), 1 << 10) else { return [path] }
         if left < 0 { left += total }
         while left >= dash[index % dash.count], index < dash.count * 2 {
             left -= dash[index % dash.count]
             index += 1
         }
-        var rest = dash[index % dash.count] - left, part: SvgSubpath? = index % 2 == 0 ? SvgSubpath(points[0]) : nil
+        var rest = dash[index % dash.count] - left, part: PathLine? = index % 2 == 0 ? PathLine(points[0]) : nil
         for (from, to) in zip(points, points.dropFirst()) {
             let step = to - from, size = (step.x * step.x + step.y * step.y).squareRoot()
             guard size > 0, size.isFinite else { continue }
@@ -405,7 +410,7 @@ final class PDFPainter {
                     parts.append(last)
                     part = nil
                 } else {
-                    part = SvgSubpath(point)
+                    part = PathLine(point)
                 }
                 index += 1
                 rest = dash[index % dash.count]
@@ -422,11 +427,10 @@ final class PDFPainter {
         guard case .pattern = ink.space.kind else { return .solid(ink.color) }
         guard let values = file.dictionary(ink.pattern) else { return nil }
         let matrix = file.matrix(values["Matrix"]) * base
-        if file.integer(values["PatternType"]) == 2 {
-            guard let shading = PDFShading(values["Shading"], resources, file), let shade = shading.paint(matrix, width: canvas.width, height: canvas.height) else { return nil }
-            return .shade(shade)
-        }
-        return file.stream(ink.pattern).flatMap { tiles($0, matrix, ink, resources) }
+        if let tint, tint.pattern == ink.pattern?.reference, tint.matrix == matrix, tint.color == ink.color { return tint.paint }
+        let paint = file.integer(values["PatternType"]) == 2 ? PDFShading(values["Shading"], resources, file)?.paint(matrix, width: canvas.width, height: canvas.height).map(PDFPaint.shade) : file.stream(ink.pattern).flatMap { tiles($0, matrix, ink, resources) }
+        if let paint, let pattern = ink.pattern?.reference { tint = Tint(pattern: pattern, matrix: matrix, color: ink.color, paint: paint) }
+        return paint
     }
 
     private func tiles(_ stream: PDFStream, _ matrix: PDFMatrix, _ ink: Ink, _ resources: [String: PDFObject]) -> PDFPaint? {
@@ -436,13 +440,13 @@ final class PDFPainter {
         if up < 1e-6 { up = box.height }
         let wide = (matrix.a * matrix.a + matrix.b * matrix.b).squareRoot() * across, tall = (matrix.c * matrix.c + matrix.d * matrix.d).squareRoot() * up
         guard wide.isFinite, tall.isFinite else { return nil }
-        let width = Int(max(1, min(3000, wide.rounded(.up)))), height = Int(max(1, min(3000, tall.rounded(.up))))
-        guard canvas.spend(width * height * 2) else { return nil }
-        let cell = PDFCanvas(width: width, height: height, work: 1 << 28), scale = PDFPoint(Double(width) / across, Double(height) / up)
+        let width = PDFCheck.nearest(wide.rounded(.up), 1 ... 3000), height = PDFCheck.nearest(tall.rounded(.up), 1 ... 3000)
+        guard let cell = PDFCanvas(width: width, height: height, file.budget) else { return nil }
+        let scale = PDFPoint(Double(width) / across, Double(height) / up)
         let painter = PDFPainter(file, cell, PDFMatrix(), fonts: findFonts)
-        (painter.depth, painter.fonts, painter.room) = (depth + 1, fonts, min(room, 1 << 18))
+        (painter.depth, painter.fonts) = (depth + 1, fonts)
         let data = PDFFilters.data(stream, file) ?? [], own = file.dictionary(stream.dictionary["Resources"]) ?? resources
-        let left = Int(max(-4, min(0, -((box.width - 1e-6) / across).rounded(.down)))), down = Int(max(-4, min(0, -((box.height - 1e-6) / up).rounded(.down))))
+        let left = PDFCheck.nearest(-((box.width - 1e-6) / across).rounded(.down), -4 ... 0), down = PDFCheck.nearest(-((box.height - 1e-6) / up).rounded(.down), -4 ... 0)
         for row in down ... 0 {
             for column in left ... 0 {
                 let place = PDFMatrix(scale.x, 0, 0, scale.y, (Double(column) * across - box.left) * scale.x, (Double(row) * up - box.bottom) * scale.y)
@@ -457,12 +461,11 @@ final class PDFPainter {
                 painter.run(data, own)
             }
         }
-        room -= max(0, min(room, 1 << 18) - painter.room)
-        let pixels = cell.pixels
+        let sheet = cell.end()
         return .shade { x, y in
             let point = back(PDFPoint(x, y)), u = (point.x - box.left) / across, v = (point.y - box.bottom) / up
-            let column = min(width - 1, Int((u - u.rounded(.down)) * Double(width))), row = min(height - 1, Int((v - v.rounded(.down)) * Double(height))), place = (row * width + column) * 4
-            let alpha = Float(pixels[place + 3])
+            let column = PDFCheck.nearest((u - u.rounded(.down)) * Double(width), 0 ... width - 1), row = PDFCheck.nearest((v - v.rounded(.down)) * Double(height), 0 ... height - 1)
+            let place = (row * width + column) * 4, pixels = sheet.values, alpha = Float(pixels[place + 3])
             guard alpha > 0 else { return PDFColor() }
             return PDFColor(Float(pixels[place]) / alpha, Float(pixels[place + 1]) / alpha, Float(pixels[place + 2]) / alpha, alpha / 255)
         }
@@ -495,7 +498,7 @@ final class PDFPainter {
         canvas.lay(layer, alpha: look.0, blend: look.1, PDFClip(left: look.3.left, top: look.3.top, right: look.3.right, bottom: look.3.bottom), look.2)
     }
 
-    private func softMask(_ values: [String: PDFObject], _ resources: [String: PDFObject]) -> [UInt8]? {
+    private func softMask(_ values: [String: PDFObject], _ resources: [String: PDFObject]) -> PDFSheet<UInt8>? {
         guard let stream = file.stream(values["G"]), let data = PDFFilters.data(stream, file), depth < 12, canvas.begin() else { return nil }
         let outer = state, own = file.dictionary(stream.dictionary["Resources"]) ?? resources, isLight = file.name(values["S"]) == "Luminosity"
         state = State(matrix: file.matrix(stream.dictionary["Matrix"]) * state.matrix, clip: canvas.whole)
@@ -510,13 +513,15 @@ final class PDFPainter {
         }
         let function = values["TR"].flatMap { PDFFunction.read($0, file) }
         let curve = (0 ... 255).map { level in function.map { UInt8(max(0, min(255, (($0([Double(level) / 255]).first ?? 0) * 255).rounded()))) } ?? UInt8(level) }
+        guard let hold = file.budget.hold(canvas.width * canvas.height), file.budget.spend(canvas.width * canvas.height, 4) else { return nil }
         var mask = [UInt8](repeating: 0, count: canvas.width * canvas.height)
+        let pixels = layer.values
         for index in mask.indices {
-            let alpha = Float(layer[index * 4 + 3])
-            let level = isLight ? 0.3 * Float(layer[index * 4]) + 0.59 * Float(layer[index * 4 + 1]) + 0.11 * Float(layer[index * 4 + 2]) + backdrop * (1 - alpha / 255) : alpha
+            let alpha = Float(pixels[index * 4 + 3])
+            let level = isLight ? 0.3 * Float(pixels[index * 4]) + 0.59 * Float(pixels[index * 4 + 1]) + 0.11 * Float(pixels[index * 4 + 2]) + backdrop * (1 - alpha / 255) : alpha
             mask[index] = curve[Int(max(0, min(255, level + 0.5)))]
         }
-        return mask
+        return PDFSheet(mask, hold)
     }
 
     private func inline(_ lexer: inout PDFLexer, _ resources: [String: PDFObject]) {
@@ -550,13 +555,12 @@ final class PDFPainter {
         guard !state.clip.isEmpty else { return }
         let factors = steps(file.integer(stream.dictionary["Width"]) ?? 1, file.integer(stream.dictionary["Height"]) ?? 1)
         if let reference, let known = pictures[reference], known.key == [factors.0, factors.1] { return draw(known.picture) }
-        guard let plate = PDFPlate(file.plain(stream), stream.dictionary, resources, file), canvas.spend(plate.width * plate.height) else { return }
-        var veil: (width: Int, height: Int, values: [Float])?, matte: PDFColor?
+        guard let plate = PDFPlate(file.plain(stream), stream.dictionary, resources, file) else { return }
+        var veil: PDFVeil?, matte: PDFColor?
         if let mask = file.stream(stream.dictionary["SMask"]) ?? file.stream(stream.dictionary["Mask"]), !plate.isStencil, let other = PDFPlate(file.plain(mask), mask.dictionary, resources, file, isGray: true) {
             let factors = steps(other.width, other.height)
-            var shares = other.shares(across: factors.0, down: factors.1)
-            if other.isStencil { shares.values = shares.values.map { 1 - $0 } }
-            veil = shares
+            veil = other.veil(across: factors.0, down: factors.1)
+            if other.isStencil { veil?.turn() }
             if !other.isStencil, other.width == plate.width, other.height == plate.height, let values = file.numbers(mask.dictionary["Matte"]), values.count == plate.components { matte = plate.space.color(values) * 255 }
         }
         draw(plate, reference, veil, matte, resources)
@@ -575,11 +579,10 @@ final class PDFPainter {
         return PDFBox(left: ((xs.min() ?? 0) + 0.01).rounded(.down), bottom: ((ys.min() ?? 0) + 0.01).rounded(.down), right: ((xs.max() ?? 0) - 0.01).rounded(.up), top: ((ys.max() ?? 0) - 0.01).rounded(.up)).corners
     }
 
-    private func draw(_ plate: PDFPlate, _ reference: PDFReference?, _ veil: (width: Int, height: Int, values: [Float])?, _ matte: PDFColor?, _ resources: [String: PDFObject]) {
+    private func draw(_ plate: PDFPlate, _ reference: PDFReference?, _ veil: PDFVeil?, _ matte: PDFColor?, _ resources: [String: PDFObject]) {
         let factors = steps(plate.width, plate.height)
         if plate.isStencil {
-            guard let back = state.matrix.inverse, let paint = paint(state.fill, resources) else { return }
-            let shares = plate.shares(across: factors.0, down: factors.1)
+            guard let back = state.matrix.inverse, let paint = paint(state.fill, resources), let shares = plate.veil(across: factors.0, down: factors.1) else { return }
             canvas.fill([frame], isEvenOdd: false, .shade { x, y in
                 let point = back(PDFPoint(x, y)), u = max(0, min(0.999999, point.x)), v = max(0, min(0.999999, 1 - point.y))
                 var color: PDFColor
@@ -593,9 +596,10 @@ final class PDFPainter {
             return
         }
         let matrix = state.matrix, across = (matrix.a * matrix.a + matrix.b * matrix.b).squareRoot(), down = (matrix.c * matrix.c + matrix.d * matrix.d).squareRoot()
-        let picture = plate.picture(across: factors.0, down: factors.1, mask: veil, matte: matte, isSmooth: plate.isSmooth || across < Double(plate.width) * 2 && down < Double(plate.height) * 2)
-        if let reference, picture.pixels.count < 16 << 20 {
-            if pictures.count > 16 { pictures = [:] }
+        let isSmooth = plate.isSmooth || across < Double(plate.width) * 2 && down < Double(plate.height) * 2
+        guard let picture = plate.picture(across: factors.0, down: factors.1, mask: veil, matte: matte, isSmooth: isSmooth) else { return }
+        if let reference, picture.pixels.count < Self.mostPictures / 4 {
+            if pictures.count > 16 || pictures.values.reduce(picture.pixels.count, { $0 + $1.picture.pixels.count }) > Self.mostPictures { pictures = [:] }
             pictures[reference] = ([factors.0, factors.1], picture)
         }
         draw(picture)
@@ -611,9 +615,9 @@ final class PDFPainter {
 
     private func show(_ bytes: [UInt8]?, _ resources: [String: PDFObject]) {
         guard let bytes, let font = state.font, hidden == 0 else { return }
-        let letters = font.letters(bytes)
-        guard canvas.spend(letters.count * 16) else { return }
-        for letter in letters {
+        var at = 0
+        while at < bytes.count, !file.budget.isSpent {
+            let letter = font.letter(bytes, &at)
             let size = PDFMatrix(state.size * state.stretch, 0, 0, state.size, 0, state.rise)
             let place = PDFMatrix(1, 0, 0, 1, -letter.origin.x, -letter.origin.y) * size * text * state.matrix
             if isTextOnly {
@@ -636,13 +640,16 @@ final class PDFPainter {
 
     private func draw(_ outline: [PDFContour], _ matrix: PDFMatrix, _ resources: [String: PDFObject]) {
         guard !outline.isEmpty else { return }
-        let polygons = outline.map { $0.flat(matrix, tolerance: PDFCanvas.tolerance).points }, mode = state.mode
+        let polygons = canvas.lines(outline, matrix).map(\.points), mode = state.mode
         if [0, 2, 4, 6].contains(mode) { fill(polygons, isEvenOdd: false, state.fill, state.fillAlpha, resources) }
         if [1, 2, 5, 6].contains(mode), let back = state.matrix.inverse {
             let place = matrix * back
             stroke(outline.map { PDFContour(points: $0.points.map { place($0) }, isClosed: true) }, state.matrix, resources)
         }
-        if mode > 3, textClip.count < 1 << 16 { textClip += polygons }
+        if mode > 3, textPoints < PDFCanvas.mostPoints {
+            textClip += polygons
+            textPoints += polygons.reduce(0) { $0 + $1.count + 4 }
+        }
     }
 
     private func add(_ letter: PDFFont.Letter, _ place: PDFMatrix) {

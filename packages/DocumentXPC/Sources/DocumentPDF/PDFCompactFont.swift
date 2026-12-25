@@ -35,9 +35,9 @@ struct PDFPen {
 }
 
 final class PDFCompactFont {
-    private static let mostSteps = 1 << 16
+    private static let mostSteps = 1 << 16, mostSubroutines = 1 << 18
 
-    private let file: PDFBytes
+    private let file: PDFBytes, budget: PDFBudget
     private var charstrings: [PDFBytes] = [], shared: [PDFBytes] = [], own: [[PDFBytes]] = [], owners: [Int] = [], matrices: [PDFMatrix] = []
     private var matrix = PDFMatrix(0.001, 0, 0, 0.001)
     private(set) var isKeyed = false
@@ -45,21 +45,21 @@ final class PDFCompactFont {
     private var glyphs: [Int: Int] = [:], names: [String: Int] = [:]
     var count: Int { charstrings.count }
 
-    init?(_ file: PDFBytes) {
-        self.file = file
-        guard let header = file.uint(2, 1), let (_, afterNames) = Self.list(file, header), let (tops, afterTops) = Self.list(file, afterNames), let top = tops.first,
-              let (strings, afterStrings) = Self.list(file, afterTops), let (subroutines, _) = Self.list(file, afterStrings) else { return nil }
+    init?(_ file: PDFBytes, _ budget: PDFBudget) {
+        (self.file, self.budget) = (file, budget)
+        guard let header = file.uint(2, 1), let (_, afterNames) = Self.list(file, header, budget), let (tops, afterTops) = Self.list(file, afterNames, budget), let top = tops.first,
+              let (strings, afterStrings) = Self.list(file, afterTops, budget), let (subroutines, _) = Self.list(file, afterStrings, budget) else { return nil }
         let values = Self.dictionary(top)
-        guard let place = values[17]?.first, let (charstrings, _) = Self.list(file, Self.whole(place)), !charstrings.isEmpty else { return nil }
+        guard let place = values[17]?.first, let (charstrings, _) = Self.list(file, Self.whole(place), budget), !charstrings.isEmpty else { return nil }
         (self.charstrings, shared) = (charstrings, subroutines)
         if let numbers = values[1207], numbers.count == 6 { matrix = PDFMatrix(numbers) }
         isKeyed = values[1230] != nil
         func privates(_ values: [Int: [Double]]) -> [PDFBytes] {
             guard let place = values[18], place.count == 2, let part = file.part(Self.whole(place[1]), Self.whole(place[0])), let start = Self.dictionary(part)[19]?.first else { return [] }
-            return Self.list(file, Self.whole(place[1]) + Self.whole(start))?.0 ?? []
+            return Self.list(file, Self.whole(place[1]) + Self.whole(start), budget)?.0 ?? []
         }
-        if isKeyed, let place = values[1236]?.first, let (parts, _) = Self.list(file, Self.whole(place)) {
-            for part in parts {
+        if isKeyed, let place = values[1236]?.first, let (parts, _) = Self.list(file, Self.whole(place), budget) {
+            for part in parts.prefix(256) where own.reduce(0, { $0 + $1.count }) < Self.mostSubroutines {
                 let inner = Self.dictionary(part)
                 own.append(privates(inner))
                 matrices.append(inner[1207].flatMap { $0.count == 6 ? PDFMatrix($0) : nil } ?? PDFMatrix())
@@ -73,8 +73,8 @@ final class PDFCompactFont {
             own = [privates(values)]
         }
         let kinds = readKinds(Self.whole(values[15]?.first ?? 0))
-        for (glyph, kind) in kinds.enumerated() where glyph < charstrings.count {
-            if glyphs[kind] == nil { glyphs[kind] = glyph }
+        for (glyph, kind) in kinds.enumerated() where glyph < charstrings.count && glyphs[kind] == nil {
+            glyphs[kind] = glyph
             if !isKeyed {
                 let name = kind == 0 ? ".notdef" : kind <= PDFNames.standard.count ? PDFNames.standard[kind - 1] : kind >= 391 && kind - 391 < strings.count ? String(decoding: strings[kind - 391].bytes, as: UTF8.self) : ""
                 if names[name] == nil { names[name] = glyph }
@@ -83,12 +83,12 @@ final class PDFCompactFont {
         if !isKeyed { readCodes(Self.whole(values[16]?.first ?? 0)) }
     }
 
-    private static func whole(_ value: Double) -> Int { Int(max(-1e9, min(1e9, value.isFinite ? value : 0))) }
+    private static func whole(_ value: Double) -> Int { PDFCheck.nearest(value.isFinite ? value : 0, -1_000_000_000 ... 1_000_000_000) }
 
-    private static func list(_ file: PDFBytes, _ start: Int) -> ([PDFBytes], Int)? {
+    private static func list(_ file: PDFBytes, _ start: Int, _ budget: PDFBudget) -> ([PDFBytes], Int)? {
         guard let count = file.uint(start, 2) else { return nil }
         guard count > 0 else { return ([], start + 2) }
-        guard let size = file.uint(start + 2, 1), (1 ... 4).contains(size) else { return nil }
+        guard let size = file.uint(start + 2, 1), (1 ... 4).contains(size), budget.spend(count, 16) else { return nil }
         let base = start + 2 + (count + 1) * size
         var parts: [PDFBytes] = [], from = file.uint(start + 3, size) ?? 1
         for index in 1 ... count {
@@ -155,7 +155,7 @@ final class PDFCompactFont {
             for index in owners.indices { owners[index] = file.uint(start + 1 + index, 1) ?? 0 }
         } else if format == 3, let count = file.uint(start + 1, 2) {
             for index in 0 ..< count {
-                guard let first = file.uint(start + 3 + index * 3, 2), let owner = file.uint(start + 5 + index * 3, 1), let next = file.uint(start + 6 + index * 3, 2) else { return }
+                guard let first = file.uint(start + 3 + index * 3, 2), let owner = file.uint(start + 5 + index * 3, 1), let next = file.uint(start + 6 + index * 3, 2), next >= first else { return }
                 for glyph in min(first, owners.count) ..< max(min(first, owners.count), min(next, owners.count)) { owners[glyph] = owner }
             }
         }
@@ -207,10 +207,11 @@ final class PDFCompactFont {
     func glyph(keyed key: Int) -> Int? { isKeyed ? glyphs[key] : key < charstrings.count ? key : nil }
 
     func outline(_ glyph: Int) -> [PDFContour] {
-        guard charstrings.indices.contains(glyph) else { return [] }
+        guard charstrings.indices.contains(glyph), !budget.isSpent else { return [] }
         let owner = owners.indices.contains(glyph) ? owners[glyph] : 0
         var pen = PDFPen(), room = Self.mostSteps
         run(glyph, own.indices.contains(owner) ? own[owner] : [], &pen, &room, 0)
+        budget.spend(Self.mostSteps - room, 32)
         let matrix = (matrices.indices.contains(owner) ? matrices[owner] : PDFMatrix()) * matrix
         return pen.contours.map { PDFContour(points: $0.points.map { matrix($0) }, isClosed: true) }
     }
@@ -346,7 +347,9 @@ final class PDFCompactFont {
                     pen.curve(PDFPoint(value(0), value(1)), PDFPoint(value(2), value(3)), PDFPoint(value(4), value(5)))
                     pen.curve(PDFPoint(value(6), value(7)), PDFPoint(value(8), value(9)), abs(sum.x) > abs(sum.y) ? PDFPoint(value(10), -sum.y) : PDFPoint(-sum.x, value(10)))
                     stack = []
-                default: Self.count(next, &stack, &held)
+                default:
+                    room -= stack.count / 8
+                    Self.count(next, &stack, &held)
                 }
             default: stack = []
             }
@@ -398,12 +401,17 @@ final class PDFCompactFont {
 }
 
 final class PDFType1Font {
+    private static let mostSteps = 1 << 16
+
+    private let budget: PDFBudget
     private var charstrings: [String: [UInt8]] = [:], subroutines: [Int: [UInt8]] = [:]
     private var matrix = PDFMatrix(0.001, 0, 0, 0.001)
     private(set) var codes: [Int: String] = [:]
     private(set) var widths: [String: Double] = [:]
 
-    init?(_ data: [UInt8]) {
+    init?(_ data: [UInt8], _ budget: PDFBudget) {
+        self.budget = budget
+        guard budget.spend(data.count, 16) else { return nil }
         var data = data
         if data.first == 0x80 { data = Self.unpacked(data) }
         guard let mark = PDFFile.find("eexec", in: data, from: 0, to: data.count) else { return nil }
@@ -464,7 +472,7 @@ final class PDFType1Font {
         while let object = lexer.next() {
             if case .word("def") = object { break }
             if case .word("readonly") = object { break }
-            if let name = object.name, let code = last?.integer { codes[code] = name }
+            if let name = object.name, let code = last?.integer, (0 ... 255).contains(code) { codes[code] = name }
             last = object
         }
     }
@@ -496,8 +504,10 @@ final class PDFType1Font {
     func has(_ name: String) -> Bool { charstrings[name] != nil }
 
     func outline(_ name: String) -> [PDFContour] {
-        var pen = PDFPen(), room = 1 << 16
+        var pen = PDFPen(), room = Self.mostSteps
+        guard !budget.isSpent else { return [] }
         run(name, &pen, &room, 0)
+        budget.spend(Self.mostSteps - room, 32)
         return pen.contours.map { PDFContour(points: $0.points.map { matrix($0) }, isClosed: true) }
     }
 
@@ -565,7 +575,7 @@ final class PDFType1Font {
                 pen.close()
                 stack = []
             case 10:
-                guard let index = stack.popLast(), let part = subroutines[Int(max(-1, min(1e6, index)))], calls.count < 16 else { return }
+                guard let index = stack.popLast(), let part = subroutines[PDFCheck.nearest(index, -1 ... 1_000_000)], calls.count < 16 else { return }
                 calls.append((code, at))
                 (code, at) = (part, 0)
             case 11:
@@ -580,7 +590,7 @@ final class PDFType1Font {
                     guard depth == 0 else { return }
                     let accent = PDFPoint(value(1) - value(0) + bearing.x, value(2)), origin = pen.at - bearing
                     for (code, start) in [(value(3), origin), (value(4), origin + accent)] {
-                        guard let name = PDFNames.standardCodes[Int(max(0, min(255, code)))] else { continue }
+                        guard let name = PDFNames.standardCodes[PDFCheck.nearest(code, 0 ... 255)] else { continue }
                         var inner = PDFPen()
                         inner.at = start
                         run(name, &inner, &room, 1)
@@ -596,7 +606,7 @@ final class PDFType1Font {
                     let second = stack.popLast() ?? 1, first = stack.popLast() ?? 0
                     stack.append(second == 0 ? 0 : first / second)
                 case 16:
-                    let index = Int(max(-1, min(1e6, stack.popLast() ?? 0))), count = max(0, min(stack.count, Int(max(0, min(256, stack.popLast() ?? 0)))))
+                    let index = PDFCheck.nearest(stack.popLast() ?? 0, -1 ... 1_000_000), wanted = PDFCheck.nearest(stack.popLast() ?? 0, 0 ... 256), count = min(stack.count, wanted)
                     let values = Array(stack.suffix(count))
                     stack.removeLast(count)
                     switch index {

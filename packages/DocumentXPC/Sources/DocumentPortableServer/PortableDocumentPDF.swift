@@ -1,3 +1,4 @@
+import DocumentIcons
 import DocumentImportCore
 import DocumentMessages
 import DocumentPDF
@@ -13,8 +14,8 @@ final class PortableDocumentPDF: DocumentPicture {
     private static let mostPixels = CGFloat(IsolatedMessage.maximumInlineBytes / 4 - 1 << 15)
     #if os(Windows)
     private let handle: OpaquePointer
-    private lazy var reader = PDFDocument(data, fonts: PortableFonts.fonts)
-    private let data: Data
+    private lazy var reader = PDFDocument(data, isCancelled: isCancelled, fonts: PortableFonts.fonts)
+    private let data: Data, isCancelled: () -> Bool
     #else
     private let reader: PDFDocument?
     #endif
@@ -25,7 +26,7 @@ final class PortableDocumentPDF: DocumentPicture {
     var isBitmap: Bool { false }
     var pageCount: Int? { totalPages }
 
-    init?(_ data: Data) {
+    init?(_ data: Data, isCancelled: @escaping () -> Bool) {
         #if os(Windows)
         guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes,
               let count = UInt32(exactly: data.count) else { return nil }
@@ -38,11 +39,11 @@ final class PortableDocumentPDF: DocumentPicture {
             return nil
         }
         handle = opened
-        self.data = data
+        (self.data, self.isCancelled) = (data, isCancelled)
         totalPages = pages
         size = CGSize(width: width, height: height)
         #else
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, let reader = PDFDocument(data, fonts: PortableFonts.fonts), let size = reader.size(ofPage: 0) else { return nil }
+        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, let reader = PDFDocument(data, isCancelled: isCancelled, fonts: PortableFonts.fonts), let size = reader.size(ofPage: 0) else { return nil }
         (self.reader, totalPages, self.size) = (reader, reader.pageCount, size)
         #endif
     }
@@ -59,8 +60,8 @@ final class PortableDocumentPDF: DocumentPicture {
         #endif
     }
 
-    static func answerReceived(_ data: Data) -> Result<Data, IsolatedFailureCode> {
-        let renderer = DocumentPictureRenderer(open: PortableDocumentPDF.init)
+    static func answerReceived(_ data: Data, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        let renderer = DocumentPictureRenderer { PortableDocumentPDF($0, isCancelled: isCancelled) }
         var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         previews.receivedPDF = { bytes, rejected in
             guard let page = renderer.receivedPDF(bytes),
@@ -73,24 +74,28 @@ final class PortableDocumentPDF: DocumentPicture {
             }
             return (metadata, surface, DocumentReceivedPDFWire.colorSpaceCount)
         }
-        switch previews.reply(to: .receivedPDF, data: data) {
+        switch previews.reply(to: .receivedPDF, data: data, isCancelled: isCancelled) {
         case let .picture(metadata, surface): return .success(DocumentReply.picture(metadata, surface: surface).data)
         case .unavailable: return .failure(.unsupportedInput)
         case .internalError: return .failure(.internalError)
-        case .bytes, .empty, .malformedInput, .cancelled: return .failure(.malformedInput)
+        case .cancelled: return .failure(.cancelled)
+        case .bytes, .empty, .malformedInput: return .failure(.malformedInput)
         }
     }
 
-    static func answerNatural(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
-        let renderer = DocumentPictureRenderer(open: PortableDocumentPDF.init)
+    static func answerNatural(_ kind: DocumentRequestKind, data: Data, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        let renderer = DocumentPictureRenderer { PortableDocumentPDF($0, isCancelled: isCancelled) }
         var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         previews.naturalPDF = { bytes, page, includeText in
             renderer.page(page, of: bytes, includeText: includeText).flatMap { rendered in
                 DocumentNaturalFrame.encode(rendered.metadata).map { $0 + rendered.image }
             }
         }
-        guard case let .bytes(reply) = previews.reply(to: kind, data: data) else { return .failure(.malformedInput) }
-        return .success(reply)
+        switch previews.reply(to: kind, data: data, isCancelled: isCancelled) {
+        case let .bytes(reply): return .success(reply)
+        case .cancelled: return .failure(.cancelled)
+        default: return .failure(.malformedInput)
+        }
     }
 
     func select(page: Int) {

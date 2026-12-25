@@ -50,11 +50,12 @@ struct PDFCharacterMap {
                 values.append(object)
                 continue
             }
+            file.budget.spend(values.count + 1, 16)
             switch word {
             case "endcodespacerange", "endcidrange":
                 for index in stride(from: 0, to: values.count - (word == "endcidrange" ? 2 : 1), by: word == "endcidrange" ? 3 : 2) {
-                    guard let size = values[index].string?.count, let low = number(values[index]), let high = number(values[index + 1]) else { continue }
-                    if word == "endcidrange" { parts.append(Part(size: size, low: low, high: high, start: number(values[index + 2]) ?? 0)) } else { spaces.append(Part(size: size, low: low, high: high, start: 0)) }
+                    guard let size = values[index].string?.count, (1 ... 4).contains(size), let low = number(values[index]), let high = number(values[index + 1]) else { continue }
+                    if word == "endcidrange" { parts.append(Part(size: size, low: low, high: high, start: number(values[index + 2]) ?? 0)) } else if spaces.count < 256 { spaces.append(Part(size: size, low: low, high: high, start: 0)) }
                 }
             case "endcidchar":
                 for index in stride(from: 0, to: values.count - 1, by: 2) { if let code = number(values[index]), let start = number(values[index + 1]) { codes[code] = start } }
@@ -78,6 +79,9 @@ struct PDFCharacterMap {
     }
 
     init() {}
+
+    var choices: Int { spaces.count }
+    var cost: Int { parts.count + textParts.count + 256 }
 
     func next(_ bytes: [UInt8], _ at: inout Int) -> (code: Int, size: Int) {
         if isMixed, spaces.isEmpty {
@@ -107,7 +111,7 @@ struct PDFCharacterMap {
     }
 
     func letter(_ code: Int) -> String? {
-        if isUnicode { return Unicode.Scalar(UInt32(code)).map { String(Character($0)) } }
+        if isUnicode { return UInt32(exactly: code).flatMap(Unicode.Scalar.init).map { String(Character($0)) } }
         guard let letters else { return nil }
         return String(data: Data(code > 255 ? [UInt8(code >> 8 & 255), UInt8(code & 255)] : [UInt8(code)]), encoding: letters)
     }
@@ -135,12 +139,13 @@ final class PDFFont {
     private let program: Program, names: [Int: String], hasNames: Bool, isSymbolic: Bool, isKeyed: Bool
     private let encoding: PDFCharacterMap, unicode: PDFCharacterMap?
     private var widths: [Int: Double] = [:], usual = 0.0, tall: [Int: (advance: Double, origin: PDFPoint)] = [:], usualTall = (advance: -1.0, top: 0.88)
-    private var glyphs: [Int: Int]?, outlines: [Int: [PDFContour]] = [:]
+    private var glyphs: [Int: Int]?, outlines: [Int: [PDFContour]] = [:], points = 0, letters: [Int: Letter] = [:]
     private let special: [Int: Unicode.Scalar]?
     private let system: [SvgFont]
     private let procedures: [String: PDFObject]
 
     init?(_ dictionary: [String: PDFObject], _ file: PDFFile, _ fonts: (SvgFontStyle) -> [SvgFont]) {
+        guard file.budget.spend(1 << 16) else { return nil }
         self.file = file
         let kind = file.name(dictionary["Subtype"])
         isKeyed = kind == "Type0"
@@ -157,11 +162,11 @@ final class PDFFont {
         for key in ["FontFile2", "FontFile3", "FontFile"] {
             guard let stream = file.stream(looks[key]), let bytes = PDFFilters.data(stream, file), bytes.count > 4 else { continue }
             if bytes[0] == 0x25 || bytes[0] == 0x80 {
-                if let font = PDFType1Font(bytes) { program = .type1(font) }
+                if let font = PDFType1Font(bytes, file.budget) { program = .type1(font) }
             } else if bytes[0] == 1, bytes[1] == 0 {
-                if let font = PDFCompactFont(PDFBytes(bytes[...])) { program = .compact(font) }
-            } else if let font = PDFTrueType(bytes) {
-                program = font.compact.flatMap(PDFCompactFont.init).map { .compact($0) } ?? .trueType(font)
+                if let font = PDFCompactFont(PDFBytes(bytes[...]), file.budget) { program = .compact(font) }
+            } else if let font = PDFTrueType(bytes, file.budget) {
+                program = font.compact.flatMap({ PDFCompactFont($0, file.budget) }).map { .compact($0) } ?? .trueType(font)
             }
         }
         self.program = program
@@ -200,7 +205,7 @@ final class PDFFont {
             for value in file.array(details?["Differences"]) ?? [] {
                 let value = file.resolve(value)
                 if let number = value.integer { code = number } else if let name = value.name {
-                    names[code] = name
+                    if (0 ... 255).contains(code) { names[code] = name }
                     code += 1
                 }
             }
@@ -208,12 +213,13 @@ final class PDFFont {
         }
         if isKeyed { readWidths(inner) } else {
             let first = file.integer(dictionary["FirstChar"]) ?? 0, unit = isPainted ? 1 : 0.001
-            for (index, width) in (file.numbers(dictionary["Widths"]) ?? []).prefix(65536).enumerated() { widths[first + index] = width * unit }
+            for (index, width) in (file.numbers(dictionary["Widths"]) ?? []).prefix(65536).enumerated() where (0 ... 255).contains(first + index) { widths[first + index] = width * unit }
             usual = (file.number(looks["MissingWidth"]) ?? 0) * unit
         }
         if isKeyed, let stream = file.stream(inner["CIDToGIDMap"]), let bytes = PDFFilters.data(stream, file) {
             var glyphs: [Int: Int] = [:]
-            for index in 0 ..< bytes.count / 2 {
+            file.budget.spend(min(65536, bytes.count), 16)
+            for index in 0 ..< min(65536, bytes.count / 2) {
                 let glyph = Int(bytes[index * 2]) << 8 | Int(bytes[index * 2 + 1])
                 if glyph != 0 { glyphs[index] = glyph }
             }
@@ -231,40 +237,38 @@ final class PDFFont {
                     for step in 0 ..< inner.count / size { store(first + step, Array(inner[step * size ..< (step + 1) * size])) }
                     index += 2
                 } else {
-                    guard index + 1 + size < list.count, let last = file.integer(list[index + 1]), last >= first, last - first < 65536 else { return }
+                    guard index + 1 + size < list.count, let last = file.integer(list[index + 1]), last >= first, last - first < 65536, file.budget.spend(last - first + 1, 16) else { return }
                     let values = (0 ..< size).map { file.number(list[index + 2 + $0]) ?? 0 }
                     for code in first ... last { store(code, values) }
                     index += 2 + size
                 }
             }
         }
-        read(file.array(values["W"]) ?? [], 1) { widths[$0] = $1[0] / 1000 }
+        read(file.array(values["W"]) ?? [], 1) { if (0 ... 65535).contains($0) { widths[$0] = $1[0] / 1000 } }
         guard isVertical else { return }
         if let pair = file.numbers(values["DW2"]), pair.count >= 2 { usualTall = (pair[1] / 1000, pair[0] / 1000) }
-        read(file.array(values["W2"]) ?? [], 3) { tall[$0] = ($1[0] / 1000, PDFPoint($1[1], $1[2]) / 1000) }
+        read(file.array(values["W2"]) ?? [], 3) { if (0 ... 65535).contains($0) { tall[$0] = ($1[0] / 1000, PDFPoint($1[1], $1[2]) / 1000) } }
     }
 
-    func letters(_ bytes: [UInt8]) -> [Letter] {
-        var letters: [Letter] = [], at = 0
-        letters.reserveCapacity(bytes.count)
-        while at < bytes.count {
-            guard isKeyed else {
-                let code = Int(bytes[at])
-                at += 1
-                letters.append(Letter(code: code, isSpace: code == 32, advance: widths[code] ?? advance(code), origin: PDFPoint(), text: unicode?.text(code) ?? scalar(code).map { String(Character($0)) }))
-                continue
-            }
-            let (code, size) = encoding.next(bytes, &at), character = encoding.character(code, size), width = encoding.isMixed && character == 0 ? size == 1 ? 0.5 : 1 : widths[character] ?? usual
-            let text = unicode?.text(code) ?? encoding.letter(code)
-            let key = character | (encoding.isUnicode || encoding.isMixed || unicode != nil ? code << 24 : 0)
-            if isVertical {
-                let look = tall[character] ?? (usualTall.advance, PDFPoint(width / 2, usualTall.top))
-                letters.append(Letter(code: key, isSpace: size == 1 && code == 32, advance: look.advance, origin: look.origin, text: text))
-            } else {
-                letters.append(Letter(code: key, isSpace: size == 1 && code == 32, advance: width, origin: PDFPoint(), text: text))
-            }
-        }
-        return letters
+    func letter(_ bytes: [UInt8], _ at: inout Int) -> Letter {
+        var code = Int(bytes[at]), size = 1
+        file.budget.spend(32 + encoding.choices)
+        if isKeyed { (code, size) = encoding.next(bytes, &at) } else { at += 1 }
+        let key = code << 3 | size
+        if let letter = letters[key] { return letter }
+        file.budget.spend(encoding.cost + (unicode?.cost ?? 0))
+        let letter = isKeyed ? keyed(code, size) : Letter(code: code, isSpace: code == 32, advance: widths[code] ?? advance(code), origin: PDFPoint(), text: unicode?.text(code) ?? scalar(code).map { String(Character($0)) })
+        if letters.count > 1 << 16 { letters = [:] }
+        letters[key] = letter
+        return letter
+    }
+
+    private func keyed(_ code: Int, _ size: Int) -> Letter {
+        let character = encoding.character(code, size), width = encoding.isMixed && character == 0 ? size == 1 ? 0.5 : 1 : widths[character] ?? usual
+        let text = unicode?.text(code) ?? encoding.letter(code)
+        let key = character | (encoding.isUnicode || encoding.isMixed || unicode != nil ? code << 24 : 0)
+        let look = isVertical ? tall[character] ?? (usualTall.advance, PDFPoint(width / 2, usualTall.top)) : (width, PDFPoint())
+        return Letter(code: key, isSpace: size == 1 && code == 32, advance: look.0, origin: look.1, text: text)
     }
 
     private func scalar(_ code: Int) -> Unicode.Scalar? {
@@ -290,7 +294,8 @@ final class PDFFont {
     func outline(_ code: Int) -> [PDFContour] {
         if let outline = outlines[code] { return outline }
         let outline = isKeyed ? keyed(code) : simple(code)
-        if outlines.count > 1 << 14 { outlines = [:] }
+        points += outline.reduce(0) { $0 + $1.points.count }
+        if outlines.count > 1 << 14 || points > 1 << 20 { (outlines, points) = ([:], 0) }
         outlines[code] = outline
         return outline
     }
@@ -299,7 +304,7 @@ final class PDFFont {
         let character = key & 0xFFFFFF
         switch program {
         case let .trueType(font):
-            if encoding.isUnicode, glyphs == nil { return PDFTrueType.glyph(key >> 24, font.unicode).map(font.outline) ?? [] }
+            if encoding.isUnicode, glyphs == nil { return font.glyph(key >> 24, font.unicode).map(font.outline) ?? [] }
             return font.outline(glyphs?[character] ?? (glyphs == nil ? character : 0))
         case let .compact(font): return (glyphs?[character] ?? font.glyph(keyed: character)).map(font.outline) ?? []
         case .type1: return []
@@ -331,16 +336,16 @@ final class PDFFont {
 
     private func glyph(_ code: Int, _ font: PDFTrueType) -> Int? {
         if let name = names[code], hasNames || !isSymbolic, !(isSymbolic && font.hasSymbols) {
-            if let scalar = PDFNames.scalar(for: name), let glyph = PDFTrueType.glyph(Int(scalar.value), font.unicode) { return glyph }
-            if let map = font.map(1, 0), let scalar = PDFNames.scalar(for: name), let place = PDFNames.mac.first(where: { $0.value == scalar })?.key, let glyph = PDFTrueType.glyph(place, map) { return glyph }
+            if let scalar = PDFNames.scalar(for: name), let glyph = font.glyph(Int(scalar.value), font.unicode) { return glyph }
+            if let map = font.map(1, 0), let scalar = PDFNames.scalar(for: name), let place = PDFNames.mac.first(where: { $0.value == scalar })?.key, let glyph = font.glyph(place, map) { return glyph }
             if let glyph = font.glyph(named: name) ?? Int(name.drop { !$0.isNumber }) ?? (font.anyMap == nil ? PDFNames.macOrder.firstIndex(of: name) : nil) { return glyph }
         }
         if let map = font.map(3, 0) {
-            for start in [0, 0xF000, 0xF100, 0xF200] { if let glyph = PDFTrueType.glyph(start + code, map) { return glyph } }
+            for start in [0, 0xF000, 0xF100, 0xF200] { if let glyph = font.glyph(start + code, map) { return glyph } }
         }
-        if let glyph = PDFTrueType.glyph(code, font.map(1, 0)) { return glyph }
-        if let scalar = PDFNames.windows[code], let glyph = PDFTrueType.glyph(Int(scalar.value), font.unicode) { return glyph }
-        if let glyph = PDFTrueType.glyph(code, font.anyMap) { return glyph }
+        if let glyph = font.glyph(code, font.map(1, 0)) { return glyph }
+        if let scalar = PDFNames.windows[code], let glyph = font.glyph(Int(scalar.value), font.unicode) { return glyph }
+        if let glyph = font.glyph(code, font.anyMap) { return glyph }
         return font.anyMap == nil ? code : nil
     }
 }

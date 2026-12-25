@@ -1,4 +1,5 @@
 import BoundedInflate
+import PictureCompression
 
 enum PDFFilters {
     static let largest = 256 << 20
@@ -24,25 +25,23 @@ enum PDFFilters {
             return value.isNull ? [] : [value]
         }
         let filters = list(["Filter", "F"]), settings = list(["DecodeParms", "DP"])
-        guard filters.count <= 8 else { return nil }
+        guard filters.count <= 8, filters.isEmpty ? file.budget.take(input.count) : file.budget.spend(input.count + 256) else { return nil }
         var bytes = Array(input)
         for (index, filter) in filters.enumerated() {
             let values = settings.indices.contains(index) ? file.dictionary(settings[index]) ?? [:] : [:]
             guard let name = filter.name else { return nil }
-            let limit = min(largest, file.room), output: [UInt8]?
+            let limit = min(largest, file.budget.data), output: [UInt8]?
             switch name {
-            case "FlateDecode", "Fl": output = inflate(bytes, limit).flatMap { predict($0, values, file) }
-            case "LZWDecode", "LZW": output = predict(lzw(bytes, isEarly: file.integer(values["EarlyChange"]) != 0, limit), values, file)
-            case "ASCII85Decode", "A85": output = ascii85(bytes)
+            case "FlateDecode", "Fl": output = inflate(bytes, limit).flatMap { predict($0, values, file, limit) }
+            case "LZWDecode", "LZW": output = predict(LZWReader.expand(bytes, in: 0 ..< bytes.count, size: limit, growsEarly: file.integer(values["EarlyChange"]) != 0) { !file.budget.spend(1 << 16) }, values, file, limit)
+            case "ASCII85Decode", "A85": output = ascii85(bytes, limit)
             case "ASCIIHexDecode", "AHx": output = hex(bytes)
             case "RunLengthDecode", "RL": output = runs(bytes, limit)
             case "Crypt": output = bytes
             case "DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode": return (bytes, Image(kind: name, settings: values))
             default: return nil
             }
-            guard let output else { return nil }
-            file.room -= output.count
-            guard file.room > 0 else { return nil }
+            guard let output, file.budget.take(output.count) else { return nil }
             bytes = output
         }
         return (bytes, nil)
@@ -71,12 +70,13 @@ enum PDFFilters {
         return output
     }
 
-    private static func ascii85(_ bytes: [UInt8]) -> [UInt8] {
+    private static func ascii85(_ bytes: [UInt8], _ limit: Int) -> [UInt8]? {
         var output: [UInt8] = [], group: UInt64 = 0, count = 0
         output.reserveCapacity(bytes.count / 5 * 4)
         for byte in bytes {
             if byte == 0x7E { break }
             if byte == 0x7A, count == 0 {
+                guard output.count < limit else { return nil }
                 output += [0, 0, 0, 0]
                 continue
             }
@@ -112,52 +112,15 @@ enum PDFFilters {
         return output
     }
 
-    private static func lzw(_ bytes: [UInt8], isEarly: Bool, _ limit: Int) -> [UInt8] {
-        var output: [UInt8] = [], starts = [Int](repeating: 0, count: 4097), sizes = [Int](repeating: 0, count: 4097)
-        var next = 258, width = 9, last = -1, held = 0, count = 0
-        let early = isEarly ? 1 : 0
-        for byte in bytes {
-            held = held << 8 | Int(byte)
-            count += 8
-            guard count >= width else { continue }
-            count -= width
-            let code = held >> count
-            held &= 1 << count - 1
-            if code == 257 { break }
-            if code == 256 {
-                (next, width, last) = (258, 9, -1)
-                continue
-            }
-            let start = output.count
-            if code < 256 {
-                output.append(UInt8(code))
-            } else if last >= 0, code <= next {
-                for index in starts[code] ..< starts[code] + sizes[code] { output.append(output[index]) }
-            } else {
-                break
-            }
-            if last >= 0, next < 4096 {
-                next += 1
-            }
-            if next <= 4096 {
-                starts[next] = start
-                sizes[next] = output.count - start + 1
-            }
-            last = code
-            if next + early >= 1 << width, width < 12 { width += 1 }
-            guard output.count <= limit else { break }
-        }
-        return output
-    }
-
-    private static func predict(_ bytes: [UInt8], _ values: [String: PDFObject], _ file: PDFFile) -> [UInt8]? {
+    private static func predict(_ bytes: [UInt8], _ values: [String: PDFObject], _ file: PDFFile, _ limit: Int) -> [UInt8]? {
         let kind = file.integer(values["Predictor"]) ?? 1
         guard kind > 1 else { return bytes }
         let colors = file.integer(values["Colors"]) ?? 1, bits = file.integer(values["BitsPerComponent"]) ?? 8, columns = file.integer(values["Columns"]) ?? 1
         guard (1 ... 32).contains(colors), [1, 2, 4, 8, 16].contains(bits), (1 ... 1 << 24).contains(columns) else { return nil }
         let size = max(1, colors * bits / 8), line = (colors * bits * columns + 7) / 8
+        guard let count = PDFCheck.product((bytes.count + line) / (line + 1), line, most: limit), file.budget.spend(bytes.count, 4) else { return nil }
         if kind == 2 { return tiff(bytes, colors: colors, bits: bits, line: line) }
-        var output = [UInt8](repeating: 0, count: (bytes.count + line) / (line + 1) * line), at = 0, row = 0
+        var output = [UInt8](repeating: 0, count: count), at = 0, row = 0
         while at < bytes.count, row + line <= output.count {
             let filter = bytes[at], count = min(line, bytes.count - at - 1), above = row - line
             for index in 0 ..< count {

@@ -1,13 +1,16 @@
+import PictureCompression
+
 struct PDFJBIG2 {
     private struct Failure: Error {}
 
     private final class Bitmap {
         let width: Int, height: Int
         var values: [UInt8]
+        private let hold: PDFHold
 
-        init(_ width: Int, _ height: Int, _ value: UInt8 = 0) throws {
-            guard width >= 0, height >= 0, width <= 1 << 16, height <= 1 << 16, width * height <= 1 << 27 else { throw Failure() }
-            (self.width, self.height, values) = (width, height, [UInt8](repeating: value, count: width * height))
+        init(_ width: Int, _ height: Int, _ budget: PDFBudget, _ value: UInt8 = 0) throws {
+            guard (0 ... 1 << 16).contains(width), (0 ... 1 << 16).contains(height), let size = PDFCheck.product(width, height, most: 1 << 27), let hold = budget.hold(size), budget.spend(size / 8 + 64) else { throw Failure() }
+            (self.width, self.height, self.hold, values) = (width, height, hold, [UInt8](repeating: value, count: size))
         }
 
         func at(_ x: Int, _ y: Int) -> Int { x >= 0 && y >= 0 && x < width && y < height ? Int(values[y * width + x]) : 0 }
@@ -193,7 +196,7 @@ struct PDFJBIG2 {
             }
         }
 
-        init(_ input: inout Input) throws {
+        init(_ input: inout Input, _ budget: PDFBudget) throws {
             let flags = try input.number(1), low = try input.signed(4), high = try input.signed(4), sizes = flags >> 1 & 7 + 1, ranges = flags >> 4 & 7 + 1
             var lines: [Line] = [], place = low
             while place < high {
@@ -206,6 +209,7 @@ struct PDFJBIG2 {
             lines.append(Line(low: low - 1, size: try input.bits(sizes), range: 32, isLower: true))
             lines.append(Line(low: place, size: try input.bits(sizes), range: 32))
             if flags & 1 != 0 { lines.append(Line(low: 0, size: try input.bits(sizes), range: 0, isEnd: true)) }
+            guard lines.allSatisfy({ $0.size <= 32 }), budget.spend(lines.count, 64) else { throw Failure() }
             self.init(lines)
         }
 
@@ -253,11 +257,11 @@ struct PDFJBIG2 {
 
     private var page: Bitmap
     private var segments: [Int: Segment] = [:]
-    private var room = 1 << 30
+    private let budget: PDFBudget
 
-    static func decode(_ bytes: [UInt8], shared: [UInt8], width: Int, height: Int) -> [UInt8]? {
-        guard width <= 1 << 16, height <= 1 << 16, let page = try? Bitmap(width, height) else { return nil }
-        var reader = PDFJBIG2(page: page)
+    static func decode(_ bytes: [UInt8], shared: [UInt8], width: Int, height: Int, _ budget: PDFBudget) -> [UInt8]? {
+        guard let page = try? Bitmap(width, height, budget) else { return nil }
+        var reader = PDFJBIG2(page, budget)
         do {
             try reader.read(shared)
             try reader.read(bytes)
@@ -265,12 +269,13 @@ struct PDFJBIG2 {
             if !reader.page.values.contains(1) { return nil }
         }
         let line = (width + 7) / 8, image = reader.page
+        guard budget.take(line * height), budget.spend(width, height) else { return nil }
         var output = [UInt8](repeating: 255, count: line * height)
         for row in 0 ..< min(height, image.height) { for column in 0 ..< min(width, image.width) where image.values[row * image.width + column] != 0 { output[row * line + column >> 3] ^= 0x80 >> UInt8(column & 7) } }
         return output
     }
 
-    private init(page: Bitmap) { self.page = page }
+    private init(_ page: Bitmap, _ budget: PDFBudget) { (self.page, self.budget) = (page, budget) }
 
     private mutating func read(_ bytes: [UInt8]) throws {
         var input = Input(bytes: bytes, at: 0, end: bytes.count)
@@ -286,6 +291,7 @@ struct PDFJBIG2 {
                 count >>= 5
             }
             let size = number <= 256 ? 1 : number <= 65536 ? 2 : 4
+            try spend(count + 16)
             let others = try (0 ..< count).compactMap { _ in segments[try input.number(size)] }
             input.at += flags & 0x40 != 0 ? 4 : 1
             var length = try input.number(4)
@@ -299,7 +305,7 @@ struct PDFJBIG2 {
             switch kind {
             case 0: try readSymbols(&body, others, result)
             case 16: result.patterns = try readPatterns(&body)
-            case 53: result.table = try Table(&body)
+            case 53: result.table = try Table(&body, budget)
             case 4, 6, 7, 20, 22, 23, 36, 38, 39, 40, 42, 43:
                 let width = try body.number(4), height = try body.number(4), left = try body.signed(4), top = try body.signed(4), rule = try body.number(1) & 7, image: Bitmap
                 switch kind {
@@ -313,7 +319,7 @@ struct PDFJBIG2 {
                 let width = try body.number(4), height = try body.number(4)
                 body.at += 8
                 let look = try body.number(1)
-                page = try Bitmap(width, height == 0xFFFF_FFFF ? page.height : height, look & 4 != 0 ? 1 : 0)
+                page = try Bitmap(width, height == 0xFFFF_FFFF ? page.height : height, budget, look & 4 != 0 ? 1 : 0)
             default: break
             }
             segments[number] = result
@@ -321,10 +327,13 @@ struct PDFJBIG2 {
         }
     }
 
-    private mutating func spend(_ width: Int, _ height: Int = 1, _ share: Int = 1) throws {
-        guard width >= 0, height >= 0, width <= 1 << 27, height <= 1 << 27, width * height <= room / share else { throw Failure() }
-        room -= width * height * share
-        guard room > 0 else { throw Failure() }
+    private func spend(_ width: Int, _ height: Int = 1, _ share: Int = 1) throws {
+        guard width >= 0, height >= 0, let cost = PDFCheck.product(width, height, share, 8, most: PDFBudget.page), budget.spend(cost) else { throw Failure() }
+    }
+
+    private func contexts(_ count: Int) throws -> Contexts {
+        try spend(count / 32)
+        return Contexts(count)
     }
 
     private mutating func readGeneric(_ input: inout Input, _ width: Int, _ height: Int) throws -> Bitmap {
@@ -332,25 +341,29 @@ struct PDFJBIG2 {
         if flags & 1 != 0 { return try fax(&input, width, height) }
         let places = try input.places(template == 0 ? 4 : 1)
         var coder = Coder(input.bytes, input.at ..< input.end)
-        return try generic(&coder, Contexts(1 << 16), width, height, template, places, isPredicted: flags & 8 != 0)
+        return try generic(&coder, try contexts(1 << 16), width, height, template, places, isPredicted: flags & 8 != 0)
     }
 
     private mutating func fax(_ input: inout Input, _ width: Int, _ height: Int) throws -> Bitmap {
         try spend(width, height)
-        var used = 0
-        guard width > 0, height > 0, let lines = PDFFax.decode(Array(input.bytes[input.at ..< input.end]), columns: width, rows: height, scheme: -1, isAligned: false, isBlackOne: true, used: &used) else { throw Failure() }
-        input.at += used
+        guard (1 ... 1 << 16).contains(width), (1 ... 1 << 16).contains(height), input.at <= input.end else { throw Failure() }
+        var reader = FaxReader(input.bytes, in: input.at ..< input.end, width: width)
+        let lines = reader.rows(height, .compared) { [budget] in !budget.spend(width) }
+        reader.skipEnd()
+        input.at = reader.usedBytes
         return try packed(lines, width, height)
     }
 
     private func packed(_ lines: [UInt8], _ width: Int, _ height: Int) throws -> Bitmap {
-        let image = try Bitmap(width, height), line = (width + 7) / 8
-        for row in 0 ..< height { for column in 0 ..< width { image.values[row * width + column] = lines[row * line + column >> 3] >> UInt8(7 - column & 7) & 1 } }
+        let image = try Bitmap(width, height, budget), line = (width + 7) / 8
+        try spend(width, height)
+        for row in 0 ..< min(height, line > 0 ? lines.count / line : 0) { for column in 0 ..< width { image.values[row * width + column] = lines[row * line + column >> 3] >> UInt8(7 - column & 7) & 1 } }
         return image
     }
 
     private func part(_ image: Bitmap, _ left: Int, _ width: Int) throws -> Bitmap {
-        let result = try Bitmap(width, image.height)
+        let result = try Bitmap(width, image.height, budget)
+        try spend(width, image.height)
         result.draw(image, -left, 0, 4)
         return result
     }
@@ -361,18 +374,19 @@ struct PDFJBIG2 {
         let image: Bitmap
         if flags & 1 != 0 { image = try fax(&input, count * width, height) } else {
             var coder = Coder(input.bytes, input.at ..< input.end)
-            image = try generic(&coder, Contexts(1 << 16), count * width, height, template, Array([(-width, 0), (-3, -1), (2, -2), (-2, -2)].prefix(template == 0 ? 4 : 1)), isPredicted: false)
+            image = try generic(&coder, try contexts(1 << 16), count * width, height, template, Array([(-width, 0), (-3, -1), (2, -2), (-2, -2)].prefix(template == 0 ? 4 : 1)), isPredicted: false)
         }
         return try (0 ..< count).map { try part(image, $0 * width, width) }
     }
 
     private mutating func readHalftone(_ input: inout Input, _ width: Int, _ height: Int, _ patterns: [Bitmap]) throws -> Bitmap {
         let flags = try input.number(1), columns = try input.number(4), rows = try input.number(4), left = try input.signed(4), top = try input.signed(4), across = try input.number(2), down = try input.number(2), template = flags >> 1 & 3
-        guard let first = patterns.first, columns <= 1 << 16, rows <= 1 << 16, columns * rows <= 1 << 24 else { throw Failure() }
+        guard let first = patterns.first, columns <= 1 << 16, rows <= 1 << 16, let total = PDFCheck.product(columns, rows, most: 1 << 24) else { throw Failure() }
+        try spend(total, 2)
         func place(_ row: Int, _ column: Int) -> (x: Int, y: Int) { ((left + row * down + column * across) >> 8, (top + row * across - column * down) >> 8) }
         var skipped: Bitmap?
         if flags & 8 != 0 {
-            let mask = try Bitmap(columns, rows)
+            let mask = try Bitmap(columns, rows, budget)
             for row in 0 ..< rows {
                 for column in 0 ..< columns {
                     let (x, y) = place(row, column)
@@ -381,16 +395,16 @@ struct PDFJBIG2 {
             }
             skipped = mask
         }
-        var size = 0, levels = [Int](repeating: 0, count: columns * rows), coder = Coder(input.bytes, input.at ..< input.end), last: Bitmap?
+        var size = 0, levels = [Int](repeating: 0, count: total), coder = Coder(input.bytes, input.at ..< input.end), last: Bitmap?
         while 1 << size < patterns.count { size += 1 }
-        let contexts = Contexts(1 << 16), places = Array([(template < 2 ? 3 : 2, -1), (-3, -1), (2, -2), (-2, -2)].prefix(template == 0 ? 4 : 1))
+        let contexts = try contexts(1 << 16), places = Array([(template < 2 ? 3 : 2, -1), (-3, -1), (2, -2), (-2, -2)].prefix(template == 0 ? 4 : 1))
         for _ in 0 ..< size {
             let plane = flags & 1 != 0 ? try fax(&input, columns, rows) : try generic(&coder, contexts, columns, rows, template, places, isPredicted: false, skipped)
             if let last { plane.draw(last, 0, 0, 2) }
             for index in levels.indices { levels[index] = levels[index] << 1 | Int(plane.values[index]) }
             last = plane
         }
-        let image = try Bitmap(width, height, UInt8(flags >> 7))
+        let image = try Bitmap(width, height, budget, UInt8(flags >> 7))
         try spend(columns, rows, first.width * first.height + 8)
         for row in 0 ..< rows {
             for column in 0 ..< columns {
@@ -403,7 +417,7 @@ struct PDFJBIG2 {
 
     private mutating func generic(_ coder: inout Coder, _ contexts: Contexts, _ width: Int, _ height: Int, _ template: Int, _ places: [(x: Int, y: Int)], isPredicted: Bool, _ skipped: Bitmap? = nil) throws -> Bitmap {
         try spend(width, height)
-        let image = try Bitmap(width, height)
+        let image = try Bitmap(width, height, budget)
         guard width > 0 else { return image }
         let usual = [[(3, -1), (-3, -1), (2, -2), (-2, -2)], [(3, -1)], [(2, -1)], [(2, -1)]][template]
         let isUsual = zip(places, usual).allSatisfy { $0.x == $1.0 && $0.y == $1.1 }
@@ -441,12 +455,12 @@ struct PDFJBIG2 {
     private mutating func readRefinement(_ input: inout Input, _ width: Int, _ height: Int, _ old: Bitmap?, _ left: Int, _ top: Int) throws -> Bitmap {
         let flags = try input.number(1), places = flags & 1 == 0 ? try input.places(2) : []
         var coder = Coder(input.bytes, input.at ..< input.end)
-        return try refined(&coder, Contexts(1 << 13), width, height, old ?? page, old == nil ? -left : 0, old == nil ? -top : 0, template: flags & 1, places, isPredicted: flags & 2 != 0)
+        return try refined(&coder, try contexts(1 << 13), width, height, old ?? page, old == nil ? -left : 0, old == nil ? -top : 0, template: flags & 1, places, isPredicted: flags & 2 != 0)
     }
 
     private mutating func refined(_ coder: inout Coder, _ contexts: Contexts, _ width: Int, _ height: Int, _ old: Bitmap, _ left: Int, _ top: Int, template: Int, _ places: [(x: Int, y: Int)], isPredicted: Bool) throws -> Bitmap {
         try spend(width, height, 2)
-        let image = try Bitmap(width, height)
+        let image = try Bitmap(width, height, budget)
         var isSame = false
         for y in 0 ..< height {
             if isPredicted, coder.bit(contexts, template == 0 ? 0x100 : 0x80) == 1 { isSame.toggle() }
@@ -505,9 +519,10 @@ struct PDFJBIG2 {
         if look.offset > 15 { look.offset -= 32 }
         if look.hasRefinement, look.template == 0 { look.places = try input.places(2) }
         let count = try input.number(4)
+        try spend(symbols.count, 4)
         guard isHuffman else {
             var source = Source(Coder(input.bytes, input.at ..< input.end), input, count: symbols.count)
-            return try text(&source, Contexts(1 << 13), width, height, count, symbols, look)
+            return try text(&source, try contexts(1 << 13), width, height, count, symbols, look)
         }
         let known = try tables(choices, [(0, 3, [6, 7]), (2, 3, [8, 9, 10]), (4, 3, [11, 12, 13]), (6, 3, [14, 15]), (8, 3, [14, 15]), (10, 3, [14, 15]), (12, 3, [14, 15]), (14, 1, [1])], others)
         let runs = Table(try (0 ..< 35).map { Table.Line(low: $0, size: try input.bits(4), range: 0) })
@@ -525,16 +540,17 @@ struct PDFJBIG2 {
         var source = Source(nil, input, count: symbols.count)
         source.symbols = Table(sizes.prefix(symbols.count).enumerated().map { Table.Line(low: $0, size: $1, range: 0) })
         source.tables = [known[2], known[0], known[1], known[5], known[6], known[3], known[4], known[7]]
-        return try text(&source, Contexts(1 << 13), width, height, count, symbols, look)
+        return try text(&source, try contexts(1 << 13), width, height, count, symbols, look)
     }
 
     private mutating func text(_ source: inout Source, _ refining: Contexts, _ width: Int, _ height: Int, _ count: Int, _ symbols: [Bitmap], _ look: TextLook) throws -> Bitmap {
-        let image = try Bitmap(width, height, look.isBlack ? 1 : 0), strip = 1 << look.strip
+        let image = try Bitmap(width, height, budget, look.isBlack ? 1 : 0), strip = 1 << look.strip
         var time = -(try source.number(.time) ?? 0) * strip, start = 0, drawn = 0
         while drawn < count {
             try spend(16)
             time += (try source.number(.time) ?? 0) * strip
             start += try source.number(.first) ?? 0
+            guard abs(time) < 1 << 40, abs(start) < 1 << 40 else { throw Failure() }
             var place = start, isFirst = true
             while true {
                 if !isFirst {
@@ -567,9 +583,10 @@ struct PDFJBIG2 {
         let places = isHuffman ? [] : try input.places(template == 0 ? 4 : 1), more = refines && second == 0 ? try input.places(2) : []
         let shown = try input.number(4), count = try input.number(4)
         guard count <= 1 << 18, shown <= old.count + count else { throw Failure() }
+        try spend(old.count + count, 4)
         let known = isHuffman ? try tables(flags, [(2, 3, [4, 5]), (4, 3, [2, 3]), (6, 1, [1]), (7, 1, [1])], others) : []
         let kept = flags & 256 != 0 ? others.last { $0.contexts != nil }?.contexts : nil
-        let contexts = Contexts(1 << 16), refining = Contexts(1 << 13), heights = Contexts(512), widths = Contexts(512), groups = Contexts(512), flips = Contexts(512)
+        let contexts = try contexts(1 << 16), refining = try self.contexts(1 << 13), heights = Contexts(512), widths = Contexts(512), groups = Contexts(512), flips = Contexts(512)
         if let kept { (contexts.states, refining.states) = (kept.0.states, kept.1.states) }
         var source = Source(isHuffman ? nil : Coder(input.bytes, input.at ..< input.end), input, count: old.count + count), all = old, height = 0
         source.tables = [11, 6, 8, 15, 15, 15, 15, 1].map { Table.standard[$0 - 1] }
@@ -577,10 +594,11 @@ struct PDFJBIG2 {
         while all.count < old.count + count {
             try spend(16)
             height += try number(&source, heights, 0) ?? 0
+            guard (0 ... 1 << 16).contains(height) else { throw Failure() }
             var width = 0, total = 0, parts: [Int] = []
             while let step = try number(&source, widths, 1) {
                 width += step
-                guard all.count + parts.count < old.count + count, width >= 0, height >= 0 else { throw Failure() }
+                guard all.count + parts.count < old.count + count, (0 ... 1 << 16).contains(width) else { throw Failure() }
                 if refines {
                     let amount = try number(&source, groups, 3) ?? 0
                     if amount == 1 {
@@ -623,7 +641,10 @@ struct PDFJBIG2 {
         while index < all.count {
             guard let run = isHuffman ? try Table.standard[0].number(&source.input) : try source.coder?.number(flips), run >= 0, run <= all.count - index else { throw Failure() }
             try spend(16)
-            if isShown { result.symbols += all[index ..< index + run] }
+            if isShown {
+                guard budget.take(run * 8) else { throw Failure() }
+                result.symbols += all[index ..< index + run]
+            }
             index += run
             isShown.toggle()
         }

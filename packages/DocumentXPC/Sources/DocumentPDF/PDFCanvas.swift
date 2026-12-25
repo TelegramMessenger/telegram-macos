@@ -1,5 +1,5 @@
 import Foundation
-import Svg
+import PathRaster
 
 struct PDFContour {
     var points: [PDFPoint]
@@ -16,11 +16,12 @@ struct PDFContour {
         points.append(end)
     }
 
-    func flat(_ matrix: PDFMatrix, tolerance: Double) -> SvgSubpath {
-        var from = matrix(points[0]), path = SvgSubpath(from)
-        for index in stride(from: 1, to: points.count - 2, by: 3) {
-            let end = matrix(points[index + 2])
-            path.add(SvgBend(from, matrix(points[index]), matrix(points[index + 1]), end, tolerance: tolerance))
+    func flat(_ matrix: PDFMatrix, tolerance: Double, _ room: inout Int) -> PathLine {
+        var from = matrix(points[0]), path = PathLine(from)
+        for index in stride(from: 1, to: points.count - 2, by: 3) where room > 0 {
+            let end = matrix(points[index + 2]), bend = PathBend(from, matrix(points[index]), matrix(points[index + 1]), end, tolerance: tolerance)
+            room -= bend.parts
+            path.add(bend)
             from = end
         }
         path.isClosed = isClosed
@@ -87,24 +88,34 @@ enum PDFBlend: String {
 final class PDFClip {
     let left: Int, top: Int, right: Int, bottom: Int
     let values: [UInt8]?
+    private let hold: PDFHold?
     var width: Int { max(0, right - left) }
     var isEmpty: Bool { left >= right || top >= bottom }
 
-    init(left: Int, top: Int, right: Int, bottom: Int, values: [UInt8]? = nil) {
-        (self.left, self.top, self.right, self.bottom, self.values) = (left, top, max(left, right), max(top, bottom), values)
+    init(left: Int, top: Int, right: Int, bottom: Int, values: [UInt8]? = nil, _ hold: PDFHold? = nil) {
+        (self.left, self.top, self.right, self.bottom, self.values, self.hold) = (left, top, max(left, right), max(top, bottom), values, hold)
     }
 
-    func meeting(left: Int, top: Int, right: Int, bottom: Int) -> PDFClip {
+    func meeting(left: Int, top: Int, right: Int, bottom: Int, _ budget: PDFBudget) -> PDFClip {
         let (x, y, end, last) = (max(self.left, left), max(self.top, top), min(self.right, right), min(self.bottom, bottom))
         guard let values, x < end, y < last else { return PDFClip(left: x, top: y, right: end, bottom: last) }
+        guard let hold = budget.hold((end - x) * (last - y)), budget.spend(end - x, last - y) else { return .empty }
         var part: [UInt8] = []
         part.reserveCapacity((end - x) * (last - y))
         for row in y ..< last {
             let start = (row - self.top) * width - self.left
             part += values[start + x ..< start + end]
         }
-        return PDFClip(left: x, top: y, right: end, bottom: last, values: part)
+        return PDFClip(left: x, top: y, right: end, bottom: last, values: part, hold)
     }
+
+    static var empty: PDFClip { PDFClip(left: 0, top: 0, right: 0, bottom: 0) }
+}
+
+final class PDFSheet<Value> {
+    let values: [Value]
+    private let hold: PDFHold
+    init(_ values: [Value], _ hold: PDFHold) { (self.values, self.hold) = (values, hold) }
 }
 
 enum PDFPaint {
@@ -113,25 +124,20 @@ enum PDFPaint {
 }
 
 final class PDFCanvas {
-    static let tolerance = 0.08
+    static let tolerance = 0.08, mostPoints = 1 << 22
 
     let width: Int, height: Int
     private(set) var pixels: [UInt8]
-    private var layers: [[UInt8]] = []
-    private var work: Int
-    var isSpent: Bool { work <= 0 }
+    private var layers: [([UInt8], PDFHold)] = [], hold: PDFHold
+    private let budget: PDFBudget
 
-    init(width: Int, height: Int, work: Int? = nil) {
-        (self.width, self.height, self.work) = (width, height, work ?? min(1 << 31, 1 << 27 + width * height << 11))
+    init?(width: Int, height: Int, _ budget: PDFBudget) {
+        guard let hold = budget.hold(width * height * 4), budget.spend(width, height) else { return nil }
+        (self.width, self.height, self.budget, self.hold) = (width, height, budget, hold)
         pixels = [UInt8](repeating: 0, count: width * height * 4)
     }
 
     var whole: PDFClip { PDFClip(left: 0, top: 0, right: width, bottom: height) }
-
-    func spend(_ amount: Int) -> Bool {
-        work -= min(amount, work)
-        return work > 0
-    }
 
     func erase(_ color: UInt8) { pixels = [UInt8](repeating: color, count: pixels.count) }
 
@@ -143,16 +149,27 @@ final class PDFCanvas {
     }
 
     func begin() -> Bool {
-        guard layers.count < 6, (layers.count + 2) * pixels.count <= 384 << 20, spend(width * height / 2) else { return false }
-        layers.append(pixels)
+        guard layers.count < 6, let next = budget.hold(pixels.count), budget.spend(width, height) else { return false }
+        layers.append((pixels, hold))
+        hold = next
         pixels = [UInt8](repeating: 0, count: width * height * 4)
         return true
     }
 
-    func end() -> [UInt8] {
-        let layer = pixels
-        pixels = layers.popLast() ?? pixels
+    func end() -> PDFSheet<UInt8> {
+        let layer = PDFSheet(pixels, hold)
+        if let last = layers.popLast() { (pixels, hold) = last }
         return layer
+    }
+
+    func lines(_ path: [PDFContour], _ matrix: PDFMatrix, tolerance: Double = PDFCanvas.tolerance) -> [PathLine] {
+        var room = Self.mostPoints, lines: [PathLine] = []
+        for contour in path {
+            let before = room
+            lines.append(contour.flat(matrix, tolerance: tolerance, &room))
+            guard budget.spend(before - room + 1, 64), room > 0 else { return [] }
+        }
+        return lines
     }
 
     private static func area(_ polygons: [[PDFPoint]], _ clip: PDFClip) -> (left: Int, top: Int, right: Int, bottom: Int)? {
@@ -172,19 +189,21 @@ final class PDFCanvas {
     private func scan(_ polygons: [[PDFPoint]], isEvenOdd: Bool, _ clip: PDFClip, _ visit: (_ row: Int, _ left: Int, _ columns: Range<Int>, _ cover: [Float]) -> Void) {
         guard let area = Self.area(polygons, clip) else { return }
         let origin = PDFPoint(Double(area.left), Double(area.top))
-        var coverage = SvgCoverage(polygons.map { $0.map { $0 - origin } }, width: area.right - area.left, height: area.bottom - area.top, isEvenOdd: isEvenOdd)
-        guard spend(coverage.rows * 96 + 16) else { return }
+        var coverage = PathCoverage(width: area.right - area.left, height: area.bottom - area.top)
+        let rows = coverage.take(polygons.map { $0.map { $0 - origin } }, isEvenOdd: isEvenOdd)
+        guard budget.spend(rows, 96) else { return }
         coverage.forEachRow { row, columns, cover in visit(area.top + row, area.left, columns, cover) }
     }
 
-    func fill(_ polygons: [[PDFPoint]], isEvenOdd: Bool, _ paint: PDFPaint, alpha: Float, blend: PDFBlend, _ clip: PDFClip, _ mask: [UInt8]?) {
+    func fill(_ polygons: [[PDFPoint]], isEvenOdd: Bool, _ paint: PDFPaint, alpha: Float, blend: PDFBlend, _ clip: PDFClip, _ mask: PDFSheet<UInt8>?) {
         guard !clip.isEmpty, alpha > 0 else { return }
         var pixels = self.pixels
         self.pixels = []
-        var left = work
+        let mask = mask?.values
+        var cost = blend == .normal ? 1 : 4
+        if case .shade = paint { cost += 8 }
         scan(polygons, isEvenOdd: isEvenOdd, clip) { row, start, columns, cover in
-            left -= columns.count * (blend == .normal ? 1 : 4)
-            guard left > 0 else { return }
+            guard budget.spend(columns.count, cost) else { return }
             let line = row * width + start, veil = (row - clip.top) * clip.width + start - clip.left
             if case let .solid(color) = paint, blend == .normal, clip.values == nil, mask == nil {
                 let strength = color.w * alpha
@@ -214,7 +233,6 @@ final class PDFCanvas {
                 if blend == .normal { Self.put(color, share, &pixels, (line + column) * 4) } else { Self.put(color, share, blend, &pixels, (line + column) * 4) }
             }
         }
-        work = max(0, min(work, left))
         self.pixels = pixels
     }
 
@@ -240,8 +258,9 @@ final class PDFCanvas {
         for channel in 0 ..< 4 { pixels[place + channel] = UInt8(truncatingIfNeeded: bytes[channel]) }
     }
 
-    func lay(_ layer: [UInt8], alpha: Float, blend: PDFBlend, _ clip: PDFClip, _ mask: [UInt8]?) {
-        guard !clip.isEmpty, spend(clip.width * (clip.bottom - clip.top)) else { return }
+    func lay(_ layer: PDFSheet<UInt8>, alpha: Float, blend: PDFBlend, _ clip: PDFClip, _ mask: PDFSheet<UInt8>?) {
+        guard !clip.isEmpty, budget.spend(clip.width * (clip.bottom - clip.top), blend == .normal ? 2 : 6) else { return }
+        let layer = layer.values, mask = mask?.values
         for row in clip.top ..< clip.bottom {
             for column in clip.left ..< clip.right {
                 let index = row * width + column, place = index * 4, opacity = layer[place + 3]
@@ -257,17 +276,18 @@ final class PDFCanvas {
     }
 
     func clip(_ polygons: [[PDFPoint]], isEvenOdd: Bool, _ clip: PDFClip) -> PDFClip {
-        guard let area = Self.area(polygons, clip) else { return PDFClip(left: 0, top: 0, right: 0, bottom: 0) }
-        let part = clip.meeting(left: area.left, top: area.top, right: area.right, bottom: area.bottom)
+        guard let area = Self.area(polygons, clip) else { return .empty }
+        let part = clip.meeting(left: area.left, top: area.top, right: area.right, bottom: area.bottom, budget)
         if polygons.count == 1, Self.isBox(polygons[0]) {
             let xs = polygons[0].map(\.x), ys = polygons[0].map(\.y)
             let left = xs.min() ?? 0, right = xs.max() ?? 0, top = ys.min() ?? 0, bottom = ys.max() ?? 0
-            func side(_ value: Double, _ limit: Int) -> Int { Int(max(0, min(Double(limit), value))) }
+            func side(_ value: Double, _ limit: Int) -> Int { PDFCheck.nearest(value, 0 ... limit) }
             return part.meeting(left: side((left + 0.01).rounded(.down), width), top: side((top + 0.01).rounded(.down), height),
-                                right: side((right - 0.01).rounded(.up), width), bottom: side((bottom - 0.01).rounded(.up), height))
+                                right: side((right - 0.01).rounded(.up), width), bottom: side((bottom - 0.01).rounded(.up), height), budget)
         }
-        guard !part.isEmpty, spend(part.width * (part.bottom - part.top) / 4) else { return PDFClip(left: 0, top: 0, right: 0, bottom: 0) }
-        var values = [UInt8](repeating: 0, count: part.width * (part.bottom - part.top))
+        let size = part.width * (part.bottom - part.top)
+        guard !part.isEmpty, let hold = budget.hold(size), budget.spend(size) else { return .empty }
+        var values = [UInt8](repeating: 0, count: size)
         scan(polygons, isEvenOdd: isEvenOdd, part) { row, start, columns, cover in
             let line = (row - part.top) * part.width + start - part.left
             for column in columns where cover[column] > 0 {
@@ -275,7 +295,7 @@ final class PDFCanvas {
                 values[line + column] = UInt8(share.rounded())
             }
         }
-        return PDFClip(left: part.left, top: part.top, right: part.right, bottom: part.bottom, values: values)
+        return PDFClip(left: part.left, top: part.top, right: part.right, bottom: part.bottom, values: values, hold)
     }
 
     private static func isBox(_ polygon: [PDFPoint]) -> Bool {

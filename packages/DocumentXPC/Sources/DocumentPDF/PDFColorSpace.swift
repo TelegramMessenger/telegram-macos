@@ -21,7 +21,7 @@ final class PDFColorSpace {
     init(_ kind: Kind, _ components: Int) { (self.kind, self.components) = (kind, components) }
 
     static func read(_ object: PDFObject?, _ resources: [String: PDFObject], _ file: PDFFile, _ depth: Int = 0) -> PDFColorSpace? {
-        guard depth < 8 else { return nil }
+        guard depth < 8, file.budget.spend(256) else { return nil }
         let object = file.resolve(object)
         if let name = object.name {
             switch name {
@@ -59,7 +59,7 @@ final class PDFColorSpace {
         case "Indexed", "I":
             guard let base = inner(1), base.components > 0, values.count > 3, let highest = file.integer(values[2]) else { return nil }
             let table = file.stream(values[3]).flatMap { PDFFilters.data($0, file) } ?? file.resolve(values[3]).string ?? []
-            return PDFColorSpace(.indexed(base, table, highest: max(0, min(255, highest))), 1)
+            return PDFColorSpace(.indexed(base, table, highest: PDFCheck.nearest(Double(highest), 0 ... 255)), 1)
         case "Separation", "DeviceN":
             guard let base = inner(2), base.components > 0, values.count > 3, let function = PDFFunction.read(values[3], file) else { return nil }
             let names = file.array(values[1])?.compactMap(file.name) ?? [file.name(values[1]) ?? ""]
@@ -67,6 +67,14 @@ final class PDFColorSpace {
             return PDFColorSpace(.tint(base, function, isNone: names.allSatisfy { $0 == "None" }), names.count)
         case "Pattern": return PDFColorSpace(.pattern(inner(1)), 0)
         default: return read(.name(family), resources, file, depth + 1)
+        }
+    }
+
+    var cost: Int {
+        switch kind {
+        case .gray, .rgb, .pattern: return 8
+        case .cmyk, .lab, .calibrated: return 48
+        case let .indexed(base, _, _), let .tint(base, _, _): return 16 + base.cost
         }
     }
 
@@ -107,7 +115,7 @@ final class PDFColorSpace {
             func sum(_ row: Int) -> Double { red * matrix[row] + green * matrix[row + 3] + blue * matrix[row + 6] }
             return Self.color(x: sum(0) * 0.9505, y: sum(1), z: sum(2) * 1.089)
         case let .indexed(base, table, highest):
-            let index = max(0, min(highest, Int(values.first ?? 0))), count = base.components, ranges = base.ranges(bits: 8)
+            let index = PDFCheck.nearest(values.first ?? 0, 0 ... highest), count = base.components, ranges = base.ranges(bits: 8)
             guard (index + 1) * count <= table.count else { return Self.color(0, 0, 0) }
             return base.color((0 ..< count).map { part -> Double in
                 let low = ranges[part * 2], share = Double(table[index * count + part]) / 255

@@ -10,23 +10,25 @@ final class PDFFile {
 
     private enum Entry { case place(Int, generation: Int), packed(stream: Int, index: Int), free }
 
-    private static let mostPages = 100_000, mostObjects = 1 << 22, mostKept = 1 << 16
+    private static let mostPages = 100_000, mostObjects = 1 << 22, mostKept = 1 << 16, mostItems = 1 << 21, deepest = 32
 
     let bytes: [UInt8]
     private var entries: [Int: Entry] = [:], known: [Int: PDFObject] = [:], opening: Set<Int> = [], packs: [Int: [Int: PDFObject]] = [:]
-    private var base = 0, isRepaired = false, cipher: PDFCipher?
+    private var base = 0, isRepaired = false, cipher: PDFCipher?, items = 0, nodes = 0
     private(set) var trailer: [String: PDFObject] = [:]
     private(set) var pages: [Page] = []
-    var room = 512 << 20
+    var budget: PDFBudget
 
-    init?(_ data: Data) {
+    init?(_ data: Data, isCancelled: @escaping () -> Bool) {
         bytes = [UInt8](data)
+        budget = PDFBudget(1 << 27 + bytes.count * 12, isCancelled: isCancelled)
         guard let header = Self.find("%PDF-", in: bytes, from: 0, to: min(bytes.count, 4096)) else { return nil }
         base = header
         if !readTables() || !open() {
             repair()
             guard open() else { return nil }
         }
+        guard !budget.isStopped else { return nil }
     }
 
     static func find(_ word: String, in bytes: [UInt8], from start: Int, to end: Int) -> Int? {
@@ -48,11 +50,11 @@ final class PDFFile {
             cipher = opened
             (known, packs) = ([:], [:])
         }
-        pages = []
+        (pages, nodes) = ([], 0)
         var seen: Set<PDFReference> = []
         collect(root["Pages"] ?? .null, [:], 0, &seen)
         if pages.isEmpty, isRepaired {
-            for number in entries.keys.sorted() {
+            for number in entries.keys.sorted() where !budget.isSpent && pages.count < Self.mostPages {
                 guard let page = dictionary(.reference(PDFReference(number: number, generation: 0))), resolve(page["Type"]).name == "Page" else { continue }
                 add(page, page)
             }
@@ -61,13 +63,14 @@ final class PDFFile {
     }
 
     private func collect(_ node: PDFObject, _ inherited: [String: PDFObject], _ depth: Int, _ seen: inout Set<PDFReference>) {
-        guard depth < 64, pages.count < Self.mostPages else { return }
+        nodes += 1
+        guard depth < 64, pages.count < Self.mostPages, nodes <= Self.mostPages * 2, budget.spend(64) else { return }
         if let reference = node.reference, !seen.insert(reference).inserted { return }
         guard let dictionary = dictionary(node) else { return }
         var attributes = inherited
         for key in ["Resources", "MediaBox", "CropBox", "Rotate"] { if let value = dictionary[key] { attributes[key] = value } }
         if let children = array(dictionary["Kids"]), resolve(dictionary["Type"]).name != "Page" {
-            for child in children { collect(child, attributes, depth + 1, &seen) }
+            for child in children where nodes <= Self.mostPages * 2 { collect(child, attributes, depth + 1, &seen) }
         } else {
             add(dictionary, attributes)
         }
@@ -95,8 +98,8 @@ final class PDFFile {
     func name(_ object: PDFObject?) -> String? { resolve(object).name }
 
     func array(_ object: PDFObject?) -> [PDFObject]? {
-        if case let .array(values) = resolve(object) { return values }
-        return nil
+        guard case let .array(values) = resolve(object), budget.spend(values.count, 2) else { return nil }
+        return values
     }
 
     func numbers(_ object: PDFObject?) -> [Double]? { array(object)?.map { number($0) ?? 0 } }
@@ -128,7 +131,7 @@ final class PDFFile {
 
     private func load(_ number: Int) -> PDFObject {
         if let object = known[number] { return object }
-        guard let entry = entries[number], opening.insert(number).inserted else { return .null }
+        guard let entry = entries[number], opening.count < Self.deepest, !budget.isSpent, opening.insert(number).inserted else { return .null }
         defer { opening.remove(number) }
         var object = PDFObject.null
         switch entry {
@@ -136,20 +139,22 @@ final class PDFFile {
         case let .place(place, generation):
             if let found = read(number, generation, at: place) {
                 object = found
-            } else if !isRepaired {
+            } else if !isRepaired, !budget.isSpent {
                 repair()
                 if case let .place(place, generation)? = entries[number], let found = read(number, generation, at: place) { object = found }
             }
         case let .packed(stream, _): object = pack(stream)[number] ?? .null
         }
-        if known.count >= Self.mostKept { known = [:] }
+        guard !budget.isSpent else { return object }
+        if known.count >= Self.mostKept || items > Self.mostItems { (known, packs, items) = ([:], [:], 0) }
         known[number] = object
         return object
     }
 
     private func read(_ number: Int, _ generation: Int, at place: Int) -> PDFObject? {
         var lexer = PDFLexer(bytes, at: place, hasReferences: true)
-        guard lexer.integer() == number, let generation = lexer.integer(), case .word("obj")? = lexer.next() else { return nil }
+        defer { count(lexer, from: place) }
+        guard !budget.isSpent, lexer.integer() == number, let generation = lexer.integer(), case .word("obj")? = lexer.next() else { return nil }
         let reference = PDFReference(number: number, generation: generation)
         guard let object = lexer.next() else { return .null }
         guard case let .dictionary(dictionary) = object else {
@@ -168,6 +173,7 @@ final class PDFFile {
         check.skipSpace()
         if end == start || !check.starts(with: "endstream", at: check.at) && !check.starts(with: "endobj", at: check.at) {
             end = Self.find("endstream", in: bytes, from: start, to: bytes.count) ?? Self.find("endobj", in: bytes, from: start, to: bytes.count) ?? bytes.count
+            budget.spend(end - start)
             if end > start, bytes[end - 1] == 10 { end -= 1 }
             if end > start, bytes[end - 1] == 13 { end -= 1 }
         }
@@ -175,10 +181,15 @@ final class PDFFile {
         return .stream(PDFStream(values, bytes[start ..< end], reference))
     }
 
+    private func count(_ lexer: PDFLexer, from place: Int) {
+        items += lexer.made
+        budget.spend(lexer.at - place + 64)
+    }
+
     private func decrypted(_ object: PDFObject, _ reference: PDFReference) -> PDFObject {
         guard let cipher else { return object }
         switch object {
-        case let .string(value): return .string(cipher.decrypt(value[...], reference, isString: true))
+        case let .string(value): return .string(!budget.spend(value.count + 128, 4) ? [] : cipher.decrypt(value[...], reference, isString: true))
         case let .array(values): return .array(values.map { decrypted($0, reference) })
         case let .dictionary(values): return .dictionary(values.mapValues { decrypted($0, reference) })
         default: return object
@@ -188,7 +199,7 @@ final class PDFFile {
     func plain(_ stream: PDFStream) -> ArraySlice<UInt8> {
         guard let cipher, let reference = stream.reference, name(stream.dictionary["Type"]) != "XRef" else { return stream.bytes }
         if cipher.keepsMetadata, name(stream.dictionary["Type"]) == "Metadata" { return stream.bytes }
-        return cipher.decrypt(stream.bytes, reference, isString: false)[...]
+        return budget.spend(stream.bytes.count, 4) ? cipher.decrypt(stream.bytes, reference, isString: false)[...] : []
     }
 
     private func pack(_ number: Int) -> [Int: PDFObject] {
@@ -198,10 +209,13 @@ final class PDFFile {
               let count = integer(stream.dictionary["N"]), let first = integer(stream.dictionary["First"]), count >= 0, count <= Self.mostObjects, first >= 0,
               let data = PDFFilters.data(stream, self) else { return [:] }
         var header = PDFLexer(data, end: first), objects: [Int: PDFObject] = [:]
+        let start = items
         for _ in 0 ..< count {
-            guard let number = header.integer(), let offset = header.integer() else { break }
+            guard items - start <= Self.mostItems, !budget.isSpent, let number = header.integer(), let offset = header.integer() else { break }
             var lexer = PDFLexer(data, at: first + offset, hasReferences: true)
-            guard let object = lexer.next() else { continue }
+            let object = lexer.next()
+            self.count(lexer, from: first + offset)
+            guard let object else { continue }
             if case .word = object { continue }
             objects[number] = object
         }
@@ -232,7 +246,9 @@ final class PDFFile {
     private func readTable(at place: Int) -> [String: PDFObject]? {
         guard place >= 0, place < bytes.count else { return nil }
         var lexer = PDFLexer(bytes, at: place, hasReferences: true)
+        defer { count(lexer, from: place) }
         lexer.skipSpace()
+        guard !budget.isSpent else { return nil }
         guard lexer.starts(with: "xref", at: lexer.at) else { return readTableStream(at: lexer.at) }
         lexer.at += 4
         while true {
@@ -287,13 +303,16 @@ final class PDFFile {
 
     private func repair() {
         isRepaired = true
-        (entries, known, packs) = ([:], [:], [:])
+        (entries, known, packs, items) = ([:], [:], [:], 0)
+        budget.spend(bytes.count)
         var found = trailer, at = 0, packed: [Int] = []
-        while at < bytes.count, entries.count < Self.mostObjects {
+        while at < bytes.count, entries.count < Self.mostObjects, !budget.isSpent {
             let byte = bytes[at]
             let isStart = at == 0 || PDFLexer.isSpace(bytes[at - 1]) || bytes[at - 1] == 0x6A || bytes[at - 1] == 0x3E
             if isStart, (0x30 ... 0x39).contains(byte) {
                 var lexer = PDFLexer(bytes, at: at)
+                let first = at
+                defer { budget.spend(lexer.at - first) }
                 if let number = lexer.integer(), lexer.at < bytes.count, PDFLexer.isSpace(bytes[lexer.at]), let generation = lexer.integer(), generation < 65536 {
                     lexer.skipSpace()
                     if lexer.starts(with: "obj", at: lexer.at) {
@@ -304,6 +323,7 @@ final class PDFFile {
                         if head.contains(0x58), Self.find("/XRef", in: bytes, from: head.startIndex, to: head.endIndex) != nil {
                             var body = PDFLexer(bytes, at: at, hasReferences: true)
                             if case let .dictionary(values)? = body.next() { found.merge(values) { _, new in new } }
+                            budget.spend(body.at - at + body.made * 4)
                         }
                         continue
                     }
@@ -314,6 +334,7 @@ final class PDFFile {
             if byte == 0x74, isStart, PDFLexer(bytes).starts(with: "trailer", at: at) {
                 var lexer = PDFLexer(bytes, at: at + 7, hasReferences: true)
                 if case let .dictionary(values)? = lexer.next() { found.merge(values) { _, new in new } }
+                budget.spend(lexer.at - at + lexer.made * 4)
                 at += 7
                 continue
             }
@@ -324,7 +345,7 @@ final class PDFFile {
             for (inner, _) in pack(number) { if entries[inner] == nil { entries[inner] = .packed(stream: number, index: 0) } }
         }
         if dictionary(trailer["Root"])?["Pages"] == nil {
-            for number in entries.keys.sorted() {
+            for number in entries.keys.sorted() where !budget.isSpent {
                 let reference = PDFObject.reference(PDFReference(number: number, generation: 0))
                 if let values = dictionary(reference), name(values["Type"]) == "Catalog" { trailer["Root"] = reference }
             }
@@ -346,7 +367,7 @@ struct PDFBox {
 
 typealias PDFPoint = SIMD2<Double>
 
-struct PDFMatrix {
+struct PDFMatrix: Equatable {
     var a = 1.0, b = 0.0, c = 0.0, d = 1.0, x = 0.0, y = 0.0
 
     init(_ a: Double = 1, _ b: Double = 0, _ c: Double = 0, _ d: Double = 1, _ x: Double = 0, _ y: Double = 0) {
