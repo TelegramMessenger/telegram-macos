@@ -165,6 +165,39 @@ final class PlatformOpenFileTests: XCTestCase {
         XCTAssertThrowsError(try files.openFile(file.path)) { XCTAssertEqual(($0 as? POSIXError)?.code, .EIO) }
     }
 
+    func testAFileWithATagOfALinkIsNotOpenedByIdentity() throws {
+        let file = try write([1, 2, 3], "file")
+        XCTAssertNotNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        try setReparsePoint(file, [0x0042, 0x2000, 4, 0] + (1 ... 10))
+        XCTAssertTrue(files.isLink(file.path))
+        XCTAssertNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        XCTAssertNil(files.openReadOnly(file.path, maximumBytes: 9))
+        let link = root.appendingPathComponent("link")
+        guard (try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: try write([1], "target"))) != nil else { return }
+        XCTAssertNil(files.openReadOnlyWithIdentity(link.path, maximumBytes: 9))
+    }
+
+    func testAFileThatWindowsKeepsCompressedIsOpenedByIdentity() throws {
+        // A reparse point that is no link, like the placeholder of a synced folder: Windows has to open it, the app has not to refuse it.
+        let file = try write([UInt8](repeating: 7, count: 1 << 20), "film.mp4")
+        let handle = CreateFileW(Array(file.path.utf16) + [0], DWORD(GENERIC_READ | GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        guard let handle, handle != INVALID_HANDLE_VALUE else { throw XCTSkip("The file cannot be opened for writing") }
+        // FSCTL_SET_EXTERNAL_BACKING with the file provider of Windows (WOF, tag 0x80000017): what compact.exe /exe does
+        var backing: [UInt32] = [1, 2, 1, 0, 0], count: DWORD = 0 // WOF_EXTERNAL_INFO (version, file provider), FILE_PROVIDER_EXTERNAL_INFO_V1 (version, XPRESS4K, no flags)
+        let isSet = DeviceIoControl(handle, 0x0009_030C, &backing, DWORD(backing.count * 4), nil, 0, &count, nil), error = GetLastError()
+        CloseHandle(handle)
+        let attributes = GetFileAttributesW(Array(file.path.utf16) + [0])
+        guard isSet, attributes != INVALID_FILE_ATTRIBUTES, attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 else {
+            throw XCTSkip("This volume does not keep files compressed with a reparse point (error \(isSet ? 0 : error))")
+        }
+        XCTAssertFalse(files.isLink(file.path))
+        let first = try XCTUnwrap(files.openReadOnlyWithIdentity(file.path, maximumBytes: 1 << 21))
+        XCTAssertEqual(first.size, 1 << 20)
+        XCTAssertEqual(first.handle.readData(ofLength: 4), Data(repeating: 7, count: 4))
+        XCTAssertEqual(files.openReadOnlyWithIdentity(file.path, maximumBytes: 1 << 21)?.identity, first.identity)
+        XCTAssertEqual(files.readFile(file, maximumBytes: 1 << 20)?.bytes.count, 1 << 20)
+    }
+
     func testAFileOpenedForDeletionElsewhereIsReadAndMayMoveMeanwhile() throws {
         let url = try write([1, 2, 3], "package/file"), folder = url.deletingLastPathComponent(), moved = root.appendingPathComponent("moved")
         let other = try open(url, DELETE)
