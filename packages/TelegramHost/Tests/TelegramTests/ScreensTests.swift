@@ -166,6 +166,14 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(page.filter { $0.contains("Mac") }, [])
     }
 
+    func testGeneralSettingsLeaveOutForceTouch() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let page = try page("--sample", folder.path, "--open", "settings.general", shows: "Show Icon in System Tray")
+        XCTAssertEqual(page.filter { $0.uppercased().contains("FORCE TOUCH") }, [])
+    }
+
     func testARowOpensItsPageOrSaysThatThePageIsNotInTheProgram() throws {
         let missing: Set = ["An error occurred. Please try again later.", "Saved Messages"]
         for (row, expected) in [("clearCache", ["Storage Usage", "MAXIMUM CACHE SIZE"] as Set), ("changePhoneNumber", missing), ("setPasscode", missing)] {

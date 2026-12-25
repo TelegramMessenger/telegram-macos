@@ -182,7 +182,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             let info = hooks.info()
             emit(LoomAppDataUpdate(LoomAppData.appInfo(name: info.name, version: info.version, build: info.build, channel: info.channel, liquidGlass: info.liquidGlass, arch: LoomAppDataAppBackend.arch)))
             return {}
-        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.mapValues(Value.bool))) }
+        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.hasForceTouch]) { $1 }.mapValues(Value.bool))) }
         case .callDevices, .callInputLevel: return callDevices.start(requestRead, emit)
         case .captureDefaults:
             func send() { emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: FastSettings.defaultVideoShare().map { "camera:" + $0 }, screen: FastSettings.defaultScreenShare().map { "desktop:" + $0 }))) }
@@ -346,6 +346,11 @@ extension LoomAppDataAppBackend {
 
 package enum LoomAppSettingsCatalog {
     static let liteKeys = LiteMode.allKeys.map(\.rawValue), sendKeys: [(String, SendingType)] = [("enter", .enter), ("cmd_enter", .cmdEnter)]
+    #if os(macOS)
+    static let hasForceTouch = true
+    #else
+    static let hasForceTouch = false
+    #endif
     static let forceTouch: [(String, ForceTouchAction)] = [("react", .react), ("reply", .reply), ("edit", .edit), ("forward", .forward), ("preview_media", .previewMedia)]
     package static func make(accountManager: AccountManager<TelegramAccountManagerTypes>, liteModeChanged: @escaping () -> Void, sendKeyChanged: @escaping (String) -> Void = { _ in }) -> [LoomAppSetting] {
         func observing(_ signal: Signal<Value, NoError>) -> (@escaping (Value) -> Void) -> () -> Void {

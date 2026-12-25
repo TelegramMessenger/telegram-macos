@@ -179,7 +179,13 @@ final class LoomAppDataAppBackendTests: XCTestCase {
 
     func testFeaturesFollowTheApp() {
         let values = read(backend(), .features) { self.features.set(["assistantTab": true, "plugins": true, "loomDeveloper": true]) }
-        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true], ["assistantTab": true, "plugins": true, "loomDeveloper": true]])
+        #if os(macOS)
+        let forceTouch: Value = true
+        #else
+        let forceTouch: Value = false
+        #endif
+        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": forceTouch],
+                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": forceTouch]])
     }
 
     func testShortcutsFollowSavesAndRegisteredCommands() throws {

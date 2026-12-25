@@ -55,11 +55,14 @@ final class ComputerTextTests: XCTestCase {
         let catalog = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String])
         let own = catalog.filter { $0.key.hasSuffix("_computer") }
         XCTAssertFalse(own.isEmpty)
+        for (key, value) in catalog where value.range(of: "show in finder", options: .caseInsensitive) != nil {
+            XCTAssertNotNil(own[key + "_computer"], key)
+        }
         for (key, value) in own {
             let mac = try XCTUnwrap(catalog[String(key.dropLast("_computer".count))], key)
             XCTAssertNotEqual(value, mac, key)
             XCTAssertEqual(value.components(separatedBy: "%").count, mac.components(separatedBy: "%").count, key)
-            XCTAssertNil(value.range(of: "\\b(Mac|macOS|Dock|Finder)\\b", options: .regularExpression), key)
+            XCTAssertNil(value.range(of: "\\b(Mac|macOS|Dock|Finder|Safari|System Settings)\\b", options: .regularExpression), key)
         }
     }
 }
