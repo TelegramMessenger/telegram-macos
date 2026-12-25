@@ -71,6 +71,7 @@ public struct ProxyCheckPlan {
 
 public final class ProxyCheckWatch {
     public typealias Check = (ProxyServerSettings) -> Signal<ProxyCheckResult, NoError>
+    public static var engine: ((Network) -> Check)?
 
     private var plan = ProxyCheckPlan()
     private let check: Check
