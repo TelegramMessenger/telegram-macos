@@ -51,6 +51,66 @@ final class LinuxThemeFilesTests: XCTestCase {
         XCTAssertEqual(scheme("sway", ["XDG_CONFIG_HOME": root.path + "/own"]), 2)
     }
 
+    func testGTK4MotionUsesTheLastEntryOfTheFirstValidFile() throws {
+        let user = ".config/gtk-4.0/settings.ini", system = "system/gtk-4.0/settings.ini"
+        let key = "gtk-interface-reduced-motion"
+        let settings = try XCTUnwrap(files("sway"))
+        try write("[Settings]\n\(key)=reduce", to: ".config/gtk-3.0/settings.ini")
+        for value in ["", "1", "REDUCE", "true", "reduce-more"] {
+            try write("[Settings]\n\(key)=\(value)\n#\(key)=reduce\n[Other]\n\(key)=reduce", to: user)
+            XCTAssertNil(settings.read().enableAnimations, value)
+        }
+        try write("[Settings]\n\(key) = reduce ", to: system)
+        XCTAssertEqual(settings.read().enableAnimations, false)
+        XCTAssertNil(files("KDE")?.read().enableAnimations)
+        try write("[Settings]gtk-\ninterface-reduced-motion=no-preference", to: user)
+        XCTAssertEqual(settings.read().enableAnimations, false)
+        try write("[Settings]\n\(key)=reduce\n\(key)=no-preference", to: user)
+        XCTAssertNil(settings.read().enableAnimations)
+        try write("[Settings]\ngtk-enable-animations=true\n\(key)=no-preference", to: user)
+        XCTAssertEqual(settings.read().enableAnimations, true)
+        try write("[Settings]\n\(key)=no-preference\n\(key)=unknown", to: user)
+        XCTAssertEqual(settings.read().enableAnimations, false)
+        try write("[Settings]\n\(key)=no-preference", to: system)
+        try write("[Settings]\n\(key)=reduce\n\(key)=unknown", to: user)
+        XCTAssertNil(settings.read().enableAnimations)
+        try write("[Settings]\n\(key)=no-preference\n\(key)=reduce", to: user)
+        XCTAssertEqual(settings.read().enableAnimations, false)
+    }
+
+    func testGTK4MotionChangesOnlyNotifyWhenTheEffectivePreferenceChanges() throws {
+        let path = ".config/gtk-4.0/settings.ini"
+        let bus = Bus()
+        var poll: (() -> Void)?
+        let appearance = PortalAppearance(bus: bus, themeFiles: files("sway"), schedule: { poll = $0; return PlatformBlockObservation {} }, deliver: { $0() })
+        let refresh = try XCTUnwrap(poll)
+        var motions: [Bool] = []
+        let token = appearance.observeDisplayOptions { motions.append(appearance.reduceMotion) }
+        let theme = appearance.observeAppearance { XCTFail("motion changed the theme") }
+        defer { token.cancel(); theme.cancel() }
+        XCTAssertFalse(appearance.reduceMotion)
+        try write("[Settings]\ngtk-enable-animations=true\ngtk-interface-reduced-motion=reduce", to: path)
+        refresh()
+        refresh()
+        XCTAssertEqual(motions, [true])
+        bus.snapshot = PortalAppearanceSnapshot(enableAnimations: true)
+        bus.changed?(.changed)
+        XCTAssertTrue(appearance.reduceMotion)
+        try write("[Settings]\ngtk-enable-animations=true", to: path)
+        refresh()
+        XCTAssertEqual(motions, [true, false])
+        bus.snapshot = PortalAppearanceSnapshot(enableAnimations: false)
+        bus.changed?(.changed)
+        try write("[Settings]\ngtk-interface-reduced-motion=no-preference", to: path)
+        refresh()
+        XCTAssertTrue(appearance.reduceMotion)
+        try write("[Settings]\ngtk-enable-animations=0\ngtk-interface-reduced-motion=no-preference", to: path)
+        bus.snapshot = nil
+        bus.changed?(.invalidated)
+        XCTAssertTrue(appearance.reduceMotion)
+        XCTAssertEqual(motions, [true, false, true])
+    }
+
     func testXfceThemeComesBeforeTheGTKFile() throws {
         try write("[Settings]\ngtk-theme-name=Adwaita\n", to: ".config/gtk-3.0/settings.ini")
         try write("""

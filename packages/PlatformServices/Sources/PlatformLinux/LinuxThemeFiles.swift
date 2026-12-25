@@ -24,12 +24,16 @@ struct LinuxThemeFiles {
                                         enableAnimations: settings["[KDE]AnimationDurationFactor"].flatMap(Double.init).map { $0 > 0 })
     }
 
+    private static let gtk4 = "gtk-4.0/settings.ini"
+    private static let motionKey = "[Settings]gtk-interface-reduced-motion"
+
     private func gtk() -> PortalAppearanceSnapshot {
-        let settings = values(in: ["gtk-3.0/settings.ini", "gtk-4.0/settings.ini"])
+        let settings = values(in: ["gtk-3.0/settings.ini", Self.gtk4])
         func flag(_ key: String) -> Bool? { settings["[Settings]" + key].map { ["1", "true"].contains($0.lowercased()) } }
         let theme = ((desktops.contains("XFCE") ? xfceTheme() : nil) ?? settings["[Settings]gtk-theme-name"]).map(Self.isDarkName)
         let isDark = themeOverride.map(Self.isDarkName) ?? (theme == true ? true : flag("gtk-application-prefer-dark-theme") ?? theme)
-        return PortalAppearanceSnapshot(colorScheme: isDark.map { $0 ? 1 : 2 }, enableAnimations: flag("gtk-enable-animations"))
+        let animations = settings[Self.motionKey] == "reduce" ? false : flag("gtk-enable-animations")
+        return PortalAppearanceSnapshot(colorScheme: isDark.map { $0 ? 1 : 2 }, enableAnimations: animations)
     }
 
     private func xfceTheme() -> String? {
@@ -47,13 +51,23 @@ struct LinuxThemeFiles {
         for directory in directories {
             for file in files {
                 var group = ""
+                var motion: String?
                 for line in lines(directory + "/" + file) {
                     if line.hasPrefix("[") {
                         group = line
                     } else if let equals = line.firstIndex(of: "="), !line.hasPrefix("#") {
                         let key = group + line[..<equals].trimmingCharacters(in: .whitespaces)
-                        values[key] = values[key] ?? line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+                        guard values[key] == nil else { continue }
+                        let value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+                        if key == Self.motionKey {
+                            if file == Self.gtk4 && group == "[Settings]" { motion = value }
+                        } else {
+                            values[key] = value
+                        }
                     }
+                }
+                if motion == "reduce" || motion == "no-preference" {
+                    values[Self.motionKey] = motion
                 }
             }
         }
