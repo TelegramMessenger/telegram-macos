@@ -52,6 +52,7 @@
     "TelegramContext",
     "TelegramHelpers",
     "TelegramLinks",
+    "TelegramMediaImages",
     "TelegramMediaResources",
     "TelegramTheme",
     "TelegramUtils",
