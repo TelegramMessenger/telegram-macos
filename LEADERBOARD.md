@@ -128,11 +128,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 89 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 90 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 91 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
-| 92 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 246 | Regular | 8 | 2 | – |
-| 93 | [@VolokhMike](https://github.com/VolokhMike) | 235 | Regular | 4 | 3 | – |
-| 94 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 95 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 96 | [@Zebatuq](https://github.com/Zebatuq) | 210 | Regular | 8 | 0 | – |
+| 92 | [@Zebatuq](https://github.com/Zebatuq) | 248 | Regular | 9 | 0 | – |
+| 93 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 246 | Regular | 8 | 2 | – |
+| 94 | [@VolokhMike](https://github.com/VolokhMike) | 235 | Regular | 4 | 3 | – |
+| 95 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 96 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 97 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 98 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 99 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 194 | Regular | 6 | 1 | – |
