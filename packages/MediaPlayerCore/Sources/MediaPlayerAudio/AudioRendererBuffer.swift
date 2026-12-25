@@ -19,6 +19,20 @@ struct AudioPlayerRendererBufferState {
     var overflowData = Data()
     var overflowDataMaxChannelSampleIndex: Int64 = 0
     var renderTimestampTick: Int64 = 0
+    var playedInSilence = false
+
+    mutating func dropPlayedInSilence(keeping kept: Int) {
+        guard playedInSilence else { return }
+        playedInSilence = false
+        let frames = buffer.availableBytes / PCMAudioChunk.bytesPerFrame
+        let played = clock.seconds * Double(PCMAudioChunk.sampleRate) - Double(bufferMaxChannelSampleIndex - Int64(frames))
+        buffer.drop(Int(max(0, min(played.rounded(), Double(frames - kept)))) * PCMAudioChunk.bytesPerFrame)
+    }
+
+    var isPlaying: Bool {
+        if case .playing = state { return true }
+        return false
+    }
 
     mutating func waitForSamples(rate: Double) {
         state = .playing(rate: rate, didSetRate: false)
@@ -53,6 +67,7 @@ final class AudioPlayerRendererBufferContext: PlatformPCMSource {
         with { context in
             switch context.state {
             case let .playing(rate, didSetRate):
+                context.dropPlayedInSilence(keeping: didSetRate ? 0 : 1)
                 if context.buffer.availableBytes != 0 {
                     let sampleIndex = context.bufferMaxChannelSampleIndex - Int64(context.buffer.availableBytes / PCMAudioChunk.bytesPerFrame)
 
@@ -101,6 +116,14 @@ final class AudioPlayerRendererBufferContext: PlatformPCMSource {
         notifyLowWater?()
         updatedRate?()
         return filled
+    }
+
+    func renderSilence() {
+        var nothing: [UInt8] = []
+        _ = render(into: &nothing, count: 0)
+        with { context in
+            if case .playing(_, true) = context.state { context.playedInSilence = true }
+        }
     }
 
     var unreadSamples: (bytes: Data?, end: Int64, overflow: Data) {

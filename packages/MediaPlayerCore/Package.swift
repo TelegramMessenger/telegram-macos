@@ -2,6 +2,12 @@
 
 import PackageDescription
 
+#if os(Windows)
+let linux: [Target.Dependency] = []
+#else
+let linux: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
+#endif
+
 let audio: [Target] = [
     .target(
         name: "MediaPlayerAudio",
@@ -9,7 +15,7 @@ let audio: [Target] = [
         path: "Sources/MediaPlayerAudio"),
     .testTarget(
         name: "MediaPlayerAudioTests",
-        dependencies: ["MediaPlayerAudio", .product(name: "PlatformServices", package: "PlatformServices")]),
+        dependencies: ["MediaPlayerAudio", .product(name: "PlatformServices", package: "PlatformServices")] + linux),
 ]
 
 #if os(macOS)

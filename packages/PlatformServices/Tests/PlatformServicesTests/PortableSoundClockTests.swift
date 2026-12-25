@@ -12,6 +12,43 @@ private final class Time {
     }
 }
 
+private final class WatchedAudio: PlatformAudio {
+    private final class Output: PlatformPCMOutput {
+        let isRunning = false
+        private let starts: Bool
+        private let died: () -> Void
+        init(starts: Bool, died: @escaping () -> Void) { (self.starts, self.died) = (starts, died) }
+        func start() -> Bool {
+            died()
+            return starts
+        }
+        func stop() {}
+        func close() {}
+        func setSpeed(_ speed: Double) {}
+        func setVolume(_ gain: Float) {}
+    }
+
+    let base: HeadlessAudio
+    var dyingStart: Bool?
+    private(set) var opened = 0
+    private(set) var changed: () -> Void = {}
+
+    init(_ base: HeadlessAudio) { self.base = base }
+
+    func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
+        opened += 1
+        guard let dyingStart else { return base.makeOutput(format, speed: speed, gain: gain, source: source) }
+        return Output(starts: dyingStart, died: changed)
+    }
+
+    func makeOutputClock() -> PlatformMediaClock { base.makeOutputClock() }
+    func makeHostClock() -> PlatformMediaClock { base.makeHostClock() }
+    func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {
+        self.changed = changed
+        return nil
+    }
+}
+
 final class PortableSoundClockTests: XCTestCase {
     private let format = PlatformPCMFormat(sampleRate: 48000, channels: 1)
 
@@ -64,6 +101,42 @@ final class PortableSoundClockTests: XCTestCase {
         XCTAssertTrue(output.isClosed)
         clock.shutdown()
         XCTAssertNil(clock.addSound(format, muted: false, volume: 1))
+    }
+
+    func testAnOutputThatDiesAtOnceIsOpenedOnceASecondAndOneThatPlayedIsReopenedAtOnce() throws {
+        for starts in [false, true] {
+            let time = Time()
+            let audio = WatchedAudio(HeadlessAudio(now: { time.now }))
+            let queue = DispatchQueue(label: "sound.clock.dying")
+            let clock = PortableSoundClock(audio: audio, queue: queue, interval: nil, now: { time.now })
+            func run(for seconds: Double) {
+                for _ in 0 ..< Int(seconds * 50) {
+                    time.now += 0.02
+                    clock.tick()
+                    for _ in 0 ..< 3 { queue.sync {} }
+                }
+            }
+            audio.dyingStart = starts
+            XCTAssertNotNil(clock.addSound(format, muted: false, volume: 1))
+            clock.setRate(1, atSeconds: 0)
+            run(for: 3.5)
+            XCTAssertLessThanOrEqual(audio.opened, 5)
+            audio.dyingStart = nil
+            run(for: 1.1)
+            for (wait, dies) in [(1.0, true), (0.2, false)] {
+                run(for: wait)
+                let (playing, opened) = (try XCTUnwrap(audio.base.outputs.last), audio.opened)
+                XCTAssertTrue(playing.isRunning)
+                if dies { playing.stop() }
+                audio.changed()
+                queue.sync {}
+                XCTAssertTrue(playing.isClosed)
+                XCTAssertEqual(audio.opened, opened + 1)
+                XCTAssertEqual(audio.base.outputs.last?.isRunning, true)
+            }
+            clock.shutdown()
+            queue.sync {}
+        }
     }
 
     func testWithoutSoundToPlayTheClockWaitsAndThenGoesOn() throws {

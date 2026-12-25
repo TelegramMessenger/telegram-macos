@@ -123,9 +123,17 @@ public final class UnavailableAudio: PlatformAudio {
 }
 
 public final class HeadlessAudio: PlatformAudio {
-    public private(set) var outputs: [HeadlessPCMOutput] = []
-    public var opens = true
-    public var starts = true
+    private let lock = NSLock()
+    private var state = (outputs: [HeadlessPCMOutput](), opens: true, starts: true)
+    public var outputs: [HeadlessPCMOutput] { lock.withLock { state.outputs } }
+    public var opens: Bool {
+        get { lock.withLock { state.opens } }
+        set { lock.withLock { state.opens = newValue } }
+    }
+    public var starts: Bool {
+        get { lock.withLock { state.starts } }
+        set { lock.withLock { state.starts = newValue } }
+    }
     private let now: () -> Double
 
     public init(now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
@@ -134,9 +142,8 @@ public final class HeadlessAudio: PlatformAudio {
 
     public func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
         guard opens else { return nil }
-        outputs.removeAll { $0.isClosed }
         let output = HeadlessPCMOutput(format: format, speed: speed, gain: gain, source: source) { [weak self] in self?.starts ?? false }
-        outputs.append(output)
+        lock.withLock { state.outputs = state.outputs.filter { !$0.isClosed } + [output] }
         return output
     }
 
