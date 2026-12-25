@@ -16,7 +16,6 @@ import InlineStickerLayer
 import InlineStickers
 import InputDataUI
 import InputView
-import InstantPageRendering
 import LocalAnimations
 import LockdownDialogs
 import LoomUI
@@ -51,7 +50,6 @@ public extension AppHooks {
         }
         AppActions.register(.avatarEditorMakeStickerPremiumPreview) { context, _ in StickerPremiumPreview(account: context.account) }
         CallsLoomScreens.register()
-        installTranslation()
         WallpaperHooks.install(WallpaperHooks(makeChatPreview: { context in
             let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, disableSelectAbility: true)
             return ChatLoomAppearancePreview(interaction: interaction, layout: .wallpaper)
@@ -149,70 +147,9 @@ public extension AppHooks {
         hooks.requestUserLocation = LocationNavigation.requestLocation
         return hooks
     }
-
-    private static func installTranslation() {
-        var hooks = TranslateHooks()
-        hooks.richTextInstantPageFromBlocks = { richTextInstantPage(from: outgoingBlocks(fromSelection: $0), media: [:]) }
-        hooks.richTextPlainPreview = richTextPlainPreview(from:)
-        hooks.richTextCoreBlocks = { coreBlocks(fromOutgoing: richTextOutgoing(from: $0).0) }
-        hooks.layoutRichPage = { page, available, collapsedLimit, presentation in
-            let webpage = TelegramMediaWebpage(
-                webpageId: MediaId(namespace: 0, id: 0),
-                content: .Loaded(TelegramMediaWebpageLoadedContent(
-                    url: "", displayUrl: "", hash: 0, type: nil,
-                    websiteName: nil, title: nil, text: nil,
-                    embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
-                    author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false,
-                    image: nil, file: nil, story: nil, attributes: [],
-                    instantPage: page
-                ))
-            )
-            let ipTheme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
-            let layout = layoutInstantPageV2(webpage: webpage, instantPage: page, boundingWidth: available, horizontalInset: 0, theme: ipTheme)
-            let fullHeight = layout.items.map(\.frame.maxY).max() ?? layout.contentSize.height
-            var snapped: CGFloat = 0
-            for item in layout.items {
-                if case let .text(textValue) = item {
-                    for line in textValue.textItem.lines {
-                        let bottom = textValue.frame.minY + line.frame.maxY
-                        if bottom <= collapsedLimit { snapped = max(snapped, bottom) }
-                    }
-                } else if item.frame.maxY <= collapsedLimit { snapped = max(snapped, item.frame.maxY) }
-            }
-            return AppTranslateRichLayout(layout: layout, theme: ipTheme, fullHeight: fullHeight, collapsedHeight: snapped > 0 ? snapped + 2 : collapsedLimit)
-        }
-        hooks.makeRichPreviewSurface = { context in
-            guard let rich = ArticlePreview() else { return nil }
-            rich.view.layer?.masksToBounds = true
-            rich.context = context
-            return rich
-        }
-        TranslateHooks.install(hooks)
-    }
-}
-
-private final class AppTranslateRichLayout: TranslateRichLayout {
-    let layout: InstantPageV2Layout
-    let theme: InstantPageTheme
-    let fullHeight: CGFloat
-    let collapsedHeight: CGFloat
-
-    init(layout: InstantPageV2Layout, theme: InstantPageTheme, fullHeight: CGFloat, collapsedHeight: CGFloat) {
-        self.layout = layout
-        self.theme = theme
-        self.fullHeight = fullHeight
-        self.collapsedHeight = collapsedHeight
-    }
 }
 
 extension StickerPremiumPreview: @retroactive AvatarEditorStickerPremiumPreview {}
-
-extension ArticlePreview: @retroactive TranslateRichPreviewSurface {
-    public func update(layout: any TranslateRichLayout) {
-        guard let wrapped = layout as? AppTranslateRichLayout else { return }
-        update(layout: wrapped.layout, theme: wrapped.theme)
-    }
-}
 
 extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {
     public func update(messages: [Message], presentation: TelegramPresentationTheme) {
