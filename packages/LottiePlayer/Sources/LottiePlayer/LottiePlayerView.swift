@@ -5,7 +5,7 @@ import LoomUI
 import SwiftSignalKit
 
 open class LottiePlayerView: LoomHostView {
-    private let player = LottieLayerPlayer(frame: .zero)
+    let player = LottieLayerPlayer(frame: .zero)
     public var currentState: LottiePlayerState { player.currentState }
     public var currentFrame: Int32? { player.currentFrame }
     public var state: Signal<LottiePlayerState, NoError> { player.state }
