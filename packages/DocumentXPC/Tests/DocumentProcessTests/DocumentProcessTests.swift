@@ -491,7 +491,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(icon.size, CGSize(width: 2, height: 1))
         XCTAssertEqual([icon.width, icon.height], [2, 1])
         XCTAssertEqual(icon.data, Data(pixels))
-        XCTAssertNotNil(icon.makeImage())
+        XCTAssertEqual(icon.makeImage()?.pixels(width: 2, height: 1, colorSpace: .sRGB)?.premultipliedRGBA, Data(pixels))
         XCTAssertEqual(running(.documentFast).count, 1)
     }
 

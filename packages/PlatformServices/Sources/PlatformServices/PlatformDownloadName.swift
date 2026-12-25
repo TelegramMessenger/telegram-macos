@@ -41,7 +41,17 @@ public struct PlatformDownloadName {
         guard units(suffix + "_ (\(Self.lastIndex))") <= Self.componentLimit else { return nil }
     }
 
+    private init(stem: String, suffix: String, windows: Bool) { (self.stem, self.suffix, self.windows) = (stem, suffix, windows) }
+
     public var fileName: String { candidate(0) }
+
+    public var neutral: PlatformDownloadName {
+        PlatformDownloadName(stem: "file", suffix: Self.isPlainExtension(suffix.dropFirst()) ? suffix : "", windows: windows)
+    }
+
+    public static func isPlainExtension(_ fileExtension: Substring) -> Bool {
+        fileExtension.count <= 32 && fileExtension.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+    }
 
     private func units(_ text: String) -> Int { windows ? text.utf16.count : text.utf8.count }
 
@@ -66,17 +76,20 @@ public struct PlatformDownloadName {
 
     public func copy(in folder: String, using copyItem: (String) throws -> Void) -> String? {
         guard !folder.isEmpty, !folder.utf8.contains(0) else { return nil }
-        for index in 0...Self.lastIndex {
-            let name = candidate(index, in: folder)
-            let path = (folder as NSString).appendingPathComponent(name)
-            if FileManager.default.fileExists(atPath: path) { continue }
-            do {
-                try copyItem(path)
-                return path
-            } catch let error as CocoaError where error.code == .fileWriteFileExists {
-                continue
-            } catch {
-                return nil
+        for name in [self, neutral] {
+            for index in 0...Self.lastIndex {
+                let path = (folder as NSString).appendingPathComponent(name.candidate(index, in: folder))
+                if FileManager.default.fileExists(atPath: path) { continue }
+                do {
+                    try copyItem(path)
+                    return path
+                } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                    continue
+                } catch let error as CocoaError where error.code == .fileWriteUnknown {
+                    break
+                } catch {
+                    return nil
+                }
             }
         }
         return nil

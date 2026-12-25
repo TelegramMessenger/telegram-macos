@@ -13,7 +13,7 @@ public struct MediaFileSavingHooks {
         self.activeWindow = activeWindow
     }
 
-    private static var installed: MediaFileSavingHooks?
+    private(set) static var installed: MediaFileSavingHooks?
 
     public static var shared: MediaFileSavingHooks {
         guard let hooks = installed else {

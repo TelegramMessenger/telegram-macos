@@ -46,16 +46,13 @@ extension HiddenSpaceFiles {
         return handle == INVALID_HANDLE_VALUE ? nil : handle
     }
 
-    private static func isBusy(_ error: DWORD) -> Bool {
-        return [ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION, ERROR_ACCESS_DENIED].contains(Int32(bitPattern: error))
-    }
-
-    private static func retrying<R>(_ body: () -> R?) -> R? {
+    private static func retrying<R>(whenDenied: Bool = true, _ body: () -> R?) -> R? {
         for attempt in 1 ... attempts {
             if let result = body() {
                 return result
             }
-            guard isBusy(GetLastError()), attempt < attempts else {
+            let error = Int32(bitPattern: GetLastError())
+            guard error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION || whenDenied && error == ERROR_ACCESS_DENIED, attempt < attempts else {
                 break
             }
             Thread.sleep(forTimeInterval: retryDelay)
@@ -105,21 +102,22 @@ extension HiddenSpaceFiles {
         return complete
     }
 
-    private static func move(_ source: URL, over destination: URL) -> Bool {
+    static func move(_ source: URL, over destination: URL) -> Bool {
         let from = nativePath(source)
         let to = nativePath(destination)
         return retrying({ MoveFileExW(from, to, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) ? true : nil }) ?? false
     }
 
     private static func remove(_ url: URL) {
-        _ = DeleteFileW(nativePath(url))
+        let path = nativePath(url)
+        _ = retrying(whenDenied: false, { DeleteFileW(path) ? true : nil })
     }
 
     static func syncDirectory(_ url: URL) {}
 
     static func withExclusiveLock<R>(at url: URL, _ body: () throws -> R) throws -> R {
         let path = nativePath(url)
-        guard let handle = retrying({ open(path, access: GENERIC_READ | DWORD(GENERIC_WRITE), sharing: shared, disposition: OPEN_ALWAYS) }) else {
+        guard let handle = retrying(whenDenied: false, { open(path, access: GENERIC_READ | DWORD(GENERIC_WRITE), sharing: shared, disposition: OPEN_ALWAYS) }) else {
             throw HiddenSpaceError.lockUnavailable
         }
         defer {
@@ -173,7 +171,7 @@ extension HiddenSpaceFiles {
         #endif
     }
 
-    private static func move(_ source: URL, over destination: URL) -> Bool {
+    static func move(_ source: URL, over destination: URL) -> Bool {
         return rename(source.path, destination.path) == 0
     }
 

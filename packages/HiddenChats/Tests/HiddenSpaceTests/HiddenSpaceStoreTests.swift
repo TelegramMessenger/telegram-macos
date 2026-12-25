@@ -74,6 +74,18 @@ final class HiddenSpaceStoreTests: XCTestCase {
         XCTAssertEqual(try headerBytes(), original)
     }
 
+    func testALockThatCannotBeOpenedIsReportedAtOnce() throws {
+        let store = try makeStore()
+        let lock = self.root.appendingPathComponent("lock")
+        try FileManager.default.removeItem(at: lock)
+        try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: false)
+        let started = Date()
+        XCTAssertThrowsError(try store.prepare()) { error in
+            XCTAssertEqual(error as? HiddenSpaceError, .lockUnavailable)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+    }
+
     func testPrepareReplacesATruncatedHeader() throws {
         _ = try makeStore()
         try Data(count: 100).write(to: self.root.appendingPathComponent("header"))
@@ -239,9 +251,13 @@ final class HiddenSpaceStoreTests: XCTestCase {
     }
 
     #if os(Windows)
-    private func hold(_ path: String, sharing: Int32) throws -> HANDLE {
+    private func opened(_ path: String, sharing: Int32) -> HANDLE? {
         let handle = CreateFileW(Array(path.utf16) + [0], GENERIC_READ, DWORD(sharing), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
-        return try XCTUnwrap(handle == INVALID_HANDLE_VALUE ? nil : handle)
+        return handle == INVALID_HANDLE_VALUE ? nil : handle
+    }
+
+    private func hold(_ path: String, sharing: Int32) throws -> HANDLE {
+        return try XCTUnwrap(self.opened(path, sharing: sharing))
     }
 
     func testWritingWaitsForAnotherReaderOfTheHeader() throws {
@@ -255,6 +271,64 @@ final class HiddenSpaceStoreTests: XCTestCase {
         let slot = try store.create(phrase: "blue cat jumps", avoiding: []).slot
         XCTAssertEqual(released.wait(timeout: .now()), .success)
         XCTAssertEqual(store.unlock(phrase: "blue cat jumps")?.index, slot.index)
+    }
+
+    func testATemporaryFileHeldForAMomentIsRemoved() throws {
+        let store = try makeStore()
+        let holder = try self.hold(self.root.appendingPathComponent("header").path, sharing: FILE_SHARE_READ)
+        defer {
+            CloseHandle(holder)
+        }
+        let held = expectation(description: "the temporary file is held")
+        DispatchQueue.global().async {
+            let deadline = Date().addingTimeInterval(1)
+            while Date() < deadline {
+                if let name = try? self.entries().first(where: { $0.hasPrefix(".header-") }), let temporary = self.opened(self.root.appendingPathComponent(name).path, sharing: FILE_SHARE_READ) {
+                    Thread.sleep(forTimeInterval: 3)
+                    CloseHandle(temporary)
+                    held.fulfill()
+                    return
+                }
+            }
+        }
+        XCTAssertThrowsError(try store.create(phrase: "blue cat jumps", avoiding: [])) { error in
+            XCTAssertEqual(error as? HiddenSpaceError, .headerUnavailable)
+        }
+        wait(for: [held], timeout: 5)
+        XCTAssertFalse(try entries().contains { $0.hasPrefix(".") })
+    }
+
+    private func storeWithFiles() throws -> (HiddenSpaceStore, HiddenSpaceSlot) {
+        let store = try makeStore()
+        let slot = try store.create(phrase: "blue cat jumps", avoiding: []).slot
+        for name in ["a", "b", "c"] {
+            try Data(count: 1000).write(to: slot.directory.appendingPathComponent(name))
+        }
+        return (store, slot)
+    }
+
+    func testRemoveWaitsForAnotherReaderOfAFile() throws {
+        let (store, slot) = try storeWithFiles()
+        let holder = try self.hold(slot.directory.appendingPathComponent("b").path, sharing: FILE_SHARE_READ)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+            CloseHandle(holder)
+        }
+        try store.remove(slot)
+        XCTAssertNil(store.unlock(phrase: "blue cat jumps"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: slot.directory.path), [])
+        XCTAssertFalse(try entries().contains { $0.hasPrefix(".") })
+    }
+
+    func testRemoveLeavesOnlyTheFileThatStaysLocked() throws {
+        let (store, slot) = try storeWithFiles()
+        let holder = try self.hold(slot.directory.appendingPathComponent("b").path, sharing: FILE_SHARE_READ)
+        defer {
+            CloseHandle(holder)
+        }
+        XCTAssertThrowsError(try store.remove(slot))
+        XCTAssertNil(store.unlock(phrase: "blue cat jumps"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: slot.directory.path), ["b"])
+        XCTAssertFalse(try entries().contains { $0.hasPrefix(".") })
     }
 
     func testAFileThatStaysLockedIsLeftAsItWas() throws {

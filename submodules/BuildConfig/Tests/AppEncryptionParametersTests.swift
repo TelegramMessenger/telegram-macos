@@ -1,9 +1,16 @@
 import Foundation
 import XCTest
-import CommonCrypto
 import BuildConfig
+#if canImport(CommonCrypto)
+import CommonCrypto
 import CryptoUtils
 import MurMurHash32
+#else
+import ContentDigest
+#endif
+#if os(Windows)
+import WinSDK
+#endif
 
 final class InMemoryDeviceKeys {
     private let lock = NSLock()
@@ -33,8 +40,7 @@ final class InMemoryDeviceKeys {
         let slot = perProfile ? root : "device"
         if let key = keys[slot] { return DatabaseDeviceKey.available(key) }
         guard create else { return DatabaseDeviceKey.missing() }
-        var key = Data(count: 32)
-        _ = key.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
+        let key = Data((0 ..< 32).map { _ in UInt8.random(in: .min ... .max) })
         keys[slot] = key
         return DatabaseDeviceKey.available(key)
     }
@@ -89,6 +95,26 @@ class AppEncryptionParametersTests: XCTestCase {
     fileprivate var legacy: URL { root.appendingPathComponent(".tempkey") }
     fileprivate var pending: URL { root.appendingPathComponent(".tempkeyEncrypted.pending") }
 
+    fileprivate func allowNewFiles(_ isAllowed: Bool) throws {
+        #if os(Windows)
+        throw XCTSkip("Windows closes a folder for new files only through its access list")
+        #else
+        try FileManager.default.setAttributes([.posixPermissions: isAllowed ? 0o700 : 0o500], ofItemAtPath: root.path)
+        #endif
+    }
+
+    fileprivate func makeLink(at url: URL, to target: URL) throws {
+        do {
+            try FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)
+        } catch {
+            #if os(Windows)
+            throw XCTSkip("Windows creates links only for administrators or in developer mode")
+            #else
+            throw error
+            #endif
+        }
+    }
+
     fileprivate func makeParameters(passcode: String? = nil) -> AppEncryptionParameters {
         let parameters = AppEncryptionParameters(path: root.path)
         if let passcode { parameters.applyPasscode(passcode) }
@@ -103,6 +129,7 @@ class AppEncryptionParametersTests: XCTestCase {
     }
 
     fileprivate func encryptedLegacy(passcode: String, padding: Data = Data(count: 12)) throws -> Data {
+        #if canImport(CommonCrypto)
         var plain = payload
         var hash = murMurHash32Data(payload)
         withUnsafeBytes(of: &hash) { plain.append(contentsOf: $0) }
@@ -110,6 +137,11 @@ class AppEncryptionParametersTests: XCTestCase {
         let password = Data(passcode.utf8)
         let digest = password.withUnsafeBytes { CryptoSHA512($0.baseAddress!, Int32($0.count)) }
         return try XCTUnwrap(CryptoAES(true, digest.subdata(in: 0..<32), digest.subdata(in: 48..<64), plain))
+        #else
+        let checksum = Data([0x5b, 0x6f, 0xd0, 0x47])
+        let digest = SHA512Digest.hash([UInt8](passcode.utf8))
+        return Data(AES256BlockChain(key: Array(digest[0 ..< 32])).encrypt([UInt8](payload + checksum + padding), vector: Array(digest[48 ..< 64])))
+        #endif
     }
 
     fileprivate func holdsLegacyDigest(_ parameters: AppEncryptionParameters) -> Bool {
@@ -181,6 +213,7 @@ class AppEncryptionParametersTests: XCTestCase {
         XCTAssertEqual(try bytes(parameters), original)
     }
 
+    #if canImport(ObjectiveC)
     func testApplyingPasscodeDoesNotRetainItsPlaintextString() throws {
         let parameters = makeParameters()
         let original = try bytes(parameters)
@@ -195,6 +228,7 @@ class AppEncryptionParametersTests: XCTestCase {
         XCTAssertNil(suppliedPasscode)
         XCTAssertEqual(try bytes(parameters), original)
     }
+    #endif
 
     func testModernCredentialsDoNotRetainLegacyPasswordDigest() throws {
         let parameters = makeParameters()
@@ -258,14 +292,14 @@ class AppEncryptionParametersTests: XCTestCase {
     func testReadOnlyProtectedLegacyMigrationRetriesOnTheSameObject() throws {
         let old = try encryptedLegacy(passcode: "1234")
         try old.write(to: legacyEncrypted)
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path) }
+        try allowNewFiles(false)
+        defer { try? allowNewFiles(true) }
         let parameters = makeParameters(passcode: "1234")
         XCTAssertEqual(try bytes(parameters), payload)
         XCTAssertTrue(holdsLegacyDigest(parameters))
         XCTAssertEqual(try Data(contentsOf: legacyEncrypted), old)
         XCTAssertFalse(FileManager.default.fileExists(atPath: encrypted.path))
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+        try allowNewFiles(true)
         XCTAssertEqual(try bytes(parameters), payload)
         XCTAssertFalse(holdsLegacyDigest(parameters))
         XCTAssertEqual(try bytes(parameters), payload)
@@ -276,12 +310,12 @@ class AppEncryptionParametersTests: XCTestCase {
 
     func testReadOnlyPlaintextLegacyMigrationRetriesOnTheSameObject() throws {
         try payload.write(to: legacy)
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path) }
+        try allowNewFiles(false)
+        defer { try? allowNewFiles(true) }
         let parameters = makeParameters()
         XCTAssertEqual(try bytes(parameters), payload)
         XCTAssertEqual(try Data(contentsOf: legacy), payload)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+        try allowNewFiles(true)
         XCTAssertEqual(try bytes(parameters), payload)
         XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
         XCTAssertEqual(try bytes(parameters), payload)
@@ -312,8 +346,8 @@ class AppEncryptionParametersTests: XCTestCase {
     func testFailedLegacyMigrationWriteKeepsPlaintextAndAccountUsable() throws {
         try payload.write(to: legacy)
         let parameters = makeParameters()
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path) }
+        try allowNewFiles(false)
+        defer { try? allowNewFiles(true) }
         XCTAssertEqual(try bytes(parameters), payload)
         XCTAssertEqual(try Data(contentsOf: legacy), payload)
         XCTAssertFalse(FileManager.default.fileExists(atPath: encrypted.path))
@@ -322,8 +356,8 @@ class AppEncryptionParametersTests: XCTestCase {
     func testReadOnlyLegacyProfileOpensBeforeAnyLockFileExists() throws {
         let old = try encryptedLegacy(passcode: "1234")
         try old.write(to: legacyEncrypted)
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path) }
+        try allowNewFiles(false)
+        defer { try? allowNewFiles(true) }
         let parameters = makeParameters(passcode: "1234")
         XCTAssertEqual(try bytes(parameters), payload)
         XCTAssertTrue(parameters.hasPasscode())
@@ -495,14 +529,16 @@ class AppEncryptionParametersTests: XCTestCase {
     }
 
     func testCommittedTransactionRemainsRecoverableAfterPromotionWriteFailure() throws {
+        try allowNewFiles(true)
         let parameters = makeParameters()
         let original = try bytes(parameters)
         let oldEnvelope = try Data(contentsOf: encrypted)
         _ = parameters.change("1234", credentialUpdate: { marker in
             self.committed = marker
-            try! FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: self.root.path)
+            try! self.allowNewFiles(false)
             return true
         })
+        defer { try? allowNewFiles(true) }
         XCTAssertEqual(try Data(contentsOf: encrypted), oldEnvelope)
         XCTAssertTrue(FileManager.default.fileExists(atPath: pending.path))
         XCTAssertEqual(try bytes(parameters), original)
@@ -511,7 +547,7 @@ class AppEncryptionParametersTests: XCTestCase {
             XCTFail("Another credential must not commit before pending promotion finishes")
             return true
         }))
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+        try allowNewFiles(true)
         XCTAssertEqual(try bytes(parameters), original)
         XCTAssertEqual(try bytes(makeParameters(passcode: "1234")), original)
         XCTAssertFalse(FileManager.default.fileExists(atPath: pending.path))
@@ -594,11 +630,49 @@ class AppEncryptionParametersTests: XCTestCase {
         XCTAssertEqual(try bytes(makeParameters(passcode: try XCTUnwrap(successfulPasscodes.first))), original)
     }
 
+    func testAFileHeldForAMomentIsStillReplacedOrRemoved() throws {
+        try payload.write(to: legacy)
+        let parameters = makeParameters()
+        try holding(legacy) { XCTAssertEqual(try bytes(parameters), payload) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+        try holding(encrypted) { XCTAssertTrue(parameters.change("1234")) }
+        XCTAssertEqual(try bytes(makeParameters(passcode: "1234")), payload)
+        XCTAssertNil(makeParameters().decrypt())
+    }
+
+    private func holding(_ file: URL, _ work: () throws -> Void) throws {
+        #if os(Windows)
+        var descriptor: Int32 = -1
+        XCTAssertEqual(_wsopen_s(&descriptor, Array(file.path.utf16) + [0], _O_RDONLY, _SH_DENYNO, 0), 0)
+        #else
+        let descriptor = open(file.path, O_RDONLY)
+        #endif
+        let holder = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        let released = expectation(description: "released")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+            try? holder.close()
+            released.fulfill()
+        }
+        try work()
+        wait(for: [released], timeout: 5)
+    }
+
+    #if os(Windows)
+    func testAProfileOnAMissingDriveIsUnavailable() throws {
+        let drives = GetLogicalDrives()
+        let free = try XCTUnwrap((UInt8(0) ..< 26).last { drives & (1 << $0) == 0 })
+        let parameters = AppEncryptionParameters(path: "\(UnicodeScalar(UInt8(ascii: "A") + free)):\\profile")
+        XCTAssertNil(parameters.decrypt())
+        XCTAssertEqual(parameters.status(), .databaseUnavailable)
+        XCTAssertEqual(parameters.passcodeState(), .notSet)
+    }
+    #endif
+
     func testLockSymlinkFailsClosedWithoutWritingThroughIt() throws {
         let target = root.appendingPathComponent("unrelated")
         let original = Data("do not modify".utf8)
         try original.write(to: target)
-        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent(".tempkeyEncrypted.lock"), withDestinationURL: target)
+        try makeLink(at: root.appendingPathComponent(".tempkeyEncrypted.lock"), to: target)
         XCTAssertNil(makeParameters().decrypt())
         XCTAssertEqual(try Data(contentsOf: target), original)
         XCTAssertFalse(FileManager.default.fileExists(atPath: encrypted.path))
@@ -736,15 +810,19 @@ class AppEncryptionParametersTests: XCTestCase {
 
     func testUnreadableV2NeverReportsUnprotectedFromLeftoverPlaintext() throws {
         try payload.write(to: legacy)
-        try FileManager.default.createSymbolicLink(at: encrypted, withDestinationURL: legacy)
+        try makeLink(at: encrypted, to: legacy)
         XCTAssertNil(makeParameters().decrypt())
         XCTAssertTrue(makeParameters().hasPasscode())
         XCTAssertEqual(try Data(contentsOf: legacy), payload)
     }
 
     fileprivate func sha256(_ data: Data) -> String {
+        #if canImport(CommonCrypto)
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         data.withUnsafeBytes { _ = CC_SHA256($0.baseAddress, CC_LONG(data.count), &digest) }
+        #else
+        let digest = SHA256Digest.hash([UInt8](data))
+        #endif
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
@@ -902,6 +980,7 @@ class AppEncryptionParametersTests: XCTestCase {
 }
 
 private func hmac(_ key: Data, _ data: Data) -> Data {
+    #if canImport(CommonCrypto)
     var result = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
     key.withUnsafeBytes { keyBytes in
         data.withUnsafeBytes { dataBytes in
@@ -909,9 +988,13 @@ private func hmac(_ key: Data, _ data: Data) -> Data {
         }
     }
     return Data(result)
+    #else
+    return Data(SHA256MAC(key: [UInt8](key)).authenticate([UInt8](data)))
+    #endif
 }
 
 private func pbkdf2(_ password: String, salt: Data, rounds: UInt32) -> Data {
+    #if canImport(CommonCrypto)
     var result = [UInt8](repeating: 0, count: 32)
     let passwordData = Data(password.utf8)
     passwordData.withUnsafeBytes { passwordBytes in
@@ -920,6 +1003,9 @@ private func pbkdf2(_ password: String, salt: Data, rounds: UInt32) -> Data {
         }
     }
     return Data(result)
+    #else
+    return Data(SHA256MAC.derivedKey(password: [UInt8](password.utf8), salt: [UInt8](salt), iterations: Int(rounds)))
+    #endif
 }
 
 private func openDeviceBound(_ envelope: Data, kek: Data) -> Data? {
@@ -928,6 +1014,7 @@ private func openDeviceBound(_ envelope: Data, kek: Data) -> Data? {
     let ciphertext = envelope.subdata(in: 49 ..< envelope.count - 32)
     let key = hmac(kek, Data("telegram.database.encryption.v2".utf8))
     let iv = envelope.subdata(in: 33 ..< 49)
+    #if canImport(CommonCrypto)
     var result = [UInt8](repeating: 0, count: ciphertext.count + kCCBlockSizeAES128)
     var length = 0
     let status = ciphertext.withUnsafeBytes { ciphertextBytes in
@@ -938,6 +1025,11 @@ private func openDeviceBound(_ envelope: Data, kek: Data) -> Data? {
         }
     }
     return status == kCCSuccess ? Data(result.prefix(length)) : nil
+    #else
+    let result = AES256BlockChain(key: [UInt8](key)).decrypt([UInt8](ciphertext), vector: [UInt8](iv))
+    guard result.suffix(16) == ArraySlice(repeating: 16, count: 16) else { return nil }
+    return Data(result.dropLast(16))
+    #endif
 }
 
 final class DeviceBoundAppEncryptionParametersTests: AppEncryptionParametersTests {

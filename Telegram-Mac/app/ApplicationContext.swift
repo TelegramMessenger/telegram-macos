@@ -242,9 +242,7 @@ final class AuthorizedApplicationContext: NSObject {
             self.hasSelectedChatPeer = location != nil
             self.updateEntertainmentSidebar()
         }))
-        subscriptions.add((context.account.stateManager.termsOfServiceUpdate |> deliverOnMainQueue).start(next: { terms in
-            if terms != nil { LoomScreens.present("auth.terms", context: context) }
-        }))
+        followServer(context, window: window)
         LoomPopovers.closeAll(in: context.window)
         LoomModals.closeAll(in: context.window)
         LoomMenuPresenter.closeAll()
@@ -270,7 +268,6 @@ final class AuthorizedApplicationContext: NSObject {
     }
 
     private func observeAccount(_ context: AccountContext, window: Window) {
-        let accountId = context.account.id
         var nextSimNotice: TimeInterval = 0
         subscriptions.add((context.engine.accountData.simBindLimitedEvents() |> deliverOnMainQueue).start(next: { [weak context, weak window] in
             guard let window, let context, appDelegate?.currentContext === context, window.isKeyWindow, appDelegate?.sharedApplicationContextValue?.notificationManager.isLocked == false else { return }
@@ -280,44 +277,33 @@ final class AuthorizedApplicationContext: NSObject {
                 nextSimNotice = now + 300
             }
         }))
-        subscriptions.add((context.account.loggedOut |> deliverOnMainQueue).start(next: { value in
-            if value {
-                let _ = logoutFromAccount(id: accountId, accountManager: context.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start()
-                FastSettings.clear_uuid(context.account.id.int64)
-                BrowserStateContext.cleanup(context.account.id)
-                closePipVideo(accountId: accountId)
-                if let groupCall = context.sharedContext.getCrossAccountGroupCall(), groupCall.call.account.id == accountId {
-                    _ = context.sharedContext.endGroupCall(terminate: false).start()
-                }
-                Queue.mainQueue().async {
-                    if let session = context.sharedContext.getCrossAccountCallSession(), session.account.id == accountId {
-                        session.hangUpCurrentCall()
-                    }
-                }
+    }
+
+    private func followServer(_ context: AccountContext, window: Window) {
+        final class ServerNoticeAnalytics {
+            private var isShown = true
+            init() { Analytics.shared.screens.showStandalone(.appServerNotice, owner: self) }
+            func end() {
+                guard isShown else { return }
+                isShown = false
+                Analytics.shared.screens.hideStandalone(owner: self)
             }
-        }))
-        subscriptions.add((context.account.stateManager.displayAlerts |> deliverOnMainQueue).start(next: { alerts in
-            for text in alerts {
-                final class ServerNoticeAnalytics {
-                    private var isShown = true
-                    init() { Analytics.shared.screens.showStandalone(.appServerNotice, owner: self) }
-                    func end() {
-                        guard isShown else { return }
-                        isShown = false
-                        Analytics.shared.screens.hideStandalone(owner: self)
-                    }
-                    deinit { end() }
-                }
-                let analytics = ServerNoticeAnalytics()
-                if text.isDropAuth {
-                    LoomAppUI.ask(text.text, ok: L.editAccount.logout, cancel: L.modal.cancel, for: window) { answer in
-                        if answer.ok {
-                            let _ = logoutFromAccount(id: context.account.id, accountManager: context.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start()
-                        }
-                        analytics.end()
-                    }
-                } else {
-                    LoomAppUI.info(text.text, for: window) { _ in analytics.end() }
+            deinit { end() }
+        }
+        let accountId = context.account.id
+        subscriptions.add(context.followServer(showTerms: { LoomScreens.present("auth.terms", context: context) }, showNotice: { text, logOut in
+            let analytics = ServerNoticeAnalytics()
+            LoomAppUI.notice(text, logOut: logOut, for: window, closed: analytics.end)
+        }, ended: {
+            FastSettings.clear_uuid(accountId.int64)
+            BrowserStateContext.cleanup(accountId)
+            closePipVideo(accountId: accountId)
+            if let groupCall = context.sharedContext.getCrossAccountGroupCall(), groupCall.call.account.id == accountId {
+                _ = context.sharedContext.endGroupCall(terminate: false).start()
+            }
+            Queue.mainQueue().async {
+                if let session = context.sharedContext.getCrossAccountCallSession(), session.account.id == accountId {
+                    session.hangUpCurrentCall()
                 }
             }
         }))
@@ -438,7 +424,6 @@ final class AuthorizedApplicationContext: NSObject {
                 LoomScreens.present(controller, for: window)
             }
         }))
-        subscriptions.add(context.engine.peers.managedUpdatedRecentPeers().start())
         subscriptions.add(context.account.stateManager.appliedIncomingReadMessages.start(next: { msgIds in
             DeliveredNotifications.clear(msgIds)
         }))

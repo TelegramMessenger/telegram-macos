@@ -86,6 +86,7 @@ final class PortableMediaStream {
             return false
         }
         budget.materializeWorking(owner: owner)
+        refused = false
         return true
     }
 

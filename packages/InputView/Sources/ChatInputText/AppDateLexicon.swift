@@ -1,5 +1,6 @@
 import Foundation
 import Localization
+import PlatformServices
 import SwiftSignalKit
 
 private let cachedDateLexicon = Atomic<(language: ObjectIdentifier, lexicon: AppDateLexicon)?>(value: nil)
@@ -28,7 +29,7 @@ func appDateLexicon() -> AppDateLexicon {
     #if canImport(Darwin)
     let lexicon = AppDateLexicon(relative: relative, words: nil)
     #else
-    let lexicon = AppDateLexicon(relative: relative, words: try? DateWords(language: language.languageCode, lexicon: relative))
+    let lexicon = AppDateLexicon(relative: relative, words: try? DateWords(language: language.languageCode, formats: SystemLanguage.formats, lexicon: relative))
     #endif
     _ = cachedDateLexicon.swap((language: ObjectIdentifier(language), lexicon: lexicon))
     return lexicon

@@ -206,17 +206,6 @@ final class ApplicationServices {
         subscriptions.add(ActionDisposable { observation.cancel() })
     }
 
-    func observePresence(_ application: SharedApplicationContext, update: @escaping () -> Void) {
-        application.sharedWakeupManager.onSleepValueUpdated = { _ in update() }
-        let timer = SwiftSignalKit.Timer(timeout: 5, repeat: true, completion: update, queue: .mainQueue())
-        subscriptions.add(ActionDisposable { [weak application] in
-            timer.invalidate()
-            application?.sharedWakeupManager.onSleepValueUpdated = nil
-            application?.notificationManager.didUpdateLocked = nil
-        })
-        timer.start()
-    }
-
     private func observePushToTalk(_ sharedContext: SharedAccountContext) {
         let signal = combineLatest(queue: .mainQueue(), voiceCallSettings(sharedContext.accountManager), sharedContext.groupCallContext)
         subscriptions.add(signal.start(next: { [weak self] settings, activeCall in

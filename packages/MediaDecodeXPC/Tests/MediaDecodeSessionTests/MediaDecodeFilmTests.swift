@@ -90,10 +90,10 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         stream.close()
     }
 
-    private func checkTheCardAgainstTheProcessor(_ name: String, pictures count: Int, seekTo seconds: Double, in client: MediaDecodeClient) throws {
+    private func checkTheCardAgainstTheProcessor(_ name: String, pictures count: Int, seekTo seconds: Double) throws {
         let film = try Self.film(name)
         let runs = try [false, true].map { hardware -> [(pts: MediaTime, bytes: [UInt8]?)] in
-            let stream = try value { client.open(input: ClipInput(film), size: Int64(film.count), identity: UUID().uuidString, audio: false, hardware: hardware, completion: $0) }.get()
+            let client = client(), stream = try value { client.open(input: ClipInput(film), size: Int64(film.count), identity: UUID().uuidString, audio: false, hardware: hardware, completion: $0) }.get()
             defer { stream.close() }
             var pictures: [(pts: MediaTime, bytes: [UInt8]?)] = []
             while let frame = try picture(stream) { pictures.append((frame.pts, frame.pixels.native?.bytes)) }
@@ -107,8 +107,8 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
     }
 
     func testTheGraphicsCardGivesThePicturesOfTheProcessor() throws {
-        let client = client()
-        for name in ["card-h264.mp4", "open-gop.mp4", "card-av1.mp4"] { try checkTheCardAgainstTheProcessor(name, pictures: 33, seekTo: 0.6, in: client) }
+        for name in ["card-h264.mp4", "open-gop.mp4", "card-av1.mp4"] { try checkTheCardAgainstTheProcessor(name, pictures: 33, seekTo: 0.6) }
+        try checkTheCardAgainstTheProcessor("ten-bits-4k.mp4", pictures: 8, seekTo: 0.2)
     }
 
     private static func usesCard(_ name: String, hardware: Bool = true) throws -> Bool {
@@ -123,23 +123,38 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
     func testTheGraphicsCardDecodesLargeFilmsWhenItIsAskedFor() throws {
         XCTAssertFalse(try Self.usesCard("card-h264.mp4", hardware: false))
         XCTAssertFalse(try Self.usesCard("tone.mp4"))
-        for name in ["card-h264.mp4", "open-gop.mp4", "card-av1.mp4", "card-large.mp4"] {
+        for name in ["card-h264.mp4", "open-gop.mp4", "card-av1.mp4", "ten-bits-4k.mp4"] {
             try XCTSkipUnless(try Self.usesCard(name), "no graphics card decodes \(name) here")
         }
     }
 
-    func testAFilmThatIsTooLargeForTheProcessorPlaysOnTheGraphicsCard() throws {
-        let film = try Self.film("card-large.mp4"), client = client()
+    func testTwo4KFilmsWithTenBitsPlayTogetherOnTheGraphicsCard() throws {
+        let film = try Self.film("ten-bits-4k.mp4"), clients = [client(), client()]
         func open(hardware: Bool) throws -> MediaDecodeStream {
-            try value { client.open(input: ClipInput(film), size: Int64(film.count), identity: UUID().uuidString, audio: false, hardware: hardware, completion: $0) }.get()
+            try value { clients[hardware ? 1 : 0].open(input: ClipInput(film), size: Int64(film.count), identity: UUID().uuidString, audio: false, hardware: hardware, completion: $0) }.get()
         }
+        let processor = try open(hardware: false)
         XCTAssertThrowsError(try open(hardware: false)) { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
-        try XCTSkipUnless(try Self.usesCard("card-large.mp4"), "no graphics card decodes HEVC with 10 bits here")
-        let stream = try open(hardware: true)
-        defer { stream.close() }
+        processor.close()
+        try XCTSkipUnless(try Self.usesCard("ten-bits-4k.mp4"), "no graphics card decodes HEVC with 10 bits here")
+        let films = try (0 ..< 2).map { _ in try open(hardware: true) }
+        defer { films.forEach { $0.close() } }
+        for time in 0 ..< 6 {
+            for film in films {
+                let frame = try XCTUnwrap(picture(film))
+                XCTAssertEqual((frame.pts.seconds * 24).rounded(), Double(time))
+                XCTAssertEqual([frame.pixels.native?.width, frame.pixels.native?.height], [3840, 2160])
+            }
+        }
+    }
+
+    func testA4KFilmWithTenBitsPlaysNextToASmallerFilm() throws {
+        let client = client(), small = try open(Self.tone, in: client), large = try open(Self.film("ten-bits-4k.mp4"), in: client)
+        defer { [small, large].forEach { $0.close() } }
         var times: [Double] = []
-        while let frame = try picture(stream) {
+        while let frame = try picture(large) {
             XCTAssertEqual([frame.pixels.native?.width, frame.pixels.native?.height], [3840, 2160])
+            XCTAssertNotNil(try picture(small))
             times.append((frame.pts.seconds * 24).rounded())
         }
         XCTAssertEqual(times, (0 ..< 6).map(Double.init))
@@ -184,7 +199,7 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
     }
 
     func testTheProcessorGoesOnWhereTheGraphicsCardCannot() throws {
-        try checkTheCardAgainstTheProcessor("card-changes.mp4", pictures: 45, seekTo: 0.125, in: client())
+        try checkTheCardAgainstTheProcessor("card-changes.mp4", pictures: 45, seekTo: 0.125)
     }
 
     func testTheFirstFrameIsTurnedAndScaledIntoTheAskedSize() throws {

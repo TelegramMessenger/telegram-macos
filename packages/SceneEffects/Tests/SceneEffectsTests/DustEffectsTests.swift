@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 @testable import SceneEffects
 
@@ -19,8 +19,8 @@ final class DustEffectsTests: XCTestCase {
     }
 
     func testDustOverlayIsSharedAndLeavesOnceEveryItemHasFlown() throws {
-        try XCTSkipUnless(DustLayer.isAvailable)
         let (window, contentView) = try dissolveWindow()
+        try XCTSkipUnless(DustLayer.isAvailable)
         let picture = try dissolveImage(16, 16)
         XCTAssertNil(ApplyDustAnimation(in: window, frame: CGRect(x: 0, y: 0, width: 0.5, height: 8), image: picture))
         XCTAssertNil(ApplyDustAnimations(for: []))
@@ -37,16 +37,5 @@ final class DustEffectsTests: XCTestCase {
         let deadline = Date(timeIntervalSinceNow: 10)
         while dust.layer.superlayer != nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
         XCTAssertNil(dust.layer.superlayer)
-    }
-
-    static func appleChipGeneration() throws -> Int {
-        let process = Process(), output = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/sysctl")
-        process.arguments = ["-n", "machdep.cpu.brand_string"]
-        process.standardOutput = output
-        try process.run()
-        process.waitUntilExit()
-        let brand = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        return brand.split(whereSeparator: \.isWhitespace).compactMap { $0.first == "M" ? Int($0.dropFirst()) : nil }.first ?? 0
     }
 }
