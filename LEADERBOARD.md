@@ -52,8 +52,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@Jevga22](https://github.com/Jevga22) | 2244 | Legend | 52 | 20 | 57 |
 | 14 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 15 | [@fizicore](https://github.com/fizicore) | 2035 | Legend | 39 | 22 | 51 |
-| 16 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
-| 17 | [@adirov](https://github.com/adirov) | 1943 | Legend | 27 | 18 | 228 |
+| 16 | [@adirov](https://github.com/adirov) | 2018 | Legend | 28 | 19 | 228 |
+| 17 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 18 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 19 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 1664 | Legend | 74 | 5 | 106 |
