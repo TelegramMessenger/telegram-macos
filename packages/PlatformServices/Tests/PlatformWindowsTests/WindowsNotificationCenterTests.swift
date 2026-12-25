@@ -48,7 +48,7 @@ final class WindowsNotificationCenterTests: XCTestCase {
 
     func testAnEmptyReplyIsNotSent() {
         offerReply()
-        for input in [nil, "", " \n"] as [String?] {
+        for input in [nil, "", " \n", String(repeating: "🦋", count: 4097)] as [String?] {
             post("m1", category: "reply")
             delegate.log = []
             toasts.activate("m1", button: "Send", input: input)

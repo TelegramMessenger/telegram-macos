@@ -204,3 +204,33 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
         host.systemColor(color, appearance: appearance ?? host.effectiveAppearance)
     }
 }
+
+package final class DesktopBadgeDelivery<Count: FixedWidthInteger> {
+    private final class Attempt {}
+    private let send: (Count, @escaping (Bool) -> Void) -> Void
+    private var active: Attempt?
+    private var delivering = false
+    private var applied: Count?
+    private var desired: Count = 0
+
+    package init(send: @escaping (Count, @escaping (Bool) -> Void) -> Void) { self.send = send }
+    package func set(_ label: String?) { desired = max(0, label.flatMap { Count($0) } ?? 0); flush() }
+    package func invalidate() { (active, applied) = (nil, nil); flush() }
+
+    package func flush() {
+        guard !delivering else { return }
+        delivering = true
+        defer { delivering = false }
+        while active == nil && applied != desired {
+            let attempt = Attempt(), value = desired
+            var isRefused = false
+            active = attempt
+            send(value) { [weak self] accepted in
+                guard let self, self.active === attempt else { return }
+                (self.active, self.applied, isRefused) = (nil, accepted ? value : nil, !accepted)
+                if self.desired != value { self.flush() }
+            }
+            if isRefused, desired == value { break }
+        }
+    }
+}

@@ -21,11 +21,3 @@ public struct WindowsWindowDetails: Equatable {
 public protocol WindowsWindowSource: AnyObject {
     func window(_ handle: UInt) -> WindowsWindowDetails?
 }
-
-extension WindowsWindowSource {
-    func info(number: Int, in layout: WindowsDisplayLayout) -> PlatformWindowInfo? {
-        guard let details = number > 0 ? window(UInt(number)) : nil,
-              PlatformWindowInfo.matches(handle: details.window.handle, number: number) else { return nil }
-        return details.info(in: layout)
-    }
-}

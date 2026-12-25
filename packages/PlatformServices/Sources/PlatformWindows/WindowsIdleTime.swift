@@ -6,28 +6,15 @@ public final class WindowsIdleTime {
 
     private let lastInput: () -> UInt32?
     private let ticks: () -> UInt64
-    private let clock: () -> TimeInterval
-    private let lock = NSLock()
-    private var ownInput: TimeInterval
+    private let clock: DesktopIdleClock
     private var known: (reading: UInt32, tick: UInt64)?
 
     public init(lastInput: @escaping () -> UInt32?, ticks: @escaping () -> UInt64, clock: @escaping () -> TimeInterval = { PlatformClock.now }) {
-        self.lastInput = lastInput
-        self.ticks = ticks
-        self.clock = clock
-        ownInput = clock()
+        (self.lastInput, self.ticks, self.clock) = (lastInput, ticks, DesktopIdleClock(clock: clock))
     }
 
-    public var current: TimeInterval {
-        lock.withLock {
-            guard let milliseconds = systemIdleMilliseconds() else { return max(0, clock() - ownInput) }
-            return TimeInterval(milliseconds) / 1000
-        }
-    }
-
-    public func inputReceived() {
-        lock.withLock { ownInput = clock() }
-    }
+    public var current: TimeInterval { clock.secondsLocked { systemIdleMilliseconds() } }
+    public func inputReceived() { clock.inputReceived() }
 
     private func systemIdleMilliseconds() -> UInt64? {
         guard let reading = lastInput() else { return nil }

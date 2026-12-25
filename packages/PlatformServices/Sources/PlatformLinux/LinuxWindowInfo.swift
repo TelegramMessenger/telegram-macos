@@ -48,11 +48,3 @@ public struct LinuxWindowDetails: Equatable {
 public protocol LinuxWindowSource: AnyObject {
     func window(_ handle: UInt) -> LinuxWindowDetails?
 }
-
-extension LinuxWindowSource {
-    func info(number: Int, in layout: LinuxDisplayLayout) -> PlatformWindowInfo? {
-        guard let details = number > 0 ? window(UInt(number)) : nil,
-              PlatformWindowInfo.matches(handle: details.window.handle, number: number) else { return nil }
-        return details.info(in: layout)
-    }
-}

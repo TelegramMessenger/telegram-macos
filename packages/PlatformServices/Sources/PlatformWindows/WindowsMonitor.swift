@@ -46,8 +46,7 @@ public struct WindowsMonitor: Equatable {
         self.bounds = bounds
         self.workArea = visible.isEmpty ? bounds : visible
         self.scale = dpi > 0 ? CGFloat(dpi) / 96 : 1
-        // Windows reports 0 or 1 for the default rate of the display hardware.
-        self.framesPerSecond = refreshRate > 1 && refreshRate.isFinite ? Int(min(refreshRate, 1000).rounded()) : 60
+        self.framesPerSecond = WindowsMonitor.clampedRefreshRate(refreshRate)
         self.isPrimary = isPrimary
         self.color = color
     }

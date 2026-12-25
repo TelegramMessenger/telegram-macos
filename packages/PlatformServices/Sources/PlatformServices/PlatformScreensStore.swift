@@ -90,3 +90,20 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens, Pla
         withExtendedLifetime(removed) {}
     }
 }
+
+public protocol DesktopDisplayLayout: Equatable {
+    associatedtype WindowRect
+    var screens: [PlatformScreen] { get }
+    func screen(for window: WindowRect) -> PlatformScreen?
+    func frame(of window: WindowRect) -> CGRect?
+}
+
+public extension PlatformScreensStore where Layout: DesktopDisplayLayout {
+    func screen(for window: Layout.WindowRect) -> PlatformScreen? { currentLayout().screen(for: window) }
+    func frame(of window: Layout.WindowRect) -> CGRect? { currentLayout().frame(of: window) }
+
+    package convenience init(initial: Layout, readLayout: @escaping () -> Layout, readWindow: ((Int, Layout) -> PlatformWindowInfo?)?,
+                             observeChanges: (@escaping () -> Void) -> PlatformObservation) {
+        self.init(initial: initial, readLayout: readLayout, readScreens: \.screens, readWindow: readWindow, observeChanges: observeChanges)
+    }
+}
