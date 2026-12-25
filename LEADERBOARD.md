@@ -64,7 +64,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
 | 26 | [@shttrkk](https://github.com/shttrkk) | 1656 | Legend | 49 | 16 | 21 |
 | 27 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
-| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1480 | Legend | 50 | 11 | 314 |
+| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1483 | Legend | 51 | 11 | 314 |
 | 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 30 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 31 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
