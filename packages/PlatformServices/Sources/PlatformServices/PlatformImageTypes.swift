@@ -47,6 +47,7 @@ private let mediaTypes: [(identifier: String, parent: String, extensions: [Strin
     ("org.webmproject.webp", "public.image", ["webp"]),
     ("com.microsoft.bmp", "public.image", ["bmp"]),
     ("com.microsoft.ico", "public.image", ["ico"]),
+    ("com.adobe.photoshop-image", "public.image", ["psd"]),
     ("public.svg-image", "public.image", ["svg"]),
     ("public.audiovisual-content", "public.data", []),
     ("public.movie", "public.audiovisual-content", []),

@@ -47,6 +47,7 @@ enum PortableImageDecodeService {
                 guard let image = try bitmap.decode(maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
                 return raster(image, reply: reply, opaque: !bitmap.hasAlpha, options: options)
             }
+            if PhotoshopPicture.matches(request.source) { return try photoshop(request, workingSet: workingSet, isCancelled: isCancelled) }
             if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
             return try picture(request, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
@@ -155,6 +156,29 @@ enum PortableImageDecodeService {
         }
         try workingSet.reserve(picture.bufferBytes + width * height * (isTurned ? 16 : 12))
         guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled, jpeg: PictureDecoder.packedJPEG) else { return nil }
+        (reply.pixelWidth, reply.pixelHeight) = isTurned && picture.orientation > 4 ? (height, width) : (width, height)
+        reply.rowBytes = reply.pixelWidth * 4
+        reply.pixels = Data(pixels)
+        reply.opaque = !picture.hasAlpha
+        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
+    }
+
+    private static func photoshop(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+        let options = request.options
+        guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0, !options.gifSession, !options.webPSession else { return nil }
+        try workingSet.reserve(request.source.count)
+        guard let picture = PhotoshopPicture([UInt8](request.source)),
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) else { return nil }
+        var reply = described(PhotoshopPicture.type, width: picture.width, height: picture.height, orientation: picture.orientation)
+        if options.probeOnly { return reply }
+        let ratio = min(1, Double(maximum) / Double(max(picture.width, picture.height)))
+        let width = max(1, Int(Double(picture.width) * ratio)), height = max(1, Int(Double(picture.height) * ratio))
+        let isThumbnail = options.thumbnail || max(picture.width, picture.height) > options.maxPixelSize
+            || !ImageDecodeLimits.validOutput(width: picture.width, height: picture.height)
+        let isTurned = isThumbnail && options.transform && picture.orientation > 1
+        try workingSet.reserve(picture.bufferBytes + width * height * (isTurned ? 16 : 12))
+        guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled) else { return nil }
         (reply.pixelWidth, reply.pixelHeight) = isTurned && picture.orientation > 4 ? (height, width) : (width, height)
         reply.rowBytes = reply.pixelWidth * 4
         reply.pixels = Data(pixels)
