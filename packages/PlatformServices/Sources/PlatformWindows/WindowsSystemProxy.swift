@@ -20,9 +20,12 @@ public protocol WindowsSystemProxyHost: Sendable {
     func currentUserProxyConfig() -> SystemProxySettings?
     func autoProxy(for url: String, autoDetect: Bool, autoConfigURL: String?) -> WindowsWinHTTPProxyResult?
     func defaultProxyConfig() -> WindowsWinHTTPProxyResult?
+    func observeSettings(_ changed: @escaping () -> Void) -> PlatformObservation?
 }
 
 public extension WindowsSystemProxyHost {
+    func observeSettings(_ changed: @escaping () -> Void) -> PlatformObservation? { nil }
+
     func defaultProxyConfig() -> WindowsWinHTTPProxyResult? {
         nil
     }
@@ -59,6 +62,16 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
             )
         }
         return SystemProxySettings()
+    }
+
+    public func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? {
+        var known = currentSettings()
+        return host.observeSettings { [self] in
+            let settings = currentSettings()
+            guard settings != known else { return }
+            known = settings
+            changed()
+        }
     }
 
     public func resolve(for url: URL) -> SystemProxyResolution {
@@ -231,6 +244,10 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
             _ = waiters.removeValue(forKey: UInt(id))
             lock.unlock()
         }
+    }
+
+    func observeSettings(_ changed: @escaping () -> Void) -> PlatformObservation? {
+        WindowsRegistryWatch(#"Software\Microsoft\Windows\CurrentVersion\Internet Settings"#)?.follow(changed)
     }
 
     func currentUserProxyConfig() -> SystemProxySettings? {
