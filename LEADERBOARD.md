@@ -184,11 +184,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 145 | [@Infinity-Kim](https://github.com/Infinity-Kim) | 50 | Contributor | 1 | 1 | – |
 | 146 | [@Tomato1337](https://github.com/Tomato1337) | 50 | Contributor | 1 | 1 | – |
 | 147 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 148 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 149 | [@goufon](https://github.com/goufon) | 44 | Newcomer | 2 | 1 | 3 |
-| 150 | [@Saidkamron123](https://github.com/Saidkamron123) | 44 | Newcomer | 3 | 0 | – |
-| 151 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
-| 152 | [@egorprh](https://github.com/egorprh) | 40 | Newcomer | 3 | 0 | – |
+| 148 | [@egorprh](https://github.com/egorprh) | 50 | Contributor | 4 | 0 | – |
+| 149 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
+| 150 | [@goufon](https://github.com/goufon) | 44 | Newcomer | 2 | 1 | 3 |
+| 151 | [@Saidkamron123](https://github.com/Saidkamron123) | 44 | Newcomer | 3 | 0 | – |
+| 152 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
 | 153 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
 | 154 | [@hycosi](https://github.com/hycosi) | 35 | Newcomer | 2 | 0 | – |
 | 155 | [@kellodori1](https://github.com/kellodori1) | 33 | Newcomer | 4 | 0 | 6 |
