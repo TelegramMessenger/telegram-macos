@@ -73,7 +73,7 @@ extension ChatControllerView {
 
         inputContextHelper.updateLayout(transition)
 
-        history.scrollerInsets = NSEdgeInsets(bottom: screen.number("scrollInset"))
+        history.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: screen.number("scrollInset"), right: 0)
         loomHistoryList.pins.empty.update()
         transcriptionLoom?.updateLayout()
     }

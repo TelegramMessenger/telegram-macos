@@ -21,15 +21,16 @@ public enum IsolatedFixture {
     public static let pause = IsolatedOperationID(rawValue: 15)
     public static let threadCrash = IsolatedOperationID(rawValue: 16)
     public static let progress = IsolatedOperationID(rawValue: 17)
+    public static let bundle = IsolatedOperationID(rawValue: 18)
     public static let largeReplyBytes = 4 << 20
 
     public static let helper = IsolatedHelper(name: name, operations: operations)
-    public static let readingHelper = IsolatedHelper(name: name, operations: operations, files: ["IsolatedFixture.dat"])
+    public static let readingHelper = IsolatedHelper(name: name, operations: operations, files: ["IsolatedFixture.dat", "IsolatedFixture.folder"])
     public static let concurrentHelper = IsolatedHelper(name: name, operations: operations, maximumConcurrentRequests: 4, blamesCrashes: true, messages: channelLimits)
     public static let channelLimits = IsolatedMessageLimits.channels(maximumMessageBytes: largeReplyBytes)
     public static let channelEcho: UInt16 = 1, channelQuestion: UInt16 = 2, channelCrash: UInt16 = 3, channelEnd: UInt16 = 4
     private static let operations = [.echo, operation(crash), operation(threadCrash), operation(stall, timeLimit: 0.6), operation(spin, timeLimit: 20), operation(pause, timeLimit: 10)]
-        + [memory, file, network, process, descriptors, identity, processID, signal, windows].map { operation($0, timeLimit: 10) }
+        + [memory, file, network, process, descriptors, identity, processID, signal, windows, bundle].map { operation($0, timeLimit: 10) }
         + [IsolatedOperation(id: large, maximumRequestBytes: largeReplyBytes, maximumReplyBytes: largeReplyBytes, timeLimit: 10,
                              validateRequest: { _ in true }, validateReply: { $0 == $1 }),
            IsolatedOperation(id: progress, maximumRequestBytes: 4096, maximumReplyBytes: 4, timeLimit: 10, requestAttachments: .none, replyAttachments: .none,
@@ -83,6 +84,7 @@ public enum IsolatedFixture {
         case identity: return .success(word(isolated_probe_identity()))
         case signal: return .success(word(isolated_probe_signal(Int32(text) ?? 0)))
         case processID: return .success(word(ProcessInfo.processInfo.processIdentifier))
+        case bundle: return .success(word(Bundle.main.bundleURL.appendingPathComponent(name + ".exe").path.lowercased() == URL(fileURLWithPath: CommandLine.arguments[0]).path.lowercased() ? 0 : 1))
         case windows: return .success(word(isolated_probe_windows(text)))
         default: break
         }

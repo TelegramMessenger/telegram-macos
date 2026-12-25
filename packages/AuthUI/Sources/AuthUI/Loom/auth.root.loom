@@ -3,6 +3,7 @@ meta acceptsFocus = false
 meta background = "background"
 meta containerBackground = "background"
 meta fullScreen = true
+meta containerCornerRadius = 0
 meta closable = false
 meta minimumWindowWidth = 380
 meta minimumWindowHeight = 550

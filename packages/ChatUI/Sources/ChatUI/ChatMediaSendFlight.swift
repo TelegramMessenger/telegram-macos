@@ -24,10 +24,9 @@ public struct ChatMediaSendFlightSource {
 
     public init?(view: PlatformHost, rect: NSRect, sourceLayer: LoomHostLayer?, isOwnLayer: Bool = false, capture: @autoclosure () -> LoomPixelImage?) {
         guard let window = view.hostWindow, rect.width >= 1, rect.height >= 1 else { return nil }
-        let content = sourceLayer?.appKitLayer
-        var image = GifPlayerBuffer.snapshot(for: content)
-        if image == nil, !isOwnLayer, let content {
-            image = LoomLayerSnapshot.image(of: content, native: content is InlineStickerItemLayer ? (window.backingScaleFactor, deviceColorSpace) : nil)
+        var image = GifPlayerBuffer.snapshot(for: sourceLayer)
+        if image == nil, !isOwnLayer, let sourceLayer {
+            image = LoomLayerSnapshot.image(of: sourceLayer, native: sourceLayer is InlineStickerItemLayer ? (window.backingScaleFactor, deviceColorSpace) : nil)
         }
         self.init(rect: view.rect(rect, toHost: nil), snapshot: image ?? capture(), sourceLayer: sourceLayer, window: window)
     }
@@ -48,13 +47,13 @@ public final class ChatMediaSendFlight {
 
     public func launch(_ source: ChatMediaSendFlightSource, mediaId: MediaId? = nil) {
         guard !TelegramUtilsHooks.shared.isLite(.animations), self.canLaunch(), let view = self.view, view.chatTheme?.bubbled == true,
-              let window = view.view.window, view.history.documentOffset.y < 20 else {
+              let window = view.view.window, let host = view.view.hostWindow, view.history.documentOffset.y < 20 else {
             return
         }
         view.loomHistoryList.list.flightWillLaunch(ChatSendFlightIds.media, media: mediaId)
-        LoomFlights.launch(LoomFlightLaunch(id: ChatSendFlightIds.media, frame: source.windowRect(in: window), cornerRadius: source.cornerRadius,
+        LoomFlights.launch(LoomFlightLaunch(id: ChatSendFlightIds.media, frame: source.windowRect(in: host), cornerRadius: source.cornerRadius,
                                             snapshot: source.snapshot, parks: source.snapshot != nil, timeout: ChatSendFlightIds.handOverTimeout,
-                                            conceals: source.sourceLayer?.appKitLayer), in: window)
+                                            conceals: source.sourceLayer), in: window)
     }
 
     func cancel() {

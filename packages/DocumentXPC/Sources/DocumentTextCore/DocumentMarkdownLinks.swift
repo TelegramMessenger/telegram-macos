@@ -68,19 +68,63 @@ enum DocumentMarkdownLinks {
     }
 
     static func encoded(_ written: [UInt8]) -> String {
-        let destination = Array(String(decoding: written, as: UTF8.self).unicodeScalars.lazy.filter { !$0.properties.isBidiControl }.flatMap { String($0).utf8 })
-        let scheme = destination.firstIndex { ":/?#".utf8.contains($0) } ?? destination.count
-        let host = destination.starts(with: "://", at: scheme) ? scheme + 3 : destination.starts(with: "//", at: 0) ? 2 : 0
-        let path = host > 0 ? destination[host...].firstIndex { "/?#".utf8.contains($0) } ?? destination.count : 0
-        var result = Array(destination[..<path]), hasFragment = false
-        for index in path ..< destination.count {
+        var isASCII = true
+        for byte in written where byte >= 0x80 {
+            isASCII = false
+            break
+        }
+        let destination = isASCII ? written : Array(String(decoding: written, as: UTF8.self).unicodeScalars.lazy.filter { !$0.properties.isBidiControl }.flatMap { String($0).utf8 })
+        let count = destination.count
+        var scheme = 0
+        while scheme < count {
+            let b = destination[scheme]
+            if b == 0x3a || b == 0x2f || b == 0x3f || b == 0x23 { break }
+            scheme += 1
+        }
+        let host: Int
+        if scheme + 2 < count, destination[scheme] == 0x3a, destination[scheme + 1] == 0x2f, destination[scheme + 2] == 0x2f {
+            host = scheme + 3
+        } else if count >= 2, destination[0] == 0x2f, destination[1] == 0x2f {
+            host = 2
+        } else {
+            host = 0
+        }
+        var path = 0
+        if host > 0 {
+            path = host
+            while path < count {
+                let b = destination[path]
+                if b == 0x2f || b == 0x3f || b == 0x23 { break }
+                path += 1
+            }
+        }
+        var hasFragment = false
+        var firstEncode = count
+        var index = path
+        while index < count {
             let byte = destination[index]
-            let isEscape = byte == UInt8(ascii: "%") && isHex(destination.byte(index + 1)) && isHex(destination.byte(index + 2))
-            let startsFragment = byte == UInt8(ascii: "#") && !hasFragment
-            if byte.isMarkdownAlphanumeric || isEscape || startsFragment || "-._~!$&'()*+,;=:@/?".utf8.contains(byte) {
+            let isEscape = byte == 0x25 && index + 2 < count && isHex(destination[index + 1]) && isHex(destination[index + 2])
+            let startsFragment = byte == 0x23 && !hasFragment
+            if !(allowedURLByte[Int(byte)] || isEscape || startsFragment) {
+                firstEncode = index
+                break
+            }
+            hasFragment = hasFragment || startsFragment
+            index += 1
+        }
+        if firstEncode == count { return String(decoding: destination, as: UTF8.self) }
+        var result = Array(destination[..<firstEncode])
+        result.reserveCapacity(count + 16)
+        for i in firstEncode ..< count {
+            let byte = destination[i]
+            let isEscape = byte == 0x25 && i + 2 < count && isHex(destination[i + 1]) && isHex(destination[i + 2])
+            let startsFragment = byte == 0x23 && !hasFragment
+            if allowedURLByte[Int(byte)] || isEscape || startsFragment {
                 result.append(byte)
             } else {
-                result.append(contentsOf: [UInt8(ascii: "%"), hexDigits[Int(byte >> 4)], hexDigits[Int(byte & 15)]])
+                result.append(0x25)
+                result.append(hexDigits[Int(byte >> 4)])
+                result.append(hexDigits[Int(byte & 15)])
             }
             hasFragment = hasFragment || startsFragment
         }
@@ -89,7 +133,14 @@ enum DocumentMarkdownLinks {
 
     private static let hexDigits = Array("0123456789ABCDEF".utf8)
 
-    private static func isHex(_ byte: UInt8?) -> Bool { byte.map { Character(Unicode.Scalar($0)).isHexDigit } ?? false }
+    private static let allowedURLByte: [Bool] = (0 ..< 256).map { code in
+        let byte = UInt8(code)
+        return byte.isMarkdownAlphanumeric || "-._~!$&'()*+,;=:@/?".utf8.contains(byte)
+    }
+
+    private static func isHex(_ byte: UInt8) -> Bool {
+        byte &- 0x30 < 10 || (byte | 0x20) &- 0x61 < 6
+    }
 }
 
 struct DocumentMarkdownReferences {

@@ -86,13 +86,14 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 package.platforms = nil
-package.products = engine.isEmpty ? [] : [.library(name: "ChatExport", targets: ["ChatExport"])]
-package.dependencies = [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformServices", path: "../PlatformServices")]
-package.targets = [exportArchive, exportArchiveTests, chatExport, chatExportTests]
 
-if engine.isEmpty {
+if Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
+    package.products.append(.library(name: "ChatExport", targets: ["ChatExport"]))
+} else {
+    package.products = []
+    package.dependencies = [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformServices", path: "../PlatformServices")]
+    package.targets = [exportArchive, exportArchiveTests, chatExport, chatExportTests]
     chatExport.dependencies = [.product(name: "PlatformServices", package: "PlatformServices")]
     chatExport.exclude = [
         "ChatExportHtmlWriter.swift", "ChatExportManager.swift", "ChatExportSelection.swift",
@@ -100,7 +101,5 @@ if engine.isEmpty {
     ]
     chatExportTests.dependencies = ["ChatExport"]
     chatExportTests.path = "Tests/ChatExportTests/Overview"
-} else {
-    package.dependencies.append(.package(name: "SharedCore", path: "../SharedCore"))
 }
 }

@@ -2,10 +2,17 @@ import BoundedInflate
 import Foundation
 import XCTest
 @testable import ZipArchive
+#if os(Windows)
+import WinSDK
+
+private let oddName = "%20#&.zip"
+#else
+private let oddName = "%20#?.zip"
+#endif
 
 #if os(Linux)
 private let fileSizeLimit = __rlimit_resource_t(RLIMIT_FSIZE.rawValue)
-#else
+#elseif !os(Windows)
 private let fileSizeLimit = RLIMIT_FSIZE
 #endif
 
@@ -24,7 +31,7 @@ final class ZipArchiveTests: XCTestCase {
 
     private func file(_ path: String, _ data: Data = Data(), modified: Date? = nil) throws -> URL {
         let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try makeFolder(url.deletingLastPathComponent())
         try data.write(to: url)
         if let modified { try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path) }
         return url
@@ -37,7 +44,7 @@ final class ZipArchiveTests: XCTestCase {
     func testFilesOfEverySizeComeBackWithTheirNames() throws {
         var expected: [String: Data] = [:]
         for (index, size) in [0, 1, 16383, 16384, 16385, 65536, 1_000_003].enumerated() {
-            let name = ["empty", "Привет.txt", "日本語.bin", "👩‍👩‍👧 photo.jpg", "plain.txt", "%20#?.zip", "noise"][index]
+            let name = ["empty", "Привет.txt", "日本語.bin", "👩‍👩‍👧 photo.jpg", "plain.txt", oddName, "noise"][index]
             var state = UInt32(size)
             expected[name] = index == 6 ? Data((0 ..< size).map { _ in state = state &* 1_664_525 &+ 1_013_904_223; return UInt8(state >> 24) }) : Data(repeating: 0x61, count: size)
         }
@@ -57,16 +64,35 @@ final class ZipArchiveTests: XCTestCase {
         _ = try (file("album/1.txt", Data([1])), file("album/deep/er/2.txt", Data([2])), file("album/.hidden", Data([3])))
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("nothing"), withIntermediateDirectories: true)
         for (name, target) in [("link", secret), ("folder link", secret.deletingLastPathComponent()), ("broken", root.appendingPathComponent("missing"))] {
-            try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent(name), withDestinationURL: target)
+            try link(folder.appendingPathComponent(name), to: target)
         }
         try ZipArchive.write([folder], to: zip)
         let entries = try Archive(Data(contentsOf: zip)).entries
         XCTAssertEqual(Set(entries.map(\.name)), ["album/1.txt", "album/deep/er/2.txt", "album/.hidden"])
+        for name in ["deep", "link", "folder link", "broken"] { XCTAssertNil(try ZipFile(reading: folder.appendingPathComponent(name).path), name) }
+    }
+
+    func testAFolderDeeperThanAShortPathKeepsEveryFile() throws {
+        let folders = (1 ... 6).map { String(repeating: "\($0)", count: 60) }
+        let names = (0 ... 6).map { (["album"] + folders.prefix($0) + ["file"]).joined(separator: "/") }
+        for name in names { _ = try file(name, Data(name.utf8)) }
+        try ZipArchive.write([root.appendingPathComponent("album")], to: zip)
+        let entries = try Archive(Data(contentsOf: zip)).entries
+        XCTAssertEqual(entries.map(\.name).sorted(), names.sorted())
+        for entry in entries { XCTAssertEqual(entry.data, Data(entry.name.utf8)) }
     }
 
     func testALinkThatIsPickedItselfStoresItsTargetUnderItsOwnName() throws {
         let link = root.appendingPathComponent("name of the link")
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file("target", Data([7])))
+        do {
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file("target", Data([7])))
+        } catch {
+            #if os(Windows)
+            throw XCTSkip("Creating symbolic links is unavailable on this host")
+            #else
+            throw error
+            #endif
+        }
         try ZipArchive.write([link], to: zip)
         let entries = try Archive(Data(contentsOf: zip)).entries
         XCTAssertEqual(entries.map(\.name), ["name of the link"])
@@ -129,6 +155,7 @@ final class ZipArchiveTests: XCTestCase {
         }
     }
 
+    #if !os(Windows)
     func testPipesAndDevicesInAFolderAreSkippedWithoutWaiting() throws {
         let folder = root.appendingPathComponent("mixed"), pipe = folder.appendingPathComponent("pipe")
         _ = try (file("mixed/first", Data([1])), file("mixed/deep/second", Data([2])))
@@ -146,7 +173,6 @@ final class ZipArchiveTests: XCTestCase {
         let deadline = Date().addingTimeInterval(2)
         XCTAssertTrue(try ZipArchive.write([URL(fileURLWithPath: "/dev/zero"), folder.appendingPathComponent("first")], to: zip, isCancelled: { Date() > deadline }))
         XCTAssertEqual(try Archive(Data(contentsOf: zip)).entries.map(\.name), ["first"])
-        XCTAssertNil(try ZipSource(path: root.path, name: "folder").open())
     }
 
     func testASocketStillFailsTheArchiveAsItDidBefore() throws {
@@ -156,6 +182,7 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertThrowsError(try ZipArchive.write([folder], to: zip)) { XCTAssertEqual($0 as? ZipError, .zipFail) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: zip.path))
     }
+    #endif
 
     func testFilesThatCannotBeReadOrWrittenFailAndLeaveNoArchive() throws {
         let good = try file("good", Data([1]))
@@ -163,18 +190,82 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: zip.path))
         XCTAssertThrowsError(try ZipArchive.write([good], to: root)) { XCTAssertEqual($0 as? ZipError, .zipFail) }
         XCTAssertThrowsError(try ZipArchive.write([good], to: root.appendingPathComponent("no/folder.zip"))) { XCTAssertEqual($0 as? ZipError, .zipFail) }
-        let folder = open(root.path, O_RDONLY)
-        defer { close(folder) }
+        #if os(Windows)
+        let folder = try ZipFile(handle: FileHandle(forReadingFrom: root))
+        #else
+        let folder = ZipFile(descriptor: open(root.path, O_RDONLY))
+        #endif
+        defer { folder.close() }
         let writer = try ZipWriter(zip.path)
         XCTAssertThrowsError(try writer.add(folder, name: "a", modified: nil) { false }) { XCTAssertEqual($0 as? ZipError, .zipFail) }
     }
 
-    func testADiskThatFillsUpFailsAndLeavesNoArchive() throws {
-        var state: UInt32 = 1
-        let noise = Data((0 ..< 300_000).map { _ in state = state &* 1_664_525 &+ 1_013_904_223; return UInt8(state >> 24) })
-        let urls = try [file("noise", noise), file("small", Data([1]))]
-        try ZipArchive.write(urls, to: zip)
-        let size = try Data(contentsOf: zip).count
+    #if os(Windows)
+    private func longPath(_ url: URL) -> [UInt16] {
+        Array(("\\\\?\\" + url.path.replacingOccurrences(of: "/", with: "\\")).utf16) + [0]
+    }
+
+    private func makeFolder(_ url: URL) throws {
+        guard !FileManager.default.fileExists(atPath: url.path) else { return }
+        try makeFolder(url.deletingLastPathComponent())
+        XCTAssertTrue(CreateDirectoryW(longPath(url), nil), url.path)
+    }
+
+    private func link(_ url: URL, to target: URL) throws {
+        if (try? FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)) == nil {
+            try run("cmd", ["/c", "mklink", "/J"], [url, target])
+        }
+    }
+
+    private func run(_ program: String, _ options: [String], _ urls: [URL], _ rest: [String] = []) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\\(program).exe")
+        process.arguments = options + urls.map { $0.path.replacingOccurrences(of: "/", with: "\\") } + rest
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0, "\(program) \(urls)")
+    }
+
+    func testLinksAndFoldersWithoutReadRightsAreLeftOut() throws {
+        let folder = root.appendingPathComponent("Documents"), names = ["My Music", "closed"]
+        _ = try (file("Documents/1.txt"), file("Documents/closed/2.txt"), file("Music/3.txt"))
+        try run("cmd", ["/c", "mklink", "/J"], [folder.appendingPathComponent(names[0]), root.appendingPathComponent("Music")])
+        for name in names { try run("icacls", [], [folder.appendingPathComponent(name)], ["/deny", "*S-1-1-0:(RD)", "/L"]) }
+        defer { for name in names { try? run("icacls", [], [folder.appendingPathComponent(name)], ["/remove:d", "*S-1-1-0", "/L"]) } }
+        try ZipArchive.write([folder], to: zip)
+        XCTAssertEqual(try Archive(Data(contentsOf: zip)).entries.map(\.name), ["Documents/1.txt"])
+
+        let parent = (1 ... 5).reduce(root) { $0.appendingPathComponent(String(repeating: "\($1)", count: 60)) }, deep = parent.appendingPathComponent("Documents")
+        try makeFolder(parent)
+        XCTAssertTrue(MoveFileExW(longPath(folder), longPath(deep), 0))
+        defer { XCTAssertTrue(MoveFileExW(longPath(deep), longPath(folder), 0)) }
+        try ZipArchive.write([deep], to: zip)
+        XCTAssertEqual(try Archive(Data(contentsOf: zip)).entries.map(\.name), ["Documents/1.txt"])
+    }
+
+    private func write(_ urls: [URL], whenOnlyFit count: Int) throws {
+        var other: HANDLE?
+        defer { CloseHandle(other) }
+        try ZipArchive.write(urls, to: zip, isCancelled: {
+            guard other == nil, FileManager.default.fileExists(atPath: zip.path) else { return false }
+            other = CreateFileW(Array(zip.path.utf16) + [0], GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING), 0, nil)
+            var range = OVERLAPPED()
+            range.Offset = DWORD(count)
+            XCTAssertTrue(LockFileEx(other, DWORD(LOCKFILE_EXCLUSIVE_LOCK), 0, .max, 0, &range))
+            return false
+        })
+    }
+    #else
+    private func makeFolder(_ url: URL) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    private func link(_ url: URL, to target: URL) throws {
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)
+    }
+
+    private func write(_ urls: [URL], whenOnlyFit count: Int) throws {
         var limit = rlimit()
         XCTAssertEqual(getrlimit(fileSizeLimit, &limit), 0)
         let handler = signal(SIGXFSZ, SIG_IGN), original = limit
@@ -183,10 +274,21 @@ final class ZipArchiveTests: XCTestCase {
             setrlimit(fileSizeLimit, &original)
             signal(SIGXFSZ, handler)
         }
+        limit.rlim_cur = rlim_t(count)
+        XCTAssertEqual(setrlimit(fileSizeLimit, &limit), 0)
+        try ZipArchive.write(urls, to: zip)
+    }
+    #endif
+
+    func testADiskThatFillsUpFailsAndLeavesNoArchive() throws {
+        var state: UInt32 = 1
+        let noise = Data((0 ..< 300_000).map { _ in state = state &* 1_664_525 &+ 1_013_904_223; return UInt8(state >> 24) })
+        let urls = try [file("noise", noise), file("small", Data([1]))]
+        try ZipArchive.write(urls, to: zip)
+        let size = try Data(contentsOf: zip).count
+        try FileManager.default.removeItem(at: zip)
         for available in [0, 20, 100_000, size - 100, size - 1, size] {
-            limit.rlim_cur = rlim_t(available)
-            XCTAssertEqual(setrlimit(fileSizeLimit, &limit), 0)
-            let result = Result { try ZipArchive.write(urls, to: zip) }
+            let result = Result { try write(urls, whenOnlyFit: available) }
             if available == size {
                 XCTAssertNoThrow(try result.get())
             } else {
@@ -198,14 +300,16 @@ final class ZipArchiveTests: XCTestCase {
 
     func testMoreThanTheSizeLimitIsRefusedBeforeAnythingIsWritten() throws {
         let sparse = try file("sparse")
-        XCTAssertEqual(truncate(sparse.path, off_t(ZipArchive.sizeLimit)), 0)
+        let handle = try FileHandle(forWritingTo: sparse)
+        handle.truncateFile(atOffset: UInt64(ZipArchive.sizeLimit))
+        handle.closeFile()
         XCTAssertThrowsError(try ZipArchive.write([sparse, file("one more", Data([1]))], to: zip)) { XCTAssertEqual($0 as? ZipError, .sizeLimit) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: zip.path))
     }
 
     func testManyEntriesUseTheZip64Record() throws {
-        let empty = open(try file("empty").path, O_RDONLY)
-        defer { close(empty) }
+        let empty = try XCTUnwrap(ZipFile(reading: file("empty").path))
+        defer { empty.close() }
         for count in [0, 1, 65534, 65535, 65537] {
             let writer = try ZipWriter(zip.path)
             for index in 0 ..< count { _ = try writer.add(empty, name: "\(index)", modified: nil) { false } }

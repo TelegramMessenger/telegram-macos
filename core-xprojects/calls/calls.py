@@ -176,6 +176,8 @@ def check(arch):
         sys.exit(f"check out the pinned commits: git submodule update --init -- {' '.join(SUBMODULES)}")
     if not DOWNLOADS["opus"].is_dir():
         sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as core-xprojects/calls/README.md says")
+    if not (TREES["tde2e"] / "CMakeLists.txt").is_file():
+        sys.exit("check out submodules/telegram-ios/third-party/td/td: git -C submodules/telegram-ios submodule update --init -- third-party/td/td")
 
 
 def copy(source, target):

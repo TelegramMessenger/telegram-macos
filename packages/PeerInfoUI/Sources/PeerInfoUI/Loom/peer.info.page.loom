@@ -1022,15 +1022,17 @@ ZStack(alignment: .topLeading) {
             }
         }.fillWidth().loadMore(token: count(memberFacts.rows))
     }.fillHeight().elastic(headerBounce ? "both" : "none")
-    if navigationBackdrop != nil && header.management != true {
-        ProfileNavigationBackdrop(d: navigationBackdrop, colored: profileBackdrop != nil || topicBackdrop != nil, edge: navigationFade())
-    }
-    let hasPinned = hasPinnedHeader ?? (pinnedHeaderIdentity != nil)
-    if header != nil && (hasPinned ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
-        let identity = hasPinned ? pinnedHeaderIdentity : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
-        HeaderIdentity(record: identity, width: header.width, height: header.viewportH ?? header.height,
-                       visible: hasPinned || headerOverlays).aboveNatives()
-    }
+    ZStack(alignment: .topLeading) {
+        if navigationBackdrop != nil && header.management != true {
+            ProfileNavigationBackdrop(d: navigationBackdrop, colored: profileBackdrop != nil || topicBackdrop != nil, edge: navigationFade())
+        }
+        let hasPinned = hasPinnedHeader ?? (pinnedHeaderIdentity != nil)
+        if header != nil && (hasPinned ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
+            let identity = hasPinned ? pinnedHeaderIdentity : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
+            HeaderIdentity(record: identity, width: header.width, height: header.viewportH ?? header.height,
+                           visible: hasPinned || headerOverlays)
+        }
+    }.fillWidth().fillHeight().aboveNatives()
     if giftOrbit && header != nil {
         ProfileCornerFrame(topRadius: cardRadius, bottomRadius: cardRadius, curve: "continuous") {
             GiftOrbitPlane(plane: "front").fillWidth().fillHeight()

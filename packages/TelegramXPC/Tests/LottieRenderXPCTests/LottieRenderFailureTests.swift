@@ -149,7 +149,14 @@ final class LottieRenderFailureTests: XCTestCase {
         XCTAssertEqual(script.read { $0.opened }.count, 1)
         XCTAssertEqual(pool.policy.failureCount(key("full")), 0)
         script.setOpen(.answer())
-        XCTAssertNotNil(make(pool, "full"))
+        let renderer = make(pool, "full")
+        script.set("full", .raw(.failure(.resourceLimit)))
+        for frame: Int32 in 0 ..< 4 { XCTAssertEqual(renderer.map { render($0, frame) }, false) }
+        script.set("full", .answer())
+        XCTAssertEqual(renderer.map { render($0, 4) }, true)
+        XCTAssertEqual(script.read { $0.opened }.count, 2)
+        XCTAssertEqual(script.read { $0.closed }, [])
+        XCTAssertEqual([pool.policy.failureCount(key("full")), pool.policy.suspicionCount(key("full"))], [0, 0])
     }
 
     func testInvalidTimingEndsTheHelperAndDisablesTheAnimation() throws {

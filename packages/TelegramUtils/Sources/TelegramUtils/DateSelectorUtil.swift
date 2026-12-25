@@ -1,18 +1,21 @@
 import Foundation
 import Localization
 import LocalizedDateFormatting
+import PlatformServices
 
 public struct DateSelectorUtil {
     public static var dayFormatter: DateFormatter {
         localizedFormatter(prefix: "selector.day") { $0.dateFormat = "MMM d, yyyy" }
     }
 
+    #if canImport(Darwin)
     public static var dayFormatterRelative: DateFormatter {
         localizedFormatter(prefix: "selector.relative") {
             $0.dateStyle = .short
             $0.doesRelativeDateFormatting = true
         }
     }
+    #endif
 
     public static let chatDateFormatter = makeDateFormatter(dateStyle: .none, timeStyle: .short, usesLocalZone: true)
     public static let chatFullDateFormatter = makeDateFormatter(dateStyle: .medium, timeStyle: .medium, usesLocalZone: true)
@@ -25,8 +28,13 @@ public struct DateSelectorUtil {
 
     public static func formatDay(_ date: Date) -> String {
         let calendar = Calendar(identifier: .gregorian)
-        let formatter = calendar.dateComponents(dayFields, from: date) == calendar.dateComponents(dayFields, from: Date()) ? dayFormatterRelative : dayFormatter
-        return formatter.string(from: date)
+        guard calendar.dateComponents(dayFields, from: date) == calendar.dateComponents(dayFields, from: Date()) else { return dayFormatter.string(from: date) }
+        #if canImport(Darwin)
+        return dayFormatterRelative.string(from: date)
+        #else
+        let today = Date(), locale = Locale(identifier: appCurrentLanguage.languageCode)
+        return Date.AnchoredRelativeFormatStyle(anchor: today, allowedFields: [.day], presentation: .named, unitsStyle: .wide, locale: locale, capitalizationContext: .beginningOfSentence).format(today)
+        #endif
     }
 
     public static func shortFormatTime(_ date: Date) -> String { timerShortFormatter.string(from: date) }
@@ -41,6 +49,7 @@ public struct DateSelectorUtil {
 
     private static func makeDateFormatter(dateStyle: DateFormatter.Style? = nil, timeStyle: DateFormatter.Style? = nil, pattern: String? = nil, usesLocalZone: Bool = false) -> DateFormatter {
         let formatter = DateFormatter()
+        formatter.locale = SystemLanguage.formats
         if let dateStyle { formatter.dateStyle = dateStyle }
         if let timeStyle { formatter.timeStyle = timeStyle }
         if usesLocalZone { formatter.timeZone = NSTimeZone.local }

@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import SceneSimulation
 import FoundationUtils
 import LoomCore
@@ -33,6 +34,7 @@ public final class CustomReactionEffect {
     private let strike = ParticleStage()
     private var file: TelegramMediaFile?
     private var finished = false
+    private var leaving: CustomReactionEffect?
     private var zoomToken = 0
     private var zoomCompletion: ((Bool) -> Void)?
 
@@ -75,6 +77,8 @@ public final class CustomReactionEffect {
             switch name {
             case "finished":
                 self?.finish()
+            case "left":
+                self?.leave(animated: false)
             case "zoomed":
                 self?.zoomed(value.first?.asInt)
             default:
@@ -121,7 +125,12 @@ public final class CustomReactionEffect {
         zoomToken += 1
         zoomCompletion = completion
         previous?(false)
-        screen.handle("zoom", [.double(Double(from)), .double(Double(to)), .double(duration), .bool(spring), .double(ProcessInfo.processInfo.systemUptime), .int(zoomToken)])
+        screen.handle("zoom", [.double(Double(from)), .double(Double(to)), .double(duration), .bool(spring), .double(PlatformClock.now), .int(zoomToken)])
+    }
+
+    public func leave(animated: Bool) {
+        leaving = animated ? self : nil
+        if animated { screen.handle("leave") } else { view.removeFromSuperview() }
     }
 
     private func zoomed(_ token: Int?) {
@@ -187,7 +196,7 @@ public final class CustomReactionEffect {
             if showsLottie {
                 self.setAnimation(animation)
             }
-            self.screen.handle("start", [.bool(showsLottie), .double(ProcessInfo.processInfo.systemUptime)])
+            self.screen.handle("start", [.bool(showsLottie), .double(PlatformClock.now)])
         }))
     }
 

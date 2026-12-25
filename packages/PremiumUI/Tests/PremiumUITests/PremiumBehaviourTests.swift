@@ -6,7 +6,6 @@ import LoomCore
 import Postbox
 import TelegramContext
 import TelegramCore
-import LoomAppKit; import FoundationUtils; import Colors
 @testable import PremiumUI
 
 final class PremiumBehaviourTests: XCTestCase {

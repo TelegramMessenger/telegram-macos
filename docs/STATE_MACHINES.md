@@ -312,7 +312,7 @@ TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Sign
 #### CALL-M1. `PCallSession`: one private (1:1) call
 File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift`
 
-The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). It needs only TelegramCore, so the portable client uses the same rules. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/CallRulesTests/CallStepTests.swift).
+The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). It needs only TelegramCore, so the rules are the same on every system. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/CallRulesTests/CallStepTests.swift).
 
 **States.** The session mirrors TelegramCore's `CallSessionState` (`ringing`, `accepting`, `requesting`, `active`, `switchedToConference`, `dropping`, `terminated`) into a presentation `CallState.State`: `waiting`, `ringing`, `requesting`, `connecting`, `active`, `reconnecting`, `terminating`, `terminated`.
 Several side flags and objects also encode lifecycle:
@@ -335,7 +335,7 @@ Several side flags and objects also encode lifecycle:
 |---|---|---|---|
 | init, outgoing | – | presentation `.waiting`; subscribe to `callSessionManager.callState` | `PCallSession.swift:549-551, 631-644` |
 | init, incoming 1:1 | – | `.ringing`; subscribe to session state | `:549-551, 631-644` |
-| init, incoming conference invite | – | `conferenceInvitationStates` follows the invite message: `.ringing`, `.terminated` when it is taken back, and missed after 90 s. The portable client rings with the same signal through `ConferenceInvitation` | `:585-629` |
+| init, incoming conference invite | – | `conferenceInvitationStates` follows the invite message: `.ringing`, `.terminated` when it is taken back, and missed after 90 s. | `:585-629` |
 | init (any) | – | Register the new session synchronously on main. | [PCallSession](../packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift) |
 | `acceptCallSession` + mic granted, 1:1 | ringing | `callSessionManager.accept` → `accepting` → presentation `.connecting(nil)` | `:668-689, 691-708, 855-857` |
 | `acceptCallSession` + mic granted, conference invite | ringing | dispose the message subscription, set `isAcceptingIncomingConference = true`, **republish `.ringing`**, start the conference join | `:671-684, 909-913, 924-1046` |

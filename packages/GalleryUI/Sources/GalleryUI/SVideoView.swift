@@ -68,7 +68,7 @@ public class SVideoView: LoomHostView {
     private var overlayController: LoomScreenHost?
     private var controlsMouseTracking = false
 
-    var rotation = GalleryVideoRotation() { didSet { updateLayout(size: frame.size, transition: .immediate) } }
+    var rotation = GalleryVideoRotation() { didSet { updateLayout(size: frame.size) } }
     var interactions: SVideoInteractions? { didSet { videoPlayback?.interactions = interactions } }
     public var isStreamable = true { didSet { videoPlayback?.setIsStreamable(isStreamable) } }
     public var isControlsLimited = false { didSet { videoPlayback?.setIsControlsLimited(isControlsLimited) } }
@@ -164,7 +164,7 @@ public class SVideoView: LoomHostView {
         videoPlayback?.refreshOptions()
         addSubview(mediaPlayer.view, positioned: .above, relativeTo: previous.view)
         previous.view.removeFromSuperview()
-        updateLayout(size: frame.size, transition: .immediate)
+        updateLayout(size: frame.size)
     }
 
     public override func setFrameSize(_ newSize: CGSize) {
@@ -174,20 +174,20 @@ public class SVideoView: LoomHostView {
 
     public override func layout() {
         super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
+        updateLayout(size: frame.size)
     }
 
-    public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
+    private func updateLayout(size: CGSize) {
         let frames = rotation.frames(in: size, initial: initialedSize)
         let video = mediaPlayer.view
         video.frameCenterRotation = 0
-        transition.updateFrame(view: video, frame: frames.player)
+        if video.frame != frames.player { video.frame = frames.player }
         video.frameCenterRotation = rotation.degrees
         playerVisualFrame = frames.visual
         overlayPreview?.frame = playerVisualFrame
         frameStepOverlay?.frame = playerVisualFrame
         if let overlayView = overlayController?.view {
-            transition.updateFrame(view: overlayView, frame: size.bounds)
+            if overlayView.frame != size.bounds { overlayView.frame = size.bounds }
             (overlayController as? LoomScreenController)?.viewDidResized(size)
         }
         videoPlayback?.setViewportSize(size)

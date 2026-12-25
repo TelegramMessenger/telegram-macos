@@ -1,6 +1,7 @@
 import ChatModeTypes
 import ChatCore
 import Foundation
+import PlatformServices
 import TelegramContext
 import TelegramTheme
 import InputDataUI
@@ -190,7 +191,7 @@ final class ChatInputStateProvider {
             return ["side": .string(side), "kind": .string("\(action.icon)"), "help": .bool(action.showsHelp),
                     "icon": images.replaceSlot(side, image), "iconW": loomD(image.systemSize.width), "iconH": loomD(image.systemSize.height)]
         }
-        let time = newsActions != nil && animated ? ProcessInfo.processInfo.systemUptime : 0
+        let time = newsActions != nil && animated ? PlatformClock.now : 0
         var input: Value = .null
         if let actions = newsActions, let data = actions.data {
             input = ["member": .bool(data.isMember), "muted": .bool(data.isMuted), "inNews": .bool(data.isInNews),

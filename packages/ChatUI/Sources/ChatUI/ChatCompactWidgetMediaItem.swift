@@ -48,28 +48,27 @@ final class ChatCompactWidgetContent {
         let context = item.context
         let message = item.parent
         let interaction = item.chatInteraction
-        let customContents = interaction.mode.customChatContents
-        state.widgetRequestHandler = { [weak context, weak customContents] request, complete in
+        state.widgetCopyHandler = { [weak context, weak interaction] text in
+            guard !message.isCopyProtected(cachedData: interaction?.presentation.cachedData) else { return }
+            Platform.current.pasteboard.copy(text)
+            if let context { LoomAppUI.toast(text, for: context.window) }
+        }
+        state.widgetActionHandler = { [weak item] _, action in item?.performWidgetAction(action) }
+        state.linkHandler = { [weak item] _, link in item?.open(link, confirm: true) }
+        state.failureHandler = { [weak item] in item?.showFileRow() }
+        guard state.isWidgetMessage else { return }
+        state.widgetRequestHandler = { [weak context, weak customContents = interaction.mode.customChatContents] request, complete in
             guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else { complete(.failure(.notAllowed)); return }
             guard let context else { complete(.failure(.failed)); return }
             let handled = customContents?.widgetRequest(messageId: message.id, data: request.data, completion: { result in
-                switch result {
-                case let .success(answer): complete(.success(WidgetRequestAnswer(result: answer)))
-                case .failure(.timeout): complete(.failure(.timeout))
-                case .failure(.notAllowed): complete(.failure(.notAllowed))
-                case .failure(.failed): complete(.failure(.failed))
-                }
+                complete(result.map { WidgetRequestAnswer(result: $0) }.mapError { $0 == .timeout ? .timeout : $0 == .notAllowed ? .notAllowed : .failed })
             }) ?? false
             if handled { return }
             guard !request.wallet || ChatNavigationHooks.shared.widgetWalletAvailable(context) else { complete(.failure(.notAllowed)); return }
             _ = context.engine.messages.requestBotWidgetQueryAnswer(messageId: message.id, data: Data(request.data.utf8), queryType: .data(withWallet: request.wallet)).start(next: { data in
                 complete(.success(WidgetRequestAnswer(result: data.flatMap { String(data: $0, encoding: .utf8) })))
             }, error: { error in
-                switch error {
-                case .timeout: complete(.failure(.timeout))
-                case .rateLimited: complete(.failure(.rateLimited))
-                case .failed: complete(.failure(.failed))
-                }
+                complete(.failure(error == .timeout ? .timeout : error == .rateLimited ? .rateLimited : .failed))
             })
         }
         state.widgetWalletHandler = { [weak context] call, complete in
@@ -77,12 +76,6 @@ final class ChatCompactWidgetContent {
             guard let context else { complete(.failure(.failed)); return }
             HTMLWidgetWallet.open(context, message, call, complete)
         }
-        state.widgetCopyHandler = { [weak context, weak interaction] text in
-            guard !message.isCopyProtected(cachedData: interaction?.presentation.cachedData) else { return }
-            Platform.current.pasteboard.copy(text)
-            if let context { LoomAppUI.toast(text, for: context.window) }
-        }
-        state.widgetActionHandler = { [weak item] _, action in item?.performWidgetAction(action) }
         HTMLWidgetPublicData.shared.attach(state: state, widget: widget, account: context.account, messages: context.engine.messages, messageId: message.id)
     }
 
@@ -109,25 +102,23 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
     var networkNoticeOrigin: CGPoint {
         let frame = geometry.media
         let stamp = geometry.stamp
-        let x: CGFloat
-        if pill != nil, stamp.intersects(frame) {
-            x = widget.rightToLeft ? stamp.maxX + 4 : stamp.minX - 24
-        } else {
-            x = frame.maxX - 24
-        }
+        let besideStamp = widget.rightToLeft ? stamp.maxX + 4 : stamp.minX - 24
+        let x = pill != nil && stamp.intersects(frame) ? besideStamp : frame.maxX - 24
         return CGPoint(x: x, y: frame.maxY - 24)
     }
 
     static func makeWidget(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> ChatCompactWidgetMediaItem? {
         guard case let .MessageEntry(message, _, read, renderType, type, _, data) = entry,
-              let widget = message.media.first as? TelegramMediaWidget,
+              case let document = HTMLDocumentBubbles.document(in: message),
+              let widget = message.media.first as? TelegramMediaWidget ?? document.map({ TelegramMediaWidget(width: 440, height: 0, payload: Data($0.resource.id.stringRepresentation.utf8)) }),
               !widget.payload.isEmpty, LockdownMode.effectiveRule(for: .miniApps, scope: .baseline) == .allow,
               ChatCompactRowHelpers.mediaEligible(message, data: data, interaction: interaction) else { return nil }
         let context = interaction.interactionContext
-        let widgetContext = HTMLWidgetContext(accountPeerId: context.account.peerId, basePath: context.account.basePath, message: message, widget: widget,
+        let widgetContext = document != nil ? nil : HTMLWidgetContext(accountPeerId: context.account.peerId, basePath: context.account.basePath, message: message, widget: widget,
                                               locale: appCurrentLanguage.languageCode, viewer: context.myPeer as? TelegramUser, isPremium: context.isPremium,
                                               walletAvailable: ChatNavigationHooks.shared.widgetWalletAvailable(context))
-        let state = HTMLWidgetStore.shared.state(mediaBox: context.account.postbox.mediaBox, message: message, widget: widget, context: widgetContext)
+        let state = HTMLWidgetStore.shared.state(mediaBox: context.account.postbox.mediaBox, message: message, widget: widget, context: widgetContext, document: document)
+        guard !state.pageFailed else { return nil }
         let content = ChatCompactWidgetContent(widget: widget, state: state, presentation: presentation, incoming: message.isIncoming(context.account, renderType == .bubble))
         return prepare {
             ChatCompactWidgetMediaItem(size, entry: entry, message: message, interaction: interaction, presentation: presentation, read: read, type: type, widget: content)
@@ -149,10 +140,19 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
             self.sizeUpdateScheduled = false
             let previousHeight = self.height
             _ = self.makeSize(self.oldWidth, oldWidth: self.oldWidth)
-            if abs(self.height - previousHeight) > 0.5 {
-                self.noteHeightOfRow()
-            }
+            if abs(self.height - previousHeight) > 0.5 { self.noteHeightOfRow() }
         }
+    }
+
+    func open(_ link: String, confirm: Bool = false) {
+        ChatHistoryLink.execute(inapp: ChatHistoryLink.inApp(for: link as NSString, context: context, peerId: parent.id.peerId, messageId: parent.id, openInfo: chatInteraction.openInfo, confirm: confirm))
+    }
+
+    func showFileRow() {
+        guard let history = owner as? ChatLoomHistoryModel, history.optionalItem(at: index) === self,
+              let row = ChatCompactAttachmentItem.make(history.frame.size, entry: entry, interaction: chatInteraction, presentation: presentation) else { return }
+        _ = row.makeSize(history.rowOwnerWidth, oldWidth: 0)
+        history.merge(with: ChatHistoryTransition(deleted: [], inserted: [], updated: [(index, row)], state: .saveVisible(.upper, false)))
     }
 
     func performWidgetAction(_ action: HTMLWidgetAction) {
@@ -170,9 +170,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
                 }
                 return
             }
-            let link = ChatHistoryLink.inApp(for: url.absoluteString as NSString, context: context, peerId: parent.id.peerId,
-                                             messageId: parent.id, openInfo: chatInteraction.openInfo)
-            ChatHistoryLink.execute(inapp: link)
+            open(url.absoluteString)
         }
     }
 }

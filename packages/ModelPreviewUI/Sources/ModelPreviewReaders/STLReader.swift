@@ -27,20 +27,22 @@ enum STLReader {
         }
         var cursor = ByteCursor(bytes)
         guard let first = cursor.word() else { return true }
-        return !cursor.matches(first, "solid")
+        return cursor.key(first) != ByteCursor.key("solid")
     }
 
-    private static func append(_ triangle: [SIMD3<Float>], normal: SIMD3<Float>, to source: inout ModelMeshSource) {
+    private static func append(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, normal: SIMD3<Float>, to source: inout ModelMeshSource) {
         let finite = normal.x.isFinite && normal.y.isFinite && normal.z.isFinite && normal != .zero
-        let facet = finite ? normal : ModelMath.direction(cross(triangle[1] - triangle[0], triangle[2] - triangle[0]))
-        for point in triangle {
-            source.positions.append(point.x)
-            source.positions.append(point.y)
-            source.positions.append(point.z)
-            source.normals.append(facet.x)
-            source.normals.append(facet.y)
-            source.normals.append(facet.z)
-        }
+        let facet = finite ? normal : ModelMath.direction(cross(b - a, c - a))
+        append(a, to: &source.positions)
+        append(b, to: &source.positions)
+        append(c, to: &source.positions)
+        for _ in 0 ..< 3 { append(facet, to: &source.normals) }
+    }
+
+    private static func append(_ vector: SIMD3<Float>, to values: inout [Float]) {
+        values.append(vector.x)
+        values.append(vector.y)
+        values.append(vector.z)
     }
 
     private static func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {
@@ -56,9 +58,9 @@ enum STLReader {
         source.normals.reserveCapacity(count * 9)
         for _ in 0 ..< count {
             let normal = try vector(&cursor)
-            let triangle = [try vector(&cursor), try vector(&cursor), try vector(&cursor)]
+            let a = try vector(&cursor), b = try vector(&cursor), c = try vector(&cursor)
             _ = try cursor.u16()
-            append(triangle, normal: normal, to: &source)
+            append(a, b, c, normal: normal, to: &source)
         }
     }
 
@@ -70,23 +72,24 @@ enum STLReader {
         var cursor = ByteCursor(bytes)
         var normal = SIMD3<Float>.zero
         var triangle: [SIMD3<Float>] = []
+        let facet = ByteCursor.key("facet"), vertex = ByteCursor.key("vertex"), end = ByteCursor.key("endfacet")
         while let line = cursor.line() {
             var words = ByteCursor(bytes, offset: line.lowerBound)
-            guard let keyword = words.word(in: line.upperBound) else { continue }
-            if words.matches(keyword, "facet") {
+            guard let keyword = words.word(in: line.upperBound).map(words.key) else { continue }
+            if keyword == facet {
                 _ = words.word(in: line.upperBound)
                 normal = vector(&words, in: line.upperBound) ?? .zero
                 triangle.removeAll(keepingCapacity: true)
-            } else if words.matches(keyword, "vertex") {
+            } else if keyword == vertex {
                 guard let point = vector(&words, in: line.upperBound) else { throw ModelReaderError.malformed }
                 guard triangle.count < 3 else { throw ModelReaderError.malformed }
                 triangle.append(point)
-            } else if words.matches(keyword, "endfacet") {
+            } else if keyword == end {
                 guard triangle.count == 3 else { throw ModelReaderError.malformed }
                 guard source.vertexCount / 3 < limits.maxTriangles, source.vertexCount <= limits.maxVertices - 3 else {
                     throw ModelReaderError.tooComplex
                 }
-                append(triangle, normal: normal, to: &source)
+                append(triangle[0], triangle[1], triangle[2], normal: normal, to: &source)
                 triangle.removeAll(keepingCapacity: true)
             }
         }
@@ -95,7 +98,7 @@ enum STLReader {
     private static func vector(_ words: inout ByteCursor, in limit: Int) -> SIMD3<Float>? {
         var result = SIMD3<Float>.zero
         for axis in 0 ..< 3 {
-            guard let word = words.word(in: limit), let value = Float(words.text(word)) else { return nil }
+            guard let value = words.float(in: limit) else { return nil }
             result[axis] = value
         }
         return result

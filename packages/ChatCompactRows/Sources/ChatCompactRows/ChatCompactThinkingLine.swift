@@ -36,7 +36,7 @@ public enum ChatCompactThinkingLine {
     }
 
     public static func tick(_ key: AnyHashable, status: String) -> String {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         let track = tracks[key]
         track?.lastSeen = now
         guard let planner, planner.handle("tick", [track?.plan ?? .null, .string(status), .double(now)]) else { return status }
@@ -63,7 +63,7 @@ public enum ChatCompactThinkingLine {
 
     public static func add(_ key: AnyHashable, status: String, font: LoomFont, color: PlatformColor, origin: CGPoint,
                     families: inout ChatLoomBubbleFamilies, extras: inout ChatLoomTextBubble.Extras) -> Bool {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         let track = makeTrack(key, now: now)
         guard let planner, planner.handle("update", [track.plan, .string(status), .double(now),
                                                         .double(ChatCompactRowsHooks.shared.scrambleDuration),

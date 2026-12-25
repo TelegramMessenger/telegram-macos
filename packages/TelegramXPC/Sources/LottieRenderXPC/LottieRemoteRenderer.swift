@@ -318,7 +318,7 @@ public final class LottieRemoteRenderer {
         case let .failure(error):
             restartCleanLoop()
             isSurfaceAttached = false
-            guard case .rejected = error, pool.client.isLive(request.animation) else { return nil }
+            guard case let .rejected(code) = error, code != .resourceLimit, pool.client.isLive(request.animation) else { return nil }
             if request.isFreshlyOpened { policy.recordFailure(key, "render refused after open") }
             closeAnimation()
             return nil

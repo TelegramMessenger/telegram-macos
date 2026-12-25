@@ -631,9 +631,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
                 }
             }
             syncProfilePresentation(screen)
-            if let profile = profileNavigationOwner, navigationProvider()?.controller === profile {
-                profile.showNavigationBar(of: nil)
-            }
+            profileNavigationOwner?.showNavigationBar(of: nil)
             profileNavigationOwner = nil
         }
     }
@@ -994,10 +992,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         let context = self.context
         let peerId = self.peerId
         let profileTheme = profileRowTheme.get()
-        let mediaColors: Signal<PeerInfoMediaColors?, NoError> = profileTheme |> map { theme in
-            theme.map { PeerInfoMediaColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground, grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) }
-        }
-        let native: [String: Any] = ["peerId": peerId, "embedded": isProfileIntended, "colors": mediaColors,
+        let native: [String: Any] = ["peerId": peerId, "embedded": isProfileIntended, "colors": profileTheme,
             "analytics": origin, "interaction": interactions, "thread": threadInfo as Any]
         switch mode {
         case .photoOrVideo, .gifs:

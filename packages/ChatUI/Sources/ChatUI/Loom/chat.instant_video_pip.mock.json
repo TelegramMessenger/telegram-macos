@@ -2,6 +2,10 @@
   "width": 220,
   "height": 220,
   "state": {
+    "width": 220,
+    "height": 220,
+    "outside": false,
+    "drag": [10, 10],
     "ring": {"phase": "playing", "progress": 0.85},
     "videoLayout": {
       "opening": 2,

@@ -22,7 +22,16 @@ let macProducts: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "DocumentXPC", package: "DocumentXPC", condition: .when(platforms: [.macOS])),
     .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
 ]
+let portablePackages: [Package.Dependency] = portableOnly ? [
+    .package(name: "Loom", path: "../Loom"),
+] : []
+let portableProducts: [Target.Dependency] = portableOnly ? [
+    .product(name: "Colors", package: "Strings"),
+    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "LoomUI", package: "Loom"),
+] : []
 let macTestProducts: [Target.Dependency] = portableOnly ? [] : [
+    .product(name: "MacPixels", package: "PlatformMac"),
     .product(name: "DocumentXPC", package: "DocumentXPC"),
     .product(name: "DocumentServer", package: "DocumentXPC"),
 ]
@@ -53,7 +62,7 @@ let package = Package(
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Strings", path: "../Strings"),
-    ] + macPackages,
+    ] + macPackages + portablePackages,
     targets: [
         languages,
         languagesTests,
@@ -73,14 +82,15 @@ let package = Package(
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "PhoneNumbers", package: "Strings"),
-            ] + macProducts,
+            ] + macProducts + portableProducts,
             path: "Sources/OnDeviceSpeech"),
         .testTarget(
             name: "OnDeviceSpeechTests",
             dependencies: [
                 "OnDeviceSpeech",
                 .product(name: "SharedCore", package: "SharedCore"),
-            ] + macTestProducts,
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ] + macTestProducts + portableProducts,
             path: "Tests/OnDeviceSpeechTests",
             exclude: portableOnly ? macTests : []),
     ]

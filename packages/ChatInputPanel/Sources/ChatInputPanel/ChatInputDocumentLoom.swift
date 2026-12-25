@@ -84,9 +84,9 @@ public final class ChatInputPartScreen {
     public var standaloneView: LoomView? { embedded?.view }
     public var theme: LoomTheme? { embedded?.view.theme ?? document?.view.theme }
 
-    public func updateStandaloneFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition = .immediate) {
+    public func updateStandaloneFrame(_ frame: NSRect) {
         standaloneFrame = frame
-        if let standaloneView, standaloneView.frame != frame { transition.updateFrame(view: standaloneView, frame: frame) }
+        standaloneView?.frame = frame
     }
 
     @discardableResult
@@ -116,7 +116,7 @@ public final class ChatInputPartScreen {
 
     public func value(of name: String) -> Value? { embedded?.view.runtime.value(of: name) ?? state[name] }
     public var menuView: LoomView? { embedded?.view ?? document?.view }
-    public var menuEvent: PlatformInputEvent? { menuView?.menuEvent }
+    public var menuEvent: PlatformInputEvent? { menuView?.menuEvent?.platformEvent }
     public func attach(to document: ChatInputDocumentHost, role: String, frame: NSRect? = nil, animated: Bool = false) {
         guard canAttach else { return }
         if let standaloneView {
@@ -307,7 +307,7 @@ public final class ChatInputDocumentHost {
             }
             let target = physical(field.inputFrame("frame").offsetBy(dx: 0, dy: composerFrame.minY))
             if fieldView.frame != target {
-                if fieldView.frame == .zero || !transition.isAnimated { fieldView.frame = target } else { transition.updateFrame(view: fieldView, frame: target) }
+                LoomViewSlot(fieldView).move(to: target, curve: fieldView.frame == .zero ? nil : transition.curve)
                 Hosts.current.dropStaleMoves(fieldView)
             }
         }

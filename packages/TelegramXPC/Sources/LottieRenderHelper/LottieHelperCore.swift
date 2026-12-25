@@ -87,10 +87,10 @@ package final class LottieHelperCore {
         guard batch.fits(start: timing.start, end: timing.end) else { return .failure(.unsupportedInput) }
         let started = clock()
         var frames = Data()
-        frames.reserveCapacity(batch.byteCount + LottieRenderReply.timingBytes)
         let isComplete = batch.render(start: timing.start, end: timing.end) { index, _ in
             guard !isCancelled(), let frame = animation.renderedFrame(index, width: batch.width, height: batch.height, bytesPerRow: batch.bytesPerRow),
                   frame.count == batch.frameByteCount else { return false }
+            if frames.isEmpty { frames.reserveCapacity(batch.byteCount + LottieRenderReply.timingBytes) }
             frames.append(frame)
             return true
         }

@@ -39,8 +39,9 @@ final class StorySharingTests: XCTestCase {
     }
 
     func testSkippingAnUnreadyStoryKeepsOnlyTheLastDisplayedMediaUntilItsReplacementIsReady() {
-        let viewer = StoryListView(frame: NSMakeRect(0, 0, 600, 700))
-        let host = NSView(frame: viewer.frame.size.bounds)
+        let size = NSMakeSize(600, 700)
+        let viewer = StoryListView(size: size)
+        let host = NSView(frame: size.bounds)
         let controls = NSView(frame: host.bounds)
         host.addSubview(controls)
         let first = DeferredStory(frame: host.bounds)

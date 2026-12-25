@@ -10,16 +10,6 @@ import TelegramCore
 import TelegramTheme
 import InputDataUI
 
-extension LoomEmbeddedScreen {
-    func forwardScroll(to parent: LoomView?) {
-        externalScroll = { [weak parent] event in
-            guard let parent, let scroll = parent.firstScroll() else { return false }
-            parent.scroll(event, in: scroll)
-            return true
-        }
-    }
-}
-
 final class ChatLoomHistoryList {
     typealias RowPositions = LoomReversedListIndex
     let root: LoomView

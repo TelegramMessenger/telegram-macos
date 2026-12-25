@@ -1,0 +1,36 @@
+# TelegramHost
+
+Telegram off the Mac: the repository's own packages and `.loom` documents, with a thin start file for each platform ([#3284](https://github.com/TelegramMessenger/telegram-macos/issues/3284)).
+
+- `TelegramStart` is the start code that every platform shares. It opens the account database, installs the theme, the strings and the libraries of the documents, follows the night theme, shows the sign-in of `AuthUI` while nobody is signed in, and opens a screen by its id through `LoomScreens`. `OpenAccounts` in `TelegramContext` and `SignIn` in `AuthUI` are the same code that the Mac app runs.
+- `TelegramLinux` is the program for Linux, called `Telegram`. It reads the arguments and shows the window of `TelegramStart` with `LoomHostProgram` of Loom's desktop kit, which also installs `PlatformLinux`.
+
+A screen needs no code here. It opens when its package is a dependency of `TelegramStart` and its libraries are installed in `StartLibraries.swift`. After the sign-in the window shows `settings.general`, until the main window is ready. Pages that read their data through `app.*`, such as `settings.notifications` and `settings.sessions`, open too. A page with a Swift part of its own, such as `settings.privacy`, stops the program until that part of its package compiles on Linux.
+
+`StartShared` and `StartContext` are the shared and the account context of this program. Almost everything in them comes from `SharedAccountCore` and `AccountContextCore` in `TelegramContext`, the base classes of the Mac app's contexts too.
+
+The account databases are encrypted. Their key is in the keyring of the desktop. Without a keyring the key is in a file that only the user can read, and the program says so when it makes the file.
+
+The program uses Telegram's test servers unless it gets `--production`.
+
+`Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` doesn't write one.
+
+## Build and run
+
+Install what [the engine](../../tools/engine/README.md) and [Loom's desktop kit](../Loom/Devkit/desktop/README.md) need on Linux, and stage the engine once:
+
+```sh
+python3 -B tools/engine/stage.py <folder>
+packages/TelegramHost/build.py --engine <folder> --test
+packages/TelegramHost/.build/debug/Telegram
+```
+
+| Option | Effect |
+|---|---|
+| `--root <folder>` | keeps the accounts and settings in this folder. The switches that `FastSettings` keeps in `UserDefaults` are shared by all folders |
+| `--open <screen id>` | opens this screen instead of the sign-in and connects no account |
+| `--sample <folder>` | in a Debug build, signs in to a made-up account with a few chats and no connection, the one that `TG_OFFLINE_SEED` opens on the Mac. Photos and files of its messages come from the folder, which may be empty. With `--open` the screen opens in this account |
+| `--production` | signs in on Telegram's real servers instead of the test servers |
+| `--day`, `--night` | ignores the appearance of the system |
+
+The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md), such as `--size`, `--click`, `--shot` and `--tree`, work too. The tests use them to read what the window shows.

@@ -85,11 +85,15 @@ class CallsTests(unittest.TestCase):
                     calls.check(arch)
 
     def test_refuses_missing_submodules_and_other_commits(self):
-        with patch.dict(calls.DOWNLOADS, {"opus": self.folder / "opus"}), patch.object(calls.shutil, "which", return_value="tool"), patch.object(calls, "run") as run:
+        with patch.dict(calls.DOWNLOADS, {"opus": self.folder / "opus"}), patch.dict(calls.TREES, {"tde2e": self.folder / "td"}), patch.object(calls.shutil, "which", return_value="tool"), patch.object(calls, "run") as run:
             run.return_value.stdout = " cb21 submodules/tg_owt (cb21)\n 15d8 submodules/tgcalls (15d8)\n"
             with self.assertRaisesRegex(SystemExit, "check out submodules/telegram-ios"):
                 calls.check("x64")
             (self.folder / "opus").mkdir()
+            (self.folder / "td").mkdir()
+            with self.assertRaisesRegex(SystemExit, "git -C submodules/telegram-ios submodule update --init -- third-party/td/td$"):
+                calls.check("x64")
+            (self.folder / "td/CMakeLists.txt").touch()
             calls.check("x64")
             for state in "+-":
                 run.return_value.stdout = f" cb21 submodules/tg_owt (cb21)\n{state}15d8 submodules/tgcalls\n"

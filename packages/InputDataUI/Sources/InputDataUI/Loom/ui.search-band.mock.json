@@ -3,12 +3,14 @@
   "height": 50,
   "state": {
     "width": 380,
-    "height": 50
+    "height": 50,
+    "shown": true
   },
   "scenarios": {
     "profile": {
       "state": {
         "embedded": true,
+        "inside": true,
         "ink": "accent",
         "height": 40
       }

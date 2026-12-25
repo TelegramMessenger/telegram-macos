@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 enum CallCaptionsSettings {
     private static let enabledKey = "callCaptions.enabled"
@@ -6,22 +7,22 @@ enum CallCaptionsSettings {
 
     static var isEnabled: Bool {
         get {
-            return UserDefaults.standard.bool(forKey: enabledKey)
+            return UserDefaults.settings.bool(forKey: enabledKey)
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: enabledKey)
+            UserDefaults.settings.set(newValue, forKey: enabledKey)
         }
     }
 
     static var language: String? {
         get {
-            return UserDefaults.standard.string(forKey: languageKey)
+            return UserDefaults.settings.string(forKey: languageKey)
         }
         set {
             if let newValue {
-                UserDefaults.standard.set(newValue, forKey: languageKey)
+                UserDefaults.settings.set(newValue, forKey: languageKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: languageKey)
+                UserDefaults.settings.removeObject(forKey: languageKey)
             }
         }
     }

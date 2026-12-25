@@ -653,6 +653,20 @@ class TgcheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout.decode())
         self.assertIn("FeatureScreensUI: ok", result.stdout.decode())
 
+    def test_skins_verify_reports_unavailable_desktop_runner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, LOOM_DESKTOP_BIN=os.path.join(directory, "missing-LoomDesktop"))
+            result = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "tools/skins/verify"), "builtin"],
+                cwd=str(ROOT),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LoomDesktop runner is unavailable", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

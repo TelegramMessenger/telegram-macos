@@ -58,6 +58,7 @@ final class PluginPortableHostTests: XCTestCase {
         return try XCTUnwrap(h.windows.all.last)
     }
 
+    #if canImport(AppKit)
     func testModalLifecycleKeepsTheSurfaceInsideItsOwnWindow() throws {
         let h = try harness()
         let window = try presentModal(h)
@@ -92,6 +93,7 @@ final class PluginPortableHostTests: XCTestCase {
         XCTAssertNil(h.interface.modal)
         XCTAssertTrue(third.closed && third.content == nil)
     }
+    #endif
 
     func testMissingWindowsRefuseSurfacesAndLeaveNoSession() throws {
         let h = try harness()
@@ -124,6 +126,7 @@ final class PluginPortableHostTests: XCTestCase {
         XCTAssertEqual(h.windows.all.count, 1)
     }
 
+    #if canImport(AppKit)
     func testPanelsDockPinCollapseAndClose() throws {
         var docked: LoomView?
         let h = try harness { content, _ in docked = content; return true }
@@ -162,6 +165,7 @@ final class PluginPortableHostTests: XCTestCase {
         XCTAssertTrue(window.closed && window.onFrameChange == nil && window.content == nil)
         XCTAssertTrue(h.runtime.sessions(plugin: pluginID).isEmpty)
     }
+    #endif
 
     func testConfirmationAcceptsOnlyAHardwareClickOrKeyDuringDirectInput() throws {
         let h = try harness()
@@ -216,6 +220,7 @@ final class PluginPortableHostTests: XCTestCase {
         XCTAssertNil(LoomPluginConfirmationControl(label: "Type", application: Platform.headless().application) { _ in XCTFail("typed") })
     }
 
+    #if canImport(AppKit)
     private func overlay(_ h: Harness, in container: LoomView, compositor: PluginTestCompositor) throws -> LoomPluginOverlayView {
         h.interface.overlays.configure = {
             $0.windowVisible = { _ in true }
@@ -264,6 +269,7 @@ final class PluginPortableHostTests: XCTestCase {
         XCTAssertFalse(overlay.host.isHidden)
         XCTAssertFalse(Platform.headless().compositor.exclude([CGRect(x: 0, y: 0, width: 1, height: 1)], from: container))
     }
+    #endif
 
     func testOverlayAdmitsOnlyPaintedStillAndOpaqueSurfaces() {
         let threshold = LoomPluginLimits.overlayInteractiveOpacity

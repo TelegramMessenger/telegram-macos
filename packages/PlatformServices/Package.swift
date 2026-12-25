@@ -27,14 +27,23 @@ let package = Package(
         .target(name: "PlatformLinux", dependencies: ["PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")]),
         .target(name: "CWinHTTP", linkerSettings: [.linkedLibrary("winhttp", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsAudioNative", linkerSettings: [.linkedLibrary("winmm", .when(platforms: [.windows]))]),
+        .target(name: "PlatformWindowsCodeSigningNative", linkerSettings: ["bcrypt", "crypt32", "version", "wintrust"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .target(name: "PlatformWindows", dependencies: [
             "PlatformServices",
             .target(name: "CWinHTTP", condition: .when(platforms: [.windows])),
             .target(name: "PlatformWindowsAudioNative", condition: .when(platforms: [.windows])),
+            .target(name: "PlatformWindowsCodeSigningNative", condition: .when(platforms: [.windows])),
         ]),
         .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),
-        .testTarget(name: "PlatformServicesTests", dependencies: ["IsolatedServiceFixtures", "PlatformServices"]),
-        .testTarget(name: "PlatformLinuxTests", dependencies: ["PlatformLinux", "PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")], exclude: ["Fixtures"]),
-        .testTarget(name: "PlatformWindowsTests", dependencies: ["PlatformServices", "PlatformWindows"]),
+        .target(name: "FontFixtures", path: "Tests/FontFixtures"),
+        .testTarget(name: "PlatformServicesTests", dependencies: ["FontFixtures", "IsolatedServiceFixtures", "PlatformServices"]),
+        .testTarget(name: "PlatformLinuxTests", dependencies: ["FontFixtures", "PlatformLinux", "PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")], exclude: ["Fixtures"]),
+        .testTarget(name: "PlatformWindowsTests", dependencies: ["FontFixtures", "PlatformServices", "PlatformWindows"]),
     ]
 )
+
+#if os(Windows)
+package.dependencies = []
+package.products.removeAll { $0.name == "PlatformLinux" }
+package.targets.removeAll { $0.name.hasPrefix("PlatformLinux") }
+#endif
