@@ -1,13 +1,17 @@
-#if os(Linux)
+#if os(Linux) || os(Windows)
 import EncryptionProvider
 import Foundation
 import LoomCore
 import LoomTelegramAPI
 import NetworkPrimitives
+#if os(Linux)
 @testable import PlatformLinux
+@testable import SecurityKeyFixtures
+#elseif os(Windows)
+import PlatformWindows
+#endif
 import PlatformServices
 import Postbox
-@testable import SecurityKeyFixtures
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramEngineBackend
@@ -35,6 +39,42 @@ final class LoomPasskeyButtonTests: XCTestCase {
         }
     }
 
+    #if os(Windows)
+    private final class AnchorWindow: PlatformWindow {
+        let isKeyWindow = true
+        let canBecomeKey = true
+        let windowNumber = 7
+        let backingScaleFactor: CGFloat = 1
+        let visibleScreenFrame: CGRect? = nil
+        let contentHost: PlatformHost? = nil
+        let pointerLocation: CGPoint = .zero
+        let frame: CGRect = .zero
+        let isExposed = true
+        func hasFocus(in host: PlatformHost) -> Bool { false }
+        func orderFrontRegardless() {}
+        func setCaptureExclusion(_ rect: CGRect?) -> Bool { true }
+        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
+        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
+        func host(at point: CGPoint) -> PlatformHost? { nil }
+    }
+
+    private final class FakeWindowsHost: WindowsPasskeyHost {
+        var isSupported = true
+        var signsIn = true
+        var queries: [WindowsAssertionQuery] = []
+        var windows: [Int] = []
+        var nextAssertions: [WindowsAssertion?] = []
+
+        func getAssertion(_ query: WindowsAssertionQuery, for window: PlatformWindow, reply: @escaping (WindowsAssertion?) -> Void) -> PlatformObservation {
+            queries.append(query)
+            windows.append(window.windowNumber)
+            let answer = nextAssertions.isEmpty ? nil : nextAssertions.removeFirst()
+            reply(answer)
+            return PlatformBlockObservation {}
+        }
+    }
+    #endif
+
     private static let environment: Logger = {
         let logger = Logger(rootPath: "", basePath: "")
         (logger.logToFile, logger.logToConsole) = (false, false)
@@ -48,8 +88,14 @@ final class LoomPasskeyButtonTests: XCTestCase {
     private let signedData = #"{"type":"webauthn.get","challenge":"-_8B","origin":"https://telegram.org","crossOrigin":false}"#
     private let platform = Platform.current
     private let server = SilentServer()
+    #if os(Linux)
     private let key = SimulatedSecurityKey()
     private let dialog = ScriptedDialog()
+    #elseif os(Windows)
+    private let anchor = AnchorWindow()
+    private let windowsHost = FakeWindowsHost()
+    private var accountDatacenterId: Int32 = 2
+    #endif
     private var backend: LoomAppDataAuthBackend!
     private var stops: [() -> Void] = []
     private var steps: [String: LoomRecord] = [:]
@@ -58,8 +104,14 @@ final class LoomPasskeyButtonTests: XCTestCase {
     override func setUpWithError() throws {
         _ = Self.environment
         let (account, manager) = try unauthorizedAccount()
+        #if os(Windows)
+        accountDatacenterId = account.masterDatacenterId
+        let anchorWindow: () -> PlatformWindow? = { [weak self] in self?.anchor }
+        #else
+        let anchorWindow: () -> PlatformWindow? = { nil }
+        #endif
         let hooks = LoomAppDataAuthHooks(apiId: 1, apiHash: "", appName: "Telegram", languageCode: .single("en"), currentLanguage: { "en" }, formatPhone: { $0 }, openProxy: { _, _ in }, pickPhoto: { _, _ in },
-                                         removePhoto: {}, presentationAnchor: { nil }, bindSecret: { _, _, _, _ in nil }, countries: { _ in .list([]) })
+                                         removePhoto: {}, presentationAnchor: anchorWindow, bindSecret: { _, _, _, _ in nil }, countries: { _ in .list([]) })
         backend = LoomAppDataAuthBackend(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccountPhoneNumbers: (nil, []), switchToAccount: { _ in }, hooks: hooks)
         for step in ["qr", "phone"] {
             stops.append(backend.startScoped(try XCTUnwrap(LoomReadRequest(.authStep, [.string(step)])), LoomCall { _, _ in }) { [unowned self] in
@@ -68,8 +120,10 @@ final class LoomPasskeyButtonTests: XCTestCase {
         }
         stops.append(backend.startScoped(try XCTUnwrap(LoomReadRequest(.authState, [])), LoomCall { _, _ in }) { _ in })
         try wait { self.steps["qr"]?["ready"] == true }
+        #if os(Linux)
         key.pin = "1234"
         key.passkeys = [SimulatedSecurityKey.Passkey(relyingParty: "telegram.org", user: ["id": .bytes([UInt8]("\(account.masterDatacenterId):777".utf8)), "name": "Ann"], id: [7, 8, 9], scalar: SimulatedSecurityKey.scalar(), needsVerification: true)]
+        #endif
     }
 
     override func tearDown() {
@@ -110,6 +164,11 @@ final class LoomPasskeyButtonTests: XCTestCase {
         try XCTUnwrap(isDone() ? true : nil, "nothing happened", line: line)
     }
 
+    private func perform(_ action: LoomAppDataAction) throws {
+        backend.perform(try XCTUnwrap(LoomActionRequest(action, [])), LoomCall { _, _ in })
+    }
+
+    #if os(Linux)
     private func install(isReachable: Bool = true) {
         let devices = SecurityKeyDevices(names: { ["hidraw0"] }, connect: { [key] _ in key }, isReachable: { isReachable })
         Platform.install(Platform.headless(passkeys: LinuxPasskeys(devices: devices, dialog: dialog, text: { $0.english }, show: { _ in }, parentWindow: { _ in nil }, deliver: { [weak self] body in
@@ -118,10 +177,6 @@ final class LoomPasskeyButtonTests: XCTestCase {
                 self?.ended += 1
             }
         })))
-    }
-
-    private func perform(_ action: LoomAppDataAction) throws {
-        backend.perform(try XCTUnwrap(LoomActionRequest(action, [])), LoomCall { _, _ in })
     }
 
     func testNothingIsAskedBeforeTheButtonIsPressed() throws {
@@ -165,5 +220,75 @@ final class LoomPasskeyButtonTests: XCTestCase {
         }
         XCTAssertTrue(key.requests.isEmpty)
     }
+    #elseif os(Windows)
+    private func install(isSupported: Bool = true, signsIn: Bool = true) {
+        windowsHost.isSupported = isSupported
+        windowsHost.signsIn = signsIn
+        Platform.install(Platform.headless(passkeys: WindowsPasskeys(host: windowsHost, onMain: { [weak self] body in
+            DispatchQueue.main.async {
+                body()
+                self?.ended += 1
+            }
+        })))
+    }
+
+    func testNothingIsAskedBeforeTheButtonIsPressed() throws {
+        install()
+        XCTAssertEqual(steps["qr"]?["passkeyAvailable"], false)
+        backend.receivePasskeyData(options)
+        try wait { self.steps["qr"]?["passkeyAvailable"] == true }
+        try perform(.authCancelQr)
+        try wait { self.steps["phone"]?["passkeyAvailable"] == true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(ended, 0)
+        XCTAssertTrue(windowsHost.queries.isEmpty)
+
+        windowsHost.nextAssertions = [nil]
+        try perform(.authPasskey)
+        try wait { self.ended >= 2 }
+        XCTAssertEqual(windowsHost.queries.count, 1)
+        XCTAssertEqual(windowsHost.windows, [anchor.windowNumber])
+        XCTAssertEqual(steps["phone"]?["passkeyAvailable"], true)
+        XCTAssertEqual(steps["phone"]?["locked"], false)
+        XCTAssertEqual(steps["phone"]?["error"], "")
+        XCTAssertFalse(server.received(signedData))
+
+        let assertion = WindowsAssertion(
+            credentialID: Data([7, 8, 9]),
+            authenticatorData: Data(repeating: 1, count: WindowsAssertion.minimumAuthenticatorData),
+            signature: Data([4, 5, 6]),
+            userID: Data("\(accountDatacenterId):777".utf8)
+        )
+        windowsHost.nextAssertions = [assertion]
+        try perform(.authPasskey)
+        try wait { self.steps["phone"]?["locked"] == true }
+        XCTAssertEqual(windowsHost.queries.count, 2)
+        XCTAssertEqual(windowsHost.queries.last?.relyingParty, "telegram.org")
+        XCTAssertEqual(String(data: try XCTUnwrap(windowsHost.queries.last?.clientDataJSON), encoding: .utf8), signedData)
+        try wait { self.server.received(self.signedData) }
+    }
+
+    func testThereIsNoButtonWithoutAccessToSecurityKeys() throws {
+        let cases: [(installed: Bool, supported: Bool, signsIn: Bool, useQr: Bool)] = [
+            (false, false, false, false),
+            (true, false, true, true),
+            (true, true, false, false),
+        ]
+        for entry in cases {
+            if entry.installed {
+                install(isSupported: entry.supported, signsIn: entry.signsIn)
+            } else {
+                Platform.install(Platform.headless())
+            }
+            backend.receivePasskeyData(options)
+            try perform(entry.useQr ? .authUseQr : .authCancelQr)
+            try wait { self.steps[entry.useQr ? "qr" : "phone"]?["ready"] == true }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            XCTAssertEqual(steps["qr"]?["passkeyAvailable"], false)
+            XCTAssertEqual(steps["phone"]?["passkeyAvailable"], false)
+        }
+        XCTAssertTrue(windowsHost.queries.isEmpty)
+    }
+    #endif
 }
 #endif
