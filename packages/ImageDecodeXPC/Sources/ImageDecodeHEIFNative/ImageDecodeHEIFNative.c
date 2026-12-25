@@ -13,6 +13,8 @@ struct ImageDecodeHEIFDecoder {
     AVCodecContext *context;
     AVPacket *packet;
     AVFrame *frame;
+    int32_t maximumWidth, maximumHeight;
+    int buffers;
 };
 
 extern const AVCodec ff_hevc_decoder, ff_libdav1d_decoder;
@@ -54,6 +56,15 @@ const AVClass *ff_bsf_child_class_iterate(void **opaque) {
     return NULL;
 }
 
+static int allocate(AVCodecContext *context, AVFrame *frame, int flags) {
+    ImageDecodeHEIFDecoder *decoder = context->opaque;
+    if (frame->width > decoder->maximumWidth || frame->height > decoder->maximumHeight || decoder->buffers > 0) {
+        return AVERROR(EINVAL);
+    }
+    decoder->buffers++;
+    return avcodec_default_get_buffer2(context, frame, flags);
+}
+
 void image_decode_heif_close(ImageDecodeHEIFDecoder *decoder) {
     if (!decoder) {
         return;
@@ -77,12 +88,16 @@ ImageDecodeHEIFDecoder *image_decode_heif_open(bool av1, const uint8_t *configur
     decoder->context = avcodec_alloc_context3(codec);
     decoder->packet = av_packet_alloc();
     decoder->frame = av_frame_alloc();
+    decoder->maximumWidth = maximumWidth;
+    decoder->maximumHeight = maximumHeight;
     if (decoder->context && decoder->packet && decoder->frame) {
         decoder->context->extradata = av_mallocz(configurationSize + AV_INPUT_BUFFER_PADDING_SIZE);
         if (decoder->context->extradata) {
             memcpy(decoder->context->extradata, configuration, configurationSize);
             decoder->context->extradata_size = (int)configurationSize;
             decoder->context->thread_count = 1;
+            decoder->context->opaque = decoder;
+            decoder->context->get_buffer2 = allocate;
             decoder->context->max_pixels = (int64_t)maximumWidth * maximumHeight;
             decoder->context->err_recognition = AV_EF_CRCCHECK | AV_EF_BITSTREAM | AV_EF_BUFFER | AV_EF_EXPLODE;
             if (avcodec_open2(decoder->context, codec, NULL) >= 0
@@ -120,6 +135,7 @@ bool image_decode_heif_decode(ImageDecodeHEIFDecoder *decoder, const uint8_t *da
         return false;
     }
     av_frame_unref(decoder->frame);
+    decoder->buffers = 0;
     avcodec_flush_buffers(decoder->context);
     if (av_new_packet(decoder->packet, (int)size) < 0) {
         return false;

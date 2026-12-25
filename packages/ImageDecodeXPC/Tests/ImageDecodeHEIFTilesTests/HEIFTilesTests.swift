@@ -1,5 +1,6 @@
 import Foundation
 @testable import ImageDecodeHEIF
+import ImageDecodeHEIFNative
 import ImageDecodeHEIFTiles
 import XCTest
 
@@ -12,6 +13,42 @@ final class HEIFTilesTests: XCTestCase {
     private func pixels(_ picture: HEIFPicture, width: Int, height: Int, isTurned: Bool) -> [UInt8]? {
         let tiles = HEIFTileDecoder()
         return picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: { false }, decode: tiles.decode)
+    }
+
+    private func tile(_ name: String) throws -> HEIFTile {
+        let picture = try XCTUnwrap(HEIFPicture(try sample(name)), name)
+        let layer = picture.colour, coded = layer.pictures[0]
+        return HEIFTile(isAV1: layer.codec == .av1, width: layer.cell.width, height: layer.cell.height, configuration: Array(picture.bytes[coded.configuration]), data: coded.data.flatMap { picture.bytes[$0] })
+    }
+
+    private func decodes(_ data: [UInt8], _ configuration: [UInt8], width: Int32, height: Int32) -> Bool {
+        let decoder = image_decode_heif_open(false, configuration, configuration.count, width, height)
+        defer { image_decode_heif_close(decoder) }
+        var picture = ImageDecodeHEIFPicture()
+        return decoder.map { image_decode_heif_decode($0, data, data.count, &picture) } ?? false
+    }
+
+    func testASecondSequenceSetBehindAStartCodeIsRefused() throws {
+        let honest = try tile("p3-turned.heic"), large = try tile("small-cell.heic")
+        let sets = [
+            "40010c01ffff01600000030090000003000003005d959409",
+            "42010101600000030090000003000003005da0020080301c03c300b0e595952930bc05a02000000300200000030321",
+            "4401c0718312",
+        ].map { hex in stride(from: 0, to: hex.count, by: 2).map { UInt8(hex.dropFirst($0).prefix(2), radix: 16) ?? 0 } }
+        let filler: [UInt8] = [0x4c, 0x01, 0xff] + sets.flatMap { [0, 0, 1] + $0 }
+        let data = [0, 0, 0, UInt8(filler.count)] + filler + large.data
+        XCTAssertFalse(HEIFBitstream.holdsOnePicture(isAV1: false, configuration: honest.configuration, data: data))
+        XCTAssertTrue(decodes(data, honest.configuration, width: 1024, height: 768))
+        XCTAssertFalse(decodes(data, honest.configuration, width: 192, height: 192))
+    }
+
+    func testATileThatAsksForASecondFrameIsRefused() throws {
+        let large = try tile("small-cell.heic")
+        let grain: [UInt8] = [0, 0, 0, 11, 0x4e, 0x01, 0x13, 0x06, 0x00, 0x20, 0x00, 0x00, 0xff, 0xa0, 0x80]
+        XCTAssertTrue(decodes(large.data, large.configuration, width: 1024, height: 768))
+        XCTAssertFalse(decodes(large.data + large.data, large.configuration, width: 1024, height: 768))
+        XCTAssertTrue(HEIFBitstream.holdsOnePicture(isAV1: false, configuration: large.configuration, data: grain + large.data))
+        XCTAssertFalse(decodes(grain + large.data, large.configuration, width: 1024, height: 768))
     }
 
     func testEverySampleGivesAWholePicture() throws {

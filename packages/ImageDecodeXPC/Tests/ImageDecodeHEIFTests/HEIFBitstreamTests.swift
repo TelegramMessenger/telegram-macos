@@ -25,6 +25,25 @@ final class HEIFBitstreamTests: XCTestCase {
         XCTAssertFalse(HEIFBitstream.holdsOnePicture(isAV1: false, configuration: settings(sets: 1), data: [0, 0, 0, 9, 38, 1, 128]))
     }
 
+    func testAnHEVCUnitWithAStartCodeInsideIsRefused() {
+        for last: UInt8 in [0, 1, 2] {
+            XCTAssertFalse(holds([Array(unit(38).prefix(3)) + [0, 0, last, 9], unit(19)]))
+            var configuration = settings(sets: 1) + [32, 0, 1, 0, 6] + unit(32).prefix(2) + [0, 0, last, 9]
+            configuration[22] = 2
+            XCTAssertFalse(holds([unit(19)], configuration: configuration))
+        }
+        XCTAssertTrue(holds([Array(unit(38).prefix(3)) + [0, 0, 3, 1], unit(19)]))
+    }
+
+    func testAnAV1TileHoldsOnlyTheUnitsAStillPictureNeeds() {
+        let sequence: [UInt8] = [0x0a, 1, 0], frame: [UInt8] = [0x32, 1, 0]
+        func holds(_ data: [UInt8]) -> Bool { HEIFBitstream.holdsOnePicture(isAV1: true, configuration: [], data: data) }
+        XCTAssertTrue(holds([0x12, 0] + sequence + [0x2a, 1, 0] + frame + [0x7a, 1, 0]))
+        for kind: UInt8 in [0, 7, 8, 9, 14] {
+            XCTAssertFalse(holds(sequence + frame + [kind << 3 | 2, 1, 0]), "\(kind)")
+        }
+    }
+
     func testAnAV1TileIsOneFrame() {
         let sequence: [UInt8] = [0x0a, 1, 0], frame: [UInt8] = [0x32, 1, 0]
         func holds(_ data: [UInt8]) -> Bool { HEIFBitstream.holdsOnePicture(isAV1: true, configuration: [], data: data) }

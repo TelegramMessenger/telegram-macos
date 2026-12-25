@@ -123,7 +123,7 @@ if portableOnly {
         package.targets += [
             .target(name: "ImageDecodeHEIFNative", cSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: [.unsafeFlags(["-L" + ffmpeg + "/lib"]), .unsafeFlags(["-Xlinker", "-Bsymbolic"], .when(platforms: [.linux]))] + libraries + onLinux + onWindows),
             .target(name: "ImageDecodeHEIFTiles", dependencies: ["ImageDecodeHEIF", "ImageDecodeHEIFNative"]),
-            .testTarget(name: "ImageDecodeHEIFTilesTests", dependencies: ["ImageDecodeHEIF", "ImageDecodeHEIFTiles"]),
+            .testTarget(name: "ImageDecodeHEIFTilesTests", dependencies: ["ImageDecodeHEIF", "ImageDecodeHEIFNative", "ImageDecodeHEIFTiles"]),
         ]
         tiles = ["ImageDecodeHEIFTiles"]
     }

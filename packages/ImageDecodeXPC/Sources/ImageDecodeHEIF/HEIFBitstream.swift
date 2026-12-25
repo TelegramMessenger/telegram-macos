@@ -14,7 +14,7 @@ public enum HEIFBitstream {
                 guard at + 2 <= configuration.count else { return nil }
                 let length = Int(configuration[at]) << 8 | Int(configuration[at + 1])
                 at += 2
-                guard length >= 2, length <= configuration.count - at else { return nil }
+                guard length >= 2, length <= configuration.count - at, !holdsStartCode(configuration[at ..< at + length]) else { return nil }
                 if configuration[at] >> 1 & 63 == 33 { sets += 1 }
                 at += length
             }
@@ -27,13 +27,22 @@ public enum HEIFBitstream {
             guard width <= data.count - at else { return nil }
             let length = data[at ..< at + width].reduce(0) { $0 << 8 | Int($1) }
             at += width
-            guard length >= 2, length <= data.count - at else { return nil }
+            guard length >= 2, length <= data.count - at, !holdsStartCode(data[at ..< at + length]) else { return nil }
             let kind = data[at] >> 1 & 63
             if kind == 33 { return nil }
             if kind < 32, length > 2, data[at + 2] & 0x80 != 0 { found += 1 }
             at += length
         }
         return found
+    }
+
+    private static func holdsStartCode(_ unit: ArraySlice<UInt8>) -> Bool {
+        var zeros = 0
+        for byte in unit {
+            if zeros >= 2, byte < 3 { return true }
+            zeros = byte == 0 ? zeros + 1 : 0
+        }
+        return false
     }
 
     private static func frames(_ data: [UInt8]) -> Int? {
@@ -56,6 +65,7 @@ public enum HEIFBitstream {
             }
             guard length >= 0, length <= data.count - at else { return nil }
             let kind = header >> 3 & 15
+            guard (1 ... 6).contains(kind) || kind == 15 else { return nil }
             if kind == 3 || kind == 6 { found += 1 }
             at += length
         }
