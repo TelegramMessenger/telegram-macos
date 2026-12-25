@@ -74,11 +74,9 @@ private final class PortalLocationRequest {
 
     private let bus: PortalLocationBus
     private let schedule: PortalLocation.Schedule
-    private let deliver: (@escaping () -> Void) -> Void
+    private let pending: PendingLocationRequest<Result<PlatformLocationFix, PlatformLocationError>>
     private let lock = NSLock()
-    private var completion: ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)?
     private var isFinished = false
-    private var observations: [PlatformObservation] = []
     private var session: String?
     private var responseHandle: String?
     private var response: PlatformObservation?
@@ -87,12 +85,11 @@ private final class PortalLocationRequest {
     init(bus: PortalLocationBus, schedule: @escaping PortalLocation.Schedule, deliver: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Result<PlatformLocationFix, PlatformLocationError>) -> Void) {
         self.bus = bus
         self.schedule = schedule
-        self.deliver = deliver
-        self.completion = completion
+        self.pending = PendingLocationRequest(onMain: deliver, completion: completion)
     }
 
     func start(accuracy: PlatformLocationAccuracy) {
-        keep(bus.onServiceLoss { [weak self] in self?.finish(.failure(.unavailable)) })
+        pending.keep(bus.onServiceLoss { [weak self] in self?.finish(.failure(.unavailable)) })
         guard beginCall(.createSession) else { return }
         bus.createSession(token: PortalFileChooserRequest.makeToken(), accuracy: Self.level(accuracy)) { [weak self, weak bus] handle in
             if let self {
@@ -104,14 +101,8 @@ private final class PortalLocationRequest {
     }
 
     func cancel() {
-        withExtendedLifetime(takeCompletion()) { _ = end() }
-    }
-
-    private func takeCompletion() -> ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)? {
-        lock.withLock {
-            defer { completion = nil }
-            return completion
-        }
+        _ = end()
+        pending.cancel()
     }
 
     private func opened(_ handle: String?) {
@@ -119,8 +110,8 @@ private final class PortalLocationRequest {
         let token = PortalFileChooserRequest.makeToken()
         let expected = PortalFileChooserRequest.handlePath(sender: bus.uniqueName, token: token)
         guard advance(from: nil, to: expected, opening: handle) else { return bus.close(session: handle) }
-        keep(bus.onSessionClosed(session: handle) { [weak self] in self?.finish(.failure(.unavailable)) })
-        keep(bus.onLocation(session: handle) { [weak self] update in
+        pending.keep(bus.onSessionClosed(session: handle) { [weak self] in self?.finish(.failure(.unavailable)) })
+        pending.keep(bus.onLocation(session: handle) { [weak self] update in
             if let fix = update.fix(receivedAt: Date()) { self?.finish(.success(fix)) }
         })
         listen(expected)
@@ -179,23 +170,15 @@ private final class PortalLocationRequest {
     private func answered(_ code: UInt32, on handle: String) {
         guard advance(from: handle, to: nil) else { return }
         switch code {
-        case 0: keep(schedule(PortalLocation.timeout) { [weak self] in self?.finish(.failure(.unavailable)) })
+        case 0: pending.keep(schedule(PortalLocation.timeout) { [weak self] in self?.finish(.failure(.unavailable)) })
         case 1: finish(.failure(.denied))
         default: finish(.failure(.unavailable))
         }
     }
 
-    private func keep(_ observation: PlatformObservation) {
-        let isOpen: Bool = lock.withLock {
-            if !isFinished { observations.append(observation) }
-            return !isFinished
-        }
-        if !isOpen { observation.cancel() }
-    }
-
     private func finish(_ result: Result<PlatformLocationFix, PlatformLocationError>, whileWaitingFor call: Call? = nil) {
         guard end(whileWaitingFor: call) else { return }
-        deliver { [self] in takeCompletion()?(result) }
+        pending.finish(result)
     }
 
     @discardableResult
@@ -206,8 +189,7 @@ private final class PortalLocationRequest {
             return false
         }
         isFinished = true
-        let ended = observations + [response, pendingCall?.timer].compactMap { $0 }, open = session
-        observations = []
+        let ended = [response, pendingCall?.timer].compactMap { $0 }, open = session
         responseHandle = nil
         response = nil
         pendingCall = nil

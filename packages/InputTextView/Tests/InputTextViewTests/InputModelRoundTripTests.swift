@@ -1,6 +1,6 @@
 import Foundation
 import InputView
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import Postbox
 import TelegramCore
 import XCTest

@@ -1,0 +1,59 @@
+import navigate
+
+func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
+
+component StickerPackRow(pack, itemCount = pack.count, urlPrefix = "https://t.me/addstickers/", enabled = true, actionLabel = l10n("VoiceOver.Common.Remove"), removeAction = true) {
+    let subtitle = l10n("Stickers.Set.Count1_other", itemCount)
+    Row(id: "pack-" + pack.id, height: 50, enabled: enabled) {
+        if pack.thumbnail != "" {
+            Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
+        } else {
+            Spacer().frame(width: 35)
+        }
+        Spacer().frame(width: 15)
+        VStack(spacing: 0, alignment: .leading) {
+            Label(pack.title, role: .row).lineLimit(1)
+            Spacer()
+            Label(subtitle, role: .secondary).lineLimit(1)
+        }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
+        content
+    }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
+        .accessibilityAction(actionLabel) {
+            if enabled {
+                if removeAction { emit("removePack", pack.id) }
+                else { navigate.url(urlPrefix + pack.shortName) }
+            }
+        }
+        .onTap { if enabled { navigate.url(urlPrefix + pack.shortName) } }
+}
+
+component RemovableStickerPackRow(pack, itemCount = pack.count, urlPrefix = "https://t.me/addstickers/") {
+    StickerPackRow(pack: pack, itemCount: itemCount, urlPrefix: urlPrefix) {
+        ImageButton(image: "icon.proxyDeleteListItem", width: 30, height: 30)
+            .id("remove-" + pack.id)
+            .accessibility(l10n("VoiceOver.Common.Remove") + ", " + pack.title, role: "button")
+            .onTap { emit("removePack", pack.id) }
+    }
+}
+
+component StickerPackListCard(items, reorderable = false) {
+    Card(trailing: 0) {
+        List(spacing: 0) {
+            if reorderable {
+                for pack, i in items key pack.id {
+                    ZStack(alignment: .bottom) {
+                        slot row(pack)
+                        if i < count(items) - 1 { RowSeparator(inset: 50) }
+                    }
+                }.onMove { emit("reorder", from, to) }
+            } else {
+                for pack, i in items key pack.id {
+                    ZStack(alignment: .bottom) {
+                        slot row(pack)
+                        if i < count(items) - 1 { RowSeparator(inset: 50) }
+                    }
+                }
+            }
+        }.frame(height: count(items) * 50)
+    }
+}

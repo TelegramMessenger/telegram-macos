@@ -266,7 +266,7 @@ final class IsolatedChannelTable {
         let isClosing = envelope.event == .close
         if isClosing { channel.end() }
         guard isClosing || !channel.receive(envelope, attachments) else { return }
-        DispatchQueue.global(qos: .userInitiated).async { [self] in isClosing ? remove(channel) : channel.close() }
+        DispatchQueue(label: "org.telegram.IsolatedChannelTable.upkeep", qos: .userInitiated).async { [self] in isClosing ? remove(channel) : channel.close() }
     }
 }
 

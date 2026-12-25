@@ -1,7 +1,6 @@
 component PressRow(kind = "highlight") {
-    if pressRowMasks[kind] == true {
-        ZStack { content }.hoverColor(pressRowInks[kind] ?? "highlight").ripple("track").mask("row")
-    } else {
-        ZStack { content }.hoverColor(kind == "highlight" ? "highlight" : "#00000000").ripple(kind == "highlight" ? "track" : (pressRowInks[kind] ?? "highlight"))
-    }
+    let ink = pressRowInks[kind] ?? "highlight"
+    let masked = pressRowMasks[kind] == true
+    ZStack { content }.hoverColor(masked ? ink : kind == "highlight" ? "highlight" : "#00000000")
+        .ripple(masked || kind == "highlight" ? "track" : ink).mask(masked ? "row" : nil)
 }

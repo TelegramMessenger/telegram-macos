@@ -35,6 +35,15 @@ final class ContextWiringTests: WiringTestCase {
         XCTAssertEqual(context.visibleRecentlyPeerUsed, [second, first])
     }
 
+    func testAClickedNotificationOpensItsChatOrItsStoryAndNoPageOfTheSettings() throws {
+        watch("chat.screen")
+        let context = try account(), friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777_003))
+        XCTAssertTrue(NotificationNavigation.perform(.chat(friend, necessary: true), in: context))
+        XCTAssertEqual(OpenedScreen.opened.map { $0.state["peerId"] }, [.int(Int(friend.toInt64()))])
+        XCTAssertFalse(NotificationNavigation.perform(.settings, in: context))
+        XCTAssertEqual(OpenedScreen.opened.count, 1)
+    }
+
     func testAClosedAccountProtectsNoPartOfTheWindow() throws {
         let context = try account(), system = CaptureSystem(), view = LoomHostView(frame: CGRect(x: 10, y: 20, width: 30, height: 40))
         window.system = system

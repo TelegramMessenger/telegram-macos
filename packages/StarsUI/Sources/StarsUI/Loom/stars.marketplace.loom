@@ -690,12 +690,14 @@ component RecentChip(item) {
 
 component RecentBox() {
     VStack(spacing: 0) {
-        MarketRecentsPanel(glass: data.glass) {
-            Label(text: l10n("Gift.Market.Recent"), role: .headline, tone: .secondary).lineLimit(1)
-            Wrap(8) {
-                for item in slice(recents, 0, 8) key item.id { RecentChip(item: item) }
-            }.fillWidth()
-        }.id("recents")
+        ZStack {
+            MarketRecentsPanel(glass: data.glass) {
+                Label(text: l10n("Gift.Market.Recent"), role: .headline, tone: .secondary).lineLimit(1)
+                Wrap(8) {
+                    for item in slice(recents, 0, 8) key item.id { RecentChip(item: item) }
+                }.fillWidth()
+            }
+        }.fillWidth().id("recents")
     }.padding(h: 10).fillWidth()
 }
 

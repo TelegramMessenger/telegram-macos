@@ -109,7 +109,6 @@ public struct WindowsDisplayLayout: Equatable {
         return origins
     }
 
-    /// Monitors of different scales can cover each other in logical pixels. The one further right or down gives way until none does. Less than 0.01 is rounding.
     private static func separated(_ origins: [CGPoint], _ monitors: [WindowsMonitor]) -> [CGPoint] {
         var frames = zip(origins, monitors).map { CGRect(origin: $0, size: CGSize(width: CGFloat($1.bounds.width) / $1.scale, height: CGFloat($1.bounds.height) / $1.scale)) }
         var isMoving = true

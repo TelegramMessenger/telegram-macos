@@ -64,7 +64,7 @@ InfoColumn(bottom: 20, blocks: [
         if b.kind == "identity" {
             VStack(spacing: 3, alignment: .center) {
                 if icon != "" {
-                    PluginTile(icon: icon, kind: .install).id("pluginIcon")
+                    ZStack { PluginTile(icon: icon, kind: .install) }.id("pluginIcon")
                 }
                 Label(text: identity, role: .primary).textAlign(.center).fillWidth()
                 Label(text: signer, role: .callout, tone: .secondary).textAlign(.center).fillWidth()

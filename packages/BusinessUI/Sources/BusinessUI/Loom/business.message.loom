@@ -13,6 +13,7 @@ import time
 import previews from "telegram:preview"
 import ui
 import dates from "telegram:dates"
+import "./business.shared.loom"
 
 state kind = "greetings"
 state barTitle = ""
@@ -43,14 +44,7 @@ func saveDraft() = !draft.enabled ? nil : [
     "offline": draft.offline,
     "period": draft.period
 ]
-func pickOptions(mode) = [
-    "categories": [mode == "selected" ? "newChats" : "existingChats", "contacts", "nonContacts"],
-    "selected": filter(activeIds(draft), id => contains(["existingChats", "newChats", "contacts", "nonContacts"], id) || contains(map(recipients, "id"), id)),
-    "limit": 100,
-    "categoriesTitle": l10n("Business.Message.SelectPeers.ChatTypes"),
-    "chatsTitle": l10n("Business.Message.SelectPeers.Chats"),
-    "limitText": l10n("Business.SelectPeers.Limit")
-]
+func pickOptions(mode) = businessPickOptions([mode == "selected" ? "newChats" : "existingChats", "contacts", "nonContacts"], activeIds(draft), map(recipients, "id"))
 func normalizeSaved(raw) {
     let includes = raw != nil && raw.exclude == false
     let ids = raw?.ids ?? []
@@ -133,19 +127,17 @@ on open(id) {
     } else {
         let peer = first(recipients, p => p.id == id)
         if peer != nil {
-            ui.menu("recipientRemoved", [removeItem([draft.recipientMode, id])])
+            ui.menu("recipientRemoved", [businessRemoveMenuItem([draft.recipientMode, id])])
         }
     }
     changed = needsSave()
 }
 
-func removeItem(id) = ["id": id, "title": l10n("Context.Remove"), "destructive": true, "icon": "menu_delete"]
-
 on menu(id) {
     if id == "message" && shortcut().id != nil {
-        ui.menu("shortcutRemoved", [removeItem(shortcut().id)])
+        ui.menu("shortcutRemoved", [businessRemoveMenuItem(shortcut().id)])
     } else if first(recipients, p => p.id == id) != nil {
-        ui.menu("recipientRemoved", [removeItem([draft.recipientMode, id])])
+        ui.menu("recipientRemoved", [businessRemoveMenuItem([draft.recipientMode, id])])
     }
 }
 
@@ -167,11 +159,9 @@ on recipientRemoved(pick) {
 on peersPicked(ids) {
     if picking != nil {
         let mode = picking.mode
-        let current = (mode == "all" ? draft.exclude : draft.include) ?? []
-        let visible = pickOptions(mode).selected
-        let kept = filter(current, id => !contains(ids, id) && (!contains(picking.selected, id) || !contains(visible, id)))
+        let prev = picking.selected
         picking = nil
-        emit("recipientsPicked", mode, ids + kept)
+        emit("recipientsPicked", mode, mergePickedRecipients((mode == "all" ? draft.exclude : draft.include) ?? [], ids, prev, pickOptions(mode).selected))
     }
 }
 on recipientsPicked(mode, ids) {
@@ -216,7 +206,6 @@ on done() {
 }
 
 let initialRecipients = 10
-let recipientHeight = 44
 
 func hasRightMark(p) = p.verified == true || p.scam == true || p.fake == true || p.premium == true || p.emojiStatus == true
 func recipientBadges(p) {
@@ -229,7 +218,7 @@ func recipientBadges(p) {
 component Recipient(peer) {
     let status = peer.isContact == nil ? (peer.status ?? "") : peer.isContact ? contactLabel : nonContactLabel
     let badges = recipientBadges(peer)
-    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: status, mark: badges.mark, markWidth: badges.markWidth, leftMark: badges.leftMark, trust: badges.trust, height: recipientHeight, photo: 30)
+    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: status, mark: badges.mark, markWidth: badges.markWidth, leftMark: badges.leftMark, trust: badges.trust, height: businessRecipientHeight, photo: 30)
 }
 
 component ShortcutPreview(reply) {
@@ -293,11 +282,7 @@ SettingsPage(sections: [
             let ids = activeIds(draft)
             let visible = map(recipients, "id") == ids ? recipients : filter(recipients, p => contains(ids, p.id))
             Card {
-                Row(id: selected ? "include_chats" : "exclude_chats") {
-                    RowIcon(name: "icon.chat_filter_add")
-                    RowTitle(text: l10n(selected ? "Business.Message.Recepients.Include" : "Business.Message.Recepients.Exclude"), color: "accent")
-                    Spacer()
-                }
+                BusinessAddChatsRow(id: selected ? "include_chats" : "exclude_chats", icon: "icon.chat_filter_add", title: l10n(selected ? "Business.Message.Recepients.Include" : "Business.Message.Recepients.Exclude"))
                 for peer, i in slice(visible, 0, initialRecipients) key peer.id {
                     RowSeparator(inset: i == 0 ? 34 : 40)
                     Recipient(peer: peer)
@@ -308,7 +293,7 @@ SettingsPage(sections: [
                             RowSeparator(inset: 40)
                             Recipient(peer: peer)
                         }
-                    }.frame(height: (count(visible) - initialRecipients) * recipientHeight)
+                    }.frame(height: (count(visible) - initialRecipients) * businessRecipientHeight)
                 }
             }
         } else {

@@ -42,6 +42,20 @@ final class SystemLanguageTests: XCTestCase {
         XCTAssertEqual(language.formatsIdentifier, "uk-UA")
     }
 
+    func testTheLanguageForTheServerHasARegion() {
+        for (environment, expected) in [
+            (["LANG": "de_DE.UTF-8"], "de-DE"),
+            (["LANG": "de_DE.UTF-8", "LANGUAGE": "de_DE:en"], "de-DE"),
+            (["LANG": "de_DE.UTF-8", "LANGUAGE": "de:en"], "de-DE"),
+            (["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8"], "pt-BR"),
+            (["LANG": "C"], "en"), (["LANG": "C.UTF-8", "LANGUAGE": "de"], "en"), (["LANG": "POSIX"], "en"), ([:], "en"),
+        ] {
+            XCTAssertEqual(SystemLanguage(environment: environment).regionalIdentifier, expected, "\(environment)")
+        }
+        XCTAssertEqual(SystemLanguage(preferred: ["de-DE"], formats: "en-US").regionalIdentifier, "de-DE")
+        XCTAssertEqual(SystemLanguage(preferred: ["de"], formats: "de-CH").regionalIdentifier, "de-CH")
+    }
+
     func testTheRegionOfTheFormatsLeavesTheLanguageAlone() {
         let language = SystemLanguage(preferred: ["en-US"], formats: "ru-RU")
         XCTAssertEqual(language.identifier, "en-US")

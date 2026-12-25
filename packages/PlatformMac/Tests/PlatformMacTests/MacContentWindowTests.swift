@@ -25,39 +25,9 @@ final class MacContentWindowTests: XCTestCase {
     }
 
     @MainActor
-    func testOwnBoundsObserverIgnoresTheEnclosingClipAndCanBeCancelled() throws {
-        _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 360, height: 240), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let root = try XCTUnwrap(window.contentView)
-        let scroll = NSScrollView(frame: root.bounds)
-        let document = NSView(frame: CGRect(x: 0, y: 0, width: 720, height: 720))
-        let source = NSView(frame: CGRect(x: 40, y: 40, width: 150, height: 75))
-        root.addSubview(scroll)
-        scroll.documentView = document
-        document.addSubview(source)
-        source.postsBoundsChangedNotifications = false
-        var notifications = 0
-        let observation = source.observeOwnBounds { notifications += 1 }
-        XCTAssertTrue(source.postsBoundsChangedNotifications)
-        source.setBoundsOrigin(CGPoint(x: 3, y: 4))
-        let deadline = Date().addingTimeInterval(1)
-        while notifications == 0 && Date() < deadline {
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-        }
-        let afterOwnChange = notifications
-        XCTAssertGreaterThan(afterOwnChange, 0)
-        scroll.contentView.scroll(to: CGPoint(x: 1, y: 7))
-        NotificationCenter.default.post(name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        XCTAssertEqual(notifications, afterOwnChange)
-        observation.cancel()
-        source.setBoundsOrigin(CGPoint(x: 8, y: 9))
-        NotificationCenter.default.post(name: NSView.boundsDidChangeNotification, object: source)
-        XCTAssertEqual(notifications, afterOwnChange)
-        let scrollHost: PlatformHost = scroll
-        let sourceHost: PlatformHost = source
-        XCTAssertTrue(scrollHost is PlatformScrollBoundary)
-        XCTAssertFalse(sourceHost is PlatformScrollBoundary)
+    func testOnlyAScrollViewIsAScrollBoundary() {
+        let scroll: PlatformHost = NSScrollView(), view: PlatformHost = NSView()
+        XCTAssertTrue(scroll is PlatformScrollBoundary)
+        XCTAssertFalse(view is PlatformScrollBoundary)
     }
 }

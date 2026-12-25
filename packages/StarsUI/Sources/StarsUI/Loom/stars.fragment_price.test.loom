@@ -18,3 +18,11 @@ test "a valid amount closes with the nanotons" {
     handle("primary")
     expectCall("ui.done", args: [12500000000], count: 1)
 }
+
+test "a price typed with a comma counts to the last nanoton" {
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","])
+    handle("input", args: ["price", "2,01"])
+    expect(amountText == "2.01" && validAmount(amountText) == 2010000000)
+    handle("input", args: ["price", "0"])
+    expect(validAmount(amountText) == nil)
+}

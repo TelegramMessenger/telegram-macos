@@ -40,8 +40,12 @@ public final class WindowsWorkspace: DesktopWorkspace {
     public override func openURI(_ uri: String) -> Bool { shell.openURI(uri) }
 
     @discardableResult
-    public override func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool {
-        shell.openURI(device == .audio ? "ms-settings:privacy-microphone" : "ms-settings:privacy-webcam")
+    public override func openSettingsPage(_ page: PlatformSettingsPage) -> Bool {
+        switch page {
+        case .notifications: return shell.openURI("ms-settings:notifications")
+        case .microphone: return shell.openURI("ms-settings:privacy-microphone")
+        case .camera: return shell.openURI("ms-settings:privacy-webcam")
+        }
     }
 
     public override func openWithBrowser(_ urls: [URL], application: URL) {

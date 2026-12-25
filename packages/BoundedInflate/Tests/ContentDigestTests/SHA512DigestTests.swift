@@ -28,4 +28,17 @@ final class SHA512DigestTests: XCTestCase {
             XCTAssertEqual(hex((0..<count).map { UInt8(truncatingIfNeeded: $0 * 31 + 7) }), digest, "\(count) bytes")
         }
     }
+
+    func testPiecesOfEverySizeGiveTheSameDigest() {
+        let message = (0 ..< 1000).map { UInt8(truncatingIfNeeded: $0 &* 7) }
+        for length in [0, 1, 111, 112, 127, 128, 129, 1000] {
+            let whole = SHA512Digest.hash(Array(message.prefix(length)))
+            for piece in [1, 63, 127, 128, 129, 500] {
+                var stream = SHA512Digest.Stream()
+                for start in stride(from: 0, to: length, by: piece) { stream.update(Array(message[start ..< min(start + piece, length)])) }
+                XCTAssertEqual(stream.finalize(), whole, "\(length) by \(piece)")
+                XCTAssertEqual(stream.finalize(), whole)
+            }
+        }
+    }
 }

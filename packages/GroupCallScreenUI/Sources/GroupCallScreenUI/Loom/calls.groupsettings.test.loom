@@ -72,11 +72,14 @@ test "a field that already has the keyboard keeps it" {
 test "the push-to-talk shortcut joins the modifier, the keys in capitals and the mouse buttons" {
     scenario("pushToTalk")
     expect(element("shortcut").exists)
-    expect(shortcutText(["modifier": "⌘", "keys": ["k"], "mouse": [3]]) == "⌘K + MOUSE3")
+    expect(shortcutText(["system": "⌘", "modifier": "⌘", "keys": ["k"], "mouse": [3]]) == keyLabel("⌘K + MOUSE3"))
     expect(shortcutText(["modifier": "", "keys": ["a", "b"], "mouse": []]) == "A + B")
-    expect(shortcutText(["modifier": "⌥", "keys": [], "mouse": [3, 4]]) == "⌥ + MOUSE3 +  + MOUSE4")
+    expect(shortcutText(["modifier": "⌥", "keys": [], "mouse": [3, 4]]) == keyLabel("⌥ + MOUSE3 +  + MOUSE4"))
     expect(shortcutText(["modifier": "", "keys": [], "mouse": [5]]) == "MOUSE5")
-    expect(contains(element("shortcut").text, "⌥SPACE"))
+    expect(shortcutText(["system": "Super", "modifier": "⌘", "keys": ["k"], "mouse": []]) == "Super+K")
+    expect(shortcutText(["system": "Win", "modifier": "⌃⌘", "keys": ["k"], "mouse": []]) == "Win+" + keyLabel("⌃K"))
+    expect(shortcutText(["system": "Super", "modifier": "⌘", "keys": [], "mouse": [3]]) == "Super + MOUSE3")
+    expect(contains(element("shortcut").text, keyLabel("⌥SPACE")))
 }
 
 test "interrupted shortcut recording keeps the previous binding and allows a retry" {
@@ -86,20 +89,20 @@ test "interrupted shortcut recording keeps the previous binding and allows a ret
     handle("shortcutRecorded", args: [nil])
     expect(!editingShortcut)
     expectCall("ui.publish", count: 1)
-    expect(contains(element("shortcut").text, "⌥SPACE"))
+    expect(contains(element("shortcut").text, keyLabel("⌥SPACE")))
 
     tap("shortcutButton")
     expectCall("ui.publish", args: [["recordShortcut"]], count: 2)
-    handle("shortcutRecorded", args: [["modifier": "⌘", "keys": ["k"], "mouse": []]])
+    handle("shortcutRecorded", args: [["system": "⌘", "modifier": "⌘", "keys": ["k"], "mouse": []]])
     expect(!editingShortcut)
-    expectCall("ui.publish", args: [["saveShortcut", "⌘K"]], count: 1)
+    expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌘K")]], count: 1)
 }
 
 test "a recorded shortcut is saved with the text the old Swift code stored" {
-    handle("shortcutRecorded", args: [["modifier": "⌘", "keys": ["k"], "mouse": [3]]])
-    expectCall("ui.publish", args: [["saveShortcut", "⌘K + MOUSE3"]], count: 1)
+    handle("shortcutRecorded", args: [["system": "⌘", "modifier": "⌘", "keys": ["k"], "mouse": [3]]])
+    expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌘K + MOUSE3")]], count: 1)
     handle("shortcutRecorded", args: [["modifier": "⌥", "keys": [], "mouse": [3, 4]]])
-    expectCall("ui.publish", args: [["saveShortcut", "⌥ + MOUSE3 +  + MOUSE4"]], count: 1)
+    expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌥ + MOUSE3 +  + MOUSE4")]], count: 1)
     handle("shortcutRecorded", args: [["modifier": "", "keys": ["a", "b"], "mouse": []]])
     expectCall("ui.publish", args: [["saveShortcut", "A + B"]], count: 1)
 }

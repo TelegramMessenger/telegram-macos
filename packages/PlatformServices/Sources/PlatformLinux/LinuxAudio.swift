@@ -42,82 +42,38 @@ public struct LinuxOutputDevice: Equatable {
     }
 }
 
-private final class LinuxWatch: @unchecked Sendable {
-    private let native: LinuxNativeSound
-    let changed: () -> Void
-    private let lock = NSLock()
-    private var id: UInt32?
-    private var cancelled = false
-
-    init(native: LinuxNativeSound, changed: @escaping () -> Void) {
-        (self.native, self.changed) = (native, changed)
-    }
-
-    func connect() {
-        DispatchQueue.global().async { [self] in
-            let new = LinuxAudio.register(watcher: changed)
-            guard native.watch(new, LinuxAudio.changed) == LinuxNativeSound.live else { return LinuxAudio.unregister(new) }
-            end(lock.withLock {
-                guard !cancelled else { return new }
-                defer { id = new }
-                return id
-            })
-        }
-    }
-
-    func cancel() {
-        end(lock.withLock {
-            cancelled = true
-            defer { id = nil }
-            return id
-        })
-    }
-
-    private func end(_ id: UInt32?) {
-        guard let id else { return }
-        native.unwatch(id)
-        LinuxAudio.unregister(id)
-    }
-}
-
-public final class LinuxAudio: PlatformAudio {
+public final class LinuxAudio: DesktopAudio {
     private static let registry = NSLock()
     private static var last: UInt32 = 0
-    private static var pumps: [UInt32: () -> Void] = [:]
-    private static var watchers: [UInt32: () -> Void] = [:]
+    private static var listeners: [UInt32: () -> Void] = [:]
 
-    static let wants: LinuxNativeSound.Wants = { id in LinuxAudio.registry.withLock { LinuxAudio.pumps[id] }?() }
-    static let changed: LinuxNativeSound.Wants = { id in LinuxAudio.registry.withLock { LinuxAudio.watchers[id] }?() }
+    static let call: LinuxNativeSound.Wants = { id in LinuxAudio.registry.withLock { LinuxAudio.listeners[id] }?() }
 
-    static func register(pump: @escaping () -> Void) -> UInt32 {
+    static func register(_ listener: @escaping () -> Void) -> UInt32 {
         registry.withLock {
             last += 1
-            pumps[last] = pump
+            listeners[last] = listener
             return last
         }
     }
 
-    static func register(watcher: @escaping () -> Void) -> UInt32 {
-        registry.withLock {
-            last += 1
-            watchers[last] = watcher
-            return last
-        }
-    }
+    static func unregister(_ id: UInt32) { registry.withLock { listeners[id] = nil } }
 
-    static func unregister(_ id: UInt32) {
-        registry.withLock {
-            pumps[id] = nil
-            watchers[id] = nil
-        }
-    }
-
-    let native: LinuxNativeSound
-    private let lock = NSLock()
-    private var watches: [ObjectIdentifier: LinuxWatch] = [:]
+    private let native: LinuxNativeSound
 
     public init(native: LinuxNativeSound) {
         self.native = native
+        super.init(watch: { changed in
+            let id = LinuxAudio.register(changed)
+            guard native.watch(id, LinuxAudio.call) == LinuxNativeSound.live else {
+                LinuxAudio.unregister(id)
+                return nil
+            }
+            return PlatformBlockObservation {
+                native.unwatch(id)
+                LinuxAudio.unregister(id)
+            }
+        }, connect: { DispatchQueue.global().async(execute: $0) })
     }
 
     @discardableResult
@@ -125,24 +81,7 @@ public final class LinuxAudio: PlatformAudio {
         Platform.installAudio(LinuxAudio(native: native))
     }
 
-    public func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
-        guard (4000 ... 192_000).contains(format.sampleRate), (1 ... 2).contains(format.channels), native.served() else { return nil }
-        return LinuxPCMOutput(audio: self, format: format, speed: speed, gain: gain, source: source)
-    }
-
-    public func makeOutputClock() -> PlatformMediaClock { PortableMediaClock() }
-
-    public func makeHostClock() -> PlatformMediaClock { PortableMediaClock() }
-
-    public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {
-        let watch = LinuxWatch(native: native, changed: changed)
-        lock.withLock { watches[ObjectIdentifier(watch)] = watch }
-        watch.connect()
-        return PlatformBlockObservation { [weak self] in
-            watch.cancel()
-            self?.lock.withLock { self?.watches[ObjectIdentifier(watch)] = nil }
-        }
-    }
+    public override func device(for format: PlatformPCMFormat) -> DesktopSoundDevice? { native.served() ? LinuxSoundDevice(native, format) : nil }
 
     public func devices() -> [LinuxOutputDevice] {
         var names = [UInt8](repeating: 0, count: 16384)
@@ -154,142 +93,64 @@ public final class LinuxAudio: PlatformAudio {
             return LinuxOutputDevice(name: String(fields[1]), description: String(fields[2]), isDefault: fields[0] == "*")
         }
     }
-
-    func announce() {
-        lock.withLock { Array(watches.values) }.forEach { $0.changed() }
-    }
-
-    func renewWatches() {
-        lock.withLock { Array(watches.values) }.forEach { $0.connect() }
-    }
 }
 
-final class LinuxPCMOutput: PlatformPCMOutput {
-    private let audio: LinuxAudio
+private final class LinuxSoundDevice: DesktopSoundDevice {
     private let native: LinuxNativeSound
     private let format: PlatformPCMFormat
-    private let source: PlatformPCMSource
     private let lock = NSLock()
-    private let pumping = NSLock()
-    private var id: UInt32 = 0
-    private var opened = false
-    private var running = false
-    private var closed = false
-    private var lost = false
-    private var speed: Double
-    private var gain: Float
-    private var bytes: [UInt8] = []
+    private var opened: UInt32?
 
-    init(audio: LinuxAudio, format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) {
-        self.audio = audio
-        self.native = audio.native
-        self.format = format
-        self.source = source
-        self.speed = speed
-        self.gain = gain
-    }
+    init(_ native: LinuxNativeSound, _ format: PlatformPCMFormat) { (self.native, self.format) = (native, format) }
 
-    deinit {
-        guard opened, !closed else { return }
-        native.close(id)
-        LinuxAudio.unregister(id)
-    }
+    private var id: UInt32? { lock.withLock { opened } }
+    var isLive: Bool { id.map(native.state) == LinuxNativeSound.live }
 
-    var isRunning: Bool {
-        lock.withLock { running && !closed && !lost } && native.state(id) == LinuxNativeSound.live
-    }
-
-    func start() -> Bool {
-        let (isClosed, isOpened, wasLost) = lock.withLock { (closed, opened, lost) }
-        guard !isClosed, !wasLost else { return false }
-        if !isOpened {
-            let id = LinuxAudio.register(pump: { [weak self] in self?.pump() })
-            guard native.open(id, UInt32(format.sampleRate), UInt32(format.channels), LinuxAudio.wants) == LinuxNativeSound.live else {
-                LinuxAudio.unregister(id)
-                return false
-            }
-            let (speed, gain, wasClosed) = lock.withLock { () -> (Double, Float, Bool) in
-                (self.id, opened) = (id, true)
-                return (self.speed, self.gain, closed)
-            }
-            guard !wasClosed else {
-                native.close(id)
-                LinuxAudio.unregister(id)
-                return false
-            }
-            native.speed(id, speed)
-            native.gain(id, gain)
+    func open(_ wants: @escaping () -> Bool) -> Bool {
+        let id = LinuxAudio.register { _ = wants() }
+        guard native.open(id, UInt32(format.sampleRate), UInt32(format.channels), LinuxAudio.call) == LinuxNativeSound.live else {
+            LinuxAudio.unregister(id)
+            return false
         }
-        lock.withLock { running = !closed }
-        pump()
-        native.run(id, true)
-        guard isRunning else { return false }
-        if !isOpened { audio.renewWatches() }
+        lock.withLock { opened = id }
         return true
     }
 
-    func stop() {
-        let isOpened = lock.withLock { () -> Bool in
-            running = false
-            return opened
-        }
-        if isOpened { native.run(id, false) }
+    func run(_ source: PlatformPCMSource) -> Bool {
+        fill(from: source)
+        id.map { native.run($0, true) }
+        return isLive
     }
 
-    func close() {
-        let wasOpened = lock.withLock { () -> Bool in
-            (running, closed) = (false, true)
-            return opened
+    func fill(from source: PlatformPCMSource) {
+        guard let id else { return }
+        for _ in 0 ..< 16 {
+            let count = native.need(id)
+            guard count > 0 else { return }
+            var bytes = [UInt8](repeating: 0, count: count)
+            _ = source.render(into: &bytes, count: count)
+            guard native.put(id, bytes, count) >= 0 else { return }
         }
-        guard wasOpened else { return }
-        native.close(id)
-        pumping.withLock {}
-        LinuxAudio.unregister(id)
     }
 
-    func setSpeed(_ speed: Double) {
-        let isOpened = lock.withLock { () -> Bool in
-            self.speed = speed
-            return opened
-        }
-        if isOpened { native.speed(id, speed) }
-    }
-
-    func setVolume(_ gain: Float) {
-        let isOpened = lock.withLock { () -> Bool in
-            self.gain = gain
-            return opened
-        }
-        if isOpened { native.gain(id, gain) }
-    }
+    func interrupt() {}
+    func pause() { id.map { native.run($0, false) } }
 
     func reset(_ reposition: () -> Void) {
-        pumping.withLock {
-            if lock.withLock({ opened && !closed && !lost }) { native.flush(id) }
-            reposition()
-        }
+        id.map(native.flush)
+        reposition()
     }
 
-    private func pump() {
-        let failed = pumping.withLock { () -> Bool in
-            guard lock.withLock({ running && !closed && !lost }) else { return false }
-            for _ in 0 ..< 16 {
-                let count = native.need(id)
-                guard count > 0 else { break }
-                if bytes.count < count { bytes = [UInt8](repeating: 0, count: count) }
-                _ = source.render(into: &bytes, count: count)
-                guard native.put(id, bytes, count) >= 0 else { break }
-            }
-            return native.state(id) != LinuxNativeSound.live
-        }
-        if failed { fail() }
-    }
+    func setSpeed(_ speed: Double) { id.map { native.speed($0, speed) } }
+    func setVolume(_ gain: Float) { id.map { native.gain($0, gain) } }
 
-    private func fail() {
-        let first = lock.withLock { () -> Bool in
-            defer { (running, lost) = (false, true) }
-            return !lost && !closed
+    func close() {
+        let closing: UInt32? = lock.withLock {
+            defer { opened = nil }
+            return opened
         }
-        if first { audio.announce() }
+        guard let closing else { return }
+        native.close(closing)
+        LinuxAudio.unregister(closing)
     }
 }

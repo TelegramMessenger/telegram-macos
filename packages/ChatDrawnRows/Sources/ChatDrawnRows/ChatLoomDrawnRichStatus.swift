@@ -548,7 +548,7 @@ public enum ChatLoomDrawnRichMediaStatus {
         return element
     }
 
-    public static func addFile(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, message: Message, slot: String, rect: CGRect, top: CGFloat,
+    public static func addFile(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, message: Message, slot: String, rect: CGRect,
                         id: String, approximate: Bool, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let archives = file.resource is LocalFileArchiveMediaResource
@@ -559,8 +559,8 @@ public enum ChatLoomDrawnRichMediaStatus {
         let presentation = parameters.presentation
         let hasThumb = !file.previewRepresentations.isEmpty
         let leftInset: CGFloat = hasThumb ? 80 : 50
-        let center = top + floorToScreenPixels(System.backingScale, (rect.height - top) / 2)
-        let action = CGPoint(x: rect.minX + leftInset, y: rect.minY + (hasThumb ? center + 2 : top + 20))
+        let center = floorToScreenPixels(System.backingScale, rect.height / 2)
+        let action = CGPoint(x: rect.minX + leftInset, y: rect.minY + (hasThumb ? center + 2 : 20))
         let textual: Bool
         switch (status, snapshot.archive) {
         case (.Fetching, _), (.Paused, _), (.Local, _?), (_, .none?), (_, .waiting?): textual = true
@@ -576,10 +576,10 @@ public enum ChatLoomDrawnRichMediaStatus {
         }
         if hasThumb {
             guard let radial = fetching(status) else { return true }
-            return chrome.element(dark("\(id).tp", radial, frame: CGRect(x: rect.minX + 15, y: rect.minY + top + 15, width: diameter, height: diameter)))
+            return chrome.element(dark("\(id).tp", radial, frame: CGRect(x: rect.minX + 15, y: rect.minY + 15, width: diameter, height: diameter)))
         }
         let radial = fetching(status, minimum: 0.1) ?? Radial(state: "icon", progress: 0, icon: presentation.fileThumb)
-        return chrome.element(activity("\(id).fp", radial, frame: CGRect(x: rect.minX, y: rect.minY + top, width: diameter, height: diameter), presentation: presentation))
+        return chrome.element(activity("\(id).fp", radial, frame: CGRect(x: rect.minX, y: rect.minY, width: diameter, height: diameter), presentation: presentation))
     }
 
     public static func addMusic(_ file: TelegramMediaFile, parameters: ChatMediaMusicLayoutParameters, message: Message, slot: String, cover: CGRect,
@@ -683,15 +683,6 @@ public enum ChatLoomDrawnRichMediaStatus {
             return chrome.element(badge)
         }
         return true
-    }
-
-    public static func modelControl(file: TelegramMediaFile, message: Message, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) -> LoomNativeControl? {
-        let presentation = parameters?.presentation ?? .Empty
-        let restricted = (parameters as? ChatFileLayoutParameters)?.isCopyProtected == true || message.containsSecretMedia || message.isCopyProtected()
-        let fetch = ChatLoomDrawnRichFetch()
-        return ChatLoomModelPreview(context: context, file: file, presentation: presentation, restricted: restricted, fetch: {
-            fetch.disposable.set(messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: .init(message), file: file, userInitiated: true).start())
-        }, fallback: {})
     }
 }
 

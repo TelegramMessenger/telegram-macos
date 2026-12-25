@@ -81,7 +81,7 @@ enum Mockups {
         let meta: [String: Value] = ["presentation": .string(presentation.screenPresentation)]
         let holder = Holder()
         let state = try data(name, folder: folder)
-        guard let controller = LoomScreens.make(.binary(document.encoded()), environment: telegramLoomUI, account: nil, state: state, libraries: libraries(name, state: state, holder: holder), media: loomMenuMedia, images: LoomMockupImages(folder: folder, fallback: nil, decode: LoomEditorTools.decodeImage), meta: meta) as? LoomScreenHost else {
+        guard let controller = LoomScreens.make(.binary(document.encoded()), environment: telegramLoomUI, account: nil, state: state, libraries: libraries(name, state: state, holder: holder), media: LoomMediaControl.menuFactory(nil), images: LoomMockupImages(folder: folder, fallback: nil, decode: LoomEditorTools.decodeImage), meta: meta) as? LoomScreenHost else {
             throw DevInspectorError("mockup_failed", "The mockup could not be created.")
         }
         guard let screen = (controller as? LoomScreenModal)?.screen ?? controller as? LoomScreenController else {

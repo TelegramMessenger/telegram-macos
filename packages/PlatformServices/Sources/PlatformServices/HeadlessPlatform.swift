@@ -24,7 +24,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let input: PlatformInput
     let network: PlatformNetwork
     let passkeys: PlatformPasskeys
-    let glass: PlatformGlassFactory
+    let glass: PlatformGlassFactory = HeadlessGlass()
     let geocoder: PlatformGeocoder
     let captureProtection: PlatformCaptureProtection
     let screenSharing: PlatformScreenSharing?
@@ -57,7 +57,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
          videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
-         geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
+         geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
          captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
          modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
          systemProxy: PlatformSystemProxy? = nil) {
@@ -85,7 +85,6 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.fonts = fonts ?? HeadlessFonts()
         self.geocoder = geocoder ?? UnavailableGeocoder()
         self.sharing = sharing ?? HeadlessFilePanels()
-        self.glass = glass ?? HeadlessGlass()
         self.captureProtection = captureProtection ?? UnavailableCaptureProtection()
         ownCodeSigning = codeSigning
         self.screenSharing = screenSharing

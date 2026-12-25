@@ -10,6 +10,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils; import PlatformServices
 
@@ -80,7 +81,7 @@ extension GiftAlbumAssets {
     public func attach(_ screen: LoomScreenController) { screen.isEmbeddedPage = true }
 }
 
-public final class GiftAlbumAssets: LoomBoundLibrary {
+public final class GiftAlbumAssets: LoomBoundLibrary, LoomGiftAlbumHost {
     public typealias Gift = ProfileGiftsContext.State.StarGift
     private let context: any AccountContextProtocol
     public let peerId: PeerId

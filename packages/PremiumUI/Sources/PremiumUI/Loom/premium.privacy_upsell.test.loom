@@ -6,3 +6,9 @@ test "privacy prompts use the compact name from shared peer records" {
     expect(peerName(["user": [:]]) == "Deleted Account")
     expect(peerName(["title": "Team"]) == "Team")
 }
+
+test "the two buttons of the prompt have the same edges while the shimmer runs" {
+    scenario("readTime")
+    expect(element("premium").frame.x == element("privacy").frame.x)
+    expect(element("premium").frame.width == element("privacy").frame.width)
+}

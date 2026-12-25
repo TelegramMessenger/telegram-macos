@@ -229,6 +229,15 @@ class TelegramPackageTests(unittest.TestCase):
             self.assertGreater((output / "en.lproj/Localizable.strings").stat().st_size, 0)
             self.assertEqual({path.name for path in output.glob("*.lproj")}, {path.parent.name for path in (REPOSITORY / "Telegram-Mac").glob("*.lproj/Localizable.strings")})
 
+    def test_the_build_script_finds_its_neighbours_when_it_is_loaded_from_elsewhere(self):
+        path = [entry for entry in sys.path if Path(entry).resolve() != HOST]
+        self.addCleanup(os.chdir, os.getcwd())
+        with tempfile.TemporaryDirectory() as elsewhere, patch.object(sys, "path", path), patch.dict(sys.modules):
+            sys.modules.pop("mac", None)
+            os.chdir(elsewhere)
+            self.assertEqual(package.load(HOST / "build.py").mac.__file__, str(HOST / "mac.py"))
+            os.chdir(REPOSITORY)
+
     def test_the_engine_is_staged_and_the_build_script_runs(self):
         app = package.App(HOST)
         with patch.object(package, "run") as run, patch.dict(os.environ, {"TELEGRAM_ENGINE": ""}):

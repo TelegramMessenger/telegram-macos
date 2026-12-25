@@ -33,9 +33,9 @@ public enum SystemSettingsCategory : String {
 public func openSystemSettings(_ category: SystemSettingsCategory) {
     switch category {
     case .microphone:
-        Platform.current.workspace.openCapturePrivacySettings(for: .audio)
+        Platform.current.workspace.openSettingsPage(.microphone)
     case .camera:
-        Platform.current.workspace.openCapturePrivacySettings(for: .video)
+        Platform.current.workspace.openSettingsPage(.camera)
     case .storage:
         Platform.current.workspace.launchApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/System Information.app"), activates: true, addsToRecentItems: true)
     case .inputMonitoring:
@@ -46,9 +46,7 @@ public func openSystemSettings(_ category: SystemSettingsCategory) {
             Platform.current.workspace.open(url)
         }
     case .notifications:
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
-            Platform.current.workspace.open(url)
-        }
+        Platform.current.workspace.openSettingsPage(.notifications)
     default:
         break
     }

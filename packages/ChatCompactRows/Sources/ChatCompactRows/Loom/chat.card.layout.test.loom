@@ -49,6 +49,12 @@ test "File preview gives the date its own row only when transfer text intersects
     expect(!plan.below)
     handle("music", args: [["size": [180, 40], "stamp": [45, 16], "below": true]])
     expect(plan.below)
+    handle("music", args: [["size": [320, 318], "fileTop": 248, "stamp": [45, 16], "m": ["rowTopOffset": 6, "timestampBottomInset": 4],
+        "previewStatusHeight": 17, "below": true]])
+    expect(!plan.below)
+    handle("music", args: [["size": [320, 318], "fileTop": 248, "stamp": [45, 16], "m": ["rowTopOffset": 6, "timestampBottomInset": 4],
+        "previewStatusHeight": 18, "below": true]])
+    expect(plan.below)
 }
 
 test "A sponsored card hugs its content on the leading side" {

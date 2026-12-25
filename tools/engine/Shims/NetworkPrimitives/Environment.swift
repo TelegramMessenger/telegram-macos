@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 private func hexString(_ data: Data) -> String {
     return data.map { String(format: "%02x", $0) }.joined()
@@ -241,7 +242,7 @@ public final class MTApiEnvironment: NSObject {
         self.deviceModel = deviceModelName ?? model ?? "Desktop"
         self.systemVersion = "\(system) \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
         self.appVersion = "1.0"
-        self.systemLangCode = Locale.preferredLanguages.first ?? "en"
+        self.systemLangCode = SystemLanguage.current.regionalIdentifier
         self.langPack = "macos"
         self.langPackCode = ""
         super.init()

@@ -166,6 +166,23 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertNotEqual(session.textFont(at: 0).face.weight, session.textFont(at: 4).face.weight)
     }
 
+    func testFormattingRightAfterSelectingFormatsTheSelection() {
+        session.typeText("one two")
+        XCTAssertTrue(press("a", .command))
+        session.inputApplyTransform(.attribute(.bold))
+        XCTAssertEqual(session.interactions.presentation.attributes, [.bold(0 ..< 7)])
+        XCTAssertEqual(session.interactions.presentation.selectionRange, 0 ..< 7)
+        XCTAssertEqual(session.string(), "one two")
+    }
+
+    func testFormattedTextInsertedRightAfterSelectingReplacesTheSelection() {
+        session.typeText("one two")
+        XCTAssertTrue(press("a", .command))
+        session.insertText(ChatTextInputState(inputText: "three", selectionRange: 5 ..< 5, attributes: [.bold(0 ..< 5)]).textInputState())
+        XCTAssertEqual(session.string(), "three")
+        XCTAssertEqual(session.interactions.presentation.attributes, [.bold(0 ..< 5)])
+    }
+
     func testAQuoteMakesRoomAndKeepsItsTextInside() {
         session.set(ChatTextInputState(inputText: "before\nquoted\nafter", selectionRange: 0 ..< 0, attributes: []))
         let plain = session.textRect(forCharacterRange: NSRange(location: 7, length: 1))

@@ -17,6 +17,7 @@ import gifts
 import ui
 import text
 
+import amounts from "telegram:amounts"
 import "./stars.amounts.loom"
 
 state amountText = ""
@@ -52,12 +53,6 @@ func buttonFor(updating) = [
     "destructive": false,
     "loading": submitted
 ]
-func filterTonInput(raw) {
-    let kept = join(regexFindAll(raw, "[0-9.,]+", 4096) ?? [], "")
-    let whole = regexExtract(kept, "^[0-9]*") ?? ""
-    let fraction = join(regexFindAll(substring(kept, count(whole) + 1), "[0-9]+", 4096) ?? [], "")
-    return count(whole) == count(kept) ? whole : whole + "." + substring(fraction, 0, min(2, count(fraction)))
-}
 func starsPrice(ton) {
     let stars = floor(ton * tonUsd() / 0.013)
     return stars < 9200000000000000000 ? str(stars) : ""
@@ -84,7 +79,7 @@ func quoteFor(raw, saleCurrency) {
     let value = text.double(raw) ?? 0
     let minimum = ton ? (tonMin ?? 10000000) / 1000000000 : (starsMin ?? 125)
     let maximum = ton ? (tonMax ?? 1000000000000000) / 1000000000 : (starsMax ?? 100000)
-    let amount = ton ? entryNanotons(substring(raw, 0, 1) == "." ? "0" + raw : raw) : parseInt(raw)
+    let amount = ton ? amounts.typedNanotons(raw) : parseInt(raw)
     let commission = commissionFor(ton)
     let projected = amount != nil ? payoutUnits(amount, round(commission * 10000)) : floor(value * commission * (ton ? 1000000000 : 1))
     let percent = round(commission * 10000) / 100
@@ -110,7 +105,7 @@ on appear() {
 
 on input(id, raw) {
     if id == "amount" {
-        let filtered = currency == "ton" ? filterTonInput(raw) : text.digits(raw)
+        let filtered = currency == "ton" ? amounts.typedGrams(raw, 2) : text.digits(raw)
         if filtered != amountText {
             amountText = filtered
         }

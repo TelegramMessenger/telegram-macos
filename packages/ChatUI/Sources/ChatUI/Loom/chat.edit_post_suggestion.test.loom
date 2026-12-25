@@ -9,6 +9,9 @@ test "New offer waits for balances and uses the default Stars limits" {
     expect(element("currency").visible)
     expect(element("estimate").text == "~0.06")
     handle("input", args: ["0"])
+    expect(state("amountText") == "0")
+    handle("primary")
+    expectCall("ui.shake", args: ["price"], count: 1)
     expect(state("amountText") == "5")
     handle("input", args: ["123456789012345678901"])
     expect(state("amountText") == "10000")
@@ -111,6 +114,52 @@ test "Unknown currency uses the Stars rules and invalid nanostars leave the fiel
     expect(element("price").visible)
     handle("input", args: ["5"])
     expect(state("amountText") == "5" && state("button").title == "Offer 5 Stars")
+}
+
+test "An offer in Stars is the number typed, and the minimum waits for the button" {
+    set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: [""])
+    expect(state("amountText") == "")
+    type("price", "1")
+    expect(state("amountText") == "1")
+    type("price", "0")
+    expect(state("amountText") == "10" && state("button").title == "Offer 10 Stars")
+    handle("input", args: ["1a"])
+    expect(state("amountText") == "1")
+    handle("primary")
+    expect(state("amountText") == "5")
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "XTR", "amount": 5, "nanos": 0, "date": nil]], count: 1)
+}
+
+test "An offer in TON takes two decimals after a point or a comma" {
+    set(currency: "TON", channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 90000000000000])
+    type("price", "2")
+    type("price", ",")
+    type("price", "7")
+    type("price", "5")
+    type("price", "9")
+    expect(state("amountText") == "2.75" && state("button").title == "Offer 2.75 TON")
+    handle("input", args: ["0.5"])
+    handle("primary")
+    expect(state("amountText") == "1" && amount() == 1000000000)
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["1250.75"])
+    handle("refresh")
+    expect(state("amountText") == "1250.75" && state("button").title == "Offer 1,250.75 TON")
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "TON", "amount": 1250750000000, "nanos": 0, "date": nil]], count: 1)
+    handle("input", args: ["99999999999999999999"])
+    expect(state("amountText") == "10000" && amount() == 10000000000000)
+}
+
+test "A counteroffer below the minimum that nobody touched goes out as it came" {
+    set(mode: "suggest", opening: ["currency": "TON", "amount": 500000000, "nanos": 0], channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "TON", "amount": 500000000, "nanos": 0, "date": nil]], count: 1)
 }
 
 test "TON balances keep the legacy currency formatter's comma grouping and two cut decimals" {

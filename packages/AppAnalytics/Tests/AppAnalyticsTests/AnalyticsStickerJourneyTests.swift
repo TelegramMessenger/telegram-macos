@@ -41,8 +41,8 @@ final class AnalyticsStickerJourneyTests: AnalyticsFlowTestCase {
         assertPayload(["destination": .string("existing_pack")], steps: ["attempt", "open_sticker_picker", "sticker_selected", "submit", "accepted"], absent: ["image_mode"])
 
         let whole = task(analytics, entry: .packAddImage)
-        whole.imageSelected(); whole.preparedWithoutEditor(); whole.beginSubmission()?.complete { .accepted }
-        assertPayload(["image_mode": .string("whole_image")], steps: ["attempt", "open_image_picker", "image_selected", "prepared", "submit", "accepted"])
+        whole.imageSelected(); whole.editorShown(); whole.editorApplied(mode: .wholeImage); whole.beginSubmission()?.complete { .accepted }
+        assertPayload(["image_mode": .string("whole_image")], steps: ["attempt", "open_image_picker", "image_selected", "open_editor", "apply_editor", "submit", "accepted"])
 
         let rename = task(analytics, entry: .packRename)
         rename.blocked(.emptyName); rename.cancelNaming(); rename.nameAccepted(); XCTAssertNil(rename.beginSubmission())

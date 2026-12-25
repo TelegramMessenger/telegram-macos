@@ -34,7 +34,7 @@ final class UnicodeDraftTests: XCTestCase {
         let control = LoomRichInputControl(initial, changed: { updates.append($0) })
         control.view.frame = CGRect(x: 0, y: 0, width: 300, height: 80)
         control.update(initial, theme: .light, animated: false)
-        let view = try XCTUnwrap(control.responder.flatMap(ChatInputTextView.owner(of:))?.textView)
+        let view = try XCTUnwrap(control.focusTarget.flatMap(ChatInputTextView.owner(of:))?.textView)
         XCTAssertEqual(Array(view.string.utf16), Array(composed.utf16))
         control.update(try field(decomposed), theme: .light, animated: false)
         XCTAssertEqual(Array(view.string.utf16), Array(decomposed.utf16))

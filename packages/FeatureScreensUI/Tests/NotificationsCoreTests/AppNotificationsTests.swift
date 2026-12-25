@@ -1,0 +1,283 @@
+import HiddenChats
+import InAppSettings
+import Localization
+import LoomUI
+import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import TelegramTheme
+import XCTest
+@testable import NotificationRules
+@testable import NotificationsCore
+
+final class AppNotificationsTests: XCTestCase {
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("AppNotificationsTests-\(UUID().uuidString)")
+    private let ann = testUser(2, first: "Ann"), bob = testUser(3, first: "Bob"), guide = testUser(4, first: "Guide", botFlags: [.hasForum])
+    private let family = TelegramGroup(id: testPeerId(Namespaces.Peer.CloudGroup, 5), title: "Family", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1)
+    private let server = UpdatesServer(), center = RecordingNotifications(), screenLocked = ValuePromise(false), previous = Platform.current
+    private var offline: OfflineAccount!, notifications: AppNotifications!, listener: NotificationListener!
+    private var isKeyWindow = false, isLocked = false, waiting: [() -> Void] = [], opened: [[String: Any]] = []
+    private var windowChecks = 0, attention = 0, rewrites = false, reported: [String] = []
+
+    override class func setUp() {
+        super.setUp()
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 1, height: 1)) }, icons: generateIcons(from:bubbled:), setDefaultTheme: setDefaultTheme(for:), liteMode: { .standart }, darkAppearance: { theme }))
+        setDefaultTheme()
+    }
+
+    override func setUpWithError() throws {
+        let texts = ["LockedPreview": "New message", "MarkAsRead": "Mark as Read", "Reply": "Reply", "Input.Reply": "Write a reply"]
+        let english = TelegramCore.Localization(version: 0, entries: texts.map { .string(key: "Notification." + $0, value: $1) })
+        applyUILocalization(LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: english, customPluralizationCode: nil), secondaryComponent: nil))
+        Platform.install(Platform.headless(notifications: center))
+        let own = testUser(1, first: "Own"), peers: [Peer] = [own, ann, bob, guide, family]
+        offline = try OfflineAccount.open(at: root.path, server: server, in: self) { transaction in
+            transaction.updatePeersInternal(peers) { $1 }
+            transaction.updateCurrentPeerNotificationSettings(Dictionary(uniqueKeysWithValues: peers.map { ($0.id, TelegramPeerNotificationSettings.defaultSettings) }))
+            for peer in peers {
+                transaction.updatePeerChatListInclusion(peer.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+                transaction.resetIncomingReadStates([peer.id: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 0, count: 0, markedUnread: false)]])
+            }
+        }
+        var host = NotificationHost(account: { [unowned self] in $0 == offline.account.id ? offline.account : nil }, isKeyWindow: { [unowned self] _ in isKeyWindow },
+                                    requestsAttention: { [unowned self] in attention += 1; return false }, open: { [unowned self] in opened.append($0) })
+        host.isLocked = { [unowned self] in isLocked }
+        host.whenUnlocked = { [unowned self] in if isLocked { waiting.append($0) } else { $0() } }
+        host.sound = { "Played \($0)" }
+        host.rewrite = { [unowned self] _, text in rewrites ? .single(text + "!") : nil }
+        host.sent = { [unowned self] in reported.append($1) }
+        notifications = AppNotifications(host)
+        NotificationListenerHooks.install(NotificationListenerHooks(isKeyWindow: { [unowned self] _ in windowChecks += 1; return isKeyWindow }, deliver: { [unowned self] in notifications.deliver($0) }))
+        listener = NotificationListener(accountManager: offline.manager, screenLocked: screenLocked.get())
+        follow([offline.account])
+        offline.account.shouldBeServiceTaskMaster.set(.single(.always))
+        offline.account.resetStateManagement()
+        var isInStep = false
+        _ = (offline.account.stateManager.isUpdating |> filter { !$0 } |> take(1) |> deliverOnMainQueue).start(completed: { isInStep = true })
+        wait("the first difference") { isInStep }
+    }
+
+    override func tearDown() {
+        follow([])
+        DeliveredNotifications.queue.sync {}
+        change { _ in }
+        Postbox.sharedQueue.sync {}
+        HiddenChatsContext.remove(accountId: offline.account.id)
+        (listener, notifications, offline) = (nil, nil, nil)
+        Platform.install(previous)
+        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
+        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        super.tearDown()
+    }
+
+    private func follow(_ accounts: [Account]) { listener.updateAccounts((accounts.first, accounts.map { ($0.id, $0) })) }
+
+    private func wait(_ what: String, line: UInt = #line, until done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(20)
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        XCTAssertTrue(done(), what, line: line)
+    }
+
+    private func change(_ update: @escaping (Transaction) -> Void) {
+        var done = false
+        _ = (offline.account.postbox.transaction(update) |> deliverOnMainQueue).start(completed: { done = true })
+        wait("change") { done }
+    }
+
+    private func shown(_ count: Int = 1, line: UInt = #line) -> [PlatformNotificationRequest] {
+        wait("\(count) notifications", line: line) { center.posted.count >= count }
+        return center.posted
+    }
+
+    private func respond(_ response: PlatformNotificationResponse, to message: MessageId, source: MessageId? = nil, account: Int64? = nil) {
+        var userInfo: [String: Any] = ["accountId": account ?? offline.account.id.int64, "timestamp": Int32(1)]
+        setNotificationMessageId(message, for: "reply", in: &userInfo)
+        if let source { setNotificationMessageId(source, for: "source", in: &userInfo) }
+        center.delegate?.platformNotification(PlatformDeliveredNotification(identifier: "shown", userInfo: userInfo), didReceive: response)
+    }
+
+    private func store(_ id: Int32, in chat: Peer, threadId: Int64? = nil) -> MessageId {
+        let messageId = MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: id)
+        change { transaction in
+            _ = transaction.addMessages([StoreMessage(id: messageId, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: [.Incoming], tags: [], globalTags: [], localTags: [],
+                                                      forwardInfo: nil, authorId: chat.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
+        }
+        return messageId
+    }
+
+    private func sent(to chat: Peer) -> [Message] {
+        var messages: [Message] = []
+        change { $0.withAllMessages(peerId: chat.id, namespace: Namespaces.Message.Local) { messages.append($0); return true } }
+        return messages
+    }
+
+    func testANewMessageIsShownWithAReplyAndASound() throws {
+        server.send("Hello", from: ann.id, id: 1)
+        let shown = try XCTUnwrap(shown().first)
+        XCTAssertEqual([shown.title, shown.body, shown.categoryIdentifier, shown.dismissButtonTitle], ["Ann", "Hello", "reply", "Mark as Read"])
+        XCTAssertEqual(NotificationOpening(shown.userInfo), .message(offline.account.id, MessageId(peerId: ann.id, namespace: Namespaces.Message.Cloud, id: 1), source: nil, thread: nil))
+        XCTAssertEqual(center.categories.map(\.identifier), ["reply"])
+        XCTAssertEqual(center.categories.first?.reply?.placeholder, "Write a reply")
+    }
+
+    func testAMessageThatMustNotDisturbIsNotShown() {
+        let muted = TelegramPeerNotificationSettings(muteState: .muted(until: .max), messageSound: .default, displayPreviews: .default, storySettings: .default), ann = ann.id
+        change { $0.updateCurrentPeerNotificationSettings([ann: muted]) }
+        server.send("Muted", from: ann, id: 1)
+        server.send("Quiet", from: bob.id, id: 2, silent: true)
+        _ = self.shown()
+        server.send("Loud", from: bob.id, id: 3)
+        let shown = shown(2)
+        XCTAssertEqual(shown.map(\.body), ["Quiet", "Loud"])
+        XCTAssertEqual(shown.map(\.title), ["Bob 🔕", "Bob"])
+        XCTAssertEqual(shown.map { $0.soundName != nil }, [false, true])
+    }
+
+    func testALockedScreenHidesTheTextAndTheReply() throws {
+        screenLocked.set(true)
+        server.send("Secret", from: ann.id, id: 1)
+        let shown = try XCTUnwrap(shown().first)
+        XCTAssertFalse(shown.title.contains("Ann"))
+        XCTAssertEqual([shown.body, shown.categoryIdentifier, shown.soundName], ["New message", nil, nil])
+        XCTAssertNil(shown.image)
+    }
+
+    func testTheWindowInFrontShowsNothingUnlessTheSettingAllowsIt() {
+        isKeyWindow = true
+        server.send("Seen", from: ann.id, id: 1)
+        wait("the look at the window") { windowChecks == 1 }
+        XCTAssertEqual(center.posted.count, 0)
+        listener.showNotificationsOutOfFocus = false
+        server.send("Always", from: ann.id, id: 2)
+        XCTAssertEqual(shown().map(\.body), ["Always"])
+    }
+
+    func testAHiddenChatStaysHidden() {
+        let ann = ann.id
+        _ = HiddenChatsStorage.update(postbox: offline.account.postbox, userId: offline.account.peerId) { $0.adding([ann]) }.start()
+        wait("hidden") { HiddenChatsContext.context(for: offline.account).current.hiddenPeerIds.contains(ann) }
+        server.send("Private", from: ann, id: 1)
+        server.send("Open", from: bob.id, id: 2)
+        XCTAssertEqual(shown().map(\.body), ["Open"])
+    }
+
+    func testARemovedAccountShowsNothing() {
+        server.send("Before", from: ann.id, id: 1)
+        _ = shown()
+        follow([])
+        var isHeard = false
+        let messages = (offline.account.stateManager.notificationMessages |> filter { !$0.isEmpty } |> take(1) |> deliverOnMainQueue).start(completed: { isHeard = true })
+        defer { messages.dispose() }
+        server.send("After", from: ann.id, id: 2)
+        wait("the message") { isHeard }
+        follow([offline.account])
+        change { _ in }
+        server.send("Again", from: ann.id, id: 3)
+        XCTAssertEqual(shown(2).map(\.body), ["Before", "Again"])
+    }
+
+    func testSwitchedOffPreviewsHideTheText() {
+        var isSaved = false
+        _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.withUpdatedDisplayPreviews(false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
+        wait("the setting") { isSaved }
+        server.send("Private", from: ann.id, id: 1)
+        XCTAssertEqual(shown().map { [$0.title, $0.body] }, [["Ann", "New message"]])
+    }
+
+    func testPermissionIsAskedOnceAndRespected() {
+        center.status = .notDetermined
+        server.send("First", from: ann.id, id: 1)
+        XCTAssertEqual(shown().map(\.body), ["First"])
+        center.status = .denied
+        notifications.deliver(PlatformNotificationRequest(identifier: "denied", title: "Ann", body: "Second"))
+        center.status = .authorized
+        notifications.deliver(PlatformNotificationRequest(identifier: "silent", title: "Ann", body: "Third"))
+        notifications.deliver(PlatformNotificationRequest(identifier: "loud", title: "Ann", body: "Fourth", soundName: "chime"))
+        XCTAssertEqual(center.posted.map(\.body), ["First", "Third", "Fourth"])
+        XCTAssertEqual(center.posted.suffix(2).map(\.soundName), [nil, "Played chime"])
+        XCTAssertEqual(center.questions, 1)
+    }
+
+    func testARefusedPermissionAndSwitchedOffSoundsAreRespected() {
+        (center.status, center.grants) = (.notDetermined, false)
+        notifications.deliver(PlatformNotificationRequest(identifier: "refused", title: "Ann", body: "Refused"))
+        XCTAssertTrue(center.posted.isEmpty)
+        (center.status, center.sounds) = (.authorized, false)
+        notifications.deliver(PlatformNotificationRequest(identifier: "quiet", title: "Ann", body: "Quiet", soundName: "chime"))
+        XCTAssertEqual(center.posted.map { [$0.body, $0.soundName] }, [["Quiet", nil]])
+    }
+
+    func testAttentionIsForAWindowBehindAnotherOneOnly() {
+        let notification = PlatformDeliveredNotification(identifier: "shown", userInfo: ["accountId": offline.account.id.int64])
+        for isKey in [false, true] {
+            isKeyWindow = isKey
+            center.delegate?.platformNotificationDelivered(notification)
+            XCTAssertEqual(attention, 1)
+        }
+    }
+
+    func testAReplyToACommentGoesToItsGroupAndTheAppMayChangeIt() {
+        let comment = store(2, in: family)
+        rewrites = true
+        respond(.replied("Thanks"), to: MessageId(peerId: bob.id, namespace: Namespaces.Message.Cloud, id: 5), source: comment)
+        wait("the reply") { sent(to: family).map(\.text) == ["Thanks!"] }
+        XCTAssertTrue(sent(to: bob).isEmpty)
+        XCTAssertEqual(reported, ["Thanks!"])
+    }
+
+    func testAReplyGoesToTheChatTheGroupMessageAndTheTopic() {
+        let direct = store(1, in: ann), grouped = store(2, in: family), topic = store(9, in: guide, threadId: 7)
+        for message in [direct, grouped, topic] { respond(.replied("Answer \(message.id)"), to: message) }
+        let chats: [Peer] = [ann, family, guide]
+        wait("three replies") { chats.allSatisfy { sent(to: $0).count == 1 } }
+        let replies = chats.flatMap { sent(to: $0) }
+        XCTAssertEqual(replies.map(\.text), ["Answer 1", "Answer 2", "Answer 9"])
+        XCTAssertEqual(replies.map { ($0.attributes.first { $0 is ReplyMessageAttribute } as? ReplyMessageAttribute)?.messageId.id }, [nil, 2, 7])
+        XCTAssertEqual(replies.last?.threadId, 7)
+        XCTAssertTrue(opened.isEmpty)
+    }
+
+    func testAReplyWaitsForTheUnlock() {
+        let message = store(1, in: ann)
+        isLocked = true
+        respond(.replied("Later"), to: message)
+        XCTAssertEqual(sent(to: ann).count, 0)
+        isLocked = false
+        waiting.forEach { $0() }
+        wait("the reply") { sent(to: ann).map(\.text) == ["Later"] }
+    }
+
+    func testMarkAsReadReadsTheChat() throws {
+        server.send("Hello", from: ann.id, id: 1)
+        let shown = try XCTUnwrap(shown().first), markAsRead = { [center] in
+            center.delegate?.platformNotification(PlatformDeliveredNotification(identifier: shown.identifier, userInfo: shown.userInfo), didReceive: .dismissedWithButton)
+        }
+        XCTAssertEqual(unread(ann), 1)
+        isLocked = true
+        markAsRead()
+        XCTAssertEqual(unread(ann), 1)
+        isLocked = false
+        let cleared = DeliveredNotifications.clearRead(of: offline.account)
+        defer { cleared.dispose() }
+        markAsRead()
+        wait("read") { unread(ann) == 0 }
+        wait("removed") { center.removed == [shown.identifier] }
+    }
+
+    func testOpeningAndAnUnknownAccountStayWithTheApp() {
+        let message = store(1, in: ann)
+        respond(.opened, to: message)
+        XCTAssertEqual(opened.count, 1)
+        respond(.replied("Lost"), to: message, account: 99)
+        respond(.dismissedWithButton, to: message, account: 99)
+        XCTAssertEqual(sent(to: ann).count, 0)
+        XCTAssertEqual(unread(ann), 1)
+    }
+
+    private func unread(_ chat: Peer) -> Int32 {
+        var count: Int32 = 0
+        change { count = $0.getCombinedPeerReadState(chat.id)?.count ?? 0 }
+        return count
+    }
+}

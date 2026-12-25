@@ -3,18 +3,12 @@ meta priority = "medium"
 meta navigationTitleState = "title"
 
 import ui
-import format
-import time
+import "./business.shared.loom"
 
 state day = ["open": false, "hours": []]
 state title = ""
 state editing = -1
 
-func timeTimestamp(m, offset) = 1705276800 + (((m % 1440) + 1440) % 1440) * 60 - offset
-func formatTime(m) {
-    let t0 = timeTimestamp(m, time.tzOffset(1705276800))
-    return format.time(timeTimestamp(m, time.tzOffset(t0))) ?? ""
-}
 func nextStart() = count(day.hours) == 0 ? 540 : last(day.hours).to + 1
 func canAdd() = nextStart() < 1439
 

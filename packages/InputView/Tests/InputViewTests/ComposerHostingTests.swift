@@ -1,45 +1,56 @@
+import Foundation
+#if os(macOS)
 import AppKit
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomAppKit
+#endif
 import XCTest
 @testable import InputView
 @testable import ChatInputText
+import Colors; import FoundationUtils
+import LoomCore
+import LoomUI
+import PlatformServices
 
 final class ComposerHostingTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        prepareEditors()
+    }
+
     func testTheLoomEditorOwnsFocusAndReleasesWithItsOwner() throws {
-        _ = NSApplication.shared
         weak var releasedOwner: ChatInputTextView?
-        weak var releasedEditor: MacTextEditor?
-        var retainedEditor: MacTextEditor?
+        weak var releasedEditor: PlatformTextEditor?
+        var retainedEditor: PlatformTextEditor?
 
         try autoreleasepool {
             let frame = NSRect(x: 0, y: 0, width: 300, height: 80)
-            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
+            let window = EditorWindow(frame.size)
             defer { window.close() }
             let input = ChatInputTextView(frame: frame)
-            let editor = input.loomEditor
-            window.contentView?.addSubview(input.scrollView)
+            let editor = input.textView
+            let view = input.editorMount.view
+            window.add(input.scrollView)
             releasedOwner = input
             releasedEditor = editor
 
             XCTAssertIdentical(ChatInputTextView.owner(of: editor), input)
-            XCTAssertIdentical(ChatInputTextView.owner(of: editor.view), input)
+            XCTAssertIdentical(ChatInputTextView.owner(of: view), input)
             let document = try XCTUnwrap(input.scrollView.documentView)
-            XCTAssertTrue(editor.view.isDescendant(of: document))
-            XCTAssertIdentical(editor.view.documentTextInput, editor.editor)
-            XCTAssertTrue(window.makeFirstResponder(input.editorResponder))
-            XCTAssertIdentical(window.firstResponder, editor.view)
-            XCTAssertTrue(window.hasEditableTextResponder)
+            XCTAssertTrue(view.isDescendant(of: document))
+            XCTAssertNotNil((view as? LoomView)?.documentTextInput)
+            XCTAssertTrue(window.focus(input.editorResponder))
+            XCTAssertTrue(window.focuses(view))
+            XCTAssertTrue(window.takesTyping)
             editor.isEditable = false
-            XCTAssertFalse(window.hasEditableTextResponder)
+            XCTAssertFalse(window.takesTyping)
             editor.isEditable = true
 
-            XCTAssertTrue(window.makeFirstResponder(nil))
-            XCTAssertFalse(window.hasEditableTextResponder)
+            XCTAssertTrue(window.focus(nil))
+            XCTAssertFalse(window.takesTyping)
             input.scrollView.removeFromSuperview()
             input.scrollView.documentView = nil
-            editor.view.removeFromSuperview()
-            XCTAssertNil(editor.view.window)
+            view.removeFromSuperview()
+            XCTAssertNil(view.window)
             retainedEditor = editor
         }
 
@@ -54,8 +65,8 @@ final class ComposerHostingTests: XCTestCase {
         XCTAssertNil(releasedEditor)
     }
 
+    #if os(macOS)
     func testPasteIsOfferedForAClipboardThatHoldsOnlyAnImage() {
-        _ = NSApplication.shared
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         pasteboard.clearContents()
@@ -72,28 +83,23 @@ final class ComposerHostingTests: XCTestCase {
             XCTAssertFalse(input.loomEditor.view.validateUserInterfaceItem(paste))
         }
     }
+    #endif
 
     func testSendSnapshotDrawsTheDraftWithoutItsCaret() throws {
-        _ = NSApplication.shared
         let frame = NSRect(x: 0, y: 0, width: 180, height: 46)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = EditorWindow(frame.size)
         defer { window.close() }
         let input = ChatInputTextView(frame: frame)
-        window.contentView?.addSubview(input.scrollView)
-        input.attributedText = NSAttributedString(string: "MMMM", attributes: [.font: LoomFont.systemFont(ofSize: 16), .foregroundColor: PlatformColor(0xff0000).nsColor])
+        window.add(input.scrollView)
+        input.attributedText = NSAttributedString(string: "MMMM", attributes: [.font: LoomFont.systemFont(ofSize: 16), .foregroundColor: PlatformColor(0xff0000).ink])
         input.updateLayout(size: frame.size, textHeight: input.textHeightForWidth(frame.width), transition: .immediate)
-        XCTAssertTrue(window.makeFirstResponder(input.editorResponder))
+        XCTAssertTrue(window.focus(input.editorResponder))
         input.textView.caretColor = PlatformColor(0x0000ff)
-        let image = NSBitmapImageRep(cgImage: try XCTUnwrap(input.caretlessSnapshot()))
         var ink = 0
         var caret = 0
-        for y in 0..<image.pixelsHigh {
-            for x in 0..<image.pixelsWide {
-                guard let pixel = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), pixel.alphaComponent > 0.5 else { continue }
-                if pixel.redComponent - pixel.blueComponent > 0.5 { ink += 1 }
-                if pixel.blueComponent - pixel.redComponent > 0.5 { caret += 1 }
-            }
+        for pixel in snapshotPixels(try XCTUnwrap(input.caretlessSnapshot())) where pixel.alpha > 0.5 {
+            if pixel.red - pixel.blue > 0.5 { ink += 1 }
+            if pixel.blue - pixel.red > 0.5 { caret += 1 }
         }
         XCTAssertGreaterThan(ink, 10)
         XCTAssertEqual(caret, 0)

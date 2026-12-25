@@ -1,5 +1,4 @@
 import format
-import text
 
 func trimmedDecimals(value, digits) {
     let dot = indexOf(value, ".")
@@ -15,24 +14,6 @@ func tonCurrencyText(nanotons) = trimmedDecimals(format.currency(nanotons, "TON"
 func tonDisplayText(nanotons) = formatUnits(nanotons, 9, 9) + " TON"
 
 func fiatEstimate(value, rate) = value > 0 ? "~$" + (value * rate < 0.01 ? "0" : trimmedDecimals(format.double(value * rate) ?? "", 2)) : ""
-
-func entryNanotons(raw) {
-    let parts = split(replace(raw, ",", "."), ".")
-    let whole = parts[0] ?? ""
-    let fraction = count(parts) == 2 ? parts[1] : ""
-    let digits = whole != "" && count(parts) <= 2 && count(fraction) <= 9 && text.digits(whole) == whole && text.digits(fraction) == fraction
-    let fits = digits && (count(whole) < 10 || (count(whole) == 10 && parseInt(whole) < 9223372036))
-    let amount = fits ? parseInt(whole) * 1000000000 + (parseInt(fraction + substring("000000000", 0, 9 - count(fraction))) ?? 0) : 0
-    return amount > 0 ? amount : nil
-}
-
-func tonAmountEntry(raw) {
-    let plain = replace(replace(raw, ".", ""), ",", "")
-    let entry = replace(substring(raw, 0, 1) == "." || substring(raw, 0, 1) == "," ? "0" + raw : raw, ",", ".")
-    let parts = split(entry, ".")
-    let zeros = count(parts) <= 2 && count(parts[1] ?? "") <= 9 && replace(plain, "0", "") == ""
-    return text.digits(plain) != plain ? nil : entryNanotons(entry) ?? (zeros ? 0 : nil)
-}
 
 func currencyAmountLabel(code, value) = value == nil ? "" : code == "TON" ? tonDisplayText(value) : starsCountText(value)
 

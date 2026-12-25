@@ -42,7 +42,7 @@ final class InstantPageAudioPlayback: APDelegate {
     }
 
     func sync(items: [String: InstantPageMedia]) {
-        guard activeController == nil, !items.isEmpty, let global = InstantPageHooks.shared.audioPlayer() as? APController, let song = global.currentSong else { return }
+        guard activeController == nil, !items.isEmpty, let global = APController.current(context), let song = global.currentSong else { return }
         for (id, media) in items {
             if let wrapper = Self.wrapper(for: media), song.entry.isEqual(to: wrapper) {
                 adopt(global, id: id, wrapper: wrapper, owned: false)
@@ -121,7 +121,7 @@ final class InstantPageAudioPlayback: APDelegate {
             }
             return nil
         }
-        guard (InstantPageHooks.shared.audioPlayer() as? APController) === adopted,
+        guard APController.current(context) === adopted,
               let wrapper = activeWrapper, let song = adopted.currentSong, song.entry.isEqual(to: wrapper) else {
             releaseController()
             emit()

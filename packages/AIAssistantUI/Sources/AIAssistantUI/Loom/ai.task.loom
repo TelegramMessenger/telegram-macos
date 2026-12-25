@@ -9,6 +9,7 @@ import format
 import navigate
 import time
 import ui
+import "./ai.error.loom"
 
 state initialTask = ["id": 0, "title": "", "status": "running", "seconds": 0, "chat": "", "result": nil]
 state revision = 0
@@ -28,17 +29,11 @@ func duration(seconds) = seconds < 60 ? "\(max(0, seconds))s"
     : seconds < 3600 ? format.duration(seconds)
     : "\(floor(seconds / 60)):\(padStart(str(seconds % 60), 2, "0"))"
 
-func agentError(message) = contains(message, "connection to Hermes failed") || contains(message, "connection to the agent failed")
-    ? l10n("AIAssistant.ChatContents.AnswerInterrupted")
-    : contains(message, "daily request limit") || contains(message, "AI requests is used up")
-    ? l10n("AIAssistant.ChatContents.DailyLimit")
-    : message
-
 func taskError(failure) = failure == nil ? nil
     : failure.kind == "unavailable" ? l10n("AIAssistant.ChatContents.DictatorUnavailable")
     : failure.kind == "transport" ? l10n("LocalAgent.Client.CouldNotReachTheLocalAgent", failure.message)
     : failure.kind == "stopped" ? l10n("LocalAgent.Client.Stopped")
-    : agentError(failure.message)
+    : agentMessageText(failure.message)
 
 on change(name) {
     if name == "reply" && reply.revision == revision {

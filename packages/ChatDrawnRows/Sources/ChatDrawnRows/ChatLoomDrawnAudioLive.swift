@@ -50,7 +50,7 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
 
-    private final class Tracked {
+    fileprivate final class Tracked {
         let id, prefix: String
         let key: Int
         let kind: ChatLoomDrawnAudio.Kind
@@ -499,7 +499,7 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
 
-    private func tap(_ entry: Tracked, part: String) {
+    fileprivate func tap(_ entry: Tracked, part: String) {
         guard let item = entry.item, item.chatInteraction.presentation.state != .selecting else { return }
         let status = resourceStates[ResourceKey(message: entry.message.id, resource: entry.file.resource.id)]?.status
             ?? (entry.kind == .voice ? .Local : nil)
@@ -648,6 +648,21 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
 
     public func playerSource(stableId: UInt32) -> String { "\(Self.playerPrefix)\(stableId)" }
 
+    func modelSource(_ message: Message, file: TelegramMediaFile, ink: PlatformColor) -> String {
+        "\(Self.modelName(message, file))\(ChatLoomTextBubble.color(ink)):\(theme.colors.isDark)"
+    }
+
+    private static func modelName(_ message: Message, _ file: TelegramMediaFile) -> String { "\(modelPrefix)\(message.stableId):\(file.fileId.namespace):\(file.fileId.id):" }
+
+    func modelControl(source: String) -> LoomNativeControl? { ChatLoomModelPreview(live: self, source: source) }
+
+    fileprivate func modelRow(_ source: String) -> Tracked? {
+        guard source.hasPrefix(Self.modelPrefix), let separator = source.lastIndex(of: ":"),
+              let entry = tracked[String(source[source.index(after: separator)...])],
+              source.hasPrefix(Self.modelName(entry.message, entry.file)), isCurrent(entry) else { return nil }
+        return entry
+    }
+
     private func entry(stableId: UInt32) -> Tracked? {
         tracked.values.first { $0.message.stableId == stableId && isCurrent($0) }
     }
@@ -667,6 +682,8 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
     private static let playerPrefix = prefix + "player:"
 
     private static let lottiePrefix = prefix + "lottie:"
+
+    private static let modelPrefix = prefix + "model:"
 
     private static func transcribeFamily(_ state: String) -> String {
         if state.hasPrefix("expanded") { return "expanded" }
@@ -863,55 +880,60 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
 }
 
 final class ChatLoomModelPreview: LoomHostedControl {
-    private let preview: ChatModelPreviewView
-    private let disposable = MetaDisposable()
-    private var lease: MediaBoxPlaintextLease?
-    private var path: String?
-    private let context: any AccountContextProtocol
-    private let file: TelegramMediaFile
-    private let restricted: Bool
+    let preview: ChatModelPreviewView
+    private weak var live: ChatLoomDrawnAudioLive?
+    private let loading = MetaDisposable()
+    private var source = "", file: MediaId?, lease: MediaBoxPlaintextLease?
 
-    init?(context: any AccountContextProtocol, file: TelegramMediaFile, presentation: ChatMediaPresentation, restricted: Bool,
-          fetch: @escaping () -> Void, fallback: @escaping () -> Void) {
-        guard let slot = LoomNativeSlots.slot("model.preview.bubble", ()), let owner = slot.owner as? ChatModelPreviewView else { return nil }
-        self.context = context
-        self.file = file
-        self.restricted = restricted
+    private var row: ChatLoomDrawnAudioLive.Tracked? { live?.modelRow(source) }
+    override var hitPolicy: LoomNativeHitPolicy { row?.item?.chatInteraction.presentation.state == .selecting ? .none : .view }
+
+    init?(live: ChatLoomDrawnAudioLive, source: String) {
+        guard live.modelRow(source) != nil, let slot = LoomNativeSlots.slot("model.preview.bubble", ()), let owner = slot.owner as? ChatModelPreviewView else { return nil }
+        self.live = live
         preview = owner
         super.init(slot.view)
-        preview.fetchHandler = fetch
-        preview.fallbackHandler = fallback
-        let background = presentation.grayText.withAlphaComponent(0.1)
-        let foreground = presentation.grayText
-        let isDark = theme.colors.isDark
-        preview.update(path: nil, fileName: file.fileName, mimeType: file.mimeType, backgroundColor: background, foregroundColor: foreground, isDark: isDark)
         preview.openHandler = { [weak self] in self?.open() }
-        let leaseName = file.fileName ?? "model"
-        let signal = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> deliverOn(Queue.concurrentDefaultQueue()) |> map { data -> MediaBoxPlaintextLease? in
-            data.lease(fileName: leaseName)
-        } |> deliverOnMainQueue
-        disposable.set(signal.start(next: { [weak self] lease in
-            guard let self, let lease else {
-                lease?.release()
-                return
-            }
-            self.lease?.release()
-            self.lease = lease
-            self.path = lease.path
-            self.preview.update(path: lease.path, fileName: file.fileName, mimeType: file.mimeType, backgroundColor: background, foregroundColor: foreground, isDark: isDark)
-        }))
+        preview.fetchHandler = { [weak self] in self?.tap() }
+        preview.fallbackHandler = preview.fetchHandler
+        show(source)
     }
 
-    deinit {
-        disposable.dispose()
-        lease?.release()
+    deinit { loading.dispose() }
+
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) { show(element.style.image) }
+
+    private func show(_ name: String) {
+        guard name != source, let row = live?.modelRow(name), let item = row.item else { return }
+        source = name
+        if file != row.file.fileId {
+            (file, lease) = (row.file.fileId, nil)
+            let fileName = row.file.fileName ?? "model"
+            let signal = item.context.account.postbox.mediaBox.resourceData(row.file.resource) |> filter { $0.complete } |> take(1) |> deliverOn(Queue()) |> map { data -> MediaBoxPlaintextLease? in
+                data.lease(fileName: fileName)
+            } |> deliverOnMainQueue
+            loading.set(signal.start(next: { [weak self] lease in
+                self?.lease = lease
+                self?.paint()
+            }))
+        }
+        paint()
+    }
+
+    private func paint() {
+        guard let row else { return }
+        let ink = row.parameters.presentation.grayText
+        preview.update(path: lease?.path, fileName: row.file.fileName, mimeType: row.file.mimeType, backgroundColor: ink.withAlphaComponent(0.1), foregroundColor: ink, isDark: theme.colors.isDark)
+    }
+
+    private func tap() {
+        if let row { live?.tap(row, part: "thumb") }
     }
 
     private func open() {
-        guard let path else { return }
-        let file = self.file
-        let account = context.account
-        let restricted = self.restricted
+        guard let row, let item = row.item, let path = lease?.path else { return }
+        let file = row.file, context = item.context, account = context.account
+        let restricted = row.message.containsSecretMedia || row.message.isCopyProtected(cachedData: item.chatInteraction.presentation.cachedData)
         preview.open(ChatModelPreviewOpenRequest(context: context, path: path, fileName: file.fileName, mimeType: file.mimeType, fileSize: file.elapsedSize, canOpenExternally: !restricted, showInFinder: restricted ? nil : {
             showInFinder(file, account: account)
         }, saveAs: restricted ? nil : {

@@ -2,7 +2,6 @@ title "LoomDeveloper.Title"
 
 import loomdev
 import ui
-import "./settings.date-format.loom"
 import receipts from "./developer.workspace.receipts.shared.loom"
 
 state ws = ["templates": [], "projects": [], "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": ""] from loomdev.state()
@@ -45,6 +44,11 @@ state flashRevision = nil
 state toastRevision = nil
 state flashTimeout = nil
 state toastTimeout = nil
+
+func clockWithSeconds(ts) {
+    let p = dateParts(floor(ts))
+    return padStart(str(p.hour), 2, "0") + ":" + padStart(str(p.minute), 2, "0") + ":" + padStart(str(p.second), 2, "0")
+}
 
 func clockWithMilliseconds(ts) = clockWithSeconds(ts) + "." + padStart(str(floor((ts - floor(ts)) * 1000)), 3, "0")
 func noticeLine(notice) = notice.file != nil ? receipts.saveMessage(notice) : notice.code != nil ? receipts.noticeText(notice.code, notice.value) : notice ?? ""

@@ -376,6 +376,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         if !interactions.canTransform || !interactions.canMutateContent {
             return
         }
+        publishInput()
         switch reason {
         case let .attribute(attribute):
             self.interactions.update({ current in
@@ -459,6 +460,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
     
     public func insertText(_ string: Updated_ChatTextInputState, range: Range<Int>? = nil) {
+        if range == nil { publishInput() }
         let updatedText = self.interactions.insertText(string, selectedRange: range)
         self.interactions.update { _ in
             updatedText
@@ -613,7 +615,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     private func applyDraft(_ current: Updated_ChatTextInputState, updateSelection: Bool) {
         let live = view.attributedText
         let selection = NSRange(current.selectionRange.clamped(to: 0 ..< live.length))
-        let sameText = (current.string as NSString).isEqual(to: live.string)
+        let sameText = current.string.utf16.elementsEqual(live.string.utf16)
         let liveAttributes = Updated_ChatTextInputState(storage: live, selectionRange: current.selectionRange).attributes
         let onlySelection = updateSelection && selection != view.selectedRange && sameText && current.attributes == liveAttributes
         if !onlySelection {

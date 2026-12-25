@@ -223,7 +223,12 @@ on shortcutRecorded(names) {
 
 func shortcutMouse(text, mouse, index) = index >= count(mouse) ? text
     : shortcutMouse((text == "" ? "" : text + " + ") + "MOUSE" + str(mouse[index]) + (index < count(mouse) - 1 ? " + " : ""), mouse, index + 1)
-func shortcutText(shortcut) = shortcutMouse(shortcut.modifier + join(map(shortcut.keys, key => upper(key)), " + "), shortcut.mouse, 0)
+func shortcutText(shortcut) {
+    let system = shortcut.system != "⌘" && contains(shortcut.modifier, "⌘") ? shortcut.system : ""
+    let modifier = system == "" ? shortcut.modifier : replace(shortcut.modifier, "⌘", "")
+    let keys = modifier + join(map(shortcut.keys, key => upper(key)), " + ")
+    return shortcutMouse(system + (system != "" && keys != "" ? "+" : "") + keyLabel(keys), shortcut.mouse, 0)
+}
 
 on link(url) { ui.publish(["openPermissions"]) }
 

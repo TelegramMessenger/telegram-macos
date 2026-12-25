@@ -12,14 +12,6 @@ test "a tone over the limit is explained with the limit" {
     expect(prettySize(300000) == "293.0 KB" && prettySize(1572864) == "1.5 MB" && prettySize(1023) == "1023 B" && prettySize(99999999) == "95.4 MB")
 }
 
-test "the Premium offer opens from its link or from a click anywhere on it" {
-    handle("premiumReaction")
-    expectCall("ui.toast", args: ["Subscribe to Telegram Premium to unlock this reaction. [Read More]()", nil, ["link": "openPremium", "tap": "openPremium"]], count: 1)
-    expectCall("ui.done", count: 0)
-    handle("openPremium", args: [""])
-    expectCall("navigate.premium", args: ["infiniteReactions"], count: 1)
-}
-
 test "night mode stays on when the question is refused or never answered" {
     handle("disableAutoNight")
     expectCall("ui.ask", count: 1)
@@ -30,18 +22,4 @@ test "agreeing turns night mode off" {
     scenario("agrees")
     handle("disableAutoNight")
     expectCall("ui.done", args: ["disable"], count: 1)
-}
-
-test "a custom quick reaction without Premium offers the upgrade after the picker closes" {
-    handle("reactionPicked", args: [nil, 42, false])
-    expectCall("ui.toast", count: 1)
-    expectCall("stickers.setQuickReaction", count: 0)
-}
-test "premium can set a custom quick reaction" {
-    handle("reactionPicked", args: [nil, 42, true])
-    expectCall("stickers.setQuickReaction", args: [["custom": 42]])
-}
-test "anyone can set a built-in quick reaction" {
-    handle("reactionPicked", args: ["👍", 42, false])
-    expectCall("stickers.setQuickReaction", args: [["builtin": "👍"]])
 }

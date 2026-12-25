@@ -1,21 +1,31 @@
 import ApiCredentials
 import AppWiring
+import AvatarEditorUI
+import ChatCore
+import ChatListUI
+import ChatModeTypes
+import ChatUI
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
 import IsolatedProcess
 import LoomCore
+import LoomNavigation
 import LoomUI
 import MediaRecorder
+import ModelPreviewGLTF
 import PlatformServices
 import Postbox
+import SettingsUI
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMedia
 import TelegramMediaResources
 @testable import TelegramStart
 import TelegramUtils
+import ThemeTestSupport
 import XCTest
 
 final class AccountMediaTests: XCTestCase {
@@ -171,6 +181,13 @@ final class AccountMediaTests: XCTestCase {
     private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: temporaryMediaFolder)) ?? []).filter { $0.contains(name) } }
 
     func testAFolderThatHeldOtherFilesIsNeverErased() { XCTAssertFalse(StartFolder.isOwn(Self.root)) }
+
+    func testEveryChatOfTheSampleTakesAMessage() throws {
+        let peers = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { transaction in transaction.chatListGetAllPeerIds().compactMap(transaction.getPeer) }).value)
+        XCTAssertTrue(peers.contains { $0.id == Self.friend })
+        XCTAssertTrue(peers.contains { $0 is TelegramChannel })
+        for peer in peers { XCTAssertNotNil(PeerReference(peer), peer.debugDisplayTitle) }
+    }
 
     func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {
         let path = Self.film.path, resources = [LocalFileVideoMediaResource(randomId: 1, path: path), LocalFileGifMediaResource(randomId: 1, path: path), LocalFileArchiveMediaResource(randomId: 1, path: path)] as [TelegramMediaResource]
@@ -449,6 +466,80 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertNil(values["sendRecorded"])
     }
 
+    func testAPublicShareInTheStatisticsOpensItsPostOrItsStory() throws {
+        StartTheme.install { .standart }
+        let libraries = StartLibraries.registry { _, _ in nil }, post = "message:7:0:5", story = "story:7:9"
+        AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
+        libraries.implementSource("stats.post") { _, _, update in
+            update(.record(["ready": true, "charts": .list([]), "forwards": .list([post, story].map { .record(["id": .string($0)]) })]))
+            return {}
+        }
+        let environment = LoomUIEnvironment {
+            var context = LoomUIContext(theme: .light, localize: { $0 })
+            context.libraries = libraries
+            return context
+        }
+        let window = PortableWindow(size: CGSize(width: 800, height: 600)), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
+        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment)
+        context.bindings = AccountContextBindings(rootNavigation: { pages })
+        var posts: [MessageId?] = [], stories: [StoryId] = [], hooks = ChatUIHooks()
+        hooks.showSingleStory = { _, story, _, _, _ in stories.append(story) }
+        ChatUIHooks.install(hooks)
+        AppActions.register(.chatPush) { posts.append($1.0.focus?.messageId) }
+        defer {
+            AppActions.unregister(.chatPush)
+            ChatUIHooks.install(.placeholder)
+        }
+        let page = try XCTUnwrap(LoomScreens.controller("statistics.message", environment: environment, account: context, state: ["postId": "message:1:0:1"]) as? LoomScreenController)
+        _ = page.view
+
+        page.handle("open", [.string(post)])
+        XCTAssertEqual(posts, [MessageId(peerId: PeerId(7), namespace: 0, id: 5)])
+        XCTAssertTrue(stories.isEmpty)
+        page.handle("open", [.string(story)])
+        XCTAssertEqual(stories, [StoryId(peerId: PeerId(7), id: 9)])
+        XCTAssertEqual(posts.count, 1)
+
+        let call = LoomCall(origin: page.loomView, send: { _, _ in })
+        for wrong in ["", "message", "message:7:0", "message:x:0:5", "message:7:0:x", "message:7:0:5:1", "story:7:x", "story:7:5:1", "photo:7:5"] { libraries.callAction("navigate.forward", [.string(wrong)], call) }
+        libraries.callAction("navigate.forward", [], call)
+        XCTAssertEqual([posts.count, stories.count], [1, 1])
+    }
+
+    private func profilePhotoContext() -> (StartContext, PortableWindow) {
+        AppHooks.install { nil }
+        StartTheme.install { .standart }
+        let window = PortableWindow(size: CGSize(width: 800, height: 600))
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        return (StartContext(Self.account, shared: Self.shared, window: window, environment: environment), window)
+    }
+
+    func testTheAvatarConstructorOpensFromTheProfilePhotoAction() throws {
+        let (context, window) = profilePhotoContext()
+        defer { LoomDocumentModal.presented.forEach { $0.close() } }
+        XCTAssertFalse(LoomModals.has(in: window))
+        XCTAssertNotNil(AppActions.perform(.settingsShowAvatarConstructor, context, (window, { _ in })))
+        XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) })
+    }
+
+    func testAFilmForTheProfilePhotoIsCutInAnEditorAndAMissingOneEndsWithAnError() throws {
+        let (context, window) = profilePhotoContext()
+        defer { LoomDocumentModal.presented.forEach { $0.close() } }
+        var states: [SettingsAvatarVideoState] = [], subscriptions = DisposableSet()
+        defer { subscriptions.dispose() }
+        let listen: (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void = { subscriptions.add($0.start(next: { states.append($0.0) })) }
+
+        XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.folder.appendingPathComponent("missing.mp4").path, "", listen)))
+        XCTAssertTrue(Self.wait(10) { states == [.error] }, "\(states)")
+        XCTAssertFalse(LoomModals.has(in: window))
+
+        try needs("ImageDecodeService", "MediaDecodeService")
+        states = []
+        XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.film.path, "", listen)))
+        XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) }, "\(states)")
+        XCTAssertEqual(states, [])
+    }
+
     func testTheStartInstallsTheRecorder() throws {
         let usual = VideoRecorderPresentationHooks.shared
         defer { VideoRecorderPresentationHooks.shared = usual }
@@ -456,5 +547,80 @@ final class AccountMediaTests: XCTestCase {
 
         AppHooks.install { nil }
         VideoRecorderPresentationHooks.shared.closeModal()
+    }
+
+    private func useModelHelper() -> HeadlessIsolatedHelpers {
+        let usual = Platform.current, helpers = HeadlessIsolatedHelpers()
+        addTeardownBlock { Platform.install(usual) }
+        Platform.install(Platform.headless(isolatedHelpers: helpers, input: WindowInput.start()))
+        return helpers
+    }
+
+    private final class Click: LoomInputEvent {
+        let eventKind: LoomEventKind, eventWindow: LoomHostWindow?, locationInWindow: CGPoint
+        let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = [], eventModifiers: LoomModifierFlags = []
+        let rawScrollDelta: (x: Double, y: Double, count: Int) = (0, 0, 0)
+        let timestamp: TimeInterval = 0, eventNumber = 1, clickCount = 1
+        let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0
+        let hasPreciseScrollingDeltas = false, isDirectionInvertedFromDevice = false, isARepeat = false
+        let magnification: CGFloat = 0, rotation: Float = 0, keyCode: UInt16 = 0
+        let characters: String? = nil, charactersIgnoringModifiers: String? = nil
+
+        init(_ kind: LoomEventKind, in window: PortableWindow, at point: CGPoint) { (eventKind, eventWindow, locationInWindow) = (kind, window, point) }
+    }
+
+    func testAModelStaysAFileWithoutTheHelperThatReadsIt() {
+        let helpers = useModelHelper()
+        AppHooks.install { nil }
+        func isShown(_ name: String) -> Bool { ChatModelPreviewHooks.canPreview(Self.file(name, LocalFileMediaResource(fileId: 9_400), "")) }
+        XCTAssertFalse(isShown("ring.stl"))
+        helpers.handleChannels("ModelPreviewService", ModelPreviewGLTF.host)
+        XCTAssertTrue(isShown("ring.stl"))
+        XCTAssertFalse(isShown("ring.zip"))
+    }
+
+    private static func tile(in view: LoomHostView) -> LoomView? {
+        if let view = view as? LoomView, view.runtime.value(of: "snapshot") != nil, view.runtime.value(of: "loaded") != nil { return view }
+        return view.subviews.lazy.compactMap { tile(in: $0) }.first
+    }
+
+    func testAModelInAChatShowsItsPictureAndOpens() throws {
+        useModelHelper().handleChannels("ModelPreviewService", ModelPreviewGLTF.host)
+        let pictures = LoomPictureBackends.current, missing = LoomScreenConfiguration.missingLibrary
+        defer { (LoomPictureBackends.current, LoomScreenConfiguration.missingLibrary) = (pictures, missing) }
+        LoomPictureBackends.current = BlankInkBackend()
+        LoomScreenConfiguration.missingLibrary = { _ in }
+        StartTheme.install { .standart }
+        let window = PortableWindow(size: CGSize(width: 1000, height: 900)), libraries = StartLibraries(Self.shared, window: window), environment = LoomUIEnvironment { libraries.context() }
+        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
+        installChatListActions()
+        StartChat.install()
+        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { _ in false }))
+
+        let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
+        let id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox
+        box.storeResourceData(file.resource.id, data: model, synchronous: true)
+        let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: Int32(Date().timeIntervalSince1970), flags: [.Incoming], tags: [.file], globalTags: [], localTags: [], forwardInfo: nil,
+                                   authorId: Self.friend, text: "", attributes: [], media: [file])
+        _ = Self.outcome(postbox.transaction { $0.addMessages([message], location: .UpperHistoryBlock) })
+        defer { _ = Self.outcome(postbox.transaction { $0.deleteMessages([id], forEachMedia: nil) }) }
+
+        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment), main = MainWindow(context, window: window, first: nil)
+        defer { main.close() }
+        window.makeKeyAndOrderFront(nil)
+        LoomScreens.open(try XCTUnwrap(LoomScreens.controller("chat.screen", environment: environment, account: context, state: ["peerId": .int(Int(Self.friend.toInt64()))]) as? LoomScreenHost), in: main.pages, animated: false)
+        var tile: LoomView?
+        XCTAssertTrue(Self.wait {
+            tile = Self.tile(in: window.root)
+            return tile?.runtime.value(of: "snapshot")?.asString?.isEmpty == false
+        })
+        XCTAssertEqual(tile?.frame.size, CGSize(width: 320, height: 240))
+        XCTAssertEqual(tile?.runtime.value(of: "loaded"), .bool(true))
+
+        let middle = try XCTUnwrap(tile).convert(CGPoint(x: 160, y: 120), to: nil)
+        for kind in [LoomEventKind.primaryDown, .primaryUp] { _ = window.send(Click(kind, in: window, at: middle)) }
+        XCTAssertTrue(Self.wait { LoomModals.controllers(in: window).count == 1 })
+        LoomPopovers.closeAll(in: window)
+        for modal in LoomModals.controllers(in: window) { modal.modal?.close() }
     }
 }

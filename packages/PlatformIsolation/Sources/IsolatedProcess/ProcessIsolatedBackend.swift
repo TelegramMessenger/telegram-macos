@@ -25,6 +25,8 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
     private func program(_ helper: IsolatedHelper) -> String? { helper.program(in: directory) }
     #endif
 
+    public func has(_ helper: IsolatedHelper) -> Bool { program(helper) != nil }
+
     public func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
         guard let program = program(helper) else { throw IsolatedServiceError.unavailable }
         #if os(Windows)

@@ -2,7 +2,7 @@ import Foundation
 
 public struct DesktopLinkHandler {
     private let executable: String
-    private let installedDesktopFile: String?
+    private var installedDesktopFile: String?
     private let menuIcon: String?
     private let files = FileManager.default
     var environment = ProcessInfo.processInfo.environment
@@ -15,11 +15,22 @@ public struct DesktopLinkHandler {
         self.menuIcon = menuIcon
     }
 
+    public func registerUnlessTaken(scheme: String, installedEntry: String) {
+        var links = self
+        if entry(installedEntry).map(runsProgram) == true { links.installedDesktopFile = installedEntry }
+        let type = "x-scheme-handler/" + scheme, own = [links.installedDesktopFile, Self.entryName(scheme)].compactMap { $0 }
+        let list = DesktopAssociations(files.contents(atPath: listPath) ?? Data())
+        let chosen = list.applications(for: type, in: .defaults).first { own.contains($0) || entry($0) != nil }
+        let wasRegistered = list.applications(for: type, in: .added).contains(where: own.contains)
+        guard chosen.map(own.contains) ?? (wasRegistered || !isOpened(type, besides: own)) else { return }
+        links.register(scheme: scheme)
+    }
+
     func register(scheme: String) {
         guard environment["SNAP"]?.isEmpty != false, !files.fileExists(atPath: flatpakInfo) else { return }
         let type = "x-scheme-handler/" + scheme
-        guard let id = installedDesktopFile ?? writeDesktopFile("org.telegram.LinkHandler.\(scheme).desktop", type: type) else { return }
-        let path = directory("XDG_CONFIG_HOME", fallback: "/.config") + "/mimeapps.list"
+        guard let id = installedDesktopFile ?? writeDesktopFile(Self.entryName(scheme), type: type) else { return }
+        let path = listPath
         let exists = (try? files.attributesOfItem(atPath: path)) != nil
         guard !exists || files.isWritableFile(atPath: path), let contents = exists ? files.contents(atPath: path) : Data() else { return }
         var list = DesktopAssociations(contents)
@@ -30,6 +41,31 @@ public struct DesktopLinkHandler {
         list.set([id] + defaults.filter { $0 != id }, for: type, in: .defaults)
         if !wasRegistered { list.set(added + [id], for: type, in: .added) }
         write(list.data, to: path)
+    }
+
+    private static func entryName(_ scheme: String) -> String { "org.telegram.LinkHandler.\(scheme).desktop" }
+
+    private var listPath: String { directory("XDG_CONFIG_HOME", fallback: "/.config") + "/mimeapps.list" }
+
+    private var dataDirectories: [String] {
+        let system = environment["XDG_DATA_DIRS"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/local/share:/usr/share"
+        return [directory("XDG_DATA_HOME", fallback: "/.local/share")] + system.split(separator: ":").map(String.init)
+    }
+
+    private func entry(_ id: String) -> [String]? {
+        guard let data = dataDirectories.lazy.compactMap({ files.contents(atPath: $0 + "/applications/" + id) }).first else { return nil }
+        let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
+        return lines.contains("Hidden=true") ? nil : lines
+    }
+
+    private func runsProgram(_ lines: [String]) -> Bool {
+        lines.contains { $0 == "Exec=\(executable)" || $0.hasPrefix("Exec=\(executable) ") || $0.hasPrefix("Exec=\"\(executable)\"") }
+    }
+
+    private func isOpened(_ type: String, besides own: [String]) -> Bool {
+        dataDirectories.flatMap { (try? files.contentsOfDirectory(atPath: $0 + "/applications")) ?? [] }.contains { id in
+            id.hasSuffix(".desktop") && !own.contains(id) && entry(id)?.contains { $0.hasPrefix("MimeType=") && $0.dropFirst(9).split(separator: ";").contains(Substring(type)) } == true
+        }
     }
 
     private func writeDesktopFile(_ id: String, type: String) -> String? {

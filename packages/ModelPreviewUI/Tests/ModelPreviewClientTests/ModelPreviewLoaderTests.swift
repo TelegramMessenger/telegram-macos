@@ -93,10 +93,19 @@ final class ModelPreviewLoaderTests: XCTestCase {
         XCTAssertEqual(outcome(working), .success(Data([1])))
     }
 
-    func testModelsStayFilesWhereNothingDrawsThem() {
-        let previous = Platform.current
+    private final class Previews: PlatformModelPreview {
+        func makeModel(_ data: PlatformModelSceneData) -> AnyObject { self }
+        func makeInteractiveView() -> PlatformModelPreviewView { fatalError() }
+        func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? { nil }
+    }
+
+    func testModelsStayFilesWhereNothingReadsOrDrawsThem() {
+        let previous = Platform.current, helpers = HeadlessIsolatedHelpers(), reader = loader(on: helpers) { $0 }
         defer { Platform.install(previous) }
-        Platform.install(Platform.headless())
-        XCTAssertFalse(loader { $0 }.isAvailable)
+        for (platform, isAvailable) in [(Platform.headless(), false), (Platform.headless(isolatedHelpers: helpers), false), (Platform.headless(modelPreview: Previews()), false),
+                                        (Platform.headless(isolatedHelpers: helpers, modelPreview: Previews()), true)] {
+            Platform.install(platform)
+            XCTAssertEqual(reader.isAvailable, isAvailable)
+        }
     }
 }

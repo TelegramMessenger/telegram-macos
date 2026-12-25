@@ -9,3 +9,43 @@ test "Monochrome and tinted filters go through the luma matrix" {
     expect(filteredHex(16711680, ["saturation": 0, "tint": 16711680]) == "#4c0000")
     expect(filteredHex(255, ["saturation": 0.5, "tint": nil]) == "#0f0f8e")
 }
+
+test "Hue, saturation and brightness are the system's" {
+    expect(abs(hsb(rgbComponents(4280582604)).hue - 206.7857142857143) < 0.0001 && abs(hsb(rgbComponents(4280582604)).saturation - 0.823529411764706) < 0.0001 && abs(hsb(rgbComponents(4280582604)).brightness - 0.8) < 0.0001)
+    expect(abs(hsb(rgbComponents(4284128809)).hue - 94.87179487179486) < 0.0001 && abs(hsb(rgbComponents(4284128809)).saturation - 0.7405063291139241) < 0.0001 && abs(hsb(rgbComponents(4284128809)).brightness - 0.6196078431372549) < 0.0001)
+    expect(abs(hsb(rgbComponents(4294268803)).hue - 343.2911392405063) < 0.0001 && abs(hsb(rgbComponents(4294268803)).saturation - 0.6448979591836734) < 0.0001 && abs(hsb(rgbComponents(4294268803)).brightness - 0.9607843137254902) < 0.0001)
+    expect(abs(hsb(rgbComponents(4286472165)).hue - 253.88059701492537) < 0.0001 && abs(hsb(rgbComponents(4286472165)).saturation - 0.5851528384279476) < 0.0001 && abs(hsb(rgbComponents(4286472165)).brightness - 0.8980392156862745) < 0.0001)
+    expect(abs(hsb(rgbComponents(4294926249)).hue - 332.25) < 0.0001 && abs(hsb(rgbComponents(4294926249)).saturation - 0.6274509803921569) < 0.0001 && abs(hsb(rgbComponents(4294926249)).brightness - 1) < 0.0001)
+    expect(abs(hsb(rgbComponents(4279867762)).hue - 161.71875) < 0.0001 && abs(hsb(rgbComponents(4279867762)).saturation - 0.8366013071895425) < 0.0001 && abs(hsb(rgbComponents(4279867762)).brightness - 0.6) < 0.0001)
+    expect(abs(hsb(rgbComponents(4278230766)).hue - 200.16806722689077) < 0.0001 && abs(hsb(rgbComponents(4278230766)).saturation - 1) < 0.0001 && abs(hsb(rgbComponents(4278230766)).brightness - 0.9333333333333333) < 0.0001)
+    expect(abs(hsb(rgbComponents(4293322470)).hue - 0) < 0.0001 && abs(hsb(rgbComponents(4293322470)).saturation - 0) < 0.0001 && abs(hsb(rgbComponents(4293322470)).brightness - 0.9019607843137255) < 0.0001)
+    expect(abs(hsb(rgbComponents(4281247487)).hue - 205.55023923444978) < 0.0001 && abs(hsb(rgbComponents(4281247487)).saturation - 0.8196078431372549) < 0.0001 && abs(hsb(rgbComponents(4281247487)).brightness - 1) < 0.0001)
+    expect(abs(hsb(rgbComponents(4294458188)).hue - 354.6031746031746) < 0.0001 && abs(hsb(rgbComponents(4294458188)).saturation - 0.7620967741935484) < 0.0001 && abs(hsb(rgbComponents(4294458188)).brightness - 0.9725490196078431) < 0.0001)
+    expect(abs(hsb(rgbComponents(4294931737)).hue - 23.999999999999993) < 0.0001 && abs(hsb(rgbComponents(4294931737)).saturation - 0.9019607843137255) < 0.0001 && abs(hsb(rgbComponents(4294931737)).brightness - 1) < 0.0001)
+    expect(abs(hsb(rgbComponents(4293632569)).hue - 35.39325842696629) < 0.0001 && abs(hsb(rgbComponents(4293632569)).saturation - 0.7574468085106383) < 0.0001 && abs(hsb(rgbComponents(4293632569)).brightness - 0.9215686274509803) < 0.0001)
+    expect(abs(hsb(rgbComponents(4280922919)).hue - 119.14285714285714) < 0.0001 && abs(hsb(rgbComponents(4280922919)).saturation - 0.7821229050279329) < 0.0001 && abs(hsb(rgbComponents(4280922919)).brightness - 0.7019607843137254) < 0.0001)
+    expect(abs(hsb(rgbComponents(4278239981)).hue - 190.8860759493671) < 0.0001 && abs(hsb(rgbComponents(4278239981)).saturation - 1) < 0.0001 && abs(hsb(rgbComponents(4278239981)).brightness - 0.9294117647058824) < 0.0001)
+    expect(abs(hsb(rgbComponents(4286007551)).hue - 255.40983606557378) < 0.0001 && abs(hsb(rgbComponents(4286007551)).saturation - 0.7176470588235294) < 0.0001 && abs(hsb(rgbComponents(4286007551)).brightness - 1) < 0.0001)
+    expect(abs(hsb(rgbComponents(4294925730)).hue - 334.44444444444446) < 0.0001 && abs(hsb(rgbComponents(4294925730)).saturation - 0.6352941176470588) < 0.0001 && abs(hsb(rgbComponents(4294925730)).brightness - 1) < 0.0001)
+}
+
+test "A hue on a boundary gets the name of the system's hue" {
+    expect(nameKey(rgbComponents(4279831140)) == "VoiceOver.Color.Blue")
+    expect(nameKey(rgbComponents(4279832395)) == "VoiceOver.Color.Blue")
+    expect(nameKey(rgbComponents(4279836160)) == "VoiceOver.Color.Green")
+    expect(nameKey(rgbComponents(4280486440)) == "VoiceOver.Color.Violet")
+    expect(nameKey(rgbComponents(4280488975)) == "VoiceOver.Color.Orange")
+    expect(nameKey(rgbComponents(4281143045)) == "VoiceOver.Color.Red")
+    expect(nameKey(rgbComponents(4281144370)) == "VoiceOver.Color.Violet")
+    expect(nameKey(rgbComponents(4281146905)) == "VoiceOver.Color.Orange")
+    expect(nameKey(rgbComponents(4281482240)) == "VoiceOver.Color.Green")
+    expect(nameKey(rgbComponents(4294901760)) == "VoiceOver.Color.Red")
+    expect(nameKey(rgbComponents(329216)) == "VoiceOver.Color.Green")
+    expect(nameKey(rgbComponents(459045)) == "VoiceOver.Color.Blue")
+}
+
+test "A colour with little saturation is black, gray or white" {
+    expect(nameKey(rgbComponents(0)) == "VoiceOver.Color.Black")
+    expect(nameKey(rgbComponents(8421504)) == "VoiceOver.Color.Gray")
+    expect(nameKey(rgbComponents(16777215)) == "VoiceOver.Color.White")
+}
