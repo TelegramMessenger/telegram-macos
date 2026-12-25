@@ -173,26 +173,7 @@ struct APPlayback {
             phase = .paused
             return [.pause, .notify(.state)]
         case .ended:
-            guard let current else { return nil }
-            let end: Bool
-            switch state.orderState {
-            case .normal: end = current == 0
-            case .reversed: end = current == tracks.count - 1
-            case .random:
-                let history = Set(played)
-                end = tracks.indices.allSatisfy { $0 == current || history.contains(tracks[$0].id) }
-            }
-            if kind == .profile, state.repeatState == .none, end || !nextEnabled {
-                phase = .paused
-                return [.notify(.state)]
-            }
-            let next: Effect
-            switch state.repeatState {
-            case .one: next = .advance(current)
-            case .circle: next = .advance(step(forward: true, choice: choice) ?? current)
-            case .none: next = end ? .finish : step(forward: true, choice: choice).map(Effect.advance) ?? .finish
-            }
-            return stop(request) + [next]
+            return end(request, choice: choice, failed: false)
         case .stop:
             guard phase != .completing else { return [] }
             if !started { subscription = nil }
@@ -218,6 +199,7 @@ struct APPlayback {
             state.volume = value
             return [.volume, .notify(.state)]
         case let .status(value):
+            if value.isFailed { return end(request, choice: choice, failed: true) }
             let status = value.withUpdatedDuration(max(value.duration, position?.duration ?? 0))
             position = status
             let interpolate = status.status == .playing && status.timestamp.isFinite && status.duration.isFinite && status.duration > 0
@@ -238,6 +220,30 @@ struct APPlayback {
             guard let current else { return nil }
             return [.prefetch([current - 1, current + 1].filter(tracks.indices.contains))]
         }
+    }
+
+    private mutating func end(_ request: UUID, choice: Int, failed: Bool) -> [Effect]? {
+        guard let current else { return nil }
+        if failed && phase != .playing { return stop(request) + [.finish] }
+        let end: Bool
+        switch state.orderState {
+        case .normal: end = current == 0
+        case .reversed: end = current == tracks.count - 1
+        case .random:
+            let history = Set(played)
+            end = tracks.indices.allSatisfy { $0 == current || history.contains(tracks[$0].id) }
+        }
+        if !failed, kind == .profile, state.repeatState == .none, end || !nextEnabled {
+            phase = .paused
+            return [.notify(.state)]
+        }
+        let next: Effect
+        switch failed ? APPlaybackState.RepeatState.none : state.repeatState {
+        case .one: next = .advance(current)
+        case .circle: next = .advance(step(forward: true, choice: choice) ?? current)
+        case .none: next = end ? .finish : step(forward: true, choice: choice).map(Effect.advance) ?? .finish
+        }
+        return stop(request) + [next]
     }
 
     private mutating func stop(_ request: UUID) -> [Effect] {

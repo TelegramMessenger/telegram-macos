@@ -25,7 +25,7 @@ package = Package(
     products: [.library(name: "EntertainmentUI", targets: ["EntertainmentUI"])],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../LoomTelegramAPI"),
+        .package(path: "../EmojiCatalog"), .package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../LoomTelegramAPI"),
         .package(path: "../AppAnalytics"), .package(path: "../SharedCore"), .package(path: "../TelegramTheme"),
         .package(path: "../TelegramContext"), .package(path: "../TelegramUtils"), .package(path: "../LottiePlayer"),
         .package(path: "../TelegramMedia"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
@@ -33,10 +33,8 @@ package = Package(
         .package(name: "InputView", path: "../InputView"),
     ] + (portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]),
     targets: pickerTargets + [
-        .target(name: "EmojiCatalog", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
-        .testTarget(name: "EmojiCatalogTests", dependencies: ["EmojiCatalog", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
         .target(name: "EntertainmentUI", dependencies: [
-            "EmojiCatalog", "GifPickerState", "PickerHitTest", "PickerLifecycle", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
+            .product(name: "EmojiCatalog", package: "EmojiCatalog"), "GifPickerState", "PickerHitTest", "PickerLifecycle", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
             "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
             "FeatureNavigation", "ChatModeTypes", .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),

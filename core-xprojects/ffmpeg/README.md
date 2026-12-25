@@ -6,18 +6,20 @@ The package looks for the result in `core-xprojects/ffmpeg/build/<arch>`. Withou
 
 **Linux:** see [Only FFmpeg](../calls/README.md#only-ffmpeg).
 
-**Windows** on x64 needs:
+**Windows** on x64 or ARM64 needs, all for the machine's own processor:
 
 - Swift, for its clang,
 - the Visual Studio Build Tools with the C++ tools,
 - Git for Windows,
-- `make`, `nasm`, `ninja` and `meson` on `PATH`,
+- `make`, `ninja` and `meson` on `PATH`, and `nasm` on x64,
 - `submodules/telegram-ios` with its folders `submodules/ffmpeg` and `third-party/opus`.
 
 ```sh
 python core-xprojects/ffmpeg/ffmpeg_windows.py core-xprojects/ffmpeg/build/x64
 swift test --manifest-cache none --package-path packages/MediaDecodeXPC -Xcxx -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
 ```
+
+On ARM64 the folder is `build/arm64`. `--msvc-version` chooses an older Visual Studio toolset there, as for [the call library](../calls/README.md#windows).
 
 The folder must not exist. The logs and the sources are in its `build`, which you can delete.
 

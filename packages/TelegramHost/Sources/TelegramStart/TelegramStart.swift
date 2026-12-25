@@ -1,4 +1,5 @@
 import ApiCredentials
+import AppWiring
 import Foundation
 import FoundationUtils
 import Localization
@@ -46,6 +47,7 @@ public final class TelegramStart {
         window = PortableWindow(size: size)
         window.backingScaleFactor = System.backingScale
         window.root.addSubview(screenScale)
+        _ = AppInterfaceDirection.follow()
         StartMenuKeys.install(in: window)
         let open = { [unowned self] (encryption: ValueBoxEncryptionParameters) in
             let app = StartApp(folder, encryption: encryption, window: window, scale: screenScale.scale, isDark: isDark, usesTestServers: usesTestServers, language: language, warn: warn)

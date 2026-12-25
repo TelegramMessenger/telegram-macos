@@ -62,26 +62,11 @@ private let loomOverrideSigner = LoomOverrideSigner {
 extension RadialDustProgram: LoomSnapshotProgram {}
 typealias RadialDustView = LoomSnapshotTransition<RadialDustProgram>
 
-private let interfaceDirectionDisposable = MetaDisposable()
-
 func installInterfaceDirection() {
-    #if DEBUG
-    let forced = ProcessInfo.processInfo.environment["TG_RTL_INTERFACE"].map { $0 == "1" }
-    #else
-    let forced: Bool? = nil
-    #endif
-    let signal = combineLatest(queue: .mainQueue(), languageSignal, FastSettings.rightToLeftInterfaceEnabledSignal)
-    interfaceDirectionDisposable.set(signal.start(next: { language, enabled in
-        let codes = [language.primaryLanguage.languageCode, language.baseLanguageCode, language.pluralizationCode]
-        applyInterfaceDirection(forced ?? (enabled && FastSettings.isRightToLeftLanguage(codes)))
-    }))
-}
-
-func applyInterfaceDirection(_ rightToLeft: Bool) {
-    guard LoomView.interfaceRightToLeft != rightToLeft else { return }
-    LoomView.setInterfaceRightToLeft(rightToLeft)
-    Window.trafficLightsOnRight = rightToLeft
-    NSApp?.windows.forEach { markNeedsLayout($0.contentView) }
+    _ = AppInterfaceDirection.follow { rightToLeft in
+        Window.trafficLightsOnRight = rightToLeft
+        NSApp?.windows.forEach { markNeedsLayout($0.contentView) }
+    }
 }
 
 private func markNeedsLayout(_ view: NSView?) {

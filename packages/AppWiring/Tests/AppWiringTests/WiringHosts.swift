@@ -133,7 +133,7 @@ class WiringTestCase: XCTestCase {
         return libraries
     }()
     private(set) var sent: [(event: String, values: [Value])] = []
-    private(set) var screens: [LoomScreenController] = []
+    var screens: [LoomScreenController] = []
     private(set) var toasts: [String] = [], notices = 0
     private var context: WiredAccount?
     private var platform: PlatformServicing?

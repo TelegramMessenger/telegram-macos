@@ -585,6 +585,10 @@ public final class SVideoController {
                 self?.toggleFullScreen()
                 return .invoked
             }
+            fsWindow.closeInterceptor = { [weak self] in
+                self?.toggleFullScreen()
+                return true
+            }
             window?.removeAllHandlers(for: self)
             view.frame = view.bounds
             fsWindow.contentHost?.attachSlot(view, below: nil)

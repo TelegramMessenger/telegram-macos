@@ -1,6 +1,8 @@
+import Colors
 import LoomCore
 import Postbox
 import TelegramCore
+import TelegramMediaImages
 
 public struct EmojiesFrame {
     public var ready = false
@@ -42,6 +44,22 @@ public struct EmojiesFrame {
             case let .custom(file): return reaction(.custom(file.fileId.id), file)
             case .stars: return reaction(.stars, nil)
             }
+        })
+    }
+
+    public mutating func recentStatuses(_ values: [RecentMediaItem]?, isDefault: (TelegramMediaFile) -> Bool) -> Value {
+        .list((values ?? []).map { value in
+            let file = value.media._parse()
+            return ["item": add(EmojiesItem(file: file)), "fromDefaultPack": .bool(isDefault(file))]
+        })
+    }
+
+    public mutating func collectibles(_ values: [RecentStarGiftItem]) -> Value {
+        .list(values.compactMap { value in
+            guard let file = value.starGift.file else { return nil }
+            let gift = gifts[file.fileId] ?? value.starGift
+            gifts[file.fileId] = gift
+            return add(EmojiesItem(file: file), giftColors: gift.backdrop?.map { .string($0.loomSRGBHex) })
         })
     }
 

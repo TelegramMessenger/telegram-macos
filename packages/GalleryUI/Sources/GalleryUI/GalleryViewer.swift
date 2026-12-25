@@ -319,7 +319,7 @@ public class GalleryViewer {
         window.setGalleryKeyHandler(interactions.next, with: self, for: .RightArrow)
         window.setGalleryKeyHandler(interactions.previous, with: self, for: .LeftArrow)
         window.closeInterceptor = { [weak self] in
-            if let event = Platform.current.input.currentEvent { _ = self?.interactions.dismiss(event) }
+            self?.interactions.close()
             return true
         }
         let pagerKeys: [(KeyboardKey, PlatformModifierFlags?, (GalleryPageController) -> () -> Void)] = [

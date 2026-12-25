@@ -8,7 +8,6 @@ import ChatUI
 import EntertainmentUI
 import InAppSettings
 import InputDataUI
-import InstantPageRendering
 import LoomUI
 import MediaRecorder
 import Postbox
@@ -32,7 +31,6 @@ enum StartChat {
         }
         ChatUIHooks.install(chat)
         AppHooks.installProfile(StartContext.self)
-        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in nil }))
         ChatLoomScreens.register()
     }
 }

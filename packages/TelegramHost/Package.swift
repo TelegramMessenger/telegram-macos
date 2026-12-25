@@ -6,7 +6,7 @@ let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDir
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let packages = ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "FeatureNavigation", "InputDataUI", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
 
-let shared = ["AvatarEditorUI", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "InstantPageRendering", "MediaRecorder", "ModelPreviewUI"]
+let shared = ["AvatarEditorUI", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "MediaRecorder", "ModelPreviewUI"]
 
 #if os(Linux)
 let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI", "InviteLinksUI"]
@@ -44,7 +44,7 @@ let linuxTests = ["LottieHooksTests.swift", "PictureHelperTests.swift"]
 let platformPackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
 let platform: [Target.Dependency] = services
 let ownFilms = ["StartFilms.swift"]
-let linuxTests = ["AccountMediaTests.swift", "CallsTests.swift", "FilmLayerTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift"]
+let linuxTests = ["AccountMediaTests.swift", "CallsTests.swift", "FilmLayerTests.swift", "GalleryWiringTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift"]
 #else
 let platformPackages: [Package.Dependency] = [.package(name: "LinuxServices", path: "../LinuxServices")]
 let platform: [Target.Dependency] = services + [.product(name: "LinuxServices", package: "LinuxServices")]
@@ -56,7 +56,7 @@ let linuxTests: [String] = []
 let helperPackages: [String] = []
 let helperTests: [Target.Dependency] = []
 #else
-let helperPackages = ["HiddenChats", "PlatformIsolation"]
+let helperPackages = ["GalleryUI", "HiddenChats", "PlatformIsolation"]
 let helperTests: [Target.Dependency] = [
     .product(name: "ApiCredentials", package: "ApiCredentials"),
     .product(name: "AvatarEditorUI", package: "AvatarEditorUI"),
@@ -64,6 +64,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "ChatListUI", package: "ChatListUI"),
     .product(name: "ChatModeTypes", package: "ChatModeTypes"),
     .product(name: "ChatUI", package: "ChatUI"),
+    .product(name: "GalleryUI", package: "GalleryUI"),
     .product(name: "HiddenChats", package: "HiddenChats"),
     .product(name: "IsolatedProcess", package: "PlatformIsolation"),
     .product(name: "MediaRecorder", package: "MediaRecorder"),

@@ -1,3 +1,4 @@
+import EmojiCatalog
 import InAppSettings
 import LoomCore
 import LoomTelegramAPI
@@ -12,43 +13,33 @@ public final class LoomEmojiCatalog {
         categories: EmojiSearchCategories.Kind, clear: () -> TelegramMediaFile, isDefault: (TelegramMediaFile) -> Bool)
     public typealias Selection = (bind: ([TelegramMediaFile]) -> Void, choose: (LoomCall, TelegramMediaFile, StarGift.UniqueGift?, Int32?, String) -> String?,
         copy: (TelegramMediaFile, ItemCollectionId?, String, Bool) -> Void)
-    private struct Index {
-        var files: [String: (File, ItemCollectionId?, Bool)] = [:], records: [String: Value] = [:]
-        var packs: [String: (StickerPackCollectionInfo, [StickerPackItem])] = [:]
-        var gifts: [MediaId: StarGift.UniqueGift] = [:], search: [(String, Set<String>)] = []
+    struct Index {
+        var frame = EmojiesFrame(), clear: MediaId?
+        var packs: [String: (StickerPackCollectionInfo, [StickerPackItem])] = [:], owners: [MediaId: ItemCollectionId] = [:]
+        var search: [(MediaId, Set<String>)] = [], searched: [MediaId: Int] = [:]
 
-        mutating func add(_ group: String, _ file: File, reaction custom: Bool = false, clear: Bool = false, pack: ItemCollectionId? = nil, keys: [String]? = nil) -> Value {
-            let id = "\(group):\(file.fileId.namespace):\(file.fileId.id)"
-            let item = File.Accessor(file)
-            let value: Value = ["id": .string(id), "fileId": .string(String(file.fileId.id)), "customText": .optionalString(item.customEmojiAlt),
-                                "stickerText": .optionalString(item.stickerDisplayText), "custom": .bool(item.stickerDisplayText == nil),
-                                "reactionCustom": .bool(custom), "clear": .bool(clear)]
-            files[id] = (file, pack, clear)
-            records[id] = value
-            if let keys { search.append((id, Set(keys))) }
-            return value
+        func file(_ id: String) -> (file: File, pack: ItemCollectionId?, clear: Bool)? {
+            guard let key = EmojiesItem.parseKey(id), let file = frame.items[key]?.attached?.file._parse() else { return nil }
+            return (file, owners[key], key == clear)
         }
 
-        mutating func reaction(_ reaction: MessageReaction.Reaction, _ file: File.Accessor?, enabled: Bool = true) -> Value {
-            let (kind, id): (String, String) = switch reaction {
-            case let .builtin(emoji): ("builtin", emoji)
-            case let .custom(fileId): ("custom", String(fileId))
-            case .stars: ("stars", "")
-            }
-            return ["kind": .string(kind), "id": .string(id), "enabled": .bool(enabled), "item": file.map { add("recent", $0._parse(), reaction: kind == "custom") } ?? .null]
+        mutating func clearRecord(_ file: File) -> Value {
+            let item = EmojiesItem(file: file)
+            clear = item.fileId
+            guard case let .record(record) = frame.add(item) else { return .null }
+            return .record(record.merging(["clear": true]))
         }
 
-        mutating func reactions(_ items: [RecentReactionItem]?) -> Value {
-            .list((items ?? []).map { item in
-                switch item.content {
-                case let .builtin(emoji): return reaction(.builtin(emoji), nil)
-                case let .custom(file): return reaction(.custom(file.fileId.id), file)
-                case .stars: return reaction(.stars, nil)
-                }
-            })
+        mutating func fill(status: Bool, defaults: [File], lists: LoomEmojiWindow.Lists, reactions: AvailableReactions?, clear file: () -> File,
+                           isDefault: (File) -> Bool) -> [String: Value] {
+            func files(_ name: String) -> [File] { (lists.media[name] ?? []).map { $0.media._parse() } }
+            let searchable = defaults + ["recentStatus", "featuredStatus", "featuredBackgroundIcon", "featuredChannelStatus"].flatMap(files)
+            let available = reactions?.reactions.map { frame.reaction($0.value, $0.selectAnimation, enabled: $0.isEnabled) }
+            return ["clear": status ? clearRecord(file()) : .null, "statusDefaults": frame.files(defaults), "featuredStatus": frame.files(files("featuredStatus")),
+                    "recentStatus": frame.recentStatuses(lists.media["recentStatus"], isDefault: isDefault),
+                    "topReactions": frame.reactions(lists.reactions["topReactions"] ?? []), "recentReactions": frame.reactions(lists.reactions["recentReactions"] ?? []),
+                    "reactions": available.map(Value.list) ?? .null, "statusSearch": frame.files(searchable), "collectibles": frame.collectibles(lists.gifts)]
         }
-
-        mutating func list(_ group: String, _ files: [File]) -> Value { .list(files.map { add(group, $0) }) }
 
         mutating func sets(_ view: ItemCollectionsView, _ featured: [FeaturedStickerPackItem]) -> [Value] {
             var items: [ItemCollectionId: [StickerPackItem]] = [:], result: [Value] = []
@@ -58,10 +49,16 @@ public final class LoomEmojiCatalog {
             var seen = Set<ItemCollectionId>()
             func append(_ info: StickerPackCollectionInfo, _ files: [StickerPackItem], installed: Bool) {
                 guard !files.isEmpty, seen.insert(info.id).inserted else { return }
-                let key = String(info.id.id), id = "pack." + key
+                let key = String(info.id.id)
                 if !installed { packs[key] = (info, files) }
-                let values = files.map { add(id, $0.file._parse(), pack: info.id, keys: $0.getStringRepresentationsOfIndexKeys()) }
-                result.append(["id": .string(id), "title": .string(info.title), "installed": .bool(installed),
+                let values = files.map { item -> Value in
+                    let entry = EmojiesItem(item)
+                    if owners[entry.fileId] == nil { owners[entry.fileId] = info.id }
+                    let keys = Set(item.getStringRepresentationsOfIndexKeys())
+                    if let at = searched[entry.fileId] { search[at].1.formUnion(keys) } else { searched[entry.fileId] = search.count; search.append((entry.fileId, keys)) }
+                    return frame.add(entry)
+                }
+                result.append(["id": .string("pack." + key), "title": .string(info.title), "installed": .bool(installed),
                                "hasPremium": .bool(files.contains { $0.file.isPremiumEmoji }), "items": .list(values)])
             }
             for (_, info, _) in view.collectionInfos {
@@ -90,7 +87,7 @@ public final class LoomEmojiCatalog {
             guard !query.isEmpty || !values.isEmpty else { emit(.emptyUpdate); return {} }
             let keys = Set(tokens)
             return (index.get() |> deliverOnMainQueue).start(next: { catalog in
-                let items = catalog.search.compactMap { keys.isDisjoint(with: $0.1) ? nil : catalog.records[$0.0] }
+                let items = catalog.search.compactMap { keys.isDisjoint(with: $0.1) ? nil : catalog.frame.items[$0.0]?.record() }
                 emit(LoomAppDataUpdate(["query": .string(query), "values": .list(values.map(Value.string)), "loading": false, "local": .list(items)]))
             }).dispose
         default: break
@@ -109,16 +106,8 @@ public final class LoomEmojiCatalog {
             let premium = me?.isPremium ?? input.premium()
             let packs = catalog.sets(view, featured)
             let lists = LoomEmojiWindow.lists(view.orderedItemListsViews)
-            func files(_ name: String) -> [File] { (lists.media[name] ?? []).map { $0.media._parse() } }
-            var gifts: [File] = []
-            for item in lists.gifts {
-                guard let file = item.starGift.attributes.compactMap({ if case let .model(_, file, _, _) = $0 { return file }; return nil }).first else { continue }
-                gifts.append(file)
-                if catalog.gifts[file.fileId] == nil { catalog.gifts[file.fileId] = item.starGift }
-            }
             let status = input.selected != nil
-            let searchable = defaults + ["recentStatus", "featuredStatus", "featuredBackgroundIcon", "featuredChannelStatus"].flatMap(files)
-            let available = reactions?.reactions.map { catalog.reaction($0.value, $0.selectAnimation, enabled: $0.isEnabled) }
+            var value = catalog.fill(status: status, defaults: defaults, lists: lists, reactions: reactions, clear: input.clear, isDefault: input.isDefault)
             let groups = (categories?.groups ?? []).enumerated().map { i, group -> Value in
                 ["id": .string(String(i)), "title": .string(group.title), "identifiers": .list(group.identifiers.map(Value.string))]
             }
@@ -126,18 +115,19 @@ public final class LoomEmojiCatalog {
             #if DEBUG
             if #available(macOS 13, *) { focus = true }
             #endif
-            return (catalog, ["ready": true, "premium": .bool(premium), "selectedId": input.selected.map { .string(String($0)) } ?? .null,
-                "focusFilter": .bool(focus), "expirationDate": status ? me?._asPeer().emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null : .null,
-                "now": status ? .int(Int(input.now())) : .null, "clear": status ? catalog.add("recent", input.clear(), clear: true) : .null,
-                "statusDefaults": catalog.list("recent", defaults), "featuredStatus": catalog.list("recent", files("featuredStatus")),
-                "recentStatus": .list(files("recentStatus").map { ["item": catalog.add("recent", $0), "fromDefaultPack": .bool(input.isDefault($0))] }),
-                "topReactions": catalog.reactions(lists.reactions["topReactions"]), "recentReactions": catalog.reactions(lists.reactions["recentReactions"]),
-                "reactions": available.map(Value.list) ?? .null, "statusSearch": catalog.list("statusSearch", searchable),
-                "collectibles": catalog.list("collectibles", gifts), "packs": .list(packs), "categories": .list(groups)])
+            value["ready"] = true
+            value["premium"] = .bool(premium)
+            value["selectedId"] = input.selected.map { .string(String($0)) } ?? .null
+            value["focusFilter"] = .bool(focus)
+            value["expirationDate"] = status ? me?._asPeer().emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null : .null
+            value["now"] = status ? .int(Int(input.now())) : .null
+            value["packs"] = .list(packs)
+            value["categories"] = .list(groups)
+            return (catalog, .record(LoomRecord(value)))
         }
         return (data |> deliverOnMainQueue).start(next: { [weak self] index, value in
             self?.current = index
-            selection.bind(index.files.values.map { $0.0 })
+            selection.bind(index.frame.items.values.compactMap { $0.attached?.file._parse() })
             self?.index.set(.single(index))
             emit(LoomAppDataUpdate(value))
         }).dispose
@@ -152,12 +142,12 @@ public final class LoomEmojiCatalog {
             }
         } else if case let .chooseMedia(event, id, seconds, tile) = requestAction.fields {
             let duration = seconds.flatMap(Int32.init(exactly:))
-            guard let (file, _, clear) = current.files[id], duration == nil || (input.selected != nil && !clear) else { return call.send(event, [.null]) }
-            let token = selection.choose(call, file, current.gifts[file.fileId], duration, tile)
+            guard let (file, _, clear) = current.file(id), duration == nil || (input.selected != nil && !clear) else { return call.send(event, [.null]) }
+            let token = selection.choose(call, file, current.frame.gifts[file.fileId], duration, tile)
             call.send(event, [.optionalString(token)])
-        } else if case let .copyEmoji(id, text, animated) = requestAction.fields, input.selected == nil, let (file, pack, _) = current.files[id] {
+        } else if case let .copyEmoji(id, text, animated) = requestAction.fields, input.selected == nil, let (file, pack, _) = current.file(id) {
             selection.copy(file, pack, text, animated)
-        } else if case let .setFocusEmoji(id) = requestAction.fields, let (file, _, clear) = current.files[id] {
+        } else if case let .setFocusEmoji(id) = requestAction.fields, let (file, _, clear) = current.file(id) {
             #if DEBUG
             if #available(macOS 13, *), requestAction.operation == .setFocusEmoji, !clear, input.selected != nil {
                 _ = updateSomeSettingsInteractively(postbox: engine.account.postbox) { settings in

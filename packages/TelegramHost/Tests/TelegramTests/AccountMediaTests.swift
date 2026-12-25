@@ -591,11 +591,11 @@ final class AccountMediaTests: XCTestCase {
         LoomPictureBackends.current = BlankInkBackend()
         LoomScreenConfiguration.missingLibrary = { _ in }
         StartTheme.install { .standart }
+        AppHooks.install { nil }
         let window = PortableWindow(size: CGSize(width: 1000, height: 900)), libraries = StartLibraries(Self.shared, window: window), environment = LoomUIEnvironment { libraries.context() }
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
         installChatListActions()
         StartChat.install()
-        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { _ in false }))
 
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
         let id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox

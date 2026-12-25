@@ -109,7 +109,7 @@ final class SharedAccountContext: SharedAccountContextBase {
             #if !SHARE
             if let self, self.getAudioPlayer()?.account.id == id { self.endInlinePlayer(animated: false) }
             #endif
-        }, upgrading: displayUpgradeProgress, cleanup: {
+        }, upgrading: { progress, _ in displayUpgradeProgress(progress) }, cleanup: {
             managedCleanupAccounts(networkArguments: networkArguments, accountManager: accountManager, rootPath: rootPath, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryptionParameters)
         }, signsInToTest: ApiEnvironment.isolatedTestProfile != nil))
         openAccounts.start()
