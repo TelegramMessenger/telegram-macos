@@ -537,7 +537,6 @@ final class PortableHosts: HostProvider {
     var controlsInset: CGFloat { 0 }
     func controlClickHandled() {}
     func clip(_ host: LoomHost) { host.hostView?.masksToBounds = true }
-    func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {}
     func layOut(_ host: LoomPlatformView) {
         if let view = host as? LoomView { view.layoutSubtreeIfNeeded() } else { host.subviews.forEach(layOut) }
     }
