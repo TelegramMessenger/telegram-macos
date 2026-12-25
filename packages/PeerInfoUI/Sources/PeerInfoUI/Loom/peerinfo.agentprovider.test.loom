@@ -10,3 +10,8 @@ test "retry asks for a fresh catalog" {
     tap("retry")
     expect(reload == 1)
 }
+
+test "the logo of a provider keeps its distance from the name" {
+    scenario("ready")
+    expect(element("name.openai").frame.x >= element("icon.openai").frame.x + 40)
+}
