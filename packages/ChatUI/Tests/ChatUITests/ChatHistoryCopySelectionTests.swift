@@ -21,7 +21,7 @@ extension ChatHistoryMediaModeTests {
             #if canImport(AppKit)
             _ = try XCTUnwrap(mouse.window.firstResponder).tryToPerform(NSSelectorFromString("copy:"), with: nil)
             #else
-            mouse.window.sendEvent(UITestBootstrap.key(KeyboardKey.C.rawValue, .command, characters: "c", in: mouse.window))
+            mouse.window.sendEvent(UITestBootstrap.key(8, .command, characters: "c", in: mouse.window))
             #endif
             let deadline = Date(timeIntervalSinceNow: 2)
             while !board.hasString, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
