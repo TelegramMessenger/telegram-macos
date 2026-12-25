@@ -1,5 +1,5 @@
 import Colors
-import AppKit
+import Foundation
 import ChatHistoryModel
 import ColorPalette
 import InputDataUI
@@ -17,7 +17,7 @@ extension ChatHistoryMediaModeTests {
         func media(_ id: Int64, _ resource: TelegramMediaResource, _ mime: String) -> TelegramMediaFile {
             makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), resource: resource, mimeType: mime, size: nil, attributes: [])
         }
-        let icons: [(String, PlatformColor)] = [(NSImage.addTemplateName, PlatformColor(.systemBlue)), (NSImage.bookmarksTemplateName, PlatformColor(.systemRed)), (NSImage.actionTemplateName, PlatformColor(.systemOrange)), (NSImage.goRightTemplateName, PlatformColor(.systemYellow)), (NSImage.refreshTemplateName, PlatformColor(.systemPurple))]
+        let icons: [(String, PlatformColor)] = [("NSAddTemplate", PlatformColor(0x007aff)), ("NSBookmarksTemplate", PlatformColor(0xff3b30)), ("NSActionTemplate", PlatformColor(0xff9500)), ("NSGoRightTemplate", PlatformColor(0xffcc00)), ("NSRefreshTemplate", PlatformColor(0xaf52de))]
         return AvailableReactions(hash: 1, reactions: ["👍", "❤", "🔥", "😁", "🎉"].enumerated().map { i, emoji in
             let base = Int64(9_100_000 + i * 10), f = { media(base + $0, LocalFileMediaResource(fileId: base + $0), "image/webp") }, ic = { media(base + $0, LocalBundleResource(name: icons[i].0, ext: "", color: icons[i].1), "bundle/jpeg") }
             return AvailableReactions.Reaction(isEnabled: true, isPremium: false, value: .builtin(emoji), title: emoji, staticIcon: ic(0), appearAnimation: f(1), selectAnimation: ic(2), activateAnimation: f(3), effectAnimation: f(4), aroundAnimation: nil, centerAnimation: nil)
@@ -54,12 +54,12 @@ extension ChatHistoryMediaModeTests {
             let items = rows.compactMap { $0 as? ChatCompactTextItem }
             XCTAssertEqual(items.count, entries.count)
             let frame = CGRect(x: 0, y: 0, width: 520, height: 900)
-            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false; defer { window.close() }
+            let window = UITestBootstrap.window(size: frame.size, deferred: false)
+            defer { window.close() }
             let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
-            window.contentView?.addSubview(list.view)
+            window.mount(list.view)
             list.set(newestFirst: Array(rows.reversed()), animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
-            window.displayIfNeeded()
+            window.showChanges()
             for item in items {
                 let id = try XCTUnwrap(item.message?.id.id), layout = try XCTUnwrap(item.reactionsLayout)
                 let expected = Set(layout.reactions.map { "reaction-" + ChatLoomDrawnReactions.id($0.value.value) })

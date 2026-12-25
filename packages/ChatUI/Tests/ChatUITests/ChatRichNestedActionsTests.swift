@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import ChatDrawnRows
 import Postbox
@@ -26,20 +26,18 @@ final class ChatRichNestedActionsTests: XCTestCase {
         return InstantPageV2Layout(contentSize: frame.size, items: [.table(InstantPageV2TableItem(frame: frame, titleSubLayout: nil, titleFrame: nil, contentSize: frame.size, cells: [.init(frame: frame, backgroundColor: nil, subLayout: body)], horizontalLines: [], verticalLines: [], outerFrame: frame, outerCornerRadius: 0, bordered: false, borderColor: .clear))], detailsIndices: [])
     }
 
-    private func host(_ layout: InstantPageV2Layout) throws -> (ArticlePreview, NSWindow) {
+    private func host(_ layout: InstantPageV2Layout) throws -> (ArticlePreview, TestWindow) {
         let view = try XCTUnwrap(ArticlePreview())
         view.view.frame = CGRect(x: 0, y: 0, width: 320, height: max(200, layout.contentSize.height))
-        let window = NSWindow(contentRect: view.view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = view.view
+        let window = UITestBootstrap.window(size: view.view.frame.size, deferred: false)
+        window.mount(view.view)
         view.update(layout: layout, theme: instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings))
         return (view, window)
     }
 
-    private func click(_ page: ArticlePreview, point: CGPoint, window: NSWindow) throws {
+    private func click(_ page: ArticlePreview, point: CGPoint, window: TestWindow) {
         page.view.updateNow()
-        let loc = page.view.convert(point, to: nil)
-        page.view.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: loc, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)))
-        page.view.mouseUp(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: loc, modifierFlags: [], timestamp: 0.1, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 0)))
+        window.click(page.view, at: point)
     }
 
     private func unsupportedPoint(_ layout: InstantPageV2Layout) throws -> CGPoint {

@@ -1,5 +1,6 @@
-import AppKit
 import ChatDrawnRows
+import Foundation
+import LoomSignalBridge
 import LoomUI
 import Postbox
 import TelegramContext
@@ -26,14 +27,14 @@ extension ChatHistoryMediaModeTests {
         try withPreviewTheme(.light) { context in
             XCTAssertNil(ChatLoomAttachmentPreview(context: context, document: nil, allowsBlank: false))
             let preview = try XCTUnwrap(ChatLoomAttachmentPreview(context: context, document: nil, allowsBlank: true))
-            let row = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 230))
+            let row = LoomHostView(frame: NSRect(x: 0, y: 0, width: 320, height: 230))
             row.addSubview(preview.view)
             let origin = NSPoint(x: 12, y: 17), size = NSSize(width: 280, height: 180)
             preview.view.setFrameOrigin(origin)
 
             let photo = attachmentPreviewPhoto(id: 98_740)
             preview.update(media: photo, size: size, parameters: nil)
-            XCTAssertEqual(preview.view.identifier?.rawValue, ChatLoomAttachmentPreview.identifier)
+            XCTAssertEqual(preview.view.slotName, ChatLoomAttachmentPreview.identifier)
             XCTAssertEqual(row.convert(preview.view.bounds, from: preview.view), NSRect(origin: origin, size: size))
             XCTAssertTrue(preview.view.runtime.root.kind == .spacer && preview.view.hitTest(NSPoint(x: 30, y: 30)) == nil && !preview.view.acceptsFocus)
             XCTAssertEqual(preview.media?.id, photo.id)
@@ -57,8 +58,9 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(view.runtime.root.kind == .spacer && view.element(id: "mediaPreview") == nil)
 
             ChatLoomHistoryList.themeContext = { _ in .init(theme: .dark, localize: { $0 }) }
-            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
-            window.contentView?.addSubview(view)
+            let window = UITestBootstrap.window(size: size, deferred: false)
+            defer { window.close() }
+            window.mount(view)
             view.layoutSubtreeIfNeeded()
             XCTAssertTrue(preview.view === view && window.contentView?.subviews.first === view && view.frame.size == size)
             XCTAssertNotNil(view.element(id: "mediaPreview"))
@@ -70,16 +72,16 @@ extension ChatHistoryMediaModeTests {
         try withPreviewTheme(.light) { context in
             let preview = try XCTUnwrap(ChatLoomAttachmentPreview(context: context))
             let size = NSSize(width: 280, height: 200)
-            let row = NSView(frame: NSRect(origin: .zero, size: size))
+            let row = LoomHostView(frame: NSRect(origin: .zero, size: size))
             row.addSubview(preview.view)
             let photo = attachmentPreviewPhoto(id: 98_710)
             let parameters = ChatMediaLayoutParameters(presentation: .Empty, media: photo, automaticDownload: false)
             parameters.isProtected = true
             preview.update(media: photo, size: size, parameters: parameters)
 
-            XCTAssertTrue(row.subviews.first === preview.view && preview.view.identifier?.rawValue == ChatLoomAttachmentPreview.identifier && row.identifier?.rawValue != ChatLoomAttachmentPreview.identifier)
+            XCTAssertTrue(row.subviews.first === preview.view && preview.view.slotName == ChatLoomAttachmentPreview.identifier && row.slotName != ChatLoomAttachmentPreview.identifier)
             XCTAssertTrue(preview.view.frame.size == size && preview.media?.id == photo.id && !preview.view.acceptsFocus)
-            preview.view.addSubview(NSView(frame: preview.view.bounds))
+            preview.view.addSubview(LoomHostView(frame: preview.view.bounds))
             XCTAssertNil(preview.view.hitTest(NSPoint(x: 40, y: 40)))
             var protectedSources = 0
             preview.view.runtime.root.forEachDescendant { if $0.style.image.hasPrefix(ChatLoomVisualStore.prefix), $0.style.preventsCapture { protectedSources += 1 } }
@@ -90,7 +92,7 @@ extension ChatHistoryMediaModeTests {
     func testPassiveAttachmentKindsPaintInTheStockPreviewRoot() throws {
         try withPreviewTheme(.light) { context in
             let preview = try XCTUnwrap(ChatLoomAttachmentPreview(context: context))
-            let row = NSView(frame: CGRect(x: 0, y: 0, width: 340, height: 220))
+            let row = LoomHostView(frame: CGRect(x: 0, y: 0, width: 340, height: 220))
             row.addSubview(preview.view)
             preview.view.setFrameOrigin(CGPoint(x: 12, y: 6))
             func file(_ id: Int64, _ mime: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
