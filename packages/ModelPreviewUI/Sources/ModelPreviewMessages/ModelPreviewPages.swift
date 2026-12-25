@@ -6,7 +6,8 @@ import PlatformServices
 public enum ModelPreviewTrust: UInt32, CaseIterable {
     case standard = 1, plugin = 2
 
-    package static let portableFormats: Set<String> = ["gltf", "glb"]
+    package static let gltfFormats: Set<String> = ["gltf", "glb"]
+    package static let portableFormats = gltfFormats.union(["usdz", "usd", "usda", "usdc", "obj", "stl", "ply"])
 
     public var limits: ModelPreviewLimits { self == .plugin ? .plugin : .standard }
     package var maximumReplyBytes: Int { min(limits.maxPayloadBytes, ModelPreviewAdmission.maximumReplyBytesPerRequest) }

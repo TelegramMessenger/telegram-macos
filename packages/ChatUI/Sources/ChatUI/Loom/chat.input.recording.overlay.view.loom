@@ -139,6 +139,9 @@ func recordingRound(v, c, name, enabled, label, role, value, icon, drawn) = [
     "s": ["icon": icon.name, "iconW": icon.w, "iconH": icon.h, "w": 40, "h": 40, "glass": true]
 ]
 
+func recordingOverlayMotion(move, reduced) = move == "spring" ? recordingSpringMotion(0.3)
+    : move == "dictation" ? (reduced ? 0 : ["duration": 0.22, "curve": "easeOut"]) : move ?? 0
+
 func recordingBlobAt(v, d) = ["x": v.cx - 50 - recordingPixel(d.dx, v.scale), "y": v.cy - 50 - recordingPixel(d.dy, v.scale)]
 
 func recordingBlobDrag(v, d) {

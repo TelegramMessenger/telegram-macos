@@ -10,6 +10,7 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramMediaResources
 import TelegramCore
 import TelegramMediaImages
 import TelegramMedia

@@ -21,9 +21,9 @@ public func renderEmptyPhoto(_ dimensions: CGSize, type: EmptyAvatartType, bubbl
         drawing.clip(to: drawing.bounds, mask: mask)
     }
     switch type {
-    case let .peer(colors, letters, _, radius):
+    case let .peer(colors, letters, font, radius):
         clip(radius)
-        guard let letters = avatarBackdropImage(size: dimensions, letters: letters, colors: (PlatformColor(colors.top), PlatformColor(colors.bottom)), scale: scale) else { return nil }
+        guard let letters = avatarBackdropImage(size: dimensions, letters: letters, colors: (PlatformColor(colors.top), PlatformColor(colors.bottom)), scale: scale, fontSize: font.pointSize) else { return nil }
         drawing.draw(letters, in: drawing.bounds)
     case let .icon(colors, icon, box, radius):
         clip(radius)

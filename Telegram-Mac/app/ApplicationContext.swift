@@ -132,11 +132,7 @@ final class AuthorizedApplicationContext: NSObject {
     func applyNewTheme() {
         rightController.backgroundColor = .clear
         for pane in split.panes where pane.splitPaneIsLoaded {
-            if let navigation = pane as? LoomNavigationHost {
-                navigation.updateLocalizationAndTheme(theme: theme)
-            } else {
-                (pane.splitPaneView as? AppearanceViewProtocol)?.updateLocalizationAndTheme(theme: theme)
-            }
+            (pane as? LoomScreenHost)?.applyAppearance(theme)
         }
         applyWallpaper()
     }

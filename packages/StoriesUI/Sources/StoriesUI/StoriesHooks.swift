@@ -253,10 +253,6 @@ public extension AppAction where Input == (StoryListContext, PeerId, StoryInitia
     static var storiesShowListStory: Self { .init("stories.showListStory") }
 }
 
-public extension AppAction where Input == (String, PlatformWindow), Output == Void {
-    static var storiesShowShareLink: Self { .init("stories.showShareLink") }
-}
-
 public extension AppAction where Input == PeerId, Output == Void {
     static var storiesPushPeerInfoIfNeeded: Self { .init("stories.pushPeerInfoIfNeeded") }
 }
@@ -294,7 +290,6 @@ public struct StoriesHooks {
     public var reverseGeocodeCityStreet: ((Double, Double) -> Signal<(city: String?, street: String?), NoError>)?
     public var makeStorySearchMap: ((PlatformCoordinate, TelegramPresentationTheme) -> (any LoomHostProvider)?)?
     public var fixUndefinedEmojies: (String, [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) = { ($0, $1) }
-    public var selectStoryPrivacyPeers: (PlatformWindow, any AccountContextProtocol, String, TelegramPresentationTheme, Set<PeerId>) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
     public var makeStoryEntertainment: (any AccountContextProtocol, CGSize, TelegramPresentationTheme, AnalyticsContext) -> (any StoryEntertainmentHost)? = { _, _, _, _ in nil }
     public var makeStoryEmojiPopover: (any AccountContextProtocol, TelegramPresentationTheme) -> (any StoryEmojiPopoverHost)? = { _, _ in nil }
     public var showStoryReactionsWindow: (any AccountContextProtocol, PeerId, [StorySelectedReaction], LoomHost, TelegramPresentationTheme, String, @escaping (TelegramMediaFile, CGRect?) -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _ in }

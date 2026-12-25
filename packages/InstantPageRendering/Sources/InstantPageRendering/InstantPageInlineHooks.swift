@@ -1,4 +1,3 @@
-#if canImport(QuartzCore)
 import LoomUI; import Foundation
 import TelegramCore
 
@@ -20,4 +19,3 @@ public struct InstantPageInlineHooks {
         shared = hooks
     }
 }
-#endif

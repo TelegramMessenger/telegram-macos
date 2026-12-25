@@ -1,6 +1,11 @@
-import Foundation; import LoomUI
-import PlatformServices
 import AppAnalytics
+import Foundation
+import FoundationUtils
+import InputDataUI
+import LoomUI
+import PlatformServices
+import TelegramMediaResources
+import TelegramTheme
 
 public enum FeatureFilePanelsHooks {
     public static let mediaExts: [String] = ["png", "jpg", "jpeg", "tiff", "heic", "mp4", "mov", "avi", "gif", "m4v"]
@@ -8,21 +13,9 @@ public enum FeatureFilePanelsHooks {
     public static let videoExts: [String] = ["mp4", "mov", "avi", "m4v"]
     public static let audioExts: [String] = ["mp3", "wav", "m4a", "ogg"]
 
-    public static var presentFilePanel: ([String]?, Bool, Bool, PlatformWindow, PlatformAppearance?, AnalyticsContext?, (() -> Void)?, @escaping ([String]?) -> Void) -> Void = { _, _, _, _, _, _, _, completion in
-        completion(nil)
-    }
-
-    public static var presentSelectFolder: (PlatformWindow, AnalyticsContext?, @escaping (String) -> Void) -> Void = { _, _, _ in }
-
-    public static var presentSavePanel: (String, String, PlatformWindow, String?, AnalyticsContext?, ((String?) -> Void)?) -> Void = { _, _, _, _, _, completion in
-        completion?(nil)
-    }
-
-    public static var presentPicturePicker: (PlatformWindow, AnalyticsContext?, @escaping (LoomImage?) -> Void) -> Void = { _, _, completion in
-        completion(nil)
-    }
-
+    public static var presentFilePanel: ([String]?, Bool, Bool, PlatformWindow, PlatformAppearance?, AnalyticsContext?, (() -> Void)?, @escaping ([String]?) -> Void) -> Void = openFiles
     public static var showSavedPathSuccess: (String) -> Void = { _ in }
+    private static var isPickingPicture = false
 
     public static func filePanel(
         with exts: [String]? = nil,
@@ -37,27 +30,120 @@ public enum FeatureFilePanelsHooks {
         presentFilePanel(exts, allowMultiple, canChooseDirectories, window, appearance, analyticsContext, cancelled, completion)
     }
 
-    public static func selectFolder(for window: PlatformWindow, analyticsContext: AnalyticsContext? = nil,
-                                    completion: @escaping (String) -> Void) {
-        presentSelectFolder(window, analyticsContext, completion)
+    private static func openFiles(_ exts: [String]?, _ allowMultiple: Bool, _ canChooseDirectories: Bool, _ window: PlatformWindow, _ appearance: PlatformAppearance?,
+                                  _ analyticsContext: AnalyticsContext?, _ cancelled: (() -> Void)?, _ completion: @escaping ([String]?) -> Void) {
+        let completion = FilePanelCompletion(completion)
+        present(.systemFilePicker, analyticsContext, show: { show, finish in
+            let request = PlatformOpenPanelRequest(canChooseFiles: true, canChooseDirectories: canChooseDirectories, canCreateDirectories: true,
+                                                   allowsMultipleSelection: allowMultiple, allowedFileExtensions: exts, appearance: appearance ?? theme.colors.appearance)
+            Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: show, completion: finish)
+        }) { response in
+            if case .cancelled = response { cancelled?() }
+            completion.complete(response.value?.map(\.path).filter { path in
+                guard let exts, !exts.contains((path as NSString).pathExtension.lowercased()) else { return true }
+                var directory: ObjCBool = false
+                return canChooseDirectories && FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
+            })
+        }
     }
 
-    public static func savePanel(
-        file: String,
-        ext: String,
-        for window: PlatformWindow,
-        defaultName: String? = nil,
-        analyticsContext: AnalyticsContext? = nil,
-        completion: ((String?) -> Void)? = nil
-    ) {
-        presentSavePanel(file, ext, window, defaultName, analyticsContext, completion)
+    public static func selectFolder(for window: PlatformWindow, analyticsContext: AnalyticsContext? = nil, completion: @escaping (String) -> Void) {
+        present(.systemFolderPicker, analyticsContext, show: { show, finish in
+            let request = PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, canCreateDirectories: true, allowsMultipleSelection: false)
+            Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: show, completion: finish)
+        }) { response in
+            if let path = response.value?.first?.path { completion(path) }
+        }
     }
 
-    public static func pickImage(
-        for window: PlatformWindow,
-        analyticsContext: AnalyticsContext?,
-        completion: @escaping (LoomImage?) -> Void
-    ) {
-        presentPicturePicker(window, analyticsContext, completion)
+    public static func savePanel(file: String, ext: String, for window: PlatformWindow, defaultName: String? = nil,
+                                 analyticsContext: AnalyticsContext? = nil, completion: ((String?) -> Void)? = nil) {
+        save(file, as: defaultName ?? "\(savedFileDate()).\(ext)", host: .above(window: window), for: window, analyticsContext) { saved in
+            completion?(saved)
+            guard let saved else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showSavedPathSuccess(saved) }
+        }
+    }
+
+    public static func savePanel(file: String, named: String, for window: PlatformWindow, completion: @escaping (String) -> Void) {
+        save(file, as: named, host: .sheet(window: window), for: window, nil) { if let saved = $0 { completion(saved) } }
+    }
+
+    private static func save(_ file: String, as name: String, host: PlatformPanelHost, for window: PlatformWindow, _ analyticsContext: AnalyticsContext?,
+                             completion: @escaping (String?) -> Void) {
+        present(.systemFileSave, analyticsContext, show: { show, finish in
+            Platform.current.filePanels.save(PlatformSavePanelRequest(nameFieldStringValue: name), host: host, willPresent: show, completion: finish)
+        }) { response in
+            guard let path = response.value?.path else { return completion(nil) }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let saved = file == path || (try? SaveMediaDestination(url: URL(fileURLWithPath: path)).copy(from: file)) != nil
+                DispatchQueue.main.async {
+                    completion(saved ? path : nil)
+                    if !saved { LoomAppUI.toast(L.unscoped.unknownError, for: window) }
+                }
+            }
+        }
+    }
+
+    public static func pickImage(for window: PlatformWindow, analyticsContext: AnalyticsContext?, completion: @escaping (LoomImage?) -> Void) {
+        let presentation = Presentation(.systemPhotoPicker, analyticsContext)
+        guard !isPickingPicture, let taker = Platform.current.filePanels as? PlatformPictureTaking else {
+            defer { presentation.end(nil) }
+            completion(nil)
+            return
+        }
+        isPickingPicture = true
+        let side = CGSize(width: 640, height: 640)
+        taker.takePicture(maximumSize: side, for: window, appearance: theme.colors.appearance, willPresent: presentation.show) { picker, picture in
+            defer { presentation.end(picker) }
+            isPickingPicture = false
+            completion(picture.flatMap { picture in
+                let size = picture.size.aspectFilled(side)
+                return picture.cgImage.map { LoomImage(LoomImage($0, size: size).precomposed(), size: size) }
+            })
+        }
+    }
+
+    private static func present<Result>(_ screen: AnalyticsScreen, _ analyticsContext: AnalyticsContext?,
+                                        show: @escaping (@escaping (PlatformPanel) -> Void, @escaping (PlatformPanelResult<Result>) -> Void) -> Void,
+                                        completion: @escaping (PlatformPanelResult<Result>) -> Void) {
+        let presentation = Presentation(screen, analyticsContext)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
+            var shown: PlatformPanel?
+            show({ panel in
+                shown = panel
+                presentation.show(panel)
+            }, { response in
+                defer { presentation.end(shown) }
+                completion(response)
+            })
+        }
+    }
+
+    private struct Presentation {
+        let screen: AnalyticsScreen, context: AnalyticsContext, lifetime: AnalyticsPresentation
+
+        init(_ screen: AnalyticsScreen, _ context: AnalyticsContext?) {
+            (self.screen, self.context) = (screen, context ?? Analytics.shared.unresolvedContext())
+            lifetime = self.context.beginPresentation()
+        }
+
+        func show(_ owner: AnyObject) { Analytics.shared.screens.showStandalone(screen, owner: owner, context: context) }
+
+        func end(_ owner: AnyObject?) {
+            if let owner { Analytics.shared.screens.hideStandalone(owner: owner) }
+            lifetime.end()
+        }
+    }
+
+    private final class FilePanelCompletion {
+        private var completion: (([String]?) -> Void)?
+        init(_ completion: @escaping ([String]?) -> Void) { self.completion = completion }
+        func complete(_ result: [String]?) {
+            let completion = self.completion
+            self.completion = nil
+            completion?(result)
+        }
+        deinit { complete(nil) }
     }
 }

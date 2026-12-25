@@ -5,7 +5,6 @@ import TelegramUtils
 import ChatListUI
 import TelegramContext
 import TelegramMedia
-import LoomUI
 #endif
 
 func installTelegramUtilsHooks() {
@@ -17,14 +16,3 @@ func installTelegramUtilsHooks() {
     TelegramUtilsHooks.install(.init(isLite: lite, topicFile: ForumUI.makeIconFile, topicImage: makeTopicIcon, generalTopicImage: makeGeneralTopicIcon))
     #endif
 }
-
-#if !SHARE
-extension SplitViewState {
-    var loom: LoomSplitState { LoomSplitState(rawValue: rawValue) ?? .none }
-}
-
-extension LoomSplitState {
-    var legacy: SplitViewState { SplitViewState(rawValue: rawValue) ?? .none }
-}
-
-#endif

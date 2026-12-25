@@ -1,3 +1,4 @@
+#if canImport(Darwin)
 import LoomUI
 import LoomCore
 import InputDataUI
@@ -278,3 +279,4 @@ public func MetalVideoMakeVideo(videoSource: VideoSource) -> MetalCallVideo {
     video.video = videoSource
     return video
 }
+#endif

@@ -71,41 +71,12 @@ public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift),
     static var starsGiftMoveToGiftsAction: Self { .init("stars.giftMoveToGiftsAction") }
 }
 
-public extension AppAction where Input == (PlatformWindow, String, ([PeerId]) -> Signal<Bool, NoError>), Output == Signal<[PeerId], NoError> {
-    static var starsSelectContact: Self { .init("stars.selectContact") }
-}
-
 public extension AppAction where Input == ([Media], Message, InteractionContentViewProtocol?), Output == Void {
     static var starsShowGalleryMedia: Self { .init("stars.showGalleryMedia") }
 }
 
-public struct StarsGiftPeerSelectionBlock {
-    public let separator: String
-    public let peerIds: [PeerId]
-
-    public init(separator: String, peerIds: [PeerId]) {
-        self.separator = separator
-        self.peerIds = peerIds
-    }
-}
-
-public struct StarsGiftPeerSelectionTopItem {
-    public let title: String
-    public let color: PlatformColor
-    public let icon: LoomPixelImage
-    public let callback: () -> Void
-
-    public init(title: String, color: PlatformColor, icon: LoomPixelImage, callback: @escaping () -> Void) {
-        self.title = title
-        self.color = color
-        self.icon = icon
-        self.callback = callback
-    }
-}
-
 public struct StarsHooks {
     public var onchainGiftTransferAddress: ((String) -> String?)?
-    public var selectGiftPeers: (PlatformWindow, any AccountContextProtocol, String, Int32, [StarsGiftPeerSelectionBlock], StarsGiftPeerSelectionTopItem?, [PeerId], String, (() -> PlatformHost?)?, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _, _, _, _, _ in .complete() }
     public var openPremiumLimitedGift: (any AccountContextProtocol, StarGift.Gift, PlatformWindow) -> Void = { _, _, _ in }
     public var premiumValueIsBusiness: (PremiumValue) -> Bool = { _ in false }
     public var restrictGiftResaleToStars = false

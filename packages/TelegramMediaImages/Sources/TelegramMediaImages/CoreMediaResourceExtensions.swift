@@ -37,15 +37,6 @@ public func mediaResourceMIMEType(from media:Media?) -> String? {
 private let mediaResourceNameDateFormatterLock = NSLock()
 private let mediaResourceNameDateFormatter = fileNameDateFormatter("yyyy-MM-dd HH:mm:ss")
 
-func fileNameDateFormatter(_ format: String) -> DateFormatter {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.dateFormat = format
-    return formatter
-}
-
-public func savedFileDate(_ date: Date = Date()) -> String { fileNameDateFormatter("yyyy-MM-dd HH.mm.ss").string(from: date) }
-
 public func mediaResourceName(from media:Media?, ext:String?) -> String {
     if let media = media as? TelegramMediaFile, let fileName = media.fileName {
         return fileName

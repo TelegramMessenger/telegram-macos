@@ -9,11 +9,6 @@ let portableOnly = true
 #endif
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let hasEngine = !portableOnly || !engine.isEmpty
-#if os(Linux)
-let hasRendering = hasEngine
-#else
-let hasRendering = !portableOnly
-#endif
 
 let renderingPackages: [Package.Dependency] = [
     .package(name: "SharedCore", path: "../SharedCore"),
@@ -34,7 +29,7 @@ let nativeRendering: [Target.Dependency] = [
 let nativeTests: [Target.Dependency] = [
     .product(name: "DocumentXPC", package: "DocumentXPC"),
     .product(name: "ChatModeTypes", package: "ChatModeTypes"),
-    .product(name: "PlatformMac", package: "PlatformMac"),
+    .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformTextMac", package: "PlatformMac"),
 ]
 
 let engineValues: [Target.Dependency] = engine.isEmpty ? [] : [
@@ -62,18 +57,17 @@ let package = Package(
     name: "InstantPageRendering",
     platforms: [.macOS(.v10_13)],
     products: [.library(name: "InstantPageCore", targets: ["InstantPageCore"])]
-        + (hasRendering ? [.library(name: "InstantPageRendering", targets: ["InstantPageRendering"])] : []),
+        + (hasEngine ? [.library(name: "InstantPageRendering", targets: ["InstantPageRendering"])] : []),
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "TelegramXPC", path: "../TelegramXPC"),
     ] + (portableOnly ? [.package(name: "Strings", path: "../Strings")] : nativePackages)
-      + (hasRendering ? renderingPackages : [])
+      + (hasEngine ? renderingPackages : [])
       + (portableOnly && hasEngine ? [
           .package(name: "TelegramEngine", path: engine), .package(name: "InAppSettings", path: "../InAppSettings"),
           .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"),
-      ] : [])
-      + (portableOnly && hasEngine && !hasRendering ? [.package(name: "DocumentXPC", path: "../DocumentXPC")] : []),
-    targets: core + (hasRendering ? [
+      ] : []),
+    targets: core + (hasEngine ? [
         .target(
             name: "InstantPageRendering",
             dependencies: [
@@ -94,7 +88,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
             ] + (portableOnly ? [] : nativeTests),
             exclude: portableOnly ? [
-                "DocumentPreviewTests.swift", "InstantPageArabicLineSpacingTests.swift", "InstantPageRichQuoteTests.swift",
+                "DocumentPreviewTests.swift",
             ] : []),
     ] : [])
 )

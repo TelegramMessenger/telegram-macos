@@ -78,10 +78,10 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 guard !self.attached else { return }
                 self.attached = true
                 self.attach()
-                self.actionsDisposable.add(appearanceSignal.start(next: { [weak self] value in
-                    self?.pane.updateLocalizationAndTheme(theme: value.presentation)
+                self.actionsDisposable.add(appearanceSignal.start(next: { [weak self] _ in
+                    self?.pane.appearanceChanged()
                 }))
-            case "resize": self.pane.updateLayout(page.bounds.size, transition: .immediate)
+            case "resize": self.pane.updateLayout(page.bounds.size)
             case "prepare": self.viewWillAppear(page.appearanceAnimated)
             case "activate": self.viewDidAppear(page.appearanceAnimated)
             case "hide": self.viewWillDisappear(page.appearanceAnimated)
@@ -618,7 +618,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             if state.splitState == .minimisize, pane.searchView.state == .Focus {
                 pane.searchView.change(state: .None, false)
             }
-            pane.updateLayout(frame.size, transition: .immediate)
+            pane.updateLayout(frame.size)
         }
 
         let animated = window != nil && state.splitState == previous?.splitState && !context.window.inLiveResize
@@ -733,7 +733,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         guard searchSection == nil else { return }
         let index = tags.firstIndex(of: state.selectedTag) ?? 0
         let searchSection = ScreenSections(items, selected: index, frame: rect)
-        searchSection.updateInsets(containerContentInsets, transition: .immediate)
+        searchSection.updateInsets(containerContentInsets)
         searchSection.send("mount")
         searchSection.onSelect = { [weak self, weak searchSection] index in
             guard let self, let pages = self.searchPages, pages.container === searchSection, pages.tags.indices.contains(index) else { return }
@@ -918,7 +918,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             return
         }
         pane.contentBottomInset = insets.bottom
-        searchSection?.updateInsets(insets, transition: transition)
+        searchSection?.updateInsets(insets)
         contactsList?.updateContainerContentInsets(insets, transition: transition)
     }
 
@@ -1074,7 +1074,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     func relayoutStoryReveal() {
         guard let storyRevealBody, storyRevealBody.hasStorySpace else { return }
-        withoutLayerActions { self.pane.updateLayout(frame.size, transition: .immediate) }
+        withoutLayerActions { self.pane.updateLayout(frame.size) }
     }
 
     func setStoriesRevealed(_ revealed: Bool, animated: Bool) {
