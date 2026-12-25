@@ -97,11 +97,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 58 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 59 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
 | 60 | [@larrymandes](https://github.com/larrymandes) | 563 | Core | 29 | 2 | 29 |
-| 61 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 62 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 63 | [@KLFzx](https://github.com/KLFzx) | 523 | Core | 12 | 4 | 3 |
-| 64 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
-| 65 | [@waitmyhomie](https://github.com/waitmyhomie) | 503 | Core | 18 | 1 | 34 |
+| 61 | [@waitmyhomie](https://github.com/waitmyhomie) | 541 | Core | 19 | 1 | 34 |
+| 62 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 63 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 64 | [@KLFzx](https://github.com/KLFzx) | 523 | Core | 12 | 4 | 3 |
+| 65 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
 | 66 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 67 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 68 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
