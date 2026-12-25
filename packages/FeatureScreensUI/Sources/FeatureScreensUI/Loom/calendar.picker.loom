@@ -98,19 +98,23 @@ ZStack(alignment: .topLeading) {
                 ZStack { Label(text: weekday, role: .small, tone: .secondary) }.pixelCenter().frame(width: width, height: 24)
             }
         }.padding(leading: 12)
-        VStack(spacing: 0, alignment: .leading) {
-            for week, index in dates.weeks(grid, displayYear, displayMonth, opts, limit, false) key index {
-                HStack(spacing: 0) {
-                    for day, column in week key column {
-                        ZStack {
-                            if day != nil { DayCell(day: day, side: side) }
-                        }.pixelCenter().frame(width: width, height: row)
+        ZStack(alignment: .topLeading) {
+            for shown in [month] key shown {
+                VStack(spacing: 0, alignment: .leading) {
+                    for week, index in dates.weeks(grid, displayYear, displayMonth, opts, limit, false) key index {
+                        HStack(spacing: 0) {
+                            for day, column in week key column {
+                                ZStack {
+                                    if day != nil { DayCell(day: day, side: side) }
+                                }.pixelCenter().frame(width: width, height: row)
+                            }
+                        }.id("week." + str(index))
                     }
-                }.id("week." + str(index))
+                }.padding(leading: 12, top: 2).id("month." + str(shown))
             }
-        }.padding(leading: 12, top: 2)
-    }.id("month." + str(month))
-}.contentTransition(transitionDirection).frame(height: height).fillWidth().clip()
+        }.contentTransition(transitionDirection).clip().fillWidth()
+    }
+}.frame(height: height).fillWidth().clip()
 
 on showYears() {
     let grid = monthGrid(displayYear, displayMonth)
@@ -147,7 +151,7 @@ on yearPicked(year) {
             let targetGrid = monthGrid(request.year, request.month)
             let target = dates.yearSelection(request, selectedDayNumber, targetGrid?.days, grid.today, limit)
             if target != nil {
-                transitionDirection = "pushFromRight"
+                transitionDirection = target.monthStart < month ? "pushFromLeft" : "pushFromRight"
                 displayYear = target.year
                 displayMonth = target.month
                 month = target.monthStart

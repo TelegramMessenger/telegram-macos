@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomUI
 import TelegramCore
 import TelegramTheme

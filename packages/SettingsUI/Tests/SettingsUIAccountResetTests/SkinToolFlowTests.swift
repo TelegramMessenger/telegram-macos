@@ -8,7 +8,7 @@ import LoomCore
 import LoomDeveloperBridge
 import LoomTelegram
 import LoomUI
-import LoomAppKit
+import PlatformServices
 import XCTest
 @testable import SettingsUI
 
@@ -43,8 +43,16 @@ final class SkinToolFlowTests: XCTestCase {
         skins = TelegramSkins()
         let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
         skins.compiler = LoomCompilerClient { service }
-        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram), makeImage: PlatformImage.straightRGBA)
+        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram), makeImage: straightImage)
         drafts = try DeveloperDirectory.privateFolder(root.appendingPathComponent("Drafts", isDirectory: true))
+    }
+
+    private func straightImage(width: Int, height: Int, bytes: Data) -> LoomPixelImage? {
+        #if os(macOS)
+        return PlatformImage.straightRGBA(width: width, height: height, bytes: bytes)
+        #else
+        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](bytes))
+        #endif
     }
 
     override func tearDownWithError() throws {
@@ -130,6 +138,7 @@ final class SkinToolFlowTests: XCTestCase {
         XCTAssertEqual(reply["live"] as? Bool, true, "\(reply["failures"] ?? "") \(reply["transaction"] ?? "")")
         XCTAssertTrue(LoomSkinHost.slots.contains("chatList.leading"))
 
+        #if os(macOS)
         reply = try call(.skin_screenshot, ["skin": "square", "screens": "drawer"])
         XCTAssertEqual(reply["order"] as? [String], ["drawer Day", "drawer Night"])
         let images = try XCTUnwrap(reply["images"] as? [[String: String]])
@@ -138,6 +147,7 @@ final class SkinToolFlowTests: XCTestCase {
             let png = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(image["base64"])))
             XCTAssertEqual(Array(png.prefix(8)), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
         }
+        #endif
         let export = try call(.skin_export, ["skin": "square"])
         XCTAssertEqual(export["folder"] as? String, "square")
         let files = try XCTUnwrap(export["files"] as? [String: String])

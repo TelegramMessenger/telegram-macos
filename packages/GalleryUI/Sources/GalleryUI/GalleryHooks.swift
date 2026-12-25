@@ -26,22 +26,6 @@ public extension AppAction where Input == (Message, MessageTextEntityType, Strin
     static var galleryCaptionLink: Self { .init("gallery.captionLink") }
 }
 
-public extension AppAction where Input == Message, Output == Bool {
-    static var galleryCanSendHere: Self { .init("gallery.canSendHere") }
-}
-
-public extension AppAction where Input == String, Output == Void {
-    static var gallerySendHere: Self { .init("gallery.sendHere") }
-}
-
-public extension AppAction where Input == Void, Output == Void {
-    static var galleryOpenDownloadSearch: Self { .init("gallery.openDownloadSearch") }
-}
-
-public extension AppAction where Input == Message, Output == ((String) -> Void)? {
-    static var galleryStickerSender: Self { .init("gallery.stickerSender") }
-}
-
 enum GalleryAppActions {
     static func showShareObserved(_ context: any AccountContextProtocol, _ message: Message, _ messages: [Message]?, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {
         let origin = GalleryAnalyticsContext(accountContext: context, inherited: analyticsContext)

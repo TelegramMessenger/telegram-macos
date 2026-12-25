@@ -32,14 +32,13 @@ enum WallpaperUploadRendering {
         }
     }
 
-    static func cropWallpaperImage(_ image: LoomPixelImage, dimensions: NSSize, rect: NSRect, outputSize: NSSize) -> LoomPixelImage {
-        let cropped = LoomRaster.image(in: rect.size.bounds, scale: 1.0, flipped: false, space: deviceColorSpace, draw: { [size = rect.size] ctx in
-            ctx.clear(size.bounds)
-            ctx.interpolationQuality = .high
-            ctx.setBlendMode(.normal)
-            ctx.draw(image, in: NSMakeRect(-rect.minX, -rect.minY, dimensions.width, dimensions.height))
-        })!
-        return cropped.size == outputSize ? cropped : LoomRaster.image(in: outputSize.bounds, scale: 1.0, flipped: false, space: deviceColorSpace, draw: { $0.draw(cropped, in: outputSize.bounds) })!
+    static func cropWallpaperImage(_ image: LoomPixelImage, dimensions: NSSize, rect: NSRect, outputSize: NSSize) -> LoomPixelImage? {
+        var crop = LoomPictureDrawing(size: rect.size, space: deviceColorSpace), fitted = LoomPictureDrawing(size: outputSize, space: deviceColorSpace)
+        crop.draw(image, in: NSMakeRect(-rect.minX, -rect.minY, dimensions.width, dimensions.height), quality: .high)
+        guard let cropped = crop.image() else { return nil }
+        if cropped.size == outputSize { return cropped }
+        fitted.draw(cropped, in: fitted.bounds)
+        return fitted.image()
     }
 
     static func cropWallpaperIfNeeded(_ wallpaper: Wallpaper, account: Account, rect: NSRect) -> Signal<Wallpaper, NoError> {
@@ -79,14 +78,14 @@ enum WallpaperUploadRendering {
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
-            guard let source else {
+            guard let source, let cropped = cropWallpaperImage(source, dimensions: dimensions, rect: rect, outputSize: size) else {
                 if case .file = wallpaper {
                     subscriber.putNext(wallpaper)
                     subscriber.putCompletion()
                 }
                 return EmptyDisposable
             }
-            return save(cropWallpaperImage(source, dimensions: dimensions, rect: rect, outputSize: size), size: size)
+            return save(cropped, size: size)
         } |> runOn(resourcesQueue)
     }
 

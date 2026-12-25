@@ -14,6 +14,7 @@ struct MediaDecodeAnswer {
 
     init(_ reply: MediaDecodeReply, surface: MediaDecodeSurface? = nil) { (self.reply, self.surface) = (reply, surface) }
     init(_ status: MediaDecodeReply.Status) { self.init(MediaDecodeReply(status)) }
+    init(facts values: [Int64]?) { self = values.map { MediaDecodeAnswer(MediaDecodeReply(.facts, values: $0)) } ?? MediaDecodeAnswer(.rejected) }
 
     init(_ step: MediaDecodeParkingLane<MediaDecodeAnswer>.Step?) {
         switch step {
@@ -51,7 +52,7 @@ final class MediaDecodeHelperCore {
     private let video: MediaDecodeSurfaceBudget
     private let audio = MediaDecodeSurfaceBudget(maximumBytes: 128 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
     private let lock = NSLock()
-    private var streams: [Int64: MediaDecodeServerStream] = [:]
+    private var streams: [Int64: MediaDecodeHelperStream] = [:]
     private let encoders = MediaEncodeHelperStreams()
 
     init(maximum: Int = MediaDecodeLimits.maximumStreams, reservedForAudio: Int = MediaDecodeLimits.audioReservedStreams, residentBytes: @escaping () -> Int = MediaDecodeHelperCore.residentBytes) {
@@ -93,7 +94,7 @@ final class MediaDecodeHelperCore {
 
     func start(_ id: Int64, size: Int64, _ kind: MediaDecodeStreamKind, hardware: Bool = false, ignoreEditList: Bool = false) -> MediaDecodeAnswer {
         guard admit(kind) else { return MediaDecodeAnswer(.busy) }
-        let stream = MediaDecodeServerStream(size: size, kind: kind, budget: kind.isAudio ? audio : video)
+        let stream = MediaDecodeHelperStream(size: size, kind: kind, budget: kind.isAudio ? audio : video)
         let isNew = lock.withLock { () -> Bool in
             guard streams[id] == nil else { return false }
             streams[id] = stream
@@ -115,11 +116,11 @@ final class MediaDecodeHelperCore {
         if case let .playback(audio) = kind { playbacks.release(audio: audio) } else { previews.release() }
     }
 
-    private func with(_ id: Int64, _ body: (MediaDecodeServerStream) -> MediaDecodeAnswer) -> MediaDecodeAnswer {
+    private func with(_ id: Int64, _ body: (MediaDecodeHelperStream) -> MediaDecodeAnswer) -> MediaDecodeAnswer {
         lock.withLock { streams[id] }.map(body) ?? MediaDecodeAnswer(.unknownStream)
     }
 
-    private func settle(_ id: Int64, _ stream: MediaDecodeServerStream, _ answer: MediaDecodeAnswer) -> MediaDecodeAnswer {
+    private func settle(_ id: Int64, _ stream: MediaDecodeHelperStream, _ answer: MediaDecodeAnswer) -> MediaDecodeAnswer {
         if answer.reply.need == nil, !stream.isOpen { close(id) }
         return answer
     }

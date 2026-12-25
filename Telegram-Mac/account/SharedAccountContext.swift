@@ -30,7 +30,6 @@ import TelegramTheme
 final class SharedAccountContext: SharedAccountCore {
     #if !SHARE
     var peerCall: PeerCallScreen?
-    let inputSource: InputSources = InputSources()
     private let devicesContextValue = Atomic<DevicesContext?>(value: nil)
     var devicesContext: DevicesContext {
         return devicesContextValue.modify { current in
@@ -280,7 +279,8 @@ final class SharedAccountContext: SharedAccountCore {
         }
     }
     
-    func showInlinePlayer(_ object: InlineAudioPlayer) {
+    func show(_ controller: APController, attachVisible: ((APController) -> Void)?) {
+        let object = InlineAudioPlayer(controller: controller, context: controller.context, attachVisible: attachVisible)
         appDelegate?.enumerateAccountContexts { accountContext in
             object.show(in: accountContext.bindings.rootNavigation())
         }

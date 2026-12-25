@@ -317,7 +317,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     let cancelGlobalSearch = ValuePromise<Bool>(false)
     weak var navigation: LoomNavigationHost?
     lazy var bindings = AccountContextBindings(rootNavigation: { [unowned self] in navigation! })
-    var isFrozen: Bool { false }
+    var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }
     lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
     var premiumOrder: PremiumPromoOrder { fatalError() }
@@ -337,7 +337,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var inlinePacksContext: InlineStickersContext { emptyInlinePacksContext }
     var giftAuctionsManager: GiftAuctionsManager { fatalError() }
     var debug: Bool { false }
-    var privacy: Signal<AccountPrivacySettings?, NoError> { .single(nil) }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }
     var emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] { [] }
     var temporaryPassword: String? { nil }
@@ -349,6 +348,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     lazy var tonContext = engine.payments.peerTonContext()
     var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }
     lazy var reactions = Reactions(engine)
+    let reactionSettings = ReactionSettings.default
     var activeSessionsContext: ActiveSessionsContext { fatalError() }
     lazy var blockedPeersContext = BlockedPeersContext(account: account, subject: .blocked)
     var webSessions: WebSessionsContext { fatalError() }
@@ -375,7 +375,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
         reads.append((holder?.location ?? location, messageIndex))
     }
     func addRecentlyUsedPeer(peerId: PeerId) {}
-    func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {}
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }
     func setTemporaryPwd(_ password: String) {}
     func resetTemporaryPwd() {}

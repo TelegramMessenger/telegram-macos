@@ -591,7 +591,7 @@ final class NewsPostRowItem: NewsRow {
         case "notInterested":
             perform(.notInterested)
         case "comments":
-            AppActions.perform(.newsOpenComments, context, post.message.id)
+            context.openNewsComments(post.message.id)
         case _ where action.hasPrefix("react:"):
             toggleReaction(String(action.dropFirst("react:".count)))
         case "openChannel":

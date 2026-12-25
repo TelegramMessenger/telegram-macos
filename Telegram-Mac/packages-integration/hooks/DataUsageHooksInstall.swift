@@ -70,14 +70,3 @@ final class DataUsageAddExceptionCallbackObject : ShareObject {
         return callback(peerIds) |> castError(String.self)
     }
 }
-
-func installDataUsageUIHooks() {
-    DataUsageHooks.install(DataUsageHooks(
-        playOrToggleAudio: { context, message, file, name, performer in
-            AudioPlayerUIHooks.shared.playOrToggle(message, context) {
-                let wrapper = APSingleWrapper(resource: file.resource, name: name, performer: performer, duration: file.duration, id: APEntryId.message(message))
-                return APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
-            }?.start()
-        }
-    ))
-}

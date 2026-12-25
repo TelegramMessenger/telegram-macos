@@ -1,12 +1,15 @@
 import AppWiring
 import AuthUI
+import ChatListUI
 import Foundation
 import FoundationUtils
 import InputDataUI
+import LocalAnimations
 import Localization
 import LoomCore
 import LoomSignalBridge
 import LoomUI
+import LottiePlayer
 import PlatformServices
 import Postbox
 import SettingsUI
@@ -14,7 +17,10 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramHelpers
+import TelegramMedia
+import TelegramScreenBackend
 import TelegramTheme
+import TelegramUtils
 import ThemeSettings
 import WindowChrome
 
@@ -22,25 +28,35 @@ public final class TelegramStart {
     public struct LinksHandedOver: Error {}
 
     public static let size = CGSize(width: 900, height: 640)
-    private static let home = "settings.general"
 
     public let window: PortableWindow
     public private(set) var unopened: String?
     private let openLinks: ([String]) -> Void = { _ in }
     private let folder: URL
     private let warn: (String) -> Void
+    private let language: AppLanguage
     private let shared: StartShared
     private let navigation: LoomNavigationHost
     private let libraries: StartLibraries
-    private let settings = StartSettings()
+    private let settings = UserDefaults.settings
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
     private var signIn: SignIn?
     private var context: StartContext?
+    private var main: MainWindow?
+    private var pages: LoomNavigationHost { main?.pages ?? navigation }
     private lazy var environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = AppTheme.loomTheme(theme) }) { [libraries] in libraries.context() }
 
+    private static func isLink(_ argument: String) -> Bool { argument.lowercased().hasPrefix("tg:") }
+
+    public static func takeMarkedLinks(from arguments: inout [String]) -> [String] {
+        guard let mark = arguments.firstIndex(of: "--") else { return [] }
+        defer { arguments.removeSubrange(mark...) }
+        return arguments[(mark + 1)...].filter(isLink)
+    }
+
     public static func takeLinks(from arguments: inout [String]) -> [String] {
-        guard let first = arguments.first, first.lowercased().hasPrefix("tg:") else { return [] }
+        guard let first = arguments.first, isLink(first) else { return [] }
         return [arguments.removeFirst()]
     }
 
@@ -48,21 +64,28 @@ public final class TelegramStart {
         self.folder = folder
         self.warn = warn
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
+        language = AppLanguage(in: folder)
         shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, links: links, openLinks: openLinks, warn: warn)
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
+        LottieRemoteHooks.install(log: warn)
+        LoomScreenController.defaultLayers = .init(claims: LocalAnimationLayers.claims, make: { element, _ in LocalAnimationLayers.make(element) })
         window = PortableWindow(size: size)
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared.accountManager, window: window)
         WindowChrome.install()
-        LoomScreenConfiguration.missingLibrary = { [libraries] in
+        LoomScreenConfiguration.missingLibrary = { [unowned self] in
             warn($0)
-            libraries.unavailable()
+            if main != nil || context == nil { libraries.unavailable() }
         }
         LoomScreenConfiguration.missingScreen = LoomScreenConfiguration.missingLibrary
         NavigationBarStyle.makeContext = { [unowned self] in environment.refreshTheme() }
         LoomModals.makeContext = NavigationBarStyle.makeContext
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] _ in environment }))
+        TelegramPeerAvatars.install()
+        ChatListUIHooks.install(.placeholder)
+        StartChat.install()
+        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }, topicFile: ForumUI.makeIconFile, topicImage: makeTopicIcon, generalTopicImage: makeGeneralTopicIcon))
         KeyboardShortcutsCatalog.install()
         StartMenuKeys.install(in: window, quit: { Platform.current.application.terminate() }, minimize: { Platform.current.application.hide() })
         window.rootController = navigation
@@ -72,6 +95,7 @@ public final class TelegramStart {
         window.makeKeyAndOrderFront(nil)
         navigation.viewDidAppear(false)
         shared.observeSettings()
+        subscriptions.add(language.follow(shared.accountManager))
         followAppearance(isDark)
         if !links.isEmpty { openLinks(links) }
     }
@@ -82,10 +106,13 @@ public final class TelegramStart {
         subscriptions.add(ActionDisposable { observation.cancel() })
         subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: { fixed ?? (application.effectiveAppearance == .dark) }))
         subscriptions.add((themeSettingsView(accountManager: shared.accountManager) |> deliverOnMainQueue).start(next: { telegramUpdateTheme(updateTheme(with: $0), animated: false) }))
-        subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [navigation, window] in window.root.backgroundColor = $0.presentation.colors.background.cgColor; navigation.applyAppearance($0.presentation) }))
+        subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self, navigation, window] in
+            window.root.backgroundColor = $0.presentation.colors.background.cgColor
+            for pages in [navigation, self?.main?.pages] { pages?.applyAppearance($0.presentation) }
+        }))
     }
 
-    public func start(first screen: String = "settings.general", sample: String? = nil) {
+    public func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil) {
         let accounts = shared.openAccounts!
         presence = AccountPresence(accounts)
         subscriptions.add(accounts.signIns.start(next: { [weak self] request in
@@ -94,11 +121,13 @@ public final class TelegramStart {
             if let self, let sample, let account = request?.account { OfflineAccountSeed.run(sample, account: account, accountManager: shared.accountManager, folder: folder.path) }
             #endif
         }))
-        subscriptions.add((accounts.states |> map { $0.primary } |> distinctUntilChanged(isEqual: { $0 === $1 }) |> deliverOnMainQueue).start(next: { [weak self] in self?.show($0, first: screen) }))
+        subscriptions.add((accounts.states |> map { $0.primary } |> distinctUntilChanged(isEqual: { $0 === $1 }) |> deliverOnMainQueue).start(next: { [weak self] in self?.show($0, first: screen, state: state) }))
         accounts.start()
     }
 
-    private func show(_ account: Account?, first screen: String) {
+    private func show(_ account: Account?, first screen: String?, state: [String: Value]) {
+        main?.close()
+        main = nil
         if let context {
             context.cleanup()
             LoomPopovers.closeAll(in: window)
@@ -106,16 +135,13 @@ public final class TelegramStart {
             LoomMenuPresenter.closeAll()
         }
         context = account.map { StartContext($0, shared: shared, window: window, environment: environment) }
-        context?.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { [navigation] in navigation }, globalSearch: { _, _, _ in }, switchSplitLayout: { _ in }, needFullsize: {})
-        navigation.gotoEmpty(false)
-        navigation.empty = navigation.defaultEmpty
-        guard context != nil else { return }
-        guard open(screen) else {
-            unopened = screen
-            warn("\(screen) can't be opened")
-            return window.close()
-        }
-        if screen != Self.home, navigation.controller === navigation.defaultEmpty { _ = open(Self.home) }
+        main = context.map { MainWindow($0, window: window) }
+        navigation.view.isHidden = main != nil
+        if main == nil { window.rootController = navigation }
+        guard context != nil, let screen, !open(screen, state: state) else { return }
+        unopened = screen
+        warn("\(screen) can't be opened")
+        window.close()
     }
 
     private func show(_ request: OpenAccounts.SignInRequest?) {
@@ -125,19 +151,19 @@ public final class TelegramStart {
     }
 
     public func finish() {
-        settings.save()
+        settings.synchronize()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
     }
 
     deinit { subscriptions.dispose() }
 
     private func show(_ page: LoomScreenHost) {
-        guard navigation.controller === navigation.defaultEmpty else { return LoomScreens.open(page, in: navigation, animated: false) }
+        guard main == nil, navigation.controller === navigation.defaultEmpty else { return LoomScreens.open(page, in: pages, animated: false) }
         navigation.empty = page
     }
 
-    public func open(_ id: String) -> Bool {
-        guard LoomScreenRegistry.entry(id) != nil, let screen = LoomScreens.controller(id, environment: environment, account: context) else { return false }
+    public func open(_ id: String, state: [String: Value] = [:]) -> Bool {
+        guard LoomScreenRegistry.entry(id) != nil, let screen = LoomScreens.controller(id, environment: environment, account: context, state: state) else { return false }
         return LoomScreens.present(screen, presentation: .automatic, push: show, show: { LoomScreens.present($0, for: window) }) != nil
     }
 }

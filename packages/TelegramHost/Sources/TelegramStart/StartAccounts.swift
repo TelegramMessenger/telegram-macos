@@ -30,15 +30,16 @@ enum StartAccounts {
         prepareAccountMedia()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}), encryptionParameters: encryption)
+        let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
         let network = NetworkInitializationArguments(
             apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
             externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil), encryptionProvider: PortableEncryptionProvider(),
-            deviceModelName: Platform.current.application.deviceModelName, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: RustNetworkEngineFactory())
+            deviceModelName: Platform.current.application.deviceModelName, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: SystemProxyEngineFactory(RustNetworkEngineFactory(), follower: systemProxy))
         let account = { (entry: AccountEntry) in
             accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root,
                           beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptsDatabase: true)
         }
-        let shared = StartShared(accountManager: manager, key: key, lock: lock, listener: listener)
+        let shared = StartShared(accountManager: manager, key: key, lock: lock, listener: listener, systemProxy: systemProxy)
         shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, cleanup: {
             managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryption)
         }, signsInToTest: usesTestServers))

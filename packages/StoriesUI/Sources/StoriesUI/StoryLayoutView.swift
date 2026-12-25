@@ -380,7 +380,7 @@ class StoryLiveStreamView: StoryLayoutView {
                 return
             }
             video.view.frame = self.overlay.bounds
-            if let view = video.view.appKitView { self.overlay.addSubview(view) }
+            if let view = video.view as? LoomPlatformView { self.overlay.addSubview(view) }
             video.setVideoContentMode(.resizeAspectFill)
             self.video = video
             self.updateStatus(.Local, animated: true)
@@ -388,7 +388,7 @@ class StoryLiveStreamView: StoryLayoutView {
     }
 
     private func removeVideo() {
-        if let view = self.video?.view.appKitView, view.superview === self.overlay {
+        if let view = self.video?.view as? LoomPlatformView, view.superview === self.overlay {
             view.removeFromSuperview()
         }
         self.video = nil

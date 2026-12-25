@@ -8,16 +8,12 @@ import LoomUI
 import PlatformServices
 import SwiftSignalKit
 
-private func hostView(_ content: LoomHost) -> LoomHostView? { content as? LoomHostView ?? (content as? LoomController)?.view }
-
 class PortableCallWindow: PortableWindow, PeerCallWindow {
     var isPinned = false
     private let full = ValuePromise<Bool>(false, ignoreRepeated: true)
     private var exitedFullScreen: (() -> Void)?
     private var unzoomed: CGRect?
-    private var attached: [PortableCallWindow] = []
 
-    var hasTypedText: Bool { false }
     var fullScreen: Signal<Bool, NoError> { full.get() }
     var unoccluded: Signal<Bool, NoError> { exposure }
 
@@ -27,16 +23,6 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
         let action = exitedFullScreen
         exitedFullScreen = nil
         action?()
-    }
-
-    override func shownChanged(_ isShown: Bool) {
-        super.shownChanged(isShown)
-        for child in attached { isShown ? child.orderFront(nil) : child.orderOut(nil) }
-    }
-
-    override func close() {
-        super.close()
-        if !isVisible { attached.forEach { $0.close() } }
     }
 
     func performZoom(_ sender: Any?) {
@@ -90,23 +76,13 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
         orderFrontRegardless()
     }
 
-    func mount(_ content: LoomHost) {
-        guard let view = hostView(content) else { return }
-        fill(with: view)
-    }
-
-    func observeResize(_ changed: @escaping () -> Void) -> PlatformObservation {
-        let observer = NotificationCenter.default.addObserver(forName: LoomHostView.frameDidChangeNotification, object: root, queue: nil) { _ in changed() }
-        return PlatformBlockObservation { NotificationCenter.default.removeObserver(observer) }
-    }
-
     func open(_ content: LoomHost, source: WindowSource?, attach: @escaping () -> Void, completion: @escaping () -> Void) -> CallWindowTransition? {
-        guard let view = hostView(content) else { return nil }
+        guard let view = Self.view(of: content) else { return nil }
         return arrive(CallWindowTransition.self, view, attach: attach, completion: completion)
     }
 
     func fold(_ content: LoomHost, source: WindowSource?, completion: @escaping () -> Void) {
-        guard let view = hostView(content) else { return }
+        guard let view = Self.view(of: content) else { return }
         leave(view, completion: completion)
     }
 
@@ -138,45 +114,14 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
             completion()
         }
     }
-
-    func deliver(_ event: LoomInputEvent) { _ = send(event) }
-    func setAccessibilityTitle(_ title: String?) { self.title = title ?? "" }
-
-    func attach(_ child: DesktopWindow) {
-        guard let child = child as? PortableCallWindow, !attached.contains(where: { $0 === child }) else { return }
-        attached.append(child)
-        if isVisible { child.orderFront(nil) }
-    }
-
-    func detach(_ child: DesktopWindow) { attached.removeAll { $0 === child } }
-
-    func makeOverlay(_ content: LoomHost?, size: CGSize) -> DesktopWindow {
-        let window = PortableCallWindow(size: size)
-        window.isVisible = false
-        content.map(window.mount)
-        return window
-    }
-
-    func makeBrowser(_ frame: CGRect) -> BrowserWindow {
-        let window = PortableBrowserWindow(size: frame.size)
-        window.isVisible = false
-        window.setFrame(frame, display: false)
-        window.minSize = frame.size
-        window.modalInset = 10
-        return window
-    }
 }
 
-final class PortableBrowserWindow: PortableCallWindow, BrowserWindow {
-    private var observation: PlatformObservation?
-
-    func host(_ content: LoomHost, resized: @escaping (CGSize) -> Void) {
-        guard let view = hostView(content) else { return }
-        if view.window !== self { fill(with: view) }
-        observation?.cancel()
-        observation = observeResize { [weak view] in view.map { resized($0.bounds.size) } }
-        resized(view.bounds.size)
-    }
+public func screenCallWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow {
+    let window = PortableCallWindow(size: rect.size)
+    window.isVisible = false
+    window.setFrame(rect, display: false)
+    (window.name, window.minSize) = (name, minimum)
+    return window
 }
 
 public func peerCallWindow(_ size: CGSize) -> PeerCallWindow {

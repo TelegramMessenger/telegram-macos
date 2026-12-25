@@ -15,6 +15,13 @@ test "a paused group freezes at the phased frame and resumes on the common epoch
     expect(state("result").duration == 0)
 }
 
+test "the fill of the card fades for half a second on the default curve, from what is shown to what is asked" {
+    handle("fill", args: [0.25, 1])
+    expect(state("result").opacity == [0.25, 1])
+    expect(state("result").duration == 0.5)
+    expect(state("result").timelineCurve == "default")
+}
+
 test "the ink runs over sixteen colour samples and the label uses the short fade" {
     handle("ink")
     expect(count(state("result").params.color) == 16)

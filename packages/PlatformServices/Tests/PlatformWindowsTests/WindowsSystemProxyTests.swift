@@ -385,6 +385,28 @@ final class WindowsSystemProxyTests: XCTestCase {
         XCTAssertNotEqual(directThreadID.value, callingThreadID)
     }
 
+    func testAQuestionThatHangsDoesNotHoldTheNextOne() {
+        let hanging = DispatchSemaphore(value: 0), asked = expectation(description: "asked"), answered = expectation(description: "answered")
+        let old = expectation(description: "old")
+        let host = FakeWindowsSystemProxyHost(currentUserConfig: SystemProxySettings(autoConfigURL: "https://corp.example.com/proxy.pac")) { url, _, _ in
+            if url.contains("old") {
+                asked.fulfill()
+                hanging.wait()
+            }
+            return WindowsWinHTTPProxyResult(proxy: "SOCKS5 127.0.0.1:1080")
+        }
+        let proxy = WindowsSystemProxy(host: host)
+        proxy.resolve(for: URL(string: "https://old.example.com/")!) { _ in old.fulfill() }
+        wait(for: [asked], timeout: 5)
+        proxy.resolve(for: telegramURL) { resolution in
+            XCTAssertEqual(resolution, .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080)))
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 5)
+        hanging.signal()
+        wait(for: [old], timeout: 5)
+    }
+
     func testNoopSystemProxyAlwaysDirect() {
         let noop = NoopSystemProxy()
         XCTAssertEqual(noop.currentSettings(), SystemProxySettings())

@@ -1,54 +1,60 @@
-import AppKit
-import LoomAppKit; import Colors
+import LoomCore
+import LoomUI
+import PlatformServices
 import Strings
 import XCTest
 @testable import SettingsUI
 
 final class SettingsSearchKeyboardTests: XCTestCase {
-    func testReactivationSwitchingAndDeactivationLeaveNoStaleHandlers() throws {
-        let window = settingsTestWindow()
+    func testReactivationSwitchingAndDeactivationLeaveNoStaleHandlers() {
+        let window = settingsTestWindow(), handlers: HandlerWindow = window
         defer { window.close() }
         let keyboard = SettingsSearchKeyboard()
-        let inputs = [0, 40].map { NSTextView(frame: NSRect(x: 0, y: $0, width: 240, height: 30)) }
-        inputs.forEach { window.contentView?.addSubview($0) }
+        #if os(macOS)
+        let inputs: [LoomFocusTarget] = [0, 40].map { NSTextView(frame: NSRect(x: 0, y: $0, width: 240, height: 30)) }
+        inputs.forEach { window.contentView?.addSubview($0 as! NSTextView) }
+        #else
+        let inputs = [FocusProbe(), FocusProbe()]
+        #endif
         let navigation = NSObject()
         var log: [String] = []
         for key in SettingsSearchKeyRoute.keys {
-            window.set(handler: { _ in log.append("navigation \(key)"); return .invoked }, with: navigation, for: key, priority: .medium)
+            handlers.set(key, nil, with: navigation, priority: .medium) { _ in log.append("navigation \(key)"); return .invoked }
         }
-        func press(_ input: NSTextView, expecting expected: [String], line: UInt = #line) throws {
+        func press(_ input: LoomFocusTarget, expecting expected: [String], line: UInt = #line) {
             log = []
             XCTAssertTrue(window.makeFirstResponder(input), line: line)
-            for key in SettingsSearchKeyRoute.keys { try send(Int(key.rawValue), characters: "", in: window) }
+            for key in SettingsSearchKeyRoute.keys { UITestBootstrap.press(key, in: window) }
             XCTAssertEqual(log, expected, line: line)
         }
         let navigated = SettingsSearchKeyRoute.keys.map { "navigation \($0)" }
 
         keyboard.activate(in: window, input: inputs[0]) { log.append("first") }
         keyboard.activate(in: window, input: inputs[0]) { log.append("duplicate") }
-        try press(inputs[0], expecting: ["first"])
-        try press(inputs[1], expecting: navigated)
+        press(inputs[0], expecting: ["first"])
+        press(inputs[1], expecting: navigated)
 
         keyboard.activate(in: window, input: inputs[1]) { log.append("second") }
-        try press(inputs[1], expecting: ["second"])
-        try press(inputs[0], expecting: navigated)
+        press(inputs[1], expecting: ["second"])
+        press(inputs[0], expecting: navigated)
 
-        window.set(escape: { [unowned window] _ in
+        handlers.set(.Escape, nil, with: self, priority: .supreme) { [unowned window] _ in
             keyboard.deactivate()
             keyboard.activate(in: window, input: inputs[1]) { log.append("reactivated") }
             return .rejected
-        }, with: self, priority: .supreme)
-        try press(inputs[1], expecting: ["navigation Escape"])
-        window.removeAllHandlers(for: self)
-        XCTAssertTrue(window.firstResponder === inputs[1])
-        try send(Int(KeyboardKey.Escape.rawValue), characters: "\u{1B}", in: window)
+        }
+        press(inputs[1], expecting: ["navigation Escape"])
+        handlers.removeAllHandlers(for: self)
+        XCTAssertTrue(window.focusTarget === inputs[1])
+        UITestBootstrap.press(.Escape, "\u{1B}", in: window)
         XCTAssertEqual(log, ["navigation Escape", "reactivated"])
 
-        window.set(escape: { _ in keyboard.deactivate(); return .rejected }, with: navigation, priority: .supreme)
-        try press(inputs[1], expecting: navigated)
+        handlers.set(.Escape, nil, with: navigation, priority: .supreme) { _ in keyboard.deactivate(); return .rejected }
+        press(inputs[1], expecting: navigated)
     }
 
-    func testFocusedSearchRoutesArrowsToEditorAndEscapeToSearchBeforeNavigation() throws {
+    #if os(macOS)
+    func testFocusedSearchRoutesArrowsToEditorAndEscapeToSearchBeforeNavigation() {
         let window = settingsTestWindow()
         let keyboard = SettingsSearchKeyboard()
         defer {
@@ -79,20 +85,20 @@ final class SettingsSearchKeyboardTests: XCTestCase {
             _ = window?.makeFirstResponder(nil)
             keyboard?.deactivate()
         }
-        try send(Int(KeyboardKey.LeftArrow.rawValue), characters: "\u{F702}", in: window)
+        UITestBootstrap.press(.LeftArrow, "\u{F702}", in: window)
         XCTAssertEqual(input.selectedRange(), NSRange(location: 2, length: 0))
-        try send(Int(KeyboardKey.RightArrow.rawValue), characters: "\u{F703}", in: window)
+        UITestBootstrap.press(.RightArrow, "\u{F703}", in: window)
         XCTAssertEqual(input.selectedRange(), NSRange(location: 3, length: 0))
-        try send(Int(KeyboardKey.LeftArrow.rawValue), characters: "\u{F702}", modifiers: .shift, in: window)
+        UITestBootstrap.press(.LeftArrow, "\u{F702}", .shift, in: window)
         XCTAssertEqual(input.selectedRange(), NSRange(location: 2, length: 1))
 
-        try send(Int(KeyboardKey.Escape.rawValue), characters: "\u{1B}", in: window)
+        UITestBootstrap.press(.Escape, "\u{1B}", in: window)
         XCTAssertEqual(input.string, "")
         XCTAssertFalse(window.firstResponder === input)
         XCTAssertEqual(dismissedQueries, ["privacy"])
         XCTAssertTrue(navigationKeys.isEmpty)
 
-        try send(Int(KeyboardKey.Escape.rawValue), characters: "\u{1B}", in: window)
+        UITestBootstrap.press(.Escape, "\u{1B}", in: window)
         XCTAssertEqual(dismissedQueries, ["privacy"])
         XCTAssertEqual(navigationKeys, [KeyboardKey.Escape.rawValue])
     }
@@ -121,15 +127,10 @@ final class SettingsSearchKeyboardTests: XCTestCase {
         XCTAssertEqual(search.pasteCount, 1)
         XCTAssertEqual(lower.pasteCount, 1)
     }
-
-    private func send(_ keyCode: Int, characters: String, modifiers: NSEvent.ModifierFlags = [], in window: Window) throws {
-        let event = try XCTUnwrap(SettingsTestEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(keyCode)) as? SettingsTestEvent)
-        event.target = window
-        XCTAssertTrue(event.window === window)
-        window.sendEvent(event)
-    }
+    #endif
 }
 
+#if os(macOS)
 private final class PasteProbeEditor: NSTextView {
     private(set) var pasteCount = 0
 
@@ -137,3 +138,6 @@ private final class PasteProbeEditor: NSTextView {
         pasteCount += 1
     }
 }
+#else
+private final class FocusProbe: LoomFocusTarget {}
+#endif

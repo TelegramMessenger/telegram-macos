@@ -1,5 +1,8 @@
 import Foundation
 import LoomTools
+#if canImport(LoomToolsGallery)
+import LoomToolsGallery
+#endif
 
 public final class LoomDeveloperDemoRunner: LoomDeveloperKindRunner {
     public enum Download: Equatable {

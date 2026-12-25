@@ -1,3 +1,4 @@
+import FeatureNavigation
 import InputDataUI
 import Foundation; import PlatformServices
 import ChatHistoryModel
@@ -20,8 +21,8 @@ enum ChatLoomDrawnRegionActions {
             ChatCompactReply.activate(target.item, model: reply.model)
             return true
         }
-        if region == .replyInfo, let summary = target.item.compactReply?.model as? SummarizeReplyModel {
-            summary.showInfo()
+        if region == .replyInfo, target.item.compactReply?.model is SummarizeReplyModel {
+            target.item.context.openFeaturePage("cocoon")
             return true
         }
         if region == .forwardPhoto, let message = target.item.message, let peer = message.forwardInfo?.author {

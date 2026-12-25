@@ -1,4 +1,6 @@
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
 import LoomCore
 import LoomPlugins
@@ -7,8 +9,29 @@ import LoomCompiler
 import LoomCompilerXPC
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI
+import LoomWidgets
 import XCTest
 @testable import AssistantStudio
+
+enum StudioCaptureSupport {
+    static let hasSoftwareSnapshot: Bool = {
+        guard let document = try? StudioPanelDocuments.document(StudioPanelDocuments.floatingBubble) else { return false }
+        let view = LoomView.withSoftwareSnapshot {
+            LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        }
+        return LoomView.withSoftwareSnapshot { view.snapshotPNG(scale: 1) } != nil
+    }()
+}
+
+func studioTestProjects(root: URL, trashIn trashRoot: URL) -> LoomDeveloperProjects {
+    LoomDeveloperProjects(root: root, metadata: StudioPluginMetadata()) { url in
+        let folder = trashRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = folder.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.moveItem(at: url, to: target)
+        return target
+    }
+}
 
 final class ScriptedUser {
     enum InstallAnswer {
@@ -245,8 +268,16 @@ class StudioTestCase: XCTestCase {
     func texts(_ result: [String: Any]) -> [String] { result["texts"] as? [String] ?? [] }
 
     func png(_ result: [String: Any], file: StaticString = #filePath, line: UInt = #line) {
-        guard let path = result["png"] as? String, let image = NSImage(contentsOfFile: path) else { XCTFail("no capture in \(result)", file: file, line: line); return }
+        guard let path = result["png"] as? String else { XCTFail("no capture in \(result)", file: file, line: line); return }
+        #if canImport(AppKit)
+        guard let image = NSImage(contentsOfFile: path) else { XCTFail("no capture in \(result)", file: file, line: line); return }
         XCTAssertGreaterThan(image.size.width, 50, file: file, line: line)
+        #else
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), data.count >= 24,
+              data.prefix(8) == Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) else { XCTFail("no capture in \(result)", file: file, line: line); return }
+        let width = data[16..<20].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        XCTAssertGreaterThan(width, 50, file: file, line: line)
+        #endif
         XCTAssertGreaterThan((result["bytes"] as? Int) ?? 1000, 500, file: file, line: line)
     }
 

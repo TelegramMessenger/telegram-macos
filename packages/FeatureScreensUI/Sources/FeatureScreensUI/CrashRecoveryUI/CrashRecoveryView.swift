@@ -5,23 +5,6 @@ import LoomUI
 import ColorPalette
 import Localization
 
-private func recoveryImages(_ palette: ColorPalette) -> [String: LoomPixelImage] {
-    let side = CrashRecoveryView.iconSize * System.backingScale
-    var images: [String: LoomPixelImage] = [:]
-    images["recovery.icon"] = Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side, height: side))?.cgImage
-    guard #available(macOS 11.0, *) else { return images }
-    func symbol(_ name: String, _ tint: PlatformColor) -> LoomPixelImage? {
-        LoomImage(symbol: name, size: 22, weight: .semibold)?.precomposed(tint.cgColor)
-    }
-    images["download"] = symbol("arrow.down.circle.fill", palette.accent)
-    images["ready"] = symbol("checkmark.seal.fill", palette.accent)
-    images["upToDate"] = symbol("checkmark.circle.fill", palette.greenUI)
-    images["warning"] = symbol("exclamationmark.triangle.fill", PlatformColor(.systemOrange))
-    images["appStore"] = symbol("arrow.down.app.fill", palette.accent) ?? images["download"]
-    images["website"] = symbol("safari.fill", palette.accent)
-    return images
-}
-
 private func loadRecoveryDocument() -> Document? {
     let packageName = "FeatureScreensUI_FeatureScreensUI"
     for bundle in [Bundle.main, Bundle(for: CrashRecoveryView.self)] {
@@ -71,7 +54,8 @@ final class CrashRecoveryView {
     let loomView: LoomView
     init?(palette: ColorPalette) {
         guard let document = loadRecoveryDocument() else { return nil }
-        let images = recoveryImages(palette)
+        let side = CrashRecoveryView.iconSize * System.backingScale
+        let icon = Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side, height: side))?.cgImage
         var theme = palette.isDark ? LoomTheme.dark : LoomTheme.light
         var colors = theme.colors
         colors["text"] = palette.text.cgColor
@@ -79,9 +63,10 @@ final class CrashRecoveryView {
         colors["accent"] = palette.accent.cgColor
         colors["accentText"] = (palette.accent.sRGB.lightness > 0.8 ? PlatformColor.black : PlatformColor.white).cgColor
         colors["red"] = palette.redUI.cgColor
+        colors["green"] = palette.greenUI.cgColor
         theme.colors = colors
         theme.imageScale = System.backingScale
-        theme.images = { images[$0] }
+        theme.images = { $0 == "recovery.icon" ? icon : nil }
         var context = LoomUIContext(theme: theme, localize: _NSLocalizedString)
         context.format = { key, args in
             let text = translate(key: key, args.map { $0.text })
@@ -92,10 +77,8 @@ final class CrashRecoveryView {
 
         let hasGlow: Bool
         if #available(macOS 10.14, *) { hasGlow = true } else { hasGlow = false }
-        let availableSymbols = images.keys.filter { $0 != "recovery.icon" }.map { ($0, Value.string($0)) }
         let loom = LoomView(document: document, context: context, initialState: [
-            "hasGlow": .bool(hasGlow), "appearance": .string(palette.isDark ? "dark" : "light"),
-            "symbols": .record(Dictionary(uniqueKeysWithValues: availableSymbols))
+            "hasGlow": .bool(hasGlow), "appearance": .string(palette.isDark ? "dark" : "light")
         ], frame: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), trust: .app, startsSources: false, rendersInitially: false)
         loom.backgroundToken = "clear"
         loom.acceptsFocus = false

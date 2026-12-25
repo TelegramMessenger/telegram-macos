@@ -178,12 +178,6 @@ private final class MacVideoFrameWriter: PlatformVideoFrameWriter {
 }
 
 final class MacVideoMedia: PlatformVideoMedia {
-    func sizeAndDuration(path: String) -> (size: CGSize, duration: Double)? {
-        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        guard let track = asset.tracks(withMediaType: .video).first else { return nil }
-        return (track.naturalSize.applying(track.preferredTransform), CMTimeGetSeconds(asset.duration))
-    }
-
     func previewImage(path: String, pathExtension: String, maximumSize: CGSize, seconds: Double, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage? {
         let generator = AVAssetImageGenerator(asset: makeVideoAsset(path: path, pathExtension: pathExtension, openByteSource: openByteSource))
         generator.appliesPreferredTrackTransform = true

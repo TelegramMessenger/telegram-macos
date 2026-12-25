@@ -72,6 +72,8 @@ public func MIMEType(_ path: String, isExt: Bool = false) -> String {
     return Platform.current.filePanels.mimeType(forExtension: fileExtension) ?? unknownMimeType
 }
 
+public var hasMimeTypes: Bool { !mimeTables().byMimeType.isEmpty }
+
 public func fileExt(_ mimeType: String) -> String? {
     return mimeType == unknownMimeType ? nil : mimeTables().byMimeType[mimeType]
 }

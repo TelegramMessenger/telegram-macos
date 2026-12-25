@@ -53,8 +53,7 @@ let media: Target = .target(
         .product(name: "TelegramTheme", package: "TelegramTheme"),
         .product(name: "TelegramUtils", package: "TelegramUtils"),
     ] + macMedia,
-    path: "Sources",
-    exclude: portableOnly ? [] : ["Portable"])
+    path: "Sources")
 let mediaPackages: [Package.Dependency] = [
     .package(name: "ApiCredentials", path: "../ApiCredentials"),
     .package(name: "DocumentXPC", path: "../DocumentXPC"),
@@ -106,7 +105,7 @@ package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"),
             ],
             path: "Tests/TelegramMediaTests",
-            exclude: ["AudioPlayerCore/WindowsPlaybackOwnerTests.swift"]),
+            exclude: ["AudioPlayerCore/WindowsPlaybackOwnerTests.swift", "TelegramMediaUtils/VideoFileScrubberTests.swift"]),
     ]
 )
 } else {

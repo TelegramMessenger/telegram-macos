@@ -42,16 +42,8 @@ func settingsPeerColorFacts(peer: Peer?, context: any AccountContextProtocol, is
     ]
 }
 
-public func settingsPeerColorsLabelValue(peer: Peer?, context: any AccountContextProtocol, isDark: Bool = theme.colors.isDark) -> Value {
+func settingsPeerColorsLabelValue(peer: Peer?, context: any AccountContextProtocol, isDark: Bool = theme.colors.isDark) -> Value {
     .list(settingsPeerColorsLabelColors(peer: peer, context: context, isDark: isDark).map { .record(peerNameColorFields($0)) })
-}
-
-public struct CloudThemesCachedData {
-    public let themes: [TelegramTheme]
-
-    public init(themes: [TelegramTheme]) {
-        self.themes = themes
-    }
 }
 
 

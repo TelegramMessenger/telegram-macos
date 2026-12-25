@@ -60,3 +60,8 @@ test "a channel opened without the flag still gets the channel QR code" {
     handle("linkAction", args: [["url": "https://t.me/+Chan", "action": "qr"]])
     expectCall("ui.modal", args: ["invite.qr", ["link": "https://t.me/+Chan", "isChannel": true], "qrClosed"], count: 1)
 }
+
+test "the header of the revoked links stands on the left, delete all on the right" {
+    expect(element("revoked_header").frame.x < 40)
+    expect(element("delete_all").frame.x > 200)
+}

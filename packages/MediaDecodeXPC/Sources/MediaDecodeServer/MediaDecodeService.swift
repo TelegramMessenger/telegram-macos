@@ -1,11 +1,11 @@
 import Foundation
+import HLSPlayback
 import IsolatedXPC
 import MacVideoPixels
 import MediaDecodeFFmpeg
+import MediaDecodeTransport
 import MediaDecodeXPC
 import PlatformServices
-
-typealias MediaDecodeServerStream = MediaDecodeHelperStream
 
 extension MediaDecodeHelperCore {
     private static let isWarm: Bool = {
@@ -27,10 +27,24 @@ extension MediaDecodeHelperCore {
 
     func facts(_ command: MediaDecodeCommand, file: FileHandle) -> MediaDecodeAnswer? {
         switch command {
-        case let .timing(fragment): return MediaDecodeTimingProbe.read(file: file, fragment: fragment).map { MediaDecodeAnswer(MediaDecodeReply(.facts, values: $0)) }
+        case let .timing(fragment): return MediaDecodeAnswer(facts: MediaDecodeTimingProbe.read(file: file, fragment: fragment))
         case let .metadata(fileExtension):
             return MediaDecodeMetadataProbe.read(file: file, fileExtension: fileExtension).map { MediaDecodeAnswer(MediaDecodeReply(.facts, values: $0.values, title: $0.title, performer: $0.performer)) }
         default: return nil
         }
+    }
+}
+
+public extension MediaDecodeTimingProbe {
+    static func read(file: FileHandle, fragment: Bool) -> [Int64]? {
+        if fragment, let data = fragmentBytes(file.fileDescriptor), let timing = HLSFragmentTiming.parse(data) { return values(timing) }
+        var timing = MDMediaTiming()
+        return MDProbeTiming(file.fileDescriptor, &timing) ? values(timing) : nil
+    }
+
+    private static func fragmentBytes(_ descriptor: Int32) -> Data? {
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0, info.st_size <= 64 * 1024 * 1024 else { return nil }
+        return MDFileCopyBytes(descriptor, Int(info.st_size)) as Data?
     }
 }

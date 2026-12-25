@@ -39,54 +39,11 @@ import TelegramUtils
 
 typealias LinkPeerCallback = (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void
 
-private let cachedUrlAuthDomains = Atomic<(config: AppConfiguration, domains: [String])?>(value: nil)
-
-@inline(__always)
-private func urlAuthDomains(for appConfiguration: AppConfiguration) -> [String] {
-    if let cached = cachedUrlAuthDomains.with({ $0 }), cached.config == appConfiguration {
-        return cached.domains
-    }
-    let domains = linkAuthenticationDomains(in: appConfiguration)
-    _ = cachedUrlAuthDomains.swap((appConfiguration, domains))
-    return domains
-}
-
-private func privateChannel(_ username: String, context: AccountContext) -> Signal<Peer?, NoError>? {
-    guard username.hasPrefix(privateTelegramPeerPrefix), let channel = Int64(username.dropFirst(privateTelegramPeerPrefix.count)),
-          let id = PeerId._optionalInternalFromInt64Value(channel) else { return nil }
-    let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: id)
-    return context.account.postbox.transaction { $0.getPeer(peerId) } |> mapToSignal { peer in
-        if let peer {
-            return .single(peer)
-        }
-        return context.engine.peers.findChannelById(channelId: peerId.id._internalGetInt64Value()) |> map { $0?._asPeer() }
-    }
-}
-
 private func resolveUsernameOrPhoneSignal(username: String, referrer: String?, context: AccountContext) -> Signal<EnginePeer?, NoError> {
     if username.unicodeScalars.allSatisfy(CharacterSet.decimalDigits.contains) {
         return context.engine.peers.resolvePeerByPhone(phone: username)
     }
     return namedPeer(username, context: context, referrer: referrer)
-}
-
-func namedPeer(_ username: String, context: any AccountContextProtocol, referrer: String? = nil) -> Signal<EnginePeer?, NoError> {
-    context.engine.peers.resolvePeerByName(name: username, referrer: referrer) |> filter { $0 != .progress } |> map { $0.result }
-}
-
-func resolveUsername(username: String, context: AccountContext) -> Signal<Peer?, NoError> {
-    if username.hasPrefix(privateTelegramPeerPrefix) {
-        guard let peerSignal = privateChannel(username, context: context) else {
-            return .single(nil)
-        }
-        return peerSignal |> deliverOnMainQueue |> map { peer in
-            if let channel = peer as? TelegramChannel, channel.participationStatus != .member {
-                return nil
-            }
-            return peer
-        }
-    }
-    return namedPeer(username, context: context) |> map { $0?._asPeer() } |> deliverOnMainQueue
 }
 
 struct LinkResolver {
@@ -965,8 +922,7 @@ private extension LinkResolver {
                     execute(inapp: .external(link: url, true))
                 }
             case let .request(domain, bot, clientData, flags, matchCodes, userIdHint):
-                let data = LoginWidgetData(domain: domain, bot: EnginePeer(bot), clientData: clientData, flags: flags, subject: subject, matchCodes: matchCodes, userIdHint: userIdHint)
-                showLoginWidgetConfirmation(context: context, data: data)
+                context.confirmLogin(.init(domain: domain, bot: EnginePeer(bot), clientData: clientData, flags: flags, subject: subject, matchCodes: matchCodes, userIdHint: userIdHint))
             }
         })
     }
@@ -1106,7 +1062,7 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
     let options = InAppLinkParsingOptions(
         peerId: peerId,
         messageId: messageId,
-        urlAuthDomains: context.map { urlAuthDomains(for: $0.appConfiguration) } ?? [],
+        urlAuthDomains: context.map { linkAuthenticationDomains(in: $0.appConfiguration) } ?? [],
         hasContext: context != nil,
         hasOpenInfo: openInfo != nil,
         hasHashtag: hashtag != nil,

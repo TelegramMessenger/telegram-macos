@@ -98,7 +98,7 @@ final class LoomAppProcess {
     #if os(Windows)
     private static func files(in folder: URL) -> [String] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.filter { $0.hasPrefix("Loom") && $0.hasSuffix(".resources") }.map { folder.appendingPathComponent($0).path }
+        return names.filter { $0.hasPrefix("Loom") && ($0.hasSuffix(".resources") || $0.hasSuffix(".bundle")) }.map { folder.appendingPathComponent($0).path }
     }
     #endif
 }

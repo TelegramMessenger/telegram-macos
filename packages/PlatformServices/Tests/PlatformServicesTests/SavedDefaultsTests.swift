@@ -1,6 +1,9 @@
 import Foundation
 @testable import PlatformServices
 import XCTest
+#if canImport(Glibc)
+import Glibc
+#endif
 
 final class SavedDefaultsTests: XCTestCase {
     private let key = "SavedDefaultsTests." + UUID().uuidString
@@ -130,4 +133,117 @@ extension SavedDefaultsTests {
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(saves.first).timeIntervalSince(start), SavedDefaults.delay * 0.9)
         XCTAssertEqual(settings.integer(forKey: key), 59)
     }
+
+    #if !canImport(Darwin)
+    func testAnIncompleteSettingsFileIsRepairedBeforeTheFirstRead() throws {
+        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
+        defer {
+            settings.removeObject(forKey: key)
+            settings.save()
+        }
+        Thread.sleep(forTimeInterval: SavedDefaults.delay * 2)
+        UserDefaults.standard.set("kept", forKey: key)
+        settings.save()
+        settings.save()
+        try Data(contentsOf: copy.file).prefix(60).write(to: copy.file)
+        UserDefaults.standard.synchronize()
+        XCTAssertNil(UserDefaults.standard.string(forKey: key))
+        XCTAssertEqual(try XCTUnwrap(SavedDefaults(suiteName: nil)).string(forKey: key), "kept")
+    }
+    #endif
+
+    #if canImport(Glibc)
+    func testASaveThatFailsKeepsTheFileAndIsRepeated() throws {
+        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
+        let large = key + ".large"
+        defer {
+            [key, large].forEach(settings.removeObject)
+            settings.save()
+        }
+        settings.set("old", forKey: key)
+        settings.save()
+        let before = try Data(contentsOf: copy.file), text = String(repeating: "x", count: 20000)
+        try withFileSizeLimit(before.count + 100) {
+            settings.set(text, forKey: large)
+            settings.save()
+            XCTAssertEqual(try Data(contentsOf: copy.file), before)
+            XCTAssertEqual(settings.string(forKey: large), text)
+        }
+        settings.save()
+        UserDefaults.standard.synchronize()
+        XCTAssertEqual(settings.string(forKey: key), "old")
+        XCTAssertEqual(settings.string(forKey: large), text)
+        XCTAssertGreaterThan(try Data(contentsOf: copy.file).count, text.count)
+    }
+
+    func testAChangeDoesNotWaitForTheRetryOfAFailedSave() throws {
+        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
+        settings.retryDelay = 60
+        let large = key + ".large", text = String(repeating: "x", count: 20000)
+        defer {
+            [key, large].forEach(settings.removeObject)
+            settings.save()
+        }
+        settings.set("old", forKey: key)
+        settings.save()
+        try withFileSizeLimit(Data(contentsOf: copy.file).count + 100) {
+            settings.set(text, forKey: large)
+            Thread.sleep(forTimeInterval: SavedDefaults.delay * 2)
+        }
+        settings.set("new", forKey: key)
+        let end = Date(timeIntervalSinceNow: 5)
+        while try Data(contentsOf: copy.file).count < text.count, Date() < end { Thread.sleep(forTimeInterval: 0.05) }
+        let stored = try PropertyListSerialization.propertyList(from: Data(contentsOf: copy.file), options: [], format: nil) as? [String: Any]
+        XCTAssertEqual(stored?[key] as? String, "new")
+        XCTAssertEqual(stored?[large] as? String, text)
+    }
+
+    func testASaveThatFailsIsTriedAgainWithoutANewChange() throws {
+        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
+        settings.retryDelay = 0.3
+        let large = key + ".large", text = String(repeating: "x", count: 20000)
+        defer {
+            [key, large].forEach(settings.removeObject)
+            settings.save()
+        }
+        settings.set("old", forKey: key)
+        settings.save()
+        try withFileSizeLimit(Data(contentsOf: copy.file).count + 100) {
+            settings.set(text, forKey: large)
+            Thread.sleep(forTimeInterval: SavedDefaults.delay * 2)
+        }
+        let end = Date(timeIntervalSinceNow: 10)
+        while try Data(contentsOf: copy.file).count < text.count, Date() < end { Thread.sleep(forTimeInterval: 0.05) }
+        XCTAssertGreaterThan(try Data(contentsOf: copy.file).count, text.count)
+    }
+
+    private static let childFolder = "SAVED_DEFAULTS_TEST_FOLDER"
+
+    func testTheChildThatExitsAtOnce() {
+        guard ProcessInfo.processInfo.environment[Self.childFolder] != nil else { return }
+        UserDefaults.settings.set("last", forKey: "last")
+        exit(0)
+    }
+
+    func testAChangeRightBeforeTheExitIsSaved() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        child.arguments = ["PlatformServicesTests.SavedDefaultsTests/testTheChildThatExitsAtOnce"]
+        child.environment = ProcessInfo.processInfo.environment.merging([Self.childFolder: folder.path, "XDG_CONFIG_HOME": folder.path]) { $1 }
+        child.standardOutput = FileHandle.nullDevice
+        try child.run()
+        let end = Date(timeIntervalSinceNow: 30)
+        while child.isRunning, Date() < end { Thread.sleep(forTimeInterval: 0.02) }
+        if child.isRunning {
+            child.terminate()
+            return XCTFail("still running")
+        }
+        XCTAssertEqual(child.terminationStatus, 0)
+        let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first { $0.pathExtension == "plist" })
+        XCTAssertEqual((try PropertyListSerialization.propertyList(from: Data(contentsOf: file), options: [], format: nil) as? [String: Any])?["last"] as? String, "last")
+    }
+    #endif
 }

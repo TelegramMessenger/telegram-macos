@@ -2,8 +2,8 @@ import XCTest
 @testable import AssistantRules
 
 final class AssistantCallTranscriptTests: XCTestCase {
-    private func journal(_ parts: [AssistantCallTranscript.Part], agentName: String? = "Notes") -> AssistantCallJournal {
-        AssistantCallJournal(heading: "Call with \"Anna\"", started: Date(timeIntervalSince1970: 1_800_000_000.5), agent: 3, agentName: agentName, parts: parts)
+    private func journal(_ parts: [AssistantCallTranscript.Part], agent: Int? = 3, agentName: String? = "Notes") -> AssistantCallJournal {
+        AssistantCallJournal(heading: "Call with \"Anna\"", started: Date(timeIntervalSince1970: 1_800_000_000.5), agent: agent, agentName: agentName, parts: parts)
     }
 
     private func read(_ json: String) -> AssistantCallJournal? {
@@ -31,13 +31,15 @@ final class AssistantCallTranscriptTests: XCTestCase {
         XCTAssertEqual(read.parts.map(\.speaker), parts.map(\.speaker))
         XCTAssertEqual(read.parts.map(\.text), parts.map(\.text))
         XCTAssertNil(try XCTUnwrap(AssistantCallJournal(data: XCTUnwrap(journal([], agentName: nil).data))).agentName)
+        XCTAssertNil(try XCTUnwrap(AssistantCallJournal(data: XCTUnwrap(journal([], agent: nil).data))).agent)
     }
 
     func testADamagedJournalKeepsWhatCanBeRead() throws {
-        for json in ["", "{", "[]", "{}", "{\"agent\":3}", "{\"heading\":\"Call\"}", "{\"agent\":\"3\",\"heading\":\"Call\"}"] { XCTAssertNil(read(json), json) }
+        for json in ["", "{", "[]", "{}", "{\"agent\":3}"] { XCTAssertNil(read(json), json) }
         let bare = try XCTUnwrap(read("{\"agent\":3,\"heading\":\"Call\",\"parts\":7}"))
         XCTAssertEqual(bare.started, Date(timeIntervalSince1970: 77))
         XCTAssertNil(bare.agentName)
+        XCTAssertNil(try XCTUnwrap(read("{\"agent\":\"3\",\"heading\":\"Call\"}")).agent)
         XCTAssertTrue(bare.parts.isEmpty)
         let partial = try XCTUnwrap(read("{\"agent\":3,\"heading\":\"Call\",\"started\":5,\"parts\":[{\"start\":9},{\"text\":\"a\",\"speaker\":null},{\"text\":\"b\",\"start\":8}]}"))
         XCTAssertEqual(partial.started, Date(timeIntervalSince1970: 5))
@@ -46,8 +48,8 @@ final class AssistantCallTranscriptTests: XCTestCase {
     }
 
     func testTheLengthOfAnInterruptedCall() {
-        for (start, minutes) in [(0, 1), (60, 1), (60.5, 2), (119, 2), (3600, 60)] { XCTAssertEqual(journal([(5, nil, ""), (start, nil, "")]).minutes, minutes, "\(start)") }
-        XCTAssertEqual(journal([(120, nil, ""), (0, nil, "")]).minutes, 1)
+        for (start, minutes) in [(0, 1), (59.5, 1), (60, 2), (119, 2), (3600, 61)] { XCTAssertEqual(journal([(5, nil, ""), (start, nil, "")]).minutes, minutes, "\(start)") }
+        XCTAssertEqual(journal([(120, nil, ""), (0, nil, "")]).minutes, 3)
         XCTAssertEqual(journal([]).minutes, 1)
     }
 

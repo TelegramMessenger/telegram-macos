@@ -5,14 +5,19 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils
+import Colors
 @testable import PeerInfoUI
 
 final class PeerInfoEditPeerRowsTests: XCTestCase {
     private let inner = PlatformEdgeInsets(top: 11, left: 14, bottom: 11, right: 14)
 
-    func testResetPhotoButtonKeepsItsLabelAndResetsOnce() {
+    override func setUp() {
+        super.setUp()
         UITestBootstrap.install()
+    }
+
+    func testResetPhotoButtonKeepsItsLabelAndResetsOnce() {
         let user = testUser(id: 50, firstName: "Alicia", lastName: "Flores")
         var resets = 0
         let item = PeerInfoActionRowItem(CGSize(width: 400, height: 42), stableId: "reset", name: "Reset Photo",
@@ -37,7 +42,6 @@ final class PeerInfoEditPeerRowsTests: XCTestCase {
     }
 
     func testActionHeightsForDisabledAndLoadingRows() {
-        UITestBootstrap.install()
         let variants: [(PeerInfoInteractedType, Bool)] = [(.next, false), (.loading, true)]
         let actionRows = variants.map { type, enabled in
             PeerInfoActionRowItem(CGSize(width: 420, height: 40), name: "A long title that truncates",

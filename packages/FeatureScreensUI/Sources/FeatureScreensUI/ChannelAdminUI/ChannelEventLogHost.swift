@@ -120,10 +120,10 @@ final class ChannelEventLogHost: LoomBoundLibrary {
     func playAudio() {
         guard let audio else { return }
         self.audio = nil
-        AppActions.perform(.channelAdminPlayAudio, context, audio)
+        audio.show()
     }
     func restoreAudio(_ call: LoomCall) {
-        guard let audio = AudioPlayerUIHooks.shared.getAudioPlayer(context), let navigation = call.ownerScreen?.navigationController, navigation.hasHeader(.audio) else { return }
+        guard let audio = APController.current(context), let navigation = call.ownerScreen?.navigationController, navigation.hasHeader(.audio) else { return }
         InlineAudioPlayer(controller: audio, context: context).show(in: navigation)
     }
 

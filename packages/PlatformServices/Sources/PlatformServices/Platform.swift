@@ -46,7 +46,6 @@ public protocol PlatformServicing: AnyObject {
     var mediaEditing: PlatformMediaEditing? { get }
     func makeMediaPlayer() -> PlatformMediaPlayer?
     func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer?
-    func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock?
     var fonts: PlatformFonts { get }
     var formulaFonts: PlatformFormulaFonts { get }
     var textStyles: PlatformTextStyles { get }
@@ -67,7 +66,6 @@ public protocol PlatformServicing: AnyObject {
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool
     func makeVideoTransfer() -> PlatformVideoTransfer?
     func makeVideoFramePool() -> PlatformVideoFramePool?
-    func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>?
     func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)?
     var sampleBuffers: (any PlatformSampleBuffers)? { get }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool
@@ -97,7 +95,9 @@ public protocol PlatformServicing: AnyObject {
 
 public extension PlatformServicing {
     var systemProxy: PlatformSystemProxy { NoopSystemProxy() }
-    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
+    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? {
+        PortablePDF.document(of: text, layout: layout, fonts: fonts, files: regularFiles)
+    }
     func nativeImage(_ image: PlatformImage) -> AnyObject? { nil }
     func nativeImage<Native: AnyObject>(_ image: PlatformImage, as type: Native.Type) -> Native? { nativeImage(image) as? Native }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
@@ -105,7 +105,6 @@ public extension PlatformServicing {
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool { false }
     func makeVideoTransfer() -> PlatformVideoTransfer? { nil }
     func makeVideoFramePool() -> PlatformVideoFramePool? { nil }
-    func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>? { nil }
     func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { nil }
     var sampleBuffers: (any PlatformSampleBuffers)? { nil }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool { false }
@@ -162,7 +161,6 @@ public extension PlatformServicing {
     func makeMediaPlayer() -> PlatformMediaPlayer? { nil }
     func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { nil }
     var modelPreview: PlatformModelPreview? { nil }
-    func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { nil }
 }
 
 public protocol PlatformServicesProvider: AnyObject {
@@ -212,12 +210,13 @@ public enum Platform {
                                 audio: PlatformAudio? = nil, mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
                                 videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
                                 geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
-                                captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil) -> PlatformServicing {
+                                captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
+                                modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys,
                          capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
                          mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
-                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning)
+                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing)
     }
 
     public static func install(_ services: PlatformServicing) {

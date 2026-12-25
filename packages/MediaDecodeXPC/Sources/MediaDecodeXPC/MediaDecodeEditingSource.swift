@@ -39,8 +39,7 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
         if let track = timing.video {
             guard let info = open(file, audio: false)?.info, let start = time(track.start), let duration = time(length(track, info)) else { return nil }
             let size = CGSize(width: CGFloat((Double(info.width) * info.sampleAspectRatio).rounded()), height: CGFloat(info.height))
-            let turn = info.displayMatrix.map { AffineTransform(m11: $0.a, m12: $0.b, m21: $0.c, m22: $0.d, tX: $0.tx, tY: $0.ty) }
-            picture = PlatformMediaContents.Picture(start: start, duration: duration, size: size, transform: turn ?? AffineTransform(rotationByRadians: info.rotationRadians), frameRate: info.frameRate)
+            picture = PlatformMediaContents.Picture(start: start, duration: duration, size: size, transform: info.turn, frameRate: info.frameRate)
         }
         if let track = timing.audio, let info = open(file, audio: true)?.info, let start = time(track.start), let duration = time(length(track, info)) {
             sound = PlatformMediaContents.Sound(start: start, duration: duration, sampleRate: info.sampleRate, channels: info.channels)

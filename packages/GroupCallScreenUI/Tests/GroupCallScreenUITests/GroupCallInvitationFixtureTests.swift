@@ -17,8 +17,25 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
 
     override func setUp() { super.setUp(); _ = GroupCallInvitationScenarios.installTheme }
 
+    private struct Field: Decodable {
+        let value: AnyHashable
+
+        init(from decoder: Decoder) throws {
+            let box = try decoder.singleValueContainer()
+            if let flag = try? box.decode(Bool.self) {
+                value = flag
+            } else if let number = try? box.decode(Int.self) {
+                value = number
+            } else if let text = try? box.decode(String.self) {
+                value = text
+            } else {
+                value = try box.decode([Field].self).map(\.value)
+            }
+        }
+    }
+
     private func recorded() throws -> [String: [[String: AnyHashable]]] {
-        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: GroupCallInvitationScenarios.fixture)) as? [String: [[String: AnyHashable]]])
+        try JSONDecoder().decode([String: [[String: Field]]].self, from: Data(contentsOf: GroupCallInvitationScenarios.fixture)).mapValues { $0.map { $0.mapValues(\.value) } }
     }
 
     private func presenceStatus(_ presence: PeerPresence?) -> (text: String, accent: Bool)? {

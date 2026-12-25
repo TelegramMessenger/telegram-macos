@@ -1,3 +1,4 @@
+import LoomSignalBridge
 import PlatformServices
 import FoundationUtils
 import SwiftSignalKit
@@ -240,7 +241,8 @@ extension StoryChromeView {
                 }
             }
         }
-        LoomMenuHost.present(items, event: request.event, for: surfaceAnchor())
+        guard let event = (request.event as LoomInputEvent).platformEvent else { return }
+        LoomMenuHost.present(items, event: event, for: surfaceAnchor())
     }
 
     func setRepost(_ content: StoryChromeRepostContent?, arguments: StoryArguments?) {

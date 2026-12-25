@@ -1,5 +1,5 @@
 import XCTest
-import LoomAppKit; import Colors
+import Colors
 @testable import StoriesUI
 
 final class StoryInputKindTests: XCTestCase {

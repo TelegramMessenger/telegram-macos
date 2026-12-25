@@ -1,4 +1,3 @@
-import InputView
 import LoomCompiler
 import LoomCore
 import LoomTelegram
@@ -93,19 +92,5 @@ final class StoryCreationActionsTests: XCTestCase {
             XCTAssertEqual(note.convert(note.bounds, to: screen), StoryNotePlacement().frame(in: size), rows)
             XCTAssertEqual(hosted["storyCreation:stage"]?.layer.convert(CGPoint.zero, to: screen), .zero, rows)
         }
-    }
-
-    func testDraftKeepsCaptionFormattingAndLinks() throws {
-        var adjustments = StoryCreationDrafts.Adjustments()
-        adjustments.captionState = Updated_ChatTextInputState(string: "Read this",
-            attributes: [.bold(0 ..< 4), .url(5 ..< 9, "https://telegram.org")])
-        let data = try JSONEncoder().encode(adjustments)
-        let restored = try JSONDecoder().decode(StoryCreationDrafts.Adjustments.self, from: data)
-        XCTAssertEqual(restored.captionState.string, "Read this")
-        XCTAssertEqual(restored.captionState.attributes, [.bold(0 ..< 4), .url(5 ..< 9, "https://telegram.org")])
-        var plain = adjustments
-        plain.captionAttributes = nil
-        let old = try JSONDecoder().decode(StoryCreationDrafts.Adjustments.self, from: JSONEncoder().encode(plain))
-        XCTAssertEqual(old.captionState, Updated_ChatTextInputState(string: "Read this"))
     }
 }

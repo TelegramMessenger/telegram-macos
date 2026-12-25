@@ -2,6 +2,7 @@ import Foundation
 import Loom3D
 #if os(Linux) || os(Windows)
 import IsolatedProcess
+import IsolatedServiceChecks
 #endif
 import ModelPreviewGLTF
 import ModelPreviewMessages
@@ -155,11 +156,31 @@ final class ModelPreviewMessagesTests: XCTestCase {
 
     #if os(Linux) || os(Windows)
     func testIsolatedModelPreviewService() throws {
-        let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+        let name = ModelPreviewRequest.helper.name, directory = try IsolatedHelperFolder.make([name: name])
+        defer { IsolatedHelperFolder.remove(directory) }
         let backend = ProcessIsolatedBackend(directory: directory)
         try checkMultiplePages(backend)
         try checkReaderFormats(backend)
         XCTAssertNil(try load(triangle().glb().dropLast(), as: "glb", using: backend))
+    }
+
+    func testAMissingHelperIsNoReasonToGiveUpOnAModel() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), file = directory.appendingPathComponent("model")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try triangle().glb().write(to: file)
+        let platform = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory))
+        let client = ModelPreviewClient(timeout: 8) { platform.isolatedService(ModelPreviewRequest.helper) }
+        let done = expectation(description: "The load ended")
+        var failure: ModelPreviewClient.Failure?
+        let observation = client.loadEncoded(file, fileExtension: "glb") { result, release in
+            if case let .failure(error) = result { failure = error }
+            release()
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 10)
+        observation.cancel()
+        XCTAssertEqual(failure, .lost)
     }
     #endif
 

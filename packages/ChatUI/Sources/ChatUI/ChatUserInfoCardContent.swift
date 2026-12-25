@@ -1,7 +1,10 @@
+import TelegramHelpers
 import ChatHistoryModel
 import HiddenChats
 import LoomCore
 import Postbox
+import TelegramContext
+import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
 
@@ -13,7 +16,7 @@ struct ChatUserInfoCardContent {
     init?(entry: ChatHistoryEntry, interaction: ChatInteraction) {
         guard case let .userInfo(settings, peer, groups, _, _, theme) = entry else { return nil }
         let context = interaction.interactionContext
-        let countries = ChatHistoryUIHooks.shared.currentCountriesConfiguration(context).with { $0 }
+        let countries = currentCountries.with { $0 }
         let country = settings.phoneCountry.flatMap { code in countries.countries.first { $0.id == code } }
         let visibility = HiddenChatsContext.context(for: context.account).current
         let hidden = groups?.peers.filter { !visibility.isVisible($0.peerId) }.count ?? 0

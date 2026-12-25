@@ -62,11 +62,11 @@ final class ModelPreviewBytesTests: XCTestCase {
             defer { handle.closeFile() }
             let ledger = directory.appendingPathComponent("ledger-\(entry.size)")
             var policy = ModelPreviewFailurePolicy(file: ledger, build: "")
-            policy.record(handle.fileDescriptor, format: "obj")
+            policy.record(handle, format: "obj")
             let records = try JSONDecoder().decode([LedgerRecord].self, from: Data(contentsOf: ledger))
             XCTAssertEqual(records.map(\.size), [Int64(entry.size)])
             XCTAssertEqual(records.first.map { hex($0.digest) }, entry.digest, "\(entry.size)")
-            XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle.fileDescriptor, format: "obj"), "\(entry.size)")
+            XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle, format: "obj"), "\(entry.size)")
         }
     }
 
@@ -77,9 +77,9 @@ final class ModelPreviewBytesTests: XCTestCase {
         defer { handle.closeFile() }
         let ledger = directory.appendingPathComponent("ledger")
         var policy = ModelPreviewFailurePolicy(file: ledger, build: "")
-        policy.record(handle.fileDescriptor, format: "obj")
+        policy.record(handle, format: "obj")
         XCTAssertFalse(FileManager.default.fileExists(atPath: ledger.path))
-        XCTAssertFalse(policy.contains(handle.fileDescriptor, format: "obj"))
+        XCTAssertFalse(policy.contains(handle, format: "obj"))
     }
 
     func testQuarantineLedgerLoadsOnlyWhenCompleteAndBounded() throws {
@@ -89,7 +89,7 @@ final class ModelPreviewBytesTests: XCTestCase {
         defer { handle.closeFile() }
         let ledger = directory.appendingPathComponent("ledger")
         var policy = ModelPreviewFailurePolicy(file: ledger, build: "")
-        policy.record(handle.fileDescriptor, format: "obj")
+        policy.record(handle, format: "obj")
         let valid = try Data(contentsOf: ledger)
         var padded = valid
         padded.append(Data(repeating: 0x20, count: 65_536 - valid.count))
@@ -105,7 +105,7 @@ final class ModelPreviewBytesTests: XCTestCase {
         ]
         for entry in cases {
             try entry.bytes.write(to: ledger)
-            XCTAssertEqual(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle.fileDescriptor, format: "obj"), entry.loads, entry.label)
+            XCTAssertEqual(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle, format: "obj"), entry.loads, entry.label)
         }
     }
 

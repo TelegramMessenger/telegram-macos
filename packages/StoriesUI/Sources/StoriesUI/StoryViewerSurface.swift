@@ -280,7 +280,7 @@ private func storyReactions(context: any AccountContextProtocol, peerId: PeerId,
 
 private func storyReactionsValues(context: any AccountContextProtocol, peerId: PeerId, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [StorySelectedReaction] = []) -> Signal<(PlatformWindow, any StoryReactionsListHost)?, NoError> {
     let builtin = context.reactions.stateValue
-    let reactions: Signal<[RecentReactionItem], NoError> = StoriesHooks.shared.emojiesReactions(context, 100) |> map { view in
+    let reactions: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
         let items = view.orderedItemListsViews
             .last(where: { $0.collectionId == Namespaces.OrderedItemList.CloudTopReactions })?
             .items.compactMap { $0.contents.get(RecentReactionItem.self) } ?? []
@@ -1592,7 +1592,7 @@ enum StoryViewerLoomLibrary {
                     self?.requestClose()
                     LoomModals.closeAll(in: context.hostWindow)
                 }
-                guard let view, let event = Platform.current.input.nativeEvent else { openForce(); return }
+                guard let view, let event = Platform.current.input.currentEvent else { openForce(); return }
                 guard let playback = self?.playback else { return }
                 _ = (playback.peer(peerId) |> deliverOnMainQueue).start(next: { [weak self, weak view] peer, about in
                     guard let view, let runtime = self?.hostScreen?.loomView?.runtime else { return }

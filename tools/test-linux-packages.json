@@ -29,9 +29,11 @@
   ],
   "engine": [
     "AppAnalytics",
+    "AssistantStudio",
     "AuthUI",
     "BusinessUI",
     "CallVideoLayer",
+    "CallsUI",
     "ChannelSettingsUI",
     "ChatCompactRows",
     "ChatCore",
@@ -40,12 +42,14 @@
     "ChatHeaderPanels",
     "ChatHistoryModel",
     "ChatInputPanel",
+    "ChatListUI",
     "ChatMessageContent",
     "ChatModeTypes",
     "ChatUI",
     "DataUsageUI",
     "EntertainmentUI",
     "FeatureNavigation",
+    "GroupCallScreenUI",
     "HostedRows",
     "HTMLBubbles",
     "ImageCanvasUI",
@@ -77,6 +81,7 @@
     "SharedCore",
     "StarsUI",
     "StatisticsUI",
+    "StoriesUI",
     "TelegramCallsCore",
     "TelegramContext",
     "TelegramHelpers",
@@ -89,6 +94,12 @@
     "ThemeSettings",
     "UniqueGiftBackground"
   ],
+  "partial": {
+    "MediaDecodeXPC": {
+      "needs": "core-xprojects/ffmpeg/build/*/include/libavformat/avformat.h",
+      "skips": "its media helper and the helper's tests need our FFmpeg: python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg"
+    }
+  },
   "blocked": {
     "CallsMediaIsolation": "its helper and tests need the headers and libraries of FFmpeg, which the CI image does not have; the rest is Objective-C++ over XPC and IOSurface",
     "DocumentXPC": "needs the submodule Loom, which the CI job does not have",

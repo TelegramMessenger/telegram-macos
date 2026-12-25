@@ -17,12 +17,6 @@ import MediaDecodeXPC
 import CodeHighlightXPC
 
 extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {}
-extension LottieRemoteRenderer: @retroactive LottieRendererBridge {
-    public func setColor(_ color: PlatformColor, forKeyPath keyPath: String) {
-        guard let rgb = color.nsColor.usingColorSpace(.deviceRGB) else { return }
-        setColor(keyPath: keyPath, red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent))
-    }
-}
 
 private final class IsolatedServiceEarlyLog {
     static let shared = IsolatedServiceEarlyLog()
@@ -213,12 +207,6 @@ func installLottieRenderHooks() {
     }
     LottieRenderPool.install(log: log).prewarm()
     LottieRenderHooks.install(LottieRenderHooks(makeRendererFromData: { data, fitzModifier, maximumOutputSize in
-        return makeAppLottieRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
+        return LottieRemoteHooks.makeRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
     }))
-}
-
-func makeAppLottieRenderer(_ data: Data, color: PlatformColor? = nil, fitzModifier: Int32? = nil, maximumOutputSize: Int = 8 * 1024 * 1024) -> LottieRemoteRenderer? {
-    let color = color.map { $0.sRGB }
-    let options = LottieRenderOptions(fitzModifier: fitzModifier, color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] }, maximumOutputSize: maximumOutputSize)
-    return LottieRenderPool.shared?.makeRenderer(data: data, options: options)
 }

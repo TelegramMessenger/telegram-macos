@@ -1,4 +1,5 @@
 import AppAnalytics
+import ChatHistoryModel
 import ChatModeTypes
 import FeatureNavigation
 import InputDataUI
@@ -29,6 +30,24 @@ extension ChatController {
             if let analyticsContext = chat.analyticsContext { binding(page)?.inheritAnalyticsContext(analyticsContext) }
             (chat.navigation ?? context.bindings.rootNavigation()).push(page)
         }
+    }
+
+    static func openComments(_ post: MessageId, while canPresent: (() -> Bool)?, in context: Context) {
+        let page = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(post), preload: false) |> take(1) |> deliverOnMainQueue
+        |> mapToSignal { threadPage($0, origin: post, in: context) } |> deliverOnMainQueue
+        _ = withLoomSpinner(page, progress: LoomSpinnerBinding.current, window: context.window).start(next: { page in
+            guard canPresent?() != false else { return }
+            binding(page)?.applyHiddenChatsCommentsFloor()
+            let navigation = context.bindings.rootNavigation()
+            if let canPresent { navigation.push(page, true, while: canPresent) } else { navigation.push(page) }
+        }, error: { _ in })
+    }
+
+    static func threadPage(_ thread: ThreadInfo, origin: MessageId, focus: ChatFocusTarget? = nil, in context: Context) -> Signal<LoomScreenController, FetchChannelReplyThreadMessageError> {
+        let mode: ReplyThreadMode = thread.isChannelPost ? .comments(origin: origin) : .replies(origin: origin)
+        let page = LoomScreens.controller("chat.screen", context: context, native: ["location": ChatLocation.thread(thread.message), "mode": ChatMode.thread(mode: mode), "focus": focus as Any, "holder": thread.contextHolder as Any]) as! LoomScreenController
+        guard focus == nil, thread.isChannelPost, !thread.message.isNotAvailable, let opening = binding(page)?.preloadOpeningComments() else { return .single(page) }
+        return opening |> map { _ in page } |> castError(FetchChannelReplyThreadMessageError.self)
     }
 
     private static func reuse(_ chat: ChatOpening) -> Bool {
@@ -86,7 +105,7 @@ extension ChatController {
             guard chat.canPresent?() != false, let peer = peer?._asPeer() else { return }
             if peer.isCommunity {
                 guard let page = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost else { return }
-                AppActions.perform(.chatListMainEffectiveNavigation, context, ())?.push(child(analyticsContext) { page }, !chat.instant)
+                context.mainNavigation.push(child(analyticsContext) { page }, !chat.instant)
                 return
             }
             let openIfAllowed = {

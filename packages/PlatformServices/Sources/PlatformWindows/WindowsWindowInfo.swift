@@ -12,14 +12,9 @@ public struct WindowsWindowDetails: Equatable {
     }
 
     func info(in layout: WindowsDisplayLayout) -> PlatformWindowInfo? {
-        guard window.processIdentifier > 0, window.isTopLevel, window.isVisible, !window.isCloaked, !window.isMinimized,
-              !visibleBounds.isEmpty, let frame = layout.frame(of: visibleBounds) else { return nil }
-        return PlatformWindowInfo(processIdentifier: window.processIdentifier, layer: isTopmost || window.isToolWindow ? 3 : 0,
-                                  ownerName: Self.text(window.displayName), title: Self.text(title), frame: frame)
-    }
-
-    private static func text(_ value: String?) -> String? {
-        value.flatMap { $0.isEmpty ? nil : $0 }
+        PlatformWindowInfo.make(processIdentifier: window.processIdentifier, isTopLevel: window.isTopLevel, isVisible: window.isVisible,
+                                isObscured: window.isCloaked, isMinimized: window.isMinimized, isFloating: isTopmost || window.isToolWindow,
+                                boundsEmpty: visibleBounds.isEmpty, ownerName: window.displayName, title: title, frame: layout.frame(of: visibleBounds))
     }
 }
 
@@ -29,7 +24,8 @@ public protocol WindowsWindowSource: AnyObject {
 
 extension WindowsWindowSource {
     func info(number: Int, in layout: WindowsDisplayLayout) -> PlatformWindowInfo? {
-        guard number > 0, let details = window(UInt(number)), details.window.handle == UInt(number) else { return nil }
+        guard let details = number > 0 ? window(UInt(number)) : nil,
+              PlatformWindowInfo.matches(handle: details.window.handle, number: number) else { return nil }
         return details.info(in: layout)
     }
 }

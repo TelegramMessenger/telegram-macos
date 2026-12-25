@@ -9,14 +9,6 @@ import PlatformServices
 @testable import StarsUI
 extension PaymentWebLockdownTests {
     func testLockdownBlocksPaymentWebAndClosingStopsNavigation() throws {
-        UITestBootstrap.install()
-        let suite = "PaymentWebLockdownTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        LockdownMode.defaults = defaults
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            LockdownMode.defaults = .standard
-        }
         LockdownMode.isEnabled = true
         LockdownMode.setRule(.never, for: .webPayments)
         let session = PaymentWebSession("about:blank", analytics: Analytics.shared.unresolvedContext())

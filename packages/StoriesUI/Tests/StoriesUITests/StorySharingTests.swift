@@ -27,7 +27,7 @@ final class StorySharingTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         _ = StorySharingTests.retainedImages
-        StoriesTestTheme.install()
+        StoriesTestTheme.installWithApplication()
     }
 
     private final class DeferredStory: StoryLayoutView {

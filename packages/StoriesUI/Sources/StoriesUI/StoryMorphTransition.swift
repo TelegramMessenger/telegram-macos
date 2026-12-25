@@ -182,7 +182,7 @@ final class StoryMorphTransition {
         }
         let host = LoomPresentationHost(frame: contentView.bounds)
         host.autoresizingMask = [.width, .height]
-        host.identifier = .init(hostIdentifier)
+        host.slotName = hostIdentifier
         host.autoresizesSubviews = false
         host.layer?.masksToBounds = false
         contentView.addSubview(host)

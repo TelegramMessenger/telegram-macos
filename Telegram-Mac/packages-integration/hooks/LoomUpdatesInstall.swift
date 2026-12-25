@@ -1,3 +1,4 @@
+import ChatModeTypes
 import PlatformServices
 import Foundation
 import CryptoKit

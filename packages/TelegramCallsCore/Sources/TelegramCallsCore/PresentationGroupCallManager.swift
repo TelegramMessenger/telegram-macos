@@ -45,7 +45,7 @@ public final class PresentationGroupCall: GroupCallSession {
         let devices = CallsCoreHooks.shared.devicesContext(context.sharedContext)
         let streamPlayer = CallsCoreHooks.shared.streamPlayer
         super.init(platform: GroupCallPlatform(
-            engine: context.engine, configuration: { context.appConfiguration }, contexts: AppActions.perform(.callsCoreCachedGroupCallContexts, context),
+            engine: context.engine, configuration: { context.appConfiguration },
             devices: { (devices.currentMicroId, devices.currentOutputId) }, deviceChanges: devices.updater() |> map { ($0.input, $0.output) },
             isNoiseSuppressed: voiceCallSettings(context.sharedContext.accountManager) |> map(\.noiseSuppression),
             channelAdmins: { peerId in

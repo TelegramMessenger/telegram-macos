@@ -60,7 +60,7 @@ class ShareViewController: NSViewController {
             }).prewarm()
         }
         makeLottieRenderer = { data, color, fitz in
-            LottieRenderPool.shared?.makeRenderer(data: data, options: LottieRenderOptions(fitzModifier: fitz, color: color.map { [Double($0.sRGB.redComponent), Double($0.sRGB.greenComponent), Double($0.sRGB.blueComponent)] }))
+            LottieRemoteHooks.makeRenderer(data, color: color, fitzModifier: fitz)
         }
         LoomCompilerClient.install()
         LoomImagePipeline.deliverOnMain = ImageDecodeMainDelivery.shared.deliver; LoomImagePipeline.redrawScope = { ImageDecodeRedraw.perform($0) }

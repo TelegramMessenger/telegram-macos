@@ -6,6 +6,13 @@ let recognition: [Target] = [
     .target(name: "GalleryRecognitionModel"),
     .testTarget(name: "GalleryRecognitionModelTests", dependencies: ["GalleryRecognitionModel"]),
 ]
+let recognitionLibraries = ["InputDataUI", "OnDeviceSpeech", "PlatformServices", "SharedCore", "TelegramTheme"].map { Target.Dependency.product(name: $0, package: $0) }
+    + ["LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
+let recognitionScreen: [Target] = [
+    .target(name: "GalleryRecognition", dependencies: ["GalleryRecognitionModel"] + recognitionLibraries,
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "DocumentXPC", package: "DocumentXPC")] + recognitionLibraries),
+]
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -68,11 +75,12 @@ package = Package(
     ],
     dependencies: [
         .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: recognition + [
+    targets: recognition + recognitionScreen + [
         galleryRules,
         galleryRulesTests,
         galleryPlayer,
@@ -82,7 +90,7 @@ package = Package(
             dependencies: [
                 "GalleryPlayer",
                 "GalleryRules",
-                "GalleryRecognitionModel",
+                "GalleryRecognition",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -100,7 +108,6 @@ package = Package(
                 "GalleryUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
@@ -136,4 +143,8 @@ if engine.isEmpty {
     package.dependencies = (["Loom", "PlatformServices"] + playerLibraries).map { .package(name: $0, path: "../" + $0) }
     package.targets += [galleryPlayer, galleryPlayerTests]
 }
+}
+if portableOnly && !engine.isEmpty {
+    package.dependencies += ["DocumentXPC", "InputDataUI", "LoomTelegram", "OnDeviceSpeech", "TelegramTheme"].map { .package(name: $0, path: "../" + $0) }
+    package.targets += recognitionScreen
 }

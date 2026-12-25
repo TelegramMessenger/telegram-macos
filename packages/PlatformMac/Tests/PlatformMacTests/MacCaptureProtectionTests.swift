@@ -1,7 +1,7 @@
 import AVFoundation
-import PlatformMac
 import PlatformServices
 import XCTest
+@testable import PlatformMac
 
 final class MacCaptureProtectionTests: XCTestCase {
     @available(macOS 14.4, *)
@@ -17,9 +17,7 @@ final class MacCaptureProtectionTests: XCTestCase {
     func testProtectedSeekFrameSkipsRendererEvenWithoutAnOwner() {
         guard #available(macOS 14.4, *) else { return }
         let layer = DisplayLayer()
-        let platform = Platform.current
-        XCTAssertNil(platform.makeVideoFrameDisplay(for: layer, sample: Int.self))
-        guard let display = platform.makeVideoFrameDisplay(for: layer, sample: CMSampleBuffer.self) else { return XCTFail() }
+        let display = makeMacVideoFrameDisplay(for: layer)
         let empty = display.displayedFrame()
         XCTAssertTrue(empty.readable)
         XCTAssertNil(empty.id)

@@ -88,7 +88,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             case "suspend": self.contactsList?.viewDidDisappear(page.appearanceAnimated)
             case "focus": self.focusSearch(animated: true, text: args.first?.asString)
             case "scroll": self.scrollup()
-            case "insets": self.updateContainerContentInsets(page.containerContentInsets, transition: .immediate)
+            case "insets": self.updateContainerContentInsets(page.containerContentInsets)
             case "title": page.barTitle = args.first?.asString ?? ""
             case "siblingSearch": self.searchSiblingController()?.handle("searchCover", args)
             case "leaveSearch":
@@ -236,7 +236,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             list.loomView?.updateNow()
         }))
         pane.listOverlay = LoomHostedControl(list.view, opacity: true)
-        list.updateContainerContentInsets(containerContentInsets, transition: .immediate)
+        list.updateContainerContentInsets(containerContentInsets)
         actionsDisposable.add((list.ready.get() |> deliverOnMainQueue).start(next: { [weak self] ready in
             self?.page?.set("ready", .bool(ready))
         }))
@@ -340,7 +340,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     func attach() {
         pane.folderSidebarWindowControlsInset = folderSidebarWindowControlsInset
         pane.windowButtonsInset = windowButtonsInset
-        updateContainerContentInsets(containerContentInsets, transition: .immediate)
+        updateContainerContentInsets(containerContentInsets)
         let context = self.context
         actionsDisposable.add(context.engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStrict())
         pane.onTitleClick { [weak self] in self?.toggleStoriesState() }
@@ -563,9 +563,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
                     if let controller = LoomScreens.controller("settings.archive", context: context) as? LoomScreenHost { self?.pushRootController(controller) }
                 case "hiddenChatsAdd": HiddenChatsEntry.shared.addChats?(context.account)
                 case "newStory": AppActions.perform(.featureShowStoryCreator, context, (context.window, nil, nil))
-                case "newGroup": if let context = self?.context { AppActions.perform(.chatListComposeCreateGroup, context, ()) }
-                case "newSecretChat": if let context = self?.context { AppActions.perform(.chatListComposeCreateSecretChat, context, ()) }
-                case "newChannel": if let context = self?.context { AppActions.perform(.chatListComposeCreateChannel, context, ()) }
+                case "newGroup": if let context = self?.context { context.composeCreateGroup() }
+                case "newSecretChat": if let context = self?.context { context.composeCreateSecretChat() }
+                case "newChannel": if let context = self?.context { context.composeCreateChannel() }
                 case "plugin": plugins.pick(id)
                 default: break
                 }
@@ -885,7 +885,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 { [context] in
                     _ = (context.sharedContext.activeAccountsWithInfo |> take(1) |> deliverOnMainQueue).start(next: { accounts in
                         if let account = accounts.accounts.first(where: { $0.account.id != context.account.id }) {
-                            AppActions.perform(.chatListOpenDemoAccount, context, account.account.id)
+                            context.sharedContext.openAccount(id: account.account.id)
                         }
                     })
                 },
@@ -913,13 +913,13 @@ public class PeerListSession<Context: AccountContextProtocol> {
         return search
     }
 
-    public func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
+    public func updateContainerContentInsets(_ insets: NSEdgeInsets) {
         guard isLoaded() else {
             return
         }
         pane.contentBottomInset = insets.bottom
         searchSection?.updateInsets(insets)
-        contactsList?.updateContainerContentInsets(insets, transition: transition)
+        contactsList?.updateContainerContentInsets(insets)
     }
 
     public func viewDidAppear(_ animated: Bool) {

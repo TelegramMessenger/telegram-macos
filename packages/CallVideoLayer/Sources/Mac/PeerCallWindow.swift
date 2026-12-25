@@ -3,6 +3,7 @@ import FoundationUtils
 import InputDataUI
 import LoomAppKit
 import LoomCore
+import LoomSignalBridge
 import LoomUI
 import PlatformServices
 
@@ -32,6 +33,10 @@ extension Window: PeerCallWindow {
         guard let view = content.appKitView else { return }
         LoomWindowTransitionHost.dismiss(CallWindowTransition.self, window: self, content: view, source: source as? LoomWindowSource, cornerRadius: CallWindowTransition.windowCornerRadius, completion: completion)
     }
+}
+
+public func screenCallWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow {
+    Hosts.current.callWindow(rect, minimum: minimum, name: name, appearance: appearance)
 }
 
 public func peerCallWindow(_ size: CGSize) -> PeerCallWindow {

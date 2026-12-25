@@ -234,10 +234,11 @@ test "recoveryGlow picks accent opacity for light, dark and legacy macOS" {
     expect(recoveryGlow("", false) == ["#00000000", "#00000000"])
 }
 
-test "recoveryCard respects available symbols map" {
-    expect(recoveryCard(recoveryContent("updater", ["kind": "downloading", "version": "1.0", "current": 1, "total": 2, "currentSize": "1 B", "totalSize": "2 B"], false), ["download": "recovery.symbol.download"]) == ["detail": "1 B of 2 B", "key": "download|Downloading Telegram 1.0…", "progress": 0.5, "spinning": false, "symbol": "recovery.symbol.download", "title": "Downloading Telegram 1.0…"])
-    expect(recoveryCard(recoveryContent("updater", ["kind": "downloading", "version": "1.0", "current": 1, "total": 2, "currentSize": "1 B", "totalSize": "2 B"], false), [:]) == ["detail": "1 B of 2 B", "key": "download|Downloading Telegram 1.0…", "progress": 0.5, "spinning": false, "symbol": "", "title": "Downloading Telegram 1.0…"])
-    expect(recoveryCard(recoveryContent("updater", ["kind": "checking"], false), ["download": "recovery.symbol.download"]) == ["detail": "Looking for a newer version of Telegram.", "key": "activity|Checking for updates…", "progress": nil, "spinning": true, "symbol": "", "title": "Checking for updates…"])
+test "recoveryCard names a symbol and its colour for every state" {
+    expect(recoveryCard(recoveryContent("updater", ["kind": "downloading", "version": "1.0", "current": 1, "total": 2, "currentSize": "1 B", "totalSize": "2 B"], false)) == ["detail": "1 B of 2 B", "ink": "accent", "key": "download|Downloading Telegram 1.0…", "progress": 0.5, "spinning": false, "symbol": "arrow.down.circle.fill", "title": "Downloading Telegram 1.0…"])
+    expect(recoveryCard(recoveryContent("updater", ["kind": "checking"], false)).spinning)
+    expect([recoverySymbolName("warning"), recoverySymbolInk("warning")] == ["exclamationmark.triangle.fill", "orange"])
+    expect([recoverySymbolName("upToDate"), recoverySymbolInk("upToDate")] == ["checkmark.circle.fill", "green"])
 }
 
 test "primary action follows updater and external store state" {

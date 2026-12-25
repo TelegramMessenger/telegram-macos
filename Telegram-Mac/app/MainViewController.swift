@@ -45,7 +45,6 @@ func performAfterNextFrameCommit(_ work: @escaping () -> Void) {
 final class MainShellSession: MainShellCore<AccountContext> {
     static func binding(_ controller: AnyObject) -> MainShellSession? { owner(of: controller) as? MainShellSession }
 
-    var settingsRoot: SettingsRootData<AccountContext>? { (settings as? LoomScreenController)?.hostObject("settings.root") }
     var hasNewsTab: Bool { tabController.index(of: news.controller) != nil }
 
     private let news: NewsPaneSession<AccountContext>
@@ -305,7 +304,7 @@ final class MainShellSession: MainShellCore<AccountContext> {
         if let index = navigation.stack.firstIndex(of: entry), index > 0 { navigation.to(index: index - 1) }
     }
 
-    func newsChannelNavigationGuard() -> (() -> Bool)? {
+    override func newsChannelNavigationGuard() -> (() -> Bool)? {
         guard canShowNewsReader, let entry = newsReaderEntry,
               context.bindings.rootNavigation().stack.firstIndex(of: entry) != nil else { return nil }
         newsNavigationGeneration += 1

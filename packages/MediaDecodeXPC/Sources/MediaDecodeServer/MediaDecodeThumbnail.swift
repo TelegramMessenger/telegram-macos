@@ -6,7 +6,7 @@ import MediaDecodeFFmpeg
 import MediaDecodeXPC
 
 enum MediaDecodeThumbnail {
-    static func renderFirstFrame(decoder: OpaquePointer, maximumSize: CGSize, colorSpace: (Int64, CGSize) -> Void) -> PlatformFrameSurface? {
+    static func firstFrame(_ decoder: OpaquePointer, maximumSize: CGSize) -> MediaDecodeAnswer? {
         var frame = MDDecodedFrame()
         defer { MDDecodedFrameRelease(&frame) }
         let status = MDDecoderRead(decoder, &frame)
@@ -17,9 +17,8 @@ enum MediaDecodeThumbnail {
         let bounds = CGRect(x: 0, y: 0, width: pixels.width, height: pixels.height).applying(CGAffineTransform(scaleX: info.sampleAspectRatio, y: 1).concatenating(transform))
         guard let sourceSize = MediaDecodeFirstFrame.validatedSourceSize(bounds.size),
               let image = MediaDecodeImages.firstFrameImage(pixels, transform: transform, aspect: info.sampleAspectRatio, maximumSize: maximumSize),
-              let (surface, identifier) = MacVideoImages.thumbnailSurface(image) else { return nil }
-        colorSpace(identifier, sourceSize)
-        return surface
+              let (surface, colorSpace) = MacVideoImages.thumbnailSurface(image) else { return nil }
+        return MediaDecodeAnswer(MediaDecodeReply(.picture, values: [colorSpace, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]), surface: surface)
     }
 }
 

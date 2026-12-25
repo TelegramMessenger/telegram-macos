@@ -653,7 +653,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         let storedPeer: Signal<PeerId, NoError> = peer.map(context.engine.storeSearchPeer) ?? peerId.map { .single($0) } ?? .complete()
 
         if let query, let peerId, messageId == nil {
-            if let postId = (AppActions.perform(.chatListInApp, context, (query, peerId)) ?? nil)?.postId {
+            if let postId = context.username(inLink: query, peerId: peerId)?.postId {
                 messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: postId)
             }
         }

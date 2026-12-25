@@ -1,3 +1,4 @@
+import FeatureNavigation
 import AppAnalytics
 import Foundation
 import InAppSettings
@@ -124,7 +125,7 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
     }
     func translateTone(_ tone: String) { origin.withPresentation { onToneChanged?(TranslationTone(rawValue: tone) ?? .neutral) } }
     func translateEntireChat() { origin.withPresentation { entireChat?() } }
-    func translateOpenCocoon() { showAboutCocoonModal(context: context, analyticsContext: origin) }
+    func translateOpenCocoon() { context.openFeaturePage("cocoon", analytics: origin) }
     func translateEditStyle(_ style: Any?, done: @escaping (Int64?, Bool) -> Void) {
         origin.withPresentation { [context, origin] in
             var state: [String: Value] = [:]

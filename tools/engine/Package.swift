@@ -151,7 +151,7 @@ let targets: [Target] = [
     module("PasscodeCore", ["PortableCrypto", commonCrypto, "SwiftSignalKit", .product(name: "PlatformServices", package: "PlatformServices")]),
     module("PasscodeAccountManager", ["PasscodeCore", "TelegramCore"]),
     module("MTProtoRustEngineMapping"),
-    module("MTProtoRustEngine", ["ClientNative", "TelegramCore", "SwiftSignalKit", "NetworkPrimitives", "MTProtoEngineFFI", "MTProtoRustEngineMapping"]),
+    module("MTProtoRustEngine", ["ClientNative", "TelegramCore", "SwiftSignalKit", "NetworkPrimitives", "MTProtoEngineFFI", "MTProtoRustEngineMapping", .product(name: "PlatformServices", package: "PlatformServices")]),
 ]
 
 func suite(_ name: String, _ dependencies: [Target.Dependency], path: String? = nil) -> Target {
@@ -162,7 +162,7 @@ func suite(_ name: String, _ dependencies: [Target.Dependency], path: String? = 
 let suites: [Target] = [
     suite("PasscodeCoreTests", ["PasscodeCore", .product(name: "PlatformServices", package: "PlatformServices")]),
     suite("PortableCryptoTests", ["PortableCrypto"]),
-    suite("EngineTests", ["NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/EngineTests"),
+    suite("EngineTests", ["EncryptionProvider", "MTProtoRustEngine", "NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/EngineTests"),
 ]
 
 let wallet: [Target] = !hasWalletEngine ? [] : [

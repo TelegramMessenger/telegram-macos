@@ -1,10 +1,14 @@
+#if canImport(AppKit)
 import AppKit
+import LoomAppKit
+#endif
 import OnDeviceSpeech
 import ColorPalette
 import InAppSettings
 import InputDataUI
-import LoomAppKit; import Colors
+import Colors
 import LoomCore
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import FoundationUtils
@@ -17,17 +21,21 @@ import XCTest
 
 final class GroupCallCompactionTests: XCTestCase {
     private static let setupOnce: Void = {
+#if canImport(AppKit)
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         System.updateScaleFactor(2)
         let pixel = LoomRaster.image(in: NSSize(width: 4, height: 4).bounds, scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
-        let img = NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4))
+        let img = LoomImage(NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4)))
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand"] where NSImage(named: name) == nil {
             let named = NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4))
             named.setName(name)
         }
+#else
+        let img = LoomImage(size: CGSize(width: 4, height: 4))
+#endif
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(img) },
+            image: { _ in img },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
@@ -113,6 +121,76 @@ final class GroupCallCompactionTests: XCTestCase {
         let requests = changes.map { GroupCallVideoRequest(.record(fields.merging($0))) }
         XCTAssertEqual(requests.map { $0?.channel(in: [sender])?.maxQuality }, [.full, nil, nil, nil, nil])
         XCTAssertEqual(requests.map { $0?.modes }, [[.main], [.main], [.main], [.main], nil])
+    }
+
+    private func people(_ call: [String: Value], _ list: String, _ field: String) -> [Value?] {
+        (call[list]?.asList ?? []).map { record($0)[field] }
+    }
+
+    func testOnlyTheListedAdminsAreMarked() {
+        let me = makeUser(1, "Me"), ada = makeUser(2, "Ada"), ben = makeUser(3, "Ben")
+        var state = makeCallState(myPeerId: me.id)
+        state.adminIds = [ada.id]
+        let call = record(.record(makeFacts(state: state, participants: [makeParticipant(ada), makeParticipant(ben)], account: me).record))
+        XCTAssertEqual(people(call, "participants", "isAdmin"), [.bool(true), .bool(false)])
+    }
+
+    func testOnlyAnAdminsMuteTakesTheRightToSpeak() {
+        let me = makeUser(1, "Me"), ada = makeUser(2, "Ada")
+        let mutes: [GroupCallParticipantsContext.Participant.MuteState?] = [nil, .init(canUnmute: true, mutedByYou: false), .init(canUnmute: false, mutedByYou: false)]
+        let calls = mutes.map { record(.record(makeFacts(state: makeCallState(myPeerId: me.id, muteState: $0), participants: [makeParticipant(ada, muteState: $0)], account: me).record)) }
+        XCTAssertEqual(calls.map { $0["mutePermission"] }, [.null, .bool(true), .bool(false)])
+        XCTAssertEqual(calls.flatMap { people($0, "participants", "muted") }, [.bool(false), .bool(true), .bool(true)])
+        XCTAssertEqual(calls.flatMap { people($0, "participants", "canUnmute") }, [.bool(true), .bool(true), .bool(false)])
+    }
+
+    func testSharingStartsAndStopsWithTheSourcesOfTheCall() {
+        let me = makeUser(1, "Me")
+        var state = makeCallState(myPeerId: me.id)
+        func shared() -> [Value?] {
+            let call = record(.record(makeFacts(state: state, account: me).record))
+            return ["hasVideo", "hasScreencast", "screencastDevice", "sharingFailed"].map { call[$0] }
+        }
+        XCTAssertEqual(shared(), [.bool(false), .bool(false), .null, .bool(false)])
+        state.sources.video = "camera"
+        XCTAssertEqual(shared(), [.bool(true), .bool(false), .null, .bool(false)])
+        state.sources.video = nil
+        state.sources.screencast = "desktop:1"
+        XCTAssertEqual(shared(), [.bool(false), .bool(true), .string("desktop:1"), .bool(false)])
+        state.sources.screencast = nil
+        state.sources.failed = true
+        XCTAssertEqual(shared(), [.bool(false), .bool(false), .null, .bool(true)])
+    }
+
+    func testInvitedPeopleCarryTheStateOfTheirInvitation() {
+        let me = makeUser(1, "Me")
+        let states: [PresentationGroupCallInvitedPeer.State?] = [.requesting, .ringing, .connecting, nil]
+        let invited = states.enumerated().map { (makeUser(Int64($0.offset + 2), "Guest") as Peer, $0.element) }
+        let call = record(.record(makeFacts(state: makeCallState(myPeerId: me.id), invited: invited, account: me).record))
+        XCTAssertEqual(people(call, "invited", "invite"), [.string("requesting"), .string("ringing"), .string("connecting"), .string("none")])
+    }
+
+    func testTheChatSaysWhoOwnsTheCallAndWhetherItIsAChannel() {
+        let me = makeUser(1, "Me")
+        func group(_ role: TelegramGroupRole) -> Peer {
+            TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(50)), title: "Group", photo: [], participantCount: 3, role: role, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1)
+        }
+        func channel(_ info: TelegramChannelInfo, _ flags: TelegramChannelFlags) -> Peer {
+            TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(60)), accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: info, flags: flags, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        }
+        let chats = [group(.creator(rank: nil)), group(.member), channel(.broadcast(.init(flags: [])), [.isCreator]), channel(.group(.init(flags: [])), [])]
+        let records = chats.map { record(record(.record(makeFacts(state: makeCallState(myPeerId: me.id), chatPeer: $0, account: me).record))["peer"] ?? .null) }
+        XCTAssertEqual(records.map { $0["isCreator"] }, [.bool(true), .bool(false), .bool(true), .bool(false)])
+        XCTAssertEqual(records.map { $0["isChannel"] }, [.bool(false), .bool(false), .bool(true), .bool(false)])
+    }
+
+    func testARequestForACameraDoesNotTakeTheScreenOfTheSameSender() {
+        let sender = makeParticipant(makeUser(2, "Ada"), video: .init(endpointId: "v1", ssrcGroups: [], audioSsrc: nil, isPaused: false), presentation: .init(endpointId: "s1", ssrcGroups: [], audioSsrc: nil, isPaused: false))
+        let fields: LoomRecord = ["peerId": "2", "local": false, "minimum": "thumbnail", "maximum": "full", "modes": ["main"]]
+        let asked = [("v1", false), ("s1", true), ("s1", false), ("v1", true)].map { endpoint, screencast in
+            GroupCallVideoRequest(.record(fields.merging(["endpoint": .string(endpoint), "screencast": .bool(screencast)])))?.channel(in: [sender])?.endpointId
+        }
+        XCTAssertEqual(asked, ["v1", "s1", nil, nil])
     }
 
     func testSettingsRecordAndModes() {

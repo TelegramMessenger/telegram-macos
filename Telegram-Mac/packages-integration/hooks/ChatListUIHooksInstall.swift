@@ -1,3 +1,4 @@
+import ChatModeTypes
 import PlatformServices
 import InputView
 import CoreGraphics
@@ -79,5 +80,4 @@ func makeChatListCrashReportCard(_ context: any AccountContextProtocol) -> Signa
 func installChatListUIHooks() {
     var hooks = ChatListUIHooks(appPasslock: { (Platform.current.application.delegate as? AppDelegate)?.passlock })
     ChatListUIHooks.install(hooks)
-    AppActions.register(.forumMakeGeneralIconFile) { _, color in return ForumUI.makeGeneralIconFile(color: color) }
 }

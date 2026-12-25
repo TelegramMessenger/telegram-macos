@@ -326,7 +326,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
             if args.first?.asString == "story" { item.openPeerStory() }
             else if args.first?.asString == "gallery" { openAvatarGallery(item) }
         case "headerAvatarMenu":
-            guard let page = item.scrollHost, let view = page.screen?.loomView, let event = Platform.current.input.nativeEvent else { return }
+            guard let page = item.scrollHost, let view = page.screen?.loomView, let event = Platform.current.input.currentEvent else { return }
             LoomMenuHost.show("peer.info.avatar.menu", bundle: .module, data: ["mode": "story"], event: event, for: view, account: item.context) { [weak self, weak item] id in
                 if id == "photo", let item { self?.openAvatarGallery(item) }
             }
@@ -548,7 +548,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         ]
         geometry = page.setHeaderFacts(item, facts, upload: item.updatingPhotoState) { [weak item, weak self, weak page] in
             guard let item, let self, self.boundItem === item, page?.headerAvatarEditable == true else { return }
-            if let photo = item.updatingPhotoState { photo.cancel() } else { item.updatePhoto(nil, Platform.current.input.nativeEvent) }
+            if let photo = item.updatingPhotoState { photo.cancel() } else { item.updatePhoto(nil, Platform.current.input.currentEvent) }
         }
     }
 }

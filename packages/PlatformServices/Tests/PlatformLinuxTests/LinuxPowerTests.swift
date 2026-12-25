@@ -313,4 +313,24 @@ final class LinuxPowerTests: XCTestCase {
         try supply("BAT1", "TYPE=Battery", "PRESENT=1")
         XCTAssertNil(LinuxPower.battery(in: root))
     }
+
+    func testUnreadableOrUntypedSiblingDoesNotHideAReadableBattery() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        func supply(_ name: String, _ content: String?) throws {
+            let directory = root.appendingPathComponent(name)
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            if let content {
+                try Data(content.utf8).write(to: directory.appendingPathComponent("uevent"))
+            }
+        }
+        try supply("unreadable", nil)
+        XCTAssertNil(LinuxPower.battery(in: root))
+        try supply("untyped", "POWER_SUPPLY_NAME=ucsi\n")
+        XCTAssertNil(LinuxPower.battery(in: root))
+        try supply("BAT0", "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_CAPACITY=73\n")
+        XCTAssertEqual(LinuxPower.battery(in: root)?.percent, 73)
+    }
 }

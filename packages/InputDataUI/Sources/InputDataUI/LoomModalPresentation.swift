@@ -537,7 +537,7 @@ extension LoomNavigationHost: ModalPresentable {
     public func modalMeasure(_ size: NSSize) { if dynamicSize { modal?.resize(to: size, animated: false) } }
     public func modalFirstResponder() -> LoomFocusTarget? { controller.firstResponder() }
     public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
-        updateFrame(frame, transition: ContainedViewLayoutTransition.named(curve, duration: duration))
+        updateFrame(frame, curve: duration.map { LoomCurve(kind: .timing(curve), duration: $0, delay: 0) })
     }
 }
 

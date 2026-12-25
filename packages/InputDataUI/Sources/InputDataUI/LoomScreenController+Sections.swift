@@ -135,7 +135,7 @@ public final class ScreenSections {
 
     public func updateInsets(_ value: NSEdgeInsets) {
         insets = value
-        pages.forEach { $0.updateContainerContentInsets(value, transition: .immediate) }
+        pages.forEach { $0.updateContainerContentInsets(value) }
     }
 
     public func send(_ event: String, _ index: Int? = nil, _ animated: Bool = false) {
@@ -155,7 +155,7 @@ public final class ScreenSections {
             let animated = step["animated"]?.isTruthy == true
             switch step["action"]?.asString {
             case "load":
-                if !NSEdgeInsetsEqual(pages[i].containerContentInsets, insets) { pages[i].updateContainerContentInsets(insets, transition: .immediate) }
+                if !NSEdgeInsetsEqual(pages[i].containerContentInsets, insets) { pages[i].updateContainerContentInsets(insets) }
                 pages[i].loadViewIfNeeded(pager.bounds)
             case "willShow": pages[i].viewWillAppear(animated)
             case "didShow": pages[i].viewDidAppear(animated)

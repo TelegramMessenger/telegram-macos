@@ -51,7 +51,7 @@ public enum ModelPreviewImportService {
     }
 
     private static func copy(_ file: FileHandle, to url: URL, maximumSize: Int64) throws {
-        guard ModelPreviewFileDescriptor.acceptable(file.fileDescriptor, maximumSize: maximumSize) else {
+        guard ModelPreviewFileDescriptor.acceptable(file, maximumSize: maximumSize) else {
             throw ModelPreviewImportError.failed
         }
         guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil), let output = FileHandle(forWritingAtPath: url.path) else {

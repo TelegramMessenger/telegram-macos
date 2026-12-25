@@ -1,5 +1,5 @@
 import AppAnalytics; import ChatModeTypes; import Foundation
-import InputDataUI; import LoomCore; import PlatformServices; import FoundationUtils
+import InputDataUI; import LoomCore; import PlatformServices; import FoundationUtils; import LoomSignalBridge
 import LoomTelegramAPI; import LoomUI; import MediaRecorder; import SwiftSignalKit; import TelegramMedia
 import TelegramMediaImages
 
@@ -130,53 +130,59 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
 
 final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
     private struct PausedPreview {
-        let path: String, player: PlatformMediaPlayer, layer: LoomHostLayer, duration: Double
+        let path: String, player: PlatformMediaPlayer, layer: LoomHostLayer, surface: SimpleLayer, duration: Double
         var trimRange: Range<Double>?
         let end: PlatformObservation
     }
     private(set) var capture: LoomHostLayer?
+    private let live = SimpleLayer()
     let finishedPlayer = GIFPlayer()
     private var paused: PausedPreview?
     private var seekGeneration = 0
     private var size = CGSize.zero
     var nativeHost: LoomHost { finishedPlayer.slot.view }
-    init() { finishedPlayer.sampleBufferLayer.isHidden = true }
+    init() {
+        finishedPlayer.sampleBufferLayer.isHidden = true
+        live.opacity = 0
+        finishedPlayer.layer.addSublayer(live)
+    }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         applySlot(element)
         size = element.frame.size
         capture?.frame = CGRect(origin: .zero, size: size)
+        paused?.surface.frame = CGRect(origin: .zero, size: size)
         paused?.layer.frame = CGRect(origin: .zero, size: size)
     }
     func attach(_ layer: AnyObject?) {
-        guard capture == nil, let host = layer as? LoomHostLayer, let layer = host.appKitLayer else { return }
-        layer.opacity = 0
-        layer.actions = ["opacity": NSNull()]
+        guard capture == nil, let layer = layer as? LoomHostLayer else { return }
         layer.frame = CGRect(origin: .zero, size: size)
-        finishedPlayer.layer.addSublayer(layer)
-        capture = host
+        LayerMount(layer: layer, frame: layer.frame).place(in: live)
+        capture = layer
     }
     func showLive(in screen: LoomView?) {
         hideFinished()
-        capture?.appKitLayer?.opacity = 1
-        guard let layer = removePausedPlayer()?.appKitLayer else { return }
+        live.opacity = 1
+        guard let layer = removePausedPlayer() else { return }
         let remove: () -> Void = { [weak layer] in layer?.removeFromSuperlayer() }
         if screen?.mirrorKeyframes(of: "resume-fade", onto: layer, holdsLastFrame: true, completesWhenCut: true, completion: remove) != true { remove() }
     }
     func showPaused(_ path: String, duration: Double) {
         hideFinished()
-        capture?.appKitLayer?.opacity = 0
+        live.opacity = 0
         guard path != paused?.path else { return }
         removePausedPlayer()?.removeFromSuperlayer()
-        guard let player = Platform.current.makeMediaPlayer(), let host = player.videoLayer as? LoomHostLayer, let layer = host.appKitLayer else { return }
+        guard let player = Platform.current.makeMediaPlayer(), let layer = player.videoLayer as? LoomHostLayer else { return }
         player.load(.url(URL(fileURLWithPath: path)))
-        layer.backgroundColor = LoomColor(gray: 0, alpha: 1)
-        layer.frame = finishedPlayer.layer.bounds
-        finishedPlayer.layer.addSublayer(layer)
+        let surface = SimpleLayer(frame: finishedPlayer.layer.bounds)
+        surface.backgroundColor = PlatformColor.black.cgColor
+        layer.frame = surface.bounds
+        LayerMount(layer: layer, frame: layer.frame).place(in: surface)
+        finishedPlayer.layer.addSublayer(surface)
         let end = player.observeDidPlayToEnd { [weak self] in
             guard let self else { return }
             self.seekPreview(range: self.paused?.trimRange, to: self.paused?.trimRange?.lowerBound ?? 0, play: true)
         }
-        paused = PausedPreview(path: path, player: player, layer: host, duration: duration, trimRange: nil, end: end)
+        paused = PausedPreview(path: path, player: player, layer: layer, surface: surface, duration: duration, trimRange: nil, end: end)
         player.play()
     }
     func showFinished(_ path: String) {
@@ -203,13 +209,13 @@ final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
         finishedPlayer.set(data: nil)
         finishedPlayer.sampleBufferLayer.isHidden = true
     }
-    private func removePausedPlayer() -> LoomHostLayer? {
+    private func removePausedPlayer() -> SimpleLayer? {
         seekGeneration += 1
         guard let paused else { return nil }
         self.paused = nil
         paused.end.cancel()
         paused.player.pause()
-        return paused.layer
+        return paused.surface
     }
     deinit { removePausedPlayer()?.removeFromSuperlayer() }
 }
