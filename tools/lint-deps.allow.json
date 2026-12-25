@@ -19,6 +19,7 @@
   "AppWiring -> ChatCore": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> ChatMessageContent": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> EntertainmentUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
+  "AppWiring -> ModelPreviewUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> NewsUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> QrStudioUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> StarsUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",

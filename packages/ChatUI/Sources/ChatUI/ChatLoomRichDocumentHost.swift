@@ -113,21 +113,6 @@ extension ChatLoomDrawnRichText {
         return true
     }
 
-    static func mediaControl(argument: String, item: HostedRowItem, size: NSSize) -> LoomNativeControl? {
-        guard let item = item as? ChatDrawnRichDocumentRow else { return nil }
-        let parts = argument.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 2, let index = Int(parts[1]) else { return nil }
-        switch parts[0] {
-        case "model":
-            guard let media = item.richDocumentLayout.allMedias().first(where: { $0.index == index }),
-                  let file = media.media as? TelegramMediaFile,
-                  let (parent, parameters) = mediaConfig(item)(file, size, index, true) else { return nil }
-            return ChatLoomDrawnRichMediaStatus.modelControl(file: file, message: parent, parameters: parameters, context: item.context)
-        default:
-            return nil
-        }
-    }
-
     static func mapSnapshot(_ map: TelegramMediaMap, size: CGSize) -> MapSnapshotMediaResource {
         let scale: CGFloat = 2.0
         var pw = max(1, Int((size.width > 0 ? size.width : 320) * scale))

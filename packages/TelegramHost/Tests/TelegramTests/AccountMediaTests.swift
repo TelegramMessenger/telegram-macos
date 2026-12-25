@@ -1,5 +1,7 @@
 import ApiCredentials
 import AppWiring
+import ChatCore
+import ChatListUI
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
@@ -7,6 +9,7 @@ import IsolatedProcess
 import LoomCore
 import LoomUI
 import MediaRecorder
+import ModelPreviewGLTF
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -16,6 +19,7 @@ import TelegramMedia
 import TelegramMediaResources
 @testable import TelegramStart
 import TelegramUtils
+import ThemeTestSupport
 import XCTest
 
 final class AccountMediaTests: XCTestCase {
@@ -444,5 +448,80 @@ final class AccountMediaTests: XCTestCase {
 
         AppHooks.install()
         VideoRecorderPresentationHooks.shared.closeModal()
+    }
+
+    private func useModelHelper() -> HeadlessIsolatedHelpers {
+        let usual = Platform.current, helpers = HeadlessIsolatedHelpers()
+        addTeardownBlock { Platform.install(usual) }
+        Platform.install(Platform.headless(isolatedHelpers: helpers, input: WindowInput.start()))
+        return helpers
+    }
+
+    private final class Click: LoomInputEvent {
+        let eventKind: LoomEventKind, eventWindow: LoomHostWindow?, locationInWindow: CGPoint
+        let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = [], eventModifiers: LoomModifierFlags = []
+        let rawScrollDelta: (x: Double, y: Double, count: Int) = (0, 0, 0)
+        let timestamp: TimeInterval = 0, eventNumber = 1, clickCount = 1
+        let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0
+        let hasPreciseScrollingDeltas = false, isDirectionInvertedFromDevice = false, isARepeat = false
+        let magnification: CGFloat = 0, rotation: Float = 0, keyCode: UInt16 = 0
+        let characters: String? = nil, charactersIgnoringModifiers: String? = nil
+
+        init(_ kind: LoomEventKind, in window: PortableWindow, at point: CGPoint) { (eventKind, eventWindow, locationInWindow) = (kind, window, point) }
+    }
+
+    func testAModelStaysAFileWithoutTheHelperThatReadsIt() {
+        let helpers = useModelHelper()
+        AppHooks.install()
+        func isShown(_ name: String) -> Bool { ChatModelPreviewHooks.canPreview(Self.file(name, LocalFileMediaResource(fileId: 9_400), "")) }
+        XCTAssertFalse(isShown("ring.stl"))
+        helpers.handleChannels("ModelPreviewService", ModelPreviewGLTF.host)
+        XCTAssertTrue(isShown("ring.stl"))
+        XCTAssertFalse(isShown("ring.zip"))
+    }
+
+    private static func tile(in view: LoomHostView) -> LoomView? {
+        if let view = view as? LoomView, view.runtime.value(of: "snapshot") != nil, view.runtime.value(of: "loaded") != nil { return view }
+        return view.subviews.lazy.compactMap { tile(in: $0) }.first
+    }
+
+    func testAModelInAChatShowsItsPictureAndOpens() throws {
+        useModelHelper().handleChannels("ModelPreviewService", ModelPreviewGLTF.host)
+        let pictures = LoomPictureBackends.current, missing = LoomScreenConfiguration.missingLibrary
+        defer { (LoomPictureBackends.current, LoomScreenConfiguration.missingLibrary) = (pictures, missing) }
+        LoomPictureBackends.current = BlankInkBackend()
+        LoomScreenConfiguration.missingLibrary = { _ in }
+        StartTheme.install { .standart }
+        let window = PortableWindow(size: CGSize(width: 1000, height: 900)), libraries = StartLibraries(Self.shared.accountManager, window: window), environment = LoomUIEnvironment { libraries.context() }
+        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
+        ChatListUIHooks.install(.placeholder)
+        StartChat.install()
+        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { _ in false }))
+
+        let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
+        let id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox
+        box.storeResourceData(file.resource.id, data: model, synchronous: true)
+        let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: Int32(Date().timeIntervalSince1970), flags: [.Incoming], tags: [.file], globalTags: [], localTags: [], forwardInfo: nil,
+                                   authorId: Self.friend, text: "", attributes: [], media: [file])
+        _ = Self.outcome(postbox.transaction { $0.addMessages([message], location: .UpperHistoryBlock) })
+        defer { _ = Self.outcome(postbox.transaction { $0.deleteMessages([id], forEachMedia: nil) }) }
+
+        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment), main = MainWindow(context, window: window)
+        defer { main.close() }
+        window.makeKeyAndOrderFront(nil)
+        LoomScreens.open(try XCTUnwrap(LoomScreens.controller("chat.screen", environment: environment, account: context, state: ["peerId": .int(Int(Self.friend.toInt64()))]) as? LoomScreenHost), in: main.pages, animated: false)
+        var tile: LoomView?
+        XCTAssertTrue(Self.wait {
+            tile = Self.tile(in: window.root)
+            return tile?.runtime.value(of: "snapshot")?.asString?.isEmpty == false
+        })
+        XCTAssertEqual(tile?.frame.size, CGSize(width: 320, height: 240))
+        XCTAssertEqual(tile?.runtime.value(of: "loaded"), .bool(true))
+
+        let middle = try XCTUnwrap(tile).convert(CGPoint(x: 160, y: 120), to: nil)
+        for kind in [LoomEventKind.primaryDown, .primaryUp] { _ = window.send(Click(kind, in: window, at: middle)) }
+        XCTAssertTrue(Self.wait { LoomModals.controllers(in: window).count == 1 })
+        LoomPopovers.closeAll(in: window)
+        for modal in LoomModals.controllers(in: window) { modal.modal?.close() }
     }
 }

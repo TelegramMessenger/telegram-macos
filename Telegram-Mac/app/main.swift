@@ -125,7 +125,6 @@ let hookInstallers: [() -> Void] = [
     { ChatHistoryModelHooks.installChat() },
     installSelectPeersUIHooks,
     installChatInterfaceUIHooks,
-    installChatModelPreviewHooks,
     installWidgetEngineService,
     installChatHistoryUIHooks,
     installChatInputUIHooks,

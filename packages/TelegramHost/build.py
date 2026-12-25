@@ -29,16 +29,31 @@ def call_engine(system, jobs):
     return next(CALL_ENGINE.glob(library)).parent
 
 
-def build_helpers(output, jobs):
+def build_helper(output, jobs, package, name, suffix=""):
+    folder = ROOT / "packages" / package
+    flags = ["--manifest-cache", "none", "--configuration", "release", "--jobs", jobs]
+    run("swift", "build", *flags, "--product", name, cwd=folder)
+    binaries = Path(run("swift", "build", *flags, "--show-bin-path", cwd=folder, output=subprocess.PIPE).strip())
+    shutil.copy2(binaries / (name + suffix), output)
+
+
+def build_helpers(output, jobs, system):
+    windows = system == "Windows"
+    build_helper(output, jobs, "ModelPreviewUI", "ModelPreviewService", ".exe" if windows else "")
+    if windows:
+        runtime = next((Path(path) for path in os.get_exec_path() if (Path(path) / "swiftCore.dll").is_file()), None)
+        if runtime is None:
+            sys.exit("Add the Swift runtime folder to PATH to build ModelPreviewService")
+        for library in runtime.glob("*.dll"):
+            shutil.copy2(library, output)
+        return
     run("bash", ROOT / "core-xprojects/loom-media/build.sh")
     run("sh", ROOT / "core-xprojects/tlottie/build.sh")
     if not any(FFMPEG.glob("*/include/libavformat/avformat.h")):
         run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
     for package, names in HELPERS.items():
-        folder = ROOT / "packages" / package
         for name in names:
-            run("swift", "build", "--manifest-cache", "none", "--product", name, "--configuration", "release", "--jobs", jobs, cwd=folder)
-            shutil.copy2(folder / ".build/release" / name, output / name)
+            build_helper(output, jobs, package, name)
 
 
 def main():
@@ -67,12 +82,12 @@ def main():
         flags += ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     run("swift", "build", *(["--build-tests"] if options.test else []), *flags, **folders)
     output = Path(run("swift", "build", *flags, "--show-bin-path", output=subprocess.PIPE, **folders).strip())
+    build_helpers(output, options.jobs, system)
     files = [ROOT / "Telegram-Mac/en.lproj", *(ROOT / "Resources/tgs").glob("*.tgs"), *(ROOT / "Resources/data" / name for name in ("PhoneCountries.txt", "builtin-wallpaper-svg", "mime-types.txt")), ROOT / "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_64.png"]
     if system == "Windows":
         for file in [*files, library / "loom_gpui.dll", calls / "call_engine.dll", *(engine / "native/target/release").glob("*.dll")]:
             (shutil.copytree if file.is_dir() else shutil.copy2)(file, output / file.name, **({"dirs_exist_ok": True} if file.is_dir() else {}))
     else:
-        build_helpers(output, options.jobs)
         for file in files:
             if not (output / file.name).exists():
                 (output / file.name).symlink_to(file, target_is_directory=file.is_dir())

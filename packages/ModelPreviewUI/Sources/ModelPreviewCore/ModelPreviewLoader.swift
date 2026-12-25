@@ -22,7 +22,7 @@ public final class ModelPreviewHelperLoader: ModelPreviewLoader {
 
     public init(client: ModelPreviewClient) { self.client = client }
 
-    public var isAvailable: Bool { Platform.current.modelPreview != nil }
+    public var isAvailable: Bool { Platform.current.modelPreview != nil && Platform.current.isolatedService(ModelPreviewRequest.helper).isInstalled }
 
     public func importModel(path: String, fileExtension: String, deadline: DispatchTime?, consume: @escaping ModelPreviewRemote.Consumer) -> UUID {
         let id = UUID()

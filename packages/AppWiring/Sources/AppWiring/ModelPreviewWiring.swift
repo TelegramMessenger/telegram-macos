@@ -1,12 +1,6 @@
+import ChatCore
 import LoomUI
-import SwiftSignalKit
-import ChatUI
-import FeatureScreensUI
-import InputDataUI
 import ModelPreviewUI
-import EntertainmentUI
-import TelegramMedia
-import GalleryUI
 
 extension ModelPreviewBubbleView: @retroactive ChatModelPreviewView {
     public func open(_ request: ChatModelPreviewOpenRequest) {
@@ -17,8 +11,7 @@ extension ModelPreviewBubbleView: @retroactive ChatModelPreviewView {
     }
 }
 
-func installChatModelPreviewHooks() {
-    ChatModelPreviewHooks.install(ChatModelPreviewHooks(canPreview: { fileName, mimeType, fileSize in
-        return ModelPreviewStore.shared.canPreview(fileName: fileName, mimeType: mimeType, fileSize: fileSize)
-    }))
+func installModelPreviews() {
+    ModelPreviewLoomScreens.register()
+    ChatModelPreviewHooks.install(ChatModelPreviewHooks(canPreview: { ModelPreviewStore.shared.canPreview(fileName: $0, mimeType: $1, fileSize: $2) }))
 }

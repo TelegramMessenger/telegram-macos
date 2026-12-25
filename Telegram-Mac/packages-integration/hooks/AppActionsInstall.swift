@@ -39,7 +39,6 @@ import WebAppUI
 import StatisticsUI
 import LockdownDialogs
 import ImageCanvasUI
-import ModelPreviewUI
 import WalletUI
 import TelegramHelpers
 import QrStudioUI
@@ -148,7 +147,7 @@ func installLoomScreens() {
             aiWidgetHooks.renderHTMLWidgetSnapshot = HTMLWidgetSnapshot.render
             AIAssistantWidgetHooks.install(aiWidgetHooks)
         },
-        InstantPageInlineViews.install, StoriesLoomScreens.register, WebAppLoomScreens.register, ModelPreviewLoomScreens.register, WalletLoomScreens.register,
+        InstantPageInlineViews.install, StoriesLoomScreens.register, WebAppLoomScreens.register, WalletLoomScreens.register,
     ]
     screens.forEach { $0() }
 }

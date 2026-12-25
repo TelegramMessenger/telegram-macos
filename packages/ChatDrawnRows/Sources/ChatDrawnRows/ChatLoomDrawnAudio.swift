@@ -315,11 +315,12 @@ public struct ChatLoomDrawnAudio {
     }
 
     public mutating func addFile(_ item: ChatHistoryMessageRow, presentation: ChatMediaPresentation, name: LoomHostTextLayout,
-                          download: ChatDrawnSelectableText, finder: ChatDrawnSelectableText, hasThumb: Bool,
+                          download: ChatDrawnSelectableText, finder: ChatDrawnSelectableText, hasThumb: Bool, hasModel: Bool = false,
                           size: NSSize, file: TelegramMediaFile, message: Message) -> Bool {
-        let left = hasThumb ? Self.thumbLeftInset : Self.leftInset
-        let center = floorToScreenPixels(item.presentation.scaleFactor, size.height / 2)
-        let textTop = floor((Self.progressSize - Self.fileTextBlock) / 2)
+        let left = hasThumb ? Self.thumbLeftInset : Self.leftInset, side = hasThumb ? Self.thumbSize : Self.progressSize
+        let top = hasModel ? size.height - side : 0
+        let center = top + floorToScreenPixels(item.presentation.scaleFactor, (size.height - top) / 2)
+        let textTop = top + floor((Self.progressSize - Self.fileTextBlock) / 2)
         let nameFrame = CGRect(x: left, y: hasThumb ? center - name.size.height - 2 : textTop, width: name.size.width, height: name.size.height)
         let action = CGPoint(x: left, y: hasThumb ? center + 2 : textTop + Self.fileActionGap)
         let label = LoomCoreTextBackend.Label(file.fileName ?? "Unknown.file", font: .medium(.text), color: presentation.text.cgColor)
@@ -334,7 +335,7 @@ public struct ChatLoomDrawnAudio {
               add("ff", finder, at: CGPoint(x: content.minX + action.x, y: content.minY + action.y), placed: false, isFileAction: true) != nil else { return false }
         setTrackFields(.file, presentation: presentation, size: size)
         let extra: [String: Field] = [
-            "thumb": .bool(hasThumb), "top": .number(0),
+            "thumb": .bool(hasThumb), "top": .number(top),
             "ts": .string(hasThumb ? (live?.images.thumb(message: message, file: file) ?? "") : ""),
             "ax": .number(action.x), "ay": .number(action.y),
             "fd": .text(slotPrefix + "fd"), "ff": .text(slotPrefix + "ff"),
@@ -343,7 +344,10 @@ public struct ChatLoomDrawnAudio {
             "tbg": .string(ChatLoomTextBubble.color(PlatformColor.blackTransparent)), "tfg": .string(ChatLoomTextBubble.color(.white))
         ]
         body.merge(extra) { _, new in new }
-        let primary = CGRect(x: content.minX, y: content.minY, width: hasThumb ? Self.thumbSize : Self.progressSize, height: hasThumb ? Self.thumbSize : Self.progressSize)
+        if hasModel {
+            body["model"] = .record(["s": .string(live?.modelSource(message, file: file, ink: presentation.grayText) ?? ""), "h": .number(top - ChatFileLayoutParameters.modelPreviewSpacing)])
+        }
+        let primary = CGRect(x: content.minX, y: content.minY + top, width: side, height: side)
         mediaRegions.append((hasThumb ? .thumb : .button, primary))
         if hasThumb { thumbs.append((message.id, primary)) }
         mediaRegions.append((.name, placedName))
@@ -445,6 +449,10 @@ public struct ChatLoomDrawnAudio {
             audio["k"] = .int(key)
             audio["id"] = .string("\(key)")
             audio["g"] = .string(prefix)
+            if case var .record(model)? = audio["model"], let source = model["s"]?.asString {
+                model["s"] = .string("\(source):\(key)")
+                audio["model"] = .record(model)
+            }
             if let inlineKeyboard {
                 audio["mk"] = ChatLoomDrawnElement.values(inlineKeyboard.buttons, names: [String]()[...], key: key)
                 audio["mkt"] = .list(inlineKeyboard.textSuffixes.map { spans[$0] ?? .null })

@@ -8,6 +8,7 @@ public protocol IsolatedFrameSurface: AnyObject {
 }
 
 public protocol IsolatedService: AnyObject {
+    var isInstalled: Bool { get }
     var frameSurface: IsolatedFrameSurface.Type? { get }
     @discardableResult
     func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
@@ -20,6 +21,7 @@ public protocol IsolatedService: AnyObject {
 }
 
 public extension IsolatedService {
+    var isInstalled: Bool { true }
     var frameSurface: IsolatedFrameSurface.Type? { nil }
     func post(_ message: IsolatedMessage) {}
     func receive(_ handler: @escaping (IsolatedMessage) -> Bool) {}
@@ -262,6 +264,8 @@ public struct IsolatedLimits {
 }
 
 final class UnavailableIsolatedService: IsolatedService {
+    let isInstalled = false
+
     func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
                 progress: ((Double) -> Void)?, completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
         DispatchQueue.global(qos: .userInitiated).async { completion(.failure(.unavailable)) }
