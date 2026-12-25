@@ -61,10 +61,6 @@ func linkText() = peer == nil ? nil : peer.username != "" ? "@" + peer.username 
 func plain(text) = ["text": text, "color": "darkGrayText"]
 func optionalPlain(text) = text == "" ? [] : [plain(text)]
 
-component AlertButton(title, color, tint = "") {
-    WalletAlertButton(title: title, color: color, tint: tint, glassAppearance: appearance.dark ? "dark" : "light")
-}
-
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         Spacer().frame(height: 1)
@@ -80,7 +76,7 @@ ScrollView {
         CopyWalletAddress(address: address)
         Spacer().frame(height: 20)
         VStack(spacing: 0) {
-            AlertButton(title: l10n("Modal.OK"), color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")
+            WalletSheetAlertButton(title: l10n("Modal.OK"), color: "accentText", tint: "accent", dark: appearance.dark).onTap { emit("primary") }.id("primary")
         }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
     }
 }.fillHeight()

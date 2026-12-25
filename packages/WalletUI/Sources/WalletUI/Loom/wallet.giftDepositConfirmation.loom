@@ -77,11 +77,10 @@ on moved(ok, failure) {
     }
 }
 
-func failureSpec(failure) = [
+func failureSpec(failure) = walletAlertSpec([
     "title": failure.kind == "deposit" ? "Telegram" : walletErrorMessage(failure)?.title ?? l10n("Wallet.SendController.TransferFailedTitle"),
-    "text": failure.kind == "deposit" ? l10n("UnknownError") : walletErrorMessage(failure)?.text ?? l10n("Wallet.SendController.SendFailedInfo"),
-    "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"
-]
+    "text": failure.kind == "deposit" ? l10n("UnknownError") : walletErrorMessage(failure)?.text ?? l10n("Wallet.SendController.SendFailedInfo")
+], nil)
 
 on failed(failure) { let answer = await ui.ask(failureSpec(failure)) }
 

@@ -15,6 +15,7 @@ import payments
 import motion
 import text
 import g3d
+import "./wallet.address.loom"
 
 state address = ""
 state isOwnWallet = true
@@ -33,7 +34,6 @@ state gemDrag = [0, 0]
 state gemGrip = gramDiamondLoose
 state gemIntro = ["on": true, "lift": 0, "scale": 1]
 
-func addressGroups(addr) = map(range(0, ceil(count(addr) / 4)), i => substring(addr, i * 4, (i + 1) * 4))
 func ringText(groups) = count(groups) == 0 ? "" : "· " + upper(join(groups, " ")) + " "
 func qrPayload(addr) = addr == "" ? "" : "ton://transfer/" + addr
 

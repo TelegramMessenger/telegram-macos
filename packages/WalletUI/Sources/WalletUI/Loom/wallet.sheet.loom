@@ -1,1 +1,5 @@
 func sheetBackground(monochrome, dark) = monochrome ? (dark ? "surface" : "card") : "background"
+
+component WalletSheetAlertButton(title, color, tint = "", dark = false) {
+    WalletAlertButton(title: title, color: color, tint: tint, glassAppearance: dark ? "dark" : "light")
+}
