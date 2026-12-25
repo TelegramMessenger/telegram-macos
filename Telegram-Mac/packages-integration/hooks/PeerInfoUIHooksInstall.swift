@@ -258,13 +258,6 @@ func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, current:
     } else { selectGroupCallJoiner(context: context, peerId: peerId, completion: join, waiting: peerInfoActionWait(link: true)) }
 }
 
-private func installPeerInfoChannelAppActions() {
-    AppActions.register(.peerInfoMakeInviteLinksManager) { context, peerId in
-        guard let store = (context as? AccountContext)?.loomAppData.inviteLinkStore(peerId, adminId: nil) else { return nil }
-        return (store, store.state |> map { LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1 ? $0.totalCount : $0.effectiveCount })
-    }
-}
-
 private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> LoomScreenModal? {
     let data = request.existingData?.unwrap(as: EditedImageData.self) ?? EditedImageData(originalUrl: request.url)
     let options = EditImageCanvasOptions(
@@ -418,7 +411,6 @@ func installPeerInfoUIHooks() {
     hooks.makeProfileGiftDropSurface = { MetalProfileGiftDropLayer.isAvailable ? MetalProfileGiftDropLayer(pass: $0) : nil }
     hooks.makeProfileGiftSymbolAtlas = { MetalProfileGiftDropLayer.symbolAtlas($0) }
     PeerInfoUIHooks.install(hooks)
-    installPeerInfoChannelAppActions()
     installPreviewSenderChatHooks()
     installPreviewSenderEditorAppActions()
 }

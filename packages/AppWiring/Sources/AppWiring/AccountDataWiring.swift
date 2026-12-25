@@ -152,6 +152,9 @@ public extension LoomAppDataAccountHooks {
         }
         playSound = { [weak context] resource in if let postbox = context?.account.postbox { SoundEffectPlay.play(postbox: postbox, resource: resource) } }
         soundToggled = { Analytics.shared.send(AnalyticsEvents.settingsChange(.notificationsSound($0 ? .enabled : .disabled))) }
+        notificationAuthorization = deferred { [weak context] in
+            context.flatMap { AppActions.perform(.notificationAuthorizationStatus, $0) } ?? .single(.authorized)
+        } |> map { String(describing: $0) }
         messagePreview = { chatListPreviewText(account: account, for: $0).loomModel() }
         linkEntities = { text, entities in
             let length = text.length

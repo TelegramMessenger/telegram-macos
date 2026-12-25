@@ -1,4 +1,14 @@
+import ColorPalette
 import Foundation
+import SwiftSignalKit
+import TelegramCore
+
+public enum NotificationAuthorizationStatus: Int {
+    case notDetermined = 0
+    case denied = 1
+    case authorized = 2
+    case provisional = 3
+}
 
 public struct AppAction<Input, Output> {
     public let name: String
@@ -6,6 +16,14 @@ public struct AppAction<Input, Output> {
     public init(_ name: String) {
         self.name = name
     }
+}
+
+public extension AppAction where Input == Void, Output == Signal<NotificationAuthorizationStatus, NoError> {
+    static var notificationAuthorizationStatus: Self { .init("notifications.authorizationStatus") }
+}
+
+public extension AppAction where Input == (TelegramTheme, ColorPalette?, Bool), Output == Signal<Never, Void> {
+    static var settingsDownloadAndApplyCloudTheme: Self { .init("settings.downloadAndApplyCloudTheme") }
 }
 
 public enum AppActions {

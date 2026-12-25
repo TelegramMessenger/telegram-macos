@@ -9,7 +9,6 @@ import ApiCredentials
 import AIAssistantUI
 import ChatUI
 import InputDataUI
-import SettingsUI
 
 final class UNUserNotifications : PlatformNotificationsDelegate {
     
@@ -31,37 +30,6 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
     private(set) static var current: UNUserNotifications?
     static func initialize(manager: SharedNotificationManager, lock: AppLock) {
         current = UNUserNotifications(manager, lock)
-    }
-
-    static func recurrentAuthorizationStatus(_ context: AccountContext) -> Signal<NotificationAuthorizationStatus, NoError> {
-        return context.window.keyWindowUpdater |> mapToSignal { _ in
-            return (authorizationStatus |> then(.complete() |> suspendAwareDelay(1 * 60.0, queue: Queue.concurrentDefaultQueue()))) |> restart
-        } |> distinctUntilChanged
-    }
-    
-    static var authorizationStatus: Signal<NotificationAuthorizationStatus, NoError> {
-        return Signal { subscriber in
-            Platform.current.notifications.authorizationStatus { status in
-                let value: NotificationAuthorizationStatus?
-                switch status {
-                case .notDetermined:
-                    value = .notDetermined
-                case .denied:
-                    value = .denied
-                case .authorized:
-                    value = .authorized
-                case .provisional:
-                    value = .provisional
-                case .unsupported:
-                    value = nil
-                }
-                if let value {
-                    subscriber.putNext(value)
-                    subscriber.putCompletion()
-                }
-            }
-            return EmptyDisposable
-        }
     }
     
     private func focusWindow(_ accountId: AccountRecordId?) {
