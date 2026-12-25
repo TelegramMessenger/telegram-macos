@@ -58,10 +58,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@korolevpavel](https://github.com/korolevpavel) | 1819 | Legend | 81 | 6 | 106 |
 | 20 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 21 | [@Breakdownx](https://github.com/Breakdownx) | 1675 | Legend | 44 | 19 | 18 |
-| 22 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
-| 23 | [@scarexx](https://github.com/scarexx) | 1605 | Legend | 58 | 19 | 154 |
-| 24 | [@shttrkk](https://github.com/shttrkk) | 1588 | Legend | 45 | 16 | 21 |
-| 25 | [@Ampermetorka](https://github.com/Ampermetorka) | 1583 | Legend | 29 | 17 | – |
+| 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 1658 | Legend | 30 | 18 | – |
+| 23 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
+| 24 | [@scarexx](https://github.com/scarexx) | 1605 | Legend | 58 | 19 | 154 |
+| 25 | [@shttrkk](https://github.com/shttrkk) | 1588 | Legend | 45 | 16 | 21 |
 | 26 | [@TinyFrontier](https://github.com/TinyFrontier) | 1496 | Legend | 23 | 15 | – |
 | 27 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 28 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
