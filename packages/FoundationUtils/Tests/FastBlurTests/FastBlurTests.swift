@@ -25,7 +25,8 @@ final class FastBlurTests: XCTestCase {
                     var sum = 4
                     for dy in -1...1 {
                         for dx in -1...1 {
-                            sum += Int(source[clamp(y + dy, height) * stride + clamp(x / 4 + dx, width) * 4 + x % 4])
+                            let row = clamp(y + dy, height), column = clamp(x / 4 + dx, width)
+                            sum += Int(source[row * stride + column * 4 + x % 4])
                         }
                     }
                     expected[y * stride + x] = UInt8(sum / 9)
@@ -43,8 +44,10 @@ final class FastBlurTests: XCTestCase {
             for y in 0..<height {
                 for x in 0..<width {
                     for channel in 0..<3 {
-                        let sum = (-radius...radius).reduce(0) { sum, i in
-                            sum + (radius + 1 - abs(i)) * Int(input[clamp(y + dy * i, height) * stride + clamp(x + dx * i, width) * 4 + channel])
+                        var sum = 0
+                        for i in -radius...radius {
+                            let row = clamp(y + dy * i, height), column = clamp(x + dx * i, width)
+                            sum += (radius + 1 - abs(i)) * Int(input[row * stride + column * 4 + channel])
                         }
                         result[y * stride + x * 4 + channel] = UInt8(sum / ((radius + 1) * (radius + 1)))
                     }
