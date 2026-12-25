@@ -827,6 +827,7 @@ static bool seek_session(MDSession *session, int64_t value, int32_t timescale, i
     int64_t start = FFMAX(timestamp - av_rescale_q(secondsBefore, (AVRational){1, 1}, stream->time_base), 0);
     if (av_seek_frame(session->format, session->stream, start, AVSEEK_FLAG_BACKWARD) < 0) return false;
     if (session->codec) avcodec_flush_buffers(session->codec);
+    else session->convertedFormat = 0;
     av_packet_unref(session->packet);
     av_frame_unref(session->frame);
     MDSessionReleaseOutput(session);

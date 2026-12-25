@@ -257,6 +257,24 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(budget.reservedBytes, 0)
     }
 
+    func testAWaitingFilmShowsItsBeginningAgainAfterASeek() {
+        for data in [Self.turning, Self.parts] {
+            let course = alone(data), other = UUID(), budget = Self.budget(course.playing), film = opened([data], budget)[0]
+            XCTAssertTrue(budget.reserveWorking(owner: other, bytes: 1))
+            let start = film.rest()
+            XCTAssertGreaterThan(start.pictures.count, 0)
+            XCTAssertEqual(start.pictures, Array(course.pictures.prefix(start.pictures.count)))
+            XCTAssertEqual(start.status, .busy)
+            XCTAssertEqual(budget.reservedBytes, 1)
+            XCTAssertEqual(film.seek(0), .sought)
+            XCTAssertEqual(film.rest().pictures, start.pictures)
+            budget.releaseWorking(owner: other)
+            XCTAssertEqual(film.rest().pictures, Array(course.pictures.dropFirst(start.pictures.count)))
+            film.stream.close()
+            XCTAssertEqual(budget.reservedBytes, 0)
+        }
+    }
+
     func testAFilmAtItsEndLetsTheNextOnePlay() {
         let budget = crowded([Self.wide, Self.wide]), films = opened([Self.wide, Self.wide], budget), pictures = alone(Self.wide).pictures
         XCTAssertEqual(films[0].read().status, .busy)
