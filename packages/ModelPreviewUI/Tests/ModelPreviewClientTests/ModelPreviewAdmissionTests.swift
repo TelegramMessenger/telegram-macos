@@ -1,5 +1,6 @@
 import XCTest
 @testable import ModelPreviewCore
+import PlatformServices
 
 final class ModelPreviewAdmissionTests: XCTestCase {
     func testEightFailedConnectionsStopRestartsUntilTheWindowExpires() {
@@ -50,7 +51,7 @@ final class ModelPreviewAdmissionTests: XCTestCase {
         let build = directory.appendingPathComponent("build")
         try Data("new".utf8).write(to: build)
         try FileManager.default.createSymbolicLink(at: link.appendingPathExtension("build"), withDestinationURL: build)
-        ModelPreviewFailurePolicy.resetForBuild(link, build: "new")
+        Platform.current.regularFiles.resetFailureLedger(link, build: "new")
         XCTAssertFalse(FileManager.default.fileExists(atPath: link.path))
         XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle, format: "obj"))
         XCTAssertEqual(handle.offsetInFile, 2)
