@@ -790,7 +790,7 @@ on frames(data) { result = mediaFrames(data) }
 on palette(data) { result = headerPalette(data) }
 on flags(data) { result = headerFlags(data) }
 on decor(data) { result = headerDecor(data) }
-on scrollDecor(data) { result = [...headerScrollDecor([...data, "pull": 0]), "giftTransition": giftOrbitTransition(data)] }
+on scrollDecor(data) { result = [...headerScrollDecor([...data, "pull": 0]), "giftTransition": giftOrbitTransition(data), "giftScroll": giftOrbitScroll(data)] }
 
 on photoShown(expanded, animated) {
     let changed = expanded != photoShownExpanded
@@ -798,8 +798,9 @@ on photoShown(expanded, animated) {
     result = changed && animated ? (expanded ? "headerPhotoOpen" : "headerPhotoClose") : nil
 }
 
-func giftOrbitTransition(d) = d.editing || d.expanded || d.bot ? 1
-    : min(1, max(0, d.offset) / max(1, d.nameY - d.navigation / 2))
+func giftOrbitScroll(d) = d.editing || d.expanded || d.bot ? nil : ["span": max(1, d.nameY - d.navigation / 2)]
+
+func giftOrbitTransition(d) = giftOrbitScroll(d) == nil ? 1 : min(1, max(0, d.offset) / giftOrbitScroll(d).span)
 
 
 on headerLayout(data) { result = ["corners": headerCornersRecord(data), "identity": headerIdentityPlacement(data)] }

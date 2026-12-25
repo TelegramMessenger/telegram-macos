@@ -1,6 +1,5 @@
 #include "DocumentBytes.h"
 #include <CoreServices/CoreServices.h>
-#include <sqlite3.h>
 
 int32_t document_pixel_buffer_byte(CVPixelBufferRef buffer, size_t row, size_t column) {
     if (CVPixelBufferIsPlanar(buffer) || CVPixelBufferLockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) {
@@ -14,14 +13,6 @@ int32_t document_pixel_buffer_byte(CVPixelBufferRef buffer, size_t row, size_t c
     }
     CVPixelBufferUnlockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly);
     return value;
-}
-
-int document_sqlite_bind_data(sqlite3_stmt *statement, int index, CFDataRef data) {
-    CFIndex length = CFDataGetLength(data);
-    if (length < 0 || length > INT32_MAX) {
-        return SQLITE_TOOBIG;
-    }
-    return sqlite3_bind_blob(statement, index, CFDataGetBytePtr(data), (int)length, SQLITE_TRANSIENT);
 }
 
 bool document_extension_is_image(CFStringRef extension) {

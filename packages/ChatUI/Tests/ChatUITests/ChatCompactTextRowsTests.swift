@@ -49,6 +49,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testInvisibleTextDrawsABubbleWithoutABody() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
         try cardContext { _, peer, interaction in
             let quoted = plainTextMessage(chat: peer, text: "Quoted")
             for text in ["\u{3164}", "\u{200B}", "\u{2060}", "\u{FEFF}", "\u{200E}"] {

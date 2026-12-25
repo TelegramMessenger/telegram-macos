@@ -2,6 +2,7 @@ import Foundation
 import InputDataUI
 import Localization
 import LoomCore
+import PlatformServices
 
 public struct ChatPresentationDocument {
     private let document: Document?
@@ -31,6 +32,8 @@ public struct ChatPresentationDocument {
     }
 
     private final class Language: LoomEnvironment {
+        var loomLocale: Locale { SystemLanguage.formats }
+
         func localized(_ key: String) -> String { translate(key: key, []) }
 
         func formatted(_ key: String, _ args: [Value]) -> String? {

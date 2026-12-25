@@ -259,11 +259,11 @@ final class DocumentClientTests: XCTestCase {
 
         let locked = try makeTempPoisonFile(prefix: "poison-locked")
         _ = DocumentFailurePolicy(file: locked)
-        try withExclusiveSQLiteLock(file: locked) { release in
+        try withBlockedPoisonList(locked) { release in
             let helper = FakeDocumentHelper.first(.blamedCrash), client = helper.client(poisonFile: locked)
             XCTAssertNil(richText(client, "pending"))
             XCTAssertNil(richText(client, "pending", .html))
-            release()
+            try release()
             XCTAssertNil(richText(client, "pending"))
             XCTAssertNil(richText(helper.client(poisonFile: locked), "pending", .rtfd))
             XCTAssertEqual(helper.calls, 1)

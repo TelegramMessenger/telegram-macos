@@ -75,6 +75,12 @@ public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
 }
 
 public extension PlatformPasteboard {
+    @discardableResult func clearContents() -> Int { declareTypes([]) }
+
+    @discardableResult func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
+        setData(Data(string.utf8), forType: type)
+    }
+
     @discardableResult func copyImage(_ image: PlatformImage) -> Bool { false }
 
     @discardableResult func copy(_ string: String) -> Bool {
