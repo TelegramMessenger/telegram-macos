@@ -85,8 +85,10 @@ final class HandoverSocket {
 
     static func write(_ bytes: [UInt8], to socket: LinuxDescriptor) -> Bool { send(socket.number, bytes, bytes.count, Int32(MSG_NOSIGNAL)) == bytes.count }
 
-    private var address: [sockaddr] {
-        let name = [UInt8]("/proc/self/fd/\(folder.number)/\(Self.name)".utf8), bytes = name + [UInt8](repeating: 0, count: 110 - name.count)
+    private var address: [sockaddr] { Self.address(of: "/proc/self/fd/\(folder.number)/\(Self.name)") }
+
+    static func address(of path: String) -> [sockaddr] {
+        let name = [UInt8](path.utf8.prefix(107)), bytes = name + [UInt8](repeating: 0, count: 110 - name.count)
         let first = Self.part(sa_family_t(AF_UNIX), bytes[..<14])
         return [first] + stride(from: 14, to: 110, by: 16).map {
             Self.part(sa_family_t(littleEndian: sa_family_t(bytes[$0]) | sa_family_t(bytes[$0 + 1]) << 8), bytes[($0 + 2) ..< ($0 + 16)])
