@@ -1,8 +1,6 @@
 import AppKit
 import ChatHistoryModel
 import ChatModeTypes
-import ImageDecodeServer
-import ImageDecodeXPC
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -14,14 +12,6 @@ import XCTest
 @testable import LocalAgent
 
 private final class FocusedAssistantWindow: Window { override var isKeyWindow: Bool { isVisible } }
-
-extension XCTestCase {
-    func installImageDecodeFixture() {
-        let service = ImageDecodeService.headless(), previous = ImageDecodeClient.shared
-        ImageDecodeClient.install(ImageDecodeClient { service })
-        addTeardownBlock { ImageDecodeClient.install(previous) }
-    }
-}
 
 extension ChatHistoryMediaModeTests {
     func testFloatingSendMessageAndFilePresentConfirmedDrafts() throws {
