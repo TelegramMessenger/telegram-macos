@@ -1,4 +1,6 @@
 {
+ "packages/LockdownMode:tests": "Owner 2026-12-25: a test that Lockdown Mode turns off after its confirmation, which nothing had noticed for three days (#3284)",
+ "packages/AppWiring:sources": "Maintainer task 2026-12-25 (#1244): the wiring of the Mac app and TelegramHost moves here from the app target, installer by installer, when it compiles for Linux; both shrink by what moves",
  "packages/CallVideoLayer:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; #3297: the call video conversion against the old Mac converter, the pictures, the layers and the call window",
  "packages/TelegramHost:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/TelegramHost:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
@@ -125,7 +127,7 @@
  "packages/PlatformIsolation:tests": "#761, #762, #763 and #765: the sandboxed helper backends for Linux, Windows and Android, tested with real helper processes",
  "packages/BroadcastPlayback:tests": "Cross-platform #3286: run the listener handoff and timer cancellation tests on Windows and Linux",
  "packages/HLSPlayback:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/TelegramCallsCore:sources": "Community fix #1129 forgets the shared screen when the camera replaces it in a call",
+ "packages/TelegramCallsCore:sources": "Community fix #1129 forgets the shared screen when the camera replaces it in a call; the reader of live stream parts takes the place of the old one here, in MediaPlayerCore and TelegramMedia",
  "TelegramShare": "Community fix #1156 shows an error when the share extension fails to send",
  "packages/TelegramCallsCore:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatCore:sources": "Community fix #1169 searches the original hashtag from translated messages",

@@ -6,7 +6,7 @@ public struct TIFFProfile {
     private let greens: [SIMD3<Float>]
     private let blues: [SIMD3<Float>]
     private let encoded = Self.encoded
-    private static let encoded = (0 ... 16384).map { index -> UInt8 in
+    static let encoded = (0 ... 16384).map { index -> UInt8 in
         let value = Double(index) / 16384
         return UInt8((255 * (value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055)).rounded())
     }
@@ -22,9 +22,7 @@ public struct TIFFProfile {
     }
 
     private static func lights(_ curve: [Float], _ color: SIMD3<Float>) -> [SIMD3<Float>] {
-        let light = SIMD3(3.1338561 * color.x - 1.6168667 * color.y - 0.4906146 * color.z,
-                          -0.9787684 * color.x + 1.9161415 * color.y + 0.0334540 * color.z,
-                          0.0719453 * color.x - 0.2289914 * color.y + 1.4052427 * color.z)
+        let light = Self.light(color.x, color.y, color.z)
         return curve.map { light * $0 }
     }
 
@@ -75,6 +73,12 @@ public struct TIFFProfile {
 
     @inline(__always)
     private func level(_ light: Float) -> UInt8 { encoded[Int(min(16384, max(0, light)) + 0.5)] }
+
+    static func light(_ x: Float, _ y: Float, _ z: Float) -> SIMD3<Float> {
+        SIMD3(3.1338561 * x - 1.6168667 * y - 0.4906146 * z,
+              -0.9787684 * x + 1.9161415 * y + 0.0334540 * z,
+              0.0719453 * x - 0.2289914 * y + 1.4052427 * z)
+    }
 
     private struct Reader {
         let bytes: [UInt8]

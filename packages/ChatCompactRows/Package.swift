@@ -22,7 +22,7 @@ let portableOnly = true
 #endif
 
 let package: Package
-if portableOnly {
+if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false {
 package = Package(
     name: "ChatCompactRows",
     products: [.library(name: "ChatCompactRules", targets: ["ChatCompactRules"])],
@@ -38,6 +38,7 @@ let deps: [(String, String)] = [
     ("ChatDrawnRows", "../ChatDrawnRows"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatModeTypes", "../ChatModeTypes"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("HostedRows", "../HostedRows"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),

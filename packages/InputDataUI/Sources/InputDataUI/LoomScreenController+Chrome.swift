@@ -1,6 +1,6 @@
 import Foundation; import PlatformServices
 import ColorPalette
-import FoundationUtils; import Colors
+import Colors
 import Strings
 import TelegramTheme
 import LoomCore

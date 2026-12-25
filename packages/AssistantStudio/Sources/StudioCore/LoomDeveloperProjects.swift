@@ -3,6 +3,7 @@ import LoomCompiler
 import LoomCore
 import LoomDeveloperBridge
 import LoomUI
+import PlatformServices
 
 public struct LoomDeveloperProject: Equatable {
     public let key: String
@@ -69,7 +70,7 @@ public final class LoomDeveloperProjects {
         init(_ identity: DeveloperDirectory.FileIdentity) { self.identity = identity }
     }
 
-    private let manifests = NSCache<NSString, ManifestEntry>()
+    private let manifests = PlatformCache<NSString, ManifestEntry>()
     public var manifestsChanged: (() -> Void)?
     public private(set) var registrationError: String?
     private var refreshScheduled = false

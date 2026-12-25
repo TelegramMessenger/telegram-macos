@@ -7,7 +7,7 @@ import TelegramTheme
 final class StorySearchMapHookTests: XCTestCase {
     func testStorySearchMapHookDefaultsToNilAndForwardsCoordinateAndPresentation() throws {
         StoriesTestTheme.install()
-        var hooks = StoriesHooks(executeInAppLink: { _, _ in })
+        var hooks = StoriesHooks()
         XCTAssertNil(hooks.makeStorySearchMap)
         var captured: (PlatformCoordinate, TelegramPresentationTheme)?
         hooks.makeStorySearchMap = { coordinate, presentation in

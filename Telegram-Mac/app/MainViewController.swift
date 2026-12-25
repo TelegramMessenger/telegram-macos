@@ -1,8 +1,7 @@
 import Foundation
 import LoomCore
-import FoundationUtils; import PlatformServices
+import PlatformServices
 import TelegramCore
-import HiddenChats
 import Postbox
 import SwiftSignalKit
 import Strings
@@ -350,7 +349,7 @@ final class MainShellSession: MainShellCore<AccountContext> {
                 guard let location = previousLocation else { return }
                 let assistantChat = navigation.controller
                 aiAssistantRestoreDisposable.set(nil)
-                navigateToChat(navigation: navigation, context: context, chatLocation: location, animated: false, present: { [weak self, weak assistantChat] navigation, restored in
+                context.openChat(location, in: navigation, animated: false, present: { [weak self, weak assistantChat] navigation, restored in
                     guard let self, let assistantChat else { return }
                     self.landRestoredChat(restored, replacing: assistantChat, in: navigation, isReady: false)
                 })

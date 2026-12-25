@@ -91,7 +91,7 @@ func giftMessageComposer(_ gift: StarGift.UniqueGift, context: any AccountContex
     var draft: LoomRecord = ["giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),
                              "messageText": .string(initialText.string), "messageEntities": ChatTextRecords.records(initialText.attributes),
                              "sticker": .string(model.map(LoomStickerFiles.name) ?? ""), "backdrop": .string(backdrop ?? ""),
-                             "ribbonGlass": .bool(System.liquidGlass), "scale": .double(Double(System.backingScale))]
+                             "ribbonGlass": .bool(Platform.current.glass.enabled), "scale": .double(Double(System.backingScale))]
     for case let .backdrop(_, _, _, outer, _, text, _) in gift.attributes {
         draft["ribbonOuter"] = .int(Int(UInt32(bitPattern: outer) & 0xffffff))
         draft["titleInk"] = .int(Int(UInt32(bitPattern: text) & 0xffffff))

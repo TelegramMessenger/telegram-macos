@@ -1,3 +1,4 @@
+import Colors
 import Foundation
 import LoomCore
 import PlatformServices
@@ -105,7 +106,7 @@ final class EditImageCanvasStickerFrameSource {
             }
             self.frameCount = reader.frameCount
             self.render = { index in
-                reader.image(at: index).flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }
+                reader.image(at: index)?.cgImage
             }
         }
     }
@@ -191,9 +192,7 @@ private func editImageCanvasVideoByteSource(path: String) -> (() -> PlatformVide
 }
 
 public func editImageCanvasVideoPreview(path: String) -> LoomPixelImage? {
-    Platform.current.videoMedia?.previewImage(path: path, pathExtension: "mp4", maximumSize: CGSize(width: 1024, height: 1024), openByteSource: editImageCanvasVideoByteSource(path: path)).flatMap {
-        Platform.current.nativeImage($0, as: LoomPixelImage.self)
-    }
+    Platform.current.videoMedia?.previewImage(path: path, pathExtension: "mp4", maximumSize: CGSize(width: 1024, height: 1024), openByteSource: editImageCanvasVideoByteSource(path: path))?.cgImage
 }
 
 func editImageCanvasStickerRenderSize(_ sticker: EditImageCanvasEntity.Sticker, side: CGFloat) -> CGSize {

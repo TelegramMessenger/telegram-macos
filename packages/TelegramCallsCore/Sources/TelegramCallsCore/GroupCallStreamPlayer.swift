@@ -1,5 +1,4 @@
 import BroadcastPlayback
-import CallParts
 import Foundation
 import SwiftSignalKit
 import TelegramCore
@@ -71,13 +70,11 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
     private let source: BroadcastStreamPlayerSource
     private let environment = Environment()
     private let controller: BroadcastPlaybackController
-    private let partQueue = DispatchQueue(label: "GroupCallStreamPlayer.parts")
+    private let partReader = BroadcastPartReader()
     private let networkStateValue = ValuePromise(GroupCallMedia.NetworkState(), ignoreRepeated: true)
     private let rejoin: () -> Void
-    private let playerType: any MediaPartsPlayer.Type
     private var player: (any MediaPartsPlayer)?
-    private var statusDisposable: Disposable?
-    private var networkDisposable: Disposable?
+    private let disposables = DisposableSet()
     private var fetcher: GroupCallBroadcastParts?
     private var loaded: [BroadcastPartRequest: Data] = [:]
     private var pendingParts: [Int64: UUID] = [:]
@@ -89,7 +86,6 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
 
     init(account: Account, playerType: any MediaPartsPlayer.Type, rejoin: @escaping () -> Void) {
         self.rejoin = rejoin
-        self.playerType = playerType
         self.controller = BroadcastPlaybackController(format: .unified, environment: self.environment)
         self.view.isHidden = true
         let player = playerType.init(view: self.view)
@@ -100,20 +96,17 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
             self.view.isHidden = false
         }
         self.player = player
-        self.statusDisposable = player.status.start(next: { [weak self] status in
+        self.disposables.add(player.status.start(next: { [weak self] status in
             DispatchQueue.main.async { [weak self] in
                 self?.updatePlayback(status)
             }
-        })
-        self.networkDisposable = (account.networkType |> deliverOnMainQueue).start(next: { [weak self] type in
+        }))
+        self.disposables.add((account.networkType |> deliverOnMainQueue).start(next: { [weak self] type in
             self?.controller.setNetworkClass(broadcastNetworkClass(type))
-        })
+        }))
     }
 
-    deinit {
-        self.statusDisposable?.dispose()
-        self.networkDisposable?.dispose()
-    }
+    deinit { self.disposables.dispose() }
 
     func makeJoinPayload() -> (String, UInt32) {
         let ssrc = UInt32.random(in: 1 ..< UInt32(Int32.max - 1))
@@ -125,25 +118,21 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
         let rejoined = self.fetcher != nil
         self.fetcher = GroupCallBroadcastParts(engine: engine, queue: .mainQueue(), stream: stream)
         self.networkStateValue.set(.init(isConnected: true))
-        if rejoined {
-            self.controller.rejoined()
-        } else {
-            self.controller.start()
-        }
+        rejoined ? self.controller.rejoined() : self.controller.start()
     }
 
     func stop() {
         guard !self.stopped else { return }
         self.stopped = true
         self.controller.stop()
-        self.statusDisposable?.dispose()
-        self.networkDisposable?.dispose()
+        self.disposables.dispose()
         self.player?.pause()
         self.player = nil
         self.view.reset()
         self.source.removeAll()
         self.fetcher = nil
         self.loaded.removeAll()
+        self.partReader.stop()
         self.pendingParts.removeAll()
     }
 
@@ -161,12 +150,7 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
     private func updatePlayback(_ status: MediaPlayerStatus) {
         guard self.hasPosition, !self.stopped, status.timestamp.isFinite else { return }
         let positionMs = Int64((status.timestamp * 1000).rounded())
-        let isPlaying: Bool
-        if case .playing = status.status {
-            isPlaying = true
-        } else {
-            isPlaying = false
-        }
+        let isPlaying = status.status == .playing
         self.controller.updatePlayback(positionMs: positionMs, isPlaying: isPlaying)
         self.source.removePlayed(before: positionMs)
         self.holes = self.holes.filter { $0 + BroadcastLivePosition.partDurationMs > positionMs - 2000 }
@@ -183,20 +167,17 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
         let timestamp = segment.timestampMs
         let generation = UUID()
         self.pendingParts[timestamp] = generation
-        self.partQueue.async { [weak self, playerType] in
-            let part = Self.readPart(data, playerType)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, !self.stopped, self.pendingParts[timestamp] == generation else {
-                    if let part { EngineTempBox.shared.dispose(part.file) }
-                    return
-                }
-                self.pendingParts.removeValue(forKey: timestamp)
-                if let part {
-                    self.holes.remove(timestamp)
-                    self.source.add(segmentTimestampMs: timestamp, sliceFile: part.file, audioDurationSeconds: part.duration, codecName: part.codecName)
-                } else {
-                    self.holes.insert(timestamp)
-                }
+        self.partReader.read(data) { [weak self] part in
+            guard let self, !self.stopped, self.pendingParts[timestamp] == generation else {
+                if let part { EngineTempBox.shared.dispose(part.file) }
+                return
+            }
+            self.pendingParts.removeValue(forKey: timestamp)
+            if let part {
+                self.holes.remove(timestamp)
+                self.source.add(segmentTimestampMs: timestamp, sliceFile: part.file, audioDurationSeconds: part.audioDuration, codecName: part.codecName)
+            } else {
+                self.holes.insert(timestamp)
             }
         }
     }
@@ -208,16 +189,5 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
             self.holes.remove(request.timestampMs)
         }
         self.source.remove(timestampsMs: requests.map(\.timestampMs))
-    }
-
-    private static func readPart(_ data: Data, _ playerType: any MediaPartsPlayer.Type) -> (file: EngineTempBoxFile, duration: Double?, codecName: String?)? {
-        guard let slice = CallPartHeader(data)?.slice else { return nil }
-        let file = EngineTempBox.shared.tempFile(fileName: "part.mp4")
-        guard (try? slice.write(to: URL(fileURLWithPath: file.path), options: .atomic)) != nil,
-              let info = playerType.info(path: file.path) else {
-            EngineTempBox.shared.dispose(file)
-            return nil
-        }
-        return (file, info.audioDuration, info.videoCodecName)
     }
 }

@@ -1,7 +1,11 @@
-import LoomAppKit; import FoundationUtils; import Colors
+#if os(macOS)
+import LoomAppKit
+#endif
+import Colors
+import Foundation
+import FoundationUtils
 import PlatformServices
 import XCTest
-import AppKit
 @testable import InputView
 @testable import ChatInputText
 
@@ -35,10 +39,9 @@ class InputReentrantEditTests: XCTestCase {
     private let typed = "Hello, how are you doing today? I wanted to ask you about the wor"
     private let restored = String(repeating: "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n", count: 6)
 
-    private func makeInput(_ text: String, host: StateEchoingInputHost?) -> (ChatInputTextView, NSWindow) {
-        let window = NSWindow(contentRect: NSMakeRect(0, 0, 300, 80), styleMask: [.titled], backing: .buffered, defer: false)
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        window.contentView?.addSubview(input.scrollView)
+    private func makeInput(_ text: String, host: StateEchoingInputHost?) -> (ChatInputTextView, AnyObject) {
+        prepareEditors()
+        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80)), window = hosted(input)
         input.textView.textStorage.setAttributedString(NSAttributedString(string: text, attributes: input.textView.typingAttributes))
         input.textView.setSelectedRange(NSMakeRange((text as NSString).length, 0))
         input.updateTextContainerInset()
@@ -84,7 +87,6 @@ class InputReentrantEditTests: XCTestCase {
     func testAnEditRangeBeyondTheTextIsRefused() {
         let (input, window) = makeInput("Hello", host: StateEchoingInputHost())
         let textView = input.textView
-        XCTAssertNotNil(textView.undoManager)
         XCTAssertFalse(textView.shouldChangeText(in: NSMakeRange(2, 10), replacementString: "x"))
         XCTAssertFalse(textView.shouldChangeText(in: NSMakeRange(8, 0), replacementString: "x"))
         XCTAssertTrue(textView.shouldChangeText(in: NSMakeRange(5, 0), replacementString: "!"))

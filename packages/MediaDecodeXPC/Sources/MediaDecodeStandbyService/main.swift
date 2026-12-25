@@ -1,3 +1,3 @@
 import MediaDecodeServer
 
-PortableMediaDecodeService.run()
+MediaDecodeService.run()

@@ -30,7 +30,7 @@ enum ChatGiveawayGiftLink {
                 
             }
         } else {
-            ChatNavigationHooks.shared.showPremiumGift(context, fromId, toId, days, slug, unclaimed)
+            context.showPremium(.gift(from: fromId, to: toId, months: days, slug: slug, unclaimed: unclaimed))
         }
     }
 }

@@ -52,8 +52,8 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     }
 
     private static let lookPrefix = "peerLook:"
-    private static let lookCache: NSCache<AnyObject, LoomPixelImage> = {
-        let c = NSCache<AnyObject, LoomPixelImage>(); c.countLimit = 64; c.totalCostLimit = 2 * 1024 * 1024; return c
+    private static let lookCache: PlatformCache<AnyObject, LoomPixelImage> = {
+        let c = PlatformCache<AnyObject, LoomPixelImage>(); c.countLimit = 64; c.totalCostLimit = 2 * 1024 * 1024; return c
     }()
 
     public static var resolver: ((Account, [PeerId]) -> Signal<[Peer], NoError>)?
@@ -123,7 +123,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     private static func cachedLook(_ key: LookKey, size: CGSize, scale: CGFloat, bubble: Bool, iconBox: CGSize) -> LoomPixelImage? {
         let stored = key as AnyObject
         if let cached = lookCache.object(forKey: stored) { return cached }
-        let rendered = renderEmptyPhoto(size, type: .icon((key.identity.top, key.identity.bottom), icon: key.icon, iconSize: key.icon.backingSize.aspectFitted(iconBox), cornerRadius: nil), bubble: bubble, scale: scale)
+        let rendered = emptyAvatarImage(size, type: .icon((key.identity.top, key.identity.bottom), icon: key.icon, iconSize: key.icon.backingSize.aspectFitted(iconBox), cornerRadius: nil), bubble: bubble, scale: scale)
         if let rendered { lookCache.setObject(rendered, forKey: stored, cost: rendered.bytesPerRow * rendered.height) }
         return rendered
     }
@@ -292,7 +292,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     }
 
     private static func avatarSignal(_ peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont, syncPlaceholder: Bool, roundsForumAvatars: Bool, forceForum: Bool, genCap: Bool) -> Signal<(LoomPixelImage?, Bool), NoError> {
-        if let empty = peer.emptyAvatar { return .single((renderEmptyPhoto(size, type: empty, bubble: false, scale: scale), false)) }
+        if let empty = peer.emptyAvatar { return .single((emptyAvatarImage(size, type: empty, bubble: false, scale: scale), false)) }
         if let u = peer as? TelegramUser, u.firstName == nil && u.lastName == nil { return .single((deletedImage(peer, size: size, scale: scale), false)) }
         let isForum = !roundsForumAvatars && (peer.isForumOrMonoForum || peer is TelegramCommunity)
         let look = main ?? peer, rep = look.smallProfileImage

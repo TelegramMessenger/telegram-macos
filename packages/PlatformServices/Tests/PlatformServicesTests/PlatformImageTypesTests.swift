@@ -47,11 +47,11 @@ final class PlatformImageTypesTests: XCTestCase {
         let expected = [
             "jpg": "public.jpeg", "JPEG": "public.jpeg", "jpe": "public.jpeg", "png": "public.png", "HEIC": "public.heic", "heif": "public.heif",
             "tif": "public.tiff", "tiff": "public.tiff", "gif": "com.compuserve.gif", "WebP": "org.webmproject.webp",
-            "bmp": "com.microsoft.bmp", "ico": "com.microsoft.ico", "svg": "public.svg-image", "pdf": "com.adobe.pdf",
+            "bmp": "com.microsoft.bmp", "ico": "com.microsoft.ico", "svg": "public.svg-image", "PSD": "com.adobe.photoshop-image", "pdf": "com.adobe.pdf",
             "MOV": "com.apple.quicktime-movie", "mp4": "public.mpeg-4", "mpg4": "public.mpeg-4", "3GPP": "public.3gpp", "3gp2": "public.3gpp2",
         ]
         for (name, type) in expected { XCTAssertEqual(application.typeIdentifier(forFileExtension: name), type, name) }
-        for name in ["", "zip", "txt", ".png", "public.png", "mpg", "wmv", "flv", "ogv", "ts", "mts", "avif", "psd", "dng"] { XCTAssertNil(application.typeIdentifier(forFileExtension: name), name) }
+        for name in ["", "zip", "txt", ".png", "public.png", "mpg", "wmv", "flv", "ogv", "ts", "mts", "avif", "psb", "dng"] { XCTAssertNil(application.typeIdentifier(forFileExtension: name), name) }
     }
 
     func testTypesConformToThemselvesAndTheirParents() {
@@ -133,7 +133,7 @@ final class PlatformImageTypesTests: XCTestCase {
     func testReadableTypesAreTheConcreteImageTypes() {
         XCTAssertEqual(application.readableImageTypes, [
             "public.jpeg", "public.png", "public.heic", "public.heif", "public.tiff", "com.compuserve.gif",
-            "org.webmproject.webp", "com.microsoft.bmp", "com.microsoft.ico", "public.svg-image",
+            "org.webmproject.webp", "com.microsoft.bmp", "com.microsoft.ico", "com.adobe.photoshop-image", "public.svg-image",
         ])
     }
 }

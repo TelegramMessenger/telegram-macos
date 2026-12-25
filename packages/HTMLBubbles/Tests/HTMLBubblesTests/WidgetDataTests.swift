@@ -5,7 +5,7 @@ import Postbox
 @testable import HTMLBubbles
 @testable import LockdownMode
 
-final class WidgetDataTests: NovaTestCase {
+final class WidgetDataTests: WidgetTestCase {
     func testNeverStopsMessageProfilePreviewAndHTMLWidgetHosts() {
         let suite = "WidgetDataTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

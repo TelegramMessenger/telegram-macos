@@ -101,19 +101,10 @@ private func avatarResourceReference(peer: Peer, message: Message?, resource: Me
 private func clippedAvatarImage(_ photo: LoomPixelImage?, fill: LoomColor = .clear, size: CGSize, scale: CGFloat, bubble: Bool, cornerRadius: CGFloat) -> LoomPixelImage? {
     let scale = scale.isZero ? System.backingScale : scale
     let bounds = CGRect(x: 0, y: 0, width: floor(max(1, size.width) * scale) / scale, height: floor(max(1, size.height) * scale) / scale)
-    #if canImport(CoreGraphics)
-    return LoomRaster.image(in: bounds, scale: scale, flipped: false, space: deviceColorSpace) { context in
-        if bubble { context.withFlippedContext(vertical: true) { addAvatarBubblePath(context: $0, rect: bounds) } }
-        else { context.addPath(LoomImageOptions(radius: min(cornerRadius, min(bounds.width, bounds.height) / 2)).cornerPath(in: bounds)) }
-        context.clip()
-        if let photo { context.draw(photo, in: bounds) } else { context.setFillColor(fill); context.fill(bounds) }
-    }
-    #else
     var drawing = LoomPictureDrawing(size: bounds.size, scale: scale, space: deviceColorSpace)
-    if let mask = avatarShapeMask(size: bounds.size, scale: scale, bubble: bubble, cornerRadius: cornerRadius) { drawing.clip(to: bounds, mask: mask) }
+    drawing.clipAvatar(to: bounds, bubble: bubble, cornerRadius: min(cornerRadius, min(bounds.width, bounds.height) / 2))
     if let photo { drawing.draw(photo, in: bounds) } else { drawing.fill(bounds, fill) }
     return drawing.image()
-    #endif
 }
 
 private extension LoomPixelImage {
@@ -155,7 +146,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             let symbol = emptyAvatarCacheKey(letters: displayLetters, font: font, cornerRadius: resolvedCornerRadius, bottomColor: color.bottom)
             return deferred {
                 if let cached = cachedEmptyPeerPhotoImage(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) { return .single((cached, false)) }
-                let emptyPhoto = Signal<LoomPixelImage?, NoError> { s in s.putNext(renderEmptyPhoto(displayDimensions, type: .peer(colors: (color.top.cgColor, color.bottom.cgColor), letter: displayLetters, font: font, cornerRadius: resolvedCornerRadius), bubble: isMonoforum, scale: scale)); s.putCompletion(); return EmptyDisposable }
+                let emptyPhoto = Signal<LoomPixelImage?, NoError> { s in s.putNext(emptyAvatarImage(displayDimensions, type: .peer(colors: (color.top.cgColor, color.bottom.cgColor), letter: displayLetters, font: font, cornerRadius: resolvedCornerRadius), bubble: isMonoforum, scale: scale)); s.putCompletion(); return EmptyDisposable }
                 return (synchronousLoad ? emptyPhoto : emptyPhoto |> runOn(graphicsThreadPool)) |> mapToSignal { image in
                     guard let image else { return .single((nil, false)) }
                     return cacheEmptyPeerPhoto(image: image, peerId: peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, false) }

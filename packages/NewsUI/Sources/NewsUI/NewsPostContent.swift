@@ -240,12 +240,12 @@ final class NewsPostContentCache {
             )
             switch destination {
             case let .post(id, recommendation):
-                AppActions.perform(.newsOpenMessage, context, (id, recommendation, peerId == origin.peerId ? post.translationVisit : nil))
+                context.openNews(id.peerId, recommendation, peerId == origin.peerId ? post.translationVisit : nil, at: id)
             case let .channel(id, recommendation, reportOpen):
                 if reportOpen {
                     post.report(.openChannel, service: service, messageId: origin)
                 }
-                AppActions.perform(.newsOpenPeer, context, (id, recommendation, peerId == origin.peerId ? post.translationVisit : nil))
+                context.openNews(id, recommendation, peerId == origin.peerId ? post.translationVisit : nil)
             }
         }
         let bodyStarted = ProcessInfo.processInfo.systemUptime

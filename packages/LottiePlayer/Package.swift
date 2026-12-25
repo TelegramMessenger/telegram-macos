@@ -48,6 +48,8 @@ let package = Package(
             dependencies: [
                 "LottiePlayer",
                 .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Tests/LottiePlayerTests"),

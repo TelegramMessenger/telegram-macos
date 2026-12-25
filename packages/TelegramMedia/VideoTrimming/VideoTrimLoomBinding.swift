@@ -1,4 +1,6 @@
-#if os(macOS)
+#if !canImport(CoreGraphics)
+import Colors
+#endif
 import Foundation
 import LoomCore
 import LoomUI
@@ -115,9 +117,17 @@ public final class VideoTrimLoomBinding: LoomImageSource {
             return nil
         }
         let cancel = timeline.observeThumbnail(generation: generation, index: index) { image in
-            update(image.flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }.map { VideoTrimLoomBinding.centerCropped($0, to: size) }, false)
+            update(image.flatMap(VideoTrimLoomBinding.native).map { VideoTrimLoomBinding.centerCropped($0, to: size) }, false)
         }
         return LoomImageRequest(cancel: cancel)
+    }
+
+    private static func native(_ image: PlatformImage) -> LoomPixelImage? {
+        #if canImport(CoreGraphics)
+        return Platform.current.nativeImage(image, as: LoomPixelImage.self)
+        #else
+        return image.cgImage
+        #endif
     }
 
     private func lookup(_ args: [Value]) -> VideoTrimTimeline? {
@@ -127,4 +137,3 @@ public final class VideoTrimLoomBinding: LoomImageSource {
         return timelines[id]
     }
 }
-#endif

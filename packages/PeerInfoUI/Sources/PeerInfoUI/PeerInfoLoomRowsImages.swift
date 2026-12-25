@@ -1,12 +1,10 @@
 import Foundation
-import PeerInfoLayout
 import PlatformServices
 import SwiftSignalKit
 import Postbox
 import TelegramTheme
 import TelegramContext
 import InlineStickerLayer
-import TelegramUtils
 import TelegramMediaImages
 import InputDataUI
 import LoomCore
@@ -122,11 +120,11 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
             return nil
         }
         if name.hasSuffix(Self.rasterMarker), let image = actionImages[String(name.dropLast(Self.rasterMarker.count))] {
-            update(Self.upright(image), false)
+            update(TelegramLoomImages.flipped(image), false)
             return nil
         }
         if let image = actionImages[name] {
-            update(Self.upright(image), false)
+            update(TelegramLoomImages.flipped(image), false)
             return nil
         }
         let key = String(name.dropFirst(Self.prefix.count))
@@ -151,13 +149,6 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         cache[name] = image
         update(image, false)
         return nil
-    }
-
-    static func upright(_ image: LoomPixelImage) -> LoomPixelImage? {
-        let source = PlatformImage(image)
-        guard let pixels = source.pixels else { return image }
-        let rows = PeerInfoPixelRows.reversed(pixels.premultipliedRGBA, rowBytes: source.width * 4)
-        return PlatformImage(width: source.width, height: source.height, pixels: PlatformPixels(premultipliedRGBA: rows, colorSpace: pixels.colorSpace))?.cgImage ?? image
     }
 
     private func loadAgentIcon(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {

@@ -1,14 +1,16 @@
 import Colors
-import AppKit
+import Foundation
+import LoomNavigation
 import LoomCore
 import LoomUI
+import PlatformServices
 import XCTest
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
 @testable import RichTextEditorViews
 
 @available(macOS 12, *)
-final class SpoilerTests: XCTestCase {
+final class SpoilerTests: AppKitTestCase {
     func testForwardAndReadBack() {
         let mapper = AttributedStringMapper()
         var ca = CharacterAttributes(); ca.spoiler = true
@@ -63,9 +65,9 @@ final class SpoilerOverlayTests: AppKitTestCase {
         var isRevealed = false
         var updates = 0
         var lines: [CGRect] = []
-        var color: CGColor?
+        var color: LoomColor?
 
-        func update(size: CGSize, color: CGColor, lineRects: [CGRect], wordRects: [CGRect]) {
+        func update(size: CGSize, color: LoomColor, lineRects: [CGRect], wordRects: [CGRect]) {
             updates += 1
             lines = lineRects
             self.color = color
@@ -217,6 +219,19 @@ final class SpoilerOverlayTests: AppKitTestCase {
         XCTAssertGreaterThan(effect.surface.frame.minX, x)
     }
 
+    func testAClickOnACoverReachesTheTextAndRevealsIt() throws {
+        let view = canvas()
+        view.setParagraphs([ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "Before "), hidden("secret")])], width: 400)
+        let window = hostInWindow(view)
+        view.setCaret(global: view.firstRenderableGlobal())
+        view.layoutSubtreeIfNeeded()
+        let cover = try XCTUnwrap(view.spoilerDustViews.values.first?.effect as? Effect), frame = cover.surface.frame
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        XCTAssertTrue(view.view.hitTest(point) === view.view)
+        XCTAssertTrue(view.handlePointer(pointerEvent(.mouseDown, at: view.view.convert(point, to: nil), in: window)))
+        XCTAssertTrue(cover.isRevealed)
+    }
+
     func testShiftingSpoilerDownMovesFrameWithoutRestartingEffect() throws {
         let view = canvas()
         view.setParagraphs([
@@ -246,7 +261,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
 
         var emojiAttrs = CharacterAttributes()
         emojiAttrs.emoji = EmojiRef(id: "e1", instanceID: "i1", altText: "😀")
-        view.emojiLayerProvider = { _, _ in EditorEmojiLayer(CALayer()) }
+        view.emojiLayerProvider = { _, _ in EditorEmojiLayer(SimpleLayer()) }
         view.setParagraphs([
             ParagraphBlock(id: BlockID("mixed"), runs: [
                 TextRun(text: "Prefix "),

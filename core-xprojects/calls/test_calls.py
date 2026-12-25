@@ -103,6 +103,9 @@ class CallsTests(unittest.TestCase):
             for arch, packages in (("x64", "install lld-18 nasm$"), ("arm64", "install lld-18 nasm qemu-user-static$")):
                 with self.assertRaisesRegex(SystemExit, packages):
                     calls.check(arch)
+        with patch.object(calls.platform, "machine", return_value="x86_64"), patch.object(calls.shutil, "which", side_effect=lambda name: None if name in {"cmake", "gperf", "make"} else name):
+            with self.assertRaisesRegex(SystemExit, "install make$"):
+                calls.check("x64", calls.FFMPEG)
 
     def test_refuses_missing_submodules_and_other_commits(self):
         with patch.dict(calls.DOWNLOADS, {"opus": self.folder / "opus"}), patch.dict(calls.TREES, {"tde2e": self.folder / "td"}), patch.object(calls.shutil, "which", return_value="tool"), patch.object(calls, "run") as run:

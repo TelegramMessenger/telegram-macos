@@ -6,7 +6,6 @@ import TelegramMedia
 import FeatureScreensUI
 import ChatModeTypes
 import InputView
-import TelegramTheme
 import TelegramUtils
 
 final class DataUsageAddExceptionCallbackObject : ShareObject {

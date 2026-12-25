@@ -20,14 +20,18 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let editorPackage: Package.Dependency = portableOnly ? .package(name: "TelegramEngine", path: engine)
+    : .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor")
+
 let package: Package
-if !portableOnly {
+if !portableOnly || !engine.isEmpty {
 package = Package(
     name: "ChatCore", platforms: [.macOS(.v10_13)],
-    products: [.library(name: "ChatCore", targets: ["ChatCore"])],
+    products: [.library(name: "ChatCore", targets: ["ChatCore"]), .library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
     dependencies: [
         .package(path: "../Loom"),
-        .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
+        editorPackage,
         .package(path: "../SharedCore"),
         .package(path: "../AppAnalytics"), .package(path: "../TelegramMedia"), .package(path: "../OnDeviceSpeech"), .package(path: "../ChatHistoryModel"),
         .package(path: "../ChatHistoryPosition"), .package(path: "../ChatModeTypes"), .package(path: "../FeatureNavigation"),
@@ -51,20 +55,14 @@ package = Package(
             "DraftSaves",
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"),
-            .product(name: "LoomUI", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "RichTextEditorCore", package: "RichTextEditor"),
+            .product(name: "LoomUI", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor"),
             .product(name: "ChatInputText", package: "InputView"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
         ]),
         .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "SharedCore", "ChatModeTypes", .product(name: "InputView", package: "InputView")]),
     ]
 )
 } else {
-let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
-package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
-                      dependencies: [.package(path: "../PlatformServices")] + (hasEngine ? [
-    .package(path: "../Loom"), .package(path: "../LoomTelegramAPI"), .package(path: "../SharedCore"), .package(path: "../TelegramContext"), .package(path: "../TelegramLinks"),
-] : []), targets: albumTargets + [
+package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])], dependencies: [.package(path: "../PlatformServices")], targets: albumTargets + [
     .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
-] + (hasEngine ? [
-    .target(name: "ChatMessageRules", dependencies: messageRules), .testTarget(name: "ChatMessageRulesTests", dependencies: ["ChatMessageRules", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
-] : []))
+])
 }

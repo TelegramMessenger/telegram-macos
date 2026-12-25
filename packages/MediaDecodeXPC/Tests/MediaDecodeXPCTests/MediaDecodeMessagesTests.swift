@@ -9,6 +9,8 @@ final class MediaDecodeMessagesTests: XCTestCase {
         .supply(stream: 3, offset: 4, bytes: Data([5])), .supply(stream: 3, offset: 0, bytes: nil), .supply(stream: 3, offset: 0, bytes: Data()),
         .seek(stream: 1, value: 0, timescale: 600, released: []), .release(stream: 1, frames: Array(1 ... 16)), .close(stream: 9),
         .firstFrame(stream: 1, size: MediaDecodeLimits.maximumInputBytes, width: 2048, height: 1), .timing(fragment: true), .metadata(fileExtension: "mp4"), .artwork,
+        .encode(stream: 1, .pictures(.init(width: 1920, height: 1080, thousandthsOfFrameRate: 29_970, keyFrameInterval: 60, timescale: 90_000, bitRate: 6_000_000, isBT601: false, isFullRange: true))),
+        .write(stream: 1, time: 3003, bytes: Data([1, 2])), .finish(stream: 7),
     ]
 
     func testCommandsRoundTripAndTruncatedOrPaddedOnesAreRefused() {
@@ -21,6 +23,9 @@ final class MediaDecodeMessagesTests: XCTestCase {
     }
 
     func testCommandsOutsideTheirBoundsAreRefused() {
+        func pictures(_ width: Int32, _ height: Int32, bitRate: Int32 = 1) -> MediaEncodeFormat {
+            .pictures(.init(width: width, height: height, thousandthsOfFrameRate: 30_000, keyFrameInterval: 1, timescale: 1, bitRate: bitRate, isBT601: false, isFullRange: false))
+        }
         let hostile: [MediaDecodeCommand] = [
             .open(stream: 0, size: 1, audio: false, hardware: false, ignoreEditList: false), .open(stream: 1, size: 0, audio: false, hardware: false, ignoreEditList: false),
             .open(stream: 1, size: MediaDecodeLimits.maximumInputBytes + 1, audio: false, hardware: false, ignoreEditList: false),
@@ -28,8 +33,22 @@ final class MediaDecodeMessagesTests: XCTestCase {
             .supply(stream: 1, offset: -1, bytes: nil), .supply(stream: 1, offset: 0, bytes: Data(count: MediaDecodeNeed.maximumBytes + 1)),
             .seek(stream: 1, value: -1, timescale: 1, released: []), .seek(stream: 1, value: 0, timescale: 0, released: []),
             .firstFrame(stream: 1, size: 1, width: 0, height: 1), .firstFrame(stream: 1, size: 1, width: 1, height: 2049), .metadata(fileExtension: String(repeating: "a", count: 17)),
+            .encode(stream: 1, pictures(65, 48)), .encode(stream: 1, pictures(64, 14)), .encode(stream: 1, pictures(3842, 16)), .encode(stream: 1, pictures(2162, 2162)), .encode(stream: 1, pictures(64, 48, bitRate: 0)),
+            .encode(stream: 1, .sounds(.init(inputRate: 0, inputChannels: 1, rate: 48_000, channels: 1, bitRate: 1))), .encode(stream: 1, .sounds(.init(inputRate: 48_000, inputChannels: 3, rate: 48_000, channels: 1, bitRate: 1))),
+            .write(stream: 1, time: -1, bytes: Data()), .write(stream: 1, time: 0, bytes: Data(count: MediaEncodeFormat.maximumBytes + 1)), .finish(stream: 0),
         ]
         for command in hostile { XCTAssertNil(MediaDecodeCommand(command.kind, command.data), "\(command)") }
+    }
+
+    func testPacketsOfAnEncoderRoundTripAndDamagedOnesAreRefused() {
+        for packets in [[], [MediaEncodePacket(data: Data([1, 2, 3]), time: 90_000, isKeyFrame: true), MediaEncodePacket(data: Data([4]), time: 93_003)]] {
+            let reply = MediaDecodeReply(packets: packets)
+            XCTAssertEqual(MediaDecodeReply(reply.data)?.packets, packets)
+            for kind in [MediaDecodeCommand.Kind.encode, .write, .finish] { XCTAssertTrue(reply.answers(kind, surfaces: 0)) }
+            XCTAssertFalse(reply.answers(.read, surfaces: 0))
+            XCTAssertNil(MediaDecodeReply(.encoded, bytes: reply.bytes + Data([0])).packets)
+            XCTAssertNil(MediaDecodeReply(.encoded, bytes: reply.bytes.dropLast()).packets)
+        }
     }
 
     func testRepliesRoundTripAndMalformedBytesAreRefused() {

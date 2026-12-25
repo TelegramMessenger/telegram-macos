@@ -34,8 +34,8 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem, ChatSurfaceRow {
     private var measuredWidth: CGFloat = 0
     private weak var session: LoomWidgetSession?
     private var cardSession: LoomWidgetSession?
-    private static let recentGames: NSCache<LoomWidgetSession, LoomWidgetSession> = {
-        let cache = NSCache<LoomWidgetSession, LoomWidgetSession>()
+    private static let recentGames: PlatformCache<LoomWidgetSession, LoomWidgetSession> = {
+        let cache = PlatformCache<LoomWidgetSession, LoomWidgetSession>()
         cache.countLimit = 2
         return cache
     }()

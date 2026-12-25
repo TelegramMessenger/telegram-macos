@@ -4,7 +4,8 @@ import ColorPalette
 import HostedRows
 import InputDataUI
 import InputView
-import LoomAppKit
+import LoomSignalBridge
+import PlatformServices
 import LoomTelegramAPI
 @_spi(LoomBench) import LoomUI
 import Postbox
@@ -33,13 +34,9 @@ private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, threa
                  globalTags: [], localTags: [], forwardInfo: nil, authorId: (author ?? peer).id, text: text ?? "\(id)" + String(repeating: " words that wrap", count: id % 11 == 0 ? 20 : Int(id % 5)), attributes: attributes, media: [])
 }
 
-final class KeyWindow: Window {
-    override var isKeyWindow: Bool { true }
-}
-
 final class OpenChat {
     let context: LoomMediaTestContext
-    let window = KeyWindow(contentRect: NSRect(x: 40, y: 40, width: 600, height: 800), styleMask: .borderless, backing: .buffered, defer: false)
+    let window = UITestBootstrap.keyWindow(size: CGSize(width: 600, height: 800))
     private let navigation: LoomNavigationHost
     private var page: LoomScreenController?
 
@@ -48,10 +45,9 @@ final class OpenChat {
         let root = LoomScreenHost()
         navigation = LoomNavigationHost(root, window)
         navigation.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 600, height: 800))
-        window.isReleasedWhenClosed = false
         context.playbackWindow = window
         context.navigation = navigation
-        window.contentView?.addSubview(navigation.view)
+        window.mount(navigation.view)
         navigation.viewDidAppear(false)
         root.readyOnce()
     }
@@ -115,7 +111,7 @@ final class OpenChat {
         while !done() {
             guard ProcessInfo.processInfo.systemUptime < limit else { return false }
             autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.001)) }
-            window.displayIfNeeded()
+            window.showChanges()
         }
         return true
     }
@@ -145,7 +141,7 @@ final class OpenChat {
     }
 
     func resize(width: CGFloat, height: CGFloat) {
-        window.setContentSize(NSSize(width: width, height: height))
+        window.resize(to: CGSize(width: width, height: height))
         navigation.view.setFrameSize(NSSize(width: width, height: height))
         reach(within: 0.6) { false }
     }
@@ -176,32 +172,6 @@ final class OpenChat {
     var sent: [Message] { history.list.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.filter { $0.id.namespace == Namespaces.Message.Local } }
 }
 
-final class WheelReplay {
-    private let view: LoomView, scroll: Element
-    private var time = CACurrentMediaTime()
-
-    init(_ view: LoomView, _ scroll: Element) {
-        (self.view, self.scroll) = (view, scroll)
-        view.setGlideReplayClock { [unowned self] in time }
-    }
-
-    func end() { view.setGlideReplayClock(nil) }
-
-    func step() {
-        time += 1.0 / 120
-        view.stepGlideReplay(1.0 / 120)
-    }
-
-    func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
-        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
-        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)), scrolling: scroll)
-        step()
-    }
-}
-
 extension ChatHistoryMediaModeTests {
     func makeChat() throws -> OpenChat {
         installPreviewHooks()
@@ -214,7 +184,7 @@ extension ChatHistoryMediaModeTests {
         addTeardownBlock {
             chat.close()
             chat.window.close()
-            try FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: root)
         }
         return chat
     }
@@ -242,6 +212,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.reach { chat.shown.last == 400 })
     }
 
+    #if canImport(AppKit)
     func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
         let chat = try openAnna(), oldest = try XCTUnwrap(chat.ids.first)
         let view = try XCTUnwrap(chat.history.surface?.surfaceView), scroll = try XCTUnwrap(view.firstScroll())
@@ -258,6 +229,7 @@ extension ChatHistoryMediaModeTests {
         for _ in 0 ..< 240 { replay.step() }
         XCTAssertEqual(chat.top(oldest), top, accuracy: 1 - stretch)
     }
+    #endif
 
     func testChatJumpsAcrossUnloadedHistoryAndIgnoresADeletedTarget() throws {
         let chat = try openAnna(900)
@@ -610,7 +582,7 @@ extension ChatHistoryMediaModeTests {
     private func contactAndFileSends() throws -> [(keepsReply: Bool, send: (ChatInteraction) -> Void)] {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data([0]).write(to: file)
-        addTeardownBlock { try FileManager.default.removeItem(at: file) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         return [(true, { $0.shareSelfContact(nil) }), (false, { $0.sendMedia([MediaSenderContainer(path: file.path, isFile: true)]) })]
     }
 

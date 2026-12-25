@@ -126,7 +126,6 @@ private final class InputDataModalController {
         self.closeHandler = closeHandler
     }
     func close() { closeHandler { self.closed = true } }
-    func updateLocalizationAndTheme(theme: TestTheme) {}
 }
 
 private func alert(for window: Window, info: String) { window.messages.append(info) }

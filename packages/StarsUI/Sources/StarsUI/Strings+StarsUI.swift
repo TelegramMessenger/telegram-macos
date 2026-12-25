@@ -92,7 +92,6 @@ enum L {
         static func listScreenWithdrawalPasswordDescription(_ p1: String) -> String { Localization.translate(key: "Star.ListScreen.WithdrawalPasswordDescription", hash: 0x6f732eb074a292cd, [p1]) }
         static var listScreenWithdrawalStatusUnknown: String { Localization.translate(key: "Star.ListScreen.WithdrawalStatusUnknown", hash: 0x1711d43e1a129183) }
         static var listScreenWithdrawalSubmitted: String { Localization.translate(key: "Star.ListScreen.WithdrawalSubmitted", hash: 0x8b8980d4762b2291) }
-        static var listSpendTopupUnavailable: String { Localization.translate(key: "Star.List.SpendTopupUnavailable", hash: 0x10cacc1c058ca7da) }
         static func nftGiftBuyConfirm(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Star.Nft.Gift.Buy.Confirm", hash: 0xdea68e70b460890d, [p1, p2, p3]) }
         static func nftGiftBuyConfirmSelf(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Star.Nft.Gift.Buy.Confirm.Self", hash: 0x17bc985d321c3057, [p1, p2]) }
         static func nftGiftBuySuccess(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Star.Nft.Gift.Buy.Success", hash: 0x77ada23bbb7e397a, [p1, p2, p3]) }

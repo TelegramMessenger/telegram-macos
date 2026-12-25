@@ -68,7 +68,6 @@ public struct TIFFScaler {
         }
         return result
     }
-
     public static func turned(_ pixels: [UInt8], width: Int, height: Int, orientation: Int) -> [UInt8] {
         guard orientation > 1 else { return pixels }
         let swaps = orientation > 4, size = swaps ? (height, width) : (width, height)

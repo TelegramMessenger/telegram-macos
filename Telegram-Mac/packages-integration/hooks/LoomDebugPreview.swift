@@ -3,14 +3,14 @@ import AIAssistantUI
 import AssistantStudio
 import AssistantStudioEditor
 import Cocoa
-import PlatformServices; import FoundationUtils; import Colors
+import PlatformServices; import Colors
 import LocalAgent
 import LoomUI
 import LoomCore
 import LoomTelegram
 import LoomTools
 import LoomTelegramAPI
-import Postbox
+import Postbox; import TelegramContext
 import SwiftSignalKit
 import TelegramCore
 import SettingsUI
@@ -19,17 +19,13 @@ import InputDataUI
 enum LoomDebugPreview {
     private static let disposable = MetaDisposable()
 
-    static func canOpen(_ media: Media) -> Bool {
-        guard let file = media as? TelegramMediaFile, let name = file.fileName else { return false }
-        return LoomFile.canOpen(fileName: name)
-    }
-
-    static func open(context: AccountContext, media: Media) {
-        guard let file = media as? TelegramMediaFile, let name = file.fileName, LoomFile.canOpen(fileName: name) else { return }
+    static func open(context: any AccountContextProtocol, media: Media) -> Bool {
+        guard let file = media as? TelegramMediaFile, let name = file.fileName, LoomFile.canOpen(fileName: name) else { return false }
         disposable.set((context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { data in
             guard let bytes = MediaBoxContent.read(path: data.storagePath), let source = try? LoomFile.source(bytes, fileName: name) else { return }
             LoomDebugEditor.open(source: source, fileName: name)
         }))
+        return true
     }
 }
 

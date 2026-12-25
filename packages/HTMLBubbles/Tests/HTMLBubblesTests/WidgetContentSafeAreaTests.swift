@@ -3,8 +3,7 @@ import XCTest
 import WidgetSandbox
 @testable import HTMLBubbles
 
-final class WidgetContentSafeAreaTests: NovaTestCase {
-    @MainActor
+final class WidgetContentSafeAreaTests: WidgetTestCase {
     func testStateAndNewBubbleKeepCaptionAndTimestampEdits() {
         let state = HTMLBubbleState(html: "<p>safe area</p>", outgoing: false, engine: .twidget)
         let appearance = HTMLBubbleAppearance(key: "safe-area", css: "", dark: false, incoming: true)
@@ -21,7 +20,6 @@ final class WidgetContentSafeAreaTests: NovaTestCase {
         XCTAssertEqual(bubble.options.contentSafeArea, WidgetContentSafeArea(bottom: 24, cornerLeft: 108))
     }
 
-    @MainActor
     func testQueuedPreparationUpdateCannotReplaceANewerCaptionLayout() {
         let state = HTMLBubbleState(html: "<p>safe area</p>", outgoing: false, engine: .twidget)
         let appearance = HTMLBubbleAppearance(key: "safe-area-race", css: "", dark: false, incoming: true)
@@ -35,7 +33,6 @@ final class WidgetContentSafeAreaTests: NovaTestCase {
         XCTAssertEqual(bubble.options.contentSafeArea, WidgetContentSafeArea())
     }
 
-    @MainActor
     func testQueuedProfileLayoutCannotReplaceNewerViewportAndInsets() {
         let state = HTMLBubbleState(html: "<p>profile</p>", outgoing: false, engine: .twidget)
         state.isProfilePage = true

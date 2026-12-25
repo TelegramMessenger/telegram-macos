@@ -230,11 +230,10 @@ final class ChatEmptyPeerOverlay {
         case "emptyPremium":
             guard let id = argument else { break }
             let context = item.chatInteraction.interactionContext
-            let source: FeaturePremiumBoardingPrompt = id == "empty-peer-intro" ? .businessIntro : .settings
-            AppActions.perform(.featureShowPremiumBoardingPromptFromRegion, context, (context.window, source, false, nil, { [weak view] in
+            context.showPremium(id == "empty-peer-intro" ? .business_intro : .settings, from: .region { [weak view] in
                 guard let view, let element = view.element(id: id) else { return nil }
                 return ModalMorphRegion(view: view, rect: view.rect(of: element))
-            }))
+            })
         case "emptyLinkHover":
             guard arguments.last?.isTruthy == true, let argument, let (label, target, range) = links[argument] else {
                 linkHover.cancel()

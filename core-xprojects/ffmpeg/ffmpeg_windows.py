@@ -30,7 +30,7 @@ RECIPES = {
     "openh264": [MESON + " -Dtests=disabled", "ninja -C build -j{jobs} libopenh264.a"],
     "ffmpeg": [
         "sh ./configure --cc=clang --ar=llvm-ar --nm=llvm-nm --ranlib=true --pkg-config={output}/pkg-config --target-os=win32 --arch=x86_64 '--extra-cflags={c}' '--extra-ldflags=-fms-runtime-lib=dll -Wl,-nodefaultlib:libcmt'"
-        " --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-swresample --enable-libopus --enable-libvpx --enable-libdav1d --enable-libopenh264 --enable-encoder=aac,libopenh264 {components}",
+        " --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-swresample --enable-libopus --enable-libvpx --enable-libdav1d --enable-libopenh264 --enable-encoder=aac,libopenh264 --enable-bsf=hevc_mp4toannexb {components}",
         "make -j{jobs} SHELL=sh",
     ],
 }

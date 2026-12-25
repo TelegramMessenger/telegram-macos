@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Postbox
 import TelegramCore
 import XCTest
@@ -35,8 +35,8 @@ final class NewsRecommendationVisitTests: XCTestCase {
     }
 
     func testIndependentNavigationAndNewRecommendationEndPreviousVisit() {
-        _ = NSApplication.shared
-        let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        UITestBootstrap.install()
+        let window = UITestBootstrap.window()
         let post = self.message(10)
         let first = NewsRecommendationVisit(recommendation: .init(messageId: post, id: 551, rank: 3))
         let next = NewsRecommendationVisit(recommendation: .init(messageId: post, id: 552, rank: 1))

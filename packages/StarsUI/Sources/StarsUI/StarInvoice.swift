@@ -1,3 +1,4 @@
+import FeatureNavigation
 import AppAnalytics
 import InputDataUI
 import Localization
@@ -111,7 +112,7 @@ public final class StarInvoice: LoomBoundLibrary {
             call.send("topUpClosed", [])
             return
         }
-        let sourceValue: Star_ListScreenSource
+        let sourceValue: StarsListSource
         if case .starsChatSubscription = source {
             sourceValue = .purchaseSubscribe(peer, count)
         } else {

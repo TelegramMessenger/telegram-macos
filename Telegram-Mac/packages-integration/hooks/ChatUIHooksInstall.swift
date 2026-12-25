@@ -25,7 +25,6 @@ import HiddenChats
 import HTMLBubbles
 import TelegramCallsCore
 import PreviewSenderUI
-import PremiumUI
 import StarsUI
 import FeatureScreensUI
 import ChatExportUI
@@ -58,49 +57,14 @@ private func mapGroupCallJoinResult(_ result: RequestOrJoinGroupCallResult) -> C
 }
 
 func installChatUIHooks() {
-    ChatHeaderPanelsHooks.bindTransfers = { ($0 as? AccountContext)?.loomAppData.bindTransfers(resource: $1, fetch: $2) ?? ("", {}) }
-    ChatInputUIHooks.bindAudio = { ($0 as? AccountContext)?.loomAppData.bindTransfers(resource: $1, play: $2) ?? ("", {}) }
     ChatNavigationHooks.install(makeChatNavigationHooks())
-    ChatHeaderState.MonoforumData.snapshot = { items, peer, monochrome, media in
-        LoomAppDataAccountBackend.topicSnapshot(items, peer: peer, monochrome: monochrome, title: { $0.displayTitle }, pin: { $0.chatListIndex.pinningIndex }, media: media)
-    }
     var hooks = ChatUIHooks()
-    hooks.sponsoredHistory = { $0.concrete.loomAppData.sponsoredHistory($1) }
-    hooks.inlineResults = { $0.concrete.loomAppData.inlineResults }
-    hooks.draftMessages = { $0.concrete.loomAppData.draftMessages() }
+    hooks.bind { ($0 as? AccountContext)?.loomAppData }
     hooks.closeEntertainmentPopover = { context in context.bindings.entertainmentViewController.closePopover() }
     hooks.updateEntertainment = { context, chatInteraction in
         let panel = EntertainmentPanel.binding(context.bindings.entertainmentViewController)
         panel?.update(with: chatInteraction)
         panel?.prepareForPresentation()
-    }
-    hooks.presentForwardPicker = { context, messages, getMessages, origin, entry, journey in
-        let object = ForwardMessagesObject(context.concrete, messages: messages, getMessages: getMessages, analyticsContext: origin)
-        let tracking = journey ?? entry.map { AnalyticsForwardPickerJourney(context: object.forwardingAnalyticsContext, entry: $0) }
-        guard let modal = LoomScreens.modal("share.modal", context: object.context, native: ["share": object, "analyticsContext": origin as Any, "forwardJourney": tracking as Any]) else {
-            tracking?.discard()
-            return
-        }
-        var resolved = origin
-        if !origin.isExcluded, let child = modal.analyticsContext {
-            let captured = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: child)
-            if captured.isExcluded || captured.scope == nil { resolved = captured }
-        }
-        modal.analyticsContext = resolved
-        LoomScreens.present(modal, for: context.window)
-    }
-    hooks.showShare = { context, object, beforePresent in
-        guard let modal = LoomScreens.modal("share.modal", context: object.context, native: ["share": object]) else { return }
-        beforePresent()
-        LoomScreens.present(modal, for: context.window)
-    }
-    hooks.showReplyForward = { context, message, subject, resetCurrent in
-        let object = ReplyForwardMessageObject(context.concrete, message: message, subject: subject)
-        object.resetCurrent = resetCurrent
-        if let modal = LoomScreens.modal("share.modal", context: object.context, native: ["share": object]) { LoomScreens.present(modal, for: context.window) }
-    }
-    hooks.openChat = { source, context, location, focus, action, additional, origin in
-        navigateToChat(navigation: source == nil ? context.bindings.rootNavigation() : source?.navigationController, context: context.concrete, chatLocation: location, focusTarget: focus, initialAction: action, additional: additional, analyticsContext: origin)
     }
     hooks.pushPeerInfo = { source, context, peerId, threadInfo, stories, mediaMode, albumId, origin in
         PeerInfoSession.push(navigation: source?.navigationController ?? context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, threadInfo: threadInfo, stories: stories, mediaMode: mediaMode, albumId: albumId, analyticsContext: origin)
@@ -127,11 +91,9 @@ func installChatUIHooks() {
     hooks.openSpamBot = { context, callback in
         execute(inapp: inAppLink.followResolvedName(link: "@spambot", username: "spambot", postId: nil, forceProfile: false, context: context.concrete, action: nil, callback: callback))
     }
-    AppActions.register(.chatExecuteInAppLink) { context, input in execute(inapp: inApp(for: input.0, context: context.concrete, openInfo: input.1)) }
     hooks.appIsLocked = { appDelegate.map { $0.sharedApplicationContextValue?.notificationManager.isLockedValue ?? .single(false) } }
     hooks.appIsLockedValue = { appDelegate.map { $0.sharedApplicationContextValue?.notificationManager.isLocked ?? false } }
     hooks.showSingleStory = { StoryModalController.ShowSingleStory(context: $0.concrete, storyId: $1, initialId: $2, emptyCallback: $3, analyticsContext: $4, waiting: ambientInlineWait($0.window)) }
-    hooks.showStories = { StoryModalController.ShowStories(context: $0.concrete, isHidden: $1, initialId: $2, singlePeer: $3, analyticsContext: $4) }
     hooks.addForumMembers = { selectForumMembers(context: $0.concrete, peerId: $1) }
     hooks.makeForumSidebarRows = { context, select in ForumSidebarRows(context: context.concrete, onSelect: select, savedMedia: { savedMediaDirectory(context: context.concrete) }) }
     hooks.updateForumSidebarPane = { context, owner, controller, open in
@@ -349,7 +311,7 @@ private func reportSponsoredAd(context: any AccountContextProtocol, opaqueId: Da
         }
     }, error: { error in
         if case .premiumRequired = error {
-            prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["sourceName": "noAds", "openFeatures": .bool(true)]), for: window)
+            context.showPremium(.no_ads, features: true, in: window)
         }
     })
 }
@@ -438,8 +400,6 @@ private func editImage(
 
 private func makeChatNavigationHooks() -> ChatNavigationHooks {
     var hooks = ChatNavigationHooks()
-    hooks.showPremiumGift = { prem(with: LoomScreens.controller("premium.boarding", context: $0, native: ["source": PremiumLogEventsSource.gift(from: $1, to: $2, months: $3, slug: $4, unclaimed: $5)]), for: $0.window) }
-    hooks.showStarsAccount = { LoomScreens.present("stars.list", context: $0, native: ["source": Star_ListScreenSource.account], window: $0.window) }
     hooks.showGiftTransaction = { LoomScreens.present("stars.transaction", context: $0, state: ["fromPeerId": .string(String($0.peerId.toInt64()))], native: ["peer": $1 as Any, "transaction": $2, "purpose": starTransactionPurpose($3), "reference": $4 as Any], window: $0.window) }
     hooks.showCollectibleGift = { LoomScreens.present(LoomScreens.modal("stars.gift.nft", context: $0, state: ["acceptsOnchainGift": .bool($4)], native: ["gift": StarGift.unique($1), "source": StarGiftNftSource.quickLook(nil, $1), "transaction": $2, "purpose": $3.map(starTransactionPurpose) as Any]), for: $0.window, morphRegion: $5) }
     hooks.onchainGiftOfferActions = makeOnchainGiftOfferActions
@@ -489,10 +449,6 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         guard loadingReports.insert(opaqueId).inserted else { return }
         reportSponsoredAd(context: context, opaqueId: opaqueId, removeAd: removeAd, window: context.window) { loadingReports.remove(opaqueId) }
     }
-    hooks.showChatGalleryWithContext = { showChatGallery(context: $0, message: $1, $2, $3, type: galleryAppearType($4), reversed: $5, chatMode: $6, chatLocation: $7, contextHolder: $8, cachedPeerData: $9, analyticsContext: $10) }
-    hooks.showPhotosGallery = { showPhotosGallery(context: $0, peerId: $1, firstStableId: $2, ChatController.binding($3)?.genericView.bubblesView) }
-    hooks.showInstantViewGallery = { showInstantViewGallery(context: $0, medias: $1.map(galleryInstantMedia), firstIndex: $2, firstStableId: $3, parent: $4, $5, $6) }
-    hooks.showGalleryMedia = { showGalleryMedia(context: $0, medias: $1, parent: $2, firstIndex: $3, firstStableId: $4, $5, $6) }
     hooks.roundToStandardQuality = roundToStandardQuality(size:)
     hooks.startPhoneCall = { context, peerId, isVideo in
         (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult(context, $0) })
@@ -529,23 +485,6 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     hooks.showFirstGramsModal = { showFirstGramsModal(context: $0, window: $0.window) }
     #endif
     return hooks
-}
-
-private func galleryAppearType(_ type: ChatGalleryAppearType) -> GalleryAppearType {
-    switch type {
-    case .alone:
-        return .alone
-    case .history:
-        return .history
-    case let .profile(peerId):
-        return .profile(peerId)
-    case .secret:
-        return .secret
-    case .recentDownloaded:
-        return .recentDownloaded
-    case let .messages(messages):
-        return .messages(messages)
-    }
 }
 
 extension ChatInteraction: @retroactive LocationChatInteraction {

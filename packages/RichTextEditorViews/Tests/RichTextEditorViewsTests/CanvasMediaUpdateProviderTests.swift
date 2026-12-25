@@ -1,11 +1,13 @@
-import AppKit
+import Foundation
+import LoomNavigation
 import XCTest
 @testable import RichTextEditorViews
+import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasMediaUpdateProviderTests: AppKitTestCase {
-    private final class Slider: NSView {
+    private final class Slider: TestHostView {
         var mediaIDs: [String] = []
         var spoilers: [Bool] = []
         var currentPage = 0
@@ -100,7 +102,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
     func test_updateProviderReplacementAndFailureTearDownExactlyOnce() throws {
         let canvas = DocumentCanvasSession()
         var fail = false
-        var removed: [NSView] = []
+        var removed: [TestHostView] = []
         canvas.mediaBlockViewWillRemove = { removed.append($0.view.appKitView!) }
         canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, _ in
             guard !fail else { return nil }
@@ -131,7 +133,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
     func test_legacyRegistrationReplacesUpdateProvider() {
         let editor = RichTextEditorView()
         editor.registerMediaGroupSliderProvider { _, _, _, _ in nil }
-        editor.registerMediaGroupSliderProvider { _, _, width, _ in NSView(frame: CGRect(x: 0, y: 0, width: width, height: 160)) }
+        editor.registerMediaGroupSliderProvider { _, _, width, _ in TestHostView(frame: CGRect(x: 0, y: 0, width: width, height: 160)) }
         seed(editor.canvas)
         XCTAssertEqual(editor.canvas.mediaGroupTileViews["group#slider"]?.view.frame.height, 160)
     }

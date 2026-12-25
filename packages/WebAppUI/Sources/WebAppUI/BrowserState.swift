@@ -4,7 +4,6 @@ import Foundation
 import AppAnalytics
 import Strings
 import LockdownMode
-import FoundationUtils
 import LoomCore
 import LoomUI
 import TelegramCore

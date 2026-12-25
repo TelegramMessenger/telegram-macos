@@ -33,7 +33,8 @@ struct DesktopClipboardLinks: Equatable {
             }
             return
         }
-        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+        for bytes in data.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
+            guard let line = String(data: bytes, encoding: .utf8) else { continue }
             let uri = line.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0")))
             if let file = DesktopFileURI.fileURL(uri, isDirectory: uri.hasSuffix("/")) {
                 files.append(file)

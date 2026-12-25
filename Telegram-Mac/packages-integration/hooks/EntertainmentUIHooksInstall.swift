@@ -17,7 +17,6 @@ import ImageCanvasUI
 import InputDataUI
 import OnDeviceSpeech
 import FeatureScreensUI
-import PreviewSenderUI
 
 private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStickerImage?, NoError> {
     return Signal { subscriber in

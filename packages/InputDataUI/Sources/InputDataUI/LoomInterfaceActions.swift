@@ -5,7 +5,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
-import SharedCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -200,6 +199,28 @@ public enum LoomInterfaceActions {
             } else if let controller = LoomScreens.controller(id, environment: screen.environment, account: screen.account, state: state, trust: screen.trust, onResult: onResult) as? LoomScreenHost {
                 _ = LoomScreens.present(controller, presentation: presentation, push: { screen.navigationController?.push($0) }, show: { if let win = host.window(call) { LoomScreens.present($0, for: win) } })
             }
+        }
+        libraries.implementAction("app.presentModal") { args, call in
+            guard let (screen, id, state) = call.page(args) else { return }
+            let source: LoomModalSource = args.count > 2 && !args[2].text.isEmpty ? (call.origin as? LoomView).map { .element(args[2].text, in: $0) } ?? .automatic : .automatic
+            var result = Value.null
+            let closed: (() -> Void)? = args.count > 3 ? { call.send(args[3].text, [result]) } : nil, onResult: ((Value) -> Void)? = closed == nil ? nil : { result = $0 }
+            guard !host.opens(id, state) else { closed?(); return }
+            let modal: LoomScreenModal?
+            if let context = host.account(call) {
+                modal = LoomScreens.present(id, context: context, state: state, source: source, window: host.window(call), trust: screen.trust, onResult: onResult, onClose: closed)
+            } else {
+                modal = host.window(call).flatMap {
+                    LoomScreens.present(id, environment: screen.environment, account: screen.account, for: $0, state: state, source: source, trust: screen.trust, onResult: onResult, onClose: closed)
+                }
+            }
+            if modal == nil { closed?() }
+        }
+        libraries.implementAction("app.closeModal") { args, call in
+            guard let screen = call.ownerScreen else { return }
+            if args.first == .bool(true), let modal = screen.hostModal {
+                modal.closeDirectly(animationType: .noMorph)
+            } else { screen.finish(.null) }
         }
         windowAction("ui.info") { window, args, _ in LoomAppUI.info(args[0].text, for: window) }
         windowAction("ui.success") { window, args, _ in LoomAppUI.success(for: window, seconds: args.first?.asDouble ?? 1.0) }

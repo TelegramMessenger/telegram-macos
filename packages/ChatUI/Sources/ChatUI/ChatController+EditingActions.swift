@@ -129,7 +129,7 @@ extension ChatController {
             }
             if !context.isPremium {
                 LoomAppUI.toast(L.chat.serviceTodoCompletePremium, for: context.window, callback: { _ in
-                    AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .todo, true, nil, nil))
+                    context.showPremium(.todo, features: true)
                 })
             } else {
                 ChatNavigationHooks.shared.showNewTodo(self.chatInteraction, .addOption(message), nil)

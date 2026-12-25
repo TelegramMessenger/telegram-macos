@@ -15,6 +15,32 @@ import TelegramUtils
 import LoomAppKit; import FoundationUtils; import Colors
 @testable import ChatUI
 
+final class WheelReplay {
+    private let view: LoomView, scroll: Element
+    private var time = CACurrentMediaTime()
+
+    init(_ view: LoomView, _ scroll: Element) {
+        (self.view, self.scroll) = (view, scroll)
+        view.setGlideReplayClock { [unowned self] in time }
+    }
+
+    func end() { view.setGlideReplayClock(nil) }
+
+    func step() {
+        time += 1.0 / 120
+        view.stepGlideReplay(1.0 / 120)
+    }
+
+    func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
+        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)), scrolling: scroll)
+        step()
+    }
+}
+
 private let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
 private let discussionId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
 

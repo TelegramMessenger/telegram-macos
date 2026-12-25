@@ -44,8 +44,7 @@ extension LoomHostView: @retroactive PlatformHost {
     public func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { convert(rect, to: target as? LoomHostView) }
     public func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { convert(rect, from: source as? LoomHostView) }
     public func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {
-        guard let slot = slot as? LoomHostView else { return }
-        addSubview(slot, positioned: sibling == nil ? .above : .below, relativeTo: sibling as? LoomHostView)
+        (slot as? LoomHostView).map { addSubview($0, positioned: sibling == nil ? .above : .below, relativeTo: sibling as? LoomHostView) }
     }
 
     public func deliver(_ event: PlatformInputEvent) { (window as? PortableWindow)?.sendEvent(event) }
@@ -204,14 +203,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     public func hideSheets() {}
     public func place(_ frame: CGRect, below window: LoomHostWindow?) { setFrame(frame, display: true) }
     public func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool { false }
-    public func fly(_ layer: LoomHostLayer, from: CGPoint, to: CGPoint, completion: ((Bool) -> Void)?) -> PlatformHost? {
-        guard let layer = layer as? SimpleLayer else {
-            completion?(true)
-            return nil
-        }
-        return LoomParabola.animate(layer, fromPoint: from, toPoint: to, in: self, completion: completion)
-    }
-
     open override func shownChanged(_ isShown: Bool) {
         if !isShown { isKeyWindow = false }
         shown.set(isShown)
@@ -228,10 +219,8 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     public func raise(by offset: CGFloat, display: Bool) { slide(by: CGSize(width: 0, height: -offset)) }
 
     public func sendEvent(_ event: PlatformInputEvent) { event.loomEvent.map { _ = send($0) } }
-    public func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint { CGPoint(x: point.x + source.frame.minX - origin.x, y: point.y + source.frame.minY - origin.y) }
-    public func point(of event: PlatformInputEvent) -> CGPoint? { event.hostWindow.map { point(event.locationInWindow, from: $0) } }
-
     public override var canBecomeKey: Bool { _canBecomeKey }
+    public override var visibleScreenFrame: CGRect? { super.visibleScreenFrame ?? Platform.current.screens.main?.visibleFrame }
     public var contentHost: PlatformHost? { root }
     public func hasFocus(in host: PlatformHost) -> Bool {
         guard let host = host as? LoomHostView, let view = focusTarget as? LoomHostView ?? input?.view else { return false }
@@ -282,7 +271,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
         makeKeyAndOrderFront(nil)
     }
 
-    public func hideDialog() { orderOut(nil) }
     public func show(_ view: LoomView) {
         view.frame = root.bounds
         root.addSubview(view)
@@ -317,10 +305,10 @@ private final class PortablePopup: PortableWindow, PopupWindow {
 }
 
 private final class PortableOverlay: PortableWindow, OverlayWindow {
-    private weak var host: LoomPresentedWindow?
-    private let margin: CGFloat
+    private(set) weak var host: HandlerWindow?
+    let margin: CGFloat
 
-    init(over host: LoomPresentedWindow, margin: CGFloat) {
+    init(over host: HandlerWindow, margin: CGFloat) {
         (self.host, self.margin) = (host, margin)
         super.init(size: host.frame.size)
         (_canBecomeKey, isVisible, isKeyWindow) = (false, false, false)
@@ -334,10 +322,6 @@ private final class PortableOverlay: PortableWindow, OverlayWindow {
     }
 
     func detach() { orderOut(nil) }
-    func followHost() {
-        guard let frame = host?.frame.insetBy(dx: -margin, dy: -margin), frame != self.frame else { return }
-        setFrame(frame, display: false)
-    }
 }
 
 extension LoomPopoverSurface: PopoverPanel {
@@ -352,12 +336,8 @@ final class PortableHosts: HostProvider {
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?) {}
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette) {}
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage? { nil }
-    func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { LoomSizedLayer(layer, resize: resize) }
-    func sizedLayer(_ content: LayerContent) -> LoomHostedLayer { LoomSizedLayer(content) }
-
+    func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
-    func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin { PortablePointerPlugin(handler) }
-    func pointerHandler(of view: LoomView) -> PointerHandler? { view.plugin(PortablePointerPlugin.self)?.handler }
     func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject { view.hostTooltips(rects, text) }
     func dragFile(_ path: String, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject {
         _ = view.dragFiles([path])
@@ -375,13 +355,22 @@ final class PortableHosts: HostProvider {
     func sourceUnderCursor(fits: (CGSize) -> Bool) -> WindowSource? { nil }
     func pageStrip() -> PageStrip { PortablePageStrip() }
     func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool { false }
-    func layerMount(_ layer: LoomHostLayer, frame: CGRect) -> LayerMount { PortableLayerMount(layer: layer, frame: frame) }
-    func imageSurface(onResize: @escaping (CGSize) -> Void) -> ImageSurface { PortableSurface(onResize: onResize) }
+    func followPresses(on slot: LoomLayerSlot, accepts: @escaping (CGPoint) -> Bool, begin: @escaping (CGPoint) -> Bool, move: @escaping (CGPoint, Bool) -> Bool,
+                       cancel: @escaping () -> Void, zoom: @escaping (Bool, Bool, CGFloat) -> Bool) {}
+    func shade(_ color: PlatformColor, in view: LoomPlatformView) -> SIMD3<Float>? {
+        guard let first = color.components.first else { return nil }
+        return color.components.count < 3 ? SIMD3(repeating: Float(first)) : SIMD3(color.components.prefix(3).map(Float.init))
+    }
+
+    func picture(_ image: LoomImage) -> PlatformImage {
+        guard image.size.width > 0, let pixels = image.cgImage(scale: SimpleLayer.screenScale) else { return .empty }
+        let picture = PlatformImage(pixels)
+        return PlatformImage(width: picture.width, height: picture.height, scale: CGFloat(picture.width) / image.size.width, storage: picture.storage)
+    }
+
     func spriteProgram(_ name: String) -> SpriteProgram? { nil }
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface { PortableSurface(onResize: onResize) }
-    func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer? {
-        PortableTextureEffect(vertex: vertex, fragment: fragment, images: images, opacity: opacity, frame: frame)
-    }
+    func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter? { RainPainter(vertex: vertex, fragment: fragment, images: images) }
 
     func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool) { (view.accessibility.press, view.accessibility.showMenu) = (press, showMenu) }
     func setAccessibility(_ view: LoomView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
@@ -399,18 +388,12 @@ final class PortableHosts: HostProvider {
         func focusChanged(_ focused: Bool) { if !focused { resigned() } }
     }
 
-    private struct Accessory {
-        weak var host: PlatformHost?
-        let value: AnyObject
-    }
-
-    private var accessories: [ObjectIdentifier: Accessory] = [:]
     private var focusedEvents: LoomEventMonitor?
     init() { Self.installBridge() }
 
     func popupWindow(_ rect: CGRect) -> PopupWindow { PortablePopup(rect) }
     func popupPanel(_ rect: CGRect, holding owner: AnyObject?) -> PlatformWindow { PortablePopup(rect, holding: owner) }
-    func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { (host as? LoomPresentedWindow).map { PortableOverlay(over: $0, margin: margin) } }
+    func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { PortableOverlay(over: host, margin: margin) }
     func documentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> DocumentWindow {
         let window = PortableWindow(size: size)
         (window.name, window.title, window.minSize) = (name, title, minimum)
@@ -450,7 +433,6 @@ final class PortableHosts: HostProvider {
     func controlClickHandled() {}
     func clip(_ host: LoomHost) { host.hostView?.masksToBounds = true }
     func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {}
-    func clipsContent(_ host: LoomPlatformView) -> Bool { host.masksToBounds }
     func layOut(_ host: LoomPlatformView) {
         if let view = host as? LoomView { view.layoutSubtreeIfNeeded() } else { host.subviews.forEach(layOut) }
     }
@@ -463,13 +445,6 @@ final class PortableHosts: HostProvider {
         return item.cancel
     }
 
-    func attach(_ accessory: AnyObject, to host: PlatformHost) {
-        accessories = accessories.filter { $0.value.host != nil }
-        accessories[ObjectIdentifier(host)] = Accessory(host: host, value: accessory)
-    }
-
-    func accessory(of host: PlatformHost) -> AnyObject? { accessories[ObjectIdentifier(host)].flatMap { $0.host === host ? $0.value : nil } }
-    func observeFrame(of host: LoomHost, _ changed: @escaping () -> Void) -> () -> Void { observe(LoomHostView.frameDidChangeNotification, of: host, changed).cancel }
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) {
         focusedEvents = LoomView.input.monitor([.keyDown, .keyUp, .primaryDown, .secondaryDown, .moved, .primaryDragged, .secondaryDragged, .otherDragged, .scroll]) { event in
             guard let view = (event.eventWindow as? LoomViewWindow)?.focusTarget as? LoomView, let event = event.platformEvent else { return false }
@@ -487,14 +462,12 @@ final class PortableHosts: HostProvider {
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {}
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool) { host.hostView?.preventsCapture = enabled }
     func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool) {}
-    func sink(_ host: LoomPlatformView) { host.layer?.zPosition = -1 }
     func stage(_ view: LoomView, springPivot: @escaping (Element, LoomPlatformView) -> CGPoint?) { view.clipsContent(false) }
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) {}
     func dropAppearAnimations(_ view: LoomView) {}
     func dropStaleMoves(_ view: LoomView) {}
     func morphLayer(of host: PlatformHost) -> LoomHostLayer? { nil }
     func morphImage(of host: PlatformHost) -> LoomPixelImage? { nil }
-    func visibleFraction(of host: PlatformHost) -> CGFloat { host.bounds.isEmpty ? 0 : host.exposedBounds.width * host.exposedBounds.height / (host.bounds.width * host.bounds.height) }
 
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { PortableFloatingPicture(image, frame: frame, in: Platform.current.application.keyWindow as? LoomViewWindow) }
     func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { (view as LoomHostView).trackHover(moved: moved, exited: exited) as AnyObject }
@@ -509,6 +482,7 @@ final class PortableHosts: HostProvider {
     private static let bridge: Void = {
         LoomView.windowBridge = .routed
         ControllerSignals.install()
+        (Platform.textEditors, Platform.hostTextStyles) = (PortableTextEditors(), PortableTextStyles())
     }()
 
     static func installBridge() { _ = bridge }

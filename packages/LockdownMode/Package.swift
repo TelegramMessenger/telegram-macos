@@ -51,7 +51,7 @@ let package = Package(
         .testTarget(
             name: "LockdownDialogsTests",
             dependencies: [
-                "LockdownDialogs",
+                "LockdownDialogs", "LockdownMode",
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),

@@ -106,9 +106,9 @@ final class StoryListChatListRowItem {
         case "archivedStories":
             AppActions.perform(.featurePushArchivedStories, context)
         case "openChat":
-            AppActions.perform(.chatListNavigateToChat, context, (context.bindings.rootNavigation(), .peer(peer.id), nil, nil, false, true, nil, false))
+            context.openChat(.peer(peer.id))
         case "openProfile":
-            AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peer.id))
+            context.openProfile(peer.id)
         case "stealth":
             openStealthMode(context)
         case "archive", "unarchive":

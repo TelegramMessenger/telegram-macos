@@ -23,7 +23,7 @@ struct PortableDocumentPicture: DocumentPicture {
     }
 
     private init?(_ data: Data, density: CGFloat? = nil) {
-        guard DocumentSVGPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data) else { return nil }
+        guard DocumentSVGPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data, fonts: PortableFonts.fonts) else { return nil }
         self.init(content: .drawing(picture), size: picture.size, density: density ?? 1, usualScale: density == nil ? 2 : 1)
     }
 

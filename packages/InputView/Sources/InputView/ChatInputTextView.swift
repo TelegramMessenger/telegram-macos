@@ -65,12 +65,14 @@ public protocol ChatInputTextViewDelegate: AnyObject {
     func inputTextCanTranslate() -> Bool
     func inputTextTranslateLockIcon() -> LoomImage?
     func inputTextTranslateSelected()
+    func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool
 }
 
 public extension ChatInputTextViewDelegate {
     func inputTextCanTranslate() -> Bool { return false }
     func inputTextTranslateLockIcon() -> LoomImage? { return nil }
     func inputTextTranslateSelected() { }
+    func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
 }
 
 public final class ChatInputTextView: PlatformTextEditorHost {
@@ -463,10 +465,10 @@ struct EditableQuoteGeometry {
 private extension NSAttributedString {
     func quoteRelation(at index: Int, neighborOffset: Int) -> EditableQuoteGeometry.Relation {
         guard index >= 0, index < length,
-              let quote = attribute(TextInputAttributes.quote, at: index, effectiveRange: nil) as? TextInputTextQuoteAttribute else { return .plain }
+              let quote = originalValue(attribute(TextInputAttributes.quote, at: index, effectiveRange: nil)) as? TextInputTextQuoteAttribute else { return .plain }
         let neighbor = index + neighborOffset
         if neighbor >= 0, neighbor < length,
-           let other = attribute(TextInputAttributes.quote, at: neighbor, effectiveRange: nil) as? TextInputTextQuoteAttribute,
+           let other = originalValue(attribute(TextInputAttributes.quote, at: neighbor, effectiveRange: nil)) as? TextInputTextQuoteAttribute,
            quote === other {
             return .continuing
         }
@@ -531,7 +533,7 @@ extension ChatInputTextView {
         let trail = NSMaxRange(range) < string.length && string.character(at: NSMaxRange(range)) != 10
         let body = text.trimmingCharacters(in: .newlines)
         let result = NSMutableAttributedString(string: (lead ? "\n" : "") + body + (trail ? "\n" : ""), attributes: attributes)
-        result.addAttribute(TextInputAttributes.quote, value: TextInputTextQuoteAttribute(collapsed: false, pasted: true), range: NSMakeRange(lead ? 1 : 0, (body as NSString).length))
+        result.addAttribute(TextInputAttributes.quote, value: comparableValue(TextInputTextQuoteAttribute(collapsed: false, pasted: true)), range: NSMakeRange(lead ? 1 : 0, (body as NSString).length))
         self.replaceTokenRange(range, with: result)
     }
 
@@ -819,7 +821,7 @@ extension ChatInputTextView {
         }
 
         textStorage.enumerateAttribute(TextInputAttributes.customEmoji, in: NSRange(location: 0, length: textStorage.length), options: .longestEffectiveRangeNotRequired) { value, range, _ in
-            guard let emoji = value as? TextInputTextCustomEmojiAttribute else { return }
+            guard let emoji = originalValue(value) as? TextInputTextCustomEmojiAttribute else { return }
             let hidden = textStorage.attribute(TextInputAttributes.spoiler, at: range.location, effectiveRange: nil) as? NSNumber == 1
             if let previous = pending, previous.emoji === emoji, NSMaxRange(previous.range) == range.location {
                 pending = (emoji, NSUnionRange(previous.range, range), previous.hidden || hidden)
@@ -882,7 +884,7 @@ extension ChatInputTextView {
         var quotes: [Value] = []
         var actions: [(TextInputTextQuoteAttribute, NSRange)] = []
         textStorage.enumerateAttribute(TextInputAttributes.quote, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
-            guard let quote = value as? TextInputTextQuoteAttribute else { return }
+            guard let quote = originalValue(value) as? TextInputTextQuoteAttribute else { return }
             guard self.layout.covers(range) else { return }
             var bounds = self.layout.lineBounds(of: range)
             bounds.origin.y += self.textView.textContainerOrigin.y
@@ -958,6 +960,12 @@ extension ChatInputTextView {
         if fields["separator"]?.isTruthy == true { return .separator }
         guard let title = fields["title"]?.asString, let action = fields["action"]?.asString else { return nil }
         return PlatformTextMenuItem(title: _NSLocalizedString(title), action: action, command: fields["shortcut"]?.asString, isChecked: fields["checked"]?.isTruthy)
+    }
+
+    public func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
+        guard let delegate, let plan = editorMenu([]) else { return false }
+        let additions = [plan.formats, plan.translate?.item, plan.settings].compactMap { $0 }
+        return delegate.inputTextShowMenu(additions, commands: commands, event: event)
     }
 
     public func performEditorAction(_ action: String) {
@@ -1056,7 +1064,7 @@ extension ChatInputTextView {
             self.quoteContinuation = nil
             if EditableQuoteContinuationPresentation.appliesPendingQuote(at: quoteContinuation.location, selection: self.textView.selectedRange()) {
                 var typingAttributes = self.textView.typingAttributes
-                typingAttributes[TextInputAttributes.quote] = quoteContinuation.quote
+                typingAttributes[TextInputAttributes.quote] = comparableValue(quoteContinuation.quote)
                 self.textView.typingAttributes = typingAttributes
             }
         }

@@ -7,49 +7,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-public enum BusinessChatCategory {
-    case existingChats
-    case newChats
-    case contacts
-    case nonContacts
-}
-
-public struct BusinessSelectChatsRequest {
-    public let categories: [BusinessChatCategory]
-    public let categoriesTopSeparator: String
-    public let categoriesBottomSeparator: String
-    public let selected: Set<PeerId>
-    public let contacts: Set<PeerId>
-    public let limit: Int
-    public let limitReachedText: String
-    public let excludePeerIds: Set<PeerId>
-    public let callback: ([PeerId]) -> Signal<Never, NoError>
-
-    public init(categories: [BusinessChatCategory],
-                categoriesTopSeparator: String,
-                categoriesBottomSeparator: String,
-                selected: Set<PeerId>,
-                contacts: Set<PeerId>,
-                limit: Int,
-                limitReachedText: String,
-                excludePeerIds: Set<PeerId>,
-                callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
-        self.categories = categories
-        self.categoriesTopSeparator = categoriesTopSeparator
-        self.categoriesBottomSeparator = categoriesBottomSeparator
-        self.selected = selected
-        self.contacts = contacts
-        self.limit = limit
-        self.limitReachedText = limitReachedText
-        self.excludePeerIds = excludePeerIds
-        self.callback = callback
-    }
-}
-
-public extension AppAction where Input == BusinessSelectChatsRequest, Output == Void {
-    static var businessSelectChats: Self { .init("business.selectChats") }
-}
-
 public enum BusinessCustomChats {
     static func openChat(_ context: any AccountContextProtocol, _ mode: ChatMode, action: ChatInitialAction? = nil) {
         LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], native: ["mode": mode, "action": action as Any], presentation: .push)

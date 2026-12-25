@@ -62,4 +62,95 @@ final class ImageDecodeClientCacheTests: XCTestCase {
             XCTAssertEqual(ImageDecodeClient.sentCount - sentBeforePrefetch, 1)
         }
     }
+
+    func testLargePicturesThatDifferOnlyOutsideTheSampledPartsKeepTheirOwnResults() {
+        let position = 4200, service = FakeImageDecodeService()
+        service.onDecode = { _, request, answer in
+            var reply = ImageDecodeReply(width: 1, height: 1)
+            reply.properties = ["input": Int(request.source[request.source.startIndex + position])]
+            reply.pixels = Data([0, 0, 0, 255])
+            (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (1, 1, 4)
+            answer(.message(reply.message))
+        }
+        let first = makePhotoPayload(7, count: 400_000)
+        var second = first
+        second[position] = 8
+        XCTAssertGreaterThan(first.count, ImageDecodeLimits.maximumMainThreadLookupBytes)
+        XCTAssertEqual(ImageDecodeClient.IdentityKey.digest(first), ImageDecodeClient.IdentityKey.digest(second))
+        withFakeClient(service, cachesResults: true, cacheClock: { 0 }) { client, service in
+            func input(_ data: Data) -> Int? { client.decodeSynchronously(data)?.properties["input"] as? Int }
+            XCTAssertNil(input(first))
+            XCTAssertEqual(onBackground { input(first) }, 7)
+            XCTAssertEqual(input(first), 7); XCTAssertNil(input(second))
+            XCTAssertEqual(onBackground { input(second) }, 8)
+            XCTAssertEqual(input(second), 8); XCTAssertNotEqual(input(first), 8)
+            XCTAssertEqual(onBackground { input(first) }, 7)
+            XCTAssertEqual(input(first), 7); XCTAssertNotEqual(input(second), 7)
+            for copy in [Data([UInt8](first)), (Data([1]) + first).dropFirst()] { XCTAssertEqual(onBackground { input(copy) }, 7) }
+            XCTAssertEqual(onBackground { input(second) }, 8)
+            XCTAssertEqual(service.callCount, 2)
+        }
+    }
+
+    func testKeysReadEveryByteOfThePictureAndIgnoreWhereItLies() {
+        for count in [1, 7, 8, 9, 65_535, 65_536, 65_537, 131_085] {
+            let data = Data((0 ..< count).map { UInt8(truncatingIfNeeded: $0 &* 31) }), key = ImageDecodeSessionState.key(data)
+            XCTAssertEqual(ImageDecodeSessionState.key((Data([1, 2, 3]) + data).dropFirst(3)), key)
+            for position in Set([0, 7, 8, 65_535, 65_536, count - 1]) where position < count {
+                var changed = data
+                changed[position] ^= 1
+                XCTAssertNotEqual(ImageDecodeSessionState.key(changed), key)
+            }
+        }
+        let photo = makePhotoPayload(3, count: 300_000), digest = ImageDecodeClient.IdentityKey.digest(photo)
+        XCTAssertEqual(ImageDecodeClient.IdentityKey.digest((Data([1, 2, 3]) + photo).dropFirst(3)), digest)
+        for position in [0, 4_095, 4_096, 4_159, 295_840, 295_904, 299_999] {
+            var changed = photo
+            changed[position] ^= 1
+            XCTAssertNotEqual(ImageDecodeClient.IdentityKey.digest(changed), digest)
+        }
+    }
+
+    func testFramesOfOneFileAreHashedOnceWhenTheCallerKeepsTheKey() {
+        withFakeClient { client, service in
+            let hashes = Locked(0), data = Data(repeating: 9, count: 1024 * 1024)
+            client.payloadKeyForData = { hashes.withLock { $0 += 1 }; return ImageDecodeSessionState.key($0) }
+            onBackground {
+                let film = client.uncached()
+                var key: UInt64?
+                for index in 0 ..< 5 {
+                    XCTAssertNotNil(film.decodeSynchronouslyWithStatus(data, options: ImageDecodeOptions(frameIndex: index), payloadKey: &key).result)
+                }
+                XCTAssertEqual(key, ImageDecodeSessionState.key(data))
+            }
+            XCTAssertEqual(hashes.current, 1); XCTAssertEqual(service.callCount, 5)
+        }
+    }
+
+    func testACrashRefusesOnlyTheFileThatCausedItWhenTheCallerKeepsTheKey() {
+        let service = FakeImageDecodeService(), bad = makePhotoPayload(7, count: 400_000)
+        var good = bad
+        good[4200] = 8
+        service.onDecode = { _, request, answer in
+            answer(request.options.frameIndex == 1 && request.source == bad ? .blamedCrash : FakeImageDecodeService.onePixelReply(request, count: 3))
+        }
+        withFakeClient(service, cachesResults: true, cacheClock: { 0 }) { [good] client, service in
+            onBackground {
+                let film = client.uncached()
+                var badKey: UInt64?, goodKey: UInt64?
+                func frame(_ data: Data, _ index: Int, _ key: inout UInt64?) -> ImageDecodeOutcome {
+                    film.decodeSynchronouslyWithStatus(data, options: ImageDecodeOptions(frameIndex: index), payloadKey: &key)
+                }
+                XCTAssertNotNil(client.decodeSynchronously(bad)); XCTAssertNotNil(client.decodeSynchronously(good))
+                XCTAssertNotNil(frame(bad, 0, &badKey).result); XCTAssertNotNil(frame(good, 0, &goodKey).result)
+                for index in [1, 0] {
+                    guard case .terminalFailure = frame(bad, index, &badKey) else { return XCTFail("must be terminal") }
+                }
+                XCTAssertTrue(client.isPayloadPoisoned(bad)); XCTAssertFalse(client.isPayloadPoisoned(good))
+                XCTAssertNil(client.decodeSynchronously(bad)); XCTAssertNotNil(client.decodeSynchronously(good))
+                XCTAssertNotNil(frame(good, 1, &goodKey).result)
+                XCTAssertEqual(service.callCount, 6)
+            }
+        }
+    }
 }

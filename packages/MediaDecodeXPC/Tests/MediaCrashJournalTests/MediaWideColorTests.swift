@@ -1,4 +1,4 @@
-import MediaDecodeValidation
+@testable import MediaDecodeValidation
 import XCTest
 
 final class MediaWideColorTests: XCTestCase {
@@ -61,6 +61,37 @@ final class MediaWideColorTests: XCTestCase {
                     }
                 }
             }
+        }
+    }
+
+    func testALargePictureIsTheSameAsItsRowsAlone() throws {
+        let width = 1537, height = 771, row = width + 1, luma = width * height, alpha = luma + row * ((height + 1) / 2)
+        for format in [MediaPlaneBuffer.Format.videoRange, .fullRange, .videoRangeAlpha] {
+            let bytes = noise(format, width, height)
+            for primaries in [1, 3] as [Int64] {
+                let film = try buffer(format, width, height, bytes, primaries, 3)
+                for premultiplied in [true, false] where premultiplied || format == .videoRangeAlpha {
+                    var rows: [UInt8] = []
+                    for top in stride(from: 0, to: height, by: 2) {
+                        let lines = top * width ..< min(height, top + 2) * width, chroma = luma + top / 2 * row
+                        var part = Array(bytes[lines] + bytes[chroma ..< chroma + row])
+                        if format == .videoRangeAlpha { part += bytes[alpha + lines.lowerBound ..< alpha + lines.upperBound] }
+                        rows += try buffer(format, width, lines.count / width, part, primaries, 3).bgra(premultiplied: premultiplied)
+                    }
+                    for processors in [1, 4] {
+                        XCTAssertTrue(film.bgra(premultiplied: premultiplied, processors: processors) == rows, "\(format), primaries \(primaries), premultiplied \(premultiplied), \(processors) processors")
+                    }
+                }
+            }
+        }
+    }
+
+    func testLargePicturesAreSplitBetweenTheProcessors() {
+        for (width, height, processors, count) in [(640, 360, 16, 1), (1920, 1080, 16, 7), (3840, 2160, 16, 8), (3840, 2160, 4, 4), (3840, 2160, 1, 1), (8192, 65, 16, 2), (1537, 771, 16, 4), (1, 1, 16, 1)] {
+            let bands = MediaPlaneBuffer.bands(width: width, height: height, processors: processors)
+            XCTAssertEqual(bands.count, count, "\(width)x\(height)")
+            XCTAssertEqual(bands.flatMap { Array($0) }, Array(0 ..< height), "\(width)x\(height)")
+            XCTAssertTrue(bands.allSatisfy { $0.lowerBound % 2 == 0 && !$0.isEmpty }, "\(width)x\(height)")
         }
     }
 

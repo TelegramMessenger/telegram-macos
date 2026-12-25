@@ -4,7 +4,7 @@ import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class CanvasStructuralTests: XCTestCase {
+final class CanvasStructuralTests: AppKitTestCase {
     func makeCanvas(_ paragraphs: [ParagraphBlock]) -> DocumentCanvasSession {
         let v = DocumentCanvasSession()
         v.setParagraphs(paragraphs, width: 300)

@@ -130,7 +130,6 @@ public final class CommunityDialogs: LoomBoundLibrary {
     }
 
     public func open(_ peer: PeerId, message: MessageId?, thread: Int64?) {
-        let navigation = context.bindings.rootNavigation()
         if let message, filter == "publicPosts" || filter == "myMessages",
            let match = searchMessages?.result.messages.first(where: { $0.id == message }),
            AppActions.perform(.chatFocusHashtagSearchMessage, context, (hashtag, filter == "myMessages", match)) == true { return }
@@ -140,7 +139,7 @@ public final class CommunityDialogs: LoomBoundLibrary {
         }
         if let message, AppActions.perform(.chatFocusMessage, context, (peer, .init(messageId: message, string: nil), true, false)) == true { return }
         let animated = context.layout == .single
-        AppActions.perform(.chatListNavigateToChat, context, (navigation, .peer(peer), .init(messageId: message), nil, false, animated, animated ? .push : ViewControllerStyle.none, false))
+        context.openChat(.peer(peer), focus: .init(messageId: message), animated: animated, style: animated ? .push : ViewControllerStyle.none)
     }
 
     private var hashtag: String { query.replacingOccurrences(of: "[#$]", with: "", options: .regularExpression) }

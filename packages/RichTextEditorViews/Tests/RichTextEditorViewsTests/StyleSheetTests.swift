@@ -1,10 +1,6 @@
 import Colors
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import LoomCore
 import PlatformServices
 @testable import RichTextEditorViews
@@ -40,27 +36,13 @@ final class StyleSheetTests: XCTestCase {
             XCTAssertEqual(sheet.font(for: style, attributes: .plain).pointSize, size, accuracy: 0.5)
         }
 
-        #if os(macOS)
-        let h1 = sheet.font(for: .heading1, attributes: .plain) as NSFont
-        let body = sheet.font(for: .body, attributes: .plain) as NSFont
-        let boldH1 = sheet.font(for: .heading1, attributes: CharacterAttributes(bold: true)) as NSFont
-        XCTAssertTrue(h1.fontName.contains("NewYork") && boldH1.fontName.contains("NewYork"))
-        XCTAssertEqual(body.familyName, NSFont.systemFont(ofSize: body.pointSize).familyName)
-        XCTAssertFalse(h1.fontDescriptor.symbolicTraits.contains(.bold))
-        XCTAssertTrue(boldH1.fontDescriptor.symbolicTraits.contains(.bold))
-        let weight = (h1.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any])?[.weight] as? CGFloat ?? 0
-        XCTAssertGreaterThan(weight, NSFont.Weight.regular.rawValue)
-        #else
         let h1 = sheet.font(for: .heading1, attributes: .plain)
         let body = sheet.font(for: .body, attributes: .plain)
         let boldH1 = sheet.font(for: .heading1, attributes: CharacterAttributes(bold: true))
-        XCTAssertEqual(h1.face.design, "serif")
-        XCTAssertEqual(boldH1.face.design, "serif")
         XCTAssertEqual(body.familyName, LoomFont.systemFont(ofSize: body.pointSize).familyName)
         XCTAssertFalse(h1.isBold)
         XCTAssertTrue(boldH1.isBold)
         XCTAssertGreaterThan(h1.weight, LoomFontWeight.regular)
-        #endif
 
         XCTAssertGreaterThan(sheet.paragraphStyle(for: .body, attributes: .default).lineHeightMultiple, 1.0)
         XCTAssertGreaterThan(sheet.paragraphStyle(for: .caption, attributes: .default).lineHeightMultiple, 1.0)

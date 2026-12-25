@@ -26,11 +26,9 @@ let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let macPackages: [Package.Dependency] = portableOnly ? [] : [
     .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
     .package(name: "PlatformMac", path: "../PlatformMac"),
-    .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
 ]
 let macMedia: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "AssetBytes", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-    .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: .when(platforms: [.macOS])),
 ]
 
 let media: Target = .target(
@@ -123,7 +121,7 @@ let portableTargets: [Target] = [
                 sources: ["MediaPlaybackControlCenterTests.swift", "WindowsPlaybackOwnerTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
 ]
 let resultRules: [Target.Dependency] = engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")]
-let trimming: [Target.Dependency] = [signals] + loom
+let trimming: [Target.Dependency] = [signals, .product(name: "Colors", package: "Strings")] + loom
 let streaming: [Target.Dependency] = [.byName(name: "HLSPlayback")] + engineModules
 let engineTargets: [Target] = [
     .target(name: "InlineResultRules", dependencies: resultRules, path: "InlineResultRules"),

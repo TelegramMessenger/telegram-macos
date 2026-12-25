@@ -74,22 +74,3 @@ final class MacTextFlow: NSObject, PlatformTextFlow, NSTextStorageDelegate {
 
     func paint(at origin: CGPoint) -> Any { LoomContextPaint.text(LoomContextText(manager, at: origin)) }
 }
-
-final class MacTextScroller: PlatformTextScroller {
-    private let view = ScrollView()
-    var surface: PlatformHost { view }
-
-    init() {
-        view.layer?.backgroundColor = nil
-        view.contentView.drawsBackground = false
-    }
-
-    var content: PlatformHost? {
-        get { view.documentView }
-        set { view.documentView = (newValue as? LoomHost)?.appKitView }
-    }
-    var showsBar: Bool {
-        get { view.hasVerticalScroller }
-        set { view.hasVerticalScroller = newValue }
-    }
-}

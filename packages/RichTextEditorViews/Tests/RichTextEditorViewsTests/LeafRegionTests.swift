@@ -4,7 +4,7 @@ import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class LeafRegionTests: XCTestCase {
+final class LeafRegionTests: AppKitTestCase {
     func testCaretLookupsMatchDocumentOrderAroundMediaContainersAndButtons() throws {
         let view = DocumentCanvasSession()
         let button = ButtonRef(label: [TextRun(text: "Go")], action: .url("https://example.org"))

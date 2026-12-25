@@ -8,10 +8,4 @@ public enum LockdownDialogsLoomScreens {
         { call, target, duration, event in (call.host() as LockdownConfirmationSession?)?.slider.slide(to: CGFloat(target), duration: duration) { if !event.isEmpty { call.send(event, []) } } },
         { call, active in (call.host() as LockdownConfirmationSession?)?.slider.setInteracting(active) }
     )
-
-    public static func register() {
-        LockdownConfirmationEntry.handler = { window, title, information, action, _, completion in
-            presentLockdownActionConfirmation(for: window, title: title, information: information, action: action, completion: completion)
-        }
-    }
 }

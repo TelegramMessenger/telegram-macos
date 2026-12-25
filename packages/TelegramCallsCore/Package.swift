@@ -73,12 +73,12 @@ let wholeDependencies: [Package.Dependency] = withoutEngine ? [] : systemDepende
     .package(name: "SharedCore", path: "../SharedCore"),
     .package(name: "Loom", path: "../Loom"),
     .package(name: "BroadcastPlayback", path: "../BroadcastPlayback"), .package(name: "HLSPlayback", path: "../HLSPlayback"),
-    .package(name: "MediaPlayerCore", path: "../MediaPlayerCore"),
+    .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "MediaPlayerCore", path: "../MediaPlayerCore"),
     .package(name: "TelegramTheme", path: "../TelegramTheme"),
     .package(name: "TelegramContext", path: "../TelegramContext"),
     .package(name: "TelegramUtils", path: "../TelegramUtils"),
 ]
-let macOnlyTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")]
+let macOnlyTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), .product(name: "PlatformMac", package: "PlatformMac")]
 let macSettings: [SwiftSetting] = portableOnly ? [] : [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])]
 let wholeTargets: [Target] = withoutEngine ? [] : [
     .target(name: "CallSessions",
@@ -93,7 +93,7 @@ let wholeTargets: [Target] = withoutEngine ? [] : [
             "CallDeviceRouting", "CallEngine", "CallRules", "CallSessions", .product(name: "CallParts", package: "CallsMediaIsolation"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "BroadcastPlayback", package: "BroadcastPlayback"),
-            .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
+            .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
             .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
             .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
             .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
@@ -111,7 +111,7 @@ let linkedTests: [Target] = portableOnly && (withoutEngine || callsLibrary.isEmp
     .testTarget(name: "TelegramCallsCoreTests",
         dependencies: [
             "CallEngine", "TelegramCallsCore",
-            .product(name: "SharedCore", package: "SharedCore"), .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
+            .product(name: "SharedCore", package: "SharedCore"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
         ] + macOnlyTests,

@@ -26,6 +26,7 @@ PINS = {
     "ffmpeg": PROJECTS / "ffmpeg/ffmpeg/build.sh",
 }
 FFMPEG = ("opus", "vpx", "openh264", "dav1d", "ffmpeg")
+FFMPEG_TOOLS = {"clang-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl"}
 PORTABLE_CODECS = {"alac_at": "alac", "gsm_ms_at": "gsm_ms", "aac_at": "aac"}
 DOWNLOADS = {"openssl": PROJECTS / "openssl", "opus": IOS / "third-party/opus"}
 TREES = {
@@ -125,7 +126,7 @@ def ffmpeg_formats():
     shared = [flag for flag in flags if re.match(r"--enable-(av\w+|swresample|lib\w+|bsf=|decoder=|demuxer=|encoder=|muxer=|parser=|protocol=)", flag)]
     names = re.compile("|".join(PORTABLE_CODECS))
     chosen = [names.sub(lambda name: PORTABLE_CODECS[name[0]], flag) for flag in shared]
-    return " ".join(["--disable-all", "--disable-everything", "--disable-autodetect", "--disable-doc", "--disable-debug", *chosen, "--enable-libopenh264", "--enable-encoder=libopenh264", "--enable-zlib"])
+    return " ".join(["--disable-all", "--disable-everything", "--disable-autodetect", "--disable-doc", "--disable-debug", *chosen, "--enable-libopenh264", "--enable-encoder=libopenh264", "--enable-bsf=hevc_mp4toannexb", "--enable-zlib"])
 
 
 def unpack(archive, checksum, target):
@@ -177,7 +178,7 @@ def clean_environment(output, known):
 
 
 def check(arch, names=tuple(RECIPES)):
-    missing = {package for tool, package in TOOLS.items() if shutil.which(tool) is None}
+    missing = {package for tool, package in TOOLS.items() if ("tde2e" in names or tool in FFMPEG_TOOLS) and shutil.which(tool) is None}
     if not native(arch) and shutil.which(f"qemu-{MACHINES[arch]}-static") is None:
         missing.add("qemu-user-static")
     if missing:
