@@ -66,15 +66,15 @@ public protocol HostProvider: AnyObject {
     func pageStrip() -> PageStrip
     func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool
     func layerMount(_ layer: LoomHostLayer, frame: CGRect) -> LayerMount
-    #if os(macOS)
-    func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow
     func openMenuFrames(in window: PlatformWindow) -> [CGRect]
-    func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow
-    func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow
-    func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow
     func picture(_ image: LoomImage) -> PlatformImage
     func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect?
     func mountFilling(_ layer: LoomHostLayer, in slot: LoomHostLayer) -> SimpleLayer
+    #if os(macOS)
+    func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow
+    func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow
+    func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow
+    func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow
     #endif
 }
 
@@ -109,8 +109,8 @@ public extension AssistantContextResolver {
         (window as? LoomPlatformWindow).flatMap { resolve(in: $0, atWindowPoint: point) }
     }
 }
+#endif
 
 public extension PlatformWindow {
     var openMenuFrames: [CGRect] { Hosts.current.openMenuFrames(in: self) }
 }
-#endif
