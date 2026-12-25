@@ -38,10 +38,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 16250 | Legend | 210 | 124 | 3967 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13091 | Legend | 757 | 118 | 1574 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13097 | Legend | 758 | 118 | 1574 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
-| 5 | [@lincoln-study](https://github.com/lincoln-study) | 6784 | Legend | 119 | 70 | 631 |
+| 5 | [@lincoln-study](https://github.com/lincoln-study) | 6832 | Legend | 119 | 70 | 679 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 6484 | Legend | 163 | 42 | 1621 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
