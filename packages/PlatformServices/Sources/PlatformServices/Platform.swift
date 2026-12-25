@@ -29,7 +29,7 @@ public protocol PlatformServicing: AnyObject {
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
-    var mediaFiles: PlatformMediaFiles { get }
+    var mediaFiles: PlatformMediaFiles? { get }
     var capturePermissions: PlatformCapturePermissions { get }
     var captureProtection: PlatformCaptureProtection { get }
     var captureDevices: PlatformCaptureDevices { get }
@@ -106,12 +106,12 @@ public extension PlatformServicing {
     func makeVideoTransfer() -> PlatformVideoTransfer? { nil }
     func makeVideoFramePool() -> PlatformVideoFramePool? { nil }
     func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>? { nil }
-    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { nil }
-    var sampleBuffers: (any PlatformSampleBuffers)? { nil }
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { Platform.samplePlayback?.makeSampleSynchronizer(videoDisplay: videoDisplay) }
+    var sampleBuffers: (any PlatformSampleBuffers)? { Platform.samplePlayback?.sampleBuffers }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool { false }
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
-    var mediaFiles: PlatformMediaFiles { IsolatedMediaFiles(service: isolatedService(.mediaFiles)) }
+    var mediaFiles: PlatformMediaFiles? { nil }
     var pictures: PlatformPictures { HeadlessPictures() }
     var audio: PlatformAudio { UnavailableAudio() }
     var callSound: PlatformCallSound { UnavailableCallSound() }

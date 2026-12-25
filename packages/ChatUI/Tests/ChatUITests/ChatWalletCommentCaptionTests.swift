@@ -1,6 +1,6 @@
 import Foundation
 import InputTextView
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors; import FoundationUtils
 import XCTest
 @testable import ChatUI
 

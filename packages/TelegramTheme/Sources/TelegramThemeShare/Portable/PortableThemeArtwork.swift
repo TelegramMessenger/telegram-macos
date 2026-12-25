@@ -1,0 +1,1 @@
+../../TelegramTheme/Portable/PortableThemeArtwork.swift

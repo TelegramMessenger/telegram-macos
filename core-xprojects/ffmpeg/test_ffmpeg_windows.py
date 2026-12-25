@@ -1,0 +1,46 @@
+import re
+import shlex
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ffmpeg_windows as windows
+
+
+class FFmpegWindowsTests(unittest.TestCase):
+    def setUp(self):
+        self.mac = windows.PINS["ffmpeg"].read_text()
+
+    def test_it_has_every_decoder_of_the_mac(self):
+        flags = shlex.split(windows.components(self.mac))
+        names = {kind: set(value.split(",")) for kind, value in (flag.removeprefix("--enable-").split("=") for flag in flags)}
+        self.assertEqual(set(names), set(windows.COMPONENTS))
+        for kind in windows.COMPONENTS:
+            mac = set(re.search(rf"--enable-{kind}=(\S+)", self.mac)[1].split(","))
+            self.assertEqual({windows.WITHOUT_APPLE.get(name, name) for name in mac}, names[kind])
+        self.assertFalse([name for name in set().union(*names.values()) if name.endswith("_at") or "videotoolbox" in name])
+
+    def test_a_copy_has_unix_line_endings_and_the_same_binary_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, target = Path(folder, "source"), Path(folder, "target")
+            (source / "inside").mkdir(parents=True)
+            (source / ".git").write_text("gitdir")
+            (source / "inside/configure").write_bytes(b"#!/bin/sh\r\nexit 0\r\n")
+            (source / "clip.bin").write_bytes(b"\0\r\n\1")
+            windows.copy(source, target)
+            self.assertEqual((target / "inside/configure").read_bytes(), b"#!/bin/sh\nexit 0\n")
+            self.assertEqual((target / "clip.bin").read_bytes(), b"\0\r\n\1")
+            self.assertFalse((target / ".git").exists())
+
+    def test_every_recipe_has_its_libraries_and_headers(self):
+        self.assertEqual(set(windows.RECIPES), set(windows.LIBRARIES))
+        self.assertEqual(set(windows.RECIPES), set(windows.HEADERS))
+        known = {"jobs": 4, "output": "C:/out", "c": windows.C_FLAGS, "components": windows.components(self.mac)}
+        for line in windows.RECIPES["ffmpeg"] + windows.RECIPES["vpx"]:
+            self.assertIn(shlex.split(line.format(**known))[0], windows.TOOLS)
+
+
+if __name__ == "__main__":
+    unittest.main()

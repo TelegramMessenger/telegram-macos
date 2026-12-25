@@ -220,10 +220,8 @@ final class WebappBrowserSession {
         guard !started else { return }
         started = true
         Platform.current.webViews?.clearCache()
-        actionsDisposable.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] appearance in
-            guard let self else { return }
-            self.pages.values.forEach { $0.updateLocalizationAndTheme(theme: appearance.presentation) }
-            self.updateState { $0.themeVersion += 1 }
+        actionsDisposable.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
+            self?.updateState { $0.themeVersion += 1 }
         }))
         if let initialTab {
             insertTab(initialTab, inheritedOrigin: initialAnalyticsOrigin, uniqueId: initialUniqueId)
@@ -584,7 +582,6 @@ final class WebappBrowserPageEntry {
     func add(_ tab: BrowserTabData.Data) -> Bool { analyticsOrigin.perform { page?.add(tab) ?? false } }
     func cancelPendingPageActions() { analyticsOrigin.perform { page?.cancelPendingPageActions() } }
     func fullscreenChanged(_ isFullscreen: Bool) { page?.fullscreenChanged(isFullscreen) }
-    func updateLocalizationAndTheme(theme: PresentationTheme) { controller?.updateLocalizationAndTheme(theme: theme) }
 
     func startLoading() {
         let presentation = analyticsOrigin.context.beginPresentation(); defer { presentation.end() }

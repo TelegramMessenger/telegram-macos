@@ -10,6 +10,10 @@ int32_t platform_windows_audio_write(platform_windows_audio_stream *stream, cons
 void platform_windows_audio_interrupt(platform_windows_audio_stream *stream);
 void platform_windows_audio_close(platform_windows_audio_stream *stream);
 
+#ifdef _WIN32
+int32_t platform_windows_call_device_id(int32_t capture, uint16_t *output, int32_t capacity);
+#endif
+
 int32_t platform_windows_audio_default_id(uint16_t *units, int32_t capacity);
 double platform_windows_audio_monotonic_time(void);
 

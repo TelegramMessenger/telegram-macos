@@ -10,7 +10,7 @@ final class FormatterCacheTests: XCTestCase {
         let reference = DateFormatter()
         reference.timeStyle = .short
         reference.timeZone = TimeZone(secondsFromGMT: 0)
-        for identifier in ["UTC", "America/Los_Angeles", "Asia/Kathmandu", "Asia/Dubai"] {
+        for identifier in ["UTC", "America/Los_Angeles", "Pacific/Chatham", "Asia/Dubai"] {
             NSTimeZone.default = TimeZone(identifier: identifier)!
             for minute in [0, 1, 719, 720, 754, 1439] {
                 let date = Date(timeIntervalSinceReferenceDate: Double(minute * 60))

@@ -18,7 +18,7 @@ let portableOnly = true
 let onMac = TargetDependencyCondition.when(platforms: [.macOS])
 let offMac = TargetDependencyCondition.when(platforms: [.linux, .windows])
 
-var package = Package(
+let package = Package(
     name: "CallVideoLayer",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -63,8 +63,9 @@ if portableOnly {
     let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
     if engine.isEmpty || !FileManager.default.fileExists(atPath: here.appendingPathComponent("../Loom/Package.swift").standardized.path) {
-        package = Package(name: "CallVideoLayer", products: [.library(name: "CallVideoCore", targets: ["CallVideoCore"])],
-                          dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: videoCoreTargets)
+        package.products.removeAll { $0.name != "CallVideoCore" }
+        package.dependencies.removeAll { $0.name != "PlatformServices" }
+        package.targets = videoCoreTargets
     } else {
         let native = ["PlatformMac", "LoomAppKit", "MetalEngine", "TgVoipWebrtc", "YuvConversion"]
         let added: [Target.Dependency] = [.product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "SwiftSignalKit", package: "TelegramEngine")]

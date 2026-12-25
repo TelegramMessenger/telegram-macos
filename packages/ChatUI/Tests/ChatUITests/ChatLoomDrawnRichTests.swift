@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 import LoomCore
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors; import FoundationUtils
 import Postbox
 import TelegramCore
 @testable import ChatDrawnRows

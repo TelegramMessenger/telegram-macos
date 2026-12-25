@@ -50,7 +50,7 @@ final class VideoRenderUploadTests: XCTestCase {
             let small = Data(repeating: 0x42, count: size)
             let smallUrl = try file(small)
             var s = VideoRenderUploadState(), r = Data(), c = 0
-            try record(&s, event: .progress(path: smallUrl.path, size: Int64(size), headerSize: 32 * 1024), path: smallUrl.path, bytes: &r, completions: &c)
+            try record(&s, event: .progress(path: smallUrl.path, size: Int64(size), headerSize: 32_768), path: smallUrl.path, bytes: &r, completions: &c)
             XCTAssertTrue(r.isEmpty)
             try record(&s, event: .completed(true), path: smallUrl.path, bytes: &r, completions: &c)
             XCTAssertEqual(r, small); XCTAssertEqual(c, 1)
@@ -59,7 +59,7 @@ final class VideoRenderUploadTests: XCTestCase {
         let boundedSrc = Data(repeating: 0x55, count: 11 * 1024 * 1024 + 333)
         let initial = try file(boundedSrc), final = try file(boundedSrc + Data([1, 2, 3]))
         var bState = VideoRenderUploadState(), chunks: [(Int64, Int)] = [], complete = false
-        try bState.update(.progress(path: initial.path, size: Int64(boundedSrc.count), headerSize: 32 * 1024), finalPath: final.path) {
+        try bState.update(.progress(path: initial.path, size: Int64(boundedSrc.count), headerSize: 32_768), finalPath: final.path) {
             if case let .data(offset, data) = $0 { chunks.append((offset, data.count)) }
         }
         XCTAssertGreaterThan(try XCTUnwrap(chunks.first).1, 10 * 1024 * 1024)
@@ -88,18 +88,18 @@ final class VideoRenderUploadTests: XCTestCase {
         let capture: (VideoRenderUploadChunk) -> Void = { if case .complete = $0 { completed = true } }
         XCTAssertThrowsError(try state.update(.completed(false), finalPath: url.path, emit: capture))
         XCTAssertThrowsError(try state.update(.completed(true), finalPath: url.path + ".missing", emit: capture))
-        try state.update(.progress(path: url.path, size: 12 * 1024 * 1024, headerSize: 32 * 1024), finalPath: url.path, emit: capture)
-        XCTAssertThrowsError(try state.update(.progress(path: url.path, size: 100, headerSize: 32 * 1024), finalPath: url.path, emit: capture))
-        XCTAssertThrowsError(try state.update(.progress(path: url.path, size: 12 * 1024 * 1024, headerSize: 1024 * 1024), finalPath: url.path) { _ in })
-        XCTAssertThrowsError(try state.update(.progress(path: url.path + ".other", size: 12 * 1024 * 1024, headerSize: 32 * 1024), finalPath: url.path) { _ in })
+        try state.update(.progress(path: url.path, size: 12_582_912, headerSize: 32_768), finalPath: url.path, emit: capture)
+        XCTAssertThrowsError(try state.update(.progress(path: url.path, size: 100, headerSize: 32_768), finalPath: url.path, emit: capture))
+        XCTAssertThrowsError(try state.update(.progress(path: url.path, size: 12_582_912, headerSize: 1_048_576), finalPath: url.path) { _ in })
+        XCTAssertThrowsError(try state.update(.progress(path: url.path + ".other", size: 12_582_912, headerSize: 32_768), finalPath: url.path) { _ in })
         try Data([1, 2, 3]).write(to: url)
         XCTAssertThrowsError(try state.update(.completed(true), finalPath: url.path, emit: capture))
         XCTAssertFalse(completed)
 
         let badUrl = try file(Data(repeating: 1, count: 12 * 1024 * 1024))
-        for header: Int64 in [0, 13 * 1024 * 1024, Int64(Int32.max) + 1] {
+        for header: Int64 in [0, 13_631_488, Int64(Int32.max) + 1] {
             var s = VideoRenderUploadState(), emitted = false
-            XCTAssertThrowsError(try s.update(.progress(path: badUrl.path, size: 12 * 1024 * 1024, headerSize: header), finalPath: badUrl.path) { _ in emitted = true })
+            XCTAssertThrowsError(try s.update(.progress(path: badUrl.path, size: 12_582_912, headerSize: header), finalPath: badUrl.path) { _ in emitted = true })
             XCTAssertFalse(emitted)
         }
         let registry = PendingVideoRenders()
@@ -135,7 +135,7 @@ final class VideoRenderUploadTests: XCTestCase {
         queue.async { gate.wait() }
         let queued = expectation(description: "queued"); queued.expectedFulfillmentCount = 2
         let dQueued = (try XCTUnwrap(registry.events(for: hintPath)) |> deliverOn(queue)).start(next: { _ in XCTAssertEqual(streamingVideoHeaderSize(path: hintPath), 1048624); queued.fulfill() })
-        pipe.putNext(.progress(path: hintPath + ".writing", size: 12 * 1024 * 1024, headerSize: 1048624))
+        pipe.putNext(.progress(path: hintPath + ".writing", size: 12_582_912, headerSize: 1048624))
         XCTAssertTrue(sawProgress)
         pipe.putNext(.completed(true))
         var replayed: Bool?

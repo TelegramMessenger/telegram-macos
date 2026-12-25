@@ -17,7 +17,7 @@
       "canUnmute": true,
       "flatWaves": false
     },
-    "clockText": "02:14"
+    "callStatus": { "kind": "speaker", "name": "02:14" }
   },
   "scenarios": {
     "privateMuted": {

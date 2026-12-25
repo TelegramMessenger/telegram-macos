@@ -1,0 +1,35 @@
+import FoundationUtils
+import LoomCore
+import TelegramUtils
+import XCTest
+@testable import TelegramStart
+
+final class StartLibrariesTests: XCTestCase {
+    private let libraries = StartLibraries.registry { _, _ in nil }
+
+    private func text(_ name: String, _ arguments: Value...) -> String { libraries.callPure(name, arguments).text }
+
+    func testDocumentsGetTheDatesOfTheApp() {
+        for timestamp: Int32 in [1_700_000_000, Int32(Date().timeIntervalSince1970) - 60] {
+            XCTAssertFalse(text("app.fullDate", .int(Int(timestamp))).isEmpty)
+            XCTAssertEqual(text("app.fullDate", .int(Int(timestamp))), stringForFullDate(timestamp: timestamp))
+            XCTAssertFalse(text("app.listDate", .int(Int(timestamp))).isEmpty)
+            XCTAssertEqual(text("app.listDate", .int(Int(timestamp))), DateUtils.string(forMessageListDate: timestamp))
+        }
+    }
+
+    func testADateMomentHasATitleAndATime() {
+        guard case let .record(moment) = libraries.callPure("app.dateMoment", [.int(1_700_000_000)]) else { return XCTFail() }
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+
+        XCTAssertFalse(DateSelectorUtil.formatDay(date).isEmpty)
+        XCTAssertEqual(moment["title"], .string(DateSelectorUtil.formatDay(date)))
+        XCTAssertEqual(moment["time"], .string(DateSelectorUtil.shortFormatTime(date)))
+    }
+
+    func testDistancesAndLinksAreKnown() {
+        XCTAssertFalse(text("app.formatDistance", 1500).isEmpty)
+        XCTAssertEqual(libraries.callPure("app.urlDetect", ["https://telegram.org/faq"]), "https://telegram.org/faq")
+        XCTAssertEqual(libraries.callPure("app.urlDetect", ["see telegram.org"]), .null)
+    }
+}

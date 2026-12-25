@@ -58,6 +58,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
     private let savedMedia: () -> SavedMedia?
     private var openMedia: ((Int32) -> Void)?
     private let totals = MetaDisposable()
+    private let appearance = MetaDisposable()
 
     public init(context: Context, onSelect: @escaping (Int64?, MessageId?) -> Void, savedMedia: @escaping () -> SavedMedia? = { nil }) {
         self.savedMedia = savedMedia
@@ -108,6 +109,10 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 screen.onEvent = { [weak self] name, args in self?.handleLoomEvent(name, args) }
             }
         }
+        appearance.set(appearanceSignal.start(next: { [weak self] _ in
+            guard let self, let content = self.content else { return }
+            self.update(items: content.items, selectedThreadId: content.selectedThreadId, kind: content.kind, parentPeer: content.parentPeer)
+        }))
         inputActivities.set((context.account.allPeerInputActivities() |> mapToSignal { values in
             context.account.postbox.transaction { transaction -> [PeerActivitySpace: [PeerListState.InputActivities.Activity]] in
                 values.mapValues { entries in
@@ -126,10 +131,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 self.update(items: content.items, selectedThreadId: content.selectedThreadId, kind: content.kind, parentPeer: content.parentPeer)
             }
         }))
-    }
-
-    public func updateLocalizationAndTheme(theme _: PresentationTheme) {
-        if let content { update(items: content.items, selectedThreadId: content.selectedThreadId, kind: content.kind, parentPeer: content.parentPeer) }
     }
 
     public func setBackingScale(_ scale: CGFloat) { _ = screen?.handle("setSmoothText", [.bool(scale == 1)]) }
@@ -159,6 +160,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         topicIcons.dispose()
         inputActivities.dispose()
         totals.dispose()
+        appearance.dispose()
     }
 
     public func selectSearchResult() { searchSession?.openKeyboardSelection() }

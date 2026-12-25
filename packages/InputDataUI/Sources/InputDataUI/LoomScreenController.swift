@@ -459,12 +459,12 @@ public enum LoomScreenCatalog {
 }
 public protocol LoomPageContent: AnyObject {
     func pageLoaded()
-    func pageThemeChanged(_ theme: PresentationTheme)
 }
 public protocol LoomPageSession: LoomPageContent, LoomPageFocusing {
     var swipeBackUsesDistanceThreshold: Bool { get }
     var backTitle: String? { get }
     var pageTheme: PresentationTheme? { get }
+    func pageThemeChanged()
     func pageResized(_ size: NSSize)
     func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, transition: ContainedViewLayoutTransition)
     func windowKeyChanged(_ active: Bool)
@@ -1358,7 +1358,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? false }
     open override func applyAppearance(_ theme: AnyObject) {
         guard let theme = (theme as? PresentationTheme).map({ navigationSession?.pageTheme ?? $0 }) else { return }
-        defer { pageSession?.pageThemeChanged(theme) }
+        defer { navigationSession?.pageThemeChanged() }
         let language = appAppearance.language
         if appliedTheme === theme, appliedLanguage === language, loomView != nil { return }
         let languageChanged = appliedLanguage !== language

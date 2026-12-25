@@ -86,9 +86,11 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)
     }
 
-    var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers }
+    var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers ?? Platform.samplePlayback?.sampleBuffers }
 
-    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay) }
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
+        (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay) ?? Platform.samplePlayback?.makeSampleSynchronizer(videoDisplay: videoDisplay)
+    }
 
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { (videoSamples as? PlatformServicing)?.sampleVideoLayer(nativeLayer) }
 
@@ -433,9 +435,15 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { appearance?.effectiveAppearance ?? .light }
-    var accentColor: PlatformDeviceRGBA?
+    private var assignedAccentColor: PlatformDeviceRGBA?
+    var accentColor: PlatformDeviceRGBA? {
+        get { assignedAccentColor ?? (appearance as? PlatformAccentSource)?.platformAccentColor }
+        set { assignedAccentColor = newValue }
+    }
     func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
-    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor { PlatformColor(red: 0, green: 122.0 / 255, blue: 1) }
+    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
+        PlatformSystemColorValues.color(color, appearance: appearance ?? effectiveAppearance, accent: accentColor ?? Platform.current.application.accentColor)
+    }
     func hasWindow(named name: String) -> Bool { windows.hasWindow(named: name) }
 
     let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0

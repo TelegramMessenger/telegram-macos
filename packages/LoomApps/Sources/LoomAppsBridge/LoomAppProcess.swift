@@ -2,16 +2,24 @@ import Foundation
 import LoomAppsCore
 #if os(Windows)
 import IsolatedProcess
+#endif
 
 final class LoomAppProcess {
+    #if os(Windows)
     static let bundledPath = "loom-app-host.exe"
+    private let process: IsolatedProgram
+    #else
+    static let bundledPath = "Contents/Helpers/\(LoomAppsManager.helperName).app/Contents/MacOS/\(LoomAppsManager.helperName)"
+    private static let environmentKeys = ["HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "PATH"]
+    private let process = Process()
+    #endif
     let channel: LoomAppChannel
-    private let program: IsolatedProgram
 
-    var processIdentifier: Int32 { program.processIdentifier }
-    var isRunning: Bool { program.isRunning }
+    var processIdentifier: Int32 { process.processIdentifier }
+    var isRunning: Bool { process.isRunning }
 
     init(helper: URL, arguments: [String], label: String, onEnd: @escaping (String) -> Void) throws {
+        #if os(Windows)
         let folder = helper.deletingLastPathComponent()
         var channel: LoomAppChannel?
         let program = IsolatedProgram(path: helper.path, files: Self.files(in: folder), showsWindow: !arguments.contains("--headless"), connect: { input, output in
@@ -24,29 +32,9 @@ final class LoomAppProcess {
         guard let program, let channel else {
             throw LoomAppStoreError("helper_failed", "Could not start the app in its own protected process.")
         }
-        self.program = program
+        self.process = program
         self.channel = channel
-    }
-
-    func terminate() { program.terminate() }
-
-    private static func files(in folder: URL) -> [String] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.filter { $0.hasPrefix("Loom") && $0.hasSuffix(".resources") }.map { folder.appendingPathComponent($0).path }
-    }
-}
-#else
-
-final class LoomAppProcess {
-    static let bundledPath = "Contents/Helpers/\(LoomAppsManager.helperName).app/Contents/MacOS/\(LoomAppsManager.helperName)"
-    private static let environmentKeys = ["HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "PATH"]
-    let channel: LoomAppChannel
-    private let process = Process()
-
-    var processIdentifier: Int32 { process.processIdentifier }
-    var isRunning: Bool { process.isRunning }
-
-    init(helper: URL, arguments: [String], label: String, onEnd: @escaping (String) -> Void) throws {
+        #else
         let input = Pipe()
         let output = Pipe()
         process.executableURL = helper
@@ -75,8 +63,15 @@ final class LoomAppProcess {
         }
         output.fileHandleForReading.closeFile()
         input.fileHandleForWriting.closeFile()
+        #endif
     }
 
     func terminate() { process.terminate() }
+
+    #if os(Windows)
+    private static func files(in folder: URL) -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasPrefix("Loom") && $0.hasSuffix(".resources") }.map { folder.appendingPathComponent($0).path }
+    }
+    #endif
 }
-#endif

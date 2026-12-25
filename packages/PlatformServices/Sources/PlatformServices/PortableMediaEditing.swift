@@ -10,7 +10,7 @@ public struct PlatformMediaSampleMaker {
     }
 }
 
-private final class MediaCancellation {
+final class MediaCancellation {
     private let lock = NSLock()
     private var cancelled = false
     var isCancelled: Bool { lock.withLock { cancelled } }
