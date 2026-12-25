@@ -26,6 +26,17 @@ let galleryRulesTests: Target = .testTarget(
     name: "GalleryRulesTests",
     dependencies: ["GalleryRules", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")])
 
+let playerLibraries = ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia", "TelegramMediaImages"]
+let macPlayer: [Target.Dependency] = portableOnly ? [] : [
+    .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: .when(platforms: [.macOS])),
+]
+let galleryPlayer: Target = .target(
+    name: "GalleryPlayer",
+    dependencies: [.product(name: "LoomUI", package: "Loom")] + playerLibraries.map { .product(name: $0, package: $0) } + macPlayer)
+let galleryPlayerTests: Target = .testTarget(
+    name: "GalleryPlayerTests",
+    dependencies: ["GalleryPlayer"] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) })
+
 let package: Package
 if !portableOnly {
 let deps: [(String, String)] = [
@@ -44,7 +55,6 @@ let deps: [(String, String)] = [
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("InputTextView", "../InputTextView"),
-    ("TelegramMediaPlayer", "../../submodules/telegram-ios/submodules/MediaPlayer"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
@@ -62,13 +72,17 @@ package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
+        .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: recognition + [
         galleryRules,
         galleryRulesTests,
+        galleryPlayer,
+        galleryPlayerTests,
         .target(
             name: "GalleryUI",
             dependencies: [
+                "GalleryPlayer",
                 "GalleryRules",
                 "GalleryRecognitionModel",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
@@ -84,6 +98,7 @@ package = Package(
         .testTarget(
             name: "GalleryUITests",
             dependencies: [
+                "GalleryPlayer",
                 "GalleryUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
@@ -101,14 +116,9 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "GalleryUI", dependencies: [
-    .package(name: "HLSPlayback", path: "../HLSPlayback"), .package(name: "RangeSet", path: "../../submodules/telegram-ios/submodules/Utils/RangeSet"),
-], targets: recognition + [
+package = Package(name: "GalleryUI", targets: recognition + [
     galleryRules,
     galleryRulesTests,
-    .target(name: "GalleryUI", dependencies: ["HLSPlayback", "RangeSet"], path: "Sources/GalleryUI", exclude: ["Loom"],
-            sources: ["HLSNative/HLSBufferingStatus.swift", "HLSNative/HLSNativePartFile.swift"]),
-    .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests", sources: ["HLSNativePartFileTests.swift"]),
     .target(name: "FilePreviewRules"),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])
@@ -124,9 +134,8 @@ if engine.isEmpty {
         "VideoCaptions/VideoCaptionsReaderTests.swift", "VideoCaptions/VideoCaptionsSessionTests.swift",
     ]
 } else {
-    package.products = [.library(name: "GalleryRules", targets: ["GalleryRules"])]
-    package.dependencies = ["HLSPlayback", "Loom", "PlatformServices", "SharedCore"].map { .package(name: $0, path: "../" + $0) }
-        + [.package(name: "TelegramEngine", path: engine)]
-    package.targets.first { $0.name == "GalleryUI" }?.dependencies = ["HLSPlayback", .product(name: "RangeSet", package: "TelegramEngine")]
+    package.products = ["GalleryPlayer", "GalleryRules"].map { .library(name: $0, targets: [$0]) }
+    package.dependencies = (["Loom", "PlatformServices"] + playerLibraries).map { .package(name: $0, path: "../" + $0) }
+    package.targets += [galleryPlayer, galleryPlayerTests]
 }
 }

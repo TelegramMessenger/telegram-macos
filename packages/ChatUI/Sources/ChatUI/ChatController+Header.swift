@@ -156,6 +156,11 @@ extension ChatController {
         }
     }
 
+    func readDraft() {
+        guard appliedInitialHistory else { return }
+        chatInteraction.readStoredDraft(scrollState: immediateScrollState()) { [weak self] in self?.nextTransaction.with { $0 == nil } ?? false }
+    }
+
     private var titlePeer: Signal<PeerView?, NoError> {
         let mode = self.mode, peerId = chatInteraction.peerId, ownId = context.peerId
         let followedId = mode.isSavedMessagesThread ? chatLocation.threadId.map { PeerId($0) } ?? peerId : peerId
