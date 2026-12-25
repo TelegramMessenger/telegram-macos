@@ -2012,7 +2012,7 @@ public final class AIFloatingAssistant {
     }
 
     private func refreshHeaderIcon() {
-        chat?.updateLocalizationAndTheme(theme: theme)
+        contents?.titleChanged()
     }
 
     private func pin(_ id: Int32?) {

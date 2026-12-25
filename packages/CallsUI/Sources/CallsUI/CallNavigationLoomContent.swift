@@ -10,7 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import FoundationUtils
 
-public final class CallNavigationLoomContent: AppearanceViewProtocol {
+public final class CallNavigationLoomContent {
     private weak var navigation: LoomNavigationHost?
     private var session: Any?
 
@@ -38,7 +38,7 @@ public final class CallNavigationLoomContent: AppearanceViewProtocol {
     private var skinObserver: NSObjectProtocol?
 
     private init?(_ navigation: LoomNavigationHost, environment: LoomUIEnvironment) {
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "calls.navigationbar", bundle: .module), environment: environment, account: nil, frame: .zero, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "calls.navigationbar", bundle: .module), environment: environment, account: nil, frame: .zero, prefetchImages: false, rendersInitially: false) else { return nil }
         self.screen = screen
         self.navigation = navigation
         screen.onEvent = { [weak self] event, _ in self?.perform(event) }
@@ -174,6 +174,4 @@ public final class CallNavigationLoomContent: AppearanceViewProtocol {
         contentSize = size
         screen.view.runtime.handle("resize", [.double(size.width), .double(size.height)])
     }
-
-    public func updateLocalizationAndTheme(theme _: PresentationTheme) { skinChanged() }
 }

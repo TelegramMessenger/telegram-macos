@@ -193,3 +193,17 @@ test "the call state names the tone a skin colours the bar with" {
     expect(waveTone(["group": true, "isConnected": true, "canUnmute": true, "muted": true]) == "muted")
     expect(waveTone(["group": true, "isConnected": true, "canUnmute": true, "muted": false]) == "live")
 }
+
+test "live group title and status track localized defaults while keeping explicit status overrides" {
+    handle("resize", args: [380, 47])
+    handle("call", args: [["group": true, "connected": false], false, 0])
+    expect(usesDefaultGroupTitle)
+    expect(element("title").text == "Group Call")
+    expect(element("status").text == "Connecting...")
+    set(clockText: "Custom")
+    expect(element("status").text == "Custom")
+    handle("call", args: [["group": true, "chatTitle": "Design", "connected": true, "top": [], "count": 4, "isStream": false], false, 0])
+    expect(!usesDefaultGroupTitle)
+    expect(element("title").text == "Design")
+    expect(element("status").text == "4 participants")
+}
