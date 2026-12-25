@@ -118,7 +118,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 79 | [@vexi1es](https://github.com/vexi1es) | 386 | Core | 10 | 3 | – |
 | 80 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 81 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 82 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
+| 82 | [@ballisarium](https://github.com/ballisarium) | 360 | Core | 14 | 1 | – |
 | 83 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 84 | [@VolokhMike](https://github.com/VolokhMike) | 323 | Core | 6 | 4 | – |
 | 85 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
