@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 16350 | Legend | 211 | 125 | 3992 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13529 | Legend | 761 | 120 | 1818 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13544 | Legend | 762 | 120 | 1818 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
 | 5 | [@lincoln-study](https://github.com/lincoln-study) | 6983 | Legend | 119 | 70 | 830 |
@@ -138,8 +138,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 99 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 246 | Regular | 10 | 1 | – |
 | 100 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 101 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 102 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 103 | [@egorprh](https://github.com/egorprh) | 198 | Regular | 18 | 0 | – |
+| 102 | [@egorprh](https://github.com/egorprh) | 208 | Regular | 19 | 0 | – |
+| 103 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 104 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 105 | [@07MAXQ](https://github.com/07MAXQ) | 187 | Regular | 12 | 0 | – |
 | 106 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
