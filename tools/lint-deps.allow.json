@@ -475,6 +475,7 @@
   "AppWiring -> HostedRows": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> InstantPageUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> StoriesUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
+  "AppWiring -> LoomUpdates": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "ChatMessageRules -> ChatPermissions": "Who may write in a chat follows the shared rights of groups; ChatCore had this dependency",
   "LocalAnimations -> TelegramHelpers": "Takes a newer order of the emoji from the channel of the animations and hands it to the store that keeps it",
   "WebAppUI -> LottiePlayer": "Plays the two animated toolbar buttons of the browser itself instead of through a hook of the Mac app",

@@ -17,6 +17,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     var appEncryptionValue: AppEncryptionParameters { folder.key }
     var showUpgrade: (Float, Bool) -> Void = { _, _ in }
     let systemProxy: SystemProxyFollower
+    var accountReady: () -> Void = {}
     private let deviceName = MetaDisposable()
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { didSet { Queue.mainQueue().async { [weak self] in self?.refreshTray() } } }
     private lazy var tray = StartTray(self)
@@ -64,5 +65,10 @@ final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBacken
         Self.current = self
         follow(in: window)
         subscriptions.add(showLimitedAccountNotices(self))
+    }
+
+    override func deferredStartup() {
+        super.deferredStartup()
+        sharedContext.accountReady()
     }
 }

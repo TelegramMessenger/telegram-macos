@@ -452,8 +452,7 @@ public enum LoomScreenCatalog {
     public static func bundledScreens(in root: URL? = Bundle.main.resourceURL) -> [(id: String, url: URL)] {
         var out: [(String, URL)] = []
         for bundle in root.map(bundles(in:)) ?? [] {
-            let dir = bundle.appendingPathComponent(bundle.pathExtension == "bundle" ? "Contents/Resources/Loom" : "Loom")
-            for file in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "loomb" {
+            for file in ["Contents/Resources/Loom", "Loom"].flatMap({ (try? FileManager.default.contentsOfDirectory(at: bundle.appendingPathComponent($0), includingPropertiesForKeys: nil)) ?? [] }) where file.pathExtension == "loomb" {
                 let source = file.deletingPathExtension().appendingPathExtension("loom")
                 out.append((file.deletingPathExtension().lastPathComponent, FileManager.default.fileExists(atPath: source.path) ? source : file))
             }

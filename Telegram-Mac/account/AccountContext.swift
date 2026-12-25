@@ -172,7 +172,7 @@ final class AccountContext: AccountContextBase {
     override func deferredStartup() {
         super.deferredStartup()
         subscriptions.add(requestApplicationIcons(engine: engine).start())
-        loomUpdatesAccountReady()
+        loomScreenUpdates.accountReady()
         subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(postbox: account.postbox, basePath: account.basePath))
     }
     #endif

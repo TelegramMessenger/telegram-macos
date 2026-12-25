@@ -547,9 +547,8 @@ public final class LoomUpdateStore {
         var found: [String: URL] = [:]
         let manager = FileManager.default
         if let root, let bundles = try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
-            for bundle in bundles where bundle.pathExtension == "bundle" {
-                let folder = bundle.appendingPathComponent("Contents/Resources/Loom", isDirectory: true)
-                for file in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "loomb" {
+            for bundle in bundles where ["bundle", "resources"].contains(bundle.pathExtension) {
+                for file in ["Contents/Resources/Loom", "Loom"].flatMap({ (try? manager.contentsOfDirectory(at: bundle.appendingPathComponent($0, isDirectory: true), includingPropertiesForKeys: nil)) ?? [] }) where file.pathExtension == "loomb" {
                     found[file.deletingPathExtension().lastPathComponent] = file
                 }
             }

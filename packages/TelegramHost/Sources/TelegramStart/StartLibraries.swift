@@ -79,12 +79,12 @@ final class StartLibraries {
     func context() -> LoomUIContext { Self.context(functions) }
 
     static func context(_ libraries: LoomLibraries) -> LoomUIContext {
-        var context = LoomUIContext(theme: AppTheme.loomTheme(theme), localize: _NSLocalizedString)
+        var context = LoomUIContext(theme: AppTheme.loomTheme(theme), localize: AppScreenUpdates.localized)
         context.libraries = libraries
         context.locale = SystemLanguage.formats
         context.nativeControls = [.textField]
         context.copyText = { Platform.current.pasteboard.copy($0) }
-        context.format = { Value.localized($0, $1) }
+        context.format = { AppScreenUpdates.string($0) == nil ? Value.localized($0, $1) : nil }
         return context
     }
 }
