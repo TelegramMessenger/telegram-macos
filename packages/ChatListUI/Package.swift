@@ -99,7 +99,8 @@ package = Package(
                 .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
             ],
-            path: "Tests/ChatListUITests"),
+            path: "Tests/ChatListUITests",
+            linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     ]
 )
 if portableOnly {

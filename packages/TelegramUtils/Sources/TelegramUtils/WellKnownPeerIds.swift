@@ -2,7 +2,7 @@ import Postbox
 import TelegramCore
 import RepliesPeerIds
 
-public let verifyCodePeerId = PeerId.init(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(489000))
+public let verifyCodePeerId = RepliesPeerIds.verificationCodes
 
 public let servicePeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777000))
 
