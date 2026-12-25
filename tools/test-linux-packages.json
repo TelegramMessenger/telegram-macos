@@ -28,7 +28,6 @@
   ],
   "engine": [
     "AuthUI",
-    "CallVideoLayer",
     "ChatExportUI",
     "DataUsageUI",
     "InAppSettings",

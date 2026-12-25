@@ -37,7 +37,6 @@ var package = Package(
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
         .package(name: "TelegramCallsCore", path: "../TelegramCallsCore"),
         .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"),
-        .package(name: "FoundationUtils", path: "../FoundationUtils"),
         .package(name: "YuvConversion", path: "../../submodules/telegram-ios/submodules/YuvConversion"),
     ],
     targets: videoCoreTargets + [
@@ -50,7 +49,6 @@ var package = Package(
                            .product(name: "InputDataUI", package: "InputDataUI"),
                            .product(name: "LoomAppKit", package: "LoomAppKit", condition: onMac),
                            .product(name: "SharedCore", package: "SharedCore"),
-                           .product(name: "FoundationUtils", package: "FoundationUtils", condition: offMac),
                            .product(name: "CallParts", package: "CallsMediaIsolation", condition: offMac),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: onMac),
                            .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: onMac),
