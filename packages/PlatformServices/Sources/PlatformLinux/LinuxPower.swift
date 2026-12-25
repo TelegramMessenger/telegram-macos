@@ -111,14 +111,21 @@ public final class LinuxPower: PlatformPower {
         var remaining = 0.0, total = 0.0
         for pack in packs {
             func value(_ key: String) -> Double? { pack[key].flatMap({ Double($0) }) }
+            func minimum(_ unit: String) -> Double { value("\(unit)_EMPTY") ?? value("\(unit)_EMPTY_DESIGN") ?? 0 }
+            var estimate: (String, Double, Double)?
             func reading(_ threshold: String) -> (String, Double, Double)? {
                 for unit in ["ENERGY", "CHARGE"] {
-                    if let now = value("\(unit)_NOW"), let full = value("\(unit)_\(threshold)") { return (unit, now, full) }
+                    guard let full = value("\(unit)_\(threshold)") else { continue }
+                    if let now = value("\(unit)_NOW") { return (unit, now, full) }
+                    guard estimate == nil, pack["\(unit)_NOW"] == nil,
+                          let percent = value("CAPACITY"), (0...100).contains(percent) else { continue }
+                    let empty = minimum(unit)
+                    estimate = (unit, empty + (full - empty) * percent / 100, full)
                 }
                 return nil
             }
-            guard let (unit, now, full) = reading("FULL") ?? reading("FULL_DESIGN") else { return nil }
-            let empty = value("\(unit)_EMPTY") ?? value("\(unit)_EMPTY_DESIGN") ?? 0
+            guard let (unit, now, full) = reading("FULL") ?? reading("FULL_DESIGN") ?? estimate else { return nil }
+            let empty = minimum(unit)
             guard now >= 0, empty >= 0, full > empty else { return nil }
             let scale: Double
             if unit == "ENERGY" || packs.count == 1 {

@@ -748,7 +748,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func passkeyAvailable(in state: State) -> Bool {
-        #if APP_STORE || os(Linux)
+        #if APP_STORE || os(Linux) || os(Windows)
         return state.passkeyChallengeData != nil && state.passkeyWindowDismissed
         #else
         return false
@@ -756,7 +756,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func triggerPasskeyLogin() {
-        #if APP_STORE || os(Linux)
+        #if APP_STORE || os(Linux) || os(Windows)
         if #available(macOS 12.0, *), let challengeData = stateValue.with({ $0.passkeyChallengeData }) {
             performPasskeyLogin(challengeData: challengeData)
         }
@@ -766,7 +766,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     private func updateTokenStep(_ token: AuthTransferExportedToken?, state: State) {
         qrToken = token?.value.base64EncodedString()
         qrUpdatedAt = ProcessInfo.processInfo.systemUptime
-        #if APP_STORE || os(Linux)
+        #if APP_STORE || os(Linux) || os(Windows)
         qrPasskey = passkeyAvailable(in: state)
         #endif
         qrReady = true
@@ -1045,7 +1045,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func checkPasskeyAvailabilityIfNeeded(in state: State) {
-        #if APP_STORE || os(Linux)
+        #if APP_STORE || os(Linux) || os(Windows)
         guard #available(macOS 12.0, *), state.passkeyChallengeData == nil, !passkeyAvailabilityRequested else { return }
         passkeyAvailabilityRequested = true
         passkeyDisposable.set((engine.auth.requestPasskeyLoginData(apiId: hooks.apiId, apiHash: hooks.apiHash) |> deliverOnMainQueue).start(next: { [weak self] in self?.receivePasskeyData($0) }))
@@ -1055,7 +1055,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     func receivePasskeyData(_ passkeyDataString: String?) {
         let challengeData = passkeyDataString.flatMap { parsePasskeyData($0) }
         updateState { $0.passkeyChallengeData = challengeData }
-        #if os(Linux)
+        #if os(Linux) || os(Windows)
         updateState { $0.passkeyWindowDismissed = Platform.current.passkeys.isAvailable }
         #else
         if let challengeData { performPasskeyLogin(challengeData: challengeData) }

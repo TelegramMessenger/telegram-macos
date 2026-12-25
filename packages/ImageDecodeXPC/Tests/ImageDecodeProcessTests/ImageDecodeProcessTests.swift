@@ -503,6 +503,12 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual([raster.width, raster.height], [13, 13])
         XCTAssertEqual(try pixel(raster, 12, 12), Self.blue)
         XCTAssertNil(decode(client, data, ImageDecodeOptions(frameIndex: 2)).result)
+        let mixed = icon([(32, bitmap(16, [UInt8](repeating: 0, count: 32 * 64 * 2), width: 32, height: 64).dropFirst(14)), (2, dib)])
+        let mixedProbe = try XCTUnwrap(decode(client, mixed, ImageDecodeOptions(frameIndex: 0, probeOnly: true)).result)
+        XCTAssertEqual(mixedProbe.frameCount, 1)
+        XCTAssertEqual(mixedProbe.originalSize, CGSize(width: 2, height: 2))
+        try assertCorners(decode(client, mixed, ImageDecodeOptions(frameIndex: 0)).result?.raster, "mixed DIB", [Self.red, [0, 0, 0, 0], [0, 128, 0, 128], Self.blue], within: 0)
+        XCTAssertNil(decode(client, mixed, ImageDecodeOptions(frameIndex: 1)).result)
         XCTAssertEqual(backend.launches, 1)
     }
 

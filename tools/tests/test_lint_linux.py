@@ -336,6 +336,15 @@ let package = Package(name: "Base", targets: [library])
         self.write(lint.BASELINE, json.dumps({"total": 5, "modules": {"Base": ["Base"]}}))
         self.assertEqual(self.run_lint("--ci")[0], 2)
 
+    def test_nested_native_headers_invalidate_dependents(self):
+        self.package("Wallet", [target("Library", kind="binary", path="Library.xcframework"), target("Wallet", {"byName": ["Library", None]})])
+        self.write(lint.ALLOW, json.dumps({"linux_libraries": {"Wallet/Library": "written in Rust"}}))
+        self.write("packages/Wallet/Sources/Library/module.modulemap", "module Library {}")
+        header = "packages/Wallet/Sources/Library/detail/API.h"
+        path = Path(self.write(header, "#define VERSION 1"))
+        self.assertEqual(self.compiled_after(lambda: self.write(header, "#define VERSION 2")), ["Wallet"])
+        self.assertEqual(self.compiled_after(lambda: path.rename(path.with_name("New.h"))), ["Wallet"])
+
     def test_reuses_results_until_a_source_changes(self):
         self.two_packages()
         self.run_lint()

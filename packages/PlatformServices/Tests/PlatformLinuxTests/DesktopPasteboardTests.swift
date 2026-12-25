@@ -190,6 +190,37 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(next.first?.types, [.fileURL, .fileNames])
     }
 
+    func testChoosingATypeStopsWhenTheClipboardChanges() {
+        let uri = "text/uri-list"
+        for fallback in [PlatformPasteboardType.url, .string] {
+            clipboard.copyElsewhere([uri: Data("file:///first".utf8), "text/plain": Data("first".utf8)])
+            let count = clipboard.reads.count
+            clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere([uri: Data("https://example.org/second".utf8)]) }
+            XCTAssertNil(pasteboard.availableType(from: [.fileURL, fallback]))
+            XCTAssertEqual(clipboard.reads.count, count + 1)
+            XCTAssertEqual(pasteboard.availableType(from: [.fileURL, .url]), .url)
+            XCTAssertEqual(pasteboard.string(forType: .url), "https://example.org/second")
+        }
+    }
+
+    func testLinkFallbackStopsWhenTheAppCopiesDuringTheRead() {
+        let next = "https://example.org/second"
+        for bytes in [false, true] {
+            clipboard.copyElsewhere(["text/uri-list": Data("https://example.org/first".utf8)])
+            clipboard.duringRead = { [pasteboard] in
+                _ = pasteboard.clearContents()
+                XCTAssertTrue(pasteboard.setString(next, forType: .url))
+            }
+            if bytes {
+                XCTAssertNil(pasteboard.data(forType: .url))
+            } else {
+                XCTAssertNil(pasteboard.string(forType: .url))
+            }
+            XCTAssertEqual(pasteboard.string(forType: .url), next)
+            settle()
+        }
+    }
+
     func testFileFallbackStopsWhenAnotherCopyOffersTheSameFormats() {
         let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
         clipboard.unavailable = uri

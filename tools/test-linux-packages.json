@@ -29,11 +29,12 @@
   ],
   "engine": [
     "AppAnalytics",
+    "AppWiring",
     "AssistantStudio",
     "AuthUI",
     "BusinessUI",
-    "CallVideoLayer",
     "CallsUI",
+    "CallVideoLayer",
     "ChannelSettingsUI",
     "ChatCompactRows",
     "ChatCore",

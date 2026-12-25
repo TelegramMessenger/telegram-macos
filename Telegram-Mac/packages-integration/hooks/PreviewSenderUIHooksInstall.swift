@@ -514,10 +514,14 @@ func installPreviewSenderChatHooks() {
     hooks.archiveResourceReady = { resource in
         archiver.archive(.resource(resource), startIfNeeded: true) |> map { status in
             switch status {
-            case .waiting, .fail, .none:
-                return false
-            default:
-                return true
+            case .waiting, .none:
+                return .waiting
+            case let .fail(error):
+                return error == .sizeLimit ? .tooLarge : .failed
+            case .progress:
+                return .packing
+            case .done:
+                return .ready
             }
         }
     }

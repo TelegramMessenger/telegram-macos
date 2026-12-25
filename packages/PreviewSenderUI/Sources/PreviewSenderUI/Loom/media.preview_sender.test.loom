@@ -515,6 +515,15 @@ test "A slow-mode multiple-media block shows its tooltip at the send button" {
     expectCall("ui.tooltip", count: 1)
 }
 
+test "An archive that can't be made says why, one that is still packed says nothing" {
+    handle("sendResult", args: ["blocked", ""])
+    expectCall("ui.toast", count: 0)
+    handle("sendResult", args: ["archiveFailed", ""])
+    expectCall("ui.toast", args: ["The archive couldn't be made, so nothing was sent. Check that all its files and folders can be read and that the disk isn't full."], count: 1)
+    handle("sendResult", args: ["archiveTooLarge", ""])
+    expectCall("ui.toast", args: ["These files are too large for one archive, so nothing was sent. Send them in smaller parts."], count: 1)
+}
+
 test "album grouping updates the open draft and the preference for later drafts" {
     handle("optionPicked", args: ["ungrouped"])
     expectCall("app.groupAttachments", args: [false])

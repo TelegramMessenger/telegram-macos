@@ -108,8 +108,14 @@ private final class PortalLocationRequest {
     }
 
     func cancel() {
-        lock.withLock { completion = nil }
-        end()
+        withExtendedLifetime(takeCompletion()) { _ = end() }
+    }
+
+    private func takeCompletion() -> ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)? {
+        lock.withLock {
+            defer { completion = nil }
+            return completion
+        }
     }
 
     private func opened(_ handle: String?) {
@@ -193,13 +199,7 @@ private final class PortalLocationRequest {
 
     private func finish(_ result: Result<PlatformLocationFix, PlatformLocationError>, whileWaitingFor call: Call? = nil) {
         guard end(whileWaitingFor: call) else { return }
-        deliver { [self] in
-            let completion: ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)? = lock.withLock {
-                defer { self.completion = nil }
-                return self.completion
-            }
-            completion?(result)
-        }
+        deliver { [self] in takeCompletion()?(result) }
     }
 
     @discardableResult

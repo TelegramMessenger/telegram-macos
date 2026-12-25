@@ -250,6 +250,22 @@ final class PortalLocationTests: XCTestCase {
         XCTAssertEqual(bus.calls.last, "close late")
     }
 
+    func testCancellingCanReleaseAPendingSessionReply() {
+        let cancelled = expectation(description: "Cancellation returned")
+        let reply = { [bus] in bus.sessionReplies.removeFirst()("/late") }
+        let token = location.requestFix(accuracy: .street) { [pending = PlatformBlockObservation(reply)] _ in
+            pending.cancel()
+            XCTFail("Cancelled")
+        }
+        DispatchQueue.global().async { [bus] in
+            token.cancel()
+            XCTAssertEqual(bus.calls.dropFirst(), ["close /late"])
+            XCTAssertEqual(bus.listenerCount, 0)
+            cancelled.fulfill()
+        }
+        wait(for: [cancelled], timeout: 3)
+    }
+
     func testCancellingStopsAtEveryStage() throws {
         begin()
         let createTimeout = try XCTUnwrap(timers.values.first).action

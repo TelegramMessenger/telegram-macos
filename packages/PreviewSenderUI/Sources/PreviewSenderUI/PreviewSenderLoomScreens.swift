@@ -5,6 +5,7 @@ import InputDataUI
 import InputView
 import InputTextView
 import Postbox
+import PreviewSenderRules
 import TelegramMedia
 import SwiftSignalKit
 import LoomCore; import PlatformServices
@@ -219,7 +220,7 @@ public struct PreviewSenderChatHooks {
     public var transformAgentCaption: (Int64, PeerId, ChatTextInputState) -> (marked: String, signal: Signal<String, NoError>)? = { _, _, _ in nil }
     public var decodeAgentCaption: (String, ChatTextInputState) -> ChatTextInputState? = { _, _ in nil }
     public var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
-    public var archiveResourceReady: (LocalFileArchiveMediaResource) -> Signal<Bool, NoError> = { _ in .single(false) }
+    public var archiveResourceReady: (LocalFileArchiveMediaResource) -> Signal<PreviewSenderArchiveState, NoError> = { _ in .single(.waiting) }
     public var removeArchiveResource: (LocalFileArchiveMediaResource) -> Void = { _ in }
 
     public init() {}

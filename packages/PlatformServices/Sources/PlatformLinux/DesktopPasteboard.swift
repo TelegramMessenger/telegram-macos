@@ -97,7 +97,8 @@ public final class DesktopPasteboard: PlatformPasteboard {
     }
 
     public var filePaths: [String]? {
-        let files = links.files
+        let (owner, turn) = lock.withLock { (self.owner, count) }
+        guard let files = links(for: owner, turn: turn)?.files else { return nil }
         return files.isEmpty ? nil : files.map(\.path)
     }
 
@@ -111,28 +112,32 @@ public final class DesktopPasteboard: PlatformPasteboard {
     public var canReadImage: Bool { availableType(from: DesktopClipboardFormat.images) != nil }
 
     public func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? {
-        switch lock.withLock({ owner }) {
+        let (owner, turn) = lock.withLock { (self.owner, count) }
+        switch owner {
         case let .app(copied):
             return types.first { $0 == .fileURL || $0 == .fileNames ? !copied.files.isEmpty : copied.data[$0] != nil }
         case let .other(offered):
-            return types.first { type in
+            var resolved = offered.links
+            for type in types {
                 switch type {
-                case .fileURL, .fileNames: return !links.files.isEmpty
-                case .url: return !links.web.isEmpty
-                default: return !DesktopClipboardFormat.offered(offered.formats, for: type).isEmpty
+                case .fileURL, .fileNames, .url:
+                    if resolved == nil { resolved = links(for: offered, turn: turn) }
+                    guard let resolved else { return nil }
+                    if type == .url ? !resolved.web.isEmpty : !resolved.files.isEmpty { return type }
+                default:
+                    if !DesktopClipboardFormat.offered(offered.formats, for: type).isEmpty { return type }
                 }
             }
+            return nil
         }
     }
 
     public func string(forType type: PlatformPasteboardType) -> String? {
-        if let link = link(type) { return link.absoluteString }
-        return read(type) { DesktopClipboardFormat.text($0, format: $1) }
+        read(type, link: { $0 }) { DesktopClipboardFormat.text($0, format: $1) }
     }
 
     public func data(forType type: PlatformPasteboardType) -> Data? {
-        if let link = link(type) { return Data(link.absoluteString.utf8) }
-        return read(type) { data, format in
+        read(type, link: { Data($0.utf8) }) { data, format in
             guard type == .string || type == .html, DesktopClipboardFormat.charset(format, data: data) != nil else { return data }
             return DesktopClipboardFormat.text(data, format: format).map { Data($0.utf8) }
         }
@@ -221,13 +226,10 @@ public final class DesktopPasteboard: PlatformPasteboard {
         }
     }
 
-    private var links: DesktopClipboardLinks {
-        let (owner, turn) = lock.withLock { (self.owner, count) }
+    private func links(for owner: Owner, turn: Int) -> DesktopClipboardLinks? {
         switch owner {
-        case let .app(copied):
-            return copied.links
-        case let .other(offered):
-            return links(for: offered, turn: turn) ?? DesktopClipboardLinks()
+        case let .app(copied): return copied.links
+        case let .other(offered): return links(for: offered, turn: turn)
         }
     }
 
@@ -249,16 +251,14 @@ public final class DesktopPasteboard: PlatformPasteboard {
         }
     }
 
-    private func link(_ type: PlatformPasteboardType) -> URL? {
-        switch type {
-        case .fileURL: return links.files.first
-        case .url: return links.web.first
-        default: return nil
-        }
-    }
-
-    private func read<T>(_ type: PlatformPasteboardType, _ decode: (Data, String) -> T?) -> T? {
+    private func read<T>(_ type: PlatformPasteboardType, link: (String) -> T, _ decode: (Data, String) -> T?) -> T? {
         let (owner, turn) = lock.withLock { (self.owner, count) }
+        if type == .url || type == .fileURL {
+            guard let links = links(for: owner, turn: turn) else { return nil }
+            if let url = type == .url ? links.web.first : links.files.first {
+                return link(url.absoluteString)
+            }
+        }
         switch owner {
         case let .app(copied):
             return copied.data[type].flatMap { decode($0, "") }
