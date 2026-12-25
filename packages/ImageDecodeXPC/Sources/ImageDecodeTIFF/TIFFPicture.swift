@@ -179,7 +179,7 @@ public struct TIFFPicture {
             }
         }
         let pixels = scaler.enlarged(to: (targetWidth, targetHeight))
-        return isTurned ? turned(pixels, width: targetWidth, height: targetHeight) : pixels
+        return isTurned ? TIFFScaler.turned(pixels, width: targetWidth, height: targetHeight, orientation: orientation) : pixels
     }
 
     private func expanded(_ range: Range<Int>, reversed: [UInt8], isCancelled: () -> Bool, jpeg: ([UInt8], Int, Int) -> [UInt8]?) -> [UInt8] {
@@ -264,21 +264,5 @@ public struct TIFFPicture {
         case .cmyk: colors = .cmyk
         }
         return TIFFPainter(colors: colors, blend: blend, samples: samples, channels: model.channels, scale: scale)
-    }
-
-    private func turned(_ pixels: [UInt8], width: Int, height: Int) -> [UInt8] {
-        guard orientation > 1 else { return pixels }
-        let swaps = orientation > 4, size = swaps ? (height, width) : (width, height)
-        let mirrorsX = [2, 3, 7, 8].contains(orientation), mirrorsY = [3, 4, 6, 7].contains(orientation)
-        var result: [UInt8] = []
-        result.reserveCapacity(pixels.count)
-        for y in 0 ..< size.1 {
-            for x in 0 ..< size.0 {
-                let column = swaps ? y : x, line = swaps ? x : y
-                let start = ((mirrorsY ? height - 1 - line : line) * width + (mirrorsX ? width - 1 - column : column)) * 4
-                for channel in 0 ..< 4 { result.append(pixels[start + channel]) }
-            }
-        }
-        return result
     }
 }

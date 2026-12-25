@@ -60,6 +60,22 @@ enum PictureSample {
         return tiff(body, [(256, 1, side), (257, 1, side), (258, 1, 8), (259, 1, 32773), (262, 1, 2), (273, side, table), (277, 1, 3), (278, 1, 1), (279, side, table + side * 4)])
     }
 
+    static func photoshop(width: Int, height: Int, isTransparent: Bool = false, orientation: Int = 1) -> Data {
+        func big(_ value: Int, _ size: Int = 4) -> [UInt8] { number(value, size).reversed() }
+        let exif: [UInt8] = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, UInt8(orientation), 0, 0, 0, 0, 0, 0]
+        let resources = Array("8BIM".utf8) + big(1058, 2) + [0, 0] + big(exif.count) + exif, layers = big(2) + big(isTransparent ? -1 : 1, 2)
+        func run(_ value: UInt8, _ count: Int) -> [UInt8] { stride(from: 0, to: count, by: 128).flatMap { [UInt8(truncatingIfNeeded: 257 - min(128, count - $0)), value] } }
+        let left = width / 2, white: UInt8 = isTransparent ? 128 : 255, dark: UInt8 = isTransparent ? 127 : 0
+        let planes: [[(UInt8, UInt8)]] = [[(255, dark), (dark, 255)], [(dark, 255), (dark, 255)], [(dark, dark), (255, 255)], [(white, white), (white, white)]]
+        let rows = planes.flatMap { plane in (0 ..< height).map { row -> [UInt8] in
+            let colors = plane[row * 2 / height]
+            return run(colors.0, left) + run(colors.1, width - left)
+        } }
+        var file = Array("8BPS".utf8) + big(1, 2) + [UInt8](repeating: 0, count: 6) + big(4, 2) + big(height) + big(width) + big(8, 2) + big(3, 2) + big(0)
+        file += big(resources.count) + resources + big(layers.count) + layers + big(1, 2)
+        return Data(file + rows.flatMap { big($0.count, 2) } + rows.joined())
+    }
+
     static func faxWithoutProgress(compression: Int) -> Data {
         let codes: [UInt8] = compression == 3 ? [0x35, 0x0d, 0xcd, 0x43, 0x73, 0x50, 0xdc, 0xd4, 0x37] : [0x26, 0xa1, 0xb9, 0x35, 0x0d, 0xc9, 0xa8, 0x6e, 0x4d, 0x43, 0x72, 0x6a, 0x1b, 0x93, 0x50, 0xdc, 0x9a, 0x86, 0xe4, 0xd4, 0x37]
         let body = Array(repeatElement(codes, count: (16 << 20) / codes.count).joined())

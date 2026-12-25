@@ -260,6 +260,26 @@ final class WindowsFileThumbnailsTests: XCTestCase {
         }
     }
 
+    func testTimeoutBeforeTheFirstFileCheckSkipsTheShell() throws {
+        jobs = []
+        try ask()
+        timers.forEach { $0.action() }
+        XCTAssertEqual(answers.map { $0?.width }, [nil])
+        try runJob()
+        XCTAssertTrue(shell.paths.isEmpty)
+        XCTAssertTrue(shell.requests.isEmpty)
+        XCTAssertEqual(answers.count, 1)
+    }
+
+    func testTimeoutInsideTheFirstFileCheckStopsBeforeReadingIdentity() throws {
+        shell.onState = { [unowned self] in self.timers.forEach { $0.action() } }
+        try ask()
+        XCTAssertEqual(shell.paths.count, 1)
+        XCTAssertTrue(shell.identityPaths.isEmpty)
+        XCTAssertTrue(shell.requests.isEmpty)
+        XCTAssertEqual(answers.map { $0?.width }, [nil])
+    }
+
     func testTimeoutBeforeOrDuringTheFileRecheckPreventsExtraction() throws {
         try startCacheMiss()
         timers.forEach { $0.action() }

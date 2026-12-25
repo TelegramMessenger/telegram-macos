@@ -326,12 +326,46 @@ final class DateWithTimeTests: XCTestCase {
         XCTAssertEqual(found("tomorrow at 9 am 25 people", words: Self.fr), ["tomorrow at 9 am = 2026-12-24 09:00"])
     }
 
+    func testTheSystemDecidesWhetherTheMonthComesFirst() throws {
+        let american = try DateWords(language: "en", formats: Locale(identifier: "en_US")), british = try DateWords(language: "en", formats: Locale(identifier: "en_GB"))
+        check([
+            ("03/04/2027 at 10:00", "2027-03-04 10:00"), ("3/4/27, 6:30 PM", "2027-03-04 18:30"), ("3-4-2027 10:00", "2027-03-04 10:00"), ("3/4 at 10:00", "2027-03-04 10:00"),
+            ("12/27/26, 6:30 PM", "2026-12-27 18:30"), ("27/12/2026 18:30", "2026-12-27 18:30"), ("2027/3/4 10:00", "2027-03-04 10:00"), ("6:30 PM on 12/27", "2026-12-27 18:30"),
+        ], words: american)
+        check([
+            ("03/04/2027 at 10:00", "2027-04-03 10:00"), ("3/4/27, 6:30 PM", "2027-04-03 18:30"), ("3-4-2027 10:00", "2027-04-03 10:00"), ("3/4 at 10:00", "2027-04-03 10:00"),
+            ("12/27/2026 18:30", "2026-12-27 18:30"), ("27/12 at 18:30", "2026-12-27 18:30"), ("2027/3/4 10:00", "2027-03-04 10:00"),
+        ], words: british)
+        for text in ["24/7 at 18:30", "13/13/2026 18:30", "1/2/3/4 18:30", "2/30/2027 10:00", "3/4"] { XCTAssertEqual(found(text, words: american), [], text) }
+        for text in ["3/4 at 10:00", "3/4/27 10:00", "3-4-2027 10:00"] { XCTAssertEqual(found(text), [], text) }
+    }
+
+    func testATimeWithoutASpaceAfterTheDate() throws {
+        for language in ["ja", "zh"] {
+            check([("2026年12月27日18:30", "2026-12-27 18:30"), ("12月27日18:30", "2026-12-27 18:30"), ("2026年12月27日 18:30", "2026-12-27 18:30")], words: try DateWords(language: language))
+        }
+        XCTAssertEqual(found("27 December18:30"), [])
+    }
+
+    func testAWeekdayAfterTheDateMustFitIt() throws {
+        let turkish = try DateWords(language: "tr")
+        check([("27 Aralık 2026 Pazar 18:30", "2026-12-27 18:30"), ("26 Aralık 2027 Pazar 18:30", "2027-12-26 18:30")], words: turkish)
+        XCTAssertEqual(found("28 Aralık 2026 Pazar 18:30", words: turkish), [])
+        check([("24 Nisan 2027 Cumartesi 01:45", "2027-04-24 01:45")], words: turkish)
+        check([("2027. január 17., vasárnap 4:15", "2027-01-17 04:15"), ("2027. január 17. vasárnap 4:15", "2027-01-17 04:15")], words: try DateWords(language: "hu"))
+        check([("27 December 2026, Sunday at 18:30", "2026-12-27 18:30"), ("6:30 PM 27 December 2026, Sunday", "2026-12-27 18:30")])
+    }
+
     func testLongTextsAreFast() throws {
         let start = Date()
         for piece in ["tomorrow at ", "25 December ", "1.1.1.", "Friday, ", "18:30 ", "9        "] {
             _ = extractDatesWithTime(from: String(repeating: piece, count: 40_000 / piece.count), referenceDate: reference, words: Self.words)
         }
         for (words, piece) in [(Self.de, "morgen um "), (Self.de, "18 Uhr "), (Self.fr, "le vendredi "), (Self.fr, "18h "), (Self.es, "mañana por la "), (Self.uk, "завтра о "), (try DateWords(language: "ja"), "12月25日 "), (try DateWords(language: "hu"), "március 5. ")] {
+            _ = extractDatesWithTime(from: String(repeating: piece, count: 40_000 / piece.count), referenceDate: reference, words: words)
+        }
+        let american = try DateWords(language: "en", formats: Locale(identifier: "en_US")), japanese = try DateWords(language: "ja")
+        for (words, piece) in [(american, "1/2/"), (american, "3/4 "), (american, "1-2-20"), (japanese, "12月27日"), (japanese, "2026年")] {
             _ = extractDatesWithTime(from: String(repeating: piece, count: 40_000 / piece.count), referenceDate: reference, words: words)
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)

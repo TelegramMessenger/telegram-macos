@@ -410,6 +410,7 @@ final class ImageDecodeProcessTests: XCTestCase {
             wait(for: [done], timeout: 10)
         }
         XCTAssertNil(decode(client, PictureSample.bmp).result)
+        XCTAssertNil(decode(client, PictureSample.photoshop(width: 64, height: 32)).result)
         let rle = compressedBitmap(8, [3, 1, 0, 1])
         XCTAssertNil(decode(client, rle).result)
         XCTAssertNil(decode(client, rle, ImageDecodeOptions(probeOnly: true)).result)
@@ -445,6 +446,43 @@ final class ImageDecodeProcessTests: XCTestCase {
             }
         }
         try assertCorners(decode(client, PictureSample.tiffPages).result?.raster, "after the damaged files")
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testAPhotoshopFileComesThroughTheClient() throws {
+        let client = makeClient(), type = "com.adobe.photoshop-image", file = PictureSample.photoshop(width: 64, height: 32)
+        let result = try XCTUnwrap(decode(client, file).result)
+        XCTAssertEqual([result.raster?.width, result.raster?.height, result.orientation], [64, 32, 1])
+        XCTAssertEqual(result.typeIdentifier, type)
+        try assertCorners(result.raster, "Photoshop", within: 0)
+        try assertCorners(decode(client, PictureSample.photoshop(width: 64, height: 32, isTransparent: true)).result?.raster, "with alpha",
+                          [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]], within: 0)
+        let turned = PictureSample.photoshop(width: 64, height: 32, orientation: 6), small = try XCTUnwrap(decode(client, turned, ImageDecodeOptions(maxPixelSize: 16)).result)
+        XCTAssertEqual([small.raster?.width, small.raster?.height, small.orientation], [8, 16, 6])
+        try assertCorners(small.raster, "turned", [Self.blue, Self.red, Self.white, Self.green], within: 0)
+        let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertNil(probe.raster)
+        XCTAssertEqual([probe.typeIdentifier == type ? 1 : 0, Int(probe.originalSize.width), Int(probe.originalSize.height)], [1, 64, 32])
+        let done = expectation(description: "import")
+        var imported: ImageImportFile?
+        DispatchQueue.global().async {
+            imported = isolatedImportFile(data: file, compress: true, client: client)
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 30)
+        guard case let .decoded(image, name)? = imported else { return XCTFail("not imported") }
+        XCTAssertEqual([image.width, image.height], [64, 32])
+        XCTAssertEqual(name, type)
+        for options in [ImageDecodeOptions(format: .pluginPNG), ImageDecodeOptions(frameIndex: 1)] { XCTAssertNil(decode(client, file, options).result) }
+        for index in stride(from: 0, to: 140, by: 3) {
+            var damaged = file
+            damaged[index] ^= 0xff
+            for data in [damaged, file.prefix(index)] {
+                _ = decode(client, Data(data))
+                XCTAssertFalse(client.isPayloadPoisoned(Data(data)))
+            }
+        }
+        try assertCorners(decode(client, PictureSample.photoshop(width: 8000, height: 8000), ImageDecodeOptions(maxPixelSize: 100)).result?.raster, "a large file", within: 0)
         XCTAssertEqual(backend.launches, 1)
     }
 
