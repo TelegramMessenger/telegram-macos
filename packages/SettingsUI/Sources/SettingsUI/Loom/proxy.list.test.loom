@@ -64,13 +64,13 @@ test "a server that fails shows the reason with its address" {
 
 test "a reason that fits on a line keeps the height of its row" {
     scenario("failureShort")
-    expect(element("reason:p2").text == "mtproto: 1.2.3.4 doesn't respond.")
+    expect(element("reason:p2").text == (element("disable").exists ? "" : "mtproto: ") + "1.2.3.4 doesn't respond.")
     expect(element("p1").frame.height == (element("disable").exists ? 56 : 49) && element("p2").frame.height == (element("disable").exists ? 56 : 49) && element("p3").frame.height == (element("disable").exists ? 56 : 49))
 }
 
 test "a long reason wraps and its row grows to hold it" {
     scenario("failureLong")
-    expect(element("reason:p2").text == "mtproto: Can't connect to relay.moscow-office.example.org/telegram/access-point-4. The server may be off, or the address is wrong.")
+    expect(element("reason:p2").text == (element("disable").exists ? "" : "mtproto: ") + "Can't connect to relay.moscow-office.example.org/telegram/access-point-4. The server may be off, or the address is wrong.")
     expect(element("reason:p2").frame.height > element("reason:p1").frame.height * 1.5)
     expect(element("p1").frame.height == (element("disable").exists ? 56 : 49) && element("p3").frame.height == (element("disable").exists ? 56 : 49) && element("p2").frame.height > (element("disable").exists ? 56 : 49))
     expect(element("reason:p2").frame.y >= element("p2").frame.y && element("reason:p2").frame.y + element("reason:p2").frame.height <= element("p2").frame.y + element("p2").frame.height)

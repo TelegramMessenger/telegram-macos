@@ -44,6 +44,11 @@
     "spacing/@0.0.0.0.0.0.3.0.0.0.2.0.0.0": 1,
     "target/tag:5": 1
   },
+  "builtin/proxy.list/proxy.list-default": {
+    "contrast/reason:p1": 1,
+    "contrast/reason:p2": 1,
+    "contrast/reason:p3": 1
+  },
   "builtin/settings.root/settings.root-default": {
     "contrast/@0.1.0.0.0.0.0.1.11.6.3.0.0": 1,
     "contrast/info-details": 1,
@@ -120,6 +125,11 @@
     "spacing/@0.0.0.0.0.0.3.0.0.0.2.0": 1,
     "spacing/@0.0.0.0.0.0.3.0.0.0.2.0.0.0": 1,
     "target/tag:5": 1
+  },
+  "desktop-base/proxy.list/proxy.list-default": {
+    "contrast/reason:p1": 1,
+    "contrast/reason:p2": 1,
+    "contrast/reason:p3": 1
   },
   "desktop-base/settings.root/settings.root-default": {
     "contrast/@0.1.0.0.0.0.0.1.11.6.3.0.0": 1,
