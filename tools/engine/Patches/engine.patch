@@ -338,6 +338,18 @@
      func contextApiEnvironmentUpdated(_ context: MTContext, apiEnvironment: MTApiEnvironment) {
          guard let session = self.session else {
              return
+--- a/Sources/MTProtoRustEngine/RustNetworkSession.swift
++++ b/Sources/MTProtoRustEngine/RustNetworkSession.swift
+@@ -1321,6 +1321,9 @@
+             return
+         }
+         let previous = self.apiEnvironment
++        guard apiEnvironment !== previous else {
++            return
++        }
+         self.apiEnvironment = apiEnvironment
+ 
+         let arena = RustEngineArena()
 --- a/Sources/ManagedFile/ManagedFile.swift
 +++ b/Sources/ManagedFile/ManagedFile.swift
 @@ -28,7 +28,7 @@
@@ -1179,6 +1191,17 @@
      return accountManager.transaction { transaction -> [Data] in
          return transaction.getStoredLoginTokens()
      }
+--- a/Sources/TelegramCore/Network/BackupAddresses.swift
++++ b/Sources/TelegramCore/Network/BackupAddresses.swift
+@@ -73,7 +73,7 @@
+         Signal { [weak self] subscriber in
+             guard let self, let port = UInt16(exactly: route.port), port > 0, route.datacenterId > 0 else { return EmptyDisposable }
+             let id = Int(route.datacenterId)
+-            let environment = self.apiEnvironment.withUpdatedSocksProxySettings(self.apiEnvironment.socksProxySettings)
++            let environment = self.apiEnvironment.withUpdatedSocksProxySettings(self.apiEnvironment.chosenProxySettings)
+             environment.disableUpdates = true
+             environment.datacenterAddressOverrides = [id: MTDatacenterAddress(ip: route.ip, port: port, preferForMedia: false, restrictToTcp: false, cdn: false, preferForProxy: false, secret: route.secret)]
+             let context = MTContext(serialization: self.serialization, encryptionProvider: self.encryptionProvider, apiEnvironment: environment, isTestingEnvironment: self.isTestingEnvironment, useTempAuthKeys: false)
 --- a/Sources/TelegramCore/Network/FetchV2.swift
 +++ b/Sources/TelegramCore/Network/FetchV2.swift
 @@ -278,14 +278,7 @@
@@ -1262,6 +1285,29 @@
      return Signal { subscriber in
          let queue = Queue()
          queue.async {
+@@ -966,7 +963,7 @@
+ 
+         let updated = activeServer?.mtProxySettings
+         self.context.updateApiEnvironment { environment in
+-            let current = environment?.socksProxySettings
++            let current = environment?.chosenProxySettings
+             let updateNetwork: Bool
+             if let current, let updated {
+                 updateNetwork = !current.isEqual(updated)
+@@ -974,8 +971,11 @@
+                 updateNetwork = (current != nil) != (updated != nil)
+             }
+             if updateNetwork {
+-                self.dropConnectionStatus()
+-                return environment?.withUpdatedSocksProxySettings(updated)
++                let next = environment?.withUpdatedSocksProxySettings(updated)
++                if next?.socksProxySettings != environment?.socksProxySettings {
++                    self.dropConnectionStatus()
++                }
++                return next
+             } else {
+                 return nil
+             }
 --- a/Sources/TelegramCore/Network/NetworkContext.swift
 +++ b/Sources/TelegramCore/Network/NetworkContext.swift
 @@ -3,15 +3,49 @@
@@ -1334,7 +1380,15 @@
      private var store: MTKeychain?
      private var keys: [Int64: MTDatacenterAuthInfo] = [:]
      private var tokens: [Int: Any] = [:]
-@@ -72,7 +106,7 @@
+@@ -61,6 +95,7 @@
+     var discover: (() -> Disposable)?
+     private let discovery = MetaDisposable()
+     private var lastDiscovery = -Double.infinity
++    private var wantsDiscovery = false
+     public var probeProxy: ((Int, MTSocksProxySettings) -> Signal<ProxyServerStatus, NoError>)?
+     public var verify: ((String) -> Signal<String?, NoError>)?
+     public var recaptcha: ((String, String) -> Signal<String?, NoError>)?
+@@ -72,7 +107,7 @@
      private var lastProbe: [Int: Double] = [:]
      private var retries: [Int: Double] = [:]
      private var blocked = Set<Int>()
@@ -1343,7 +1397,7 @@
  
      public init(serialization: MTSerialization, encryptionProvider: EncryptionProvider, apiEnvironment: MTApiEnvironment, isTestingEnvironment: Bool, useTempAuthKeys: Bool) {
          self.serialization = serialization
-@@ -107,8 +141,16 @@
+@@ -107,8 +142,17 @@
          }
      }
  
@@ -1352,6 +1406,7 @@
 +    public func add(_ observer: MTContextChangeListener) {
 +        sync {
 +            observers = observers.filter { $0.value != nil && $0.value !== observer } + [WeakContextListener(observer)]
++            observer.contextApiEnvironmentUpdated(self, apiEnvironment: environment)
 +        }
 +    }
 +    public func remove(_ observer: MTContextChangeListener) {
@@ -1362,16 +1417,17 @@
      public func globalTime() -> Double { Date().timeIntervalSince1970 + globalTimeDifference() }
      public func globalTimeDifference() -> Double { sync { difference } }
      public func setGlobalTimeDifference(_ value: Double) {
-@@ -123,7 +165,7 @@
+@@ -123,7 +167,8 @@
          performBatchUpdates { [self] in
              guard let updated = update(self.environment) else { return }
              self.environment = updated
 -            for listener in self.listeners { listener.contextApiEnvironmentUpdated?(self, apiEnvironment: updated) }
 +            for listener in self.listeners { listener.contextApiEnvironmentUpdated(self, apiEnvironment: updated) }
++            if self.wantsDiscovery { self.beginExplicitBackupAddressDiscovery() }
          }
      }
  
-@@ -147,7 +189,7 @@
+@@ -147,7 +192,7 @@
              guard !addressSet.addressList.isEmpty, forceUpdateSchemes || addresses[id] != addressSet else { return }
              addresses[id] = addressSet
              store?.setObject(addresses, forKey: "datacenterAddressSetById", group: "persistent")
@@ -1380,7 +1436,28 @@
          }
      }
  
-@@ -202,7 +244,7 @@
+@@ -172,7 +217,10 @@
+     }
+ 
+     public func reportTransportSchemeSuccess(forDatacenterId id: Int, transportScheme: MTTransportScheme) {
+-        sync { successful[id] = transportScheme.address }
++        sync {
++            successful[id] = transportScheme.address
++            wantsDiscovery = false
++        }
+     }
+ 
+     public func reportTransportSchemeFailure(forDatacenterId id: Int, transportScheme: MTTransportScheme) {
+@@ -181,6 +229,8 @@
+ 
+     public func beginExplicitBackupAddressDiscovery() {
+         performBatchUpdates { [self] in
++            self.wantsDiscovery = self.environment.isBehindSystemProxy
++            guard !self.wantsDiscovery else { return }
+             let now = ProcessInfo.processInfo.systemUptime
+             guard now - self.lastDiscovery > 60, let discover = self.discover else { return }
+             self.lastDiscovery = now
+@@ -202,7 +252,7 @@
              guard id != 0, authInfo != nil || keys[key] != nil else { return }
              keys[key] = authInfo
              store?.setObject(keys, forKey: "datacenterAuthInfoById", group: "persistent")
@@ -1389,7 +1466,7 @@
          }
      }
  
-@@ -232,7 +274,7 @@
+@@ -232,7 +282,7 @@
          performBatchUpdates { [self] in
              guard id > 0, selector == .persistent, self.makers[id] == nil, !self.blocked.contains(id), let factory = self.authActionFactory else { return }
              if let current = self.keys[self.index(id, selector)] {
@@ -1398,7 +1475,7 @@
                  return
              }
              if isCdn && self.cdnKeys(id).isEmpty {
-@@ -266,7 +308,7 @@
+@@ -266,7 +316,7 @@
      }
  
      private func keyFailed(_ id: Int) {
@@ -1407,7 +1484,7 @@
      }
  
      public func authTokenForDatacenter(withId id: Int) -> Any? { sync { tokens[id] } }
-@@ -274,7 +316,7 @@
+@@ -274,7 +324,7 @@
          sync {
              tokens[id] = authToken
              store?.setObject(tokens, forKey: "authTokenById", group: "persistent")
@@ -1416,7 +1493,7 @@
          }
      }
  
-@@ -310,7 +352,7 @@
+@@ -310,7 +360,7 @@
          performBatchUpdates { [self] in
              guard let id = self.transfers.first(where: { $0.value === action })?.key else { return }
              self.transfers[id] = nil
@@ -1425,7 +1502,7 @@
          }
      }
  
-@@ -328,8 +370,8 @@
+@@ -328,8 +378,8 @@
                      guard !success, let error = action.bindError, error.errorCode == 400, error.errorDescription == "ENCRYPTED_MESSAGE_INVALID",
                            self.authInfoForDatacenter(withId: id, selector: .persistent)?.authKeyId == info.authKeyId else { return }
                      for listener in self.listeners {

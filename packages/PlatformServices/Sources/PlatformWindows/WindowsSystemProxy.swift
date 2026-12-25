@@ -38,7 +38,8 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
         host: any WindowsSystemProxyHost,
         queue: DispatchQueue = DispatchQueue(
             label: "org.telegram.WindowsSystemProxy",
-            qos: .utility
+            qos: .userInitiated,
+            attributes: .concurrent
         )
     ) {
         self.host = host
