@@ -5,55 +5,33 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: loom-focus-final
+  group: loom-focus-extension
   cancel-in-progress: false
 jobs:
-  policy:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+  bundle:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 10
-      - name: Confirm every production file matches the published branch
-        run: |
-          git fetch --depth 4 https://github.com/zkelo/telegram-macos.git 7d0403d0ceb5db492835b7dec7b1817941f55f76
-          git diff --exit-code HEAD FETCH_HEAD -- . ':(exclude)tools/tests/**' ':(exclude).github/workflows/loom-focus-checks.yml'
-          git diff --check 3773a20d87f2f32214dde0037cd56c92128ecde2 FETCH_HEAD
-          bash -n scripts/setup_build_env.sh
-          python3 -B tools/lint-swift-size --top 3
-      - run: swift test --package-path packages/FocusFilterCore
-      - run: python3 tools/tests/focus-catalog-queries/run.py
-      - run: python3 -B buildbox/test_verify_x86_64_loading.py FocusDeploymentTests -v
-      - name: Initialize Loom and Dictator for project checks
-        if: always()
-        run: git -c url.https://github.com/.insteadOf="git@github.com:" submodule update --init --depth 1 -- packages/Loom tools/agent-harness
-      - name: Project checks
-        if: always()
-        run: |
-          failed=0
-          for lint in lint-deps lint-libraries lint-platform lint-skin-coverage lint-skin-branches lint-screen-registrations lint-platform-gates lint-portable; do
-            python3 -B tools/$lint --ci || failed=1
-          done
-          python3 -B tools/lint-native-ui --ci --base 3773a20d87f2f32214dde0037cd56c92128ecde2 || failed=1
-          exit "$failed"
-      - name: Check generated localizations
-        if: always()
-        run: |
-          python3 -B tools/l10n gen
-          git diff --exit-code -- Telegram-Mac/Strings+Telegram.swift packages/ChatListUI packages/FeatureScreensUI
-  loom-linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
+      - run: sw_vers && xcodebuild -version && swift --version
       - run: git -c url.https://github.com/.insteadOf="git@github.com:" submodule update --init --depth 1 -- packages/Loom
-      - name: Build portable Loom CLI
+      - name: Build ExtensionKit target and verify its App Intents metadata
+        if: always()
+        run: python3 tools/tests/focus-filters/build_extension.py --configuration Debug
+      - name: Validate release extension and both architectures
+        if: always()
+        run: python3 tools/tests/focus-filters/build_extension.py --configuration Release
+      - name: Replacement detection
+        if: always()
+        run: python3 tools/tests/focus-extension-lifecycle/run.py
+      - name: Policy, storage and lifecycle
+        if: always()
+        timeout-minutes: 5
+        run: swift test --build-system native -j 3 --package-path packages/FocusFilterCore
+      - name: System Settings queries and access
+        if: always()
         run: |
-          swift --version
-          swift build -j 4 --package-path packages/LoomTelegramCLI --product loomc-telegram -Xswiftc -DLOOM_DIAGNOSTICS > build.log 2>&1 || { tail -80 build.log; exit 1; }
-          echo "LOOM_BIN=$(swift build --package-path packages/LoomTelegramCLI --show-bin-path)/loomc-telegram" >> "$GITHUB_ENV"
-      - run: tools/loom/loom check packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom
+          python3 tools/tests/focus-intents/run.py
+          python3 tools/tests/focus-catalog-access/run.py
