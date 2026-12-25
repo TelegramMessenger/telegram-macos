@@ -1,6 +1,55 @@
 import Dispatch
 import Foundation
 
+public final class DesktopFilePanels: PlatformFilePanels {
+    private let registry: DesktopFilePanelRegistry
+    private let mimeTypeLookup: (String) -> String?
+    private let filenameExtensionLookup: (String) -> String?
+    private let resolveHost: (PlatformPanelHost) -> PlatformPanelHost
+    private let startOpen: (PlatformOpenPanelRequest, PlatformPanelHost, DesktopFilePanel<[URL]>) -> Void
+    private let startSave: (PlatformSavePanelRequest, PlatformPanelHost, DesktopFilePanel<URL>) -> Void
+
+    public init(
+        deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
+        observeParentClose: @escaping (AnyObject, @escaping () -> Void) -> PlatformObservation?,
+        mimeType: @escaping (String) -> String?,
+        filenameExtension: @escaping (String) -> String?,
+        resolveHost: @escaping (PlatformPanelHost) -> PlatformPanelHost = { $0 },
+        startOpen: @escaping (PlatformOpenPanelRequest, PlatformPanelHost, DesktopFilePanel<[URL]>) -> Void,
+        startSave: @escaping (PlatformSavePanelRequest, PlatformPanelHost, DesktopFilePanel<URL>) -> Void
+    ) {
+        self.registry = DesktopFilePanelRegistry(deliver: deliver, observeParentClose: observeParentClose)
+        self.mimeTypeLookup = mimeType
+        self.filenameExtensionLookup = filenameExtension
+        self.resolveHost = resolveHost
+        self.startOpen = startOpen
+        self.startSave = startSave
+    }
+
+    public func mimeType(forExtension ext: String) -> String? { mimeTypeLookup(ext) }
+    public func filenameExtension(forMIMEType type: String) -> String? { filenameExtensionLookup(type) }
+
+    @discardableResult
+    public func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
+                     completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+        let host = resolveHost(host)
+        return registry.present(host: host, willPresent: willPresent, completion: completion) { startOpen(request, host, $0) }
+    }
+
+    @discardableResult
+    public func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
+                     completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
+        let host = resolveHost(host)
+        return registry.present(host: host, willPresent: willPresent, completion: completion) { startSave(request, host, $0) }
+    }
+
+    public func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
+        choosePhotosFromOpenPanel(limit: limit, in: window, completion: completion)
+    }
+
+    public func cancelAll() { registry.cancelAll() }
+}
+
 public final class DesktopFilePanelRegistry {
     private let deliver: (@escaping () -> Void) -> Void
     private let observeParentClose: (AnyObject, @escaping () -> Void) -> PlatformObservation?
