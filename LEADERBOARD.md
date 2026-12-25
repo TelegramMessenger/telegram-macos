@@ -37,8 +37,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14027 | Legend | 194 | 120 | 2332 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 11927 | Legend | 738 | 112 | 1181 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14065 | Legend | 195 | 120 | 2332 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 11977 | Legend | 738 | 112 | 1231 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
 | 5 | [@vedma1337](https://github.com/vedma1337) | 5686 | Legend | 151 | 38 | 1358 |
@@ -69,8 +69,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 31 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1390 | Legend | 45 | 11 | 314 |
 | 32 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
-| 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1290 | Legend | 29 | 12 | 31 |
-| 34 | [@prorok210](https://github.com/prorok210) | 1289 | Legend | 34 | 14 | – |
+| 33 | [@prorok210](https://github.com/prorok210) | 1327 | Legend | 35 | 14 | – |
+| 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1290 | Legend | 29 | 12 | 31 |
 | 35 | [@Pilot767](https://github.com/Pilot767) | 1272 | Legend | 21 | 13 | 100 |
 | 36 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 37 | [@le-sanzhar](https://github.com/le-sanzhar) | 1199 | Legend | 18 | 10 | 259 |
@@ -87,8 +87,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 49 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 50 | [@TheStalin1](https://github.com/TheStalin1) | 767 | Legend | 68 | 3 | 48 |
-| 51 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 52 | [@waitmyhomie](https://github.com/waitmyhomie) | 716 | Legend | 21 | 3 | 109 |
+| 51 | [@waitmyhomie](https://github.com/waitmyhomie) | 754 | Legend | 21 | 3 | 147 |
+| 52 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 53 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 54 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 55 | [@tkorsi](https://github.com/tkorsi) | 666 | Legend | 10 | 9 | 3 |
