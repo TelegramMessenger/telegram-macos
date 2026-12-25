@@ -6,6 +6,7 @@ import SwiftSignalKit
 import PlatformServices
 import ImageDecodeXPC
 import InAppSettings
+import MediaDecodeXPC
 import TelegramMediaResources
 import TelegramContext
 import TelegramUtils
@@ -30,12 +31,12 @@ public enum Sender {
             if let frame = PendingVideoRenders.shared.info(for: path)?.frame {
                 image = ImageDecodeClient.shared.decodeSynchronously(frame, options: ImageDecodeOptions(maxPixelSize: 320, transform: false))?.image
             } else {
-                image = Platform.current.mediaFiles.firstFrame(path: path, maximumSize: CGSize(width: 320, height: 320))?.cgImage
+                image = MediaDecodeFiles.current.firstFrame(path: path, maximumSize: CGSize(width: 320, height: 320))?.cgImage
             }
         } else if mimeType.hasPrefix("audio/") {
             destinationQuality = colorQuality ?? 0.7
             destinationSize = 320
-            image = Platform.current.mediaFiles.artwork(path: path).flatMap(filePreviewThumbnail)
+            image = MediaDecodeFiles.current.artwork(path: path).flatMap(filePreviewThumbnail)
         } else if (mimeType.hasPrefix("image") || mimeType.hasSuffix("pdf") && !mimeType.hasPrefix("image/webp")),
                   let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
             destinationQuality = colorQuality ?? 0.7
@@ -303,7 +304,7 @@ public enum Sender {
         var attrs:[TelegramMediaFileAttribute] = []
         
         if mime.hasPrefix("audio/") {
-            let audio = Platform.current.mediaFiles.audio(path: path)
+            let audio = MediaDecodeFiles.current.audio(path: path)
             attrs.append(.Audio(isVoice: false, duration: Int(audio.duration), title: audio.title, performer: audio.performer, waveform: nil))
         }
         func videoFileName() -> TelegramMediaFileAttribute {
@@ -320,7 +321,7 @@ public enum Sender {
                 return attrs
             }
             let isEditedPhoto = EditedPhotoVideos.shared.contains(path: path)
-            if let video = Platform.current.mediaFiles.video(path: path) {
+            if let video = MediaDecodeFiles.current.video(path: path) {
                 attrs.append(.Video(duration: video.duration, size: PixelDimensions(video.size), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
                 attrs.append(videoFileName())
                 if !mime.hasSuffix("mp4") {

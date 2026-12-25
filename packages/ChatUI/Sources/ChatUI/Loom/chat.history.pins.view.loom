@@ -17,7 +17,7 @@ func headerBox(size) = ["w": size[0], "h": size[1]]
 func dateCount(h, page, counted) = counted == nil || counted.id != h.id ? nil :
     [...headerSize(dateCountLabel(counted.value), dateCountWidth(h, page), page), "spans": headerSpans(dateCountLabel(counted.value), page)]
 func dateCountWidth(h, page) = page.w - (page.vertical ? page.date.verticalDateInset : page.date.dateInset) - headerSize(h.title, page.w - page.date.dateInset, page).w - page.date.counterGap
-func dateRow(h, page, expanded, counted) = [...page, "h": h.h, "floating": true, "expanded": expanded, "count": dateCount(h, page, counted),
+func dateRow(h, page, expanded, counted) = [...page, "h": h.h, "title": h.title, "floating": true, "expanded": expanded, "count": dateCount(h, page, counted),
     "text": headerSize(h.title, page.w - page.date.dateInset, page), "spans": headerSpans(h.title, page)]
 func dateFade(page, scrolling) = scrolling || page.lite || page.reduceMotion ? 0 : 0.2
 func countMotion(page) = page.lite || page.reduceMotion ? 0 : 0.25

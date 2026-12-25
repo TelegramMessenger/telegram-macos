@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -124,7 +125,7 @@ final class ChatExportHtmlWriter {
     private let timeFormatter: DateFormatter
     private let fullDateFormatter: DateFormatter
 
-    init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil) {
+    init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil, locale: Locale = SystemLanguage.formats) {
         self.baseURL = baseURL
         self.chatName = chatName
         self.headerAvatarSrc = avatarSrc
@@ -139,14 +140,17 @@ final class ChatExportHtmlWriter {
         self.dayFormatter = day
 
         let divider = DateFormatter()
+        divider.locale = locale
         divider.dateFormat = "d MMMM yyyy"
         self.dividerFormatter = divider
 
         let time = DateFormatter()
+        time.locale = locale
         time.dateFormat = "HH:mm"
         self.timeFormatter = time
 
         let full = DateFormatter()
+        full.locale = locale
         full.dateFormat = "d MMMM yyyy, HH:mm:ss"
         self.fullDateFormatter = full
     }

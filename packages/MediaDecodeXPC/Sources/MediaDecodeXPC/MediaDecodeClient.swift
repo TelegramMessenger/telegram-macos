@@ -787,7 +787,7 @@ public final class MediaDecodeClient {
     private func probe(_ command: MediaDecodeCommand, file: MediaDecodeFile, completion: @escaping (Result<MediaDecodeReply, MediaDecodeError>) -> Void) {
         hold(active)
         let probe = FileProbe(file: file, kind: command.kind, worker: active, epoch: active.epoch, service: active.service(), finish: completion)
-        send(.probe(stream: probe.stream, size: file.size, timing: command.kind == .timing, fragment: command == .timing(fragment: true)), for: probe)
+        send(.probe(stream: probe.stream, size: file.size, command), for: probe)
     }
 
     private func send(_ command: MediaDecodePortableCommand, for probe: FileProbe) {
@@ -812,7 +812,7 @@ public final class MediaDecodeClient {
                     guard let frames = MediaDecodeFrames(message), frames.surface == nil, frames.answers(kind, surfaces: 0) else { return probe.abort(.invalidReply) }
                     let reply = frames.reply
                     switch reply.status {
-                    case .facts where reply.answers(probe.kind, surfaces: 0): probe.finish(.success(reply))
+                    case .facts, .artwork where reply.answers(probe.kind, surfaces: 0): probe.finish(.success(reply))
                     case .rejected: probe.finish(.failure(.rejected))
                     case .busy: probe.finish(.failure(.busy))
                     case .unknownStream: probe.finish(.failure(.interrupted))
@@ -843,7 +843,7 @@ public final class MediaDecodeClient {
             switch result {
             case let .success(message):
                 guard let reply = MediaDecodeFrames(message)?.reply else { return completion(.failure(.invalidReply)) }
-                completion(reply.status == .facts ? .success(reply) : .failure(.rejected))
+                completion(reply.status == .facts || reply.status == .artwork ? .success(reply) : .failure(.rejected))
             case let .failure(error):
                 if error.isBlame { self.attribute(key: file.key, file: file) }
                 completion(.failure(MediaDecodeError(error)))
@@ -859,6 +859,10 @@ public final class MediaDecodeClient {
                 return MediaDecodeTiming(values: reply.values).map { .success($0) } ?? .failure(.invalidReply)
             })
         }
+    }
+
+    public func artwork(path: String, completion: @escaping (Result<Data, MediaDecodeError>) -> Void) {
+        probe(.artwork, path: path) { result in completion(result.map { Data($0.bytes) }) }
     }
 
     public func metadata(path: String, completion: @escaping (Result<MediaDecodeMetadata, MediaDecodeError>) -> Void) {

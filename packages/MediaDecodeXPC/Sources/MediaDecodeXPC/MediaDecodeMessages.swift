@@ -12,12 +12,12 @@ public struct MediaDecodeNeed: Equatable {
 
 public enum MediaDecodeCommand: Equatable {
     public enum Kind: UInt32, CaseIterable {
-        case warmUp = 1, open, read, supply, seek, release, close, firstFrame, timing, metadata
+        case warmUp = 1, open, read, supply, seek, release, close, firstFrame, timing, metadata, artwork
 
         public var id: IsolatedOperationID { IsolatedOperationID(rawValue: rawValue) }
         public init?(_ id: IsolatedOperationID) { self.init(rawValue: id.rawValue) }
 
-        var takesFile: Bool { self == .timing || self == .metadata }
+        var takesFile: Bool { self == .timing || self == .metadata || self == .artwork }
     }
 
     public static let maximumReleasedFrames = 16
@@ -33,6 +33,7 @@ public enum MediaDecodeCommand: Equatable {
     case firstFrame(stream: Int64, size: Int64, width: Int32, height: Int32)
     case timing(fragment: Bool)
     case metadata(fileExtension: String)
+    case artwork
 
     public var kind: Kind {
         switch self {
@@ -46,13 +47,14 @@ public enum MediaDecodeCommand: Equatable {
         case .firstFrame: return .firstFrame
         case .timing: return .timing
         case .metadata: return .metadata
+        case .artwork: return .artwork
         }
     }
 
     public var data: Data {
         var writer = IsolatedWriter()
         switch self {
-        case .warmUp: break
+        case .warmUp, .artwork: break
         case let .open(stream, size, audio, hardware, ignoreEditList):
             writer.put(stream)
             writer.put(size)
@@ -109,13 +111,14 @@ public enum MediaDecodeCommand: Equatable {
                                    height: reader.integer(in: 1 ... MediaDecodeLimits.maximumPictureSide))
         case .timing: return try .timing(fragment: reader.bool())
         case .metadata: return try .metadata(fileExtension: reader.string(maximum: 16))
+        case .artwork: return .artwork
         }
     }
 }
 
 public struct MediaDecodeReply {
     public enum Status: UInt8 {
-        case done = 0, waiting, opened, frame, audio, ended, sought, picture, facts, rejected, busy, missingTrack, unknownStream
+        case done = 0, waiting, opened, frame, audio, ended, sought, picture, facts, rejected, busy, missingTrack, unknownStream, artwork
     }
 
     public static let infoWords = 16
@@ -144,7 +147,7 @@ public struct MediaDecodeReply {
                 status, need: need,
                 info: reader.array(maximum: Self.infoWords) { try $0.integer() },
                 values: reader.array(maximum: Self.infoWords) { try $0.integer() },
-                bytes: reader.slice(maximum: MediaDecodeLimits.audioCapacity),
+                bytes: reader.slice(maximum: status == .artwork ? MediaDecodeLimits.maximumArtworkBytes : MediaDecodeLimits.audioCapacity),
                 title: reader.optional { try $0.string(maximum: MediaDecodeLimits.maximumMetadataStringBytes) },
                 performer: reader.optional { try $0.string(maximum: MediaDecodeLimits.maximumMetadataStringBytes) }
             )
@@ -187,6 +190,7 @@ public struct MediaDecodeReply {
         case .audio: return info.isEmpty && values.count == 2 && !bytes.isEmpty
         case .picture: return info.isEmpty && values.count == 3 && bytes.isEmpty
         case .facts: return info.isEmpty && !values.isEmpty && bytes.isEmpty
+        case .artwork: return info.isEmpty && values.isEmpty && !bytes.isEmpty
         default: return info.isEmpty && values.isEmpty && bytes.isEmpty
         }
     }
@@ -197,11 +201,12 @@ public struct MediaDecodeReply {
         case .warmUp, .release, .close: return status == .done
         case .open: return [.waiting, .opened, .rejected, .busy, .missingTrack].contains(status)
         case .read: return [.waiting, .frame, .audio, .ended, .rejected, .busy, .unknownStream].contains(status)
-        case .supply: return status != .done && status != .facts
+        case .supply: return ![.done, .facts, .artwork].contains(status)
         case .seek: return [.waiting, .sought, .rejected, .busy, .unknownStream].contains(status)
         case .firstFrame: return [.waiting, .picture, .rejected, .busy].contains(status)
         case .timing: return status == .rejected || status == .facts && values.count == 7 && title == nil && performer == nil
         case .metadata: return status == .rejected || status == .facts && values.count == 9
+        case .artwork: return status == .rejected || status == .artwork
         }
     }
 }

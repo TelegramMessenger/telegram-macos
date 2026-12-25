@@ -15,9 +15,22 @@ final class PortableVideoAsset {
         (self.track, start, self.decoder, self.pictures) = (track, source.span.start.seconds, decoder, pictures)
     }
 
-    func open(_ composition: AnyObject) -> MediaPictures? {
+    func open(_ composition: AnyObject, longestSkip: Double = MediaPictures.longestSkip, isCancelled: @escaping () -> Bool = { false }) -> MediaPictures? {
         guard let composition = composition as? PortableMediaComposition else { return nil }
-        return MediaPictures(composition, decoder, pictures)
+        return MediaPictures(composition, decoder, pictures, longestSkip: longestSkip, isCancelled: isCancelled)
+    }
+}
+
+extension PortableMediaComposition {
+    func fitted(within maximum: CGSize) -> PortableMediaComposition? {
+        guard case let .placed(size, step, transform) = rule else { return nil }
+        let limits = [(maximum.width, size.width), (maximum.height, size.height)].filter { $0.0 > 0 && $0.0.isFinite }
+        guard let (limit, side) = limits.min(by: { $0.0 / $0.1 < $1.0 / $1.1 }) else { return nil }
+        func even(_ edge: CGFloat) -> CGFloat { max(2, (edge * min(limit, side) / side / 2).rounded(.down) * 2) }
+        let target = CGSize(width: even(size.width), height: even(size.height))
+        var placed = transform
+        placed.append(AffineTransform(scaleByX: target.width / size.width, byY: target.height / size.height))
+        return with(.placed(size: target, step: step, transform: placed))
     }
 }
 
@@ -132,23 +145,14 @@ public final class PortableVideoFileExport: PlatformVideoFileExport {
     private let job = Job()
 
     public init?(_ request: PlatformVideoFileExportRequest, openMovie: @escaping PlatformMovieOpener) {
-        guard let asset = request.asset as? PortableVideoAsset, let composition = (request.composition as? PortableMediaComposition).flatMap(Self.reduced) else { return nil }
+        let largest = CGSize(width: Self.longestEdge, height: Self.longestEdge)
+        guard let asset = request.asset as? PortableVideoAsset, let composition = (request.composition as? PortableMediaComposition)?.fitted(within: largest) else { return nil }
         range = MediaSpan(MediaTicks(request.startTime), MediaTicks(request.endTime)).clipped(to: MediaSpan(.zero, composition.length))
         guard range.duration > .zero else { return nil }
         (self.asset, self.composition, output, maximumBytes, self.openMovie) = (asset, composition, request.output, request.maximumBytes, openMovie)
     }
 
     deinit { job.cancel() }
-
-    private static func reduced(_ composition: PortableMediaComposition) -> PortableMediaComposition? {
-        guard case let .placed(size, step, transform) = composition.rule else { return nil }
-        let longest = max(longestEdge, size.width, size.height)
-        func even(_ edge: CGFloat) -> CGFloat { max(2, (edge * longestEdge / longest / 2).rounded(.down) * 2) }
-        let target = CGSize(width: even(size.width), height: even(size.height))
-        var placed = transform
-        placed.append(AffineTransform(scaleByX: target.width / size.width, byY: target.height / size.height))
-        return composition.with(.placed(size: target, step: step, transform: placed))
-    }
 
     public var progress: Double { job.progress }
     public var duration: Double? { job.duration }

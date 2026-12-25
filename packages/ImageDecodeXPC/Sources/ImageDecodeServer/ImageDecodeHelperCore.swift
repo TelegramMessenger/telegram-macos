@@ -33,25 +33,8 @@ final class ImageDecodeHelperCore {
     }
 }
 
-final class SourceSessions {
-    static let maximumCount = 64
-    private let lock = NSLock()
-    private var sessions: [UInt64: ImageDecodeEngine.SourceSession] = [:]
+typealias SourceSessions = ImageDecodeSourceSessions<ImageDecodeEngine.Source, DecodeOptions>
 
-    var count: Int { lock.withLock { sessions.count } }
-
-    func session(_ id: UInt64) -> ImageDecodeEngine.SourceSession {
-        lock.withLock {
-            if let session = sessions[id] { return session }
-            if sessions.count >= Self.maximumCount { sessions = sessions.filter { $0.value.isHoldingSource } }
-            let session = ImageDecodeEngine.SourceSession()
-            if sessions.count < Self.maximumCount { sessions[id] = session }
-            return session
-        }
-    }
-
-    func end(_ ids: [UInt64]) {
-        let ended = lock.withLock { ids.compactMap { sessions.removeValue(forKey: $0) } }
-        withExtendedLifetime(ended) {}
-    }
+extension ImageDecodeSourceSessions where Source == ImageDecodeEngine.Source, Options == DecodeOptions {
+    convenience init() { self.init { ImageDecodeEngine.SourceSession() } }
 }

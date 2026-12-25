@@ -2,6 +2,7 @@ import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
+import TelegramScreenBackend
 import TelegramTheme
 import InputDataUI
 import LoomCore
@@ -98,7 +99,7 @@ extension PeerInfoSession {
         case "mute":
             arguments.toggleNotifications(isMuted)
         case "invite":
-            PeerInfoUIHooks.shared.presentBotInvitePicker(context, context.window, user)
+            LoomPeerPicker.presentBotInvite(context: context, window: context.window, bot: user)
         case "share":
             if let username = user.addressName {
                 arguments.botShare(username)

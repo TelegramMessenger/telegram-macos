@@ -4,6 +4,7 @@ public struct ImageDecodeFileHeader: Equatable {
     public enum Kind: String {
         case jpeg = "public.jpeg"
         case png = "public.png"
+        case gif = "com.compuserve.gif"
         case webP = "org.webmproject.webp"
     }
 
@@ -13,7 +14,10 @@ public struct ImageDecodeFileHeader: Equatable {
     public private(set) var orientation = 1
     public private(set) var hasAlpha = false
     public private(set) var isAnimated = false
-    private var exifBlocks: [Int] = [], profileBlocks: [Int] = [], end = Int.max
+    public private(set) var frameDurations: [Double] = []
+    public private(set) var largestFrameBytes = 0
+    public private(set) var end = Int.max
+    private var exifBlocks: [Int] = [], profileBlocks: [Int] = []
 
     public init?(_ data: Data) {
         var bytes = ImageHeaderBytes(data)
@@ -22,6 +26,8 @@ public struct ImageDecodeFileHeader: Equatable {
             self.init(jpeg: ImageHeaderBytes(data))
         } else if start == 0x8950_4e47, next == 0x0d0a_1a0a {
             self.init(png: bytes)
+        } else if start == 0x4749_4638, next >> 16 == 0x3961 || next >> 16 == 0x3761 {
+            self.init(gif: ImageHeaderBytes(data))
         } else if start == 0x5249_4646, bytes.integer(4) == 0x5745_4250 {
             let end = Int(UInt32(next).byteSwapped) + 8
             self.init(webP: ImageHeaderBytes(data.prefix(end)))
@@ -74,6 +80,13 @@ public struct ImageDecodeFileHeader: Equatable {
         return nil
     }
 
+    private init?(gif data: ImageHeaderBytes) {
+        (kind, hasAlpha, isAnimated) = (.gif, true, true)
+        var bytes = data
+        guard bytes.skip(6), let width = bytes.integer(2, isLittleEndian: true), let height = bytes.integer(2, isLittleEndian: true) else { return nil }
+        (self.width, self.height) = (width, height)
+    }
+
     private init?(webP data: ImageHeaderBytes) {
         kind = .webP
         var bytes = data
@@ -85,7 +98,13 @@ public struct ImageDecodeFileHeader: Equatable {
             (self.width, self.height, hasAlpha, isAnimated) = (width + 1, height + 1, flags & 0x10 != 0, flags & 0x02 != 0)
             while let type = bytes.integer(4), let length = bytes.integer(4, isLittleEndian: true) {
                 guard let chunk = bytes.slice(length) else { return nil }
-                if type == 0x414e_4d46 { isAnimated = true }
+                if type == 0x414e_4d46 {
+                    isAnimated = true
+                    var frame = chunk
+                    guard frameDurations.count < ImageDecodeLimits.maximumFrames else { return nil }
+                    if frame.skip(12), let milliseconds = frame.integer(3, isLittleEndian: true) { frameDurations.append(Double(milliseconds) / 1000) }
+                    largestFrameBytes = max(largestFrameBytes, length)
+                }
                 if type == 0x5650_3820 { guard let size = Self.frameSize(chunk), size == (self.width, self.height) else { return nil } }
                 if type == 0x4558_4946, length > 0 { exifBlocks.append(chunk.position) }
                 _ = bytes.skip(length & 1)

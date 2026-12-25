@@ -1,4 +1,9 @@
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+#endif
+import LoomCore
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -31,8 +36,13 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         v.view.insertText("q", replacementRange: NSRange(location: NSNotFound, length: 0))
         let attrs = pq.layout.attributedString.attributes(at: 0, effectiveRange: nil)
         XCTAssertEqual(pq.layout.attributedString.string, "q")
-        XCTAssertTrue((attrs[.font] as? NSFont)?.fontDescriptor.symbolicTraits.contains(.italic) == true)
+        XCTAssertTrue(LoomFont.stored(attrs[.font])?.isItalic == true)
+        #if os(macOS)
         XCTAssertEqual((attrs[.paragraphStyle] as? NSParagraphStyle)?.alignment, .center)
+        #else
+        XCTAssertNotNil(attrs[.paragraphStyle])
+        XCTAssertEqual(pq.mapper.styleSheet.paragraphStyle(for: .pullQuote, attributes: .default).alignment, .center)
+        #endif
 
         let v2 = makeCanvas([para("a")], width: 400, host: true)
         v2.setCaret(global: v2.boxes[0].textStart)
@@ -51,10 +61,15 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         XCTAssertFalse(a.attributes.bold || a.attributes.italic || a.attributes.foreground != nil)
 
         let attrs = pq.authorLayout.attributedString.attributes(at: 0, effectiveRange: nil)
-        let font = attrs[.font] as? NSFont
-        XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
-        XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.italic) == true)
+        let font = LoomFont.stored(attrs[.font])
+        XCTAssertTrue(font?.isBold == true)
+        XCTAssertTrue(font?.isItalic == true)
+        #if os(macOS)
         XCTAssertEqual((attrs[.paragraphStyle] as? NSParagraphStyle)?.alignment, .center)
+        #else
+        XCTAssertNotNil(attrs[.paragraphStyle])
+        XCTAssertEqual(pq.mapper.styleSheet.paragraphStyle(for: .caption, attributes: ParagraphAttributes(alignment: .center)).alignment, .center)
+        #endif
 
         let authorRegions = v.allLeafRegions().filter { if case .quoteAuthor = $0.ref { return true }; return false }
         XCTAssertEqual(authorRegions.count, 1)
@@ -117,12 +132,14 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
     }
 
     func test_returnPathsInQuoteBodyAndSelectionAndDoubleReturn() throws {
-        let triggers: [(DocumentCanvasSession) -> Void] = [
+        var triggers: [(DocumentCanvasSession) -> Void] = [
             { pressReturn($0, keyCode: 36) },
             { pressReturn($0, keyCode: 76) },
             { $0.insertNewline(nil) },
-            { $0.view.doCommand(by: #selector(NSResponder.insertNewline(_:))) },
         ]
+        #if os(macOS)
+        triggers.append { $0.view.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+        #endif
         for (offset, expected) in [(0, "\nQuote"), (2, "Qu\note"), (5, "Quote\n")] {
             for trigger in triggers {
                 let (c, q) = canvas(author: "Ada")
@@ -162,7 +179,9 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         let afterCaret = c.caretRect(forGlobal: c.head)
         XCTAssertGreaterThan(afterCaret.minY, beforeCaret.minY + 1)
         XCTAssertLessThan(afterCaret.minY, q.authorOrigin.y)
+        #if os(macOS)
         XCTAssertEqual(afterCaret.minX, q.frame.midX, accuracy: 0.5)
+        #endif
 
         for viaSelector in [false, true] {
             let (c, q) = canvas(author: "Ada")

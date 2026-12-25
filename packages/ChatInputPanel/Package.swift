@@ -43,6 +43,11 @@ let chatDictationTests: Target = .testTarget(
         .product(name: "SharedCore", package: "SharedCore"),
     ])
 
+let panelTests: Target = .testTarget(name: "ChatInputPanelTests", dependencies: [
+    "ChatDictation", "ChatInputPanel", .product(name: "InputView", package: "InputView"), .product(name: "SharedCore", package: "SharedCore"),
+    .product(name: "RichTextEditorCore", package: "RichTextEditor"), .product(name: "RichTextEditorViews", package: "RichTextEditorViews"),
+])
+
 let package = Package(
     name: "ChatInputPanel",
     platforms: [.macOS(.v10_13)],
@@ -74,6 +79,7 @@ let package = Package(
             ] + deps.map { .product(name: $0.0, package: $0.0) },
             path: "Sources/ChatInputPanel"
         ),
+        panelTests,
     ]
 )
 

@@ -11,13 +11,13 @@ import TelegramCore
 
 public protocol ChatSearchInputContextHelper: AnyObject {
     func present(result: ChatPresentationInputQueryResult?, in document: ChatHeaderDocumentView, anchor: String, selectIndex: Int?, animated: Bool)
-    func updateLayout(_ transition: ContainedViewLayoutTransition)
+    func updateLayout(in document: ChatHeaderDocumentView)
     func dismiss()
 }
 
 private final class PlaceholderSearchInputContextHelper: ChatSearchInputContextHelper {
     func present(result: ChatPresentationInputQueryResult?, in document: ChatHeaderDocumentView, anchor: String, selectIndex: Int?, animated: Bool) {}
-    func updateLayout(_ transition: ContainedViewLayoutTransition) {}
+    func updateLayout(in document: ChatHeaderDocumentView) {}
     func dismiss() {}
 }
 

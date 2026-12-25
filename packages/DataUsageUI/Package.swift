@@ -70,7 +70,7 @@ package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
-            ]),
+            ], linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     ]
 )
 }

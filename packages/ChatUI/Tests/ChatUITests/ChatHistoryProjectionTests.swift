@@ -49,7 +49,7 @@ final class ChatHistoryProjectionTests: XCTestCase {
     }
 
     func testTimestampBoundsClockCorrectionsSponsoredAndServiceNotices() throws {
-        let bounds = history([.min, .min + 1, 0, .max])
+        let bounds = history([Int32.min, Int32.min + 1, 0, Int32.max])
         XCTAssertTrue(shouldMergeBubbles(upper: bounds[0].message, lower: bounds[1].message, accountPeerId: accountId))
         XCTAssertFalse(shouldMergeBubbles(upper: bounds[0].message, lower: bounds[2].message, accountPeerId: accountId))
         XCTAssertFalse(shouldMergeBubbles(upper: bounds[3].message, lower: bounds[0].message, accountPeerId: accountId))
@@ -85,7 +85,7 @@ final class ChatHistoryProjectionTests: XCTestCase {
         XCTAssertEqual(combined.dropFirst().map(\.stableId), twoRows.map(\.stableId))
         let high = messageEntries([wrap(suggestedVideo.withUpdatedStableId(.max)), wrap(dice.withUpdatedStableId(.max - 1))])
         XCTAssertEqual(Set(high.map(\.stableId)).count, 5)
-        XCTAssertEqual(high.filter { !$0.isFakeMessage }.compactMap { $0.message?.stableId }, [.max, .max - 1])
+        XCTAssertEqual(high.filter { !$0.isFakeMessage }.compactMap { $0.message?.stableId }, [UInt32.max, UInt32.max - 1])
 
         for ts: Int32 in [.min + 1, .min, .max] {
             let msg = history([ts])[0].message.withUpdatedAttributes([suggested])

@@ -8,6 +8,11 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+#if os(Linux)
+let hasPages = !engine.isEmpty
+#else
+let hasPages = !portableOnly
+#endif
 
 let values: [Target.Dependency] = [
     .product(name: "InstantPageCore", package: "InstantPageRendering"),
@@ -23,37 +28,38 @@ let document: [Target] = portableOnly && engine.isEmpty ? [] : [
     .testTarget(name: "InstantPageDocumentTests", dependencies: ["InstantPageDocument"] + values),
 ]
 
+let documentPackages: [Package.Dependency] = document.isEmpty ? [] : [
+    .package(name: "InstantPageRendering", path: "../InstantPageRendering"),
+    .package(name: "LockdownMode", path: "../LockdownMode"),
+    .package(name: "Loom", path: "../Loom"),
+]
+let systemPackages: [Package.Dependency] = !portableOnly ? [.package(name: "PlatformMac", path: "../PlatformMac")] : engine.isEmpty ? [] : [
+    .package(name: "TelegramEngine", path: engine),
+    .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"),
+]
+let pagePackages: [Package.Dependency] = !hasPages ? [] : [
+    .package(name: "SharedCore", path: "../SharedCore"),
+    .package(name: "PlatformServices", path: "../PlatformServices"),
+    .package(name: "InputDataUI", path: "../InputDataUI"),
+    .package(name: "LoomTelegram", path: "../LoomTelegram"),
+    .package(name: "TelegramTheme", path: "../TelegramTheme"),
+    .package(name: "TelegramContext", path: "../TelegramContext"),
+    .package(name: "TelegramUtils", path: "../TelegramUtils"),
+    .package(name: "TelegramMedia", path: "../TelegramMedia"),
+    .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
+    .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
+]
+
 let package = Package(
     name: "InstantPageUI",
     platforms: [.macOS(.v10_13)],
-    products: portableOnly ? [] : [
+    products: hasPages ? [
         .library(name: "InstantPageUI", targets: ["InstantPageUI"]),
-    ],
-    dependencies: portableOnly ? (engine.isEmpty ? [] : [
-        .package(name: "InstantPageRendering", path: "../InstantPageRendering"),
-        .package(name: "LockdownMode", path: "../LockdownMode"),
-        .package(name: "Loom", path: "../Loom"),
-        .package(name: "TelegramEngine", path: engine),
-        .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"),
-    ]) : [
-        .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "PlatformMac", path: "../PlatformMac"),
-        .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "InstantPageRendering", path: "../InstantPageRendering"),
-        .package(name: "TelegramMedia", path: "../TelegramMedia"),
-        .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
-        .package(name: "LockdownMode", path: "../LockdownMode"),
-        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
-    ],
+    ] : [],
+    dependencies: documentPackages + systemPackages + pagePackages,
     targets: [
         .target(name: "InstantPageState"), .testTarget(name: "InstantPageStateTests", dependencies: ["InstantPageState"]),
-    ] + document + (portableOnly ? [] : [
+    ] + document + (!hasPages ? [] : [
         .target(
             name: "InstantPageUI",
             dependencies: [
@@ -79,7 +85,6 @@ let package = Package(
             name: "InstantPageUITests",
             dependencies: [
                 "InstantPageDocument", "InstantPageUI",
-                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -91,7 +96,8 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
-            ],
-            path: "Tests/InstantPageUITests"),
+            ] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")]),
+            path: "Tests/InstantPageUITests",
+            exclude: portableOnly ? ["InstantPageGifFocusTests.swift", "InstantPageStackTests.swift", "InstantPageWebEmbedLockdownTests.swift"] : []),
     ])
 )

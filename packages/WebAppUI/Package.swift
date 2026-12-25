@@ -57,7 +57,7 @@ package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ],
     targets: [
         .target(name: "BrowserFind", path: "BrowserFind"),
@@ -68,6 +68,7 @@ package = Package(
         .target(
             name: "WebAppUI",
             dependencies: [
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 "BrowserFind",
                 "MiniAppSecurity",
                 "WebAppState",

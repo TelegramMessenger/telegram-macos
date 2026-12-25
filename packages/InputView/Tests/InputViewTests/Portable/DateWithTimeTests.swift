@@ -1,4 +1,3 @@
-#if !canImport(Darwin)
 import Foundation
 import XCTest
 @testable import InputView
@@ -308,4 +307,3 @@ final class DateWithTimeTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)
     }
 }
-#endif

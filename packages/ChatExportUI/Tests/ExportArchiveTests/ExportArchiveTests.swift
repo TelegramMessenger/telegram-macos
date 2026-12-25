@@ -987,8 +987,12 @@ final class ExportArchiveTests: XCTestCase {
         var source = try directory("staging")
         for _ in 0 ..< 6 {
             source = source.appendingPathComponent(String(repeating: "long folder ", count: 5) + "x", isDirectory: true)
+            XCTAssertEqual(ExportFiles.makeDirectory(source.path, isPrivate: false), 0)
         }
-        let expected = try makeTree(source)
+        source = source.appendingPathComponent("export", isDirectory: true)
+        let prepared = try directory("prepared"), expected = try makeTree(prepared)
+        XCTAssertEqual(ExportFiles.exclusiveRename(prepared.path, source.path), 0)
+        defer { XCTAssertEqual(ExportFiles.exclusiveRename(source.path, prepared.path), 0) }
         XCTAssertGreaterThan(source.path.utf16.count, 260)
         let password = try ExportPassword.generate()
         let url = try export(source, into: try directory("out"), password: password, removesSourceFiles: true)

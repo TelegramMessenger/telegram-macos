@@ -25,7 +25,7 @@ extension ChatControllerView {
     private func moveFloatingColumn(_ args: [Value]) {
         guard args.count == 3, let duration = args[1].asFiniteDouble, let curve = args[2].asString else { return }
         let anchor = args[0].asFiniteDouble.map { view.convert(NSPoint(x: 0, y: $0), to: nil) }
-        inputView.updateFloatingColumnAnchor(anchor, transition: duration > 0 ? .named(curve, duration: duration) : .immediate)
+        inputView.updateFloatingColumnAnchor(anchor, motion: duration > 0 ? ["duration": .double(duration), "curve": .string(curve)] : .null)
     }
 
     func show(unread: ChatUnreadCounts) {
@@ -101,7 +101,7 @@ public final class ChatControllerView: ChatInputDelegate {
         didSet {
             guard chatTheme != oldValue else { return }
             if appliedChatTheme != chatTheme ?? theme {
-                updateLocalizationAndTheme(theme: chatTheme ?? theme)
+                applyChatTheme()
             } else {
                 bubblesView.updatePresentation(chatInteraction.presentation, force: true)
             }
@@ -157,8 +157,8 @@ public final class ChatControllerView: ChatInputDelegate {
 
         screenHost.partClaims = { [weak bubblesView, weak composer = inputView.document] in bubblesView?.claims($0) == true || composer?.claims($0) == true }
         header.glassStack = bubblesView
-        bubblesView.updateHeaderLayout = { [weak self] transition in
-            self?.updateLayout(transition: transition)
+        bubblesView.updateHeaderLayout = { [weak self] animated in
+            self?.updateLayout(transition: animated ? .animated(duration: ChatHeaderPanelsHooks.shared.fieldMotionDuration, curve: .easeOut) : .immediate)
         }
         inputView.delegate = self
         screenHost.onEvent = { [weak self, weak chatInteraction] name, args in
@@ -229,9 +229,9 @@ public final class ChatControllerView: ChatInputDelegate {
             screen = planScreen("place", transition) ?? screen
         }
         updateHeaderInsets(screen)
-        mountHeader(screen, transition: transition)
+        mountHeader(screen, animated: transition.isAnimated)
         loomHistoryList.holdContent(transition) { screenHost.flush() }
-        mountComposer(screen, transition: transition)
+        mountComposer(screen)
         if isCopyProtectionEnabled { protectHistory() }
         self.textInputSuggestionsView?.updateRect(transition: transition)
     }
@@ -240,15 +240,10 @@ public final class ChatControllerView: ChatInputDelegate {
         return inputView.responder
     }
 
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {
-        for child in view.subviews where !screenHost.slots.contains(ObjectIdentifier(child)) {
-            (child as? AppearanceViewProtocol)?.updateLocalizationAndTheme(theme: theme)
-        }
-        inputView.updateLocalizationAndTheme(theme: theme)
-
-        let chatTheme = self.chatTheme ?? theme as! TelegramPresentationTheme
+    func applyChatTheme() {
+        let chatTheme = self.chatTheme ?? theme
         appliedChatTheme = chatTheme
-
+        inputView.applyAppearance(chatTheme)
         header.updateLocalizationAndTheme(theme: chatTheme)
         if let topicTabs { showTopics(topicTabs, animated: false) }
         loomHistoryList.list.updateTheme(chatTheme)

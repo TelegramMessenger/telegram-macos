@@ -86,12 +86,6 @@ public final class ChatVoiceTranscription {
         engine?.cancel()
     }
 
-    static var composerTransition: ContainedViewLayoutTransition {
-        Platform.current.accessibility.reduceMotion
-            ? .immediate
-            : .animated(duration: 0.22, curve: .easeOut)
-    }
-
     public static var isLiveDictationSupported: Bool { Platform.current.speech.isSupported }
 
     public static var isLiveDictationEnabled: Bool { isLiveDictationSupported && SpeechModels.shared.transcribesWhileRecording }

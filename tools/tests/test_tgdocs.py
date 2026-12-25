@@ -1142,6 +1142,22 @@ class TgdocsCommandTests(unittest.TestCase):
         card = self.run_json("module", "FeatureScreensUI")
         self.assertTrue(any(hook["name"] == "BoostHooks" and hook["installed_at"] for hook in card["hooks"]))
 
+    def test_named_hook_installers_are_indexed(self):
+        with tempfile.TemporaryDirectory() as root:
+            hooks_dir = Path(root, "Telegram-Mac/packages-integration/hooks")
+            hooks_dir.mkdir(parents=True)
+            Path(root, "Telegram-Mac/app").mkdir(parents=True)
+            (hooks_dir / "AppActionsInstall.swift").write_text(
+                "func installAll() {\n"
+                "    StarsHooks.installPurchaseAppActions()\n"
+                "    BoostHooks.installFeatureInfoAction()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            installers = tgdocs_modules.scan_app(root)["installers"]
+            self.assertEqual(installers["StarsHooks"], ["Telegram-Mac/packages-integration/hooks/AppActionsInstall.swift", 2])
+            self.assertEqual(installers["BoostHooks"], ["Telegram-Mac/packages-integration/hooks/AppActionsInstall.swift", 3])
+
     def test_new_package_readme_invalidates_cached_module_and_search_index(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as root:

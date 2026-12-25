@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCompactRows
 import LoomUI
 @testable import ChatDrawnRows
@@ -8,13 +8,24 @@ import LoomUI
 @testable import InlineText
 import InputView
 import InputTextView
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore
+import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import TelegramTheme
+
+private extension PlatformColor {
+    var textValue: Any {
+        #if canImport(AppKit)
+        return nsColor
+        #else
+        return cgColor
+        #endif
+    }
+}
 
 extension NSMutableAttributedString {
     func add(link: Any, for range: NSRange, color: PlatformColor = theme.colors.link) {
         addAttribute(.link, value: link, range: range)
-        addAttribute(.foregroundColor, value: color.nsColor, range: range)
+        addAttribute(.foregroundColor, value: color.textValue, range: range)
     }
 }
 
@@ -31,7 +42,7 @@ extension NSAttributedString {
         let attr = NSMutableAttributedString(string: string)
         let range = NSRange(location: 0, length: attr.length)
         if let color {
-            attr.addAttribute(.foregroundColor, value: color.nsColor, range: range)
+            attr.addAttribute(.foregroundColor, value: color.textValue, range: range)
         }
         if let font {
             attr.addAttribute(.font, value: font, range: range)
@@ -95,11 +106,11 @@ extension ChatLoomDrawnHostText.BlockMarks {
 }
 
 extension ChatCompactCaption.Text {
-    var attributed: NSAttributedString { spans.selectionText ?? NSAttributedString() }
+    var attributed: NSAttributedString { spans.selectionText ?? NSAttributedString(string: "") }
 }
 
 extension ChatCompactTextItem {
-    var text: NSAttributedString { textSpans.selectionText ?? NSAttributedString() }
+    var text: NSAttributedString { textSpans.selectionText ?? NSAttributedString(string: "") }
 }
 
 extension ChatCompactRowHelpers {

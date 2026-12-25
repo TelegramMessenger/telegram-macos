@@ -190,13 +190,17 @@ open class MainShellCore<Context: AccountContextProtocol> {
         tabController.didReorderTabs = { [weak self] in self?.tabSlots.saveOrder() }
 
         tabController.installChrome(context: context, menus: tabMenus)
-        tabController.updateLocalizationAndTheme(theme: theme)
 
         subscriptions.add((chatPage.ready.get() |> deliverOnMainQueue).start(next: { [weak self] ready in
             self?.shell?.set("listReady", .bool(ready))
         }))
         subscriptions.add(appearanceSignal.start(next: { [weak self] value in
-            self?.updateLocalizationAndTheme(theme: value.presentation)
+            guard let self else { return }
+            for case let page as LoomNavigationHost in (0 ..< tabController.count).map({ self.tabController.tab(at: $0).controller }) where page.isLoaded() {
+                page.applyAppearance(value.presentation)
+            }
+            themeChanged()
+            updateTabAccessibility()
         }))
 
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in
@@ -291,19 +295,13 @@ open class MainShellCore<Context: AccountContextProtocol> {
 
     private func updateBottomControls(of controller: LoomScreenHost) {
         guard controller.isLoaded(), let list = PeerListSession<Context>.binding(controller)?.pane else { return }
-        list.layoutBottomOverlay = { [weak self, weak controller] bottomY, _ in
+        list.layoutBottomOverlay = { [weak self, weak controller] bottomY in
             guard let self, let view = controller?.view, self.tabController.current === self.navigation, self.navigation.controller === controller,
                   let container = self.shell?.loomView, view.isDescendant(of: container),
                   let rect = self.placeOverlays(listBottom: container.convert(CGPoint(x: 0, y: bottomY), from: view).y) else { return nil }
             return view.convert(rect, from: container)
         }
-        list.updateBottomControls(size: list.frame.size, transition: .immediate)
-    }
-
-    private func updateLocalizationAndTheme(theme presentation: PresentationTheme) {
-        tabController.updateLocalizationAndTheme(theme: presentation)
-        themeChanged()
-        updateTabAccessibility()
+        list.updateBottomControls(size: list.frame.size)
     }
 
     private func updateTabAccessibility() {

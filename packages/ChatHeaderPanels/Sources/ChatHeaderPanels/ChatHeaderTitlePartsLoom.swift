@@ -15,8 +15,10 @@ import LoomUI
 
 final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.title" }
-    private let left = HeaderMediaSlot(), right = HeaderMediaSlot(), topic = HeaderMediaSlot()
+    private let left = HeaderMediaSlot(), right = HeaderMediaSlot()
+    private var topic: LoomAnimatedEmoji?
     private var topicId: Int64?
+    private var topicFades = 0
     private var ringShown: Bool?
     private(set) var drawsAvatar = false
     private(set) var statusPeer: Peer?
@@ -52,7 +54,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
         switch element.style.image {
         case "title:left": return left
         case "title:right": return right
-        case "title:topic": return topic
+        case let name where name.hasPrefix("title:topic:"): return topic
         default: return nil
         }
     }
@@ -65,21 +67,21 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
                                          left: slot === left, isSelected: false, cached: slot.content as? PremiumStatusLayer, animated: animated)
             }
             badge?.visibilityView = document?.view
-            slot.replace(badge, animated: animated)
+            slot.replace(badge)
         }
         statusPeer = right.content == nil ? nil : peer
     }
 
     func updateTopicIcon(_ id: Int64?, animated: Bool) {
         guard topicId != id else { return }
+        topicFades += animated && topicId != nil && id != nil ? 1 : 0
         topicId = id
         let context = chatInteraction.interactionContext
-        let emoji = id.map {
+        topic?.setPlayable(false)
+        topic = id.map {
             LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
                 emoji: .init(fileId: $0, file: nil, emoji: ""), size: NSMakeSize(30, 30), playPolicy: .playCount(2)), respectsLiteMode: false)
         }
-        emoji?.hosted(in: document?.view)
-        topic.replace(emoji, animated: animated)
     }
 }
 
@@ -393,11 +395,10 @@ extension ChatHeaderTitleLoomView {
         } else {
             state["mark"] = ChatHeaderTitleParts.emptyMark
         }
-        if let file = input.topicFile {
-            state["topicIcon"] = .record(["on": .bool(true), "image": .string(parts.topic(file))])
-        } else {
-            state["topicIcon"] = ChatHeaderTitleParts.emptyTopic
-        }
+        state["topicIcon"] = .record([
+            "on": .bool(input.topicFile != nil), "image": .string(input.topicFile.map(parts.topic) ?? ""),
+            "emoji": .string(topicId.map(String.init) ?? ""), "fades": .int(topicFades),
+        ])
         state["av"] = avatarValue(input, parts: parts)
     }
 

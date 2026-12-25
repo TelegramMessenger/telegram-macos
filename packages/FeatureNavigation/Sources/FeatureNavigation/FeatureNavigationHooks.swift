@@ -235,10 +235,6 @@ public extension AppAction where Input == Date, Output == Void {
     static var featureUpdateAccountBirthday: Self { .init("feature.updateAccountBirthday") }
 }
 
-public extension AppAction where Input == (String, [PeerId]), Output == Signal<[PeerId], NoError> {
-    static var communitySelectChatToAdd: Self { .init("community.selectChatToAdd") }
-}
-
 public extension AppAction where Input == (PeerId, Bool), Output == Signal<CommunityViewSnapshot, NoError> {
     static var featureCommunityViewSnapshot: Self { .init("feature.communityViewSnapshot") }
 }

@@ -33,17 +33,6 @@ extension ChatHistoryMediaModeTests {
         return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: music ? "audio/mpeg" : "application/zip", size: 4096, attributes: attributes, alternativeRepresentations: [])
     }
 
-    func registeredQuoteHeight(_ value: Value, block: Int, quoteIsBody: Bool = false) -> Double? {
-        guard case let .record(row) = value, let blocks = row["blocks"]?.asList else { return nil }
-        let key = "q\(block)"
-        for value in blocks {
-            guard case let .record(part) = value, case let .record(fold)? = part["f"], fold["k"]?.asString == key else { continue }
-            if quoteIsBody { XCTAssertEqual(row["tf"], part["f"]) }
-            return fold["h"]?.asDouble
-        }
-        return nil
-    }
-
     func testQuoteFollowedByAZeroWidthNoBreakSpaceStillDraws() throws {
         try cardContext { _, peer, interaction in
             let quote = "Quoted text", size = CGSize(width: 460, height: 0)

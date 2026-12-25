@@ -4,7 +4,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import Postbox
 import TelegramCore
-import LoomAppKit; import Colors
+import LoomCore; import PlatformServices; import LoomSignalBridge; import Colors
 import LoomUI
 import TelegramTheme
 import LocalAnimations

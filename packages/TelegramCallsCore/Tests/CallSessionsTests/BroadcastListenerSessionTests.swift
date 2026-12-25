@@ -5,7 +5,13 @@ import SwiftSignalKit
 import XCTest
 @testable import CallSessions
 
+private final class QuitAfterTests: NSObject, XCTestObservation {
+    func testBundleDidFinish(_: Bundle) { CallInstance.prepareToQuit() }
+}
+
 final class BroadcastListenerSessionTests: XCTestCase {
+    override class func setUp() { XCTestObservationCenter.shared.addTestObserver(QuitAfterTests()) }
+
     private final class Token: BroadcastCancellable {
         var isCancelled = false
         func cancel() { isCancelled = true }

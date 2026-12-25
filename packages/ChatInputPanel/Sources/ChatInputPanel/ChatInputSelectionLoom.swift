@@ -11,7 +11,13 @@ final class ChatInputSelectionProvider {
     let screen: ChatInputPartScreen
     private let environment: LoomUIEnvironment
     private var selection: Value
-    private var chatTheme: TelegramPresentationTheme
+    var chatTheme: TelegramPresentationTheme {
+        didSet {
+            if let interaction, let value = Self.facts(interaction.presentation) { selection = value }
+            syncGlass()
+            updateLayout(size: size)
+        }
+    }
     private var size: NSSize = .zero
     private let updates = MetaDisposable()
 
@@ -39,7 +45,7 @@ final class ChatInputSelectionProvider {
         updates.set((coalesced |> distinctUntilChanged).start(next: { [weak self] value in
             guard let self, let value else { return }
             self.selection = value
-            self.updateLayout(size: self.size, transition: .immediate)
+            self.updateLayout(size: self.size)
         }))
         syncGlass()
     }
@@ -55,14 +61,7 @@ final class ChatInputSelectionProvider {
         screen.detach(fade: animated ? 0.2 : 0)
     }
 
-    func updateLocalizationAndTheme(theme: TelegramPresentationTheme) {
-        chatTheme = theme
-        if let interaction, let value = Self.facts(interaction.presentation) { selection = value }
-        syncGlass()
-        updateLayout(size: size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+    func updateLayout(size: NSSize, motion: Value = .null) {
         self.size = size
         let frame = NSRect(origin: .zero, size: size)
         if screen.isAttached { screen.roleFrame = frame }
@@ -72,10 +71,10 @@ final class ChatInputSelectionProvider {
         let plan = ChatInputRootPlanner.shared.resolve("selectionLayout", [
             selection, loomD(size.width), loomD(size.height), .double(12),
             [loomD(delete.width), loomD(delete.height)], [loomD(forward.width), loomD(forward.height)],
-            ChatInputButtonsLoomMotion.record(transition)
+            motion
         ], document: nil, theme: screen.theme ?? environment.context.theme, cache: false)
         guard let value = plan["panel"] else { return }
-        inCATransaction(animated: transition.isAnimated) { screen.handle("update", [value]) }
+        inCATransaction(animated: motion != .null) { screen.handle("update", [value]) }
     }
 
     private func deleteMorphRegion() -> ModalMorphRegion? {
