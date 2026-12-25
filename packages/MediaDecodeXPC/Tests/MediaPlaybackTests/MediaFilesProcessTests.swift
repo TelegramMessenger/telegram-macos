@@ -1,12 +1,21 @@
 #if canImport(MediaPlaybackHelper)
 import Foundation
 import IsolatedProcess
+import IsolatedServiceChecks
+import MediaPlayback
 import PlatformServices
 import XCTest
 
 final class MediaFilesProcessTests: XCTestCase {
+    #if os(Windows)
+    private static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.mediaPlayback.name: IsolatedHelper.mediaPlayback.name])
+
+    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    #else
+    private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    #endif
     private let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Playback/tests/media").standardized
-    private let files = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent())).mediaFiles
+    private let files = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: MediaFilesProcessTests.programs)).mediaFiles
 
     private func read<Answer>(_ bytes: Data, _ question: (String) -> Answer) throws -> Answer {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

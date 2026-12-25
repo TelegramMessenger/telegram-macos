@@ -1,5 +1,6 @@
 #if canImport(MediaPlaybackHelper)
 import IsolatedProcess
+import IsolatedServiceChecks
 #endif
 import MediaPlayback
 import PlatformServices
@@ -362,8 +363,16 @@ final class PlaybackSessionTests: XCTestCase {
     }
 
     #if canImport(MediaPlaybackHelper)
+    #if os(Windows)
+    private static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.mediaPlayback.name: IsolatedHelper.mediaPlayback.name])
+
+    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    #else
+    private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    #endif
+
     func testTheHelperDecodesTheSampleVideoStickers() throws {
-        let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent())).isolatedService(.mediaPlayback)
+        let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs)).isolatedService(.mediaPlayback)
         for name in ["sticker.webm", "emoji.webm"] {
             let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Playback/tests/media/\(name)").standardized
             let session = PlaybackSession(size: Int64(try Data(contentsOf: file).count), edge: 160, rate: 30, service: service, source: PlaybackSession.file(file.path)), decoded = expectation(description: name)

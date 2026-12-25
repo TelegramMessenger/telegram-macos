@@ -87,7 +87,7 @@ final class MediaDecodeFilmTests: XCTestCase {
         XCTAssertTrue(try value { client.prewarm(completion: $0) })
     }
 
-    func testEveryPictureIsTheOneThatFFmpegGives() throws {
+    func testEveryPictureIsTheOneTheStandardAsksFor() throws {
         let client = client()
         for (name, count, expected) in [("tone.mp4", 120, 0xf33f_04ef_dfc7_dcc5), ("weighted.mp4", 35, 0xc2f3_8989_fde7_6c57), ("direct-quarter.mp4", 13, 0xf8ef_fad3_fd99_b0dc),
                                         ("raw-blocks.mp4", 3, 0xd841_b7ac_caf7_e68c)] as [(String, Int, UInt64)] {
@@ -112,16 +112,16 @@ final class MediaDecodeFilmTests: XCTestCase {
         XCTAssertEqual([info.width, info.height], [320, 180])
         XCTAssertEqual(info.frameRate, 30)
         XCTAssertEqual(info.sampleAspectRatio, 1)
-        XCTAssertEqual(info.duration, 4_000_000)
-        let whole = try (0 ..< 120).map { _ in try XCTUnwrap(picture(stream)) }
-        XCTAssertNil(try picture(stream))
+        XCTAssertEqual(info.duration.seconds, 4)
+        var whole: [(pts: MediaTime, bytes: [UInt8]?)] = []
+        while let frame = try picture(stream) { whole.append((frame.pts, frame.pixels.native?.bytes)) }
         XCTAssertEqual(whole.map { ($0.pts.seconds * 30).rounded() }, (0 ..< 120).map(Double.init))
         for index in [90, 7, 119, 0, 45] {
             XCTAssertTrue(try value { stream.seek(toSeconds: Double(index) / 30 + 0.001, preferredTimescale: 15360, completion: $0) })
             for expected in whole[index...].prefix(2) {
                 let frame = try picture(stream)
                 XCTAssertEqual(frame?.pts, expected.pts)
-                XCTAssertEqual(frame?.pixels.native?.bytes, expected.pixels.native?.bytes)
+                XCTAssertEqual(frame?.pixels.native?.bytes, expected.bytes)
             }
         }
         XCTAssertTrue(try value { stream.seek(toSeconds: 60, preferredTimescale: 600, completion: $0) })
@@ -177,20 +177,30 @@ final class MediaDecodeFilmTests: XCTestCase {
             let frame = try firstFrame(data, width, height, in: client)
             return (frame, Array(try XCTUnwrap(frame.image.pixels).premultipliedRGBA))
         }
-        let (upright, plain) = try pixels(Self.tone, 160, 160), (turned, quarter) = try pixels(Self.turned(Self.tone, [0, 1, -1, 0]), 160, 160)
-        XCTAssertEqual([upright.image.width, upright.image.height], [160, 90])
+        let (upright, plain) = try pixels(Self.tone, 320, 320), (turned, quarter) = try pixels(Self.turned(Self.tone, [0, 1, -1, 0]), 320, 320)
+        XCTAssertEqual([upright.image.width, upright.image.height], [320, 180])
         XCTAssertEqual(upright.sourceSize, CGSize(width: 320, height: 180))
-        XCTAssertEqual([turned.image.width, turned.image.height], [90, 160])
+        XCTAssertEqual([turned.image.width, turned.image.height], [180, 320])
         XCTAssertEqual(turned.sourceSize, CGSize(width: 180, height: 320))
-        let expected = (0 ..< 160).flatMap { y in (0 ..< 90).flatMap { x in plain[((89 - x) * 160 + y) * 4 ..< ((89 - x) * 160 + y) * 4 + 4] } }
-        XCTAssertLessThanOrEqual(zip(quarter, expected).map { abs(Int($0) - Int($1)) }.max() ?? .max, 24)
+        var expected: [UInt8] = []
+        for y in 0 ..< 320 {
+            for x in 0 ..< 180 {
+                let start = ((179 - x) * 320 + y) * 4
+                expected += plain[start ..< start + 4]
+            }
+        }
+        XCTAssertTrue(quarter == expected)
         XCTAssertGreaterThan(Set(plain).count, 100)
+        let small = try firstFrame(Self.tone, 80, 45, in: client), size = try XCTUnwrap(MediaDecodeFramePlan.fit(upright.sourceSize, within: CGSize(width: 80, height: 45))).size
+        XCTAssertEqual([small.image.width, small.image.height], [Int(size.width), Int(size.height)])
+        XCTAssertEqual(small.sourceSize, upright.sourceSize)
     }
 
     func testWhatIsNoH264FilmIsRefusedAndTheNextOneOpens() throws {
         let client = client()
-        for data in try [Self.tone.prefix(40), Data(Self.tone.reversed()), Self.tone.prefix(3000), Self.film("tone.mp3"), Self.film("sticker.webm")] {
-            XCTAssertThrowsError(try open(data, in: client)) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        let others = try ["tone.mp3", "sticker.webm", "ten-bit.mp4", "wide-chroma.mp4", "interlaced.mp4"].map(Self.film)
+        for (index, data) in ([Self.tone.prefix(40), Data(Self.tone.reversed()), Self.tone.prefix(3000)] + others).enumerated() {
+            XCTAssertThrowsError(try open(data, in: client), "\(index)") { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
             XCTAssertThrowsError(try firstFrame(data, 32, 32, in: client)) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
         }
         XCTAssertThrowsError(try open(Self.tone, in: client) { _ in Data() }) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }

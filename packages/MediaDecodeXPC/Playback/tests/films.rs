@@ -240,18 +240,22 @@ fn films_do_not_disturb_each_other() {
 
 #[test]
 fn refuses_what_is_no_h264_film() {
-    let wrong: [&[u8]; 6] = [
+    let wrong: [&[u8]; 8] = [
+        include_bytes!("media/ten-bit.mp4"),
+        include_bytes!("media/wide-chroma.mp4"),
+        include_bytes!("media/interlaced.mp4"),
         include_bytes!("media/tone.mp3"),
         include_bytes!("media/sticker.webm"),
         include_bytes!("../../../../tools/tests/video-playback/fixtures/hevc.mp4"),
         include_bytes!("../../../../tools/tests/video-playback/fixtures/av1.mp4"),
-        &TONE[..TONE.len() / 3],
         &[0; 40],
     ];
     for (id, file) in (700..).zip(wrong) {
         let mut film = Film::new(file, id, false);
-        assert!(film.facts().is_none() || film.next().is_none(), "{id}");
+        assert!(film.facts().is_none() && film.next().is_none(), "{id}");
     }
+    let mut cut = Film::new(&TONE[..TONE.len() / 3], 798, false);
+    assert!(cut.facts().is_none() || cut.next().is_none());
     assert_eq!(answer(&request(4, 799, &[])), None);
     assert_eq!(answer(&request(1, 799, &[&[0; 16]])), None);
     assert_eq!(answer(&[1, 2, 3]), None);

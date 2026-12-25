@@ -92,8 +92,12 @@ impl Colour {
         }
     }
 
-    pub fn read(unit: &[u8]) -> Option<Self> {
-        let mut bits = Bits::new(unit);
+    pub fn is_decodable(unit: &[u8]) -> bool {
+        Self::pass_format(&mut Bits::new(unit)).unwrap_or(true)
+    }
+
+    fn pass_format(bits: &mut Bits) -> Option<bool> {
+        let (mut chroma, mut depths) = (1, [0; 2]);
         if bits.bits(8)? & 31 != 7 {
             return None;
         }
@@ -101,11 +105,11 @@ impl Colour {
         bits.bits(16)?;
         bits.number()?;
         if matches!(profile, 44 | 83 | 86 | 100 | 110 | 118 | 122 | 128 | 134 | 135 | 138 | 139 | 244) {
-            let chroma = bits.number()?;
+            chroma = bits.number()?;
             if chroma == 3 {
                 bits.bit()?;
             }
-            bits.skip_numbers(2)?;
+            depths = [bits.number()?, bits.number()?];
             bits.bit()?;
             if bits.bit()? {
                 for list in 0..if chroma == 3 { 12 } else { 8 } {
@@ -129,9 +133,16 @@ impl Colour {
         bits.number()?;
         bits.bit()?;
         bits.skip_numbers(2)?;
-        if !bits.bit()? {
+        let has_whole_frames = bits.bit()?;
+        if !has_whole_frames {
             bits.bit()?;
         }
+        Some(has_whole_frames && chroma < 2 && depths == [0; 2])
+    }
+
+    pub fn read(unit: &[u8]) -> Option<Self> {
+        let mut bits = Bits::new(unit);
+        Self::pass_format(&mut bits)?;
         bits.bit()?;
         if bits.bit()? {
             bits.skip_numbers(4)?;
@@ -246,6 +257,19 @@ mod tests {
             assert_eq!(Colour::read(&unit), Some(Colour { primaries: 9, transfer: 16, matrix: 9, is_full_range: false, aspect }), "{kind}");
         }
         assert_eq!(Colour::read(&plain().bits(1, 1).bits(8, 0).bits(2, 0).bits(9, 1).bytes()), Some(Colour::default()));
+    }
+
+    #[test]
+    fn knows_which_pictures_the_decoder_can_read() {
+        for (profile, format, is_decodable) in [(100, [1, 0, 0], true), (100, [0, 0, 0], true), (110, [1, 2, 0], false), (110, [1, 0, 2], false), (122, [2, 0, 0], false)] {
+            let unit = size(start(profile).numbers(&format).bits(2, 0).numbers(&[0, 2])).bits(9, 1).bytes();
+            assert_eq!((Colour::is_decodable(&unit), Colour::read(&unit)), (is_decodable, Some(Colour::default())), "{profile} {format:?}");
+        }
+        for (is_whole, tail) in [(1, 0), (0, 1)] {
+            let unit = start(77).numbers(&[0, 2, 1]).bits(1, 0).numbers(&[19, 14]).bits(1, is_whole).bits(tail, 1).bits(3, 0).bits(9, 1).bytes();
+            assert_eq!((Colour::is_decodable(&unit), Colour::read(&unit)), (is_whole == 1, Some(Colour::default())));
+        }
+        assert!(Colour::is_decodable(&[]) && Colour::is_decodable(&[0x67, 100]));
     }
 
     #[test]

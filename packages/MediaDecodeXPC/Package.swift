@@ -22,6 +22,7 @@ let playbackLink: [LinkerSetting] = [.unsafeFlags(["-L" + (playbackLibrary ?? ""
 let playbackLink: [LinkerSetting] = [.unsafeFlags([(playbackLibrary ?? "") + "/libmedia_playback.a"]), .linkedLibrary("stdc++")]
 #endif
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices"), process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+let checks = Target.Dependency.product(name: "IsolatedServiceChecks", package: "PlatformIsolation")
 let macSources = ["MediaDecodeHelperStream.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift", "MediaDecodeTimingProbe.swift"]
 let server = Target.target(name: "MediaDecodeServer", dependencies: ["MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate")],
     exclude: macSources + ["Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
@@ -46,7 +47,7 @@ if playbackLibrary != nil || hasFFmpeg { package.dependencies.append(.package(na
 if playbackLibrary != nil {
     package.products.append(.executable(name: "MediaPlaybackHelper", targets: ["MediaPlaybackHelper"]))
     package.targets += [.target(name: "MediaPlaybackNative", linkerSettings: playbackLink), .executableTarget(name: "MediaPlaybackHelper", dependencies: ["MediaPlayback", "MediaPlaybackNative", platform, process])]
-    package.targets.first { $0.name == "MediaPlaybackTests" }?.dependencies += ["MediaPlaybackHelper", process]
+    package.targets.first { $0.name == "MediaPlaybackTests" }?.dependencies += ["MediaPlaybackHelper", process, checks]
 }
 if playbackLibrary != nil || hasFFmpeg {
     let services = ["MediaDecodeService", "MediaDecodeStandbyService"]
@@ -57,8 +58,7 @@ if playbackLibrary != nil && !hasFFmpeg {
     server.exclude = macSources + ["Portable/FFmpegMediaDecoder.swift", "Portable/PortableMediaProbe.swift"]
     server.dependencies += ["MediaPlaybackNative", platform, process]
     package.targets.append(.testTarget(name: "MediaDecodeFilmTests", dependencies: [
-        "MediaDecodeServer", "MediaDecodeService", "MediaDecodeStandbyService", "MediaDecodeValidation", "MediaDecodeXPC", platform, process,
-        .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")
+        "MediaDecodeServer", "MediaDecodeService", "MediaDecodeStandbyService", "MediaDecodeValidation", "MediaDecodeXPC", platform, process, checks
     ]))
 }
 #if os(Linux)

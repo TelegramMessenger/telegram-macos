@@ -1,4 +1,5 @@
 use crate::{Batch, Input, boxes, colour::Colour, edits::{as_written, edited_or_as_written}, put, store::{self, Store}, video::{Step, Video, halves, micros}};
+use re_mp4::StsdBoxContent;
 use std::{
     collections::HashMap,
     ops::Range,
@@ -114,6 +115,11 @@ impl Film {
         let mp4 = store::movie(store, checked, tape)?;
         let (video, id) = Video::track(&mp4, u32::MAX, 1_000_000, if ignores_edits { as_written } else { edited_or_as_written })?;
         let track = mp4.moov.traks.iter().position(|trak| trak.tkhd.track_id == id)?;
+        if let StsdBoxContent::Avc1(avc) = &mp4.moov.traks[track].mdia.minf.stbl.stsd.contents
+            && !avc.avcc.contents.sequence_parameter_sets.iter().all(|unit| Colour::is_decodable(&unit.bytes))
+        {
+            return None;
+        }
         let entry = sample_entry(store, track);
         let (across, down) = entry.as_ref().and_then(|entry| aspect(store, entry)).or(video.colour.aspect.map(|sides| (sides.0.into(), sides.1.into()))).unwrap_or((1, 1));
         let kept = entry.as_ref().and_then(|entry| codes(store, entry));
