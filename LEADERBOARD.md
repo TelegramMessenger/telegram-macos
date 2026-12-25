@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10566 | Legend | 153 | 106 | 604 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10641 | Legend | 153 | 106 | 679 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9832 | Legend | 717 | 101 | 170 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7335 | Legend | 338 | 60 | 3431 |
@@ -115,9 +115,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 76 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 77 | [@vexi1es](https://github.com/vexi1es) | 361 | Core | 9 | 3 | – |
 | 78 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
-| 79 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
-| 80 | [@prorok210](https://github.com/prorok210) | 338 | Core | 6 | 5 | – |
-| 81 | [@jettsba](https://github.com/jettsba) | 327 | Core | 11 | 1 | – |
+| 79 | [@jettsba](https://github.com/jettsba) | 352 | Core | 12 | 1 | – |
+| 80 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
+| 81 | [@prorok210](https://github.com/prorok210) | 338 | Core | 6 | 5 | – |
 | 82 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 83 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 84 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
