@@ -1,4 +1,7 @@
-import AppKit
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
 import XCTest
 @testable import SceneEffects
 
@@ -35,8 +38,10 @@ final class ThemeDissolveCoverTests: XCTestCase {
         defer { ThemeDissolve.cancel(in: window) }
         guard let cover = ThemeDissolve.cover(in: window, snapshot: try image(window)) else { return XCTAssertFalse(ThemeDissolve.isAvailable) }
         let view = try XCTUnwrap(contentView.layer?.sublayers?.last)
-        contentView.setFrameSize(NSSize(width: 32, height: 32))
+        contentView.setFrameSize(CGSize(width: 32, height: 32))
+        #if canImport(AppKit)
         XCTAssertEqual(view.frame, contentView.bounds)
+        #endif
         cover.reveal()
         XCTAssertFalse(ThemeDissolve.cancel(in: window))
         waitUntilRemoved(view)
@@ -50,13 +55,13 @@ final class ThemeDissolveCoverTests: XCTestCase {
         XCTAssertNil(contentView.layer?.sublayers?.last)
     }
 
-    private func waitUntilRemoved(_ view: CALayer) {
+    private func waitUntilRemoved(_ view: StageLayer) {
         let deadline = Date(timeIntervalSinceNow: 3)
         while view.superlayer != nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
         XCTAssertNil(view.superlayer)
     }
 
-    private func image(_ window: NSWindow) throws -> CGImage {
+    private func image(_ window: PlatformWindow) throws -> LoomPixelImage {
         let side = Int(16 * window.backingScaleFactor)
         return try dissolveImage(side, side)
     }
