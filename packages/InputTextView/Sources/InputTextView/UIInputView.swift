@@ -594,7 +594,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     private func applyDraft(_ current: Updated_ChatTextInputState, updateSelection: Bool) {
         let live = view.attributedText
         let selection = NSRange(current.selectionRange.clamped(to: 0 ..< live.length))
-        let sameText = (current.string as NSString).isEqual(to: live.string)
+        let sameText = current.string.utf16.elementsEqual(live.string.utf16)
         let liveAttributes = Updated_ChatTextInputState(storage: live, selectionRange: current.selectionRange).attributes
         let onlySelection = updateSelection && selection != view.selectedRange && sameText && current.attributes == liveAttributes
         if !onlySelection {
