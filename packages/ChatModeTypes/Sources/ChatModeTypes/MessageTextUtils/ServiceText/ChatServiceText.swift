@@ -28,7 +28,7 @@ extension ServiceTextContext {
                 var replyMessageText = ""
                 for attribute in message.attributes {
                     if let attribute = attribute as? ReplyMessageAttribute, let message = message.associatedMessages[attribute.messageId] {
-                        replyMessageText = pullText(from: message).string as String
+                        replyMessageText = message.restrictedText(context?.contentSettings) ?? pullText(from: message).string as String
                     }
                 }
                 text = L.chat.serviceGroupUpdatedPinnedMessage1(authorName, replyMessageText.prefixWithDots(15))

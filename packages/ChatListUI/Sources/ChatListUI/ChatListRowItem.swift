@@ -662,7 +662,7 @@ public class ChatListRowItem: ChatListRow {
 
                 if draft == nil, !isSecret {
                     let size = ChatListLoomRows.previewMediaSize
-                    let count = chatListPreviewMedia(messages, size: size, limit: ChatListLoomRows.previewMediaLimit).count
+                    let count = chatListPreviewMedia(messages, context: context, size: size, limit: ChatListLoomRows.previewMediaLimit).count
                     if count > 0 {
                         textLeftCutout = CGFloat(count) * size.width + CGFloat(count - 1) * 2 + 5
                     }

@@ -106,6 +106,31 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         }
     }
 
+    func testABlockedMessageShowsItsReasonWhereverItIsQuoted() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, _ in
+            defer { context.contentSettings = .default }
+            let reason = "Not available in your country."
+            let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let rule = RestrictedContentMessageAttribute(rules: [.init(platform: "all", reason: "copyright", text: reason)])
+            let blocked = cardMessage(chat: peer, media: [photo]).withUpdatedText("Hello").withUpdatedAttributes([rule]).withUpdatedAuthor(peer)
+            let pinned = cardMessage(id: 2, chat: peer, media: [TelegramMediaAction(action: .pinnedMessageUpdated)], replyTo: blocked)
+            func quoted() -> [String] {
+                let reply = ReplyModel(message: nil, replyMessageId: blocked.id, context: context, replyMessage: blocked)
+                XCTAssertEqual(reply.updatedMedia == nil, context.contentSettings == .default)
+                let found = InputContextLoomRecordCache().rows([.message(blocked)], kind: "inline", context: context, appearance: Appearance(language: appCurrentLanguage, presentation: theme), width: 400)
+                var detail = ""
+                if case let .record(row)? = found.value.asList?.first { detail = row["detail"]?.asString ?? "" }
+                return [chatListPreviewText(context: context, for: blocked).text, reply.messageSpans?.string ?? "", detail, chatListPreviewText(context: context, for: pinned).text]
+            }
+            let texts = quoted()
+            XCTAssertEqual(Array(texts.dropLast()), [reason, reason, reason])
+            XCTAssertTrue(texts[3].contains("pinned \"Not availabl"), texts[3])
+            context.contentSettings = .init(ignoreContentRestrictionReasons: ["copyright"], addContentRestrictionReasons: [])
+            XCTAssertEqual(quoted().filter { $0.contains("Hello") }.count, 4)
+        }
+    }
+
     func testGroupPreviewInvisibleRankPinnedAndPaidMessages() throws {
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
@@ -324,7 +349,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var layout = SplitViewState.dual { didSet { layoutHandler.set(layout) } }
     private let layoutHandler = ValuePromise<SplitViewState>(ignoreRepeated: true)
     var timestamp: Int32 { Int32(Date().timeIntervalSince1970) }
-    var contentSettings: ContentSettings { .default }
+    var contentSettings = ContentSettings.default
     var isCurrent: Bool { true }
     var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }
     let cancelGlobalSearch = ValuePromise<Bool>(false)

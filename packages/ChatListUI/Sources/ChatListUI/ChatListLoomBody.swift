@@ -1126,7 +1126,7 @@ final class ChatListLoomBody {
     }
 
     private func previewItem(for name: String) -> LoomMediaImages.Item? {
-        ChatListLoomRows.previewMediaItem(for: name, account: context.account) { row in
+        ChatListLoomRows.previewMediaItem(for: name, context: context) { row in
             guard let entry = entries[row], case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry else { return nil }
             return item.messages.map { $0._asMessage() }
         }

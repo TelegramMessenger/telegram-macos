@@ -333,6 +333,12 @@ private func chatListPreviewBody(accountPeerId: PeerId, context: (any AccountCon
 
     guard let message else { return ChatListPreviewText() }
 
+    if let reason = message.restrictedText(context?.contentSettings) {
+        var result = ChatListPreviewText(reason)
+        result.singleLine()
+        return result
+    }
+
     if message.text.isEmpty, message.media.isEmpty {
         if let rich = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
             let preview = instantPagePreview(rich.instantPage, concealSpoilers: true)

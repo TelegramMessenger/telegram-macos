@@ -457,7 +457,7 @@ final class InputContextLoomRecordCache {
             let main = coreMessageMainPeer(message)
             if let channel = main as? TelegramChannel, case .broadcast = channel.info { peer = channel }
             else if main is TelegramChannel || main is TelegramGroup, context.peerId != author.id { color = Int(author.id.id._internalGetInt64Value()) }
-            let text = pullText(from: message).string as String
+            let text = message.restrictedText(context.contentSettings) ?? pullText(from: message).string as String
             let detail = (text.isEmpty ? serviceMessageText(message, context: context).0 : text).previewPrefix(lines: 1)
             suggestion = .message(peer?.displayTitle ?? "", detail, color, Int(message.timestamp), timeDifference, LoomDateSettings.value)
         }
