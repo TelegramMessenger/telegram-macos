@@ -102,10 +102,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@KLFzx](https://github.com/KLFzx) | 508 | Core | 11 | 4 | 3 |
 | 64 | [@waitmyhomie](https://github.com/waitmyhomie) | 503 | Core | 18 | 1 | 34 |
 | 65 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 66 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
-| 67 | [@tkorsi](https://github.com/tkorsi) | 466 | Core | 7 | 6 | 3 |
-| 68 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 69 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 438 | Core | 12 | 4 | – |
+| 66 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
+| 67 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
+| 68 | [@tkorsi](https://github.com/tkorsi) | 466 | Core | 7 | 6 | 3 |
+| 69 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 70 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 71 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 72 | [@amrual](https://github.com/amrual) | 402 | Core | 10 | 3 | – |
