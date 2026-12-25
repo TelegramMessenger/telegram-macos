@@ -537,6 +537,17 @@ class CleanPathTests(unittest.TestCase):
                 package.smoke(Path(scratch, "Telegram-test"), "App.exe", [])
         self.assertEqual(run.call_args.kwargs["env"]["PATH"].split(os.pathsep), [str(Path(scratch, "System32")), scratch])
 
+    def test_the_app_starts_without_a_network_where_unshare_can(self):
+        for allowed, prefix in ((True, ["unshare", "-rn"]), (False, [])):
+            with self.subTest(allowed=allowed), tempfile.TemporaryDirectory() as scratch, patch.object(package, "SYSTEM", "Linux"), patch("shutil.which", return_value="unshare"), patch("subprocess.run") as run:
+                run.side_effect = lambda command, **options: subprocess.CompletedProcess(command, 0 if allowed and command[-1] == "true" else 1, b"", b"")
+                Path(scratch, "Telegram-test").mkdir()
+                with self.assertRaises(SystemExit):
+                    package.smoke(Path(scratch, "Telegram-test"), "App", [])
+                started = run.call_args.args[0]
+                self.assertEqual(started[:len(prefix)], prefix)
+                self.assertEqual(started[len(prefix) + 1], "--root")
+
 
 @unittest.skipIf(sys.platform == "win32", "starts a shell script")
 class SmokeTests(unittest.TestCase):

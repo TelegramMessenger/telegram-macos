@@ -408,6 +408,13 @@ def launched(programs):
     return "Telegram" if SYSTEM == "Linux" else programs[0]
 
 
+def without_network():
+    command = ["unshare", "-rn"]
+    if SYSTEM == "Linux" and shutil.which(command[0]) and subprocess.run([*command, "true"], capture_output=True).returncode == 0:
+        return command
+    return []
+
+
 def smoke(package, program, arguments):
     with tempfile.TemporaryDirectory(prefix="Telegram package ", ignore_cleanup_errors=True) as scratch:
         folder = Path(scratch)
@@ -421,7 +428,7 @@ def smoke(package, program, arguments):
             environment["PATH"] = os.pathsep.join(map(str, (system_folder(), system_folder().parent)))
         shot = folder / "shot.png"
         try:
-            result = subprocess.run([str(program), "--root", str(folder / "data"), *arguments, "--shot", str(shot)], cwd=folder, env=environment, capture_output=True, timeout=300)
+            result = subprocess.run([*without_network(), str(program), "--root", str(folder / "data"), *arguments, "--shot", str(shot)], cwd=folder, env=environment, capture_output=True, timeout=300)
         except subprocess.TimeoutExpired:
             sys.exit(f"{program.name} from {package.name} did not finish its screenshot in five minutes")
         if result.returncode or not shot.exists():
@@ -530,7 +537,7 @@ def main():
     parser.add_argument("output", type=Path, metavar="new folder")
     parser.add_argument("--tree", type=Path, default=Path.cwd(), help="the Swift package to build, with a package.json that names its parts (the current folder)")
     parser.add_argument("--configuration", choices=("debug", "release"), default="release", help="how the programs are built (release)")
-    parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it and check its screenshot")
+    parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it with an empty data folder and check its screenshot; it never signs in, and on Linux it has no network where unshare allows that")
     options = parser.parse_args()
     for tool, hint in TOOLS.items():
         if shutil.which(tool) is None:
