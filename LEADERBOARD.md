@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 11061 | Legend | 159 | 110 | 794 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 11161 | Legend | 159 | 110 | 894 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10132 | Legend | 720 | 104 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7345 | Legend | 339 | 60 | 3431 |
@@ -123,8 +123,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 84 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 85 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 86 | [@VolokhMike](https://github.com/VolokhMike) | 285 | Regular | 5 | 4 | – |
-| 87 | [@Zebatuq](https://github.com/Zebatuq) | 273 | Regular | 10 | 0 | – |
-| 88 | [@expl9dE](https://github.com/expl9dE) | 272 | Regular | 17 | 0 | 3 |
+| 87 | [@expl9dE](https://github.com/expl9dE) | 275 | Regular | 18 | 0 | 3 |
+| 88 | [@Zebatuq](https://github.com/Zebatuq) | 273 | Regular | 10 | 0 | – |
 | 89 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 90 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
 | 91 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
