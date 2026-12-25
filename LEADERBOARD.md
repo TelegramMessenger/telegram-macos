@@ -90,7 +90,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 51 | [@prorok210](https://github.com/prorok210) | 688 | Legend | 12 | 10 | – |
 | 52 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 53 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
-| 54 | [@govbss-spec](https://github.com/govbss-spec) | 653 | Legend | 15 | 7 | 6 |
+| 54 | [@govbss-spec](https://github.com/govbss-spec) | 657 | Legend | 16 | 7 | 6 |
 | 55 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 56 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 57 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
