@@ -49,13 +49,9 @@ public final class RefusedEdits {
         return SubmittedEdit(number: number, edit: edit.withUpdatedLoadingState(.none), place: place, composer: composer)
     }
 
-    public func keep(_ refused: SubmittedEdit) -> Bool {
-        guard newest[Key(account: refused.place.account, message: refused.edit.message.id)] == refused.number else { return false }
+    public func refuse(_ refused: SubmittedEdit) -> Bool? {
+        guard newest[Key(account: refused.place.account, message: refused.edit.message.id)] == refused.number else { return nil }
         waiting.append(refused)
-        return true
-    }
-
-    public func offer(_ refused: SubmittedEdit) -> Bool {
         count.set(waiting.count)
         return !waiting.contains { $0.number == refused.number }
     }

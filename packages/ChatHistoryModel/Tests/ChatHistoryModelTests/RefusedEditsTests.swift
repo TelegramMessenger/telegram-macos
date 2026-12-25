@@ -37,8 +37,7 @@ final class RefusedEditsTests: XCTestCase {
 
     private func refuse(_ edit: ChatEditState, over composer: ChatInterfaceState? = nil) {
         let submitted = edits.submit(edit, in: place(), over: composer ?? self.composer())
-        XCTAssertTrue(edits.keep(submitted))
-        XCTAssertFalse(edits.offer(submitted))
+        XCTAssertEqual(edits.refuse(submitted), false)
     }
 
     func testTheEditComesBackWithItsTextAndMediaAndIsNoLongerLoading() {
@@ -82,8 +81,7 @@ final class RefusedEditsTests: XCTestCase {
         })
         for (place, isTaken) in [(place(), true), (place(boris), false)] {
             let submitted = edits.submit(edit(7, "typed"), in: place, over: composer())
-            XCTAssertTrue(edits.keep(submitted))
-            XCTAssertEqual(edits.offer(submitted), isTaken)
+            XCTAssertEqual(edits.refuse(submitted), isTaken)
         }
         watch.dispose()
     }
@@ -91,9 +89,9 @@ final class RefusedEditsTests: XCTestCase {
     func testALateRefusalOfAnOlderTextDoesNotReplaceTheNewerOne() {
         let older = edits.submit(edit(7, "first"), in: place(), over: composer())
         let newer = edits.submit(edit(7, "second"), in: place(), over: composer())
-        XCTAssertFalse(edits.keep(older))
+        XCTAssertNil(edits.refuse(older))
         XCTAssertNil(edits.next(in: place(), over: composer()))
-        XCTAssertTrue(edits.keep(newer))
+        XCTAssertEqual(edits.refuse(newer), false)
         XCTAssertEqual(edits.take(message(7).id, account: me)?.reopened(in: composer()).editState?.inputState.inputText, "second")
     }
 

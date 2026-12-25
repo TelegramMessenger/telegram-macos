@@ -199,25 +199,41 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.edited, "typed for ten minutes")
     }
 
-    func testRefusalWhileAMessageIsBeingSentKeepsTheEdit() throws {
+    private func refuseWhileSending() throws -> (OpenChat, EditRequests, () -> Void) {
         let (chat, requests) = try openEditing()
         chat.write("a draft")
         chat.submit(60, "typed for ten minutes", to: requests)
         let gate = DispatchSemaphore(value: 0)
-        let blocked = chat.context.account.postbox.transaction { _ in gate.wait() }.start()
+        _ = chat.context.account.postbox.transaction { _ in gate.wait() }.start()
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
-        requests.answer("MESSAGE_EDIT_TIME_EXPIRED")
-        chat.untilNothingIsPending()
+        chat.refuse(requests)
+        XCTAssertEqual(requests.toasts, 1)
         XCTAssertNil(chat.edited)
-        gate.signal()
-        XCTAssertTrue(chat.reach { chat.edited == "typed for ten minutes" })
+        return (chat, requests, { gate.signal() })
+    }
+
+    func testRefusalWhileAMessageIsBeingSentKeepsTheEdit() throws {
+        let (chat, requests, store) = try refuseWhileSending()
+        store()
+        XCTAssertTrue(chat.reach { chat.field.isEmpty && chat.sent.contains { $0.text == "a draft" } })
         chat.settle()
+        XCTAssertNil(chat.edited)
+        XCTAssertEqual(requests.notices, 1)
+        chat.begin(60)
         XCTAssertEqual(chat.edited, "typed for ten minutes")
-        XCTAssertEqual(chat.field, "")
-        XCTAssertTrue(chat.sent.contains { $0.text == "a draft" })
-        XCTAssertEqual(requests.alerts, 1)
-        blocked.dispose()
+    }
+
+    func testChatClosedWhileAMessageIsBeingSentKeepsTheEdit() throws {
+        let (chat, requests, store) = try refuseWhileSending()
+        chat.close()
+        store()
+        chat.open(boris)
+        XCTAssertEqual(requests.notices, 1)
+        chat.close()
+        chat.open(anna)
+        XCTAssertTrue(chat.reach { chat.edited == "typed for ten minutes" })
+        XCTAssertEqual(requests.notices, 1)
     }
 
     func testRefusedEditWaitsForAnotherEdit() throws {
