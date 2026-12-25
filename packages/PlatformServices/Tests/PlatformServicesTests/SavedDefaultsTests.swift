@@ -3,6 +3,8 @@ import Foundation
 import XCTest
 #if canImport(Glibc)
 import Glibc
+#elseif os(Windows)
+import WinSDK
 #endif
 
 final class SavedDefaultsTests: XCTestCase {
@@ -146,6 +148,41 @@ extension SavedDefaultsTests {
         settings.save()
         settings.save()
         try Data(contentsOf: copy.file).prefix(60).write(to: copy.file)
+        UserDefaults.standard.synchronize()
+        XCTAssertNil(UserDefaults.standard.string(forKey: key))
+        XCTAssertEqual(try XCTUnwrap(SavedDefaults(suiteName: nil)).string(forKey: key), "kept")
+    }
+    #endif
+
+    #if os(Windows)
+    func testAHeldFileKeepsEveryValueAndIsSavedLater() throws {
+        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp), second = key + ".second"
+        defer {
+            [key, second].forEach(settings.removeObject)
+            settings.save()
+        }
+        settings.set("old", forKey: key)
+        settings.save()
+        try release(hold(copy.file, sharing: FILE_SHARE_WRITE | FILE_SHARE_DELETE), after: 3)
+        settings.set("new", forKey: second)
+        settings.save()
+        XCTAssertEqual([key, second].map(settings.string), ["old", "new"])
+        while (try? Data(contentsOf: copy.file)) == nil { Thread.sleep(forTimeInterval: 0.05) }
+        settings.save()
+        UserDefaults.standard.synchronize()
+        XCTAssertEqual([key, second].map(settings.string), ["old", "new"])
+    }
+
+    func testTheSettingsOfAFileHeldAtTheStartAreSeen() throws {
+        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
+        defer {
+            settings.removeObject(forKey: key)
+            settings.save()
+        }
+        settings.set("kept", forKey: key)
+        settings.save()
+        Thread.sleep(forTimeInterval: SavedDefaults.delay * 2)
+        try release(hold(copy.file), after: 0.5)
         UserDefaults.standard.synchronize()
         XCTAssertNil(UserDefaults.standard.string(forKey: key))
         XCTAssertEqual(try XCTUnwrap(SavedDefaults(suiteName: nil)).string(forKey: key), "kept")
