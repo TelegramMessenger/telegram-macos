@@ -23,8 +23,8 @@ struct IconPNG {
         color = bytes[25]
         interlaced = bytes[28] == 1
         guard DocumentLimits.validDimensions(width: width, height: height), width * height <= pixelLimit,
-              frame == nil || frame == CGSize(width: width, height: height),
               bytes[26] == 0, bytes[27] == 0, bytes[28] <= 1 else { return nil }
+        if let frame, frame.width != CGFloat(width) || frame.height != CGFloat(height) { return nil }
         switch color {
         case 0, 3: channels = 1
         case 2: channels = 3

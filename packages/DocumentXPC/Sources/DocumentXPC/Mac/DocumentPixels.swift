@@ -10,6 +10,7 @@ typealias DocumentBulkMessage = IsolatedBulkMessage
 extension DocumentLimits {
     static let pageSize = NSPageSize()
     static let maximumCarriedBytes = Int.max
+    static let previewColorSpace = PlatformColorSpace.deviceRGB
     static let requestAttachments = IsolatedAttachmentCount(surfaces: 0 ... 2)
     static let replyAttachments = IsolatedAttachmentCount(surfaces: 1)
     static func alignedRow(width: Int) -> Int { XPCFrameSurface.alignedRow(bytes: width * 4) }

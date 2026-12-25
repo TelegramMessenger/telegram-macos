@@ -55,9 +55,9 @@ final class ChatExportRunTests: XCTestCase {
         })
     }
 
-    private func context(keepsCancelled: Bool = false, history: ((PeerId, MessageHistoryAnchorIndex, Int) -> Signal<MessageHistoryView, NoError>)? = nil) -> ChatExportContext {
+    private func context(keepsCancelled: Bool = false, stagingRoot: URL? = nil, history: ((PeerId, MessageHistoryAnchorIndex, Int) -> Signal<MessageHistoryView, NoError>)? = nil) -> ChatExportContext {
         let postbox = postbox
-        return ChatExportContext(peerId: own, postbox: postbox, stagingRoot: staging, keepsCancelled: keepsCancelled,
+        return ChatExportContext(peerId: own, postbox: postbox, stagingRoot: stagingRoot ?? staging, keepsCancelled: keepsCancelled,
                                  colors: { ExportThemeColors(background: "#fff", text: "#000", secondaryText: "#888", accent: "#00f", link: "#00f", surface: "#eee", border: "#ddd") },
                                  title: { ($0 as? TelegramUser).map { [$0.firstName, $0.lastName].compactMap { $0 }.joined(separator: " ") } ?? "" }, fileExtension: { $0 == "image/jpeg" ? "jpg" : nil }, serviceText: { _ in ("Service", []) },
                                  refresh: { _ in .single(true) }, find: { peer, time in postbox.transaction { $0.findClosestMessageIdByTimestamp(peerId: peer, timestamp: time) } }, history: history ?? { peer, anchor, count in
@@ -294,6 +294,136 @@ final class ChatExportRunTests: XCTestCase {
         for title in ["Video", "Video message", "GIF"] { XCTAssertTrue(page.contains("<div class=\"title bold\">\(title)</div>"), title) }
         XCTAssertEqual(page.components(separatedBy: "<div class=\"description\">0:05</div>").count, 3)
         for link in StartTag.all(in: page).compactMap({ $0.attributes["href"] }) { XCTAssertFalse(link.contains("thumb"), link) }
+    }
+
+    private func finished(_ context: ChatExportContext, _ settings: ChatExportSettings, title: String = "Ada Park") throws -> ExportUpdate {
+        let done = expectation(description: "finished"), last = Atomic<ExportUpdate?>(value: nil)
+        let run = exportChatToHtml(context: context, peerId: ada, peerTitle: title, settings: settings, password: "correct horse battery").start(next: { _ = last.swap($0) }, completed: { done.fulfill() })
+        defer { run.dispose() }
+        wait(for: [done], timeout: 60)
+        return try XCTUnwrap(last.with { $0 })
+    }
+
+    func testAnExportStopsWhenAFileCannotBeSaved() throws {
+        let manager = FileManager.default, staging = staging
+        let document = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 9), partialReference: nil, resource: stored(9, 700), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: 700,
+                                         attributes: [.FileName(fileName: "notes.txt")], alternativeRepresentations: [])
+        try add(1, "", [], [photo(5)])
+        try add(2, "", [], [video(6, 900)])
+        try add(3, "", [], [document])
+        try add(4, "the last one")
+        for blocked in ["photos", "video_files", "thumbs", "files"] {
+            for encrypted in [false, true] {
+                let whole = context(), known = names
+                let result = try finished(context { peer, anchor, count in
+                    let root = encrypted ? (try? manager.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil))?.first { $0.lastPathComponent.hasPrefix("staging-") } : self.saved
+                    if let root, let name = (try? manager.contentsOfDirectory(atPath: root.path))?.first(where: { $0.hasPrefix("ChatExport") && (encrypted || !known.contains($0)) }) {
+                        try? Data().write(to: root.appendingPathComponent(name).appendingPathComponent(blocked))
+                    }
+                    return whole.history(peer, anchor, count)
+                }, settings(encrypted: encrypted))
+                guard case let .failed(failure) = result else { XCTFail("\(blocked) \(encrypted) \(result)"); continue }
+                XCTAssertEqual(failure.kind, .files, blocked)
+                XCTAssertFalse(try XCTUnwrap(failure.detail).isEmpty, blocked)
+                XCTAssertEqual(names.count, known.count + (encrypted ? 0 : 1), blocked)
+            }
+        }
+        guard case .completed = try finished(context(), settings()) else { return XCTFail("not saved") }
+    }
+
+    func testAnAccountExportStopsAtTheChatThatCannotBeWritten() throws {
+        let person = TelegramUser(id: ada, accessHash: .personal(1), firstName: "Ada", lastName: "Park", username: nil, phone: nil, photo: photo(40).representations, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
+                                  nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        _ = try read(postbox.transaction { $0.updatePeersInternal([person]) { $1 } })
+        try add(1, "only a text")
+        try add(2, "", [], [video(41, 300)])
+        for (index, format) in [ExportFormat.html, .json, .both].enumerated() {
+            for blocked in ["nothing", "photos", "video_files"] {
+                let folder = saved.appendingPathComponent("\(blocked)-\(index)")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data().write(to: folder.appendingPathComponent(blocked))
+                var failures = ExportFailures(), state = ExportState(kind: .account, downloadsMedia: true)
+                let run = ChatExportRun(context: context(), peerId: ada, peerTitle: "Ada Park", settings: settings(), cancelled: Atomic(value: false), outputURL: folder, format: format, jsonSink: { _ in }, emit: { if case let .failed(reason) = $0 { failures.add(reason, peerId: 2) } })
+                XCTAssertEqual(run.run(isVerified: true), blocked == "nothing", blocked)
+                XCTAssertEqual(failures.fatal?.kind, blocked == "nothing" ? nil : .files, blocked)
+                XCTAssertEqual(state.apply(failures.result(folder, writeError: nil)).first, .finish(success: blocked == "nothing"), blocked)
+                XCTAssertEqual(state.result == nil, blocked != "nothing", blocked)
+            }
+        }
+    }
+
+    func testANameThatTheDiskRefusesDoesNotEndTheExport() throws {
+        var deep = saved
+        while deep.path.utf8.count + 220 < Int(PATH_MAX) { deep.appendPathComponent(String(repeating: "d", count: min(100, Int(PATH_MAX) - 220 - deep.path.utf8.count))) }
+        try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
+        let long = String(repeating: "long", count: 60)
+        for (index, (root, title, name)) in [(deep, long, "notes"), (deep, "Ada", long), (deep, long, long), (saved, "a\u{378}b", "notes"), (saved, "Ada", "a\u{378}b"), (saved, "a\u{FFFF}b", "a\u{1FAFF}b"), (saved, "a\u{0}b", "a\u{0}b")].enumerated() {
+            let size = 700 + index, id = Int64(50 + index)
+            try add(1, "", [], [TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: stored(id, size), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: Int64(size),
+                                                  attributes: [.FileName(fileName: name + ".txt")], alternativeRepresentations: [])])
+            let known = Set(try FileManager.default.contentsOfDirectory(atPath: root.path))
+            for encrypted in [false, true] {
+                let place = ChatExportSettings(mediaTypes: .all, sizeLimit: .max, path: (encrypted ? saved : root).path, encrypted: encrypted)
+                let result = try finished(context(stagingRoot: root == deep ? deep : nil), place, title: title)
+                guard case let .completed(url, _, _) = result else { XCTFail("\(index) \(encrypted) \(result)"); continue }
+                guard !encrypted else { continue }
+                let folder = url.deletingLastPathComponent(), page = try String(contentsOf: url, encoding: .utf8)
+                XCTAssertFalse(known.contains(folder.lastPathComponent))
+                let files = try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("files").path)
+                XCTAssertEqual(files.count, 1, "\(index) \(files)")
+                XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("files").appendingPathComponent(files[0])).count, size)
+                XCTAssertTrue(files[0].hasSuffix(".txt"))
+                XCTAssertTrue(page.contains("href=\"\(ExportHTMLAssets.localHref("files/" + files[0]))\""), "\(index) \(files)")
+                XCTAssertFalse(page.contains("Unavailable"))
+            }
+        }
+    }
+
+    func testOnlyAFileThatCannotBeWrittenIsAnError() throws {
+        let source = folder.appendingPathComponent("source"), content = Data(repeating: 4, count: 3_000)
+        try content.write(to: source)
+        func data(_ url: URL) -> MediaResourceData { MediaResourceData(path: url.path, offset: 0, size: 3_000, complete: true) }
+        let files = ExportFileSaver()
+        XCTAssertTrue(files.save(data(source), to: saved.appendingPathComponent("a")))
+        XCTAssertEqual(try Data(contentsOf: saved.appendingPathComponent("a")), content)
+        XCTAssertFalse(files.save(data(folder.appendingPathComponent("gone")), to: saved.appendingPathComponent("b")))
+        XCTAssertNoThrow(try files.check())
+        XCTAssertFalse(files.save(data(source), to: saved.appendingPathComponent("no folder").appendingPathComponent("c")))
+        XCTAssertThrowsError(try files.check())
+        XCTAssertEqual(names, ["a"])
+    }
+
+    func testAFileThatDidNotArriveIsNotBlamedOnTheSettings() throws {
+        func away(_ id: Int64, _ type: String, _ attributes: [TelegramMediaFileAttribute], _ previews: [TelegramMediaImageRepresentation] = []) -> TelegramMediaFile {
+            TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: previews, videoThumbnails: [], immediateThumbnailData: nil, mimeType: type, size: 900,
+                              attributes: attributes, alternativeRepresentations: [])
+        }
+        let picture = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 30), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: LocalFileMediaResource(fileId: 30), progressiveSizes: [], immediateThumbnailData: nil)],
+                                         immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        try add(1, "", [], [picture])
+        try add(2, "", [], [away(31, "video/mp4", [.Video(duration: 5, size: PixelDimensions(width: 40, height: 30), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])])
+        try add(3, "", [], [away(32, "text/plain", [.FileName(fileName: "notes.txt")])])
+        try add(4, "", [], [video(8, 100)])
+        try add(5, "", [], [away(33, "audio/ogg", [.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)])])
+        try add(6, "", [], [away(34, "video/mp4", [.Video(duration: 5, size: PixelDimensions(width: 40, height: 40), flags: .instantRoundVideo, preloadSize: nil, coverTime: nil, videoCodec: nil)])])
+        try add(7, "", [], [away(35, "image/webp", [.Sticker(displayText: "", packReference: nil, maskData: nil)], photo(36).representations)])
+        try add(8, "", [], [TelegramMediaImage(imageId: MediaId(namespace: 0, id: 37), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])
+        for (kinds, unavailable, excluded) in [(ChatExportMediaTypes.all, 7, 0), (.videoFiles, 1, 3)] {
+            var sent: [[String: Any]] = []
+            let folder = saved.appendingPathComponent("away-\(unavailable)")
+            let run = ChatExportRun(context: context(), peerId: ada, peerTitle: "Ada Park", settings: settings(kinds), cancelled: Atomic(value: false), outputURL: folder, format: .both, jsonSink: { sent.append($0) }, downloadTimeout: 0.1, emit: { _ in })
+            XCTAssertTrue(run.run(isVerified: true))
+            let page = try String(contentsOf: folder.appendingPathComponent("messages.html"), encoding: .utf8)
+            XCTAssertEqual(page.components(separatedBy: "Unavailable, please try again later.").count - 1, unavailable)
+            XCTAssertEqual(page.components(separatedBy: "Not included, change data exporting settings to download.").count - 1, excluded)
+            let notes = sent.compactMap { ($0["photo"] ?? $0["file"]) as? String }
+            XCTAssertEqual(notes.filter { $0 == "(File unavailable, please try again later)" }.count, unavailable)
+            XCTAssertEqual(notes.filter { $0.hasPrefix("(File not included.") }.count, 7 - unavailable)
+            guard unavailable == 7 else { continue }
+            let preview = try XCTUnwrap(sent.first { $0["media_type"] as? String == "sticker" }?["thumbnail"] as? String)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(preview).path))
+            XCTAssertTrue(page.contains("src=\"\(preview)\""))
+        }
     }
 
     func testAContactKeepsBothNames() throws {

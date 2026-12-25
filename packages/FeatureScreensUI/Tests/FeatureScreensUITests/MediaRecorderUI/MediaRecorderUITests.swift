@@ -1,7 +1,7 @@
 import AppKit
 import InputDataUI
-import LoomCore
-import LoomUI
+import LoomCompiler; import LoomCore
+import LoomTelegram; import LoomUI
 import MediaRecorder
 import TelegramMedia
 import XCTest
@@ -12,21 +12,21 @@ final class MediaRecorderUITests: XCTestCase {
 
     func testPreviewTransitions() throws {
         let preview = VideoRecorderLoomPreview(), media = VideoRecorderSession.mediaFactory(preview: preview)
-        let pDoc = Document(nodes: [
-            Node(kind: .media, props: [Prop(.id, .constant(.string("match"))), Prop(.image, .constant(.string("videoRecorder:preview"))), Prop(.width, .constant(.int(264))), Prop(.height, .constant(.int(264))), Prop(.cornerRadius, .constant(.int(132))), Prop(.corners, .constant(["curve": "continuous"]))]),
-            Node(kind: .media, props: [Prop(.id, .constant(.string("other"))), Prop(.image, .constant(.string("videoRecorder:other")))]),
-            Node(kind: .zstack, children: [0, 1]),
-        ], root: 2)
-        let host = LoomView(document: pDoc, frame: CGRect(x: 0, y: 0, width: 300, height: 300), media: media, trust: .app)
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../Sources/FeatureScreensUI/Loom/recorder.video.loom").standardized, encoding: .utf8)
+        let host = LoomView(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app), frame: CGRect(x: 0, y: 0, width: 300, height: 300), media: media, trust: .app)
         let player = preview.view, container = try XCTUnwrap(player.layer)
-        let matchEl = try XCTUnwrap(host.element(id: "match"))
-        XCTAssertTrue(player.isDescendant(of: host) && host.nativeView(for: matchEl) === player && player.frame == CGRect(x: 18, y: 18, width: 264, height: 264) && container.masksToBounds && container.cornerRadius == 132)
-        if #available(macOS 10.15, *) { XCTAssertEqual(container.cornerCurve, .continuous) }
-        XCTAssertTrue(preview.finishedPlayer.sampleBufferLayer.isHidden)
-        preview.showFinished("/nonexistent/video.mp4", thumbnail: nil); XCTAssertFalse(preview.finishedPlayer.sampleBufferLayer.isHidden)
-        preview.showLive(); XCTAssertTrue(preview.finishedPlayer.sampleBufferLayer.isHidden && !player.isHidden)
-        var elements: [String: Element] = [:]; host.runtime.root.forEachDescendant { if !$0.style.id.isEmpty { elements[$0.style.id] = $0 } }
-        XCTAssertTrue(try media(XCTUnwrap(elements["match"]), { _ in }) === preview && media(XCTUnwrap(elements["other"]), { _ in }) == nil)
+        var pictures: [Element] = []; host.runtime.root.forEachDescendant { if $0.kind == .media { pictures.append($0) } }
+        XCTAssertTrue(pictures.count == 1 && host.nativeView(for: pictures[0]) === player && player.frame == CGRect(x: 18, y: 18, width: 264, height: 264) && container.mask != nil)
+        XCTAssertTrue(try media(pictures[0], { _ in }) === preview && media(XCTUnwrap(host.element(id: "progress")), { _ in }) == nil && preview.finishedPlayer.sampleBufferLayer.isHidden)
+        preview.showFinished("/nonexistent/video.mp4"); XCTAssertFalse(preview.finishedPlayer.sampleBufferLayer.isHidden)
+        for cut in [false, true] {
+            preview.showPaused("/nonexistent/paused.mp4", duration: 1)
+            let paused = try XCTUnwrap(preview.finishedPlayer.layer.sublayers?.last)
+            preview.showLive(in: host); XCTAssertTrue(preview.finishedPlayer.sampleBufferLayer.isHidden && !player.isHidden && paused.superlayer != nil)
+            let fade = try XCTUnwrap(paused.animation(forKey: "loom.mirror.opacity") as? CAKeyframeAnimation)
+            XCTAssertTrue(fade.values as? [Double] == [1, 0] && fade.duration == 0.3 && fade.timingFunctions == [CAMediaTimingFunction(name: .default)])
+            fade.delegate?.animationDidStop?(fade, finished: !cut); XCTAssertNil(paused.superlayer)
+        }
     }
 
     func testStatusCaseTrimParsingAndSeekClamping() throws {

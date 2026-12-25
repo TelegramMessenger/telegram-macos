@@ -63,19 +63,21 @@ let package = Package(
             + ["InputDataUI", "MetalEngine", "PlatformServices", "SharedCore", "TelegramTheme"].map { .product(name: $0, package: $0) }),
         .testTarget(
             name: "SceneEffectsTests",
-            dependencies: ["SceneEffects", "InteractiveDiamond",
-                .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformMac", package: "PlatformMac"),
-                .product(name: "SharedCore", package: "SharedCore"),
+            dependencies: ["SceneEffects",
+                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
-            ],
-            path: "Tests/SceneEffectsTests"),
+            ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [
+                "InteractiveDiamond", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformMac", package: "PlatformMac"),
+            ]),
+            path: "Tests/SceneEffectsTests",
+            exclude: portableOnly ? ["SceneEffectsShaderLibraryTests.swift", "ThemeDissolveMacTests.swift"] : []),
     ]
 )
 
 if portableOnly && hasEngine {
     package.products.removeAll { $0.name == "InteractiveDiamond" }
     package.dependencies.removeAll { ["PlatformMac", "MetalEngine", "LoomAppKit"].contains($0.name ?? "") }
-    package.targets.removeAll { ["InteractiveDiamond", "SceneEffectsTests"].contains($0.name) }
+    package.targets.removeAll { $0.name == "InteractiveDiamond" }
     package.targets.first { $0.name == "SceneEffects" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
 } else if portableOnly {
     package.products = []

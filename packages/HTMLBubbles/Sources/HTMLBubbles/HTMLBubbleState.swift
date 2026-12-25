@@ -1195,7 +1195,7 @@ public final class HTMLBubbleState {
 
     func measureTwidget(appearance: HTMLBubbleAppearance, width: CGFloat, timeout: Double, completion: @escaping () -> Void) {
         assert(Thread.isMainThread)
-        guard !widgetStopped, twidgetBubble(appearance: appearance, width: width).ensureHost() != nil else {
+        guard HTMLWidgetSystem.runsWidgets, !widgetStopped, twidgetBubble(appearance: appearance, width: width).ensureHost() != nil else {
             completion()
             return
         }

@@ -1,0 +1,167 @@
+import XCTest
+@testable import PlatformServices
+
+final class PlatformStatusMenuTests: XCTestCase {
+    private final class Item: PlatformStatusItem {
+        var onMenuAction: ((String) -> Void)?
+        var onMenuOpen: (() -> [PlatformStatusMenuItem])?
+        var menus: [[PlatformStatusMenuItem]] = []
+
+        func setMenu(_ menu: [PlatformStatusMenuItem]) { menus.append(menu) }
+        func remove() {}
+    }
+
+    private var log: [String] = []
+
+    private func row(_ title: String, primary: String? = nil) -> PlatformStatusMenuRow {
+        PlatformStatusMenuRow(title, isChecked: title == primary) { [unowned self] in self.log.append(title) }
+    }
+
+    private func content(_ accounts: [String], primary: String?, isLocked: Bool = false) -> PlatformStatusMenu {
+        PlatformStatusMenu(accounts: accounts.map { (Int64($0.unicodeScalars.first!.value), row($0, primary: primary)) }, isLocked: isLocked, window: row("Hide"), quit: row("Quit"))
+    }
+
+    private func item(_ id: String, _ title: String, checked: Bool = false) -> PlatformStatusMenuItem {
+        PlatformStatusMenuItem(id: id, title: title, isChecked: checked)
+    }
+
+    func testThePrimaryAccountTradesPlacesWithTheFirst() {
+        XCTAssertEqual(content(["A", "B", "C"], primary: "A").items, [
+            item("account 65", "A", checked: true), .separator, item("account 66", "B"), item("account 67", "C"), .separator, item("window", "Hide"), item("quit", "Quit"),
+        ])
+        XCTAssertEqual(content(["A", "B", "C"], primary: "B").items, [
+            item("account 66", "B", checked: true), .separator, item("account 65", "A"), item("account 67", "C"), .separator, item("window", "Hide"), item("quit", "Quit"),
+        ])
+        XCTAssertEqual(content(["A", "B", "C"], primary: "C").items, [
+            item("account 67", "C", checked: true), .separator, item("account 66", "B"), item("account 65", "A"), .separator, item("window", "Hide"), item("quit", "Quit"),
+        ])
+    }
+
+    func testAccountsWithoutAPrimaryKeepTheirOrder() {
+        for primary in [nil, "D"] {
+            XCTAssertEqual(content(["A", "B"], primary: primary).items, [item("account 65", "A"), item("account 66", "B"), .separator, item("window", "Hide"), item("quit", "Quit")])
+        }
+    }
+
+    func testOneAccountOrALockedAppShowsNoAccounts() {
+        let short = [item("window", "Hide"), item("quit", "Quit")]
+        XCTAssertEqual(content([], primary: nil).items, short)
+        XCTAssertEqual(content(["A"], primary: "A").items, short)
+        XCTAssertEqual(content(["A", "B"], primary: "B", isLocked: true).items, short)
+    }
+
+    func testCallRowsAreTheWholeMenu() {
+        XCTAssertEqual(PlatformStatusMenu(call: []).items, [])
+        XCTAssertEqual(PlatformStatusMenu(call: [row("Mute", primary: "Mute"), row("Leave")]).items, [item("call 0", "Mute", checked: true), item("call 1", "Leave")])
+    }
+
+    func testARowKeepsItsImage() {
+        let image = Item()
+        let items = PlatformStatusMenu(call: [PlatformStatusMenuRow("Mute", image: image) {}, row("Leave")]).items
+        XCTAssertTrue(items[0].image?.native === image)
+        XCTAssertNil(items[1].image)
+    }
+
+    func testAChoiceRunsTheRowWithThatID() {
+        let menu = content(["A", "B", "C"], primary: "C")
+        for id in ["account 66", "window", "", "0", "account 68", "account 67", "quit", "call 0", "account 65"] { menu.choose(id) }
+        XCTAssertEqual(log, ["B", "Hide", "C", "Quit", "A"])
+    }
+
+    func testAnOpenedMenuIsBuiltAgainAndItsRowsRun() {
+        var accounts = ["A", "B"]
+        let status = Item()
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { status }) { [unowned self] in self.content(accounts, primary: "A") }
+        XCTAssertTrue(menu.show(true))
+        XCTAssertFalse(menu.show(true))
+        status.onMenuAction?("quit")
+        XCTAssertEqual(status.onMenuOpen?().map(\.title), ["A", "", "B", "", "Hide", "Quit"])
+        status.onMenuAction?("account 66")
+        accounts = []
+        status.onMenuAction?("window")
+        XCTAssertEqual(status.onMenuOpen?().map(\.title), ["Hide", "Quit"])
+        status.onMenuAction?("account 66")
+        status.onMenuAction?("quit")
+        XCTAssertEqual(log, ["B", "Hide", "Quit"])
+        XCTAssertEqual(status.menus, [])
+    }
+
+    func testARowThatIsGoneDoesNothing() {
+        var call: [PlatformStatusMenuRow]? = [row("Mute"), row("Leave")]
+        let status = Item()
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { status }) { [unowned self] in
+            call.map(PlatformStatusMenu.init(call:)) ?? self.content(["A"], primary: "A")
+        }
+        menu.show(true)
+        menu.refresh()
+        let old = status.menus[0].map(\.id)
+        call = nil
+        menu.refresh()
+        XCTAssertEqual(status.menus.last?.map(\.title), ["Hide", "Quit"])
+        old.forEach { status.onMenuAction?($0) }
+        XCTAssertEqual(log, [])
+        call = [row("Mute"), row("Leave")]
+        menu.refresh()
+        for id in ["window", "quit"] { status.onMenuAction?(id) }
+        XCTAssertEqual(log, [])
+    }
+
+    func testAnAccountKeepsItsIDWhenThePrimaryChanges() {
+        var primary = "A"
+        let status = Item()
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { status }) { [unowned self] in self.content(["A", "B"], primary: primary) }
+        menu.show(true)
+        menu.refresh()
+        let first = status.menus[0].filter { !$0.isSeparator }.prefix(2)
+        XCTAssertEqual(first.map(\.title), ["A", "B"])
+        primary = "B"
+        menu.refresh()
+        XCTAssertEqual(status.menus[1].filter { !$0.isSeparator }.prefix(2).map(\.title), ["B", "A"])
+        first.forEach { status.onMenuAction?($0.id) }
+        XCTAssertEqual(log, ["A", "B"])
+    }
+
+    func testRefreshPushesTheMenuToAShownItem() {
+        var built = 0
+        let status = Item()
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { status }) { [unowned self] in
+            built += 1
+            return built < 3 ? self.content(["A", "B"], primary: "B") : nil
+        }
+        menu.refresh()
+        XCTAssertEqual(built, 0)
+        menu.show(true)
+        XCTAssertEqual(built, 0)
+        XCTAssertTrue(menu.item === status)
+        menu.refresh()
+        XCTAssertEqual(status.menus.last?.map(\.id), ["account 66", "", "account 65", "", "window", "quit"])
+        status.onMenuAction?("account 65")
+        XCTAssertEqual(log, ["A"])
+        menu.show(false)
+        XCTAssertNil(menu.item)
+        menu.refresh()
+        XCTAssertEqual(built, 1)
+        status.onMenuAction?("account 65")
+        XCTAssertEqual(log, ["A"])
+        menu.show(true)
+        menu.refresh()
+        menu.refresh()
+        XCTAssertEqual(status.menus.last, [])
+        status.onMenuAction?("account 65")
+        XCTAssertEqual(log, ["A"])
+    }
+
+    func testAHiddenMenuKeepsNoImages() {
+        weak var kept: Item?
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { Item() }) {
+            let image = Item()
+            kept = image
+            return PlatformStatusMenu(call: [PlatformStatusMenuRow("Mute", image: image) {}])
+        }
+        menu.show(true)
+        XCTAssertEqual(menu.item?.onMenuOpen?().count, 1)
+        XCTAssertNotNil(kept)
+        menu.show(false)
+        XCTAssertNil(kept)
+    }
+}

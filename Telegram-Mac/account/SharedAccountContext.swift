@@ -38,7 +38,7 @@ final class SharedAccountContext: SharedAccountCore {
         }!
     }
     override func baseSettingsChanged() {
-        if menuBarItem.show(baseSettings.statusBar) { showStatusBarItem() }
+        menuBarItem.show(baseSettings.statusBar)
         forceUpdateStatusBarIconByDockTile(sharedContext: self)
         syncLiquidGlassWithLite()
     }
@@ -52,13 +52,13 @@ final class SharedAccountContext: SharedAccountCore {
 
     let appEncryptionValue: AppEncryptionParameters
 
+    #if !SHARE
     private var activeAccountsInfoValue:(primary: AccountRecordId?, accounts: [AccountWithInfo])?
 
     private var accountPhotos: [PeerId : CGImage] = [:]
 
     var callStatusBarMenuItems: (() -> [ContextMenuItem])?
-    private let menuBarItem = PlatformStatusItemSlot()
-    private var menuBarActions: [String: () -> Void] = [:]
+    private lazy var menuBarItem = PlatformStatusItemMenu { [weak self] in self?.statusBarMenu() }
     private var isLocked = false
 
     func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) {
@@ -68,52 +68,19 @@ final class SharedAccountContext: SharedAccountCore {
 
     func updateStatusBarLock(_ isLocked: Bool) { self.isLocked = isLocked }
 
-    private func showStatusBarItem() {
-        menuBarItem.item?.onMenuOpen = { [weak self] in self?.statusBarMenu() ?? [] }
-        menuBarItem.item?.onMenuAction = { [weak self] in self?.menuBarActions[$0]?() }
-    }
-
-    private func statusBarMenu() -> [PlatformStatusMenuItem] {
-        menuBarActions = [:]
-        var menu: [PlatformStatusMenuItem] = []
-        func add(_ title: String, image: LoomImage? = nil, isChecked: Bool = false, _ action: @escaping () -> Void) {
-            let id = String(menu.count)
-            menuBarActions[id] = action
-            menu.append(PlatformStatusMenuItem(id: id, title: title, isChecked: isChecked, nativeImage: image?.identity))
-        }
-        if let items = callStatusBarMenuItems?() {
-            items.forEach { item in add(item.title, image: item.image, isChecked: item.state == .on) { item.handler?() } }
-            return menu
-        }
-        if !isLocked, var info = activeAccountsInfoValue, info.accounts.count > 1 {
-            if let primary = info.accounts.firstIndex(where: { $0.account.id == info.primary }) { info.accounts.swapAt(primary, 0) }
-            for account in info.accounts {
-                let id = account.account.id, isPrimary = id == info.primary
-                let photo = accountPhotos[account.account.peerId].map { LoomImage($0, size: CGSize(width: 16, height: 16)) }
-                add(account.peer.displayTitle, image: photo, isChecked: isPrimary) { [weak self] in self?.switchToAccount(id: id, action: nil) }
-                if isPrimary { menu.append(.separator) }
-            }
-            menu.append(.separator)
-        }
-        #if !SHARE
-        add(mainWindow.isKeyWindow ? L.statusBar.hide : L.statusBar.activate) {
+    private func statusBarMenu() -> PlatformStatusMenu {
+        PlatformStatusMenu(self, primary: activeAccountsInfoValue?.primary, accounts: activeAccountsInfoValue?.accounts ?? [], photos: accountPhotos, isLocked: isLocked, isWindowShown: { mainWindow.isKeyWindow }) {
             let window = mainWindow
-            guard !window.isKeyWindow else { return Platform.current.application.hide() }
             Platform.current.application.activate(ignoringOtherApps: true)
             window.deminiaturize(nil)
         }
-        #endif
-        add(L.statusBar.quit) { Platform.current.application.terminate() }
-        return menu
     }
+    #endif
 
     init(accountManager: AccountManager<TelegramAccountManagerTypes>, networkArguments: NetworkInitializationArguments, rootPath: String, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters, displayUpgradeProgress: @escaping (Float) -> Void) {
         self.appEncryptionValue = appEncryption
         super.init(accountManager: accountManager)
         #if !SHARE
-        self.accountManager.mediaBox.fetchCachedResourceRepresentation = { (resource, representation) -> Signal<CachedMediaResourceRepresentationResult, NoError> in
-            return fetchCachedSharedResourceRepresentation(accountManager: accountManager, resource: resource, representation: representation)
-        }
         LoomSkinHost.chromeChanged = { [weak self] in
             guard let self else { return }
             let wasGlass = System.liquidGlass

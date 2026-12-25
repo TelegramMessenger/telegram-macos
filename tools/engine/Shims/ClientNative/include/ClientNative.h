@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ClientCallSound.h"
 #include "ClientMicrophone.h"
 #include "ClientOutput.h"
 #include "ClientSound.h"

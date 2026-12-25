@@ -21,7 +21,7 @@ let package = Package(
         .library(name: "TelegramStart", targets: ["TelegramStart"]),
         .executable(name: "Telegram", targets: ["TelegramLinux"]),
     ],
-    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramEngine", path: engine)]
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"), .package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramEngine", path: engine)]
         + screens.map { .package(name: $0, path: "../" + $0) }
         + packages.map { .package(name: $0, path: "../" + $0) },
     targets: [
@@ -53,6 +53,18 @@ let package = Package(
         .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "LinuxServices", package: "LinuxServices"), .product(name: "LoomDesktopHost", package: "LoomDesktop")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath=$ORIGIN", "-Xlinker", "-rpath=" + hostLibrary], .when(platforms: [.linux])),
                                            .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
-        .testTarget(name: "TelegramTests", dependencies: ["TelegramLinux", "TelegramStart", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramUtils", package: "TelegramUtils")]),
+        .testTarget(name: "TelegramTests", dependencies: [
+            "TelegramLinux", "TelegramStart",
+            .product(name: "ApiCredentials", package: "ApiCredentials"),
+            .product(name: "InputDataUI", package: "InputDataUI"),
+            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomUI", package: "Loom"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "TelegramHelpers", package: "TelegramHelpers"),
+            .product(name: "TelegramMedia", package: "TelegramMedia"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
+        ]),
     ]
 )
