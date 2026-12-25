@@ -81,8 +81,8 @@ final class DesktopWorkspaceTests: XCTestCase {
             URL(fileURLWithPath: "/docs/A.txt"),
             URL(fileURLWithPath: "/media/p.png"),
             URL(fileURLWithPath: "/skip/x.txt"),
-            URL(fileURLWithPath: "/nfd/\u{e9}.txt"),
-            URL(fileURLWithPath: "/nfd/e\u{301}.txt"),
+            try XCTUnwrap(URL(string: "file:///nfd/%C3%A9.txt")),
+            try XCTUnwrap(URL(string: "file:///nfd/e%CC%81.txt")),
         ]
         let grouped = DesktopWorkspace.groupFileViewerItems(
             urls,
