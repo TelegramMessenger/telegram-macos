@@ -2,6 +2,8 @@
 
 Points reward how hard a task is and how good the work is, not how many lines it changes. Pull requests count in all three repositories: [telegram-macos](https://github.com/TelegramMessenger/telegram-macos/pulls) (branch `loom`), the [Loom](https://github.com/TelegramMessenger/Loom/pulls) engine (branch `main`) and our [GPUI](https://github.com/TelegramMessenger/gpui/pulls) fork (branch `telegram`). Tasks that bring the full app to Linux and Windows come first.
 
+💬 **Join the contributors' group on Telegram: [t.me/macswift](https://t.me/macswift).**
+
 ## 🏆 Prize
 
 At the end of the season:
