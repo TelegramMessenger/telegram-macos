@@ -205,7 +205,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
                 self?.announce(event)
             }
         } + [watch(LoomHostView.frameDidChangeNotification, of: root) { [weak self] in self?.announce(.windowDidResize) }]
-        // As on the Mac: when the program loses the focus its key window stops being key, and the same window is key again when the program comes back.
         let application = Platform.current.application
         observers += [
             NotificationCenter.default.observe([application.notification(.didResignActive)]) { [weak self] in self?.programResigned() },
