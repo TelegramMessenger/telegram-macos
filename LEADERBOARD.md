@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 24 | [@Breakdownx](https://github.com/Breakdownx) | 1868 | Legend | 53 | 20 | 18 |
 | 25 | [@shttrkk](https://github.com/shttrkk) | 1791 | Legend | 52 | 18 | 21 |
-| 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1766 | Legend | 67 | 11 | 314 |
+| 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1776 | Legend | 68 | 11 | 314 |
 | 27 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 28 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
 | 29 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
