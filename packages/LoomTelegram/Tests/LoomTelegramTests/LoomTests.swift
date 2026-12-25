@@ -298,25 +298,20 @@ final class BundledScreensTests: TelegramLoomTestCase {
                 continue
             }
             let shaders = LoomShaderCode.shaders(in: compiled.meta)
-            #if os(Linux) || os(Windows)
-            if !shaders.isEmpty {
-                XCTAssertThrowsError(try LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries)) { error in
-                    XCTAssertEqual((error as? LoomScreenBuild.Failure)?.description, metalToolchainError(for: url))
-                }
-                let bundled = try Document(data: compiled.encoded(), limits: .bundled)
-                XCTAssertEqual(LoomShaderCode.shaders(in: bundled.meta), shaders)
-                continue
-            }
-            #elseif os(macOS)
+            #if os(macOS)
             try LoomShaderBuild.embedLibrary(&compiled, file: url.path)
             #endif
             let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
             if !shaders.isEmpty {
                 let bundled = try Document(data: binary, limits: .bundled)
+                #if os(macOS)
                 let library = try XCTUnwrap(bundled.meta["shaderLibrary"]?.text)
                 XCTAssertFalse(try XCTUnwrap(Data(base64Encoded: library)).isEmpty)
+                #else
+                XCTAssertEqual(LoomShaderCode.shaders(in: bundled.meta), shaders)
+                #endif
             }
-            XCTAssertEqual(binary, compiled.encoded(), "loom-screens compiles \(url.lastPathComponent) differently from LoomCompiler")
+            XCTAssertEqual(binary, compiled.withoutUnusedExpressions().encoded(), "loom-screens compiles \(url.lastPathComponent) differently from LoomCompiler")
             checked += 1
         }
         XCTAssertGreaterThanOrEqual(checked, 2)
