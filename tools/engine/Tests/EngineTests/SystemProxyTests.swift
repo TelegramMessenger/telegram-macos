@@ -266,6 +266,29 @@ final class SystemProxyTests: XCTestCase {
         }
     }
 
+    func testAChosenProxyIsUsedInsteadOfTheHTTPProxyOfTheSystem() throws {
+        for isSameAddress in [false, true] {
+            let proxy = try XCTUnwrap(LocalPort { part, bytes in bytes.first == 5 ? Self.socks(part, bytes) : Self.http(part, bytes) })
+            defer { proxy.stop() }
+            let mine: LocalPort = isSameAddress ? proxy : own
+            service = Service()
+            service.say(http(proxy))
+            connect(chosen: mine)
+            XCTAssertTrue(waits { mine.requests.contains { $0.first == 5 } })
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertEqual([service.questions, tunnels(proxy)], [0, 0], "the same address: \(isSameAddress)")
+            choose(nil)
+            XCTAssertTrue(waits { tunnels(proxy) > 0 }, "the same address: \(isSameAddress)")
+            choose(mine)
+            XCTAssertTrue(waits { context.apiEnvironment.socksProxySettings == settings(mine) })
+            let before = mine.requests.count
+            mine.cut()
+            XCTAssertTrue(waits { mine.requests.dropFirst(before).contains { $0.first == 5 } })
+            XCTAssertEqual(telegram.connections, 0, "the same address: \(isSameAddress)")
+            disconnect()
+        }
+    }
+
     func testTheSameAddressMayBecomeAProxyOfAnotherKind() throws {
         let proxy = try XCTUnwrap(LocalPort { part, bytes in bytes.first == 5 ? Self.socks(part, bytes) : Self.http(part, bytes) })
         defer { proxy.stop() }
