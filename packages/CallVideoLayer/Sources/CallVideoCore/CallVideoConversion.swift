@@ -16,7 +16,7 @@ public extension CallVideoFrame {
             guard (1 ... planes.width).contains(size.width), (1 ... planes.height).contains(size.height) else { return nil }
             planes = planes.reduced(toWidth: size.width, height: size.height)
         }
-        return turn.apply(to: CallVideoBitmap(width: planes.width, height: planes.height, order: order, bytes: planes.pixels(order)))
+        return planes.bitmap(order, turn)
     }
 }
 
@@ -54,76 +54,89 @@ struct CallVideoPlanes {
     private static func reduce(_ plane: [UInt8], _ stride: Int, _ width: Int, _ height: Int, _ newWidth: Int, _ newHeight: Int) -> [UInt8] {
         let columns = (0 ... newWidth).map { $0 * width / newWidth }
         var result = [UInt8](repeating: 0, count: newWidth * newHeight)
-        var sums = [UInt32](repeating: 0, count: newWidth)
+        var sums = [UInt32](repeating: 0, count: width)
         for line in 0 ..< newHeight {
             let top = line * height / newHeight, bottom = (line + 1) * height / newHeight
-            for column in 0 ..< newWidth { sums[column] = 0 }
-            for row in top ..< bottom {
-                let base = row * stride
-                for column in 0 ..< newWidth {
-                    var sum: UInt32 = 0
-                    for x in columns[column] ..< columns[column + 1] { sum += UInt32(plane[base + x]) }
-                    sums[column] += sum
-                }
-            }
+            for x in 0 ..< width { sums[x] = 0 }
+            for row in top ..< bottom { add(plane[row * stride ..< row * stride + width], to: &sums) }
+            var x = 0
             for column in 0 ..< newWidth {
-                let count = UInt32((bottom - top) * (columns[column + 1] - columns[column]))
-                result[line * newWidth + column] = UInt8((sums[column] + count / 2) / count)
+                let end = columns[column + 1], count = UInt32((bottom - top) * (end - x))
+                var sum = count / 2
+                while x < end {
+                    sum &+= sums[x]
+                    x &+= 1
+                }
+                result[line * newWidth + column] = UInt8(sum / count)
             }
         }
         return result
     }
 
-    func pixels(_ order: CallVideoBitmap.Order) -> [UInt8] {
-        let tables = CallVideoColorTables.shared
+    private static func add(_ row: ArraySlice<UInt8>, to sums: inout [UInt32]) {
+        let first = row.startIndex, count = row.count
+        precondition(count <= sums.count)
+        for x in 0 ..< count { sums[x] = sums[x] &+ UInt32(row[first &+ x]) }
+    }
+
+    func bitmap(_ order: CallVideoBitmap.Order, _ turn: CallVideoTurn) -> CallVideoBitmap {
+        let tables = CallVideoColorTables.shared, levels = tables.levels
         let red = order == .bgra ? 2 : 0, blue = 2 - red
+        let (start, across, down) = turn.steps(width, height)
         var result = [UInt8](repeating: 255, count: width * height * 4)
+        var reds = [Int](repeating: 0, count: width - width / 2), greens = reds, blues = reds
         for row in 0 ..< height {
-            let lumaBase = row * strideY, uBase = row / 2 * strideU, vBase = row / 2 * strideV
-            var target = row * width * 4
+            if row % 2 == 0 {
+                let uBase = row / 2 * strideU, vBase = row / 2 * strideV
+                for x in 0 ..< reds.count {
+                    let u = Int(self.u[uBase + x]), v = Int(self.v[vBase + x])
+                    (reds[x], greens[x], blues[x]) = (tables.redV[v], tables.green(u, v), tables.blueU[u])
+                }
+            }
+            let lumaBase = row * strideY
+            var target = (start + row * down) * 4
             for x in 0 ..< width {
-                let u = Int(self.u[uBase + x / 2]), v = Int(self.v[vBase + x / 2])
-                let luma = Float(y[lumaBase + x])
-                result[target + red] = CallVideoColorTables.level(luma + tables.redV[v])
-                result[target + 1] = CallVideoColorTables.level(luma - tables.greenU[u] - tables.greenV[v])
-                result[target + blue] = CallVideoColorTables.level(luma + tables.blueU[u])
-                target += 4
+                let luma = Int(y[lumaBase &+ x]), chroma = x >> 1
+                result[target &+ red] = levels[luma &+ reds[chroma]]
+                result[target &+ 1] = levels[luma &+ greens[chroma]]
+                result[target &+ blue] = levels[luma &+ blues[chroma]]
+                target &+= across &* 4
             }
         }
-        return result
+        return CallVideoBitmap(width: turn.quarter ? height : width, height: turn.quarter ? width : height, order: order, bytes: result)
     }
 }
 
 struct CallVideoColorTables {
     static let shared = CallVideoColorTables()
+    private static let zero = 256
 
-    let redV: [Float]
-    let greenU: [Float]
-    let greenV: [Float]
-    let blueU: [Float]
+    let redV: [Int]
+    let blueU: [Int]
+    let levels: [UInt8]
+    private let greenU: [Float]
+    private let greenV: [Float]
 
     private init() {
         let centred = (0 ..< 256).map { Float($0) - 127.5 }
-        redV = centred.map { 1.403 * $0 }
+        redV = centred.map { Self.place(1.403 * $0) }
+        blueU = centred.map { Self.place(1.770 * $0) }
         greenU = centred.map { 0.344 * $0 }
         greenV = centred.map { 0.714 * $0 }
-        blueU = centred.map { 1.770 * $0 }
+        levels = (0 ..< Self.zero * 3).map { UInt8(clamping: $0 - Self.zero) }
     }
 
     @inline(__always)
-    static func level(_ value: Float) -> UInt8 {
-        guard value > 0 else { return 0 }
-        guard value < 254.5 else { return 255 }
-        let whole = Int32(value)
-        return UInt8(truncatingIfNeeded: whole + (value - Float(whole) >= 0.5 ? 1 : 0))
-    }
+    func green(_ u: Int, _ v: Int) -> Int { Self.place(-greenU[u] - greenV[v]) }
+
+    @inline(__always)
+    private static func place(_ shift: Float) -> Int { Int(shift + Float(zero) + 0.5) }
 }
 
 struct CallVideoTurn {
-    private let quarter: Bool
+    let quarter: Bool
     private let across: Int
     private let down: Int
-    let isIdentity: Bool
 
     init?(_ angle: Float, _ mirror: CallVideoFrame.MirrorDirection) {
         let quarter: Bool
@@ -137,28 +150,11 @@ struct CallVideoTurn {
         }
         if mirror.contains(.horizontal) { across = -across }
         if mirror.contains(.vertical) { down = -down }
-        (self.quarter, self.across, self.down, isIdentity) = (quarter, across, down, angle == 0 && mirror.isEmpty)
+        (self.quarter, self.across, self.down) = (quarter, across, down)
     }
 
-    func apply(to bitmap: CallVideoBitmap) -> CallVideoBitmap {
-        guard !isIdentity else { return bitmap }
-        let w = bitmap.width, h = bitmap.height
-        let dx = quarter ? across * h : across, dy = quarter ? down : down * w
-        let start = (dx < 0 ? (1 - w) * dx : 0) + (dy < 0 ? (1 - h) * dy : 0)
-        let source = bitmap.bytes
-        var result = [UInt8](repeating: 255, count: source.count)
-        for row in 0 ..< h {
-            var from = row * w * 4
-            var to = (start + row * dy) * 4
-            for _ in 0 ..< w {
-                result[to] = source[from]
-                result[to + 1] = source[from + 1]
-                result[to + 2] = source[from + 2]
-                result[to + 3] = source[from + 3]
-                from += 4
-                to += dx * 4
-            }
-        }
-        return CallVideoBitmap(width: quarter ? h : w, height: quarter ? w : h, order: bitmap.order, bytes: result)
+    func steps(_ width: Int, _ height: Int) -> (start: Int, across: Int, down: Int) {
+        let across = quarter ? across * height : across, down = quarter ? down : down * width
+        return ((across < 0 ? (1 - width) * across : 0) + (down < 0 ? (1 - height) * down : 0), across, down)
     }
 }

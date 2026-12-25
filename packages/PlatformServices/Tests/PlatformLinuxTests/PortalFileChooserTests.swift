@@ -72,7 +72,7 @@ final class PortalFileChooserTests: XCTestCase {
     func testUnusableResponsesFail() {
         let one = open(PlatformOpenPanelRequest(), "t")
         let many = open(PlatformOpenPanelRequest(allowsMultipleSelection: true), "t")
-        let rejected = ["https://example.com/a", "smb://host/a", "file://host/a", "file:relative", "file:localhost/a", "file:/bad%ZZ", "file:///a?b", "file:///a#b", "file:///a%00b", "file:///%FF", "/a", ""]
+        let rejected = ["https://example.com/a", "smb://host/a", "file://host/a", "file:relative", "file:localhost/a", "file:/bad%ZZ", "file:///a?b", "file:///a#b", "file:///a%00b", "file:///a%2Fb", "file:/a%2fb", "file:///%FF", "/a", ""]
         for uri in rejected {
             XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: [uri]).files(for: one)), "failed", uri)
             XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: ["file:///ok", uri]).files(for: many)), "failed", uri)
@@ -80,7 +80,7 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: []).files(for: many)), "failed")
         XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: ["file:///a", "file:///b"]).files(for: one)), "failed")
         XCTAssertEqual(outcome(PortalFileChooserResponse(code: 3, uris: ["file:///a"]).files(for: one)), "failed")
-        XCTAssertEqual(PortalFileChooserResponse(code: 0, uris: ["FILE://localhost/a", "FILE:/b%20c"]).files(for: many).value?.map(\.path), ["/a", "/b c"])
+        XCTAssertEqual(PortalFileChooserResponse(code: 0, uris: ["FILE://localhost/a", "FILE:/b%20c", "file:///d%252Fe"]).files(for: many).value?.map(\.path), ["/a", "/b c", "/d%2Fe"])
     }
 
     func testParentsAndModality() {

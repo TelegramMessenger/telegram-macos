@@ -160,9 +160,21 @@ final class ScreensTests: XCTestCase {
         }
     }
 
+    func testAPageDoesNotCallTheComputerAMac() throws {
+        let page = try page("--sample", folder.path, "--open", "hiddenchats.about", shows: "Only on This Computer")
+        XCTAssertEqual(page.filter { $0.contains("Mac") }, [])
+    }
+
+    func testGeneralSettingsLeaveOutForceTouch() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let page = try page("--sample", folder.path, "--open", "settings.general", shows: "Show Icon in System Tray")
+        XCTAssertEqual(page.filter { $0.uppercased().contains("FORCE TOUCH") }, [])
+    }
+
     func testARowOpensItsPageOrSaysThatThePageIsNotInTheProgram() throws {
-        let missing: Set = ["An error occurred. Please try again later.", "Saved Messages"]
-        for (row, expected) in [("clearCache", ["Storage Usage", "MAXIMUM CACHE SIZE"] as Set), ("setPasscode", missing)] {
+        for (row, expected) in [("clearCache", ["Storage Usage", "MAXIMUM CACHE SIZE"] as Set), ("setPasscode", ["Passcode", "Turn Passcode On"])] {
             XCTAssertEqual(try texts(shown("--sample", folder.path, "--wait", "6", "--open", "settings.logout", "--tap", row, "--wait", "2")).intersection(expected), expected, row)
         }
     }
@@ -231,6 +243,33 @@ final class ScreensTests: XCTestCase {
         }
     }
 
+    func testLockdownModeIsTurnedOnAndOffAndKeptForTheNextStart() throws {
+        let question = "Turn Off Lockdown Mode?", right = ["--key", "right", "--wait", "1"]
+        func page(_ steps: [String] = []) throws -> [[String: Any]] {
+            let result = try run(["--day", "--open", "settings.lockdown", "--size", "900x1650", "--wait", "3"] + steps)
+            XCTAssertEqual(result.status, 0, result.log)
+            return result.elements
+        }
+        let tap = ["--tap", "enabled", "--wait", "2"]
+        XCTAssertEqual(try isOn("enabled", page(tap + ["--tap", "dismiss", "--wait", "2"])), false)
+        let on = try page(tap + ["--tap", "modal.accept", "--wait", "2"])
+        XCTAssertEqual(isOn("enabled", on), true)
+        XCTAssertTrue(texts(on).contains("Links and browser"), "\(texts(on))")
+        let asked = try page(tap + right)
+        XCTAssertEqual(isOn("enabled", asked), true)
+        XCTAssertTrue(texts(asked).contains(question), "\(texts(asked))")
+        XCTAssertNotNil((asked.first { $0["id"] as? String == "thumb" }?["style"] as? [String: Any])?["background"])
+        XCTAssertEqual(try isOn("enabled", page(tap + right + right + ["--key", "return", "--wait", "3"])), true)
+        let off = try page(tap + right + right + right + right + ["--key", "return", "--wait", "3"])
+        XCTAssertEqual(isOn("enabled", off), false)
+        XCTAssertFalse(texts(off).contains(question), "\(texts(off))")
+        let card = try XCTUnwrap(asked.last { $0["depth"] as? Int == 0 }?["frame"] as? [Double]), knob = try XCTUnwrap(asked.first { $0["id"] as? String == "thumb" }?["frame"] as? [Double])
+        let x = 450 - card[2] / 2 + knob[0] + knob[2] / 2, y = 825 - card[3] / 2 + knob[1] + knob[3] / 2
+        XCTAssertEqual(try isOn("enabled", page(tap + ["--tap", "modal.accept", "--wait", "2"])), true)
+        XCTAssertEqual(try isOn("enabled", page(tap + right + ["--select", "\(x),\(y),\(x + 300),\(y),1", "--wait", "3"])), false)
+        XCTAssertEqual(try isOn("enabled", page()), false)
+    }
+
     func testWithoutAnAccountTheSignInIsShownAndLeadsToThePhoneNumber() throws {
         XCTAssertTrue(try page(shows: signIn).contains("Log in by phone number"))
         XCTAssertFalse(try page("--tap", "cancel", "--wait", "3", shows: "Log in by QR Code").contains("Log in by phone number"))
@@ -245,7 +284,7 @@ final class ScreensTests: XCTestCase {
         do {
             let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                        accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}),
-                                                                       encryptionParameters: try DatabaseKey.open(in: root, secrets: Platform.current.secrets) { _ in }.encryption)
+                                                                       encryptionParameters: try XCTUnwrap(DatabaseKey.open(in: root, secrets: Platform.current.secrets) { _ in }.encryption))
             _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in PreferencesEntry(language) } }.start(completed: { stored.fulfill() })
             wait(for: [stored], timeout: 10)
         }
@@ -267,5 +306,10 @@ final class ScreensTests: XCTestCase {
     func testAChatOpensBesideTheListWithItsMessagesAndItsField() throws {
         let page = try page("--sample", folder.path, "--open", "chat.screen", "--peer", "7770002", shows: "Quarterly Report.pdf")
         XCTAssertTrue(page.isSuperset(of: ["The report", "Write a message...", "Saved Messages"]), "\(page)")
+    }
+
+    func testAClickOpensAChatAndItsEmojiPanel() throws {
+        XCTAssertTrue(try page("--sample", folder.path, "--click", "150,265", "--wait", "3", shows: "Quarterly Report.pdf").contains("Write a message..."))
+        _ = try page("--sample", folder.path, "--size", "1100x720", "--click", "150,265", "--wait", "3", "--click", "1022,688", "--wait", "3", shows: "EMOJI & PEOPLE")
     }
 }

@@ -152,6 +152,12 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
     public var nativeHost: LoomHost { loomSurface }
     public var focusTarget: LoomFocusTarget? { textView.responder }
 
+    func pasteReaction(_ pasteboard: PlatformPasteboard) -> Bool {
+        guard reactions, let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) else { return false }
+        textView.insertText(decoded.unique(isPremium: true).textInputState())
+        return true
+    }
+
     public static func isRich(_ element: Element) -> Bool {
         if case .record = element.style.rich { return true }
         return false
@@ -461,14 +467,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         if #available(macOS 14.0, *), self.reactions != reactions || measurementWidthChanged {
             view.clipsToBounds = reactions || measurementWidth != nil
         }
-        if self.reactions != reactions {
-            self.reactions = reactions
-            textView.interactions.processPaste = reactions ? { [weak self] pasteboard in
-                guard let self, let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) else { return false }
-                self.textView.insertText(decoded.unique(isPremium: true).textInputState())
-                return true
-            } : { _ in false }
-        }
+        self.reactions = reactions
         textView.interactions.processAttriburedCopy = field["richCopy"]?.isTruthy == true ? { attributedString in
             LinkHooks.executor?.copyAttributedString(attributedString) ?? false
         } : { _ in false }

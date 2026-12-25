@@ -6,6 +6,9 @@ private final class TestSecrets: PlatformSecrets {
     var items: [String: [String: Data]] = [:]
     var error: PlatformSecretsError?
     var refusesWrites = false
+    var step = 0
+    var failsAt: Range<Int>?
+    var losesAnswers = false
 
     private func check(writing: Bool) throws {
         if let error = self.error {
@@ -14,6 +17,21 @@ private final class TestSecrets: PlatformSecrets {
         if writing, self.refusesWrites {
             throw PlatformSecretsError.failed
         }
+        try self.fail(answering: false)
+    }
+
+    private func fail(answering: Bool) throws {
+        if !answering {
+            self.step += 1
+        }
+        if self.losesAnswers == answering, self.failsAt?.contains(self.step) == true {
+            throw PlatformSecretsError.failed
+        }
+    }
+
+    func services(prefix: String) throws -> [String] {
+        try self.check(writing: false)
+        return self.items.keys.filter { $0.hasPrefix(prefix) }.sorted()
     }
 
     func accounts(service: String) throws -> [String] {
@@ -32,6 +50,7 @@ private final class TestSecrets: PlatformSecrets {
             throw PlatformSecretsError.duplicate
         }
         self.items[service, default: [:]][account] = secret
+        try self.fail(answering: true)
     }
 
     func replace(_ secret: Data, service: String, account: String) throws -> Bool {
@@ -40,12 +59,14 @@ private final class TestSecrets: PlatformSecrets {
             return false
         }
         self.items[service]?[account] = secret
+        try self.fail(answering: true)
         return true
     }
 
     func remove(service: String, account: String) throws {
         try self.check(writing: true)
         self.items[service]?[account] = nil
+        try self.fail(answering: true)
     }
 }
 
@@ -68,7 +89,7 @@ final class PasscodeSecretsTests: XCTestCase {
         let environment = PasscodeEnvironment()
         try environment.configure(PasscodeConfiguration(appGroupIdentifier: "org.telegram.tests", processRole: .mainApp, biometricKeychainService: "tests", keychainScope: scope), privateAccessGroup: { "tests" })
         let secrets = secrets ?? self.secrets
-        return PasscodeCredentialStore(storage: PasscodeKeychain(environment: environment, secrets: { secrets }), iterations: { PasscodeCrypto.minimumIterations }, clock: { self.time })
+        return PasscodeCredentialStore(storage: PasscodeKeychain(environment: environment, secrets: { secrets }), hash: PasscodeHash(kind: "argon2id", memory: 8, passes: 1, lanes: 1), clock: { self.time })
     }
 
     private func assertThrows<Value>(_ expected: PasscodeError, line: UInt = #line, _ body: () throws -> Value) {
@@ -148,6 +169,89 @@ final class PasscodeSecretsTests: XCTestCase {
         self.assertThrows(.keychain(-1)) { try self.store().unprotectedSession(namespace: "tests") }
         self.assertThrows(.keychain(-1)) { try self.store().setPasscode("1234", kind: .digits4, session: nil) }
         XCTAssertEqual(self.secrets.items, [:])
+    }
+
+    private func failingAtEachStep(_ operation: (PasscodeCredentialStore) throws -> Void, line: UInt = #line, check: (Bool) throws -> Void) throws {
+        let start = self.secrets.items
+        for (losesAnswers, once) in [(false, true), (false, false), (true, true), (true, false)] {
+            self.secrets.losesAnswers = losesAnswers
+            for step in 1 ... 50 {
+                self.secrets.items = start
+                self.secrets.step = 0
+                self.secrets.failsAt = step ..< (once ? step + 1 : .max)
+                let store = try self.store()
+                let succeeded = Result { try operation(store) }
+                let wasReached = self.secrets.step >= step
+                self.secrets.failsAt = nil
+                if case .success = succeeded {
+                    try check(true)
+                } else {
+                    XCTAssertTrue(wasReached, line: line)
+                    try check(false)
+                }
+                if !wasReached {
+                    XCTAssertGreaterThan(step, 1, line: line)
+                    break
+                }
+                XCTAssertLessThan(step, 50, line: line)
+            }
+        }
+        self.secrets.items = start
+    }
+
+    private func key(_ code: String) -> Data? {
+        self.secrets.items[self.service]?["attempts"] = nil
+        return try? self.store().verify(code, scope: .resource(namespace: "tests")).withKey { $0 }
+    }
+
+    func testAStoreThatFailsAtAnyStepNeverLosesTheKey() throws {
+        let key = try self.store().unprotectedSession(namespace: "tests").withKey { $0 }
+        try self.failingAtEachStep({ _ = try $0.setPasscode("1234", kind: .digits4, session: nil) }, check: { succeeded in
+            let isProtected = self.key("1234") == key
+            XCTAssertTrue(isProtected || (try? self.store().unprotectedSession(namespace: "tests").withKey { $0 }) == key)
+            XCTAssertTrue(isProtected || !succeeded)
+        })
+        _ = try self.store().setPasscode("1234", kind: .digits4, session: nil)
+        try self.failingAtEachStep({ store in
+            _ = try store.setPasscode("123456", kind: .digits6, session: store.verify("1234", scope: .managePasscode))
+        }, check: { succeeded in
+            let isChanged = self.key("123456") == key
+            XCTAssertTrue(isChanged || self.key("1234") == key)
+            XCTAssertTrue(isChanged || !succeeded)
+        })
+        try self.failingAtEachStep({ store in
+            try store.disablePasscode(session: store.verify("1234", scope: .managePasscode))
+        }, check: { succeeded in
+            let isOpen = (try? self.store().unprotectedSession(namespace: "tests").withKey { $0 }) == key
+            XCTAssertTrue(isOpen || self.key("1234") == key)
+            XCTAssertTrue(isOpen || !succeeded)
+        })
+    }
+
+    func testAFirstKeyIsOnlyUsedOnceItIsStored() throws {
+        var used: Data?
+        try self.failingAtEachStep({ store in
+            used = nil
+            used = try store.unprotectedSession(namespace: "tests").withKey { $0 }
+        }, check: { succeeded in
+            XCTAssertEqual(used != nil, succeeded)
+            let stored = try self.store().unprotectedSession(namespace: "tests").withKey { $0 }
+            XCTAssertTrue(used == nil || used == stored)
+        })
+    }
+
+    func testAResetThatFailsAtAnyStepCanBeRepeated() throws {
+        _ = try self.store().setPasscode("1234", kind: .digits4, session: nil)
+        let before = self.secrets.items
+        try self.failingAtEachStep({ try $0.resetCredential(removingProtectedData: {}) }, check: { succeeded in
+            if !succeeded {
+                try self.store().resetCredential(removingProtectedData: {})
+            }
+            XCTAssertNoThrow(try self.store().unprotectedSession(namespace: "tests"))
+            XCTAssertNotEqual(self.secrets.items[self.service]?["device"], before[self.service]?["device"])
+        })
+        self.assertThrows(.cancelled) { try self.store().resetCredential(removingProtectedData: { throw PasscodeError.cancelled }) }
+        XCTAssertEqual(self.secrets.items, before)
     }
 
     func testACancelledUnlockIsACancellation() throws {

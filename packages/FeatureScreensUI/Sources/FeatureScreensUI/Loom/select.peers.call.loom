@@ -1,20 +1,13 @@
-func hasSpeakerLink(facts) = facts.canMakeVoiceChat && !(facts.isSupergroup && facts.unmutedForAll)
-
-func callLinkCount(facts) = facts.request != "" ? 0
-    : facts.kind == "add" ? (facts.hasPeer && (facts.canMakeVoiceChat || facts.mayAdd) ? (hasSpeakerLink(facts) ? 2 : 1) : 0)
-    : facts.managesLinks ? (facts.hasAddress && hasSpeakerLink(facts) ? 2 : 1) : 0
-
 func callLinkRow(facts, index, title, icon) = [
     "id": "link:" + str(index), "kind": "actionButton", "title": title, "color": facts.linkColor,
     "icon": icon.name, "iconWidth": icon.width, "iconHeight": icon.height, "closes": true
 ]
 
 func callLinkRows(facts) {
-    let links = callLinkCount(facts)
-    return links == 0 ? []
-        : links == 1 ? [callLinkRow(facts, 0, l10n("VoiceChat.Invite.CopyInviteLink"), facts.icons.link)]
-        : [callLinkRow(facts, 0, l10n("VoiceChat.Invite.CopyListenersLink"), facts.icons.listener),
-           callLinkRow(facts, 1, l10n("VoiceChat.Invite.CopySpeakersLink"), facts.icons.speaker)]
+    let links = facts.request == "" ? facts.links : []
+    return count(links) == 1 ? [callLinkRow(facts, 0, l10n("VoiceChat.Invite.CopyInviteLink"), facts.icons.link)]
+        : map(links, (link, i) => link == "speaker" ? callLinkRow(facts, i, l10n("VoiceChat.Invite.CopySpeakersLink"), facts.icons.speaker)
+            : callLinkRow(facts, i, l10n("VoiceChat.Invite.CopyListenersLink"), facts.icons.listener))
 }
 
 let callVideoIcon = "theme:Icon_Peer_VideoCall:accent"
@@ -34,7 +27,7 @@ func callActions(facts) = !facts.isConference ? [] : [
 func callPeerRow(person) = mergeRecord(person.row, ["enabled": !person.invited, "selectLeft": true, "passLeft": true])
 
 func callChatRow(person, actions) = mergeRecord(person.row, [
-    "enabled": !person.invited, "selectLeft": true, "passLeft": true, "actions": actions, "ignoreStatus": true
+    "enabled": !person.invited, "selectLeft": true, "passLeft": true, "actions": person.invited ? [] : actions, "ignoreStatus": true
 ])
 
 func distinctRows(rows) {
@@ -60,7 +53,7 @@ func addMemberRows(facts) {
 
 func inviteRows(facts) {
     let actions = callActions(facts)
-    let chats = filter(facts.people, p => p.canSend && !p.inCall && !p.bot)
+    let chats = filter(facts.people, p => p.canSend && (p.user || !facts.isConference) && !p.inCall && !p.bot)
     let chatIds = idsOf(chats)
     let global = filter(facts.global, p => p.canSend && p.user && !p.bot && !p.inCall && !contains(chatIds, p.row.peerId))
     return callSection("chats", l10n("VoiceChat.Invite.Chats"), map(chats, p => callChatRow(p, actions)))

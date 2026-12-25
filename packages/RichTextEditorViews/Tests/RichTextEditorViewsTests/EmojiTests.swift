@@ -119,6 +119,7 @@ final class EmojiTests: AppKitTestCase {
         XCTAssertTrue(host.isHidden)
         let emojiFrame = try XCTUnwrap(editor.canvas.emojiLayers["bottom-emoji"]?.canvasFrame)
         editor.view.scroll(try XCTUnwrap(editor.view.element(withId: "editor-scroll")), toOffset: max(0, emojiFrame.minY - 20), animated: false)
+        editor.layoutSubtreeIfNeeded()
         XCTAssertTrue(try XCTUnwrap(editor.canvas.scrolledRect).intersects(emojiFrame))
         withExtendedLifetime(window) { XCTAssertFalse(host.isHidden) }
     }

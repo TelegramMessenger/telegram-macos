@@ -38,6 +38,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         self?.controller(for: $0)
     }, makeTab: { [weak self] in self?.makeTab($0) })
     public var entertainmentSidebarNavigationChanged: (() -> Void)?
+    public var searchField: PlatformHost? { chatList.pane.searchView.searchView }
     public var shell: LoomScreenController? { root as? LoomScreenController }
     public var bounds: CGRect { root.bounds }
     public var chatIndex: Int { tabController.index(of: navigation) ?? 0 }
@@ -73,6 +74,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         settingsMenu.dispose()
     }
 
+    public func closeForum() { if PeerListSession<Context>.binding(navigation.controller)?.mode.isForumLike == true { navigation.close(animated: false) } }
     open var initialTabs: (showsNews: Bool, showsContactsSlot: Bool) { (false, context.sharedContext.baseSettings.showContactsTab) }
     open var tabFooterHeight: CGFloat { 0 }
     open var showsAssistantTab: Bool { false }
@@ -88,7 +90,13 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     open func tabWasUsed(_ tab: LoomScreenHost?) {}
     open func isChatPane(_ page: LoomScreenHost) -> Bool { ["channel.admins", "widget.emptychat"].contains((page as? LoomScreenController)?.screenId) }
     open func keepsTab(_ tab: LoomScreenHost?) -> Bool { tab === navigation }
-    open func performSettingsAction(_ action: String) {}
+    open func performSettingsAction(_ action: String) {
+        switch action {
+        case "leave": HiddenChatsEntry.shared.leave?(context.account)
+        case "lock": context.window.perform(shortcut: "lock_passcode")
+        default: break
+        }
+    }
 
     open func controller(for tab: MainTab) -> LoomScreenHost? {
         switch tab {
@@ -405,6 +413,15 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     }
 
     public func showChatList() { tabController.select(index: chatIndex) }
+
+    public func showComposeMenu() { chatList.pane.showComposeMenu() }
+
+    public func selectChatFilter(_ id: Int32?) {
+        chatList.updateFilter { $0.withUpdatedFilterId(id) }
+        showChatList()
+        navigation.close(animated: true)
+        if context.layout == .single { context.bindings.rootNavigation().close(animated: true) }
+    }
 
     public func isCanMinimisize() -> Bool { tabController.current === settings || keepsTab(tabController.current) }
 

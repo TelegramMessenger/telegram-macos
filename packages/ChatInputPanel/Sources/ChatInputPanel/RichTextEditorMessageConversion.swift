@@ -65,38 +65,57 @@ public func richTextDocument(from message: Message) -> Document {
 
 public func richTextDocument(text: String, entities: [MessageTextEntity]) -> Document {
     let nsText = text as NSString
-    let preSpans: [(range: NSRange, language: String?)] = entities.compactMap { entity in
-        guard case let .Pre(language) = entity.type else { return nil }
-        let lower = max(0, entity.range.lowerBound), upper = min(nsText.length, entity.range.upperBound)
-        return lower < upper ? (NSRange(location: lower, length: upper - lower), language) : nil
-    }.sorted { $0.range.location < $1.range.location }
-
-    var blocks: [Block] = []
-    var cursor = 0
-    var afterCode = false
-    func appendParagraphs(upTo end: Int, beforeCode: Bool) {
-        guard end > cursor else { return }
-        var range = NSRange(location: cursor, length: end - cursor)
-        if afterCode, range.length > 0, nsText.character(at: range.location) == 10 { range.location += 1; range.length -= 1 }
-        if beforeCode, range.length > 0, nsText.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
-        guard range.length > 0 else { return }
+    func paragraphs(in range: NSRange) -> [Block] {
         let segEntities: [MessageTextEntity] = entities.compactMap { entity in
             if case .Pre = entity.type { return nil }
             let lower = max(entity.range.lowerBound, range.location)
-            let upper = min(entity.range.upperBound, range.location + range.length)
+            let upper = min(entity.range.upperBound, NSMaxRange(range))
             return lower < upper ? MessageTextEntity(range: (lower - range.location) ..< (upper - range.location), type: entity.type) : nil
         }
-        blocks += richTextParagraphBlocks(text: nsText.substring(with: range), entities: segEntities)
+        return richTextParagraphBlocks(text: nsText.substring(with: range), entities: segEntities)
     }
-    for span in preSpans where span.range.location >= cursor {
-        appendParagraphs(upTo: span.range.location, beforeCode: true)
-        let code = nsText.substring(with: span.range).trimmingCharacters(in: .newlines)
-        blocks.append(.code(CodeBlock(id: BlockID.generate(), language: span.language?.isEmpty == false ? span.language : nil, runs: [TextRun(text: code)])))
-        cursor = NSMaxRange(span.range)
-        afterCode = true
+    func codeAndParagraphs(in range: NSRange) -> [Block] {
+        richTextBlocks(in: range, of: nsText, entities: entities, between: paragraphs) { type, range in
+            guard case let .Pre(language) = type else { return nil }
+            return .code(CodeBlock(id: BlockID.generate(), language: language?.isEmpty == false ? language : nil, runs: [TextRun(text: nsText.substring(with: range))]))
+        }
     }
-    appendParagraphs(upTo: nsText.length, beforeCode: false)
+    let blocks = richTextBlocks(in: NSRange(location: 0, length: nsText.length), of: nsText, entities: entities, between: codeAndParagraphs) { type, range in
+        guard case let .BlockQuote(isCollapsed) = type else { return nil }
+        return .blockQuote(BlockQuote(id: BlockID.generate(), children: codeAndParagraphs(in: range), collapsed: isCollapsed))
+    }
     return Document(blocks: blocks.isEmpty ? [.paragraph(bodyParagraph())] : blocks)
+}
+
+private func richTextBlocks(in range: NSRange, of text: NSString, entities: [MessageTextEntity], between: (NSRange) -> [Block],
+                            block: (MessageTextEntityType, NSRange) -> Block?) -> [Block] {
+    let isNewline = { text.character(at: $0) == 10 }
+    let spans: [(range: NSRange, block: Block)] = entities.compactMap { entity in
+        let lower = max(range.location, entity.range.lowerBound), upper = min(NSMaxRange(range), entity.range.upperBound)
+        guard lower < upper else { return nil }
+        var content = NSRange(location: lower, length: upper - lower)
+        while content.length > 0, isNewline(content.location) { content.location += 1; content.length -= 1 }
+        while content.length > 0, isNewline(NSMaxRange(content) - 1) { content.length -= 1 }
+        guard content.length > 0 else { return nil }
+        return block(entity.type, content).map { (content, $0) }
+    }.sorted { $0.range.location < $1.range.location }
+    var blocks: [Block] = []
+    var cursor = range.location
+    func append(upTo end: Int, isLast: Bool) {
+        var rest = NSRange(location: cursor, length: max(0, end - cursor))
+        let startsLine = blocks.isEmpty || rest.length > 0 && isNewline(rest.location)
+        if !blocks.isEmpty, startsLine { rest.location += 1; rest.length -= 1 }
+        let endsLine = !isLast && rest.length > 0 && isNewline(NSMaxRange(rest) - 1)
+        if endsLine { rest.length -= 1 }
+        if rest.length > 0 { blocks += between(rest) } else if startsLine, endsLine || isLast { blocks.append(.paragraph(bodyParagraph())) }
+    }
+    for span in spans where span.range.location >= cursor {
+        append(upTo: span.range.location, isLast: false)
+        blocks.append(span.block)
+        cursor = NSMaxRange(span.range)
+    }
+    append(upTo: NSMaxRange(range), isLast: true)
+    return blocks
 }
 
 private func richTextParagraphBlocks(text: String, entities: [MessageTextEntity]) -> [Block] {
@@ -219,6 +238,7 @@ private func coreBlocks(from singleBlock: InstantPageBlock) -> [Block] {
                 for b in blocks {
                     if case let .list(subItems, subOrdered) = b { emitList(subItems, ordered: subOrdered, level: level + 1) }
                     else if case let .paragraph(t) = b { emit(t, style: .body, list: membership(checked)) }
+                    else if case let .formula(latex) = b { emit(.formula(latex: latex), style: .body, list: membership(checked)) }
                     else { handle(b) }
                 }
             case .unknown: break
@@ -228,12 +248,18 @@ private func coreBlocks(from singleBlock: InstantPageBlock) -> [Block] {
     func handle(_ block: InstantPageBlock) {
         switch block {
         case let .paragraph(text), let .footer(text): emit(text, style: .body)
+        case let .formula(latex): emit(.formula(latex: latex), style: .body)
         case let .heading(text, level): emit(text, style: headingStyles[min(max(Int(level), 1), 6) - 1])
         case let .title(text): emit(text, style: .heading1)
         case let .subheader(text): emit(text, style: .heading2)
         case let .kicker(text): emit(text, style: .heading3)
-        case let .blockQuote(blocks, _, collapsed):
-            result.append(.blockQuote(BlockQuote(id: BlockID.generate(), children: blocks.flatMap { coreBlocks(from: $0) }, collapsed: collapsed ?? false)))
+        case let .blockQuote(blocks, caption, collapsed):
+            let author = runs(from: caption)
+            result.append(.blockQuote(BlockQuote(id: BlockID.generate(), children: blocks.flatMap { coreBlocks(from: $0) } + (author.isEmpty ? [] : [.paragraph(bodyParagraph(author))]),
+                                                 collapsed: collapsed ?? false)))
+        case let .details(title, blocks, _):
+            if !title.plainText.isEmpty { emit(.bold(title), style: .body) }
+            blocks.forEach(handle)
         case let .pullQuote(text, caption):
             result.append(.pullQuote(PullQuote(id: BlockID.generate(), runs: runs(from: text), author: pullQuoteAuthorRuns(fromCaption: caption))))
         case let .list(items, ordered): emitList(items, ordered: ordered, level: 0)
@@ -320,7 +346,7 @@ public func richTextOutgoing(from page: InstantPage) -> (blocks: [RichTextOutgoi
         guard !items.isEmpty else { return }
         out.append(.mediaGroup(kind: kind, mediaIDs: items.map(\.0), caption: runs(from: caption.text), spoilers: items.map(\.1)))
     }
-    for block in page.blocks {
+    func append(_ block: InstantPageBlock) {
         switch block {
         case let .image(id, caption, _, _, spoiler): emitMedia("image", id: id, caption: caption, spoiler: spoiler)
         case let .video(id, caption, _, _, spoiler): emitMedia("video", id: id, caption: caption, spoiler: spoiler)
@@ -331,9 +357,13 @@ public func richTextOutgoing(from page: InstantPage) -> (blocks: [RichTextOutgoi
             out.append(.media(kind: "map", mediaID: register(media), caption: runs(from: caption.text), spoiler: false))
         case let .collage(items, caption): emitGroup("collage", items: items, caption: caption)
         case let .slideshow(items, caption): emitGroup("slideshow", items: items, caption: caption)
-        default: out.append(contentsOf: coreBlocks(from: block).compactMap(RichTextOutgoingBlock.init(core:)))
+        case let .details(title, blocks, expanded):
+            out += outgoingBlocks(fromSelection: coreBlocks(from: .details(title: title, blocks: [], expanded: expanded)))
+            blocks.forEach(append)
+        default: out += outgoingBlocks(fromSelection: coreBlocks(from: block))
         }
     }
+    page.blocks.forEach(append)
     return (out, mediaMap)
 }
 
@@ -374,22 +404,27 @@ public func richTextPlainPreview(from page: InstantPage) -> (text: String, entit
         lines.append(line)
         offset += len + 1
     }
+    func plain(_ runs: [TextRun]) -> String {
+        runs.map { $0.attributes.formula ?? $0.attributes.emoji.map { $0.altText ?? "" } ?? $0.attributes.button.map { plain($0.label) } ?? $0.text }.joined()
+    }
     func flatten(_ blocks: [RichTextOutgoingBlock]) {
         for block in blocks {
             switch block {
-            case let .paragraph(p): append(p.runs.map(\.text).joined())
-            case let .pullQuote(pq): append(pq.text)
+            case let .paragraph(p): append(plain(p.runs))
+            case let .pullQuote(pq):
+                append(plain(pq.runs))
+                if !pq.author.isEmpty { append(plain(pq.author)) }
             case let .blockQuote(children, _): flatten(children)
             case let .code(c): append(c.text, pre: true)
             case let .table(t):
                 for row in t.rows {
                     append(row.cells.map { cell in
-                        cell.blocks.compactMap { if case let .paragraph(p) = $0 { return p.runs.map(\.text).joined() }; return nil }.joined(separator: " ")
+                        cell.blocks.compactMap { if case let .paragraph(p) = $0 { return plain(p.runs) }; return nil }.joined(separator: " ")
                     }.joined(separator: "\t"))
                 }
             case let .media(_, _, caption, _), let .mediaGroup(_, _, caption, _):
-                if !caption.isEmpty { append(caption.map(\.text).joined()) }
-            case let .buttonRow(row): append(row.buttons.map(\.labelText).joined(separator: " "))
+                if !caption.isEmpty { append(plain(caption)) }
+            case let .buttonRow(row): append(row.buttons.map { plain($0.label) }.joined(separator: " "))
             }
         }
     }
@@ -438,10 +473,7 @@ private func documentNeedsRichLayout(_ blocks: [RichTextOutgoingBlock]) -> Bool 
         case .table, .media, .mediaGroup, .buttonRow, .pullQuote: return true
         case let .paragraph(p): return paragraphNeedsRichLayout(p)
         case let .blockQuote(children, _):
-            return children.contains { child in
-                guard case let .paragraph(p) = child else { return true }
-                return paragraphNeedsRichLayout(p)
-            }
+            return documentNeedsRichLayout(children) || children.contains { if case .blockQuote = $0 { return true } else { return false } }
         case let .code(code): return code.runs.contains { $0.attributes.button != nil }
         }
     }
@@ -460,11 +492,11 @@ private func richText(from run: TextRun) -> RichText? {
             result = .textButton(instantPageButton(from: button))
         }
     } else if let latex = attributes.formula, !latex.isEmpty {
-        return .formula(latex: latex)
+        result = .formula(latex: latex)
     } else if let emoji = attributes.emoji {
         let alt = emoji.altText ?? ""
-        if let fileId = Int64(emoji.id) { return .textCustomEmoji(fileId: fileId, alt: alt) }
-        return alt.isEmpty ? nil : .plain(alt)
+        guard let fileId = Int64(emoji.id) else { return alt.isEmpty ? nil : .plain(alt) }
+        result = .textCustomEmoji(fileId: fileId, alt: alt)
     } else {
         guard !run.text.isEmpty else { return nil }
         result = .plain(run.text)
@@ -568,6 +600,7 @@ private func singleMediaBlock(kind: String, media: Media?, caption: InstantPageC
 }
 
 private func headingOrParagraphBlock(_ paragraph: ParagraphBlock) -> InstantPageBlock {
+    if let latex = paragraph.standaloneFormulaLatex { return .formula(latex: latex) }
     let text = richText(from: paragraph.runs)
     if let level = headingStyles.firstIndex(of: paragraph.style) { return .heading(text: text, level: Int32(level + 1)) }
     return paragraph.style == .pullQuote ? .pullQuote(text: text, caption: .empty) : .paragraph(text)
@@ -646,7 +679,6 @@ public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock]) -> 
             case let .paragraph(value): return paragraph(value.runs)
             case let .code(value):
                 let runs = textRuns(value.runs)
-                if inQuote { return paragraph(runs) }
                 return runs.isEmpty ? [] : [.code(CodeBlock(id: value.id, language: value.language, runs: runs))]
             case let .pullQuote(value):
                 let body = paragraph(value.runs), author = paragraph(value.author)
@@ -661,7 +693,11 @@ public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock]) -> 
                         if index > 0 { runs.append(TextRun(text: "\t")) }
                         for (i, inner) in flatten(cell.blocks.compactMap(RichTextOutgoingBlock.init(core:)), inQuote: true).enumerated() {
                             if i > 0 { runs.append(TextRun(text: " ")) }
-                            if case let .paragraph(value) = inner { runs.append(contentsOf: value.runs) }
+                            switch inner {
+                            case let .paragraph(value): runs.append(contentsOf: value.runs)
+                            case let .code(value): runs.append(contentsOf: value.runs)
+                            default: break
+                            }
                         }
                     }
                     return paragraph(runs)
@@ -687,17 +723,12 @@ private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: 
         for run in runs {
             let attrs = run.attributes
             if attrs.formula != nil || attrs.button != nil { continue }
-            if let emoji = attrs.emoji {
-                guard let alt = emoji.altText, !alt.isEmpty else { continue }
-                let start = text.length
-                text.append(alt)
-                if let fileId = Int64(emoji.id) { attributes.append(.animated(start ..< text.length, "\(UInt32.random(in: .min ... .max))", fileId, nil, nil)) }
-                continue
-            }
-            guard !run.text.isEmpty else { continue }
+            let content = attrs.emoji.map { $0.altText ?? "" } ?? run.text
+            guard !content.isEmpty else { continue }
             let start = text.length
-            text.append(run.text)
+            text.append(content)
             let range = start ..< text.length
+            if let fileId = attrs.emoji.flatMap({ Int64($0.id) }) { attributes.append(.animated(range, "\(UInt32.random(in: .min ... .max))", fileId, nil, nil)) }
             if attrs.bold { attributes.append(.bold(range)) }
             if attrs.italic { attributes.append(.italic(range)) }
             if attrs.inlineCode { attributes.append(.code(range)) }
@@ -713,30 +744,29 @@ private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: 
             }
         }
     }
-    for block in blocks {
-        switch block {
-        case let .paragraph(paragraph):
-            nextBlock()
-            appendRuns(paragraph.runs)
-        case let .blockQuote(children, collapsed):
-            nextBlock()
-            let start = text.length
-            var innerFirst = true
-            for child in children {
-                guard case let .paragraph(p) = child else { continue }
-                if !innerFirst { text.append("\n") }
-                innerFirst = false
-                appendRuns(p.runs)
+    func append(_ blocks: [RichTextOutgoingBlock]) {
+        for block in blocks {
+            switch block {
+            case let .paragraph(paragraph):
+                nextBlock()
+                appendRuns(paragraph.runs)
+            case let .blockQuote(children, collapsed):
+                nextBlock()
+                let start = text.length
+                isFirst = true
+                append(children)
+                isFirst = false
+                if text.length > start { attributes.append(.quote(start ..< text.length, collapsed)) }
+            case let .code(code):
+                nextBlock()
+                let start = text.length
+                text.append(code.text)
+                if text.length > start { attributes.append(.pre(start ..< text.length, code.language)) }
+            case .table, .media, .mediaGroup, .pullQuote, .buttonRow: break
             }
-            if text.length > start { attributes.append(.quote(start ..< text.length, collapsed)) }
-        case let .code(code):
-            nextBlock()
-            let start = text.length
-            text.append(code.text)
-            if text.length > start { attributes.append(.pre(start ..< text.length, code.language)) }
-        case .table, .media, .mediaGroup, .pullQuote, .buttonRow: break
         }
     }
+    append(blocks)
     let state = ChatTextInputState(inputText: text as String, selectionRange: 0 ..< 0, attributes: attributes)
     return (state.inputText, state.messageTextEntities())
 }

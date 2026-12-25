@@ -1,4 +1,4 @@
-#if LOOM_PORTABLE
+#if MEDIA_CONTROLS_ONLY
 import Foundation
 import MediaPlaybackControls
 import PlatformServices

@@ -19,7 +19,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     private var appearance: HTMLBubbleAppearance?
     private var maxWidth: CGFloat = 0
     private var observer: Int?
-    private var releaseObserver: NSObjectProtocol?
+    private var releaseObserver: PlatformObservation?
     private var windowObservers: [NSObjectProtocol] = []
     private lazy var windowWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.state?.twidgetNeedsUpdate() }
     private weak var renderer: LoomHost?
@@ -117,10 +117,8 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     }
 
     private func releaseState() {
-        if let releaseObserver {
-            NotificationCenter.default.removeObserver(releaseObserver)
-            self.releaseObserver = nil
-        }
+        releaseObserver?.cancel()
+        releaseObserver = nil
         let previous = state
         let wasOwner = previous?.twidgetHostChangedOwner === self
         if !rendererKey.isEmpty {
@@ -242,10 +240,10 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     }
 
     private func observeRelease() {
-        if let releaseObserver { NotificationCenter.default.removeObserver(releaseObserver) }
+        releaseObserver?.cancel()
         releaseObserver = nil
         if let state, view.window != nil {
-            releaseObserver = NotificationCenter.default.addObserver(forName: HTMLBubbleView.twidgetReleased, object: state, queue: nil) { [weak self] _ in
+            releaseObserver = NotificationCenter.default.observe([HTMLBubbleView.twidgetReleased], object: state) { [weak self] in
                 self?.reclaimRenderer()
             }
         }

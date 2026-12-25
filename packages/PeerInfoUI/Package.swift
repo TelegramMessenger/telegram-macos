@@ -31,61 +31,65 @@ let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
+let engineDependencies: [Package.Dependency] = [
+    .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+] + deps.map { .package(name: $0.0, path: $0.1) }
+let macDependencies: [Package.Dependency] = [.package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC")]
+let shared: [Target.Dependency] = deps.map { .product(name: $0.0, package: $0.0) }
+let bridge: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []
+let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC")]
+let rules: [Target] = [
+    .target(name: "PeerInfoLayout"), .testTarget(name: "PeerInfoLayoutTests", dependencies: ["PeerInfoLayout"]),
+    .target(name: "PeerInfoRules", dependencies: [.product(name: "LoomCore", package: "Loom")]),
+    .testTarget(name: "PeerInfoRulesTests", dependencies: ["PeerInfoRules", "LoomTelegram", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
+                linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
+    .target(name: "PeerInfoHeaderActions", dependencies: [.product(name: "LoomCore", package: "Loom")]),
+    .testTarget(name: "PeerInfoHeaderActionsTests", dependencies: ["PeerInfoHeaderActions", .product(name: "LoomCore", package: "Loom")]),
+]
+let screens: [Target] = [
+    .target(
+        name: "PeerInfoUI",
+        dependencies: [
+            .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+            "PeerInfoLayout", "PeerInfoRules", "PeerInfoHeaderActions", .product(name: "LockdownDialogs", package: "LockdownMode"),
+            .product(name: "ChatPermissions", package: "ChatModeTypes"),
+            .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+        ] + bridge + shared,
+        path: "Sources/PeerInfoUI",
+        exclude: ["Loom"],
+        swiftSettings: [.unsafeFlags(["-module-alias", "CoreGraphics=LoomGeometry"], .when(platforms: [.linux, .windows]))],
+        plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+    .testTarget(
+        name: "PeerInfoUITests",
+        dependencies: [
+            "PeerInfoUI",
+            "PeerInfoLayout",
+            "PeerInfoRules",
+            "PeerInfoHeaderActions",
+            .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+            .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
+            .product(name: "HostedRows", package: "HostedRows"),
+            .product(name: "InputDataUI", package: "InputDataUI"),
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomUI", package: "Loom"),
+            .product(name: "LockdownMode", package: "LockdownMode"),
+            .product(name: "TelegramMedia", package: "TelegramMedia"),
+            .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "TelegramContext", package: "TelegramContext"),
+            .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
+        ] + bridge + macTests,
+        path: "Tests/PeerInfoUITests",
+        exclude: portableOnly ? macOnlyTests : []),
+]
+
 let package = Package(
     name: "PeerInfoUI",
     platforms: [.macOS(.v10_13)],
     products: full ? [.library(name: "PeerInfoUI", targets: ["PeerInfoUI"])] : [],
-    dependencies: [
-        .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"),
-    ] + (full ? [
-        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) } : []) + (portableOnly ? [] : [
-        .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
-    ]),
-    targets: [
-        .target(name: "PeerInfoLayout"), .testTarget(name: "PeerInfoLayoutTests", dependencies: ["PeerInfoLayout"]),
-        .target(name: "PeerInfoRules", dependencies: [.product(name: "LoomCore", package: "Loom")]),
-        .testTarget(name: "PeerInfoRulesTests", dependencies: ["PeerInfoRules", "LoomTelegram", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
-                    linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
-        .target(name: "PeerInfoHeaderActions", dependencies: [.product(name: "LoomCore", package: "Loom")]),
-        .testTarget(name: "PeerInfoHeaderActionsTests", dependencies: ["PeerInfoHeaderActions", .product(name: "LoomCore", package: "Loom")]),
-    ] + (full ? [
-        .target(
-            name: "PeerInfoUI",
-            dependencies: [
-                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
-                "PeerInfoLayout", "PeerInfoRules", "PeerInfoHeaderActions", .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "ChatPermissions", package: "ChatModeTypes"),
-                .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
-            ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []) + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/PeerInfoUI",
-            exclude: ["Loom"],
-            swiftSettings: [.unsafeFlags(["-module-alias", "CoreGraphics=LoomGeometry"], .when(platforms: [.linux, .windows]))],
-            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(
-            name: "PeerInfoUITests",
-            dependencies: [
-                "PeerInfoUI",
-                "PeerInfoLayout",
-                "PeerInfoRules",
-                "PeerInfoHeaderActions",
-                .product(name: "FeatureNavigation", package: "FeatureNavigation"),
-                .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
-                .product(name: "HostedRows", package: "HostedRows"),
-                .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LockdownMode", package: "LockdownMode"),
-                .product(name: "TelegramMedia", package: "TelegramMedia"),
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
-            ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [.product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC")]),
-            path: "Tests/PeerInfoUITests",
-            exclude: portableOnly ? macOnlyTests : []),
-    ] : [])
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram")] + (full ? engineDependencies : []) + (portableOnly ? [] : macDependencies),
+    targets: rules + (full ? screens : [])
 )

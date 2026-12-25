@@ -152,10 +152,7 @@ public enum HLSFragmentTiming {
         }
 
         @inline(__always)
-        func u32(_ offset: Int, in range: Range<Int>) -> UInt32? {
-            guard offset >= range.lowerBound, range.upperBound &- offset >= 4 else {
-                return nil
-            }
+        private func loadU32(_ offset: Int) -> UInt32 {
             let index = base &+ offset
             return (UInt32(bytes[index]) &<< 24)
                 | (UInt32(bytes[index &+ 1]) &<< 16)
@@ -164,47 +161,31 @@ public enum HLSFragmentTiming {
         }
 
         @inline(__always)
+        func u32(_ offset: Int, in range: Range<Int>) -> UInt32? {
+            guard offset >= range.lowerBound, range.upperBound &- offset >= 4 else {
+                return nil
+            }
+            return loadU32(offset)
+        }
+
+        @inline(__always)
         func u64(_ offset: Int, in range: Range<Int>) -> UInt64? {
             guard offset >= range.lowerBound, range.upperBound &- offset >= 8 else {
                 return nil
             }
-            let index = base &+ offset
-            let high = (UInt32(bytes[index]) &<< 24)
-                | (UInt32(bytes[index &+ 1]) &<< 16)
-                | (UInt32(bytes[index &+ 2]) &<< 8)
-                | UInt32(bytes[index &+ 3])
-            let low = (UInt32(bytes[index &+ 4]) &<< 24)
-                | (UInt32(bytes[index &+ 5]) &<< 16)
-                | (UInt32(bytes[index &+ 6]) &<< 8)
-                | UInt32(bytes[index &+ 7])
-            return (UInt64(high) &<< 32) | UInt64(low)
+            return (UInt64(loadU32(offset)) &<< 32) | UInt64(loadU32(offset &+ 4))
         }
 
         @inline(__always)
         private func readBox(at position: Int, limit: Int) -> (type: UInt32, body: Range<Int>, next: Int)? {
-            let index = base &+ position
-            let rawSize = (UInt32(bytes[index]) &<< 24)
-                | (UInt32(bytes[index &+ 1]) &<< 16)
-                | (UInt32(bytes[index &+ 2]) &<< 8)
-                | UInt32(bytes[index &+ 3])
-            let type = (UInt32(bytes[index &+ 4]) &<< 24)
-                | (UInt32(bytes[index &+ 5]) &<< 16)
-                | (UInt32(bytes[index &+ 6]) &<< 8)
-                | UInt32(bytes[index &+ 7])
+            let rawSize = loadU32(position)
+            let type = loadU32(position &+ 4)
             let size: Int
             let header: Int
             if rawSize == 1 {
-                guard limit &- position >= 16 else { return nil }
-                let hi = (UInt32(bytes[index &+ 8]) &<< 24)
-                    | (UInt32(bytes[index &+ 9]) &<< 16)
-                    | (UInt32(bytes[index &+ 10]) &<< 8)
-                    | UInt32(bytes[index &+ 11])
-                let lo = (UInt32(bytes[index &+ 12]) &<< 24)
-                    | (UInt32(bytes[index &+ 13]) &<< 16)
-                    | (UInt32(bytes[index &+ 14]) &<< 8)
-                    | UInt32(bytes[index &+ 15])
-                let large = (UInt64(hi) &<< 32) | UInt64(lo)
-                guard large <= UInt64(Int.max) else { return nil }
+                guard let large = u64(position &+ 8, in: position ..< limit), large <= UInt64(Int.max) else {
+                    return nil
+                }
                 size = Int(large)
                 header = 16
             } else if rawSize == 0 {
@@ -603,11 +584,7 @@ public enum HLSFragmentTiming {
             let offsetDelta = (hasDuration ? 4 : 0) &+ (hasSize ? 4 : 0) &+ (hasFlags ? 4 : 0)
             if !hasDuration {
                 guard let duration = defaultDuration else { return false }
-                let firstIdx = base &+ position &+ offsetDelta
-                let firstRaw = (UInt32(bytes[firstIdx]) &<< 24)
-                    | (UInt32(bytes[firstIdx &+ 1]) &<< 16)
-                    | (UInt32(bytes[firstIdx &+ 2]) &<< 8)
-                    | UInt32(bytes[firstIdx &+ 3])
+                let firstRaw = loadU32(position &+ offsetDelta)
                 guard Int32(bitPattern: firstRaw) >= 0 else { return false }
                 if fragment.firstPresentationTime == nil {
                     let (presentationTime, overflow) = fragment.decodeEnd.addingReportingOverflow(Int64(firstRaw))

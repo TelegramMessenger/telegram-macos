@@ -34,11 +34,6 @@ final class LinuxSystemProxyTests: XCTestCase {
             reply?(value)
         }
 
-        func replyFirst(_ value: PortalProxyReply) {
-            let reply = lock.withLock { replies.first }
-            reply?(value)
-        }
-
         static func immediate(_ value: PortalProxyReply) -> FakeBus {
             FakeBus { send in send(value) }
         }

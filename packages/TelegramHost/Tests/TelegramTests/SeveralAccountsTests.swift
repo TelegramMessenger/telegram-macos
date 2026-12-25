@@ -38,9 +38,10 @@ final class SeveralAccountsTests: XCTestCase {
 
     override func setUpWithError() throws {
         StartTheme.install { .standart }
-        shared = try StartAccounts.open(in: folder, usesTestServers: true, links: [], openLinks: { _ in }, warn: { _ in })
+        let opened = try StartFolder(folder, warn: { _ in })
+        shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
         Self.logger = .shared
-        libraries = StartLibraries(shared.accountManager, window: window)
+        libraries = StartLibraries(shared, window: window)
         shared.beginNewAuth(testingEnvironment: false)
         _ = value(shared.accountManager.accountRecords()) { $0.currentAuthAccount != nil }
         shared.openAccounts(with: offlineHost())

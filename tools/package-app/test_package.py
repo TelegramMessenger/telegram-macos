@@ -3,6 +3,7 @@ import io
 import json
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,23 @@ import package
 
 X64, ARM64 = 0x8664, 0xAA64
 START, SECTION = 0x1000, 0x400
+REPOSITORY = Path(__file__).resolve().parents[2]
+HOST = REPOSITORY / "packages/TelegramHost"
+
+
+def linux_program(folders, tag=package.DT_RUNPATH, base=0x400000):
+    strings = b"\0" + folders.encode() + b"\0"
+    header = b"\x7fELF\x02\x01\x01".ljust(32, b"\0") + struct.pack("<Q", 64) + bytes(14) + struct.pack("<HH", 56, 2) + bytes(6)
+    dynamic, names = 64 + 2 * 56, 64 + 2 * 56 + 3 * 16
+    size = names + len(strings)
+    segments = struct.pack("<IIQQQQQQ", package.PT_LOAD, 0, 0, base, base, size, size, 1)
+    segments += struct.pack("<IIQQQQQQ", package.PT_DYNAMIC, 0, dynamic, base + dynamic, base + dynamic, 48, 48, 8)
+    entries = struct.pack("<qQqQqQ", package.DT_STRTAB, base + names, tag, 1, 0, 0)
+    return header + segments + entries + strings
+
+
+def ldd(*lines):
+    return "".join(f"\t{line} (0x00007f0000000000)\n" for line in lines)
 
 
 def windows_program(machine, imports=(), delayed=()):
@@ -174,6 +192,236 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(self.app("Windows", CALLS_LIBRARY="C:/calls"), (["App.exe", "Helper.exe"], ["window.dll", "calls.dll"]))
 
 
+class TelegramPackageTests(unittest.TestCase):
+    def test_the_app_and_every_helper_of_the_build_script_are_packed(self):
+        app = package.App(HOST)
+        helpers = package.load(HOST / "build.py").HELPERS
+        self.assertEqual(app.programs, [package.PROGRAM(name) for name in ("Telegram", *(name for names in helpers.values() for name in names))])
+        for folder, names in helpers.items():
+            root = REPOSITORY / "packages" / folder
+            manifest = (root / "Package.swift").read_text("utf-8")
+            for name in names:
+                clients = [source for source in (root / "Sources").rglob("*.swift") if source.parent.name != name and f'"{name}"' in source.read_text("utf-8")]
+                self.assertIn(f'"{name}"', manifest, f"{folder} builds no program {name}")
+                self.assertTrue(clients, f"nothing in {folder} starts a program called {name}")
+
+    def test_every_file_the_description_names_is_there(self):
+        app = package.App(HOST)
+        build = package.load(app.script)
+        sources = [(HOST / source).resolve() for source in app.licenses.values()]
+        ffmpeg = build.FFMPEG.resolve()
+        for codec in package.load(build.CALLS).FFMPEG:
+            self.assertTrue(any(source.is_relative_to(ffmpeg) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
+        later = [ffmpeg]
+        for submodule in ("packages/Loom", "submodules/tg_owt", "submodules/tgcalls", "submodules/tlottie"):
+            if not (REPOSITORY / submodule / "LICENSE").is_file():
+                later.append(REPOSITORY / submodule)
+        here = [source for source in sources if not any(source.is_relative_to(folder) for folder in later)]
+        for source in (app.script, app.engine, *here, HOST / app.desktop["entry"], HOST / app.desktop["icon"]):
+            self.assertTrue(source.is_file(), source)
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch)
+            loom = (REPOSITORY / "packages/Loom/LICENSE").is_file()
+            for pattern in app.data:
+                if loom or not pattern.startswith("../Loom/"):
+                    package.copy_data(HOST, pattern, output)
+            self.assertEqual((output / "zoneinfo/zoneinfo64.res").is_file(), loom)
+            self.assertGreater((output / "en.lproj/Localizable.strings").stat().st_size, 0)
+            self.assertEqual({path.name for path in output.glob("*.lproj")}, {path.parent.name for path in (REPOSITORY / "Telegram-Mac").glob("*.lproj/Localizable.strings")})
+
+    def test_the_engine_is_staged_and_the_build_script_runs(self):
+        app = package.App(HOST)
+        with patch.object(package, "run") as run, patch.dict(os.environ, {"TELEGRAM_ENGINE": ""}):
+            products = app.build("release")[0]
+        engine = (HOST / ".build/engine").resolve()
+        self.assertEqual(products, HOST / ".build/release")
+        self.assertEqual([call.args[2:] for call in run.call_args_list], [(app.engine, engine), (app.script, "--configuration", "release", "--engine", engine)])
+
+
+@unittest.skipIf(os.name == "nt", "links and shell scripts of a Linux package")
+class LinuxPackageTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="Telegram package ")
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        self.output = self.root / "output"
+        self.output.mkdir()
+
+    def put(self, name, content=b"x"):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content if isinstance(content, bytes) else content.encode())
+        return path
+
+    def link(self, name, target):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(self.root / target, target_is_directory=(self.root / target).is_dir())
+
+    def test_the_listed_programs_and_real_files_are_collected(self):
+        description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings", "data/zoneinfo"],
+                       "licenses": {"LICENSE.txt": "LICENSE"}, "desktop": {"entry": "telegram.desktop", "icon": "logo.png"}, "smoke": []}
+        self.put("app/package.json", json.dumps(description))
+        self.put("app/build.py", 'HELPERS = {"Helpers": ["Helper"]}\ndef build_helpers(output, jobs):\n    pass\n')
+        for name in ("app/LICENSE", "app/telegram.desktop", "app/logo.png", "app/.build/debug/Telegram", "app/.build/debug/Helper", "app/.build/debug/loom-screens",
+                     "app/.build/debug/Some_Some.bundle/screen.loomb", "app/.build/modules/Some.h", "app/data/en.lproj/Localizable.strings", "app/data/en.lproj/MainMenu.xib",
+                     "Helpers/.build/release/Fonts_Fonts.resources/math.otf", "Helpers/.build/release/Some_Some.bundle/other.loomb",
+                     "app/data/de.lproj/Localizable.strings", "app/data/duck.tgs", "app/data/zoneinfo/zones.res"):
+            self.put(name)
+        self.link("app/.build/debug/en.lproj", "app/data/en.lproj")
+        self.link("app/.build/debug/duck.tgs", "app/data/duck.tgs")
+        self.link("app/.build/debug/Some.h", "app/.build/modules/Some.h")
+        with patch.object(package, "SYSTEM", "Linux"), patch.object(package, "run"):
+            app = package.App(self.root / "app")
+            app.collect(self.output, self.root / "app/.build/debug", None)
+        self.assertEqual({path.relative_to(self.output).as_posix() for path in self.output.rglob("*") if path.is_file()},
+                         {"Telegram.bin", "Helper", "LICENSE.txt", "duck.tgs", "en.lproj/Localizable.strings", "de.lproj/Localizable.strings",
+                          "zoneinfo/zones.res", "Some_Some.bundle/screen.loomb", "Fonts_Fonts.resources/math.otf", "telegram.desktop", "telegram.png", "add-to-menu"})
+        self.assertEqual([path for path in self.output.rglob("*") if path.is_symlink()], [])
+
+    def test_a_new_helper_and_its_data_come_from_the_build_script(self):
+        script = (
+            'HELPERS = {"Code": ["Colours"]}\n'
+            'def build_helpers(output, jobs):\n'
+            '    (output / "Colours").write_bytes(b"program")\n'
+            '    (output / "grammars.dat").write_bytes(b"grammars")\n'
+        )
+        self.put("app/build.py", script)
+        self.put("app/package.json", json.dumps({"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "licenses": {}, "smoke": []}))
+        with patch.object(package, "SYSTEM", "Linux"):
+            app = package.App(self.root / "app")
+            app.copy_helper_files(self.output)
+        self.assertEqual(app.programs, [package.PROGRAM("Telegram"), package.PROGRAM("Colours")])
+        self.assertEqual({path.name: path.read_bytes() for path in self.output.iterdir() if path.name != package.PROGRAM("Colours")}, {"grammars.dat": b"grammars"})
+
+    def test_a_data_pattern_that_finds_nothing_is_named(self):
+        with self.assertRaisesRegex(SystemExit, "data/nothing in package.json names no file"):
+            package.copy_data(self.root, "data/nothing", self.output)
+
+    def test_library_folders_are_read_and_moved_into_the_package(self):
+        program = self.put("output/App", linux_program("/usr/lib/swift/linux:$ORIGIN:/src/build/release"))
+        outside = self.put("output/lib/libwindow.so", linux_program("/src/window/target/release"))
+        inside = self.put("output/lib/libswiftCore.so", linux_program("$ORIGIN"))
+        self.put("output/lib/sound/libasound.so.2", b"\x7fELF\x02\x01".ljust(128, b"\0"))
+        self.put("output/notes.txt", "text")
+        self.assertEqual(package.library_folders(program), ["/usr/lib/swift/linux", "$ORIGIN", "/src/build/release"])
+        self.assertEqual(package.library_folders(self.output / "notes.txt"), [])
+        unchanged = inside.read_bytes()
+        package.relocate(self.output, ["App"])
+        self.assertEqual(package.library_folders(program), ["$ORIGIN", "$ORIGIN/lib"])
+        self.assertEqual(package.library_folders(outside), ["$ORIGIN"])
+        self.assertEqual(inside.read_bytes(), unchanged)
+        data = program.read_bytes()
+        self.assertEqual([struct.unpack_from("<q", data, at)[0] for at, _ in package.search_paths(data)], [package.DT_RPATH])
+
+    def test_library_folder_without_room_is_named(self):
+        self.put("output/App", linux_program("/short"))
+        with self.assertRaisesRegex(SystemExit, "App has no room"):
+            package.relocate(self.output, ["App"])
+
+    def refused(self, *lines):
+        with patch.object(package, "run") as run, self.assertRaises(SystemExit) as stopped:
+            run.return_value.stdout = ldd(*lines)
+            package.check_package(self.output, ["App"])
+        return str(stopped.exception)
+
+    def test_a_package_that_needs_nothing_outside_passes(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib", package.DT_RPATH))
+        with patch.object(package, "run") as run:
+            run.return_value.stdout = ldd(f"libwindow.so => {self.output}/lib/libwindow.so", "libc.so.6 => /usr/lib/libc.so.6",
+                                          "libasound.so.2 => /usr/lib/libasound.so.2", "/lib64/ld-linux-x86-64.so.2")
+            package.check_package(self.output, ["App"])
+
+    def test_links_and_paths_outside_the_package_are_found(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        self.assertIn("App would load libwindow.so from /src/target/libwindow.so", self.refused("libwindow.so => /src/target/libwindow.so"))
+        self.assertIn("App would load libwindow.so from not found", self.refused("libwindow.so => not found"))
+        library = self.put("output/lib/libwindow.so", linux_program("$ORIGIN:/src/target"))
+        self.assertIn("lib/libwindow.so looks for libraries in /src/target", self.refused())
+        library.unlink()
+        self.put("outside.tgs")
+        self.link("output/duck.tgs", "outside.tgs")
+        self.assertIn("duck.tgs is a link", self.refused())
+
+    def menu(self, folder):
+        for name in ("app/telegram.desktop", "app/logo.png"):
+            self.put(name, "[Desktop Entry]\nName=Telegram\nExec=Telegram %u\nIcon=telegram\n")
+        target = self.root / folder
+        target.mkdir()
+        package.add_menu_entry(self.root / "app", {"entry": "telegram.desktop", "icon": "logo.png"}, target)
+        return subprocess.run(["sh", str(target / "add-to-menu")], env=os.environ | {"XDG_DATA_HOME": str(self.root / "data")}, capture_output=True, text=True)
+
+    @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
+    def test_the_menu_entry_points_into_the_folder_where_it_lies(self):
+        self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
+        folder = self.root / "Telegram for Linux"
+        self.assertEqual((self.root / "data/applications/telegram.desktop").read_text(),
+                         f'[Desktop Entry]\nName=Telegram\nExec="{folder}/Telegram" %u\nIcon={folder}/telegram.png\n')
+
+    @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
+    def test_a_folder_the_menu_cannot_name_is_refused(self):
+        result = self.menu("price $5")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Move the folder", result.stderr)
+        self.assertFalse((self.root / "data").exists())
+
+
+class InformationTests(unittest.TestCase):
+    def tree(self, debug="1.2.3", release="1.2.3", build="<string>77</string>", source="SOURCE = STABLE\n"):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name)
+        configurations = "".join(f"\t\t{one} /* {name} */ = {{\n\t\t\tbuildSettings = {{\n{f'MARKETING_VERSION = {version};' if version else ''}\n\t\t\t}};\n\t\t}};\n"
+                                 for one, name, version in (("AA", "Debug", debug), ("BB", "Release", release), ("CC", "Debug", "9.9")))
+        lists = "".join(f'\t\t{one} /* Build configuration list for PBXNativeTarget "{target}" */ = {{\n\t\t\tbuildConfigurations = (\n{listed}\t\t\t);\n\t\t}};\n'
+                        for one, target, listed in (("DD", "TelegramShare", "CC /* Debug */,\n"), ("EE", "Telegram", "AA /* Debug */,\nBB /* Release */,\n")))
+        key = f"<key>CFBundleVersion</key>{build}" if build else ""
+        contents = (f'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>{key}</dict></plist>', source,
+                    f'\t\t\tbuildConfigurationList = EE /* Build configuration list for PBXNativeTarget "Telegram" */;\n{configurations}{lists}')
+        for name, content in zip(package.INFORMATION, contents):
+            path = root / name.format("Release")
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(content, "utf-8")
+        return root
+
+    def refused(self, **options):
+        with self.assertRaises(SystemExit) as stopped:
+            package.app_information(self.tree(**options))
+        return str(stopped.exception)
+
+    def test_values_are_read_at_the_tree_or_above_it(self):
+        root = self.tree()
+        expected = {"CFBundleShortVersionString": "1.2.3", "CFBundleVersion": "77", "SOURCE": "STABLE"}
+        self.assertEqual(package.app_information(root), expected)
+        self.assertEqual(package.app_information(root / "packages/App"), expected)
+
+    def test_missing_and_differing_values_stop_the_packaging(self):
+        self.assertIn("MARKETING_VERSION for the Telegram target, and it gives '1.2.3', '1.3'", self.refused(release="1.3"))
+        self.assertIn("it gives no value, '1.2.3'", self.refused(release=""))
+        self.assertIn("MARKETING_VERSION", self.refused(debug="", release=""))
+        self.assertIn("CFBundleVersion, and it gives no value", self.refused(build=""))
+        self.assertIn("'$(CURRENT_PROJECT_VERSION)'", self.refused(build="<string>$(CURRENT_PROJECT_VERSION)</string>"))
+        self.assertIn("SOURCE, and it gives no value", self.refused(source="TYPE = -D'STABLE'\n"))
+        self.assertIn("it gives 'BETA', 'STABLE'", self.refused(source="SOURCE = STABLE\nSOURCE = BETA\n"))
+
+    def test_a_tree_without_the_files_is_named(self):
+        root = self.tree()
+        (root / package.INFORMATION[2]).unlink()
+        with self.assertRaisesRegex(SystemExit, "project.pbxproj, which is missing"):
+            package.app_information(root)
+        (root / package.INFORMATION[0]).unlink()
+        with self.assertRaisesRegex(SystemExit, "in no folder at or above"):
+            package.app_information(root)
+
+    def test_the_files_of_the_app_are_read(self):
+        app = Path(__file__).resolve().parents[2] / "packages/TelegramHost"
+        for build, source in (("Release", "STABLE"), ("Debug", "DEBUG")):
+            information = package.app_information(app, build)
+            self.assertRegex(information["CFBundleShortVersionString"], r"^\d+(\.\d+)+$")
+            self.assertRegex(information["CFBundleVersion"], r"^\d+$")
+            self.assertEqual(information["SOURCE"], source)
+
+
 class ToolTests(unittest.TestCase):
     def test_missing_tool_is_named(self):
         for missing in package.TOOLS:
@@ -289,6 +537,17 @@ class CleanPathTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 package.smoke(Path(scratch, "Telegram-test"), "App.exe", [])
         self.assertEqual(run.call_args.kwargs["env"]["PATH"].split(os.pathsep), [str(Path(scratch, "System32")), scratch])
+
+    def test_the_app_starts_without_a_network_where_unshare_can(self):
+        for allowed, prefix in ((True, ["unshare", "-rn"]), (False, [])):
+            with self.subTest(allowed=allowed), tempfile.TemporaryDirectory() as scratch, patch.object(package, "SYSTEM", "Linux"), patch("shutil.which", return_value="unshare"), patch("subprocess.run") as run:
+                run.side_effect = lambda command, **options: subprocess.CompletedProcess(command, 0 if allowed and command[-1] == "true" else 1, b"", b"")
+                Path(scratch, "Telegram-test").mkdir()
+                with self.assertRaises(SystemExit):
+                    package.smoke(Path(scratch, "Telegram-test"), "App", [])
+                started = run.call_args.args[0]
+                self.assertEqual(started[:len(prefix)], prefix)
+                self.assertEqual(started[len(prefix) + 1], "--root")
 
 
 @unittest.skipIf(sys.platform == "win32", "starts a shell script")

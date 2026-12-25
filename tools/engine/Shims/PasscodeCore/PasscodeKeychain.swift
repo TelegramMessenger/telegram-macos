@@ -27,11 +27,30 @@ public extension PasscodeError {
     }
 }
 
+public enum PasscodeSecrets {
+    private static let lock = NSLock()
+    private static var file: SecretsFile?
+
+    public static var current: PlatformSecrets {
+        self.lock.lock()
+        defer {
+            self.lock.unlock()
+        }
+        return self.file ?? UnavailableSecrets()
+    }
+
+    public static func use(_ file: SecretsFile?) {
+        self.lock.lock()
+        self.file = file
+        self.lock.unlock()
+    }
+}
+
 final class PasscodeKeychain: PasscodeStorage {
     private let environment: PasscodeEnvironment
     private let secrets: () -> PlatformSecrets
 
-    init(environment: PasscodeEnvironment = .shared, secrets: @escaping () -> PlatformSecrets = { UnavailableSecrets() }) {
+    init(environment: PasscodeEnvironment = .shared, secrets: @escaping () -> PlatformSecrets = { PasscodeSecrets.current }) {
         self.environment = environment
         self.secrets = secrets
     }
@@ -50,9 +69,7 @@ final class PasscodeKeychain: PasscodeStorage {
             throw PasscodeError.biometricsUnavailable
         }
         try self.perform { secrets, service in
-            if try !secrets.replace(data, service: service, account: account) {
-                try secrets.add(data, service: service, account: account)
-            }
+            try secrets.save(data, service: service, account: account)
         }
     }
 

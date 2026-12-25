@@ -45,6 +45,34 @@ public struct PlatformScreen: Equatable {
     }
 }
 
+package protocol PlatformMonitor {
+    var identifier: String { get }
+    var windowBounds: PlatformWindowBounds { get }
+    var isPrimary: Bool { get }
+}
+
+package extension PlatformMonitor {
+    static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> Self) -> [Display] {
+        let sorted = displays.filter { !monitor($0).windowBounds.isEmpty }.sorted {
+            let (a, b) = (monitor($0), monitor($1))
+            return (a.windowBounds.left, a.windowBounds.top, a.identifier) < (b.windowBounds.left, b.windowBounds.top, b.identifier)
+        }
+        guard let primary = sorted.firstIndex(where: { monitor($0).isPrimary }) ?? sorted.firstIndex(where: { monitor($0).windowBounds.contains(x: 0, y: 0) }) else { return sorted }
+        return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
+    }
+
+    static func displayIDs(_ monitors: [Self]) -> [UInt32] {
+        var ids = [UInt32](repeating: 0, count: monitors.count)
+        var used: Set<UInt32> = []
+        for index in monitors.indices.sorted(by: { monitors[$0].identifier < monitors[$1].identifier }) {
+            var id = monitors[index].identifier.lowercased().utf8.reduce(2_166_136_261 as UInt32) { ($0 ^ UInt32($1)) &* 16_777_619 }
+            while !used.insert(id).inserted { id &+= 1 }
+            ids[index] = id
+        }
+        return ids
+    }
+}
+
 public protocol PlatformScreens: AnyObject {
     var main: PlatformScreen? { get }
     var all: [PlatformScreen] { get }

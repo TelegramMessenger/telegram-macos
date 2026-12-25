@@ -81,6 +81,7 @@ final class SidebarUITests: XCTestCase {
     }
 
     func testFolderSelectionFrameAndDropArtwork() throws {
+        drawSidebarPictures()
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sidebar.folders", withExtension: "loomb", subdirectory: "Loom"))
         let document = try Document(data: LoomScreenBuild.binary(at: url, profile: .telegram))
         var context = LoomUIContext(theme: .light, localize: { $0 })
@@ -155,9 +156,13 @@ final class SidebarUITests: XCTestCase {
         try tap(-1, alreadyOpen: true); try tap(2, alreadyOpen: false); try tap(3, alreadyOpen: false)
         show([.allChats, work, shared], selected: 2)
         try tap(2, alreadyOpen: true); try tap(-1, alreadyOpen: false)
+        #if os(macOS)
         view.focus(view.element(id: "folder.2"))
+        #endif
         show([.allChats, shared, work], selected: 2)
+        #if os(macOS)
         XCTAssertEqual(view.focused?.style.id, "folder.2")
+        #endif
         XCTAssertEqual(session.folderDropTargets(in: view).map { $0.1 }, ["folder.-1", "folder.3", "folder.2"])
         XCTAssertEqual(session.selectedFolderFrame(in: view)?.0, work)
         try tap(2, alreadyOpen: true)

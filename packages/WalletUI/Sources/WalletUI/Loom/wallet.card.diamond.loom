@@ -1,9 +1,190 @@
-let cardDiamondAtRest = ["card": nil, "frame": [0, 0], "leftInset": 0, "appearance": "white", "rendering": true, "interactive": true, "tilt": 0, "tint": nil, "spin": [0, 0], "push": [0, 0], "decay": 0.7, "sending": false, "completes": false]
+import g3d
 
-func cardDiamondState(facts) = [...cardDiamondAtRest, ...facts]
-func cardDiamondKick(kick, strength) = [strength, kick[1] + 1]
+let gemSpeed = 0.241660973353061
+let gemCanvas = 220
+let gemStarCanvas = 240
+let gemCompletion = 1.8
+let gemPi = 3.141592653589793
 
-component CardDiamond(state, width, height, behind) {
-    Media("wallet.card.diamond", state: state).accessibility(role: "none").frame(width: width, height: height).pixelSnap(false)
-        .onChange { emit("diamondMotion", newValue[0], newValue[1], newValue[2]) }.snapshotSource(behind, padding: 2)
+let walletGem = ["appearance": 1, "grow": 2.6, "drop": 0, "fits": false, "fling": 0, "stars": false]
+let cardGem = ["appearance": 2, "grow": 3, "drop": 12, "fits": true, "fling": 19.5, "stars": true]
+
+func gemMotion() = [...gramDiamondMotion(), "interrupted": true, "sway": 1, "speed": gemSpeed, "bursts": []]
+func gemRest() = ["m": gemMotion(), "shown": gramDiamondShown(gemMotion(), gemMotion(), 0), "origin": nil, "next": 0, "leg": -1,
+    "spring": [1, 0, 0, 0], "held": false, "drag": nil, "zoom": 1, "transfer": nil, "sending": false, "taps": 0, "tapAt": nil, "tapStars": false, "flash": [0, -10]]
+
+func gemClock(g) = g.origin == nil ? g.m.time : max(g.m.time, g3d.time() - g.origin)
+func gemTotal(m) = m.yaw + m.turns * 2 * gemPi
+
+func gemTransferPose(transfer, time) {
+    let t = max(0, time - (transfer == nil ? 0 : transfer.at))
+    let done = transfer != nil && transfer.phase == "done"
+    let energy = transfer == nil ? 0 : (done ? pow(1 - min(t / 0.7, 1), 2.2) : pow(min(t / 0.45, 1), 0.65))
+    let hit = transfer != nil && transfer.phase == "sending" && t < 0.42 ? sin(gemPi * t / 0.42) * (1 - 0.3 * t / 0.42) : 0
+    let breath = done ? 0 : sin(2 * gemPi * 1.1 * t)
+    let blow = done && t < 0.9 ? sin(2 * gemPi * 1.6 * t) * gramDiamondExp(-t / 0.2) : 0
+    return ["energy": energy, "scale": 1 + 0.32 * hit + 0.07 * energy * breath + blow, "lift": done ? 0 : -1.6 * energy * sin(2 * gemPi * 1.1 * (t - 0.18))]
+}
+
+func gemSpringStep(s, grow, lean, step) {
+    let velocity = s[1] + ((grow - s[0]) * 196 - 17.36 * s[1]) * step
+    let leaning = s[3] + ((lean - s[2]) * 110 - 11.55 * s[3]) * step
+    return [s[0] + velocity * step, velocity, s[2] + leaning * step, leaning]
+}
+func gemSpring(s, grow, lean, span) {
+    let n = max(1, ceil(span * 240 - 0.000001))
+    let next = reduce(range(n), s, (acc, i) => gemSpringStep(acc, grow, lean, span / n))
+    let grown = abs(next[0] - grow) < 0.0001 && abs(next[1]) < 0.0001
+    let leaned = abs(next[2] - lean) < 0.0001 && abs(next[3]) < 0.0001
+    return [grown ? grow : next[0], grown ? 0 : next[1], leaned ? lean : next[2], leaned ? 0 : next[3]]
+}
+
+func gemGrown(g, f) = g.held ? f.look.grow : 1
+func gemStrength(g, f) = clamp((g.spring[0] - 1) / (f.look.grow - 1), 0, 1)
+func gemExpanded(g) = g.held || g.spring[0] != 1 || g.spring[1] != 0
+func gemBusy(g, f) = g.origin == nil || gemExpanded(g) || g.transfer != nil || g.spring[2] != (f.lean ?? 0) || g.spring[3] != 0
+    || gramDiamondBusy([...g.m, "tilt": f.tilt ?? 0])
+
+func gemShown(g, f, shown) {
+    let yaw = shown.yaw + g.spring[2]
+    return [...shown, "yaw": yaw, "stretch": f.look.fits ? gramDiamondWidthScale(yaw, shown.pitch) : 1]
+}
+
+func gemSettled(g) {
+    let ended = g.transfer != nil && g.transfer.phase == "done" && g.m.time - g.transfer.at >= gemCompletion
+    let bursts = ended && !g.tapStars ? [] : g.m.bursts
+    return !ended && count(bursts) > 0 == g.tapStars ? g : [...g, "transfer": ended ? nil : g.transfer, "m": [...g.m, "bursts": bursts], "tapStars": g.tapStars && count(bursts) > 0]
+}
+
+func gemMove(g, f, now) {
+    let span = now - g.m.time
+    let pose = gemTransferPose(g.transfer, now)
+    let driven = [...g.m, "speed": gemSpeed * (1 + 5 * pose.energy), "sway": 1 + 1.4 * pose.energy, "tilt": f.tilt ?? 0]
+    let m = span <= 0 ? driven : gramDiamondAdvance(driven, span)
+    let next = [...g, "m": m, "next": now, "spring": span <= 0 ? g.spring : gemSpring(g.spring, gemGrown(g, f), f.lean ?? 0, span),
+        "flash": gramDiamondFlash(g.flash, g.m, m, span, now)]
+    return [...next, "shown": gemShown(next, f, gramDiamondShown(m, m, 0))]
+}
+func gemCoast(g, f, now) {
+    let m = gramDiamondCoast([...g.m, "speed": gemSpeed, "sway": 1, "tilt": f.tilt ?? 0], now - g.m.time)
+    let ahead = gramDiamondAhead(m, gramDiamondLegStart(m, g.leg, now))
+    let next = [...g, "m": m, "next": now + 0.05, "leg": gramDiamondLegStart(m, g.leg, now) + ahead.ease, "flash": gramDiamondFlash(g.flash, g.m, m, now - g.m.time, now)]
+    return [...next, "shown": gemShown(next, f, ahead)]
+}
+func gemStill(g, f) {
+    let m = [...g.m, "pitch": g.held ? g.m.targetPitch : gramDiamondPitch, "yaw": g.held ? g.m.targetYaw : g.m.yaw, "targetYaw": g.held ? g.m.targetYaw : g.m.yaw, "spin": 0, "tap": nil,
+        "yawSpring": 0, "pitchSpring": 0, "yawVelocity": 0, "impulse": false, "bursts": []]
+    let next = [...g, "m": m, "spring": [gemGrown(g, f), 0, f.lean ?? 0, 0]]
+    return [...next, "shown": gemShown(next, f, gramDiamondShown(m, m, 0))]
+}
+
+func gemAligned(g, clock, dt) = g.origin != nil && abs(clock - g.origin - g.m.time) <= 0.5 ? g : [...g, "origin": clock - g.m.time - min(dt, 0.05)]
+func gemTick(g, f, clock, dt) {
+    let live = gemAligned(g.held && !f.interactive ? gemDrop(g) : g, clock, dt)
+    let now = max(live.m.time, clock - live.origin)
+    return f.still ? gemStill(live, f) : (gemBusy(live, f) ? gemSettled(gemMove(live, f, now)) : (now >= live.next ? gemSettled(gemCoast(live, f, now)) : live))
+}
+func gemNow(g, f) = f.still || g.origin == nil ? g : (gemBusy(g, f) ? gemMove(g, f, gemClock(g)) : gemCoast(g, f, gemClock(g)))
+
+func gemQuiet(g) = g.tapAt == nil ? g : [...g, "taps": 0, "tapAt": nil, "tapStars": false, "m": [...g.m, "spin": 0, "bursts": g.tapStars ? [] : g.m.bursts]]
+func gemUnfinished(g) = g.transfer == nil || g.transfer.phase == "sending" ? g : [...g, "transfer": nil, "tapStars": false, "m": [...g.m, "spin": 0, "bursts": []]]
+
+func gemSpin(g, f, velocity, decay) {
+    let at = gemNow(g, f)
+    return f.still || !f.rendering ? g : [...at, "m": gramDiamondSpin(at.m, velocity, decay)]
+}
+func gemPush(g, f, strength) {
+    let at = gemNow(g, f)
+    return f.still || !f.rendering || g.held ? g : [...at, "m": [...at.m, "pitchSpring": at.m.pitchSpring - strength, "impulse": true]]
+}
+
+func gemHold(g, f) {
+    let at = gemNow(g, f)
+    let m = gramDiamondPress(at.m, at.m.time)
+    return !f.interactive || g.held ? g : [...at, "held": true, "m": [...m, "impulse": false], "drag": ["at": at.m.time, "dx": 0, "dy": 0, "vx": 0, "far": 0, "spin": at.m.spin]]
+}
+func gemDrag(g, f, dx, dy, vx) {
+    let at = gemNow(g, f)
+    let m = gramDiamondMove(at.m, dx - (g.held ? g.drag.dx : 0), dy - (g.held ? g.drag.dy : 0), f.reach, at.m.time)
+    return !g.held ? g : [...at, "m": m, "drag": [...g.drag, "dx": dx, "dy": dy, "vx": vx, "far": sqrt(dx * dx + dy * dy)]]
+}
+
+func gemTapped(g, direction) {
+    let now = g.m.time
+    let taps = g.tapAt != nil && now - g.tapAt < 1 ? g.taps + 1 : 1
+    let current = g.drag.spin
+    let speed = min(16, max(abs(current) + 5, 4 * taps))
+    let top = speed >= 15.2
+    let spun = [...g.m, "tap": nil, "spin": (abs(current) > 0.5 ? (current < 0 ? -1 : 1) : direction) * speed, "spinDecay": top ? 2.5 : 1.1]
+    return [...g, "taps": top ? 0 : taps, "tapAt": now, "m": spun, "fired": top]
+}
+func gemFlung(g, f, direction) {
+    let loose = [...g.m, "targetYaw": g.m.yaw, "yawSpring": 0]
+    return [...g, "m": f.look.fling > 0 ? [...loose, "tap": nil, "yawVelocity": 0, "spin": direction * f.look.fling, "spinDecay": 0.7]
+        : gramDiamondSpinning(loose, direction, g.m.yawSpring, true)]
+}
+func gemStarred(g, f) = !f.look.stars || !(g.fired ?? false) ? [...g, "fired": false] : [...g, "fired": false, "tapStars": true, "m": gramDiamondBurst(g.m, true)]
+func gemRelease(g, f, side) {
+    let at = gemNow(g, f)
+    let fresh = at.m.time - at.m.lastDrag <= 0.12
+    let m = [...at.m, "dragging": false, "release": 0, "targetPitch": gramDiamondPitch, "spin": at.m.spin + (fresh ? at.m.yawVelocity : 0), "spinDecay": fresh ? 1.1 : at.m.spinDecay, "yawVelocity": 0]
+    let free = [...at, "held": false, "m": m]
+    let tapped = g.held && !g.sending && at.m.time - g.drag.at < 0.25 && g.drag.far < 10
+    return !g.held ? g : (f.still ? [...free, "drag": nil] : [...(tapped ? gemStarred(gemTapped(free, side), f) : (abs(g.drag.vx) > 600 ? gemFlung(free, f, g.drag.vx < 0 ? -1 : 1) : free)), "drag": nil])
+}
+func gemDrop(g) {
+    let quiet = gemUnfinished(gemQuiet(g))
+    return !g.held ? quiet : [...quiet, "held": false, "drag": nil, "spring": [1, 0, quiet.spring[2], quiet.spring[3]],
+        "m": [...gramDiamondRelease(quiet.m, quiet.m.time, 0, true), "bursts": []]]
+}
+func gemPinch(g, magnification) = [...g, "zoom": clamp(g.zoom * (1 + magnification), 0.6, 1.6)]
+
+func gemFinish(g, at) = [...g, "transfer": ["phase": "done", "at": at], "tapStars": false,
+    "m": [...gramDiamondSpin(g.m, 11 * gramDiamondExp((at - g.m.time) / 0.7), 0.7), "bursts": gramDiamondBurst([...g.m, "time": at], false).bursts, "seed": (g.m.seed + 1) % 65536]]
+func gemSending(g, f, sending, completes) {
+    let quiet = gemUnfinished(gemQuiet(gemNow(g, f)))
+    let done = gemFinish(quiet, quiet.m.time)
+    return g.sending == sending ? g : (sending ? [...quiet, "sending": true, "transfer": ["phase": "sending", "at": quiet.m.time]]
+        : (completes && !f.still && f.rendering ? [...done, "sending": false, "m": [...done.m, "bursts": gramDiamondBurst([...done.m, "time": done.m.time + 0.2], false).bursts, "seed": (done.m.seed + 1) % 65536]]
+            : [...quiet, "sending": false, "transfer": nil]))
+}
+func gemReceiving(g, f, elapsed, landing) {
+    let at = gemNow(g.transfer == nil || g.transfer.phase == "sending" ? gemUnfinished(gemQuiet(g)) : g, f)
+    let landed = elapsed - landing
+    let done = g.transfer != nil && g.transfer.phase == "done"
+    return landed >= gemCompletion ? [...at, "transfer": nil, "m": [...at.m, "bursts": at.tapStars ? at.m.bursts : []]]
+        : (landed < 0 ? [...at, "transfer": ["phase": "receiving", "at": at.m.time - elapsed]] : (done ? at : gemFinish(at, at.m.time - landed)))
+}
+func gemReceived(g, elapsed, landing) = elapsed - landing >= gemCompletion ? [...g, "transfer": nil] : gemUnfinished(g)
+func gemHandedOver(g, motion) = motion == nil ? g : [...g, "origin": nil, "m": [...gemMotion(), ...motion, "time": g.m.time, "bursts": [], "speed": gemSpeed, "release": 10, "interrupted": true]]
+
+let gemTapStars = ["on": true, "zoom": 1, "opacity": 1, "emission": 0.5, "fade": 0.03, "burst": 1, "steady": false, "gain": 1.6]
+let gemDoneStars = ["on": true, "zoom": 0.62, "opacity": 1, "emission": 0.3, "fade": 0.03, "burst": 0.8, "steady": false]
+let gemNoStars = [...gramDiamondStars, "on": false]
+
+func gemStars(g, f) = f.still || !f.look.stars || count(g.m.bursts) == 0 ? gemNoStars : (g.tapStars ? gemTapStars : gemDoneStars)
+func gemCanvasSide(g, f) = gemStars(g, f).on ? gemStarCanvas : (gemExpanded(g) ? gemCanvas : (g.transfer != nil ? max(96, f.side) : f.side))
+func gemZoom(g, f, canvas) = clamp(g.zoom * f.width * 1.52 / canvas * g.spring[0] * gemTransferPose(g.transfer, g.m.time).scale * (f.opening ?? 1), 0.05, 2.4)
+func gemPlace(g, f) {
+    let pose = gemTransferPose(g.transfer, g.m.time)
+    return [f.look.fits ? 0 : max(0, f.width * g.spring[0] * g.zoom * 0.55 - f.leftInset), f.look.drop * pose.scale * (g.spring[0] - 1) + pose.lift]
+}
+func gemLens(strength, canvas, zoom, source) = strength <= 0.001 || source == nil ? nil : gramDiamondLens(strength, canvas, zoom, false, source, false)
+
+func gemFloat() = map(range(65), i => 1.5 * sin(2 * gemPi * i / 64))
+func gemTickFps(g, f) = gemBusy(g, f) ? 0 : gramDiamondTickFps(g.m, g.leg)
+
+component CardGem(g, f, x, y, behind, follows = false) {
+    if f.rendering {
+        let canvas = gemCanvasSide(g, f)
+        let zoom = gemZoom(g, f, canvas)
+        let place = gemPlace(g, f)
+        ZStack(alignment: .topLeading) {
+            GramDiamondView(m: g.m, shown: g.shown, width: canvas, height: canvas, origin: g.origin ?? 0, appearance: f.look.appearance, reduced: f.still, tickFps: follows ? 0 : gemTickFps(g, f), zoom: zoom,
+                    stars: gemStars(g, f), mode: "continuous", tint: f.tint, flash: g.flash[1],
+                    lens: gemLens(gemStrength(g, f), canvas, zoom, behind == nil ? nil : [behind[0] - x - place[0], behind[1] - y - place[1], behind[2], behind[3]]))
+                .pixelSnap(false).offset(x: x + place[0] - canvas / 2, y: y + place[1] - canvas / 2)
+        }.frame(width: 0, height: 0, alignment: .topLeading).keyframes(y: f.look.fits && !f.still ? gemFloat() : nil, duration: 3.2, curve: "linear", repeat: true)
+            .hitThrough().accessibility(role: "none")
+    }
 }

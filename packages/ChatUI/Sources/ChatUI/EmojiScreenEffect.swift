@@ -109,7 +109,7 @@ public final class EmojiScreenEffect {
                 outOfBounds.insert(key)
                 continue
             }
-            var point = animationView.view.convert(NSMakePoint(rect.minX, rect.maxY), from: nil)
+            var point = animationView.view.convert(rect, from: nil).origin
             let subSize = animationView.animationSize - rect.size
 
             switch key.mode {

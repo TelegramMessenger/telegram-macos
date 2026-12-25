@@ -57,7 +57,7 @@ public final class ChatDictationTextEffect {
     private var shimmer: Shimmer?
     private var wave: Wave?
     private var finishing: ChatDictationTextEffect?
-    private var editObserver: NSObjectProtocol?
+    private var editObserver: PlatformObservation?
     private var pending: (text: String, animated: NSRange, kept: Int)?
     private var ticker: LoomFrameLink?
     private var images: [String: (image: LoomPixelImage, size: NSSize)] = [:]
@@ -70,7 +70,7 @@ public final class ChatDictationTextEffect {
     deinit {
         ticker?.invalidate()
         clearAttributes()
-        if let editObserver { NotificationCenter.default.removeObserver(editObserver) }
+        editObserver?.cancel()
     }
 
     var canAnimate: Bool { animationsEnabled && !Platform.current.accessibility.reduceMotion }
@@ -152,7 +152,7 @@ public final class ChatDictationTextEffect {
     private func endShimmer() {
         shimmer = nil
         if let editObserver {
-            NotificationCenter.default.removeObserver(editObserver)
+            editObserver.cancel()
             self.editObserver = nil
         }
     }

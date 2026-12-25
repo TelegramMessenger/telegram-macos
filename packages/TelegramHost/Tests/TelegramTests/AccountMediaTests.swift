@@ -19,7 +19,7 @@ import TelegramUtils
 import XCTest
 
 final class AccountMediaTests: XCTestCase {
-    private enum Outcome<Value> {
+    enum Outcome<Value> {
         case value(Value), ended, waiting
 
         var value: Value? {
@@ -39,15 +39,16 @@ final class AccountMediaTests: XCTestCase {
     private static let photo = compressImageToJPEG(LoomPixelImage(width: 64, height: 36, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 36))!, quality: 0.9)!
     private static let gif = Data(base64Encoded: "R0lGODlhBgADAIIAAAAAAP8AAAD/AAAA/////wAAAAAAAAAAACH5BAUCAAAALAAAAAAGAAMAAAMMGBGBEREYEYERERiRACH5BAUDAAAALAEAAQACAAEAAAMCKJIAIfkECQAAAAAsAwAAAAMAAgAAAwU4M4MwCQAh+QQNAQAAACwAAAIABgABAAADBUhEhEQJACH5BAUFAAAALAUAAAABAAIAAAMCSJQAIfkEBQoAAAAsAAAAAAYAAwAAAwwIAIAAMAgAgAAACJAAOw==")!
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
-    private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
+    static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
-    private static var usual: PlatformServicing!, account: Account!, shared: StartShared!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
+    static var account: Account!, shared: StartShared!
+    private static var usual: PlatformServicing!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
 
     private var box: MediaBox { Self.account.postbox.mediaBox }
 
     override class func setUp() {
         usual = Platform.current
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs), capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted])))
         MediaBox.migrationDelay = 0
         do {
             let left = [leftFilm, note, copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
@@ -55,12 +56,12 @@ final class AccountMediaTests: XCTestCase {
                 try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try bytes.write(to: file)
             }
-            shared = try StartAccounts.open(in: root, usesTestServers: true, links: [], openLinks: { _ in }, warn: { _ in })
-            logger = .shared
+            let opened = try StartFolder(root, warn: { _ in })
+            (shared, logger) = (StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true), Logger.shared)
             settingsWereReady = shared.accountManager.mediaBox.isEncryptionConfigured
             let accounts = shared.openAccounts!
             subscriptions.add(accounts.signIns.start(next: { request in
-                if let account = request?.account { OfflineAccountSeed.run(folder.path, account: account, accountManager: shared.accountManager, folder: folder.path) }
+                if let account = request?.account { OfflineAccountSeed.run(folder.path, account: account, accounts: accounts, accountManager: shared.accountManager, folder: folder.path) }
             }))
             subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { account = account ?? $0.primary }))
             accounts.start()
@@ -80,7 +81,7 @@ final class AccountMediaTests: XCTestCase {
 
     override func setUpWithError() throws { _ = try XCTUnwrap(Self.account, Self.problem) }
 
-    private static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
+    static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
         let limit = Date(timeIntervalSinceNow: seconds)
         while !isReady() {
             guard Date() < limit else { return false }
@@ -89,7 +90,7 @@ final class AccountMediaTests: XCTestCase {
         return true
     }
 
-    private static func outcome<Value, Failure>(_ signal: Signal<Value, Failure>, _ seconds: Double = 60) -> Outcome<Value> {
+    static func outcome<Value, Failure>(_ signal: Signal<Value, Failure>, _ seconds: Double = 60) -> Outcome<Value> {
         var outcome = Outcome<Value>.waiting, hasEnded = false
         let subscription = (signal |> take(1) |> deliverOnMainQueue).start(next: { outcome = .value($0) }, error: { _ in hasEnded = true }, completed: { hasEnded = true })
         defer { subscription.dispose() }
@@ -168,6 +169,8 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: temporaryMediaFolder)) ?? []).filter { $0.contains(name) } }
+
+    func testAFolderThatHeldOtherFilesIsNeverErased() { XCTAssertFalse(StartFolder.isOwn(Self.root)) }
 
     func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {
         let path = Self.film.path, resources = [LocalFileVideoMediaResource(randomId: 1, path: path), LocalFileGifMediaResource(randomId: 1, path: path), LocalFileArchiveMediaResource(randomId: 1, path: path)] as [TelegramMediaResource]
@@ -406,10 +409,19 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: temporaryMediaFolder + "\($0).mp4") } })
     }
 
-    func testTheRecorderOfARoundVideoOpensAndEndsTheRecording() throws {
+    private func showAccount() -> StartContext {
         StartTheme.install { .standart }
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let context = StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+        return StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+    }
+
+    func testTheShownAccountAsksForItsContacts() {
+        let account = showAccount().account
+        XCTAssertEqual(Self.outcome(account.importableContacts.get(), 5).value?.count, 0)
+    }
+
+    func testTheRecorderOfARoundVideoOpensAndEndsTheRecording() throws {
+        let context = showAccount(), environment = context.loomUI
         let state = ChatRecordingVideoState(context: context, liveUpload: false, autohold: false)
         var opened: [LoomScreenModal] = [], values: [String: Any] = [:], finish: ((Value) -> Void)?, resets = 0
         let hooks = videoRecorderPresentationHooks { _, native, onResult in
@@ -442,7 +454,7 @@ final class AccountMediaTests: XCTestCase {
         defer { VideoRecorderPresentationHooks.shared = usual }
         VideoRecorderPresentationHooks.shared = VideoRecorderPresentationHooks(present: { _, _, _, _, _ in nil }, closeModal: { XCTFail("the default is still there") }, currentModal: { nil })
 
-        AppHooks.install()
+        AppHooks.install { nil }
         VideoRecorderPresentationHooks.shared.closeModal()
     }
 }

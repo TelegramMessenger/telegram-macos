@@ -181,7 +181,6 @@ extension ChatHistoryMediaModeTests {
     func makeChat() throws -> OpenChat {
         installPreviewHooks()
         TelegramUtilsHooks.install(.init(isLite: { _ in false }))
-        ChatInterfaceHooks.install(ChatInterfaceHooks(executeUrl: { _, _ in }, executeConfirmedUrl: { _, _ in }))
         ChatUIHooks.install(.placeholder)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -394,7 +393,7 @@ extension ChatHistoryMediaModeTests {
             chat.chat.scrollup()
             chat.settle()
             XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(index)")
-            XCTAssertTrue(chat.isPinned, "\(index)")
+            XCTAssertTrue(chat.reach { chat.isPinned }, "\(index)")
         }
     }
 
@@ -865,6 +864,18 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(chat.forwards, [], "\(index)")
             XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, 1, "\(index)")
         }
+    }
+
+    func testWhatIsTypedRightAfterASendStaysInTheField() throws {
+        let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+        chat.type("abc", in: anna)
+        interaction.sendMessage(false, nil, nil)
+        XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
+        interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "abc next ")) } }
+        XCTAssertTrue(chat.reach { chat.sent.count == 1 })
+        chat.settle()
+        XCTAssertEqual(chat.text, " next ")
+        XCTAssertEqual(chat.sent.map(\.text), ["abc"])
     }
 
     func testAnEditOpenedRightAfterATextIsClosedByIt() throws {

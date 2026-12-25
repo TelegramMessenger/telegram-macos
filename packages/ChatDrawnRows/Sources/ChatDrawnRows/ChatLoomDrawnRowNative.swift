@@ -461,7 +461,7 @@ public final class ChatLoomDrawnRowNative {
     private var press: Press?
     private var mediaDrag: ChatLoomDrawnMediaDrag?
     private var servicePress: ServicePress?
-    private var scaledPresses: [Element] = []
+    private var scaledPresses: [(element: Element, hasLayer: Bool)] = []
     private var pressHighlights: [SimpleLayer] = []
     private var richButtonRelease: (() -> Void)?
     private var commentsPress: (key: Int, value: Value)?
@@ -588,8 +588,8 @@ public final class ChatLoomDrawnRowNative {
 
     private func scalePress(_ element: Element, root: LoomView) {
         if root.pressScale(element, on: true) {
-            scaledPresses.append(element)
-            #if os(macOS)
+            scaledPresses.append((element, element.renderObject != nil))
+            #if os(macOS) && !LOOM_PORTABLE
             if element.style.id.hasPrefix("mk"), let layer = (element.renderObject as? LoomHostLayer)?.appKitLayer {
                 let highlight = SimpleLayer()
                 highlight.frame = layer.bounds
@@ -619,8 +619,8 @@ public final class ChatLoomDrawnRowNative {
         releaseCommentsHighlight()
         richButtonRelease?()
         richButtonRelease = nil
-        for element in scaledPresses {
-            host?.drawnRoot?.pressScale(element, on: false)
+        for press in scaledPresses {
+            host?.drawnRoot?.pressScale(press.element, on: false)
         }
         scaledPresses.removeAll(keepingCapacity: true)
         for highlight in pressHighlights {
@@ -661,7 +661,7 @@ public final class ChatLoomDrawnRowNative {
     }
 
     public func historyRendered() {
-        if scaledPresses.contains(where: { !$0.rendered || $0.renderObject == nil }) ||
+        if scaledPresses.contains(where: { host?.drawnRoot?.isRendered($0.element) != true || $0.hasLayer && $0.element.renderObject == nil }) ||
             servicePress.map({ host?.drawnRowRect(key: $0.key) == nil }) == true {
             cancelHeldPress()
         }

@@ -16,11 +16,6 @@ public protocol ChatListPeerInfoController: AnyObject {
     var threadInfo: ThreadInfo? { get }
 }
 
-public protocol ChatListChatController: AnyObject {
-    func inheritAnalyticsContext(_ context: AnalyticsContext)
-    var chatLocation: ChatLocation { get }
-}
-
 protocol ChatListControllerKind: AnyObject {
     var retainsForumRail: Bool { get }
     var mode: PeerListMode { get }
@@ -146,34 +141,12 @@ enum ChatListAppActions {
     }
 }
 
-public struct ChatListUIHooks {
-    public let appPasslock: () -> Signal<Bool, NoError>?
-
-    public init(appPasslock: @escaping () -> Signal<Bool, NoError>?) {
-        self.appPasslock = appPasslock
+public func installChatListActions() {
+    AppActions.register(.featurePeerFolders, searchPeerFolderChoices)
+    AppActions.register(.featureGeneralTopicIcon) { ForumUI.makeGeneralIconFile(color: $1) }
+    AppActions.register(.featureAccountUnreadCount) { .single(0) |> then(accountBadgeCount($1, sharedContext: $0.sharedContext)) |> runOn(.mainQueue()) }
+    AppActions.register(.chatOpenTopic) { context, topic in
+        guard let action = topic.2 else { return ForumUI.open(topic.0, addition: true, context: context, threadId: topic.1) }
+        _ = (ForumUI.openTopic(topic.1, peerId: topic.0, context: context, animated: true, addition: true, initialAction: action) |> take(1)).start()
     }
-
-    private static var _shared: ChatListUIHooks?
-
-    public static var shared: ChatListUIHooks {
-        if let value = _shared {
-            return value
-        }
-        assertionFailure("ChatListUIHooks.install must be called before the chat list is used")
-        return .placeholder
-    }
-
-    public static func install(_ hooks: ChatListUIHooks) {
-        assert(Thread.isMainThread, "ChatListUIHooks.install must be called on the main thread")
-        _shared = hooks
-        AppActions.register(.featurePeerFolders, searchPeerFolderChoices)
-        AppActions.register(.featureGeneralTopicIcon) { ForumUI.makeGeneralIconFile(color: $1) }
-        AppActions.register(.featureAccountUnreadCount) { .single(0) |> then(accountBadgeCount($1, sharedContext: $0.sharedContext)) |> runOn(.mainQueue()) }
-        AppActions.register(.chatOpenTopic) { context, topic in
-            guard let action = topic.2 else { return ForumUI.open(topic.0, addition: true, context: context, threadId: topic.1) }
-            _ = (ForumUI.openTopic(topic.1, peerId: topic.0, context: context, animated: true, addition: true, initialAction: action) |> take(1)).start()
-        }
-    }
-
-    public static let placeholder = ChatListUIHooks(appPasslock: { nil })
 }

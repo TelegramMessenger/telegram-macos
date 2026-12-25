@@ -230,6 +230,9 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
         var offscreen = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 80.0, height: 60.0), giftCenterY: 30.0, cornerRadius: 8.0)
         offscreen.patternCenter = CGPoint(x: -4000.0, y: -4000.0)
         let cases: [(String, UniqueGiftBackgroundGeometry, UniqueGiftGlyphMask?, CGFloat, Bool)] = [
+            ("odd-mirror", .item(size: CGSize(width: 35, height: 23), giftCenterY: 11.5, cornerRadius: 6), nil, 1, false),
+            ("clipped-mirror", .profile(size: CGSize(width: 64, height: 32), avatarCenter: .zero, avatarSize: 12, defaultHeight: 32, gradientCenter: CGPoint(x: 0.25, y: 0.5)), nil, 1, false),
+            ("off-axis", .profile(size: CGSize(width: 33, height: 25), avatarCenter: .zero, avatarSize: 12, defaultHeight: 25, gradientCenter: CGPoint(x: 0.37, y: 0.42)), nil, 1, false),
             ("item-plain", .item(size: CGSize(width: 110.0, height: 154.0), giftCenterY: 60.0, cornerRadius: 16.0), nil, 2.0, false),
             ("item-glyph", .item(size: CGSize(width: 110.0, height: 154.0), giftCenterY: 60.0, cornerRadius: 16.0), circle, 2.0, false),
             ("item-placeholder", .item(size: CGSize(width: 64.0, height: 64.0), giftCenterY: 32.0, cornerRadius: 20.0), circle, 2.0, true),

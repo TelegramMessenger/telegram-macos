@@ -1,5 +1,6 @@
 import TelegramMediaImages
 import Foundation
+import PlatformServices
 
 enum VideoRenderUploadChunk {
     case data(offset: Int64, data: Data)
@@ -50,7 +51,7 @@ struct VideoRenderUploadState {
                 emit(.completeFile(path: finalPath))
                 return
             }
-            guard let handle = FileHandle(forReadingAtPath: finalPath) else { throw VideoRenderUploadError.invalidRange }
+            guard let handle = Self.open(finalPath) else { throw VideoRenderUploadError.invalidRange }
             defer { handle.closeFile() }
             try append(handle: handle, size: size, emit: emit)
             let headerLength = min(size, self.headerSize)
@@ -61,10 +62,12 @@ struct VideoRenderUploadState {
         }
     }
 
+    private static func open(_ path: String) -> FileHandle? { Platform.current.regularFiles.openReadOnlyWithIdentity(path, maximumBytes: .max)?.handle }
+
     private mutating func append(path: String, size: Int64, emit: (VideoRenderUploadChunk) -> Void) throws {
         guard size >= offset else { throw VideoRenderUploadError.truncated }
         guard offset < size else { return }
-        guard let handle = FileHandle(forReadingAtPath: path) else { throw VideoRenderUploadError.invalidRange }
+        guard let handle = Self.open(path) else { throw VideoRenderUploadError.invalidRange }
         defer { handle.closeFile() }
         try append(handle: handle, size: size, emit: emit)
     }

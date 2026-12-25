@@ -1,14 +1,24 @@
+import FeatureScreensUI
+import Foundation
+import FoundationUtils
+import ImageCanvasUI
 import InputDataUI
 import LoomCore
 import LoomSignalBridge
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
+import NewsUI
 import OnDeviceSpeech
 import PlatformServices
 import SceneEffects
 import SwiftSignalKit
 import TelegramEngineBackend
+import TelegramHelpers
+import TelegramMediaImages
 import TelegramTheme
+import TelegramUtils
+import TranslationLanguages
 
 public enum AppCall {
     public static func account(_ call: LoomCall) -> (any AppAccountContext)? {
@@ -36,6 +46,23 @@ public enum AppData {
                                 accent: LoomColorHex.clampedSRGB(theme.colors.accent, omittingOpaqueAlpha: true), bubbles: theme.bubbled, fontSize: Double(theme.fontSize), fontFamily: theme.fonts.id,
                                 liquidGlassEnabled: System.liquidGlass, saturation: theme.contentFilter.saturation, tint: theme.contentFilter.tint.map { Int($0) })
         } |> distinctUntilChanged
+    }
+
+    public static func install(_ libraries: LoomLibraries, transferAddress: @escaping (String) -> String? = { _ in nil }, appendShortcut: @escaping (String, String) -> Value = { _, _ in .null },
+                               sidebarSymbol: @escaping (String, Double, Double, String) -> Value = { _, _, _, _ in .null }, backend: @escaping (LoomCall, LoomAppDataScope) -> (any LoomAppDataBackend)?) {
+        LoomAppData.install(libraries, transferAddress: transferAddress, qrMatrix: { QRCode.matrix($0, level: "Q", scale: System.backingScale) },
+                            formatPhone: { number in AppLinks.shared.current.map { formatPhoneNumber(context: $0, number: number) } ?? formatPhoneNumber(number) }, linkRuns: { text in
+            let executor = LinkHooks.executor
+            return textLinkRuns(in: text).map { run in
+                let link = run.linked ? executor?.resolveLink(LinkHooks.shared.externalLink(run.text, false)) : nil
+                return ["text": .string(run.text), "link": link.map(Value.string) ?? .null]
+            }
+        }, fullDate: { stringForFullDate(timestamp: $0) }, listDate: { DateUtils.string(forMessageListDate: $0) }, formatDay: DateSelectorUtil.formatDay, shortTime: DateSelectorUtil.shortFormatTime,
+        formatDistance: { stringForDistance(distance: $0) }, compareNames: SystemLanguage.compare, linkAddress: { EditImageCanvasLink(address: $0, title: "")?.url ?? "" }, detectExternalURL: { candidate in
+            detectedTextLinks(in: candidate).first { $0.range == NSRange(location: 0, length: candidate.utf16.count) }?.text
+        }, translationCatalog: {
+            (Translate.normalizeLanguageCode(appAppearance.language.baseLanguageCode), Translate.codes.compactMap { entry in entry.code.first.map { ($0, entry.language) } }, Set(Translate.supportedTranslationLanguages))
+        }, appendShortcut: appendShortcut, sidebarSymbol: sidebarSymbol, newsPure: NewsLoomScreens.pure, backend: backend)
     }
 
     public static var locale: Signal<LoomAppLocale, NoError> {
@@ -83,5 +110,6 @@ public enum AppData {
 }
 
 public extension AppAccountContext {
+    var loomMedia: LoomNativeControlFactory? { { [weak self] element, _ in self.flatMap { LoomMediaControl.make(element, context: $0) ?? $0.premiumScene(element) } } }
     func premiumScene(_ element: Element) -> LoomNativeControl? { PremiumScene(element, environment: loomUI, account: self) }
 }

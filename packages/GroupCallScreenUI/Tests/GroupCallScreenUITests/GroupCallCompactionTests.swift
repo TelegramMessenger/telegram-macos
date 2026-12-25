@@ -43,13 +43,7 @@ final class GroupCallCompactionTests: XCTestCase {
         ))
         let appTheme = generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(appTheme, window: nil, animated: false)
-        GroupCallScreenUIHooks.install(GroupCallScreenUIHooks(
-            forceUpdateStatusBarIconByDockTile: { _ in },
-            getCrossAccountGroupCall: { _ in nil },
-            updateCurrentGroupCallValue: { _, _ in },
-            showGroupCall: { _, _ in },
-            groupCallContext: { _ in .single(nil) }
-        ))
+        GroupCallScreenUIHooks.install(GroupCallScreenUIHooks())
     }()
 
     override func setUp() {

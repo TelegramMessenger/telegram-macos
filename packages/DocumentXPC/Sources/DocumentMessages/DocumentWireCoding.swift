@@ -49,7 +49,7 @@ public struct DocumentWireReader {
     public mutating func string(limit: Int) throws -> String {
         let bytes = try content(limit: limit)
         let value = String(decoding: bytes, as: UTF8.self)
-        guard value.utf8.elementsEqual(bytes) else { throw DocumentWireError.invalid }
+        guard Data(value.utf8) == bytes else { throw DocumentWireError.invalid }
         return value
     }
 

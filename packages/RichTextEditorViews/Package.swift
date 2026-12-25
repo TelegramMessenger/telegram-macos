@@ -25,7 +25,7 @@ let nativePackages: [Package.Dependency] = [
 let macOnlyTests = [
     "Support/AppKitTestSupport.swift", "CanvasAppKitTests.swift", "CanvasCaretPresentationTests.swift", "DocumentInkTests.swift", "DocumentReplayTests.swift",
 ]
-let portableOnlyTests = ["Support/PortableTestSupport.swift", "PortableEditorTests.swift"]
+let portableOnlyTests = ["Support/PortableTestSupport.swift", "PortableEditorTests.swift", "PortableTextFlowTests.swift"]
 let nativeTests: [Target.Dependency] = [
     .product(name: "LoomAppKit", package: "LoomAppKit"),
     .product(name: "PlatformFormulaMac", package: "PlatformMac"),

@@ -23,7 +23,9 @@ public struct PhotoshopPicture: RowPicture {
     public let width: Int
     public let height: Int
     public private(set) var orientation = 1
-    public private(set) var hasAlpha = false
+    public var hasAlpha: Bool { hasAlphaPlane || transparentIndex != nil }
+    private var hasAlphaPlane = false
+    private var transparentIndex: UInt16?
     private let bytes: [UInt8]
     private let mode: Mode
     private let depth: Int
@@ -50,6 +52,8 @@ public struct PhotoshopPicture: RowPicture {
         while let resource = file.resource(at: place, before: resources.upperBound) {
             switch resource.number {
             case 1039: profile = resource.content
+            case 1047 where mode == .indexed && resource.content.count == 2:
+                if let index = file.integer(resource.content.lowerBound, 2), index < 256 { transparentIndex = UInt16(index) }
             case 1053: isTransparent = file.integer(resource.content.lowerBound, 4) == 0
             case 1057: guard resource.content.count < 5 || bytes[resource.content.lowerBound + 4] != 0 else { return nil }
             case 1058: orientation = TIFFBytes(Array(bytes[resource.content])).flatMap { exif in exif.integer(at: 4, size: 4).flatMap { TIFFDirectory(exif, at: $0) }?.value(.orientation, in: exif) }.flatMap { (1 ... 8).contains($0) ? $0 : nil } ?? 1
@@ -57,11 +61,11 @@ public struct PhotoshopPicture: RowPicture {
             }
             place = resource.next
         }
-        hasAlpha = isTransparent && channels > mode.channels
+        hasAlphaPlane = isTransparent && channels > mode.channels
     }
 
     private var rowBytes: Int { (width * depth + 7) / 8 }
-    private var samples: Int { mode.channels + (hasAlpha ? 1 : 0) }
+    private var samples: Int { mode.channels + (hasAlphaPlane ? 1 : 0) }
 
     public var bufferBytes: Int { width * Self.mostRowPixels + (isPacked ? samples * height * 8 : 0) + (profile.map { $0.count + Self.profileBytes } ?? 0) }
 
@@ -82,6 +86,12 @@ public struct PhotoshopPicture: RowPicture {
                 }
             }
             painter.paint(values, count: width, into: &row, at: 0)
+            if let transparentIndex {
+                for x in 0 ..< width where values[x * samples] == transparentIndex {
+                    let offset = x * 4
+                    (row[offset], row[offset + 1], row[offset + 2], row[offset + 3]) = (0, 0, 0, 0)
+                }
+            }
             scaler.append(row)
         }
         return isTurned ? TIFFScaler.turned(scaler.pixels, width: targetWidth, height: targetHeight, orientation: orientation) : scaler.pixels
@@ -127,8 +137,8 @@ public struct PhotoshopPicture: RowPicture {
         case .cmyk: colors = .cmyk(self.profile.flatMap { TIFFCMYK(bytes[$0], levels: levels) })
         case .lab: colors = .lab(TIFFLab(levels: levels))
         }
-        var blend: TIFFPainter.Blend = hasAlpha ? .overWhite : .opaque
-        if hasAlpha, case .cmyk(.some) = colors { blend = .associated }
+        var blend: TIFFPainter.Blend = hasAlphaPlane ? .overWhite : .opaque
+        if hasAlphaPlane, case .cmyk(.some) = colors { blend = .associated }
         return TIFFPainter(colors: colors, blend: blend, samples: samples, channels: mode.channels, scale: scale)
     }
 

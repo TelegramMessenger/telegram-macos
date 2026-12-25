@@ -19,9 +19,7 @@ public struct DateSelectorUtil {
 
     public static let chatDateFormatter = makeDateFormatter(dateStyle: .none, timeStyle: .short, usesLocalZone: true)
     public static let chatFullDateFormatter = makeDateFormatter(dateStyle: .medium, timeStyle: .medium, usesLocalZone: true)
-    public static let mediaMediumDate = makeDateFormatter(dateStyle: .medium, usesLocalZone: true)
     public static let mediaDate = makeDateFormatter(pattern: "MMMM yyyy", usesLocalZone: true)
-    public static let mediaFileDate = makeDateFormatter(pattern: "MMM d, yyyy", usesLocalZone: true)
     public static let timerShortFormatter = makeDateFormatter(timeStyle: .short)
 
     private static let dayFields: Set<Calendar.Component> = [.year, .month, .day]

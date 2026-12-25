@@ -8,7 +8,6 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import InAppSettings
 import ChatModeTypes
 import LoomUI
 
@@ -47,7 +46,6 @@ public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift),
 
 public struct StarsHooks {
     public var onchainGiftTransferAddress: ((String) -> String?)?
-    public var premiumValueIsBusiness: (PremiumValue) -> Bool = { _ in false }
     public var restrictGiftResaleToStars = false
 
     public func allowsGiftResaleListing(_ gift: StarGift.UniqueGift) -> Bool {

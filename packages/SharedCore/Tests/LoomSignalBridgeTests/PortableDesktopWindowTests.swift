@@ -9,23 +9,6 @@ import PlatformServices
 import XCTest
 
 final class PortableDesktopWindowTests: XCTestCase {
-    private final class KeyPress: LoomInputEvent {
-        let eventKind = LoomEventKind.keyDown
-        let eventWindow: LoomHostWindow?
-        let keyCode: UInt16
-        let locationInWindow = CGPoint.zero
-        let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = [], eventModifiers: LoomModifierFlags = []
-        let rawScrollDelta = (x: 0.0, y: 0.0, count: 0)
-        let timestamp: TimeInterval = 0
-        let eventNumber = 0, clickCount = 0
-        let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, magnification: CGFloat = 0
-        let hasPreciseScrollingDeltas = false, isDirectionInvertedFromDevice = false, isARepeat = false
-        let rotation: Float = 0
-        let characters: String? = nil, charactersIgnoringModifiers: String? = nil
-
-        init(_ key: UInt16, in window: LoomViewWindow) { (keyCode, eventWindow) = (key, window) }
-    }
-
     private final class Presenter: LoomWindowPresenter {
         var presented: [LoomPresentedWindow] = []
         func present(_ window: LoomPresentedWindow) { presented.append(window) }
@@ -39,7 +22,7 @@ final class PortableDesktopWindowTests: XCTestCase {
 
     private let letter: UInt16 = 8, space: UInt16 = 49, escape: UInt16 = 53, right: UInt16 = 124
 
-    private func press(_ key: UInt16, in window: DesktopWindow) { window.deliver(KeyPress(key, in: window as! LoomViewWindow)) }
+    private func press(_ key: UInt16, in window: DesktopWindow) { (window as? PortableWindow).map { $0.sendEvent(event(.keyDown, key: key, in: $0)) } }
 
     func testAGalleryWindowHasItsSizeAndTitleAndWaitsToBeShown() {
         let window = Hosts.current.galleryWindow(CGRect(x: 0, y: 0, width: 1280, height: 720), title: "Gallery", on: second)
@@ -82,8 +65,7 @@ final class PortableDesktopWindowTests: XCTestCase {
     }
 
     func testAChildClosesOnceWhenTheSystemClosesItsWindow() {
-        let window = PortableWindow(size: CGSize(width: 400, height: 300))
-        let child = window.makeOverlay(nil, size: CGSize(width: 100, height: 50))
+        let window = PortableWindow(size: CGSize(width: 400, height: 300)), child = window.makeOverlay(nil, size: CGSize(width: 100, height: 50))
         var closed = 0
         (child as? PortableWindow)?.closeInterceptor = { closed += 1; return false }
         window.attach(child)
@@ -93,8 +75,7 @@ final class PortableDesktopWindowTests: XCTestCase {
     }
 
     func testAWindowThatRefusesToCloseKeepsItsChild() {
-        let window = PortableWindow(size: CGSize(width: 400, height: 300))
-        let child = window.makeOverlay(nil, size: CGSize(width: 100, height: 50))
+        let window = PortableWindow(size: CGSize(width: 400, height: 300)), child = window.makeOverlay(nil, size: CGSize(width: 100, height: 50))
         window.attach(child)
         window.closeInterceptor = { true }
         window.close()

@@ -1,4 +1,5 @@
 // swift-tools-version:5.5
+import Foundation
 import PackageDescription
 
 let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
@@ -152,4 +153,9 @@ package.targets.append(.testTarget(name: "LoomCompilerProcessTests", dependencie
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "PlatformServices", package: "PlatformServices"),
 ] + services.map { .target(name: $0.0) }, linkerSettings: [windowsStack]))
+#elseif os(macOS)
+if ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1" {
+    package.products.removeAll { $0.name == "LoomCMSHelperServer" }
+    package.targets.removeAll { ["LoomAssetHelperTests", "LoomCMSHelperServer"].contains($0.name) }
+}
 #endif

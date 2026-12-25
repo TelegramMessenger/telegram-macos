@@ -250,7 +250,7 @@ public final class ReactionsWindowController {
         var panel = self.panel
         let parentWindow = self.parentWindow
         if animated {
-            #if os(macOS)
+            #if os(macOS) && !LOOM_PORTABLE
             if let popup = self.popup, !popup.usesGlass {
                 popup.panel.layer?.rasterizationScale = System.backingScale
                 popup.panel.layer?.shouldRasterize = true

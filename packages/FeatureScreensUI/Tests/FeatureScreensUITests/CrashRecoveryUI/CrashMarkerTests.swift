@@ -2,8 +2,6 @@ import CrashSignalMarkerTestSupport
 import FeatureScreensUI
 import XCTest
 
-private func engineOwnsThread(_ name: String) -> Bool { name.hasPrefix("mtproto-") }
-private func engineOwnsQueue(_ label: String) -> Bool { label.hasPrefix("org.telegram.MTProtoRust.") }
 private func legacyCrashedOnLaunch(_ contents: String) -> Bool {
     let parts = contents.split(whereSeparator: { $0 == " " || $0 == "\n" })
     return parts.count >= 2 && (Double(parts[1]).map { $0 < 15 } ?? false)
@@ -24,30 +22,27 @@ final class CrashMarkerTests: XCTestCase {
         XCTAssertEqual(crashOnThreadInChildProcess(markerPath, bundleVersion, thread, queue, signal), 0, file: file, line: line)
         return readCrashMarker(folder: folder)
     }
-    private func engineCrash(_ marker: CrashMarker) -> CrashedRun? { marker.crashedRun(onThread: engineOwnsThread, orQueue: engineOwnsQueue) }
     private func write(_ contents: String) { try! contents.write(toFile: markerPath, atomically: true, encoding: .utf8) }
 
     func testChildCrashRoundTripsFormatAndOwnership() throws {
         let before = Int32(Date().timeIntervalSince1970), abort = try XCTUnwrap(crash(thread: "mtproto-worker-2")), after = Int32(Date().timeIntervalSince1970)
-        XCTAssertTrue(abort.signal == SIGABRT && abort.elapsed <= 1 && abort.bundleVersion == "283288" && abort.threadName == "mtproto-worker-2" && abort.isInstantCrash && abort.queueLabel != nil && !engineOwnsQueue(abort.queueLabel ?? "") && abort.timestamp >= before - 1 && abort.timestamp <= after + 1)
-        XCTAssertEqual(engineCrash(abort), CrashedRun(bundleVersion: "283288", timestamp: abort.timestamp))
+        XCTAssertTrue(abort.signal == SIGABRT && abort.elapsed <= 1 && abort.bundleVersion == "283288" && abort.threadName == "mtproto-worker-2" && abort.isInstantCrash && abort.queueLabel != nil && abort.timestamp >= before - 1 && abort.timestamp <= after + 1)
 
         _ = crash(thread: "mtproto-main", queue: "org.telegram.MTProtoRust.session", signal: SIGSEGV)
         let contents = try String(contentsOfFile: markerPath, encoding: .utf8)
         XCTAssertTrue(["11 0\n", "11 1\n"].contains(where: { contents.hasPrefix($0) }) && contents.hasSuffix("\nbundle 283288\nqueue org.telegram.MTProtoRust.session\nthread mtproto-main\n") && contents.split(separator: "\n", omittingEmptySubsequences: false).count == 5, contents)
 
-        for (thread, queue, bundle, sig, expThread, expQueue, isEngine) in [
-            ("mtproto-resolver", "", "283288", SIGBUS, "mtproto-resolver", nil, true),
-            ("", "org.telegram.MTProtoRust.streams", "283288", SIGABRT, nil, "org.telegram.MTProtoRust.streams", true),
-            ("", "org.telegram.Telegram.trace", "283288", SIGABRT, nil, "org.telegram.Telegram.trace", false),
-            ("", "", "283288", SIGABRT, nil, nil, false),
-            ("com.apple.NSURLConnectionLoader", "", "283288", SIGABRT, "com.apple.NSURLConnectionLoader", nil, false),
-            ("mtproto- worker 1", "org.telegram.MTProtoRust. carrier 2", "283288", SIGABRT, "mtproto- worker 1", "org.telegram.MTProtoRust. carrier 2", true),
-            ("mtproto-worker-0", "org.telegram.MTProtoRust.session", "", SIGABRT, "mtproto-worker-0", "org.telegram.MTProtoRust.session", false),
-        ] as [(String, String, String, Int32, String?, String?, Bool)] {
+        for (thread, queue, bundle, sig, expThread, expQueue) in [
+            ("mtproto-resolver", "", "283288", SIGBUS, "mtproto-resolver", nil),
+            ("", "org.telegram.MTProtoRust.streams", "283288", SIGABRT, nil, "org.telegram.MTProtoRust.streams"),
+            ("", "org.telegram.Telegram.trace", "283288", SIGABRT, nil, "org.telegram.Telegram.trace"),
+            ("", "", "283288", SIGABRT, nil, nil),
+            ("com.apple.NSURLConnectionLoader", "", "283288", SIGABRT, "com.apple.NSURLConnectionLoader", nil),
+            ("mtproto- worker 1", "org.telegram.MTProtoRust. carrier 2", "283288", SIGABRT, "mtproto- worker 1", "org.telegram.MTProtoRust. carrier 2"),
+            ("mtproto-worker-0", "org.telegram.MTProtoRust.session", "", SIGABRT, "mtproto-worker-0", "org.telegram.MTProtoRust.session"),
+        ] as [(String, String, String, Int32, String?, String?)] {
             let m = try XCTUnwrap(crash(thread: thread, queue: queue, bundleVersion: bundle, signal: sig))
             XCTAssertTrue(m.signal == sig && m.threadName == expThread && (expQueue == nil || m.queueLabel == expQueue) && m.bundleVersion == (bundle.isEmpty ? nil : bundle))
-            XCTAssertEqual(engineCrash(m), isEngine ? CrashedRun(bundleVersion: bundle, timestamp: m.timestamp) : nil)
         }
     }
 
@@ -89,23 +84,23 @@ final class CrashMarkerTests: XCTestCase {
 
         write("6 3\n")
         let legacy = try XCTUnwrap(readCrashMarker(folder: folder))
-        XCTAssertTrue(legacy.signal == 6 && legacy.elapsed == 3 && legacy.bundleVersion == nil && legacy.queueLabel == nil && legacy.threadName == nil && legacy.isInstantCrash && legacy.crashedRun(onThread: { _ in true }, orQueue: { _ in true }) == nil)
+        XCTAssertTrue(legacy.signal == 6 && legacy.elapsed == 3 && legacy.bundleVersion == nil && legacy.queueLabel == nil && legacy.threadName == nil && legacy.isInstantCrash)
 
-        for (raw, instant, bundle, queue, thread, engineBundle) in [
-            ("6 3\nbundle 283288\nthread mtproto-worker-1\n", true, "283288", nil, "mtproto-worker-1", "283288"),
-            ("6 3\nbundle 283288\nqueue org.telegram.MTProtoRust.network\n", true, "283288", "org.telegram.MTProtoRust.network", nil, "283288"),
-            ("6 3\nbundle 283288\nqueue com.apple.root.default-qos\n", true, "283288", "com.apple.root.default-qos", nil, nil),
-            ("6 3600\nbundle 283288\nqueue com.apple.root.default-qos\nthread mtproto-worker-3\n", false, "283288", "com.apple.root.default-qos", "mtproto-worker-3", "283288"),
-            ("6 3600\nbundle 283288\nqueue org.telegram.MTProtoRust.session\nthread \n", false, "283288", "org.telegram.MTProtoRust.session", nil, "283288"),
-            ("11 1\nfuture value\nthread mtproto-main\nqueue org.telegram.MTProtoRust.streams\nbundle 283290\n", true, "283290", "org.telegram.MTProtoRust.streams", "mtproto-main", "283290"),
-        ] as [(String, Bool, String?, String?, String?, String?)] {
+        for (raw, instant, bundle, queue, thread) in [
+            ("6 3\nbundle 283288\nthread mtproto-worker-1\n", true, "283288", nil, "mtproto-worker-1"),
+            ("6 3\nbundle 283288\nqueue org.telegram.MTProtoRust.network\n", true, "283288", "org.telegram.MTProtoRust.network", nil),
+            ("6 3\nbundle 283288\nqueue com.apple.root.default-qos\n", true, "283288", "com.apple.root.default-qos", nil),
+            ("6 3600\nbundle 283288\nqueue com.apple.root.default-qos\nthread mtproto-worker-3\n", false, "283288", "com.apple.root.default-qos", "mtproto-worker-3"),
+            ("6 3600\nbundle 283288\nqueue org.telegram.MTProtoRust.session\nthread \n", false, "283288", "org.telegram.MTProtoRust.session", nil),
+            ("11 1\nfuture value\nthread mtproto-main\nqueue org.telegram.MTProtoRust.streams\nbundle 283290\n", true, "283290", "org.telegram.MTProtoRust.streams", "mtproto-main"),
+        ] as [(String, Bool, String?, String?, String?)] {
             write(raw); let m = try XCTUnwrap(readCrashMarker(folder: folder))
-            XCTAssertTrue(m.isInstantCrash == instant && m.bundleVersion == bundle && m.queueLabel == queue && m.threadName == thread && engineCrash(m)?.bundleVersion == engineBundle)
+            XCTAssertTrue(m.isInstantCrash == instant && m.bundleVersion == bundle && m.queueLabel == queue && m.threadName == thread)
         }
         write("6 3\nbundle 283288\nqueue com.apple.main-thread\nthread mtproto-main\n")
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: markerPath)
         let timed = try XCTUnwrap(readCrashMarker(folder: folder))
-        XCTAssertTrue(timed.timestamp == 1_700_000_000 && engineCrash(timed) == CrashedRun(bundleVersion: "283288", timestamp: 1_700_000_000))
+        XCTAssertEqual(timed.timestamp, 1_700_000_000)
         clearCrashMarker(folder: folder); XCTAssertNil(readCrashMarker(folder: folder))
         for bad in ["", "6\n", "abort 3\n"] { write(bad); XCTAssertNil(readCrashMarker(folder: folder)) }
     }

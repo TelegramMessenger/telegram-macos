@@ -1,6 +1,13 @@
+import Foundation
+#if os(macOS)
 import AppKit
+#endif
 import ColorPalette
-import LoomAppKit; import FoundationUtils; import Colors
+import Colors
+import LoomCore
+import LoomSignalBridge
+import LoomUI
+import PlatformServices
 import Postbox
 import TelegramCore
 import TelegramTheme
@@ -8,16 +15,23 @@ import ThemeSettings
 
 enum FeatureScreensTestTheme {
     private static let installed: Void = {
-        _ = NSApplication.shared; NSApp.setActivationPolicy(.accessory)
-        let image = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { rect in PlatformColor.black.nsColor.setFill(); rect.fill(); return true }
+        #if os(macOS)
+        NSApplication.shared.setActivationPolicy(.accessory)
+        #endif
+        let image = LoomImage(testPixels(24), size: CGSize(width: 24, height: 24))
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) },
+            image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }
         ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 
-    static func install() { _ = installed }
+    static func install() { Hosts.prepare(); installed }
+}
+
+func testPixels(_ side: Int) -> LoomPixelImage {
+    let pixels = PlatformPixels(premultipliedRGBA: Data((0 ..< side * side).flatMap { _ in [0, 0, 0, 255] as [UInt8] }))
+    return PlatformImage(width: side, height: side, pixels: pixels)!.cgImage!
 }
 
 func testPeerId(_ ns: PeerId.Namespace, _ raw: Int64) -> PeerId { PeerId(namespace: ns, id: ._internalFromInt64Value(raw)) }

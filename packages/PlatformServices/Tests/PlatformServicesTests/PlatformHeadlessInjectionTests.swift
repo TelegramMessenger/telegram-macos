@@ -78,4 +78,22 @@ final class PlatformHeadlessInjectionTests: XCTestCase {
         platform.sharing.showPicker(items: [.text("a")], relativeTo: .zero, in: NSObject(), preferredEdge: .maxY) { shared = $0 }
         XCTAssertEqual(shared, false)
     }
+
+    func testTheInstalledSoundOutputAnswersOnAnyPlatformWithoutOneOfItsOwn() {
+        let previous = Platform.current, output = HeadlessAudio(), own = HeadlessAudio()
+        defer {
+            Platform.installAudio(nil)
+            Platform.install(previous)
+        }
+        Platform.install(Platform.headless())
+        XCTAssertTrue(Platform.current.audio is UnavailableAudio)
+        XCTAssertTrue(Platform.installAudio(output))
+        XCTAssertTrue(Platform.current.audio === output)
+        Platform.install(Platform.headless(audio: own))
+        XCTAssertTrue(Platform.current.audio === own)
+        XCTAssertFalse(Platform.installAudio(output))
+        XCTAssertTrue(Platform.installAudio(nil))
+        Platform.install(Platform.headless())
+        XCTAssertTrue(Platform.current.audio is UnavailableAudio)
+    }
 }

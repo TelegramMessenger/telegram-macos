@@ -34,18 +34,29 @@ test "the invitation sends listener links when the box is cleared" {
 test "a full call and a copied link only inform" {
     handle("conferenceFull", args: [])
     expectCall("ui.ask", count: 1)
-    handle("linkCopied", args: [])
+    handle("linkCopied", args: [true])
     expectCall("ui.toast", count: 1)
     expectCall("ui.done", count: 2)
 }
 
-test "only a public chat the user manages, not open to all speakers, is asked about speaker links" {
-    expect(offersSpeakerLinks(["canManage": true, "public": true, "supergroup": true, "unmutedForAll": false]))
-    expect(!offersSpeakerLinks(["canManage": true, "public": true, "supergroup": true, "unmutedForAll": true]))
-    expect(offersSpeakerLinks(["canManage": true, "public": true, "supergroup": false, "unmutedForAll": true]))
-    expect(!offersSpeakerLinks(["canManage": false, "public": true, "supergroup": false, "unmutedForAll": false]))
-    expect(!offersSpeakerLinks(["canManage": true, "public": false, "supergroup": false, "unmutedForAll": false]))
-    handle("sendLinks", args: [["canManage": true, "public": false, "supergroup": false, "unmutedForAll": false]])
-    expectCall("ui.ask", count: 0)
-    expectCall("ui.done", args: ["listener"], count: 1)
+test "a person who can't be added is named with the reason" {
+    expect(refusedText("notAllowed") == "Sorry, you don't have the necessary permissions for this action.")
+    expect(refusedText("restricted") == "Sorry, you can't add this user to groups.")
+    expect(refusedText("notMutualContact") == "If a person has left the group in the past, you need to be in their Telegram contacts to add them back.\n\nThey can still join via an invite link as long as they are not on the Removed Users list.")
+    expect(refusedText("limitExceeded") == "Sorry, this group is full. You cannot add any more members here.")
+    expect(refusedText("tooMuchJoined") == "Sorry, the target user is a member of too many groups and channels. Please ask them to leave some first.")
+    expect(refusedText("kicked") == "Sorry, you can't add this user because they are on the list of Removed Users and you can't unban them.")
+    expect(refusedText("generic") == "An error occurred. Please try again later.")
+    handle("refused", args: ["limitExceeded"])
+    expectCall("ui.ask", args: [["title": nil, "text": "Sorry, this group is full. You cannot add any more members here.", "ok": "OK", "single": true]], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a link that can't be loaded is an error, not a copy" {
+    handle("linkCopied", args: [false])
+    expectCall("ui.ask", args: [["title": nil, "text": "An error occurred. Please try again later.", "ok": "OK", "single": true]], count: 1)
+    handle("linkFailed", args: [])
+    expectCall("ui.ask", args: [["title": nil, "text": "An error occurred. Please try again later.", "ok": "OK", "single": true]], count: 2)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 2)
 }

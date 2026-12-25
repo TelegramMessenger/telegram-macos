@@ -33,6 +33,11 @@ extension LoomPeerAvatars {
 }
 
 extension LoomAppDataAccountHooks {
+    public mutating func setPages(present: @escaping ([Peer], LoomCall) -> Void, openPeer: @escaping (PeerId, LoomCall) -> Void, openMessage: @escaping (MessageId, LoomCall) -> Void,
+                                  openURL: @escaping (String, LoomCall) -> Void, share: @escaping (String, LoomCall) -> Void, block: @escaping (PeerId, Bool, LoomCall) -> Void) {
+        (self.present, self.openPeer, self.openMessage, self.openURL, self.share, self.block) = (present, openPeer, openMessage, openURL, share, block)
+    }
+
     public init(context: any AccountContextProtocol & LoomBackendContext, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
         self.init(visibility: visibility)
         (self.context, accountManager) = (context, context.sharedContext.accountManager)

@@ -650,7 +650,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     private var liveAncestorsResetScheduled = false
 
     private func isLive(_ hosted: EmojiesHostedLayer) -> Bool {
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         guard let host = hosted.layer.superlayer, var current = host.superlayer else { return false }
         let root = view?.layer
         var visited: [ObjectIdentifier] = []

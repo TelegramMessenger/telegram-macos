@@ -85,21 +85,6 @@ public final class AudioWaveform: ValueEquatable {
         return result
     }
 
-    public func subwaveform(from start: Double, to end: Double) -> AudioWaveform {
-        guard start.isFinite, end.isFinite else {
-            return AudioWaveform(samples: Data(), peak: self.peak)
-        }
-        let lower = max(0.0, min(1.0, start))
-        let upper = max(lower, min(1.0, end))
-        let numSamples = self.samples.count / 2
-        let startIndex = min(numSamples, Int(Double(numSamples) * lower)) * 2
-        let endIndex = min(numSamples, Int(Double(numSamples) * upper)) * 2
-        guard endIndex > startIndex else {
-            return AudioWaveform(samples: Data(), peak: self.peak)
-        }
-        return AudioWaveform(samples: self.samples.subdata(in: self.samples.startIndex + startIndex ..< self.samples.startIndex + endIndex), peak: self.peak)
-    }
-
     public func isValueEqual(to rhs: AudioWaveform) -> Bool {
 
         let lhs = self

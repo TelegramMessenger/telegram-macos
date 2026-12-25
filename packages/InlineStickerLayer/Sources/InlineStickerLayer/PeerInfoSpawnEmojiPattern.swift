@@ -86,7 +86,7 @@ public final class PeerInfoSpawnEmojiPattern {
             }
             let layer = avatarPatternContentLayers[index]
             layer.frame = item.frame("frame")
-            #if canImport(QuartzCore)
+            #if canImport(QuartzCore) && !LOOM_PORTABLE
             layer.setValue(patternColor.cgColor, forKey: "contentsMultiplyColor")
             #else
             layer.contentsTint = patternColor.cgColor
@@ -109,7 +109,7 @@ public final class PeerInfoSpawnEmojiPattern {
     }
 
     public func animateIn(delay: Double = 0) {
-        #if canImport(QuartzCore)
+        #if canImport(QuartzCore) && !LOOM_PORTABLE
         let offsets: [Value] = avatarPatternContentLayers.map { [.double(-$0.position.x), .double(-$0.position.y)] }
         let items = avatarPatternContentLayers.enumerated().map { LoomKeyframePlayer.Target.play("spawn.item.\($0.offset)", on: $0.element) }
         Self.motion.play("spawnIn", [.list(offsets), .double(delay), .double(ContainerLayout.metric("patternSpawn"))], items + [.play("spawn.container", on: patternLayer)])

@@ -35,27 +35,28 @@ struct SettingsCopy {
     #endif
 
     func restore() -> Bool {
-        guard FileManager.default.fileExists(atPath: copy.path) else { return false }
-        return locked { (try? contents(isLocked: $0))?.isRestored == true }
+        let wasReadable = (try? Data(contentsOf: file)) != nil
+        func mustReadAgain(isLocked: Bool) -> Bool { (try? contents(isLocked: isLocked)).map { $0.isRestored || !wasReadable } ?? false }
+        return FileManager.default.fileExists(atPath: copy.path) ? locked(mustReadAgain) : mustReadAgain(isLocked: false)
     }
 
     func save(write: () -> Bool) -> Bool {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         } catch {
-            return !Self.isDiskFull(error) && write()
+            return !Self.isDiskFull(error) && (try? files.withContents(of: file) { _ in write() }) == true
         }
         return locked { isLocked in
+            let isSaved: Bool
             do {
-                if let current = try contents(isLocked: isLocked) {
-                    if isLocked, let error = store(current.data, in: copy), Self.isDiskFull(error) { return false }
-                } else if !FileManager.default.fileExists(atPath: file.path) {
-                    files.removeFile(copy.path)
+                if let current = try contents(isLocked: isLocked), isLocked, let error = store(current.data, in: copy), Self.isDiskFull(error) { return false }
+                isSaved = try files.withContents(of: file) { data in
+                    if data == nil { files.removeFile(copy.path) }
+                    return write()
                 }
             } catch {
                 return false
             }
-            let isSaved = write()
             if let current = try? contents(isLocked: isLocked), isSaved, isLocked { _ = store(current.data, in: copy) }
             return isSaved
         }
@@ -71,14 +72,11 @@ struct SettingsCopy {
 
     private func contents(isLocked: Bool) throws -> (data: Data, isRestored: Bool)? {
         for attempt in 1 ... Self.attempts {
-            guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-            do {
-                let data = try Data(contentsOf: file)
-                if Self.isWhole(data) { return (data, false) }
-            } catch where attempt < Self.attempts {}
+            guard let data = try files.withContents(of: file, { $0 }) else { return nil }
+            if Self.isWhole(data) { return (data, false) }
             if attempt < Self.attempts { Thread.sleep(forTimeInterval: Self.retryDelay) }
         }
-        guard let data = try? Data(contentsOf: copy), Self.isWhole(data) else { return nil }
+        guard let data = try files.withContents(of: copy, { $0 }), Self.isWhole(data) else { return nil }
         if !isLocked || store(data, in: file) != nil && !files.moveFile(copy.path, replacing: file.path) { try data.write(to: file) }
         return (data, true)
     }

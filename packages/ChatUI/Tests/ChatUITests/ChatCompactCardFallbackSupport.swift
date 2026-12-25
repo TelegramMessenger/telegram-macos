@@ -34,45 +34,31 @@ func installChatHistoryTestHooks(
     plainLink: @escaping (String) -> Any = { $0 },
     forwardObject: @escaping () -> ChatHistoryForwardMessagesObject = { fatalError() }
 ) {
-    var hooks = ChatHistoryUIHooks(
-        peerInfoLink: { _, _, _, _, _, _ in plainLink("") },
-        followResolvedNameLink: { _, username, _, _, _, _, _ in mentionLink(username) },
-        botCommandLink: { command, _ in plainLink(command) },
-        codeLink: { code, _ in plainLink(code) },
-        hashtagLink: { hashtag, _ in plainLink(hashtag) },
-        externalLink: { link, _ in externalLink(link) },
-        giftLink: { _, _, _ in fatalError() },
-        inAppLink: { _, _, _, _, _, _, _, _, _ in inAppLink() },
-        executeLink: { _, _ in },
-        copyContextText: { _ in "" },
-        codeSyntax: { _, _, _, _, _, _, _, _, _, _, _ in [] },
-        generateSyntaxThemeParams: { _, _, _ in [:] },
-        pushReactionPeerInfo: { _, _, _, _ in },
-        pushEditPeerInfo: { _, _ in },
-        showChannelParticipant: { _, _, _, _, _ in },
-        participantModerationMenuItems: { _, _, _, _ in [] },
-        showFragmentAdsInfo: { _, _, _, _ in },
-        showTranslateModal: { _, _, _, _, _, _, _, _, _ in },
-        makeForwardMessagesObject: { _, _, _, _, _ in forwardObject() },
-        antiSpamBotConfiguration: { _ in fatalError() },
-        checkForUpdates: {},
-        messageNewReactions: { _, _, _ in
-            XCTFail("A preview reaction must not change the message")
-            return []
-        },
-        makeReactionsWindow: { _, _, _, _, _, _ in fatalError() },
-        wallet: ChatHistoryWalletHooks(withWalletAvailability: { _, done in done(false) }, walletContext: { _ in nil }, showWalletTransaction: { _, _, _, _, _, _ in }, resolveTonAddress: { _, _, _ in .single(nil) })
-    )
-    hooks.linkValues = { text, _, _, _, _, _, _, _, _ in
-        let detected = NSMutableAttributedString(string: text)
-        detectLinks(detected)
-        var links: [(range: NSRange, value: Any)] = []
-        detected.enumerateAttribute(.link, in: NSRange(location: 0, length: detected.length)) { value, range, _ in
-            if let value { links.append((range, value)) }
-        }
-        return links
+    ChatHistoryLink.peerInfoLink = { _, _, _, _, _, _ in plainLink("") }
+    ChatHistoryLink.followResolvedNameLink = { _, username, _, _, _, _, _ in mentionLink(username) }
+    ChatHistoryLink.botCommand = { command, _ in plainLink(command) }
+    ChatHistoryLink.code = { code, _ in plainLink(code) }
+    ChatHistoryLink.hashtag = { hashtag, _ in plainLink(hashtag) }
+    ChatHistoryLink.externalLink = { link, _ in externalLink(link) }
+    ChatHistoryLink.inAppLink = { _, _, _, _, _, _, _, _, _ in inAppLink() }
+    ChatHistoryLink.executeLink = { _, _ in }
+    ChatHistoryLink.copyText = { _ in "" }
+    var hooks = ChatHistoryUIHooks()
+    hooks.makeForwardMessagesObject = { _, _, _, _, _ in forwardObject() }
+    hooks.messageNewReactions = { _, _, _ in
+        XCTFail("A preview reaction must not change the message")
+        return []
     }
     ChatHistoryUIHooks.install(hooks)
+    ChatHistoryLink.detectedLinks = { text, _, _, _, _, _, _, _, _ in
+        let detected = NSMutableAttributedString(string: text)
+        detectLinks(detected)
+        var found: [(range: NSRange, value: Any)] = []
+        detected.enumerateAttribute(.link, in: NSRange(location: 0, length: detected.length)) { value, range, _ in
+            if let value { found.append((range, value)) }
+        }
+        return found
+    }
 }
 
 private func detectPreviewLink(_ string: NSMutableAttributedString) {

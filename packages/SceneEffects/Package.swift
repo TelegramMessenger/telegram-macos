@@ -10,7 +10,7 @@ let simulations: [Target] = [
     .testTarget(name: "SceneEffectsCoreTests", dependencies: ["SceneEffectsCore", "SceneSimulation", "RadialDust"]),
 ]
 let models: [Target.Dependency] = ["RadialDust", "SceneSimulation", "SceneEffectsCore"]
-let excluded = ["DustLayer/RadialDust", "InteractiveDiamond", "Loom", "SceneEffectsCore"]
+let excluded = ["DustLayer/RadialDust", "Loom", "SceneEffectsCore"]
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -27,7 +27,6 @@ let package = Package(
         .library(
             name: "SceneEffects",
             targets: ["SceneEffects"]),
-        .library(name: "InteractiveDiamond", targets: ["InteractiveDiamond"]),
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "PlatformMac", path: "../PlatformMac"),
@@ -36,7 +35,6 @@ let package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
@@ -59,15 +57,13 @@ let package = Package(
             plugins: [
                 .plugin(name: "LoomScreensPlugin", package: "LoomTelegram"),
             ]),
-        .target(name: "InteractiveDiamond", dependencies: ["SceneSimulation", "SceneEffectsCore", .product(name: "LoomUI", package: "Loom")]
-            + ["InputDataUI", "MetalEngine", "PlatformServices", "SharedCore", "TelegramTheme"].map { .product(name: $0, package: $0) }),
         .testTarget(
             name: "SceneEffectsTests",
             dependencies: ["SceneEffects",
                 .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [
-                "InteractiveDiamond", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformMac", package: "PlatformMac"),
             ]),
             path: "Tests/SceneEffectsTests",
             exclude: portableOnly ? ["SceneEffectsShaderLibraryTests.swift", "ThemeDissolveMacTests.swift"] : []),
@@ -75,9 +71,7 @@ let package = Package(
 )
 
 if portableOnly && hasEngine {
-    package.products.removeAll { $0.name == "InteractiveDiamond" }
-    package.dependencies.removeAll { ["PlatformMac", "MetalEngine", "LoomAppKit"].contains($0.name ?? "") }
-    package.targets.removeAll { $0.name == "InteractiveDiamond" }
+    package.dependencies.removeAll { ["PlatformMac", "LoomAppKit"].contains($0.name ?? "") }
     package.targets.first { $0.name == "SceneEffects" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
 } else if portableOnly {
     package.products = []

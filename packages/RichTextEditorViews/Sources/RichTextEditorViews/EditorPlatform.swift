@@ -3,7 +3,7 @@ import LoomCore; import LoomUI; import PlatformServices
 
 extension LoomCoreTextBackend.Label.Span {
     var hasAttachment: Bool {
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         return attachment != nil
         #else
         return spacer != nil
@@ -11,7 +11,7 @@ extension LoomCoreTextBackend.Label.Span {
     }
 
     mutating func attach(_ value: AnyObject?) {
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         func native<Value>(_ value: AnyObject?) -> Value? { value as? Value }
         attachment = native(value)
         #endif
@@ -49,7 +49,7 @@ extension LoomFont {
 
 extension LoomContextInk {
     var attachmentPicture: AnyObject? {
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         return attachmentImage()?.nsImage
         #else
         return attachmentImage()?.cgImage

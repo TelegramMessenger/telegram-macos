@@ -14,6 +14,7 @@ mod linux_microphone;
 #[cfg(target_os = "linux")]
 mod linux_output;
 mod memory;
+mod passcode_hash;
 mod qr;
 #[cfg(target_os = "linux")]
 mod retime;

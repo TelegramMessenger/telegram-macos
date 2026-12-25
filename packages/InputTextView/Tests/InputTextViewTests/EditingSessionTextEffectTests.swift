@@ -131,7 +131,7 @@ final class EditingSessionTextEffectTests: XCTestCase {
         defer { window.close() }
         var changes = 0
         let token = session.observeTextChanges { changes += 1 }
-        defer { NotificationCenter.default.removeObserver(token) }
+        defer { token.cancel() }
         NotificationCenter.default.post(name: Platform.textDidChange, object: session.inputView)
         XCTAssertEqual(changes, 1)
         NotificationCenter.default.post(name: Platform.textDidChange, object: nil)
