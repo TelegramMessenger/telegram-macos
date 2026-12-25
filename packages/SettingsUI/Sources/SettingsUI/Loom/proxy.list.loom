@@ -42,10 +42,6 @@ func proxyConnectionStatus(server, phase) {
     return phase == "unavailable" ? l10n("ProxySettings.Item.NotAvailable") : l10n("ProxySettings.Web.NotTested")
 }
 
-component ProxyListRow() {
-    HStack(spacing: 0) { content }.padding(leading: 10, trailing: 14).frame(minHeight: 49).fillWidth().pressColor(.highlight)
-}
-
 component ProxyRow(server, last) {
     let kind = server.kind == "mtp" ? l10n("ProxySettings.MTP") : (server.kind == "web" ? l10n("ProxySettings.WEB") : l10n("ProxySettings.Socks5"))
     let endpoint = server.address != "" ? server.address : server.host + ":" + server.port
@@ -89,7 +85,7 @@ component ProxyRow(server, last) {
                 )
             )
         )
-        ProxyListRow {
+        ProxyConnectionRow {
             ZStack(alignment: .leading) {
                 if server.active && (server.network == "connecting" || server.network == "waitingForNetwork") {
                     BusyIndicator(variant: .standard, tone: .indicator).frame(width: 23, height: 22).padding(leading: 3, top: 2).accessibility("", role: "none")

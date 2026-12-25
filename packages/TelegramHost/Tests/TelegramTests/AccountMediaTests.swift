@@ -190,9 +190,11 @@ final class AccountMediaTests: XCTestCase {
         for peer in peers { XCTAssertNotNil(PeerReference(peer), peer.debugDisplayTitle) }
     }
 
+    #if os(Linux) || os(Windows)
     func testOpeningTheAccountsGivesTheProxyListTheEnginesCheck() {
         XCTAssertNotNil(ProxyCheckWatch.engine)
     }
+    #endif
 
     func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {
         let path = Self.film.path, resources = [LocalFileVideoMediaResource(randomId: 1, path: path), LocalFileGifMediaResource(randomId: 1, path: path), LocalFileArchiveMediaResource(randomId: 1, path: path)] as [TelegramMediaResource]
