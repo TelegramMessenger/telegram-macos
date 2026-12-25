@@ -76,11 +76,7 @@ public final class WindowsLocation: PlatformLocation {
         self.onMain = onMain
     }
 
-    public static func scheduleOnBackgroundQueue(_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
-        let work = DispatchWorkItem(block: action)
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: work)
-        return PlatformBlockObservation { work.cancel() }
-    }
+    public static let scheduleOnBackgroundQueue: Schedule = PlatformBlockObservation.scheduleOnBackgroundQueue
 
     public func requestFix(accuracy: PlatformLocationAccuracy, completion: @escaping (Result<PlatformLocationFix, PlatformLocationError>) -> Void) -> PlatformObservation {
         let query = WindowsLocationQuery(desiredAccuracyInMeters: Self.meters(accuracy), maximumAge: Self.maximumAge, timeout: Self.timeout)
@@ -97,74 +93,13 @@ public final class WindowsLocation: PlatformLocation {
     }
 }
 
-final class WindowsPendingRequest<Value>: PlatformObservation {
-    private let onMain: (@escaping () -> Void) -> Void
-    private let lock = NSLock()
-    private var completion: ((Value) -> Void)?
-    private var observations: [PlatformObservation]? = []
-
-    init(onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Value) -> Void) {
-        self.onMain = onMain
-        self.completion = completion
-    }
-
-    deinit {
-        cancel()
-    }
-
-    var isActive: Bool {
-        lock.withLock { observations != nil }
-    }
-
-    @discardableResult
-    func keep(_ observation: PlatformObservation) -> Bool {
-        let active: Bool = lock.withLock {
-            observations?.append(observation)
-            return observations != nil
-        }
-        if !active {
-            observation.cancel()
-        }
-        return active
-    }
-
-    func cancel() {
-        _ = end()
-        _ = takeCompletion()
-    }
-
-    func finish(_ value: Value) {
-        guard end() else { return }
-        onMain { [weak self] in
-            self?.takeCompletion()?(value)
-        }
-    }
-
-    private func takeCompletion() -> ((Value) -> Void)? {
-        lock.withLock {
-            defer { completion = nil }
-            return completion
-        }
-    }
-
-    private func end() -> Bool {
-        let ended: [PlatformObservation]? = lock.withLock {
-            defer { observations = nil }
-            return observations
-        }
-        guard let ended else { return false }
-        ended.forEach { $0.cancel() }
-        return true
-    }
-}
-
 private final class WindowsLocationRequest {
     typealias Completion = (Result<PlatformLocationFix, PlatformLocationError>) -> Void
 
     private let host: WindowsLocationHost
     private let query: WindowsLocationQuery
     private let schedule: WindowsLocation.Schedule
-    private let pending: WindowsPendingRequest<Result<PlatformLocationFix, PlatformLocationError>>
+    private let pending: PendingLocationRequest<Result<PlatformLocationFix, PlatformLocationError>>
     private let lock = NSLock()
     private var accessAnswered = false
 
@@ -172,7 +107,7 @@ private final class WindowsLocationRequest {
         self.host = host
         self.query = query
         self.schedule = schedule
-        self.pending = WindowsPendingRequest(onMain: onMain, completion: completion)
+        self.pending = PendingLocationRequest(onMain: onMain, completion: completion)
     }
 
     func start() {

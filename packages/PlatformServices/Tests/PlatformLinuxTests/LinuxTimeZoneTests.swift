@@ -124,9 +124,32 @@ final class LinuxTimeZoneTests: XCTestCase {
         for _ in 0 ..< 5 { files.handler?() }
         XCTAssertEqual(recorder.all, [])
         XCTAssertEqual(cancelled, 4)
+        scheduled.first?()
+        XCTAssertEqual(recorder.all, [])
         scheduled.last?()
         XCTAssertEqual(recorder.all, ["apply", "notify"])
         withExtendedLifetime(watcher) {}
+    }
+
+    func testTheFolderChangeKeepsItsWaitWhenTheBusFinishesSchedulingLast() throws {
+        let recorder = Recorder(), bus = Bus(), files = Files()
+        var scheduled: [() -> Void] = [], cancelled: [Int] = []
+        let watcher = LinuxTimeZone(zoneFile: localtime, bus: bus.bus, watch: files.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
+                                    schedule: { _, action in
+                                        let index = scheduled.count
+                                        scheduled.append(action)
+                                        if index == 0 { files.handler?() }
+                                        return PlatformBlockObservation { cancelled.append(index) }
+                                    }, deliver: { $0() })
+        try link("Tokyo")
+        bus.handler?(.owner)
+        XCTAssertEqual(cancelled, [0])
+        scheduled.first?()
+        XCTAssertEqual(recorder.all, [])
+        scheduled.last?()
+        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        watcher.stop()
+        XCTAssertEqual(cancelled, [0, 1])
     }
 
     func testAStoppedWatcherSeesNothing() throws {

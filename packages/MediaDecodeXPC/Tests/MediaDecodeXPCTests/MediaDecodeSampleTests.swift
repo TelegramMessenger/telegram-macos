@@ -1,6 +1,9 @@
-#if !canImport(MacVideoPixels)
+#if !canImport(MacVideoPixels) || LOOM_PORTABLE
 import Foundation
 import XCTest
+#if canImport(MacVideoPixels)
+import MacVideoPixels
+#endif
 @testable import MediaDecodeXPC
 
 final class MediaDecodeSampleTests: XCTestCase {
@@ -26,5 +29,16 @@ final class MediaDecodeSampleTests: XCTestCase {
         XCTAssertEqual(count, 1)
         XCTAssertEqual(sample.duration, frame.duration)
     }
+
+    #if canImport(MacVideoPixels)
+    func testAPictureOfTheMacHelperBecomesBytes() throws {
+        let colors: [UInt8] = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]
+        let image = try XCTUnwrap(MediaPlaneBuffer(format: .bgra, width: 2, height: 2, bytes: colors)?.image)
+        let surface = try XCTUnwrap(MacVideoImages.thumbnailSurface(image)).surface
+        let pixels = try XCTUnwrap(MediaDecodeFrames.pixels(surface, color: MediaPlaneBuffer.Color(), chromaLeft: false, lease: NSObject()) as? MediaPlaneBuffer)
+        XCTAssertEqual([pixels.width, pixels.height], [2, 2])
+        XCTAssertEqual(pixels.bgra(), colors)
+    }
+    #endif
 }
 #endif

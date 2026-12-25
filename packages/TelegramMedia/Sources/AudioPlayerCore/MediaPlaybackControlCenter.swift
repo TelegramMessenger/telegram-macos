@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-#if !LOOM_PORTABLE
+#if !MEDIA_CONTROLS_ONLY
 import ImageDecodeXPC
 import LoomCore
 import LoomUI
@@ -18,7 +18,7 @@ public final class MediaPlaybackControlCenter {
     private var commands: PlatformObservation?
     private var available: PlatformMediaCommands?
     private var published: (item: PlatformNowPlaying, at: Double)?
-    #if !LOOM_PORTABLE
+    #if !MEDIA_CONTROLS_ONLY
     private var audioTrack: (account: AccountRecordId, entry: APEntryId, identity: UUID)?
     private var artworkRequest: MetaDisposable?
     private var artworkId: MediaResourceId?
@@ -49,7 +49,7 @@ public final class MediaPlaybackControlCenter {
         receiveCommands()
     }
 
-    #if LOOM_PORTABLE
+    #if MEDIA_CONTROLS_ONLY
     public func setupNowPlaying(_ item: PlatformNowPlaying) {
         guard Self.owner == id else { return }
         if published?.item.artwork != item.artwork { published = nil }
@@ -125,7 +125,7 @@ public final class MediaPlaybackControlCenter {
         Platform.current.mediaControls.publish(item)
     }
 
-    #if !LOOM_PORTABLE
+    #if !MEDIA_CONTROLS_ONLY
     private func resetArtwork(_ resource: MediaResourceId?) {
         artworkRequest?.dispose()
         artworkRequest = nil
@@ -181,7 +181,7 @@ public final class MediaPlaybackControlCenter {
 
     private func detach() {
         commandGeneration = UUID()
-        #if LOOM_PORTABLE
+        #if MEDIA_CONTROLS_ONLY
         published = nil
         #else
         audioTrack = nil
@@ -210,7 +210,7 @@ public final class MediaPlaybackControlCenter {
     }
 
     deinit {
-        #if !LOOM_PORTABLE
+        #if !MEDIA_CONTROLS_ONLY
         artworkRequest?.dispose()
         #endif
         let release = { [commands, id] in

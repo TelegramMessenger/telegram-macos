@@ -465,35 +465,23 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public func canSendReactions(to peer: Peer) -> Bool {
-        let ignoreDefault: Bool
-        if peer.id == self.peer?.id, let cachedData = cachedData as? CachedChannelData, let required = cachedData.boostsToUnrestrict, required > 0 {
-            ignoreDefault = (cachedData.appliedBoosts ?? 0) >= required
-        } else {
-            ignoreDefault = false
-        }
-        return canSendReactionsToPeer(EnginePeer(peer), ignoreDefault: ignoreDefault)
+        return canSendReactionsToPeer(EnginePeer(peer), ignoreDefault: peer.id == self.peer?.id && canBypassChatRestrictions(cachedData))
     }
     
-    private var channelBoosts: (required: Int32, applied: Int32)? {
-        guard let cachedData = cachedData as? CachedChannelData, peer?.isAdmin == false, let required = cachedData.boostsToUnrestrict else {
-            return nil
-        }
-        return (required, cachedData.appliedBoosts ?? 0)
+    private var channelBoosts: ChatBoosts? {
+        return peer?.isAdmin == false ? ChatBoosts(cachedData) : nil
     }
 
     public var boostNeed: Int32 {
-        guard let boosts = channelBoosts, slowMode?.timeout != nil, boosts.required > boosts.applied else {
-            return 0
-        }
-        return boosts.required - boosts.applied
+        return slowMode?.timeout != nil ? channelBoosts?.missing ?? 0 : 0
     }
 
     public var totalBoostNeed: Int32? {
-        return channelBoosts.map { $0.required > $0.applied ? $0.required : 0 }
+        return channelBoosts.flatMap { $0.isEnough ? nil : $0.required }
     }
 
     public var restrictedByBoosts: Bool {
-        return (channelBoosts?.required ?? 0) > 0
+        return channelBoosts != nil
     }
     
     public var effectiveInputContext: ChatPresentationInputQuery {
@@ -503,12 +491,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public var canPinMessageInPeer: Bool {
-        if let peer = peer as? TelegramChannel, peer.hasPermission(.pinMessages) || (peer.isChannel && peer.hasPermission(.editAllMessages)) {
-            return true
-        } else if let peer = peer as? TelegramGroup, peer.canPinMessage {
-            return true
-        }
-        return canPinMessage && !(peer is TelegramSecretChat)
+        return PinnedMessagesPanel.canUnpin(in: peer, allowedInDialog: canPinMessage)
     }
     
     public var canReplyInRestrictedMode: Bool {
@@ -553,37 +536,27 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var textRestrictionBoosts: Int32? {
         guard textRestriction != nil,
               let channel = peer as? TelegramChannel, case .group = channel.info,
-              let cachedData = cachedData as? CachedChannelData,
-              let required = cachedData.boostsToUnrestrict, required > 0,
-              required > (cachedData.appliedBoosts ?? 0),
+              let boosts = ChatBoosts(cachedData),
               channel.hasBannedPermission(.banSendText, ignoreDefault: true) == nil else {
             return nil
         }
-        return required
+        return boosts.required
     }
 
     public var inputForSending: ChatTextInputState {
         return textRestriction == nil ? effectiveInput : ChatTextInputState()
     }
 
+    private var takesAttachments: Bool {
+        return [ChatState.normal, .editing].contains(state)
+    }
+
     public func canAttach(_ picker: ChatAttachmentPicker) -> Bool {
-        switch state {
-        case .normal, .editing:
-            return picker.rights.contains {
-                permissionText(from: peer, for: $0, cachedData: cachedData) == nil
-            }
-        default:
-            return false
-        }
+        return takesAttachments && picker.rights.contains { permissionText(from: peer, for: $0, cachedData: cachedData) == nil }
     }
 
     public func attachRestrictionText(_ picker: ChatAttachmentPicker) -> String? {
-        switch state {
-        case .normal, .editing:
-            return picker.rights.lazy.compactMap { permissionText(from: self.peer, for: $0, cachedData: self.cachedData) }.first
-        default:
-            return nil
-        }
+        return takesAttachments ? picker.rights.lazy.compactMap { permissionText(from: self.peer, for: $0, cachedData: self.cachedData) }.first : nil
     }
 
     public var allowedSendingKinds: [String] {
@@ -600,38 +573,14 @@ public final class ChatPresentationInterfaceState: Equatable {
         return kinds.filter { permissionText(from: peer, for: $0.0, cachedData: cachedData) == nil }.map(\.1)
     }
 
-    private var sendingRestrictionState: ChatState? {
-        if let channel = peer as? TelegramChannel, case .group = channel.info, channel.participationStatus == .member, !channel.flags.contains(.isGigagroup) {
-            if channel.canSendSomething(ignoreDefault: canBypassChatRestrictions(cachedData)) {
-                return nil
-            }
-            if channel.canSendSomething(ignoreDefault: true),
-               let cachedData = cachedData as? CachedChannelData,
-               let required = cachedData.boostsToUnrestrict, required > 0,
-               required > (cachedData.appliedBoosts ?? 0) {
-                return .action(L.boostGroup.chatInputAction, { chatInteraction in
-                    chatInteraction.boostToUnrestrict(.unblockText(required))
-                }, right: nil, left: nil)
-            }
-            return .restricted(permissionText(from: channel, for: .banSendText, cachedData: cachedData) ?? L.channel.persmissionDeniedSendMessagesDefaultRestrictedText)
-        } else if let group = peer as? TelegramGroup, group.membership == .Member, !group.hasPermission(.sendSomething) {
-            return .restricted(permissionText(from: group, for: .banSendText) ?? L.channel.persmissionDeniedSendMessagesDefaultRestrictedText)
-        }
-        return nil
-    }
-
     public var state: ChatState {
         guard selectionState == nil else { return .selecting }
         if self.peer?.restrictionText(contentSettings) != nil {
             return closeNavigationState
         }
 
-        let hasInteractiveStart: Bool
-        if case .start(_, .interactive)? = initialAction {
-            hasInteractiveStart = true
-        } else {
-            hasInteractiveStart = false
-        }
+        var hasInteractiveStart = false
+        if case .start(_, .interactive)? = initialAction { hasInteractiveStart = true }
         let isInvitedBotChat = ((cachedData as? CachedUserData)?.peerStatusSettings ?? peerStatus?.peerStatusSettings)?.botInviterId != nil
         if ChatBotForumControls.showsStart(
             isBot: (peer as? TelegramUser)?.botInfo != nil,
@@ -683,14 +632,6 @@ public final class ChatPresentationInterfaceState: Equatable {
             }, right: nil, left: nil)
         }
 
-        if let peer, peer.maybePremiumRequired, let cachedData = cachedData as? CachedUserData,
-           cachedData.flags.contains(.premiumRequired), accountPeer?.isPremium == false {
-            return .block(L.chat.inputPremiumRequiredState(peer.compactDisplayTitle))
-        }
-        if chatLocation.peerId == repliesPeerId {
-            return notificationState()
-        }
-
         if let threadId = chatLocation.threadId,
            (chatMode.isSavedMessagesThread && PeerId(threadId) != accountPeer?.id)
            || (chatMode.isThreadMode && chatLocation.peerId == accountPeer?.id) {
@@ -698,147 +639,105 @@ public final class ChatPresentationInterfaceState: Equatable {
         }
 
         if case .pinned = chatMode {
-            let title = canPinMessageInPeer ? L.chat.pinnedUnpinAll(pinnedMessageId?.totalCount ?? 0) : L.chat.pinnedDontShow
-            return .action(title, { $0.pinnedMessagesOpener?.chatInteraction.unpinAllMessages() }, right: nil, left: nil)
-        }
-
-        if let peer = peer as? TelegramChannel {
-            #if APP_STORE
-            if let restrictionInfo = restrictionInfo {
-                for rule in restrictionInfo.rules {
-                    if rule.appliesTo(platform: "ios", contentSettings: contentSettings ?? .default) {
-                        return .action(L.chat.inputClose, { $0.back() }, right: nil, left: nil)
-                    }
-                }
-            }
-            #endif
-
-            if peer.flags.contains(.isGigagroup) {
-                if peer.participationStatus == .left {
-                    return joinChannelState
-                } else if peer.adminRights == nil && !peer.groupAccess.isCreator {
-                    return notificationState(right: .init(icon: .gigagroup_info, showsHelp: notificationSettings != nil))
-                }
-            }
-
-            let isInlineForumTopic = chatMode == .history && peer.isForum && chatLocation.threadId != nil
-            if chatMode.threadMode != nil || isInlineForumTopic,
-               let data = threadInfo, data.isClosed,
-               peer.adminRights == nil, !peer.flags.contains(.isCreator), !data.isOwnedByMe {
-                return .restricted(L.chat.inputTopicClosed)
-            }
-
-            switch chatMode {
-            case .thread:
-                if peer.participationStatus == .left {
-                    return peer.flags.contains(.joinToSend) || chatMode.isTopicMode ? joinChannelState : .normal
-                } else if peer.participationStatus == .kicked {
-                    return .restricted(L.chat.commentsKicked)
-                } else if peer.participationStatus == .member {
-                    return sendingRestrictionState ?? .normal
-                }
-
-            case .history:
-                if peerIsChannelForum(peer) {
-                    if chatLocation.threadId == nil, peer.participationStatus == .member, !peer.hasPermission(.manageTopics) {
-                        let repliesInChat = interfaceState.replyMessageId?.messageId.peerId == peer.id
-                        if repliesInChat, interfaceState.replyMessage?.associatedThreadInfo?.isClosed == true { return .restricted(L.chat.inputTopicClosed) }
-                        if !repliesInChat, header.isGeneralTopicClosed { return .restricted(L.chat.inputReplyToAnswer) }
-                    }
-                } else if peer.isMonoForum, chatLocation.threadId == nil, peer.isAdmin, interfaceState.replyMessage == nil {
-                    return .restricted(L.chat.inputReplyToAnswerMonoforumNew)
-                }
-            default:
-                break
-            }
-
-            var monoforum: ChatState.AdditionAction? = nil
-            var gift: ChatState.AdditionAction? = nil
-
-            if (peer.participationStatus == .left || peer.participationStatus == .kicked), peer.flags.contains(.isMonoforum) {
-                return .normal
-            }
-
-            if peer.participationStatus == .member, let monoforumId = peer.linkedMonoforumId,
-               case let .broadcast(info) = peer.info, info.flags.contains(.hasMonoforum) {
-                monoforum = .init(icon: .monoforum_suggestion, action: { interaction, _ in interaction.openMonoforum(monoforumId) })
-            }
-            if let cachedData = cachedData as? CachedChannelData, cachedData.flags.contains(.starGiftsAvailable) {
-                gift = .init(icon: .channel_gift, action: { chatInteraction, morphRegion in
-                    if let gifting = LoomScreens.modal("stars.gifting", context: chatInteraction.context, state: ["recipient": .string(String(peer.id.toInt64()))]) {
-                        LoomScreens.present(gifting, for: chatInteraction.context.window, source: morphRegion.map { .region($0) } ?? .automatic)
-                    }
-                })
-            }
-
-            let isBroadcast: Bool
-            if case .broadcast = peer.info {
-                isBroadcast = true
-            } else {
-                isBroadcast = false
-            }
-
-            if peer.participationStatus == .left {
-                if isBroadcast {
-                    return .newsChannel(.init(peerId: peer.id, title: peer.displayTitle, isMember: false, isMuted: false, isInNews: peer.flags.contains(.isInNews)), right: gift, left: nil)
-                }
-                return joinChannelState
-            } else if peer.participationStatus == .kicked {
-                return removeChatState
-            } else if !peer.canSendMessage(chatMode.isThreadMode), let notificationSettings = notificationSettings, peer.isChannel {
-                if isBroadcast {
-                    return .newsChannel(.init(peerId: peer.id, title: peer.displayTitle, isMember: true, isMuted: notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault), isInNews: peer.flags.contains(.isInNews)), right: gift, left: monoforum)
-                }
-                return notificationState(right: gift, left: monoforum)
-            }
-        } else if let peer = peer as? TelegramGroup {
-            if  peer.membership == .Left {
-                return .action(L.chat.inputReturn, { $0.returnGroup() }, right: nil, left: nil)
-            } else if peer.membership == .Removed {
-                return removeChatState
-            }
-        } else if let peer = peer as? TelegramSecretChat, let mainPeer = mainPeer {
-
-            switch peer.embeddedState {
-            case .terminated:
-                return removeChatState
-            case .handshake:
-                return .restricted(L.chat.inputSecretChatWaitingToUserOnline(mainPeer.compactDisplayTitle))
-            default:
-                break
+            let unpin: (ChatInteraction) -> Void = { $0.pinnedMessagesOpener?.chatInteraction.unpinAllMessages() }
+            switch PinnedMessagesPanel(peer: peer, count: pinnedMessageId?.totalCount ?? 0, allowedInDialog: canPinMessage) {
+            case let .unpinAll(count): return .action(L.chat.pinnedUnpinAll(count), unpin, right: nil, left: nil)
+            case .hide: return .action(L.chat.pinnedDontShow, unpin, right: nil, left: nil)
+            case .close: return closeNavigationState
             }
         }
 
-        if let peer, !peer.canSendMessage(chatMode.isThreadMode), notificationSettings != nil, peer.isChannel {
-            return notificationState()
+        #if APP_STORE
+        if peer is TelegramChannel, restrictionInfo?.rules.contains(where: { $0.appliesTo(platform: "ios", contentSettings: contentSettings ?? .default) }) == true {
+            return .action(L.chat.inputClose, { $0.back() }, right: nil, left: nil)
         }
+        #endif
 
-        if let restriction = sendingRestrictionState {
-            return restriction
+        return state(for: writingAccess.panel(for: peer))
+    }
+
+    private var writingAccess: ChatWritingAccess {
+        var access = ChatWritingAccess(place: writingPlace)
+        access.cachedData = cachedData
+        access.isBlocked = isBlocked == true
+        access.needsPremium = peer?.maybePremiumRequired == true && accountPeer?.isPremium == false
+            && (cachedData as? CachedUserData)?.flags.contains(.premiumRequired) == true
+        access.topic = threadInfo
+        access.isGeneralTopicClosed = header.isGeneralTopicClosed
+        access.replyId = interfaceState.replyMessageId?.messageId
+        access.replyMessage = interfaceState.replyMessage
+        return access
+    }
+
+    private var writingPlace: ChatWritingAccess.Place {
+        switch chatMode {
+        case .thread: return chatMode.isTopicMode ? .topic : .comments
+        case .history: return chatLocation.threadId == nil ? .chat : .topic
+        default: return .other
         }
+    }
 
-        if isBlocked == true {
+    private func state(for panel: ChatWritingPanel) -> ChatState {
+        switch panel {
+        case .field:
+            return .normal
+        case .unblock:
             return .action(L.chat.inputUnblock, { $0.unblock() }, right: nil, left: nil)
+        case .premiumOnly:
+            return .block(L.chat.inputPremiumRequiredState(peer?.compactDisplayTitle ?? ""))
+        case .returnToGroup:
+            return .action(L.chat.inputReturn, { $0.returnGroup() }, right: nil, left: nil)
+        case .delete:
+            return .action(L.chat.inputDelete, { $0.removeAndCloseChat() }, right: nil, left: nil)
+        case let .notifications(hasInfo):
+            let info = hasInfo ? ChatState.AdditionAction(icon: .gigagroup_info, showsHelp: notificationSettings != nil) : nil
+            return .action(isMuted ? L.chat.inputUnmute : L.chat.inputMute, { $0.toggleNotifications(nil) }, right: info, left: nil)
+        case let .join(byRequest):
+            return .action(byRequest ? L.requestJoin.button : L.chat.inputJoin, { $0.joinChannel() }, right: nil, left: nil, accent: true)
+        case let .channel(isMember):
+            return channelState(isMember: isMember)
+        case let .boost(required):
+            return .action(L.boostGroup.chatInputAction, { $0.boostToUnrestrict(.unblockText(required)) }, right: nil, left: nil)
+        case let .refused(refusal):
+            return .restricted(text(for: refusal))
         }
+    }
 
-        return .normal
+    private func text(for refusal: ChatWritingPanel.Refusal) -> String {
+        switch refusal {
+        case .nothingAllowed:
+            return permissionText(from: peer, for: .banSendText, cachedData: cachedData) ?? L.channel.persmissionDeniedSendMessagesDefaultRestrictedText
+        case .topicClosed: return L.chat.inputTopicClosed
+        case .generalTopicClosed: return L.chat.inputReplyToAnswer
+        case .onlyAnswers: return L.chat.inputReplyToAnswerMonoforumNew
+        case .commentsBlocked: return L.chat.commentsKicked
+        case .secretChatWaiting: return L.chat.inputSecretChatWaitingToUserOnline(mainPeer?.compactDisplayTitle ?? "")
+        }
+    }
+
+    private var isMuted: Bool {
+        return notificationSettings?.isRemovedFromTotalUnreadCount(default: mutedByDefault) ?? false
+    }
+
+    private func channelState(isMember: Bool) -> ChatState {
+        guard let channel = peer as? TelegramChannel else { return .normal }
+        var monoforum: ChatState.AdditionAction?, gift: ChatState.AdditionAction?
+        if isMember, let monoforumId = channel.linkedMonoforumId, case let .broadcast(info) = channel.info, info.flags.contains(.hasMonoforum) {
+            monoforum = .init(icon: .monoforum_suggestion, action: { interaction, _ in interaction.openMonoforum(monoforumId) })
+        }
+        if let cachedData = cachedData as? CachedChannelData, cachedData.flags.contains(.starGiftsAvailable) {
+            gift = .init(icon: .channel_gift, action: { chatInteraction, morphRegion in
+                if let gifting = LoomScreens.modal("stars.gifting", context: chatInteraction.context, state: ["recipient": .string(String(channel.id.toInt64()))]) {
+                    LoomScreens.present(gifting, for: chatInteraction.context.window, source: morphRegion.map { .region($0) } ?? .automatic)
+                }
+            })
+        }
+        let data = ChatState.NewsChannelData(peerId: channel.id, title: channel.displayTitle, isMember: isMember, isMuted: isMember && isMuted, isInNews: channel.flags.contains(.isInNews))
+        return .newsChannel(data, right: gift, left: monoforum)
     }
 
     private var closeNavigationState: ChatState {
         .action(L.navigation.close, { $0.context.bindings.rootNavigation().back() }, right: nil, left: nil)
-    }
-
-    private var joinChannelState: ChatState {
-        .action(L.chat.inputJoin, { $0.joinChannel() }, right: nil, left: nil, accent: true)
-    }
-
-    private var removeChatState: ChatState {
-        .action(L.chat.inputDelete, { $0.removeAndCloseChat() }, right: nil, left: nil)
-    }
-
-    private func notificationState(right: ChatState.AdditionAction? = nil, left: ChatState.AdditionAction? = nil) -> ChatState {
-        let isMuted = notificationSettings?.isRemovedFromTotalUnreadCount(default: mutedByDefault) ?? false
-        return .action(isMuted ? L.chat.inputUnmute : L.chat.inputMute, { $0.toggleNotifications(nil) }, right: right, left: left)
     }
 
     public var canScheduleWhenOnline: Bool {
@@ -848,31 +747,30 @@ public final class ChatPresentationInterfaceState: Equatable {
         return false
     }
 
+    private var sendingBatch: ChatSendingBatch {
+        return ChatSendingBatch(text: inputForSending.inputText, forwardGroups: interfaceState.forwardMessages.map(\.groupingKey))
+    }
+
     public var slowModeMultipleLocked: Bool {
-        guard self.slowMode != nil else { return false }
-        var groupingKeys = Set<Int64>()
-        let forwardCount = self.interfaceState.forwardMessages.filter { $0.groupingKey.map { groupingKeys.insert($0).inserted } ?? true }.count
-        let text = inputForSending.inputText
-        return forwardCount > 1 || (!text.isEmpty && forwardCount == 1) || text.length > 4096
+        return slowMode != nil && sendingBatch.slowModeRefusal != nil
     }
     
     public var slowModeErrorText: String? {
-        if let slowMode = self.slowMode, slowMode.hasLocked {
-            return slowMode.errorText
+        guard let slowMode else { return nil }
+        if slowMode.hasLocked { return slowMode.errorText }
+        switch sendingBatch.slowModeRefusal {
+        case .tooLong: return L.slowMode.tooLongError
+        case .several: return L.slowMode.multipleError
+        case .forwardWithComment: return L.slowMode.forwardCommentError
+        case nil: return nil
         }
-        guard slowModeMultipleLocked else { return nil }
-        return inputForSending.inputText.length > 4096 ? L.slowMode.tooLongError : L.slowMode.forwardCommentError
     }
     
     public var abilityToSend:Bool {
         if state == .normal {
-            if let suggestPost = interfaceState.suggestPost, suggestPost.amount == nil {
-                return false
-            }
-            if self.slowMode?.hasLocked == true || self.slowModeMultipleLocked {
-                return false
-            }
-            return (!inputForSending.inputText.isEmpty || !interfaceState.forwardMessageIds.isEmpty)
+            if let suggestPost = interfaceState.suggestPost, suggestPost.amount == nil { return false }
+            if slowMode?.hasLocked == true || slowModeMultipleLocked { return false }
+            return !interfaceState.forwardMessageIds.isEmpty || sendingBatch.hasText
         } else if let editState = interfaceState.editState {
             return editState.hasCaptionedMedia || !effectiveInput.inputText.isEmpty
         }

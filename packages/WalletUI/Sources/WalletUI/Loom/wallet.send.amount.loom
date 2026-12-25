@@ -220,13 +220,11 @@ func amountSpoken(d) = d.amount <= 0 ? "" : d.mode == "gram"
 
 func amountRefraction(d, layout, text) = d.mode == "gram" && count(layout.glyphs) > 0 && !layout.glyphs[0].fraction
     && indexOf("0123456789", text == "" ? "0" : substring(text, 0, 1)) >= 0
-    ? ["digit": layout.glyphs[0].c, "font": ["size": 34, "weight": "bold", "design": "rounded"],
-       "dx": amountTextX(d, layout) + layout.glyphs[0].x + layout.glyphs[0].width / 2 - (amountPrefixWidth(d) / 2 - amountScale()),
-       "dy": amountFieldY(d.amountMetrics) + 1 + layout.glyphs[0].y - (26 - amountScale())] : nil
+    ? ["digit": layout.glyphs[0].c, "dx": amountTextX(d, layout) + layout.glyphs[0].x + layout.glyphs[0].width / 2 - (amountPrefixWidth(d) / 2 - amountScale()),
+       "dy": amountFieldY(d.amountMetrics) + 1 + layout.glyphs[0].y - (26 - amountScale()) - d.amountMetrics.ascender] : ["digit": ""]
 
 func amountDiamondCenter(d) = floor((amountPrefixWidth(d) - 68) / 2 - amountScale()) + 34
 func amountIntroOffset(d, layout) = amountTotalWidth(d, layout) / 2 - amountDiamondCenter(d)
-func amountDiamond(d, layout, text) = ["refraction": amountRefraction(d, layout, text)]
 
 func amountIntroSpring(u) = 1 - pow(2.718281828459045, -5.585053606381855 * u) * (cos(4.1887902047863905 * u) + (5.585053606381855 - 1.2) / 4.1887902047863905 * sin(4.1887902047863905 * u))
 func amountIntroAt(t) = t >= 1.2 ? 1 : amountIntroSpring(max(t - 0.18, 0))
@@ -302,7 +300,7 @@ component AmountField(d, text, selection, focused, layout, revision, refusals, c
                     ZStack {
                         ZStack {
                             ZStack {
-                                Media("walletSend:diamond").value(gram || switching ? 1 : 0).playback(["opening": pose != nil, "openingScale": 6, "width": 34 * amountScale(), "still": 34])
+                                Media("walletAmount.diamond").value(gram || switching ? 1 : 0).playback(["mode": "field", "interactive": true, "depth": 1, "opening": pose != nil, "openingScale": 6, "width": 34 * amountScale(), ...amountRefraction(d, layout, text)])
                                     .frame(width: amountFieldDiamondSide(stillDiamond), height: amountFieldDiamondSide(stillDiamond))
                                     .keyframes(x: pose == nil ? nil : pose.x, y: pose == nil ? nil : pose.y, params: pose == nil ? nil : ["scale": pose.scale],
                                         events: [["at": 1, "name": "settled"]], duration: pose == nil ? 0 : pose.duration, since: pose == nil ? nil : pose.since)

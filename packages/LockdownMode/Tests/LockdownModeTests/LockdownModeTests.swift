@@ -328,5 +328,16 @@ final class LockdownModeTests: XCTestCase {
             XCTAssertTrue(LockdownMode.restrictImageFormats())
         }
     }
+    #else
+    func testImageFormatsAreRestrictedWithoutAPictureDecoderInTheApp() {
+        withDefaults { _ in
+            XCTAssertFalse(LockdownMode.restrictImageFormats())
+            LockdownMode.setRule(.allow, for: .rareImageFormats)
+            LockdownMode.isEnabled = true
+            XCTAssertFalse(LockdownMode.restrictImageFormats())
+            LockdownMode.setRule(.never, for: .rareImageFormats)
+            XCTAssertTrue(LockdownMode.restrictImageFormats())
+        }
+    }
     #endif
 }

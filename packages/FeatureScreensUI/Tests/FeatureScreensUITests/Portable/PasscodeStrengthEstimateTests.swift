@@ -49,6 +49,12 @@ final class PasscodeStrengthEstimateTests: XCTestCase {
         XCTAssertEqual(PasscodeStrengthEstimator.level("telegram42"), 1)
     }
 
+    func testNumericCodesOfUpToEightDigitsAreWeak() {
+        for passcode in ["7", "4829", "482915", "7391642", "73916428"] {
+            XCTAssertEqual(PasscodeStrengthEstimator.level(passcode), 1, passcode)
+        }
+    }
+
     func testUncorrelatedShortPasscodesAreMedium() {
         assertBits(32.868520804951274, "Tr9$kla")
         assertBits(37.568960523092365, "N7v%zqwx")

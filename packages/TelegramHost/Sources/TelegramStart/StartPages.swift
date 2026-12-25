@@ -23,11 +23,11 @@ final class StartPages {
     private var shown: Shown?
     private var isReady = false, isLoading = false
     private var timer: Foundation.Timer?
-    private unowned let start: TelegramStart
+    private unowned let start: StartApp
 
-    init(_ list: URL, start: TelegramStart) throws {
+    init(_ list: String, start: StartApp) {
         self.start = start
-        waiting = try String(contentsOf: list, encoding: .utf8).split(separator: "\n").compactMap { line in
+        waiting = list.split(separator: "\n").compactMap { line in
             guard case let .record(page)? = LoomJSON.decodeUTF8(Data(line.utf8), maxBytes: 1 << 16, maxNodes: 4096), let id = page["id"]?.asString else { return nil }
             var state: [String: Value] = [:]
             if case let .record(fields)? = page["state"] { for (name, value) in fields { state[name] = value } }

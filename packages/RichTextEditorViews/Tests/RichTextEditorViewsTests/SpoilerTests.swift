@@ -19,6 +19,20 @@ final class SpoilerTests: AppKitTestCase {
         XCTAssertTrue(mapper.characterAttributes(from: dict).spoiler)
     }
 
+    func testHiddenEmojiAndFormulasStayHidden() {
+        let view = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
+        let runs = [
+            TextRun(text: "\u{FFFC}", attributes: CharacterAttributes(emoji: EmojiRef(id: "7", instanceID: "a", altText: "🧪"), spoiler: true)),
+            TextRun(text: "\u{FFFC}", attributes: CharacterAttributes(formula: "x", spoiler: true)),
+            TextRun(text: "\u{FFFC}", attributes: CharacterAttributes(emoji: EmojiRef(id: "7", instanceID: "b", altText: "🧪"))),
+            TextRun(text: "\u{FFFC}", attributes: CharacterAttributes(formula: "y")),
+        ]
+        view.setOutgoingBlocks([.paragraph(ParagraphBlock(id: .generate(), runs: runs))])
+        guard case let .paragraph(paragraph)? = view.outgoingBlocks().first else { return XCTFail("expected paragraph") }
+        XCTAssertEqual(paragraph.runs.map(\.attributes.spoiler), [true, true, false, false])
+        XCTAssertEqual(paragraph.runs.map(\.attributes.formula), [nil, "x", nil, "y"])
+    }
+
     func testToggleSpoilerSetsFlagOnSelection() {
         let view = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
         view.document = Document(blocks: [.paragraph(ParagraphBlock(id: .generate(), runs: [TextRun(text: "secret")]))])

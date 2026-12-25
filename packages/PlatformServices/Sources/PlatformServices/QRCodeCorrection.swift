@@ -1,4 +1,4 @@
-enum QRCodeCorrection {
+@_spi(QRCode) public enum QRCodeCorrection {
     private static let powers: [UInt8] = {
         var value = 1
         return (0 ..< 510).map { _ in
@@ -56,4 +56,28 @@ enum QRCodeCorrection {
     }
 
     private static func product(_ a: UInt8, _ b: UInt8) -> UInt8 { a == 0 || b == 0 ? 0 : powers[logarithms[Int(a)] + logarithms[Int(b)]] }
+
+    public static func divisor(_ degree: Int) -> [UInt8] {
+        var result = [UInt8](repeating: 0, count: degree)
+        result[degree - 1] = 1
+        var root: UInt8 = 1
+        for _ in 0 ..< degree {
+            for index in 0 ..< degree {
+                result[index] = product(result[index], root) ^ (index + 1 < degree ? result[index + 1] : 0)
+            }
+            root = product(root, 2)
+        }
+        return result
+    }
+
+    public static func remainder(_ data: [UInt8], _ divisor: [UInt8]) -> [UInt8] {
+        let degree = divisor.count, powers = powers, logarithms = logarithms
+        let exponents = divisor.map { logarithms[Int($0)] }
+        var result = data + [UInt8](repeating: 0, count: degree)
+        for start in 0 ..< data.count where result[start] != 0 {
+            let exponent = logarithms[Int(result[start])]
+            for index in 0 ..< degree { result[start + 1 + index] ^= powers[exponent + exponents[index]] }
+        }
+        return Array(result[data.count...])
+    }
 }

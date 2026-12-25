@@ -1,9 +1,11 @@
-import AppKit
+import Foundation
 import BuildConfig
 import ChatModeTypes
 import ColorPalette
 import InAppSettings
-import LoomAppKit
+import LoomCore
+import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -20,12 +22,12 @@ final class FeatureTestSharedContext: SharedAccountContextProtocol, SharedAudioP
     var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { .single((nil, [])) }
     var baseSettings: BaseApplicationSettings { .defaultSettings }; var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> { .single(.defaultSettings) }
     func isLite(_ key: LiteModeKey) -> Bool { false }; func beginNewAuth(testingEnvironment: Bool) {}; func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {}
-    func dropCrossCall() {}; func endCurrentCall() -> Signal<Bool, NoError> { .single(true) }; func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(true) }; func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) {}
+    func dropCrossCall() {}; func endCurrentCall() -> Signal<Bool, NoError> { .single(true) }; func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(true) }; func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}
 }
 
 final class FeatureTestAccountContext: AccountContextProtocol {
     var premium = false; let sharedContext = FeatureTestSharedContext(); let cancelGlobalSearch = ValuePromise<Bool>(false, ignoreRepeated: true); let globalPeerHandler = Promise<ChatLocation?>(nil); let globalForumId = ValuePromise<PeerId?>(nil, ignoreRepeated: true)
-    var account: Account { fatalError() }; lazy var hostWindow: PlatformWindow = Window(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: .titled, backing: .buffered, defer: true); var engine: TelegramEngine { fatalError() }; var bindings: AccountContextBindings { fatalError() }
+    var account: Account { fatalError() }; lazy var hostWindow: PlatformWindow = FeatureTestWindow(CGSize(width: 400, height: 300)); var engine: TelegramEngine { fatalError() }; var bindings: AccountContextBindings { fatalError() }
     var peerId: PeerId { testPeerId(Namespaces.Peer.CloudUser, 1) }; var myPeer: Peer? { nil }; var isPremium: Bool { premium }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isCurrent: Bool { true }; var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }; var debug: Bool { false }
     var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var tonBalance: Int64 { 0 }; var isInGlobalSearch = false; var appConfiguration: AppConfiguration { .defaultValue }; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }; var meUrlDisplayPrefix: String { "t.me/" }; var meUrlHost: String { "t.me" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }

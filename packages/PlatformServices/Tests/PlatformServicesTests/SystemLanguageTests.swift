@@ -83,6 +83,32 @@ final class SystemLanguageTests: XCTestCase {
         }
     }
 
+    func testDatesAreWrittenInTheLanguageOfTheFormats() {
+        let day = Date(timeIntervalSince1970: 1_700_038_800)
+        for (language, long, medium) in [
+            ("ru_RU.UTF-8", "15 ноября 2023 г.", "15 нояб. 2023 г."), ("de_DE.UTF-8", "15. November 2023", "15.11.2023"),
+            ("en_US.UTF-8", "November 15, 2023", "Nov 15, 2023"), ("fr_FR.UTF-8", "15 novembre 2023", "15 nov. 2023"),
+        ] {
+            let locale = SystemLanguage(environment: ["LANG": language]).locale
+            for (style, expected) in [(DateFormatter.Style.long, long), (.medium, medium)] {
+                let written = SystemLanguage.string(from: day, dateStyle: style, locale: locale)
+                XCTAssertEqual(written.split(whereSeparator: \.isWhitespace).joined(separator: " "), expected)
+            }
+        }
+    }
+
+    #if !canImport(Darwin)
+    func testFileSizesAreWrittenInTheLanguageOfTheFormats() {
+        for (language, sizes) in [
+            ("ru_RU.UTF-8", ["512 байт", "12 кБ", "1,2 МБ"]), ("de_DE.UTF-8", ["512 Byte", "12 KB", "1,2 MB"]), ("en_US.UTF-8", ["512 bytes", "12 KB", "1.2 MB"]),
+        ] {
+            let locale = SystemLanguage(environment: ["LANG": language]).locale
+            let written = [512, 12_000, 1_234_567].map { SystemLanguage.fileSize($0, locale: locale).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            XCTAssertEqual(written, sizes)
+        }
+    }
+    #endif
+
     func testNamesAreInTheOrderOfTheLanguage() {
         for (language, names) in [
             ("en-US", ["Chat 1", "chat 2", "Chat 10", "Émile", "emma"]),

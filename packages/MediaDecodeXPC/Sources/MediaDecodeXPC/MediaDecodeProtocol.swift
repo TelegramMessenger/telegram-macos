@@ -79,7 +79,7 @@ public struct MediaDecodeFirstFrame {
     }
 }
 
-#if canImport(MacVideoPixels)
+#if canImport(MacVideoPixels) && !LOOM_PORTABLE
 public typealias MediaDecodeSampleBuffer = PlatformMediaSample
 
 public extension MediaDecodeVideoFrame {

@@ -20,11 +20,9 @@ extension WalletEngineStorageError {
 struct WalletSecrets {
     let credentials: PasscodeCredentialStore
     private let secrets: PlatformSecrets
-    private let services: (String) throws -> [String]
 
-    init(secrets: PlatformSecrets = UnavailableSecrets(), services: @escaping (String) throws -> [String] = { _ in throw PlatformSecretsError.unavailable }, credentials: PasscodeCredentialStore = .shared) {
+    init(secrets: PlatformSecrets = UnavailableSecrets(), credentials: PasscodeCredentialStore = .shared) {
         self.secrets = secrets
-        self.services = services
         self.credentials = credentials
     }
 
@@ -37,25 +35,7 @@ struct WalletSecrets {
     }
 
     func write(_ data: Data, service: String, account: String) throws {
-        try self.perform { secrets in
-            let previous = try secrets.read(service: service, account: account)
-            var failure = PlatformSecretsError.failed
-            do {
-                if try !secrets.replace(data, service: service, account: account) {
-                    try secrets.add(data, service: service, account: account)
-                }
-            } catch let error as PlatformSecretsError where error == .failed || error == .unavailable {
-                failure = error
-            }
-            let stored = try? secrets.read(service: service, account: account)
-            guard stored != data else {
-                return
-            }
-            if let previous, stored != previous {
-                _ = try? secrets.replace(previous, service: service, account: account)
-            }
-            throw failure
-        }
+        try self.perform { try $0.save(data, service: service, account: account) }
     }
 
     func remove(service: String, account: String) throws {
@@ -64,14 +44,7 @@ struct WalletSecrets {
 
     func removeAll(servicePrefix: String) throws {
         do {
-            for service in try self.services(servicePrefix) {
-                for account in try self.secrets.accounts(service: service) {
-                    try self.secrets.remove(service: service, account: account)
-                }
-            }
-            guard try self.services(servicePrefix).isEmpty else {
-                throw PlatformSecretsError.failed
-            }
+            try self.secrets.removeAll(servicePrefix: servicePrefix)
         } catch let error as PlatformSecretsError {
             throw PasscodeError(error)
         }

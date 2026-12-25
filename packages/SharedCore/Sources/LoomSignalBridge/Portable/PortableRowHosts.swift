@@ -8,7 +8,7 @@ extension LoomView: @retroactive PlatformWidgetSurface {
     public func resignWidgetFocus() { if window?.firstResponder === self { window?.makeFirstResponder(nil) } }
     public func onWidgetWindowChange(_ leave: (() -> Void)?) { onWindowWillChange = leave.map { action in { _ in action() } } }
     public func routeWidgetPointer(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map(routeCapturedPointer) == true }
-    public func capturesWidgetGesture(_ event: PlatformInputEvent) -> Bool { false }
-    public func deliverWidgetGesture(_ event: PlatformInputEvent) {}
-    public func routeWidgetKey(_ event: PlatformInputEvent, down: Bool) {}
+    public func capturesWidgetGesture(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map(capturesGesture) == true }
+    public func deliverWidgetGesture(_ event: PlatformInputEvent) { event.loomEvent.map(deliverCapturedGesture) }
+    public func routeWidgetKey(_ event: PlatformInputEvent, down: Bool) { event.loomEvent.map { routeGameKey($0, down: down) } }
 }

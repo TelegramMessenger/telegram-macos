@@ -66,16 +66,14 @@ public func MIMEType(_ path: String, isExt: Bool = false) -> String {
     guard !fileExtension.isEmpty else {
         return !isExt && path.isDirectory ? "application/zip" : unknownMimeType
     }
-    if let type = mimeTables().byExtension[fileExtension] {
-        return type
-    }
-    return Platform.current.filePanels.mimeType(forExtension: fileExtension) ?? unknownMimeType
+    return mimeTables().byExtension[fileExtension] ?? Platform.current.filePanels.mimeType(forExtension: fileExtension) ?? unknownMimeType
 }
 
 public var hasMimeTypes: Bool { !mimeTables().byMimeType.isEmpty }
 
 public func fileExt(_ mimeType: String) -> String? {
-    return mimeType == unknownMimeType ? nil : mimeTables().byMimeType[mimeType]
+    let type = mimeType.prefix { $0 != ";" }.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return type == unknownMimeType ? nil : mimeTables().byMimeType[type]
 }
 
 public let voiceMime = "audio/ogg"

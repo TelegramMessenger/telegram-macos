@@ -56,7 +56,7 @@ final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
         super.init(surface)
         surface.passesThroughUnpainted = true
         surface.keepsLayoutOnResize = true
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         surface.bypassesLoomParentResponder = true
         #endif
         surface.layer?.masksToBounds = true

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Telegram
+Exec=Telegram %u
+Icon=telegram
+Terminal=false
+Categories=Network;InstantMessaging;
+StartupWMClass=telegram

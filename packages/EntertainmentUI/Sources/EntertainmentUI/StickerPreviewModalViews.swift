@@ -88,9 +88,7 @@ public enum QuickPreviewPlayback {
         }
         let style: LoomModalStyle
         if let anchor = initial.anchor, let content = window.contentHost {
-            var rect = anchor.rect()
-            rect.origin.y = content.frame.maxY - rect.maxY
-            style = .scale(from: rect)
+            style = .scale(from: scaleSource(of: anchor, in: content))
         } else {
             style = .sheet
         }
@@ -100,6 +98,12 @@ public enum QuickPreviewPlayback {
         if tracksPress, let presentation = modal.modal { window.removeAllHandlers(for: presentation) }
         if window.focusTarget !== responder { window.makeFirstResponder(responder) }
         return true
+    }
+
+    static func scaleSource(of anchor: QuickPreviewAnchor, in content: PlatformHost) -> CGRect {
+        var rect = anchor.rect(in: content)
+        if !content.isFlipped { rect.origin.y = content.bounds.height - rect.maxY }
+        return rect
     }
 
     private final class Gesture {

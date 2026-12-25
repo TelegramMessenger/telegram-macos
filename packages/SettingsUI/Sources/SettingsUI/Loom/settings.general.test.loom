@@ -29,3 +29,10 @@ test "the page shows once every setting has arrived" {
     handle("change", args: ["liteMode"])
     expect(element("liteMode").exists)
 }
+test "without Force Touch its choices are not shown" {
+    scenario("computer")
+    expect(!element("forceTouchReply").exists)
+    expect(!element("forceTouchReact").exists)
+    tap("sendCmdEnter")
+    expectCall("settings.set", args: ["input.send_with", "cmd_enter"], count: 1)
+}

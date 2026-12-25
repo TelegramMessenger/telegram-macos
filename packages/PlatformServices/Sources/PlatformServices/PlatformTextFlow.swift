@@ -29,7 +29,7 @@ public protocol PlatformTextFlow: AnyObject {
     var onEdit: (() -> Void)? { get set }
     var width: CGFloat { get set }
     var height: CGFloat { get }
-    func invalidate()
+    func didReplaceText()
     func hide(_ ranges: [NSRange])
     func segments(in range: NSRange) -> [CGRect]
     func visitLines(_ visit: (PlatformTextFlowLine) -> Bool)

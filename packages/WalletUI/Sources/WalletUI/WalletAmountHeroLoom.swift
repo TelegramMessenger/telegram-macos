@@ -17,6 +17,12 @@ extension LoomScreenArguments {
     }
 }
 
+#if arch(arm64)
+let walletDrawsDiamond = true
+#else
+let walletDrawsDiamond = false
+#endif
+
 @available(macOS 10.15, *)
 final class WalletAmountHeroLoom {
     private let scene: (Element) -> PremiumScene?
@@ -26,6 +32,8 @@ final class WalletAmountHeroLoom {
     #else
     private weak var diamond: WalletAmountDiamondControl?
     #endif
+
+    var onHold: () -> Void = {}
 
     init(_ arguments: LoomScreenArguments) {
         scene = arguments.diamondScene
@@ -60,6 +68,7 @@ final class WalletAmountHeroLoom {
             #if arch(arm64)
             guard element.style.image == "walletAmount.diamond", let control = scene(element) else { return nil }
             self.element = element
+            control.onEvent = { [weak self] in if $0 == "held" { self?.onHold() } }
             #else
             guard element.style.image == "walletAmount.diamond" || element.style.image.hasPrefix("walletDiamond:") else { return nil }
             let control = WalletAmountDiamondControl()
@@ -70,13 +79,12 @@ final class WalletAmountHeroLoom {
     }
 
     #if arch(arm64)
-    func takeTransferDiamond(beforeRelease: () -> Void = {}) -> WalletSendTransferAnimationSource? {
-        guard let diamond, let element, case let .record(playback) = element.style.playback,
-              let source = WalletSendTransferAnimationSource.capture(scene: diamond, width: CGFloat(playback["width"]?.asDouble ?? 0)) else { return nil }
+    func takeTransferDiamond(beforeRelease: () -> Void = {}) -> DiamondFlight? {
+        guard let diamond, let element, let flight = DiamondFlight(diamond) else { return nil }
         beforeRelease()
-        let loomView = sequence(first: (diamond.nativeHost as? PlatformHost)?.parentHost, next: { $0?.parentHost }).compactMap { $0 as? LoomView }.first
-        _ = loomView?.releaseNativeControl(for: element)
-        return source
+        let loomView = sequence(first: flight.view.parentHost, next: { $0?.parentHost }).compactMap { $0 as? LoomView }.first
+        _ = loomView?.releaseNativeControl(for: loomView?.element(id: element.style.id) ?? element)
+        return flight
     }
     #endif
 }

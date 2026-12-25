@@ -47,6 +47,40 @@ final class LoomFocusStateTests: XCTestCase {
         XCTAssertEqual(focused { _ = loom.focusField(id: "second") }, "")
     }
 
+    func testReturnBelongsToAFocusedEditorBeforeThePage() throws {
+        final class Rules: PlatformTextLineRules {
+            func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
+            func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
+        }
+        UITestBootstrap.install()
+        let window = UITestBootstrap.window(300, 200, titled: true)
+        defer { window.close() }
+        let document = try LoomCompiler.compile("""
+        title "Return"
+        meta returnKey = "submit"
+        state sent = 0
+        on submit() { sent += 1 }
+        Spacer()
+        """, trust: .app)
+        let screen = try LoomScreenController(.binary(document.encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200))
+        window.contentView?.addSubview(screen.view)
+        let page = try XCTUnwrap(screen.loomView), rules = Rules()
+        let editor = try XCTUnwrap(Platform.textEditors).makeEditor(size: CGSize(width: 200, height: 30), attributes: [:], rules: rules), field = try XCTUnwrap(editor.surface as? LoomView)
+        page.addSubview(field)
+
+        window.makeFirstResponder(field)
+        XCTAssertEqual(screen.returnKeyAction(), .invokeNext)
+        XCTAssertEqual(page.runtime.value(of: "sent"), .int(0))
+        editor.isEditable = false
+        XCTAssertEqual(screen.returnKeyAction(), .invoked)
+        XCTAssertEqual(page.runtime.value(of: "sent"), .int(1))
+        editor.isEditable = true
+        window.makeFirstResponder(nil)
+        XCTAssertEqual(screen.returnKeyAction(), .invoked)
+        XCTAssertEqual(page.runtime.value(of: "sent"), .int(2))
+    }
+
     #if !os(macOS)
     func testAProtectedViewStaysOutOfCaptures() {
         let view = LoomHostView(frame: .zero)

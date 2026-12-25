@@ -143,7 +143,7 @@ enum ChannelMemberListCategory {
     case recent
     case recentSearch(String)
     case mentions(MessageId?, String?)
-    case admins(String?)
+    case admins
     case contacts(String?)
     case bots(String?)
     case restricted(String?)
@@ -172,10 +172,7 @@ enum ChannelMemberListCategory {
 
     private func action(for updated: RenderedChannelParticipant, isMember: Bool?) -> Update {
         switch self {
-        case let .admins(query):
-            if let query, !updated.peer.indexName.matchesByTokens(query) {
-                return .checkPrevious
-            }
+        case .admins:
             if case .member(_, _, nil, _, _, _) = updated.participant {
                 return .remove
             }
@@ -365,7 +362,7 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
     var listStateValue: ChannelMemberListState {
         didSet {
             self.listStatePromise.set(.single(self.listStateValue))
-            if case .admins(nil) = self.category, case .ready = self.listStateValue.loadingState {
+            if case .admins = self.category, case .ready = self.listStateValue.loadingState {
                 if let ranks = CachedChannelAdminRank.changes(from: oldValue.list, to: self.listStateValue.list) {
                     let _ = updateCachedChannelAdminRanks(postbox: account.postbox, peerId: self.peerId, ranks: ranks).start()
                 }
@@ -416,7 +413,6 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
     
     private func loadSignal(offset: Int32, count: Int32, hash: Int64) -> Signal<[RenderedChannelParticipant]?, NoError> {
         let requestCategory: ChannelMembersCategory
-        var adminQuery: String? = nil
         switch self.category {
         case .recent:
             requestCategory = .recent(.all)
@@ -428,9 +424,8 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
             } else {
                 requestCategory = .mentions(threadId: threadId, filter: .all)
             }
-        case let .admins(query):
+        case .admins:
             requestCategory = .admins
-            adminQuery = query
         case let .contacts(query):
             requestCategory = .contacts(query.flatMap(ChannelMembersCategoryFilter.search) ?? .all)
         case let .bots(query):
@@ -440,17 +435,7 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
         case let .banned(query):
             requestCategory = .banned(query.flatMap(ChannelMembersCategoryFilter.search) ?? .all)
         }
-        return engine.peers.channelMembers(peerId: self.peerId, category: requestCategory, offset: offset, limit: count, hash: hash) |> map { members in
-            switch requestCategory {
-            case .admins:
-                if let query = adminQuery {
-                    return members?.filter({TelegramContextHooks.shared.peerTitle($0.peer._asPeer()).lowercased().components(separatedBy: " ").contains(where: {$0.hasPrefix(query.lowercased())})})
-                }
-            default:
-                break
-            }
-            return members
-        }
+        return engine.peers.channelMembers(peerId: self.peerId, category: requestCategory, offset: offset, limit: count, hash: hash)
     }
     
     func loadMoreSignal(count: Int32) -> Signal<[RenderedChannelParticipant], NoError> {
@@ -682,7 +667,7 @@ final class PeerChannelMemberCategoriesContext {
         }
         let emptyTimeout: Double
         switch key {
-        case .admins(nil), .banned(nil), .restricted(nil), .restrictedAndBanned(nil), .recent:
+        case .admins, .banned(nil), .restricted(nil), .restrictedAndBanned(nil), .recent:
             emptyTimeout = defaultEmptyTimeout
         default:
             emptyTimeout = 0.0
@@ -708,8 +693,8 @@ final class PeerChannelMemberCategoriesContext {
                 mappedCategory = .recent
             case let .recentSearch(query):
                 mappedCategory = .recentSearch(query)
-            case let .admins(query):
-                mappedCategory = .admins(query)
+            case .admins:
+                mappedCategory = .admins
             case let .contacts(query):
                 mappedCategory = .contacts(query)
             case let .bots(query):

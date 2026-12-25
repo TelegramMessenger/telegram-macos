@@ -36,9 +36,10 @@ Four groups of sources are not in Git: `FlatSerialization`, the Lean sync core a
 
 ## Passcode
 
-`PasscodeCore` and `PasscodeAccountManager` are staged too. The formats are those of the Mac app, so what one system sealed opens on the other when the credential and the device secret are there.
+`PasscodeCore` and `PasscodeAccountManager` are staged too. A passcode sealed by the Mac app opens here when the credential and the device secret are there. New passcodes are derived with Argon2id (64 MiB, 8 passes, 1 lane) instead of PBKDF2, so the Mac app doesn't open those.
 
-- The passcode's secrets have no store yet: every operation throws `unavailable` and nothing is written. The app's own encrypted file follows with #3302. The tests use a store in memory, under the names the Mac app uses.
+- `SecretsFile` keeps the passcode's secrets in one encrypted file, `wallet.secrets`, which the app names at start with `PasscodeSecrets.use`. Without it every operation throws `unavailable`. A damaged or unknown file is an error and is never overwritten; `erase()` removes it.
+- No key is made before the user has set a passcode or called `continueWithoutPasscode()`. Without a passcode the file holds its own key, so whoever reads the file reads the secrets.
 - Biometrics are refused with `biometricsUnavailable` and nothing is written for them. On a Mac the system itself releases the key only to an enrolled finger.
 - `PortableCrypto` has the part of CryptoKit that these modules use, on top of `native/`.
 
@@ -53,7 +54,7 @@ swift test --package-path <folder> --skip-build
 
 `WalletContext` is staged too. It needs the wallet engine, so the package has the module only when `packages/WalletEngine` was built before staging (see its README). `packages/TelegramCoreBackend` offers `TelegramWalletBackend` and its tests under the same condition.
 
-- The wallet's secrets have no store yet, like the passcode's: every operation throws and nothing is opened or created. All calls to the store are in `WalletSecrets.swift`, which also takes the way to list services by prefix that a reset needs.
+- The wallet's secrets have no store yet: every operation throws and nothing is opened or created. All calls to the store are in `WalletSecrets.swift`, which saves and resets with the functions every `PlatformSecrets` shares.
 - A write that can't read the old secret first writes nothing. Every write is read back. A reset that can't list or can't remove everything is an error.
 
 ## Windows x64 and ARM64

@@ -1112,11 +1112,6 @@ public final class ChatInputView {
         ], document: document)["enabled"]?.isTruthy == true
     }
 
-    static func pasteboardHasMedia(_ pasteboard: PlatformPasteboard) -> Bool {
-        let types = pasteboard.types
-        return types.contains(.fileURL) || types.contains(.png) || types.contains(.tiff) || types.contains(PlatformPasteboardType("public.jpeg"))
-    }
-
     public func processPaste(_ pasteboard: PlatformPasteboard) -> Bool {
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         let interaction = chatInteraction
@@ -1140,6 +1135,7 @@ public final class ChatInputView {
                 return true
             }
         }
+        guard ChatInputPanelHooks.shared.processPasteboard(pasteboard, interaction, window) else { return true }
         if let string = pasteboard.string(forType: .string) {
             interaction.update { current in
                 if let disabled = current.interfaceState.effectiveComposeDisableUrlPreview, disabled.lowercased() == string.lowercased() {
@@ -1147,42 +1143,39 @@ public final class ChatInputView {
                 }
                 return current
             }
+            if let contents = interaction.mode.customChatContents, interaction.presentation.interfaceState.editState == nil, let token = contents.pasteToken(for: string) {
+                textView.typeText(token)
+                return true
+            }
         }
-        if let contents = interaction.mode.customChatContents, interaction.presentation.interfaceState.editState == nil, !ChatInputView.pasteboardHasMedia(pasteboard), let string = pasteboard.string(forType: .string), let token = contents.pasteToken(for: string) {
-            textView.typeText(token)
+        if document.textLock != nil {
+            document.pasteIntoDisallow()
+            textFieldContainer.shake(beep: true)
             return true
         }
-        let result = ChatInputPanelHooks.shared.processPasteboard(pasteboard, interaction, window)
-        if result {
-            if document.textLock != nil {
-                document.pasteIntoDisallow()
-                textFieldContainer.shake(beep: true)
-                return true
-            }
-            if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) {
-                interaction.appendText(decoded.unique(isPremium: interaction.interactionContext.isPremium).textInputState())
-                return true
-            }
-            if let imported = ChatInputPanelHooks.shared.pasteboardRichText(pasteboard) {
-                if pasteCoordinator == nil { pasteCoordinator = ChatInputPanelHooks.shared.makeDocumentPasteCoordinator() }
-                pasteCoordinator?.paste(imported, interaction: interaction) { [weak self, weak interaction] paste, insert in
-                    guard let self, let interaction else { return }
-                    let attachments = paste.attachments
-                    let attachmentAction = interaction.captureDeferredSendAction()
-                    guard !attachments.isEmpty else { insert(paste.state); return }
-                    let journey = interaction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media)
-                    journey?.preparing()
-                    self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.map { ($0.data, $0.filename) }) |> deliverOnMainQueue).start(next: { [weak self] urls in
-                        if !urls.isEmpty, attachmentAction.takeIfCurrent(), let interaction = self?.chatInteraction {
-                            interaction.showPreviewSender(urls, true, paste.state, analyticsContext: analyticsContext, journey: journey)
-                        } else if urls.isEmpty {
-                            journey?.fail(.preparation)
-                        }
-                    }))
-                }
-                return true
-            }
+        if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) {
+            interaction.appendText(decoded.unique(isPremium: interaction.interactionContext.isPremium).textInputState())
+            return true
         }
-        return !result
+        if let imported = ChatInputPanelHooks.shared.pasteboardRichText(pasteboard) {
+            if pasteCoordinator == nil { pasteCoordinator = ChatInputPanelHooks.shared.makeDocumentPasteCoordinator() }
+            pasteCoordinator?.paste(imported, interaction: interaction) { [weak self, weak interaction] paste, insert in
+                guard let self, let interaction else { return }
+                let attachments = paste.attachments
+                let attachmentAction = interaction.captureDeferredSendAction()
+                guard !attachments.isEmpty else { insert(paste.state); return }
+                let journey = interaction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media)
+                journey?.preparing()
+                self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.map { ($0.data, $0.filename) }) |> deliverOnMainQueue).start(next: { [weak self] urls in
+                    if !urls.isEmpty, attachmentAction.takeIfCurrent(), let interaction = self?.chatInteraction {
+                        interaction.showPreviewSender(urls, true, paste.state, analyticsContext: analyticsContext, journey: journey)
+                    } else if urls.isEmpty {
+                        journey?.fail(.preparation)
+                    }
+                }))
+            }
+            return true
+        }
+        return false
     }
 }

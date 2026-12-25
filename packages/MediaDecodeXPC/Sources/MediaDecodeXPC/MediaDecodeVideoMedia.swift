@@ -4,17 +4,10 @@ import PlatformServices
 
 public final class MediaDecodeVideoMedia: PlatformVideoMedia {
     private let client: MediaDecodeClient
-    private let contents: MediaDecodeEditingSource
     private let encoders: PlatformMovieEncoders
 
     public init(client: MediaDecodeClient = .shared, encoders: PlatformMovieEncoders = MediaEncoders.movies()) {
-        (self.client, contents, self.encoders) = (client, MediaDecodeEditingSource(client: client), encoders)
-    }
-
-    public func sizeAndDuration(path: String) -> (size: CGSize, duration: Double)? {
-        guard let film = contents.contents(of: URL(fileURLWithPath: path)), let picture = film.picture else { return nil }
-        let shown = picture.transform.transform(NSSize(width: picture.size.width, height: picture.size.height))
-        return (CGSize(width: abs(shown.width), height: abs(shown.height)), film.duration.seconds)
+        (self.client, self.encoders) = (client, encoders)
     }
 
     public func previewImage(path: String, pathExtension _: String, maximumSize: CGSize, seconds: Double,

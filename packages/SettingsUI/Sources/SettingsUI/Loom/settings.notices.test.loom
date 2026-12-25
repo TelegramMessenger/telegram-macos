@@ -1,15 +1,8 @@
 test "toasts outside a screen use the document's texts and end at once" {
-    handle("toast", args: ["birthdaySaved"])
-    expectCall("ui.toast", args: ["Birthday added."], count: 1)
+    handle("toast", args: ["walletUnavailable"])
+    expectCall("ui.toast", args: ["Wallet is currently unavailable."], count: 1)
     expectCall("ui.done", count: 1)
-    expect(noticeText("birthdayFlood", nil) == "Attempts exceeded, please try again later." && noticeText("failed", nil) == "An error occurred, please try again later.")
-}
-
-test "a birthday that could not be saved says why" {
-    handle("toast", args: ["birthdayFlood"])
-    expectCall("ui.toast", args: ["Attempts exceeded, please try again later."], count: 1)
-    handle("toast", args: ["failed"])
-    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expect(noticeText("failed", nil) == "An error occurred, please try again later.")
 }
 
 test "a tone over the limit is explained with the limit" {

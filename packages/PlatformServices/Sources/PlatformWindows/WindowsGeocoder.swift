@@ -166,7 +166,7 @@ public final class WindowsGeocoder: PlatformGeocoder {
 
     public func coordinate(of address: String, completion: @escaping (PlatformCoordinate?) -> Void) -> PlatformObservation {
         guard let normalized = Self.normalizedAddress(address) else {
-            let pending = WindowsPendingRequest<PlatformCoordinate?>(onMain: onMain, completion: completion)
+            let pending = PendingLocationRequest<PlatformCoordinate?>(onMain: onMain, completion: completion)
             pending.finish(nil)
             return pending
         }
@@ -182,7 +182,7 @@ public final class WindowsGeocoder: PlatformGeocoder {
         completion: @escaping (Value?) -> Void,
         start: (@escaping (Value?) -> Void) -> PlatformObservation
     ) -> PlatformObservation {
-        let pending = WindowsPendingRequest<Value?>(onMain: onMain, completion: completion)
+        let pending = PendingLocationRequest<Value?>(onMain: onMain, completion: completion)
         guard pending.keep(schedule(Self.timeout) { [weak pending] in pending?.finish(nil) }) else {
             return pending
         }

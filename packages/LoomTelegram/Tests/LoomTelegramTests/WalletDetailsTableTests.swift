@@ -20,14 +20,12 @@ final class WalletDetailsTableTests: XCTestCase {
         return .record(base)
     }
 
-    private func screen(receipt: Bool = false) throws -> (LoomRuntime, Sink, [[Value]]) {
+    private func screen(receipt: Bool = false) throws -> (LoomRuntime, Sink) {
         let source = """
-        import walletDetails
-        state rows = []
-        Screen { WalletDetailsTable(table: walletDetails.table(rows, 320, \(receipt)), receipt: \(receipt), label: "Details") }
+        state table = ["column": 80, "spoken": "", "rows": []]
+        Screen { WalletDetailsTable(table: table, receipt: \(receipt), label: "Details") }
         """
         let libraries = LoomTelegramLibraries.registry()
-        var calls: [[Value]] = []
         let measured: Value = .record([
             "column": .int(80),
             "spoken": .string("fee: 1"),
@@ -38,17 +36,14 @@ final class WalletDetailsTableTests: XCTestCase {
                 row("loading", ["loading": .bool(true), "value": .string("")]),
             ]),
         ])
-        libraries.implement("walletDetails.table") { args in
-            calls.append(args)
-            return measured
-        }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
         let sink = Sink()
         runtime.delegate = sink
+        runtime.set("table", measured)
         _ = runtime.flush()
         LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 360, height: 800))
-        return (runtime, sink, calls)
+        return (runtime, sink)
     }
 
     private func texts(_ runtime: LoomRuntime) -> [Element] {
@@ -58,8 +53,7 @@ final class WalletDetailsTableTests: XCTestCase {
     }
 
     func testRowsUseMeasuredHeightsAndSharedColumn() throws {
-        let (runtime, _, calls) = try screen()
-        XCTAssertEqual(calls, [[.list([]), .int(320), .bool(false)]])
+        let (runtime, _) = try screen()
         let all = texts(runtime)
         let labels = all.filter { ["recipient", "address", "fee", "loading"].contains($0.style.text) }
         XCTAssertEqual(labels.map { absolute($0).minX }, [32, 32, 32, 32])
@@ -71,7 +65,7 @@ final class WalletDetailsTableTests: XCTestCase {
     }
 
     func testTapsReachTheScreenOnlyForTappableRowsAndThePill() throws {
-        let (runtime, sink, _) = try screen()
+        let (runtime, sink) = try screen()
         var taps: [Element] = []
         runtime.root.forEachDescendant { if $0.style.onTap != nil { taps.append($0) } }
         for target in taps {
@@ -82,8 +76,7 @@ final class WalletDetailsTableTests: XCTestCase {
     }
 
     func testReceiptTintsBothColumns() throws {
-        let (runtime, _, calls) = try screen(receipt: true)
-        XCTAssertEqual(calls.first?.last, .bool(true))
+        let (runtime, _) = try screen(receipt: true)
         var fills: [ColorRef] = []
         runtime.root.forEachDescendant { if $0.kind == .rect, let fill = $0.style.background { fills.append(fill) } }
         XCTAssertTrue(fills.contains(try XCTUnwrap(ColorRef(string: "text@0.043|text@0.157"))))

@@ -412,6 +412,44 @@ import Other
         repo.write("Telegram.xcodeproj/project.pbxproj", project)
         self.assertEqual(found(repo.analyze(), "share_product"), {("Telegram.xcodeproj:Telegram", "ThemeShare")})
 
+    def test_project_names_only_sources_that_exist_and_the_share_extension_imports_what_it_links(self):
+        repo = self.repo
+        repo.package("Base", simple("Base"), repo.swift("Base"))
+        repo.package("Lib", simple("Lib", ["Base"]), repo.swift("Lib", "Base"))
+        repo.package("Wiring", simple("Wiring"), repo.swift("Wiring"))
+        repo.write(lint_deps.BASELINE, {"edges": {"Lib": ["Base"]}})
+        repo.write("Telegram.xcodeproj/project.pbxproj", """{
+        objects = {
+            G1 = { isa = PBXGroup; children = (G2, ); path = "Telegram-Mac"; sourceTree = "<group>"; };
+            G2 = { isa = PBXGroup; children = (F1, F2, ); path = account; sourceTree = "<group>"; };
+            F1 = { isa = PBXFileReference; path = Account.swift; sourceTree = "<group>"; };
+            F2 = { isa = PBXFileReference; path = Gone.swift; sourceTree = "<group>"; };
+            B1 = { isa = PBXBuildFile; fileRef = F1; };
+            S1 = { isa = PBXSourcesBuildPhase; files = (B1, ); };
+\t\tAAAAAAAAAAAAAAAAAAAAAAA1 /* Lib */ = {
+\t\t\tisa = XCSwiftPackageProductDependency;
+\t\t\tproductName = Lib;
+\t\t};
+\t\tBBBBBBBBBBBBBBBBBBBBBBB1 /* TelegramShare */ = {
+\t\t\tisa = PBXNativeTarget;
+\t\t\tbuildPhases = (S1, );
+\t\t\tname = TelegramShare;
+\t\t\tpackageProductDependencies = (
+\t\t\t\tAAAAAAAAAAAAAAAAAAAAAAA1 /* Lib */,
+\t\t\t);
+\t\t};
+        }; }""")
+        source = "Telegram-Mac/account/Account.swift"
+        repo.write(source, "import Foundation\nimport Base\n#if !SHARE\nimport Wiring\n#endif\n")
+        self.assertEqual(found(repo.analyze(), "missing_source"), {("Telegram.xcodeproj", "Telegram-Mac/account/Gone.swift")})
+        self.assertEqual(found(repo.analyze(), "share_import"), set())
+        repo.write("Telegram-Mac/account/Gone.swift", "")
+        self.assertEqual(repo.run("--ci")[0], 0)
+        repo.write(source, "import Lib\nimport Wiring\n")
+        code, output = repo.run("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("doesn't link Wiring", output)
+
     def test_sources_linked_from_submodules_skip_the_unused_check(self):
         repo = self.repo
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))

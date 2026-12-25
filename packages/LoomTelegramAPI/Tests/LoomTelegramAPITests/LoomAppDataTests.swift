@@ -316,7 +316,7 @@ final class LoomAppDataTests: XCTestCase {
             "quota": ["available": true, "left": 2, "minimum": 4], "recipient": ["hasPeer": true, "peerId": "123"]])],
                      actions: ["payments.setTransferAmount(8, true)", "payments.submitTransfer()", "payments.cancelTransfer()",
                          "navigate.transferComment()", "navigate.transferDetails()", "navigate.transferPeer()", #"navigate.walletReceive("anchor")"#,
-                         "app.prepareTransfer()", "app.launchTransfer(false)", "app.refractDiamond([:])", "app.dismissTransfer()"])
+                         "app.prepareTransfer()", "app.launchTransfer(false)", "app.dismissTransfer()"])
         XCTAssertNil(LoomAppDataAction.setTransferAmount.normalized([-1, true]))
         XCTAssertNil(LoomAppDataAction.submitTransfer.normalized(["recipient"]))
     }

@@ -248,9 +248,9 @@ final class DesktopPasteboardTests: XCTestCase {
     }
 
     func testBadFileBytesDoNotRenameOrHideOtherFiles() {
-        let data = Data("file:///tmp/a".utf8) + [0xff] + Data("\r\nfile:///tmp/b\n".utf8)
+        let data = Data("file:///tmp/a".utf8) + [0xff] + Data("\r\nfile:///tmp/a%2fb\nfile:///tmp/b%252Fc\n".utf8)
         clipboard.copyElsewhere(["text/uri-list": data])
-        XCTAssertEqual(pasteboard.filePaths, ["/tmp/b"])
+        XCTAssertEqual(pasteboard.filePaths, ["/tmp/b%2Fc"])
     }
 
     func testUnsafeFileAddressesAreIgnored() {

@@ -3,8 +3,6 @@ import LoomCompiler; import LoomTelegram
 @testable import LoomCore
 @testable import LoomUI
 import XCTest
-@testable import LoomCore
-@testable import LoomUI
 
 typealias TestWindow = NSWindow
 typealias TestHostView = NSView

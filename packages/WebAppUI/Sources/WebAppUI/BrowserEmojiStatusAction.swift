@@ -1,5 +1,6 @@
 import PlatformServices
 import Foundation
+import MiniAppSecurity
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -8,52 +9,11 @@ import InputDataUI; import FeatureNavigation
 import InAppSettings
 
 final class BrowserEmojiStatusAction {
-    enum Failure: String, Error {
-        case invalidEmoji = "SUGGESTED_EMOJI_INVALID"
-        case invalidDuration = "DURATION_INVALID"
-        case userDeclined = "USER_DECLINED"
-        case serverError = "SERVER_ERROR"
-        case unknownError = "UNKNOWN_ERROR"
-    }
-
-    struct Parameters {
-        let fileId: Int64
-        let duration: Int32?
-
-        func expirationDate(timestamp: Int32) -> Result<Int32?, Failure> {
-            guard let duration, duration != 0 else { return .success(nil) }
-            guard let date = Int32(exactly: Int64(timestamp) + Int64(duration)) else { return .failure(.invalidDuration) }
-            return .success(date)
-        }
-    }
-
-    private static func isBooleanNumber(_ number: NSNumber) -> Bool {
-        #if canImport(ObjectiveC)
-        return type(of: number) == type(of: NSNumber(value: true))
-        #else
-        return [66, 99].contains(number.objCType.pointee)
-        #endif
-    }
+    typealias Failure = MiniAppEmojiStatusParameters.Failure
+    typealias Parameters = MiniAppEmojiStatusParameters
 
     static func parse(_ data: [String: Any]?, timestamp: Int32) -> Result<Parameters, Failure> {
-        guard let text = data?["custom_emoji_id"] as? String, let fileId = Int64(text), fileId != 0 else {
-            return .failure(.invalidEmoji)
-        }
-        var duration: Int32?
-        if let value = data?["duration"] {
-            let integer: Int64?
-            if let text = value as? String {
-                integer = Int64(text)
-            } else if let number = value as? NSNumber, !Self.isBooleanNumber(number) {
-                integer = Int64(exactly: number.doubleValue)
-            } else {
-                integer = nil
-            }
-            guard let integer, integer >= 0, let seconds = Int32(exactly: integer) else { return .failure(.invalidDuration) }
-            duration = seconds == 0 ? nil : seconds
-        }
-        let parameters = Parameters(fileId: fileId, duration: duration)
-        return parameters.expirationDate(timestamp: timestamp).map { _ in parameters }
+        MiniAppBridgeRules.parseEmojiStatus(data, timestamp: timestamp)
     }
 
     private enum Phase {

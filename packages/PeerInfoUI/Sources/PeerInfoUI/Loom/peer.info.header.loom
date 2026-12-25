@@ -404,6 +404,7 @@ func headerIdentityGeometryAligned(d, alignment) {
     let ratingBoxOffset = (d.ratingH * (1 - ratingFraction)) / 2
     return [
         "progress": progress, "moving": !resting,
+        "above": inlineTop - pinnedTop, "distance": pinDistance, "statusRowX": statusRowX, "ratingTop": statusTop + (statusRowH - d.ratingH * ratingFraction) / 2,
         "badgeScale": badgeScale, "titleScale": titleScale, "ratingFraction": ratingFraction,
         "leftX": nameX, "leftY": nameTop + headerSnap((nameH - d.leftH * badgeScale) / 2, d.scale, resting) - 1,
         "nameX": nameX + leftInset, "nameY": nameTop + namePadY,
@@ -418,6 +419,22 @@ func headerIdentityGeometryAligned(d, alignment) {
     ]
 }
 
+let headerPathReach = 2000
+let headerPathSteps = 8
+
+func headerIdentityPath(d, alignment, g, home) {
+    let above = [g.distance + headerPathReach] + map(range(headerPathSteps + 1), i => g.distance * (1 - i / headerPathSteps)) + (d.navH <= 0 ? [0 - headerPathReach] : [])
+    let way = map(above, a => headerIdentityGeometryAligned([...d, "top": d.top + a - g.above], alignment))
+    return ["at": map(above, a => home - d.top + g.above - a),
+        "leftX": map(way, w => w.leftX), "leftY": map(way, w => w.leftY), "badgeScale": map(way, w => w.badgeScale),
+        "nameX": map(way, w => w.nameX - 2 * w.titleScale), "nameY": map(way, w => w.nameY - 3 * w.titleScale), "titleScale": map(way, w => w.titleScale),
+        "rightX": map(way, w => w.rightX), "rightY": map(way, w => w.rightY),
+        "statusX": map(way, w => w.statusX - 2), "statusY": map(way, w => w.statusY - 3),
+        "showX": map(way, w => w.showX), "showY": map(way, w => w.showY),
+        "ratingX": map(way, w => w.statusRowX), "ratingY": map(way, w => w.ratingTop),
+        "ratingScale": map(way, w => w.ratingFraction), "ratingAlpha": map(way, w => w.ratingFraction)]
+}
+
 let headerSubtitleSlideDuration = 0.4
 let headerSubtitleFadeDuration = 0.24
 let headerSubtitleFadeShift = 2.5
@@ -429,38 +446,41 @@ func headerSubtitleFadeSince(fade, previous) {
         ? fade.now - headerSubtitleFadeDuration + elapsed : fade.now
 }
 
-component HeaderIdentity(record, width, height, visible = true) {
+component HeaderIdentity(record, width, height, visible = true, scroll = 0, home = 0) {
     let d = record
     ProfileIdentityAlignment {
         slot align(leading) {
             let g = headerIdentityGeometryAligned(d, leading)
+            let path = headerIdentityPath(d, leading, g, home)
             ZStack(alignment: .topLeading) {
                 if d.leftW > 0 && d.left != nil {
                     HeaderBadge(id: "left", badge: d.left, x: g.leftX, y: g.leftY, w: d.leftW, h: d.leftH, scale: g.badgeScale, moving: g.moving)
+                        .scrollPath(offset: scroll, at: path.at, x: path.leftX, y: path.leftY, scale: path.badgeScale)
                 }
                 if d.name != nil {
                     HeaderIdentityText(t: d.name, x: g.nameX, y: g.nameY, id: "peerHeader:identity:name", selectable: true, scale: g.titleScale, moving: g.moving).onLink {}
+                        .scrollPath(offset: scroll, at: path.at, x: path.nameX, y: path.nameY, scale: path.titleScale)
                 }
                 if d.rightW > 0 {
                     if d.rightArt != nil {
                         if d.rightArt.route != nil {
                             HeaderBadgeImage(art: d.rightArt, w: d.rightW, h: d.rightH, scale: g.badgeScale)
                                 .margin(leading: g.moving ? 0 : g.rightX, top: g.moving ? 0 : g.rightY)
-                                .offset(x: g.moving ? g.rightX : 0, y: g.moving ? g.rightY : 0)
+                                .offset(x: g.moving ? g.rightX : 0, y: g.moving ? g.rightY : 0).scrollPath(offset: scroll, at: path.at, x: path.rightX, y: path.rightY, scale: path.badgeScale)
                                 .pressScale(1.03).onTap { if d.rightArt.route == "badgeTooltip" { ui.tooltip("peerHeader:identity:right", d.rightArt.tooltip, ["link": "identityBadgeLink"]) } else if d.rightArt.route != "" { ui.publish(["identity", d.rightArt.route]) } }
                                 .accessibility(d.rightArt.label, role: "button").id("peerHeader:identity:right")
                         } else {
                             HeaderBadgeImage(art: d.rightArt, w: d.rightW, h: d.rightH, scale: g.badgeScale)
                                 .margin(leading: g.moving ? 0 : g.rightX, top: g.moving ? 0 : g.rightY)
-                                .offset(x: g.moving ? g.rightX : 0, y: g.moving ? g.rightY : 0)
+                                .offset(x: g.moving ? g.rightX : 0, y: g.moving ? g.rightY : 0).scrollPath(offset: scroll, at: path.at, x: path.rightX, y: path.rightY, scale: path.badgeScale)
                                 .accessibility(d.rightArt.label, role: "image").id("peerHeader:identity:right")
                         }
                     } else if d.right != nil {
                         if d.right.route != nil {
-                            HeaderBadge(id: "right", badge: d.right, x: g.rightX, y: g.rightY, w: d.rightW, h: d.rightH, scale: g.badgeScale, moving: g.moving)
+                            HeaderBadge(id: "right", badge: d.right, x: g.rightX, y: g.rightY, w: d.rightW, h: d.rightH, scale: g.badgeScale, moving: g.moving).scrollPath(offset: scroll, at: path.at, x: path.rightX, y: path.rightY, scale: path.badgeScale)
                                 .pressScale(1.03).onTap { if d.right.route == "badgeTooltip" { ui.tooltip("peerHeader:identity:right", d.right.tooltip, ["link": "identityBadgeLink"]) } else if d.right.route != "" { ui.publish(["identity", d.right.route]) } }
                         } else {
-                            HeaderBadge(id: "right", badge: d.right, x: g.rightX, y: g.rightY, w: d.rightW, h: d.rightH, scale: g.badgeScale, moving: g.moving)
+                            HeaderBadge(id: "right", badge: d.right, x: g.rightX, y: g.rightY, w: d.rightW, h: d.rightH, scale: g.badgeScale, moving: g.moving).scrollPath(offset: scroll, at: path.at, x: path.rightX, y: path.rightY, scale: path.badgeScale)
                         }
                     }
                 }
@@ -468,6 +488,7 @@ component HeaderIdentity(record, width, height, visible = true) {
                     HeaderRating(art: d.rating, w: d.ratingW, h: d.ratingH, fraction: g.ratingFraction, backing: d.scale)
                         .margin(leading: g.moving ? 0 : g.ratingX, top: g.moving ? 0 : g.ratingY)
                         .offset(x: g.moving ? g.ratingX : 0, y: g.moving ? g.ratingY : 0)
+                        .scrollPath(offset: scroll, at: path.at, x: path.ratingX, y: path.ratingY, scale: path.ratingScale, opacity: path.ratingAlpha)
                         .opacity(g.ratingFraction)
                         .pressScale(1.03).onTap {
                             if d.rating.peerId != nil { ui.modal("peerinfo.rating", ["peerId": d.rating.peerId, "backingScale": d.scale], "") }
@@ -493,7 +514,7 @@ component HeaderIdentity(record, width, height, visible = true) {
                 ZStack(alignment: .topLeading) {
                     if d.status != nil {
                         if d.topicTap {
-                            HeaderIdentityText(t: d.status, x: g.statusX, y: g.statusY, id: "peerHeader:identity:status", selectable: false, moving: g.moving)
+                            HeaderIdentityText(t: d.status, x: g.statusX, y: g.statusY, id: "peerHeader:identity:status", selectable: false, moving: g.moving).scrollPath(offset: scroll, at: path.at, x: path.statusX, y: path.statusY)
                                 .pressScale(1.03).onTap { ui.publish(["identity", "topics"]) }
                         } else {
                             ZStack(alignment: .topLeading) {
@@ -501,7 +522,7 @@ component HeaderIdentity(record, width, height, visible = true) {
                                     .keyframes(opacity: d.slide == nil ? [] : [0, 1], duration: 0.3, curve: "easeInEaseOut", restart: d.slide.serial ?? 0)
                             }.frame(width: d.status.w + 4, height: d.status.h + 6)
                                 .margin(leading: g.moving ? 0 : g.statusX - 2, top: g.moving ? 0 : g.statusY - 3)
-                                .offset(x: g.moving ? g.statusX - 2 : 0, y: g.moving ? g.statusY - 3 : 0)
+                                .offset(x: g.moving ? g.statusX - 2 : 0, y: g.moving ? g.statusY - 3 : 0).scrollPath(offset: scroll, at: path.at, x: path.statusX, y: path.statusY)
                                 .keyframes(x: d.slide == nil ? [] : [d.slide.direction * 100, 0], duration: headerSubtitleSlideDuration, curve: cubicBezier(0.380, 0.700, 0.125, 1), restart: d.slide.serial ?? 0)
                         }
                     }
@@ -523,7 +544,7 @@ component HeaderIdentity(record, width, height, visible = true) {
                         ProfileStatusPill(title: d.show.title, font: d.show.font, ink: d.show.color, fill: d.show.fill,
                                           width: d.show.w, height: d.show.h)
                             .margin(leading: g.moving ? 0 : g.showX, top: g.moving ? 0 : g.showY)
-                            .offset(x: g.moving ? g.showX : 0, y: g.moving ? g.showY : 0)
+                            .offset(x: g.moving ? g.showX : 0, y: g.moving ? g.showY : 0).scrollPath(offset: scroll, at: path.at, x: path.showX, y: path.showY)
                             .pressScale(1.03)
                             .onTap { ui.publish(["identity", "show"]) }.accessibility(d.show.title, role: "button").id("peerHeader:identity:show")
                     }
@@ -688,6 +709,7 @@ component HeaderAvatar(d, release = nil, morph = nil, light = nil) {
     let topic = d.topicFrame
     let tap = d.editing == true ? "" : headerAvatarTap(d)
     let move = d.move == true ? 0.2 : 0
+    let shrinks = d.scroll != nil && (d.scroll.unique || d.scroll.emoji) && d.expanded != true && (morph == nil || morph.closing != true)
     ZStack(alignment: .topLeading) {
         ProfileAvatarFrame(width: d.w, height: d.h, move: move, interactive: d.expanded != true && d.editing != true) {
             ZStack(alignment: .topLeading) {
@@ -718,6 +740,7 @@ component HeaderAvatar(d, release = nil, morph = nil, light = nil) {
             .accessibility(headerAvatarLabel(d), role: "button")
             .id("peerHeader:avatar")
     }.frame(width: d.w, height: d.h).scale(d.scale)
+        .scrollPath(offset: d.scroll.offset, at: shrinks ? [0, d.scroll.height] : [], x: [0, d.w / 2], y: [0, d.h / 2], scale: [1, 0])
         .keyframes(scale: release != nil && release.run > 0 ? [release.from, 1] : [], duration: 0.2, curve: "easeOut", restart: release.run ?? 0)
         .margin(leading: d.x, top: d.y)
         .animation(duration: move, curve: "easeOut")

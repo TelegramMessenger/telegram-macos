@@ -18,7 +18,7 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
         self.cpuSeconds = cpuSeconds
     }
 
-    public static func install(directory: URL? = nil, services: (IsolatedBackend) -> PlatformServicing = { Platform.headless(isolatedHelpers: $0, input: Platform.current.input) }) {
+    public static func install(directory: URL? = nil, services: (IsolatedBackend) -> PlatformServicing = { Platform.headless(isolatedHelpers: $0, input: Platform.current.input, fonts: Platform.current.fonts) }) {
         Platform.install(services(ProcessIsolatedBackend(directory: directory ?? IsolatedHelper.programs)))
     }
 

@@ -56,7 +56,7 @@ private final class GIFDisplay: GIFDisplayTarget {
     func stopRequestingMediaData() { video?.stopRequestingMediaData() }
     func requestMediaDataWhenReady(on queue: DispatchQueue, using block: @escaping @Sendable () -> Void) { video?.requestMediaDataWhenReady(on: queue, using: block) }
     func setAffineTransform(_ transform: CGAffineTransform) {
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         layer.setAffineTransform(transform)
         #else
         DispatchQueue.main.async { [layer] in layer.setAffineTransform(transform) }
@@ -67,7 +67,7 @@ private final class GIFDisplay: GIFDisplayTarget {
 
 func makeGIFDisplay(_ layer: LoomVideoLayer) -> any GIFDisplayTarget { GIFDisplay(layer) }
 
-#if !os(macOS)
+#if !os(macOS) || LOOM_PORTABLE
 extension SimpleLayer {
     func disableActions() {}
 }

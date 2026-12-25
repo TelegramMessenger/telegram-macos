@@ -201,7 +201,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         if let peer = context.myPeer { images.update([peer]) }
 
         if isPreview, subjectCollectible == nil {
-            actionsDisposable.add(((AppActions.perform(.walletAppPasslock, context) ?? .single(false))
+            actionsDisposable.add((context.sharedContext.isPasscodeLocked
             |> filter { $0 }
             |> deliverOnMainQueue).start(next: { [weak self] _ in
                 self?.invalidateCommentSession()
@@ -614,7 +614,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
                     _ = self.screen?.handle("transferLeaves")
                 }) : nil
                 #else
-                let source: WalletSendTransferAnimationSource? = nil
+                let source: DiamondFlight? = nil
                 #endif
                 if !transferAnimation(presentationId, source) {
                     source?.discard()

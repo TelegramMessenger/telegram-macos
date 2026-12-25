@@ -19,22 +19,20 @@ public enum DocumentInlineMarkdownParser {
             encoding = .utf8
             bytes = data
         }
-        guard let decoded = String(data: bytes, encoding: encoding), decoded.utf16.count <= DocumentTextPolicy.maximumTextUnits else { return nil }
-        guard lockdown?.isValid != false else { return nil }
-        let input: String
+        guard let decoded = String(data: bytes, encoding: encoding) else { return nil }
+        let input: [UInt8]
         if let lockdown {
             guard let sanitized = DocumentLockdownMarkdown.sanitize(decoded, labels: lockdown) else { return nil }
-            input = sanitized
+            input = Array(sanitized.utf8)
         } else {
-            input = decoded
+            input = Array(decoded.utf8)
         }
-        guard input.utf16.count <= DocumentTextPolicy.maximumTextUnits else { return nil }
+        guard Output.units(input[...]) <= DocumentTextPolicy.maximumTextUnits else { return nil }
         var source = Source(input, holdsBackOpeningMarks: display && arriving)
         let chars = source.chars
         let count = chars.count
         let markers = DocumentInlineMarkdownParser.markers
-        var out: [UInt16] = []
-        out.reserveCapacity(count)
+        var out = Output(capacity: count)
         var entities: [Entity] = []
         var i = 0
         var atLineStart = true
@@ -42,16 +40,18 @@ public enum DocumentInlineMarkdownParser {
 
         while i < count {
             var plainEnd = i
-            while plainEnd < count && (chars[plainEnd] >= 128 || !markers[Int(chars[plainEnd])]) {
-                if chars[plainEnd] <= space || chars[plainEnd] >= 128 {
+            while plainEnd < count {
+                let byte = chars[plainEnd]
+                guard byte >= 128 || !markers[Int(byte)] else { break }
+                if byte <= space || byte >= 128 {
                     isInLink = false
-                } else if chars[plainEnd] == colon && source.matches(schemeEnd, at: plainEnd) {
+                } else if byte == colon && source.matches(schemeEnd, at: plainEnd) {
                     isInLink = true
                 }
                 plainEnd += 1
             }
             if plainEnd > i {
-                out.append(contentsOf: chars[i ..< plainEnd])
+                out.append(chars[i ..< plainEnd])
                 atLineStart = chars[plainEnd - 1] == newline
                 i = plainEnd
                 continue
@@ -78,10 +78,10 @@ public enum DocumentInlineMarkdownParser {
                             end -= 1
                         }
                     }
-                    let begin = out.count
-                    out.append(contentsOf: chars[start ..< end])
-                    if out.count > begin {
-                        entities.append(Entity(range: begin ..< out.count, type: .Pre(language: language)))
+                    let begin = out.units
+                    out.append(chars[start ..< end])
+                    if out.units > begin {
+                        entities.append(Entity(range: begin ..< out.units, type: .Pre(language: language)))
                     }
                     i = closing == nil ? count : close + 3
                     atLineStart = false
@@ -95,10 +95,10 @@ public enum DocumentInlineMarkdownParser {
                 }
                 if level < count && chars[level] == space {
                     let lineEnd = chars[level...].firstIndex(of: newline) ?? count
-                    let begin = out.count
-                    out.append(contentsOf: chars[level + 1 ..< lineEnd])
-                    if out.count > begin {
-                        entities.append(Entity(range: begin ..< out.count, type: .Bold))
+                    let begin = out.units
+                    out.append(chars[level + 1 ..< lineEnd])
+                    if out.units > begin {
+                        entities.append(Entity(range: begin ..< out.units, type: .Bold))
                     }
                     i = lineEnd
                     atLineStart = false
@@ -106,10 +106,10 @@ public enum DocumentInlineMarkdownParser {
                 }
             }
             if chars[i] == backtick, let close = source.find(codeMark, slot: codeSlot, from: i + 1, stopAtNewline: true), close > i + 1 {
-                let begin = out.count
-                out.append(contentsOf: chars[i + 1 ..< close])
-                if !isBareUrl(source.string(i + 1 ..< close)) {
-                    entities.append(Entity(range: begin ..< out.count, type: .Code))
+                let begin = out.units
+                out.append(chars[i + 1 ..< close])
+                if chars[i + 1] != letterH || !isBareUrl(source.string(i + 1 ..< close)) {
+                    entities.append(Entity(range: begin ..< out.units, type: .Code))
                 }
                 i = close + 1
                 atLineStart = false
@@ -118,47 +118,48 @@ public enum DocumentInlineMarkdownParser {
             if atLineStart && source.matches(quote, at: i) {
                 let lineEnd = chars[i...].firstIndex(of: newline) ?? count
                 if lineEnd > i + 2 {
-                    let begin = out.count
-                    out.append(contentsOf: chars[i + 2 ..< lineEnd])
-                    entities.append(Entity(range: begin ..< out.count, type: .BlockQuote(isCollapsed: false)))
+                    let begin = out.units
+                    out.append(chars[i + 2 ..< lineEnd])
+                    entities.append(Entity(range: begin ..< out.units, type: .BlockQuote(isCollapsed: false)))
                     i = lineEnd
                     atLineStart = false
                     continue
                 }
             }
             if let marker = wrapped.firstIndex(where: { source.matches($0.0, at: i) }), wrapped[marker].0 != italic || !isInLink && !source.isNameCharacter(at: i - 1), let close = source.find(wrapped[marker].0, slot: wrappedSlot + marker, from: i + 2, stopAtNewline: true), close > i + 2 {
-                let begin = out.count
-                out.append(contentsOf: chars[i + 2 ..< close])
-                entities.append(Entity(range: begin ..< out.count, type: wrapped[marker].1))
+                let begin = out.units
+                out.append(chars[i + 2 ..< close])
+                entities.append(Entity(range: begin ..< out.units, type: wrapped[marker].1))
                 i = close + 2
                 atLineStart = false
                 continue
             }
             if chars[i] == openBracket, let middle = source.find(linkMiddle, slot: linkMiddleSlot, from: i + 1, stopAtNewline: true), middle > i + 1, source.labelStart(end: middle, from: i) == i, let close = source.linkEnd(open: middle + 1) {
                 let written = source.linkDestination(middle + 2 ..< close)
-                let begin = out.count
-                out.append(contentsOf: chars[i + 1 ..< middle])
+                let begin = out.units
+                out.append(chars[i + 1 ..< middle])
                 if let url = translatedLink(written) {
-                    entities.append(Entity(range: begin ..< out.count, type: .TextUrl(url: url)))
+                    entities.append(Entity(range: begin ..< out.units, type: .TextUrl(url: url)))
                 }
                 i = close + 1
                 atLineStart = false
                 continue
             }
-            out.append(chars[i])
+            out.append(chars[i ... i])
             atLineStart = chars[i] == newline
             i += 1
         }
 
-        let text = String(decoding: out, as: UTF16.self)
+        let text = String(decoding: out.bytes, as: UTF8.self)
         let takenCount = entities.count
-        let lastCloser = arriving ? out.lastIndex(of: 41) ?? -1 : -1
+        lazy var written = Array(text.utf16)
+        lazy var lastCloser = written.lastIndex(of: 41) ?? -1
         for match in TextDetector.matches(in: text, links: true, phoneNumbers: false) {
             let range = match.range
             guard !overlaps(entities, count: takenCount, range), let url = match.url, let safe = translatedLink(url) else { continue }
-            if arriving, safe.lowercased().hasPrefix("tg:"), range.upperBound == out.count { continue }
+            if arriving, safe.lowercased().hasPrefix("tg:"), range.upperBound == out.units { continue }
             if arriving, url.lowercased().hasPrefix("tg:"), range.lowerBound >= 2,
-               out[range.lowerBound - 2] == 93, out[range.lowerBound - 1] == 40,
+               written[range.lowerBound - 2] == 93, written[range.lowerBound - 1] == 40,
                lastCloser < range.upperBound { continue }
             entities.append(Entity(range: range, type: .TextUrl(url: safe)))
             guard entities.count <= DocumentTextPolicy.maximumRuns else { return nil }
@@ -201,8 +202,28 @@ public enum DocumentInlineMarkdownParser {
         }
     }
 
+    private struct Output {
+        private(set) var bytes: [UInt8] = []
+        private(set) var units = 0
+
+        init(capacity: Int) {
+            bytes.reserveCapacity(capacity)
+        }
+
+        mutating func append(_ part: ArraySlice<UInt8>) {
+            bytes.append(contentsOf: part)
+            units += Self.units(part)
+        }
+
+        static func units(_ bytes: ArraySlice<UInt8>) -> Int {
+            var units = 0
+            for byte in bytes { units &+= (byte & 0xc0 == 0x80 ? 0 : 1) &+ (byte < 0xf0 ? 0 : 1) }
+            return units
+        }
+    }
+
     private struct Source {
-        let chars: [UInt16]
+        let chars: [UInt8]
         private var scanFrom: [Int]
         private var scanUntil: [Int]
         private var scanResult: [Int]
@@ -210,30 +231,30 @@ public enum DocumentInlineMarkdownParser {
         private var linkEnds: [Int: Int] = [:]
         private var label: (end: Int, start: Int?)?
 
-        init(_ input: String, holdsBackOpeningMarks: Bool) {
-            var units = Array(input.utf16)
+        init(_ input: [UInt8], holdsBackOpeningMarks: Bool) {
+            var input = input
             if holdsBackOpeningMarks {
                 var marks = 0
-                while marks < 3 && marks < units.count && units[units.count - 1 - marks] == backtick {
+                while marks < 3 && marks < input.count && input[input.count - 1 - marks] == backtick {
                     marks += 1
                 }
                 if marks == 1 || marks == 2 {
-                    var before = units.count - marks - 1
-                    while before >= 0 && (units[before] == space || units[before] == tab) {
+                    var before = input.count - marks - 1
+                    while before >= 0 && (input[before] == space || input[before] == tab) {
                         before -= 1
                     }
-                    if before < 0 || units[before] == newline {
-                        units.removeLast(marks)
+                    if before < 0 || input[before] == newline {
+                        input.removeLast(marks)
                     }
                 }
             }
-            chars = units
+            chars = input
             scanFrom = Array(repeating: 0, count: slotCount)
             scanUntil = Array(repeating: -1, count: slotCount)
             scanResult = Array(repeating: -1, count: slotCount)
         }
 
-        func matches(_ token: [UInt16], at index: Int) -> Bool {
+        func matches(_ token: [UInt8], at index: Int) -> Bool {
             guard index + token.count <= chars.count else {
                 return false
             }
@@ -250,7 +271,7 @@ public enum DocumentInlineMarkdownParser {
             return (48 ... 57).contains(chars[index]) || (65 ... 90).contains(chars[index]) || (97 ... 122).contains(chars[index])
         }
 
-        mutating func find(_ token: [UInt16], slot: Int, from index: Int, stopAtNewline: Bool) -> Int? {
+        mutating func find(_ token: [UInt8], slot: Int, from index: Int, stopAtNewline: Bool) -> Int? {
             if index >= scanFrom[slot] && index <= scanUntil[slot] {
                 return scanResult[slot] < 0 ? nil : scanResult[slot]
             }
@@ -322,21 +343,20 @@ public enum DocumentInlineMarkdownParser {
 
         func linkDestination(_ range: Range<Int>) -> String {
             guard chars[range].contains(backslash) else { return string(range) }
-            var units: [UInt16] = []
+            var bytes: [UInt8] = []
             var i = range.lowerBound
             while i < range.upperBound {
                 if isDestinationEscape(at: i) { i += 1 }
-                units.append(chars[i])
+                bytes.append(chars[i])
                 i += 1
             }
-            return String(decoding: units, as: UTF16.self)
+            return String(decoding: bytes, as: UTF8.self)
         }
 
         private func isLinkSeparator(at index: Int) -> Bool {
             let unit = chars[index]
             if unit < 128 { return unit <= space || unit == 127 }
-            if let scalar = Unicode.Scalar(unit) { return DocumentTextPolicy.linkSeparators.contains(scalar) }
-            return string(index ..< min(index + 2, chars.count)).unicodeScalars.first.map(DocumentTextPolicy.linkSeparators.contains) == true
+            return unit >= 0xc0 && string(index ..< min(index + 4, chars.count)).unicodeScalars.first.map(DocumentTextPolicy.linkSeparators.contains) == true
         }
 
         private func isDestinationEscape(at index: Int) -> Bool {
@@ -354,7 +374,7 @@ public enum DocumentInlineMarkdownParser {
         }
 
         func string(_ range: Range<Int>) -> String {
-            String(decoding: chars[range], as: UTF16.self)
+            String(decoding: chars[range], as: UTF8.self)
         }
     }
 
@@ -450,26 +470,41 @@ public enum DocumentInlineMarkdownParser {
     }
 
     public static func wantsPage(_ input: String) -> Bool {
-        let bytes = input.utf8
-        var next: String.Index? = bytes.startIndex
+        wantsPage(Array(input.utf8))
+    }
+
+    private static func wantsPage(_ bytes: [UInt8]) -> Bool {
+        var next = 0
         var inFence = false
         var listItems = 0
         var previousHadPipe = false
-        while let start = next {
-            var end = start
-            var previous: UInt8 = 0
+        while next < bytes.count {
+            let start = next
             var hasPipe = false
             var hasMathMark = false
-            while end < bytes.endIndex {
-                let byte = bytes[end]
-                if byte == 10 && previous != 13 { break }
-                if byte == 124 { hasPipe = true }
-                if byte == 36 || byte == 92 { hasMathMark = true }
-                previous = byte
-                end = bytes.index(after: end)
+            while next < bytes.count {
+                let byte = bytes[next]
+                if byte < 128 && lineMarks[Int(byte)] {
+                    if byte == newline {
+                        if next == start || bytes[next - 1] != carriageReturn { break }
+                    } else if byte == pipe {
+                        hasPipe = true
+                    } else {
+                        hasMathMark = true
+                    }
+                }
+                next += 1
             }
-            let line = input[start ..< end]
-            next = end < bytes.endIndex ? bytes.index(after: end) : nil
+            let end = next
+            next += 1
+            let opening = bytes[start ..< end].first { $0 > space } ?? 0
+            let opens = opening >= 128 || blockMarks[Int(opening)]
+            guard opens || !inFence else { continue }
+            guard opens || hasPipe || hasMathMark else {
+                previousHadPipe = false
+                continue
+            }
+            let line = String(decoding: bytes[start ..< end], as: UTF8.self)[...]
             if isFenceLine(line) {
                 inFence.toggle()
                 continue
@@ -505,36 +540,39 @@ public enum DocumentInlineMarkdownParser {
         return (text.hasPrefix("http://") || text.hasPrefix("https://")) && text.count > 8 && !text.contains(where: { $0.isWhitespace })
     }
 
-    private static let newline: UInt16 = 10
-    private static let carriageReturn: UInt16 = 13
-    private static let tab: UInt16 = 9
-    private static let space: UInt16 = 32
-    private static let hash: UInt16 = 35
-    private static let colon: UInt16 = 58
-    private static let backtick: UInt16 = 96
-    private static let openBracket: UInt16 = 91
-    private static let closeBracket: UInt16 = 93
-    private static let backslash: UInt16 = 92
-    private static let openParen: UInt16 = 40
-    private static let closeParen: UInt16 = 41
-    private static let fence: [UInt16] = Array("```".utf16)
-    private static let bold: [UInt16] = Array("**".utf16)
-    private static let italic: [UInt16] = Array("__".utf16)
-    private static let quote: [UInt16] = Array("> ".utf16)
-    private static let wrapped: [([UInt16], Entity.Kind)] = [(bold, .Bold), (italic, .Italic), (Array("~~".utf16), .Strikethrough), (Array("||".utf16), .Spoiler)]
-    private static let schemeEnd: [UInt16] = Array("://".utf16)
-    private static let linkMiddle: [UInt16] = Array("](".utf16)
-    private static let codeMark: [UInt16] = [backtick]
+    private static let newline: UInt8 = 10
+    private static let carriageReturn: UInt8 = 13
+    private static let tab: UInt8 = 9
+    private static let space: UInt8 = 32
+    private static let hash: UInt8 = 35
+    private static let colon: UInt8 = 58
+    private static let backtick: UInt8 = 96
+    private static let openBracket: UInt8 = 91
+    private static let letterH: UInt8 = 104
+    private static let closeBracket: UInt8 = 93
+    private static let backslash: UInt8 = 92
+    private static let openParen: UInt8 = 40
+    private static let dollar: UInt8 = 36
+    private static let pipe: UInt8 = 124
+    private static let closeParen: UInt8 = 41
+    private static let fence: [UInt8] = Array("```".utf8)
+    private static let bold: [UInt8] = Array("**".utf8)
+    private static let italic: [UInt8] = Array("__".utf8)
+    private static let quote: [UInt8] = Array("> ".utf8)
+    private static let wrapped: [([UInt8], Entity.Kind)] = [(bold, .Bold), (italic, .Italic), (Array("~~".utf8), .Strikethrough), (Array("||".utf8), .Spoiler)]
+    private static let schemeEnd: [UInt8] = Array("://".utf8)
+    private static let linkMiddle: [UInt8] = Array("](".utf8)
+    private static let codeMark: [UInt8] = [backtick]
     private static let fenceSlot = 0
     private static let codeSlot = 1
     private static let linkMiddleSlot = 2
     private static let wrappedSlot = 3
     private static let slotCount = wrappedSlot + wrapped.count
-    private static let markers: [Bool] = {
-        var table = Array(repeating: false, count: 128)
-        for unit in [backtick, hash, openBracket, quote[0]] + wrapped.map({ $0.0[0] }) where unit < 128 {
-            table[Int(unit)] = true
-        }
-        return table
-    }()
+    private static let markers = table([backtick, hash, openBracket, quote[0]] + wrapped.map { $0.0[0] })
+    private static let blockMarks = table(Array("`#-*+0123456789".utf8))
+    private static let lineMarks = table([newline, pipe, dollar, backslash])
+
+    private static func table(_ marks: [UInt8]) -> [Bool] {
+        (0 ..< 128).map { marks.contains($0) }
+    }
 }

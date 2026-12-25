@@ -35,12 +35,6 @@ extension LoomClusterLine {
     func offset(at index: Int) -> CGFloat { caret(at: index).primary }
 }
 
-extension LoomClusterBreaker {
-    func lineBreak(from start: Int, width: CGFloat) -> Int { suggestedCount(at: start, width: width) }
-    func clusterBreak(from start: Int, width: CGFloat) -> Int { clusterEnd(at: start, width: width) - start + 1 }
-    func line(_ range: NSRange) -> LoomClusterLine { line(at: range.location, count: range.length) }
-}
-
 extension LoomFont {
     func scriptMetrics(of text: String, range: NSRange) -> (ascent: CGFloat, descent: CGFloat) { (ascender, -descender) }
 }

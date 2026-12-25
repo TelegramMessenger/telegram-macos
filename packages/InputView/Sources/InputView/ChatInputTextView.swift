@@ -55,6 +55,7 @@ public protocol ChatInputTextViewDelegate: AnyObject {
     func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool
     func inputViewMaybeClosed() -> Bool
     
+    var acceptsPastedImages: Bool { get }
     func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool
     
@@ -304,13 +305,17 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         Platform.current.compositor.commit()
     }
     
-    private func endCustomEmojiBeforeTyping() {
-        guard self.textView.typingAttributes[TextInputAttributes.customEmoji] != nil else { return }
-        self.textView.typingAttributes[TextInputAttributes.customEmoji] = nil
+    private func endObjectsBeforeTyping(at location: Int) {
+        let ended = [TextInputAttributes.customEmoji, TextInputAttributes.textMention, TextInputAttributes.textUrl, TextInputAttributes.formattedDate].filter { key in
+            guard self.textView.typingAttributes[key] != nil else { return false }
+            guard key != TextInputAttributes.customEmoji, 1 ... max(1, self.customTextStorage.length) ~= location, self.customTextStorage.length > 0 else { return true }
+            return self.customTextStorage.attribute(key, at: location - 1, effectiveRange: nil) == nil
+        }
+        for key in ended { self.textView.typingAttributes[key] = nil }
     }
 
     public func editorSelectionChanged() {
-        self.endCustomEmojiBeforeTyping()
+        self.endObjectsBeforeTyping(at: self.textView.selectedRange().location)
         if self.isPreservingSelection {
             return
         }
@@ -329,6 +334,13 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     public var alignsCaretToText = false
     public var textAnchorHeight: CGFloat?
     public var animatesTextPlacement = false
+    private var laidOutEmpty = true
+
+    private var emptyTextShift: CGFloat {
+        guard customTextStorage.length == 0 else { return 0 }
+        let caret = textView.caretRect(at: 0)
+        return rightToLeftInterface ? layout.size.width - caret.maxX : -caret.minX
+    }
 
     private lazy var viewportPresentation = EditableViewportPresentation()
 
@@ -342,17 +354,17 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     }
 
     public func updateLayout(size: CGSize, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
-        let movingCaret = alignsCaretToText && (customTextStorage.length == 0 || editorMount.view.frame.minX != 0)
+        let isEmpty = customTextStorage.length == 0, movingCaret = alignsCaretToText && (isEmpty || laidOutEmpty)
+        laidOutEmpty = isEmpty
         let layout = viewportPresentation?.layout(for: size, textHeight: textHeight, anchor: textAnchorHeight,
                                                    allowsAnimation: animatesTextPlacement && !movingCaret, animatedTransition: transition.isAnimated,
                                                    textAttached: textView.surface.hostWindow != nil, emojiAttached: containerView.window != nil)
         let viewportFrame = CGRect(origin: .zero, size: size)
         let contentRect = layout?.document ?? viewportFrame
         var textRect = layout?.text ?? viewportFrame
-        if alignsCaretToText, customTextStorage.length == 0 {
+        textRect.origin.x = emptyTextShift
+        if alignsCaretToText, isEmpty {
             let caret = textView.caretRect(at: 0)
-            let padding = textView.layout.linePadding
-            textRect.origin.x += rightToLeftInterface ? padding : -padding
             textRect.origin.y = round(textRect.midY - caret.height / 2) - caret.minY
         }
         if containerView.frame != contentRect { containerView.frame = contentRect }
@@ -510,7 +522,7 @@ extension ChatInputTextView {
                 return false
             }
         }
-        self.endCustomEmojiBeforeTyping()
+        self.endObjectsBeforeTyping(at: affectedCharRange.location)
         self.updateTypingForegroundColor()
         return true
     }
@@ -749,6 +761,8 @@ extension ChatInputTextView {
         textView.caretColor = theme.indicatorColor
         textView.backgroundColor = theme.backgroundColor.withAlphaComponent(0.01)
         textView.selectionColor = theme.selectingColor
+        let shift = emptyTextShift
+        if editorView.frame.minX != shift { editorView.setFrameOrigin(CGPoint(x: shift, y: editorView.frame.minY)) }
 
         if duringInsertion || defersOverlayLayout {
             needsOverlayLayout = true
@@ -1151,7 +1165,7 @@ extension ChatInputTextView {
             { delegate.inputViewProcessPastepoard(pasteboard) }
         }
         return routing.handle(pasteCommand: pasteCommand, hasRichType: hasRichType, offerImport: offerImport, checkImage: {
-            pasteboard.canReadImage
+            self.canPasteAttachment(from: pasteboard)
         }, insertPlain: {
             if let text = pasteboard.string(forType: .string) {
                 self.textView.insertText(String(decoding: text.utf16.prefix(400_000), as: UTF16.self), replacementRange: self.textView.selectedRange())
@@ -1192,7 +1206,7 @@ extension ChatInputTextView {
         }, native: native)
     }
 
-    public var acceptsPastedImages: Bool { delegate != nil }
+    public var acceptsPastedImages: Bool { delegate?.acceptsPastedImages == true }
     public func editorDidBeginEditing() { delegate?.chatInputTextViewDidBeginEditing() }
     public func editorDidFinishEditing() { delegate?.chatInputTextViewDidFinishEditing() }
     public func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) { rules.adjustLine(&rect, at: index, in: text) }

@@ -10,9 +10,7 @@ final class DateSelectorUtilTests: XCTestCase {
         let cases: [(DateFormatter, DateFormatter.Style, DateFormatter.Style, String?)] = [
             (DateSelectorUtil.chatDateFormatter, .none, .short, nil),
             (DateSelectorUtil.chatFullDateFormatter, .medium, .medium, nil),
-            (DateSelectorUtil.mediaMediumDate, .medium, .none, nil),
             (DateSelectorUtil.mediaDate, .none, .none, "MMMM yyyy"),
-            (DateSelectorUtil.mediaFileDate, .none, .none, "MMM d, yyyy"),
             (DateSelectorUtil.timerShortFormatter, .none, .short, nil)
         ]
         for (formatter, date, time, pattern) in cases {

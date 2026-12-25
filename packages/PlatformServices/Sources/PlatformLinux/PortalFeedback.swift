@@ -47,7 +47,6 @@ public protocol LinuxCursorHost: AnyObject {
 
 public typealias LinuxHapticsHost = DesktopHapticsHost
 public typealias LinuxSoundPlayback = PlatformSound
-public typealias LinuxSound = DesktopSound
 public typealias LinuxFeedback = DesktopFeedback<LinuxCursorName>
 
 public protocol LinuxSoundHost: DesktopSoundHost {

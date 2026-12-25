@@ -104,7 +104,7 @@ public final class TextView_Interactions {
     
     public var inputDidUpdate:((Updated_ChatTextInputState)->Void) = { _ in }
     public var processEnter:(PlatformInputEvent)->Bool = { event in return FastSettings.checkSendingAbility(for: event) }
-    public var processPaste:(PlatformPasteboard)->Bool = { _ in return false }
+    public var processPaste: ((PlatformPasteboard) -> Bool)?
     public var processAttriburedCopy: (NSAttributedString) -> Bool = { _ in return false }
     public var responderDidUpdate:()->Void = { }
     
@@ -164,8 +164,9 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     public func inputViewMaybeClosed() -> Bool {
         return false
     }
+    public var acceptsPastedImages: Bool { interactions.processPaste != nil }
     public func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool {
-        return self.interactions.processPaste(pboard)
+        interactions.processPaste?(pboard) ?? richInputControl?.pasteReaction(pboard) ?? false
     }
     public func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool {
         return self.interactions.processAttriburedCopy(attributedString)
