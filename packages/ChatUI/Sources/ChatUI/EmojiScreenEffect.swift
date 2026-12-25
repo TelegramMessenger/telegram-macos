@@ -19,7 +19,7 @@ enum ChatScreenEffectMode {
 }
 
 private func effectAnimation(_ data: Data, key: String, size: NSSize, mirror: Bool) -> LottieAnimation {
-    return LottieAnimation(compressed: data, key: .init(key: .bundle(key), size: size, backingScale: Int(System.backingScale), mirror: mirror), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
+    return LottieAnimation(compressed: data, key: .init(key: .bundle(key), size: size, backingScale: Int(System.backingScale.rounded(.up)), mirror: mirror), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
 }
 
 public final class EmojiScreenEffect {

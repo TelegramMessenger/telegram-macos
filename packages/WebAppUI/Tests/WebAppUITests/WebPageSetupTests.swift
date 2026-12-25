@@ -1,8 +1,13 @@
 import FeatureNavigation
 import PlatformServices
+import Postbox
 import TelegramCore
 import XCTest
 @testable import WebAppUI
+
+func webPageTestBot() -> TelegramUser {
+    TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(.random(in: 1_000_000_000 ... 2_000_000_000))), accessHash: nil, firstName: "Shop", lastName: nil, username: "shop_bot", phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+}
 
 final class WebPageSetupTests: XCTestCase {
     func testTheStoreOfAPageFollowsItsAccountAndHiddenChats() {
@@ -22,7 +27,7 @@ final class WebPageSetupTests: XCTestCase {
         let defaults = UserDefaults.standard, id = Int64.random(in: 1 ... .max), profile = UUID(), key = "_default_account_id", previous = defaults.object(forKey: key)
         defaults.set(profile.uuidString, forKey: "_uuid_\(id)")
         defer { defaults.removeObject(forKey: "_uuid_\(id)"); defaults.set(previous, forKey: key) }
-        let bot = EnginePeer(WebPageTestCase().bot), app = BrowserTabData.Data.mainapp(bot: bot, source: .generic), site = BrowserTabData.Data.tonsite(url: "tonsite://one.ton")
+        let bot = EnginePeer(webPageTestBot()), app = BrowserTabData.Data.mainapp(bot: bot, source: .generic), site = BrowserTabData.Data.tonsite(url: "tonsite://one.ton")
         for (current, expected) in [(id, PlatformWebStore.shared), (id - 1, .profile(profile))] {
             defaults.set(current, forKey: key)
             XCTAssertEqual(PlatformWebStore.tab(site, account: id, visibility: .unfiltered), expected)

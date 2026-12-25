@@ -350,13 +350,19 @@ final class PreviewSenderCaptionControl: LoomHostProvider {
 
 final class PreviewSenderArchiveReadiness {
     private let disposable = MetaDisposable()
-    private var ready: [MediaResourceId: Bool] = [:]
+    private var states: [MediaResourceId: PreviewSenderArchiveState] = [:]
+    private var observed: (resources: [LocalFileArchiveMediaResource], files: [URL]) = ([], [])
+    private var isFailureShown = false
+    private(set) var isRetrying = false
+    var retryFinished: () -> Void = {}
 
     func observe(_ resources: [LocalFileArchiveMediaResource], files: [URL] = []) {
         let ids = resources.map { $0.id }
+        if ids != observed.resources.map({ $0.id }) || files != observed.files { (isFailureShown, isRetrying) = (false, false) }
+        observed = (resources, files)
         let rendered = combineLatest(files.compactMap { PendingVideoRenders.shared.result(for: $0.path) }) |> deliverOnPrepareQueue
         disposable.set((rendered |> mapToSignal { _ in
-            combineLatest(resources.map { resource -> Signal<Bool, NoError> in
+            combineLatest(resources.map { resource -> Signal<PreviewSenderArchiveState, NoError> in
                 let manager = FileManager.default
                 let copied = (try? manager.contentsOfDirectory(atPath: resource.path).count) ?? 0
                 for url in files.dropFirst(copied) {
@@ -367,21 +373,36 @@ final class PreviewSenderArchiveReadiness {
                             try? manager.removeItem(atPath: path)
                             throw error
                         }
-                    }) != nil else { return .single(false) }
+                    }) != nil else { return .single(.failed) }
                 }
                 return PreviewSenderChatHooks.shared.archiveResourceReady(resource)
             })
         } |> deliverOnMainQueue).start(next: { [weak self] statuses in
             guard let self else { return }
-            self.ready.removeAll()
+            self.states.removeAll()
             for i in 0 ..< ids.count {
-                self.ready[ids[i]] = statuses[i]
+                self.states[ids[i]] = statuses[i]
+            }
+            if self.isRetrying, statuses.contains(where: { $0 == .failed || $0 == .tooLarge }) || statuses.allSatisfy({ $0 == .ready }) {
+                self.isRetrying = false
+                self.retryFinished()
             }
         }))
     }
 
-    func isReady(_ id: MediaResourceId) -> Bool {
-        ready[id] == true
+    func failureShown() { isFailureShown = true }
+
+    func retry() -> Bool {
+        guard isFailureShown else { return isRetrying }
+        (isFailureShown, isRetrying) = (false, true)
+        for resource in observed.resources where [.failed, .tooLarge].contains(state(resource.id)) { PreviewSenderChatHooks.shared.removeArchiveResource(resource) }
+        states.removeAll()
+        observe(observed.resources, files: observed.files)
+        return true
+    }
+
+    func state(_ id: MediaResourceId) -> PreviewSenderArchiveState {
+        states[id] ?? .waiting
     }
 
     func dispose() {
@@ -889,6 +910,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             startPreparations(preparations)
         }))
 
+        archiveReadiness.retryFinished = { [weak self] in self?.flushPendingRenderSend() }
         actionsDisposable.add((combineLatest(statePromise.get(), appearanceSignal) |> deliverOnMainQueue).start(next: { [weak self] mediaState, _ in
             self?.applyMediaState(mediaState)
         }))
@@ -1237,7 +1259,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     private func flushPendingRenderSend() {
         let preview = stateValue.with { $0 }
-        guard let send = renderWait.takeSend(when: { !senderOptionsPending && isCurrentMedia(preview) && !preview.medias.contains(where: isPreviewPlaceholder) }) else { return }
+        guard let send = renderWait.takeSend(when: { !archiveReadiness.isRetrying && !senderOptionsPending && isCurrentMedia(preview) && !preview.medias.contains(where: isPreviewPlaceholder) }) else { return }
         publishStateIfReady()
         send()
     }
@@ -1640,7 +1662,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let bypassAgent = agentCaptionBypass
         agentCaptionBypass = false
         guard validateSendSource() else { return call.send(event, PreviewSenderSendCheck.Refusal.preparing.answer) }
-        if appFile == nil, renderWait.isRendering || !isCurrentMedia(stateValue.with { $0 }) {
+        if appFile == nil, renderWait.isRendering || !isCurrentMedia(stateValue.with { $0 }) || archiveReadiness.retry() {
             let current = renderWait.isRendering ? nil : pendingActions.capture()
             renderWait.hold {
                 guard current?() != false else { return }
@@ -1706,7 +1728,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let check = PreviewSenderSendCheck(count: medias.count, firstTakesCaption: medias.first?.canHaveCaption == true, isCollage: state.isCollage,
             slowMode: chatSession.slowMode.map { $0.hasLocked ? .locked : .active }, typedLength: inputState.length, hasText: !input.inputText.isEmpty)
         let refusal = check.refusal(isReady: isCurrentMedia(preview) && !medias.contains(where: isPreviewPlaceholder), boosts: cachedData is CachedChannelData ? chatSession.totalBoostNeed : nil,
-            isArchiveReady: { ((medias[$0] as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource).map { archiveReadiness.isReady($0.id) } ?? true }, ban: { item, boosts in
+            archive: { ((medias[$0] as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource).map { archiveReadiness.state($0.id) } ?? .ready }, ban: { item, boosts in
                 let data: CachedPeerData? = boosts.flatMap { (cachedData as? CachedChannelData)?.withUpdatedAppliedBoosts($0) } ?? cachedData
                 guard let item else { return permissionText(from: peer, for: .banSendText, cachedData: data) }
                 return checkMediaPermission(medias[item], for: peer, cachedData: data)
@@ -1772,7 +1794,8 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         case .slowMode, .captionInSlowMode:
             analyticsMediaJourney?.submissionBlocked(.slowMode)
             shakeCaption(selectAll: refusal == .captionInSlowMode)
-        case let .archive(item):
+        case let .archive(item, state):
+            if state != .waiting { archiveReadiness.failureShown() }
             analyticsMediaJourney?.submissionBlocked(.preparation)
             shakeRow(at: item)
         case let .banned(_, items, boosts):

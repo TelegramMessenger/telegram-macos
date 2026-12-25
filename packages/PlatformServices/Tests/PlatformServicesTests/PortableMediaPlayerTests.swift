@@ -292,6 +292,83 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertTrue(bench.clock.isIdle)
     }
 
+    func testEveryChangeOfThePlayStateIsReportedOnce() throws {
+        let bench = Bench()
+        var states: [PlatformPlaybackStatus] = []
+        func take() -> [PlatformPlaybackStatus] {
+            bench.drain()
+            defer { states = [] }
+            return states
+        }
+        let observation = try XCTUnwrap(MemoryMediaControls().observePlayback(bench.player.underlyingPlayer) { states.append($0) })
+        bench.load(duration: nil)
+        bench.player.play()
+        bench.player.play()
+        XCTAssertEqual(take(), [.waitingToPlayAtSpecifiedRate])
+        bench.movie.getReady()
+        XCTAssertEqual(take(), [.playing])
+        bench.clock.run(1)
+        bench.player.seek(to: 5, tolerance: 0, completion: nil)
+        XCTAssertEqual(take(), [.waitingToPlayAtSpecifiedRate, .playing])
+        bench.movie.seeksAtOnce = false
+        bench.player.seek(to: 6, tolerance: 0, completion: nil)
+        bench.player.seek(to: 7, tolerance: 0, completion: nil)
+        XCTAssertEqual(take(), [.waitingToPlayAtSpecifiedRate])
+        bench.movie.completions[0](true)
+        XCTAssertEqual(take(), [])
+        bench.movie.completions[1](true)
+        XCTAssertEqual(take(), [.playing])
+        bench.player.pause()
+        bench.player.pause()
+        bench.player.seek(to: 8, tolerance: 0, completion: nil)
+        bench.movie.completions[2](true)
+        XCTAssertEqual(take(), [.paused])
+        bench.player.play()
+        bench.clock.run(5)
+        XCTAssertEqual(bench.ends, 1)
+        XCTAssertEqual(take(), [.playing, .paused])
+        bench.load("second")
+        bench.player.play()
+        bench.load("third", duration: nil)
+        bench.movie.send(.failed)
+        XCTAssertEqual(take(), [.playing, .waitingToPlayAtSpecifiedRate, .paused])
+        observation.cancel()
+        bench.load("fourth")
+        bench.player.play()
+        XCTAssertEqual(take(), [])
+    }
+
+    func testAPlayStateObserverHearsNothingFromBeforeItsStart() {
+        let bench = Bench()
+        var states: [PlatformPlaybackStatus] = []
+        bench.load()
+        bench.player.play()
+        bench.queue.suspend()
+        bench.player.pause()
+        let observation = bench.player.observePlayback { states.append($0) }
+        bench.queue.resume()
+        bench.drain()
+        XCTAssertEqual(states, [])
+        bench.player.play()
+        bench.drain()
+        XCTAssertEqual(states, [.playing])
+        observation.cancel()
+    }
+
+    func testAPlayStateObserverThatIsCancelledByAnotherHearsNothingMore() {
+        let bench = Bench()
+        var others = 0, token: PlatformObservation?
+        let first = bench.player.observePlayback { _ in token?.cancel() }
+        token = bench.player.observePlayback { _ in others += 1 }
+        bench.load()
+        bench.player.play()
+        bench.player.pause()
+        bench.drain()
+        XCTAssertEqual(others, 0)
+        first.cancel()
+        XCTAssertNil(MemoryMediaControls().observePlayback(NSObject()) { _ in })
+    }
+
     func testAnObserverCanEndItselfAndThePlayer() {
         let bench = Bench()
         bench.load()

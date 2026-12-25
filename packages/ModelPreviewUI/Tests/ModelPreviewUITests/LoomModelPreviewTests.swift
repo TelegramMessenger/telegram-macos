@@ -1,0 +1,172 @@
+import Foundation
+import LoomCore
+import LoomUI
+import ModelPreviewScene
+import PlatformServices
+import XCTest
+@testable import ModelPreviewUI
+
+final class LoomModelPreviewTests: XCTestCase {
+    private final class Host: DesktopInputHost {
+        let currentEvent: DesktopInputEvent? = nil
+        let mouseLocation = CGPoint.zero
+        let pressedMouseButtons = 0
+        let keyboardLanguages: [String] = []
+        let keyboardLanguage: String? = nil
+        let keyboardSelectionDidChange = Notification.Name("LoomModelPreviewTests.keyboard")
+        let idleTime: TimeInterval = 0
+        func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
+    }
+
+    private let input = DesktopInput(host: Host())
+    private var previous: PlatformServicing?
+    private let radius = Float(14).squareRoot()
+    private var orbit: PlatformModelCameraState { PlatformModelCameraState(radius: radius, aspect: 2) }
+
+    override func setUp() {
+        super.setUp()
+        previous = Platform.current
+        Platform.install(Platform.headless(input: input))
+    }
+
+    override func tearDown() {
+        previous.map(Platform.install)
+        super.tearDown()
+    }
+
+    private func cube(_ preview: LoomModelPreview) -> AnyObject {
+        let positions: [Float] = [0,0,0, 2,0,0, 2,4,0, 0,4,0, 0,0,6, 2,0,6, 2,4,6, 0,4,6]
+        let indices: [UInt32] = [0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4, 3,6,2, 3,7,6, 0,4,7, 0,7,3, 1,2,6, 1,6,5]
+        return preview.makeModel(([(positions, positions.map { $0 == 0 ? -0.577 : 0.577 }, [], indices, -1)], [], [], SIMD3(1,2,3)))
+    }
+
+    private func liveView(isViewer: Bool = true) throws -> (view: LoomModelPreviewView, model: AnyObject) {
+        let preview = try XCTUnwrap(LoomModelPreview()), model = cube(preview)
+        let view = try XCTUnwrap(preview.makeInteractiveView() as? LoomModelPreviewView)
+        view.host.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+        view.isViewer = isViewer
+        view.set(content: model, orbit: PlatformModelCameraState(radius: radius), lighting: .studio, isDark: false, onFirstRender: nil)
+        return (view, model)
+    }
+
+    private func event(_ kind: PlatformEventKind, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1, _ modifiers: DesktopKeyModifiers = [], scroll: CGFloat = 0, in view: LoomModelPreviewView) -> DesktopInputEvent {
+        DesktopInputEvent(typeMask: kind.mask, kind: kind, clickCount: clicks, scrollingDeltaY: scroll, hasPreciseScrollingDeltas: true, modifiers: modifiers,
+                          location: view.view.convert(CGPoint(x: x, y: y), to: nil))
+    }
+
+    private func finishMainQueue() {
+        let finished = expectation(description: "main queue")
+        DispatchQueue.main.async { finished.fulfill() }
+        wait(for: [finished], timeout: 5)
+    }
+
+    private func value(_ name: String, in view: LoomModelPreviewView) -> Value? { view.view.runtime.value(of: name) }
+
+    func testViewShowsTheModelWithItsCameraAndLights() throws {
+        let (view, model) = try liveView(), scene = try XCTUnwrap(model as? ModelPreviewScene)
+        XCTAssertEqual(view.orbit, orbit)
+        let image = try XCTUnwrap(view.currentImage()) as! LoomPixelImage, preview = try XCTUnwrap(LoomModelPreview())
+        XCTAssertEqual([image.width, image.height], [200, 100])
+        let snapshot = try XCTUnwrap(preview.renderSnapshot(model: model, orbit: orbit, size: CGSize(width: 40, height: 20), scale: 2, isDark: false))
+        XCTAssertEqual([snapshot.pixelsWide, snapshot.pixelsHigh], [80, 40])
+        let solid = value("model", in: view)
+        XCTAssertNotEqual(solid, .null)
+        XCTAssertEqual(value("camera", in: view), scene.camera(orbit))
+        view.isWireframe = true
+        XCTAssertNotEqual(value("model", in: view), .null)
+        XCTAssertNotEqual(value("model", in: view), solid)
+        view.isAutoRotating = true
+        XCTAssertEqual(value("turning", in: view), true)
+        view.update(lighting: .soft, isDark: true)
+        XCTAssertEqual([value("look", in: view), value("dark", in: view)], ["soft", true])
+        XCTAssertEqual(view.lighting, .soft)
+        XCTAssertTrue(view.isDark)
+        let tint = PlatformColor(red: 0.94, green: 0.94, blue: 0.94)
+        view.backgroundTint = tint
+        XCTAssertEqual(view.backgroundTint, tint)
+        XCTAssertEqual(value("backdrop", in: view), .string(tint.loomSRGBHex))
+        view.previewOpacity = 0.5
+        XCTAssertEqual(view.previewOpacity, 0.5)
+        view.host.frame = CGRect(x: 0, y: 0, width: 100, height: 200)
+        XCTAssertEqual(view.orbit, PlatformModelCameraState(radius: radius, aspect: 0.5))
+        for content in [nil, NSObject()] {
+            view.set(content: content, orbit: orbit, lighting: .studio, isDark: false, onFirstRender: nil)
+            XCTAssertNil(view.orbit)
+            XCTAssertNil(view.currentImage())
+            XCTAssertEqual(value("model", in: view), .null)
+        }
+    }
+
+    func testFirstRenderIsReportedOnceAndOnlyForTheShownModel() throws {
+        let (view, model) = try liveView()
+        var reports: [Int] = []
+        view.set(content: model, orbit: orbit, lighting: .studio, isDark: false) { reports.append(1) }
+        view.set(content: nil, orbit: nil, lighting: .studio, isDark: false, onFirstRender: nil)
+        finishMainQueue()
+        XCTAssertEqual(reports, [])
+        view.set(content: model, orbit: orbit, lighting: .studio, isDark: false) { reports.append(2) }
+        finishMainQueue()
+        XCTAssertEqual(reports, [2])
+    }
+
+    func testPointerRotatesPansZoomsAndClicks() throws {
+        let (view, _) = try liveView()
+        var clicks = 0, interactions: [Bool] = []
+        view.onClick = { clicks += 1 }
+        view.onInteraction = { interactions.append($0) }
+        XCTAssertTrue(view.press(event(.mouseDown, 50, 50, in: view)))
+        XCTAssertTrue(view.isInteracting)
+        XCTAssertNil(input.dispatchLocal(event(.mouseDragged, 51, 51, in: view)))
+        XCTAssertEqual(view.orbit, orbit)
+        XCTAssertNil(input.dispatchLocal(event(.mouseUp, 51, 51, in: view)))
+        XCTAssertEqual([clicks, interactions.count], [1, 2])
+        XCTAssertNotNil(input.dispatchLocal(event(.mouseDragged, 80, 80, in: view)))
+
+        var expected = orbit
+        XCTAssertTrue(view.press(event(.mouseDown, 50, 50, in: view)))
+        XCTAssertNil(input.dispatchLocal(event(.mouseDragged, 70, 60, in: view)))
+        XCTAssertNil(input.dispatchLocal(event(.mouseUp, 70, 60, in: view)))
+        expected.rotate(dx: 20, dy: 10)
+        XCTAssertEqual(view.orbit, expected)
+        XCTAssertEqual(clicks, 1)
+
+        XCTAssertTrue(view.press(event(.mouseDown, 50, 50, .shift, in: view)))
+        XCTAssertNil(input.dispatchLocal(event(.mouseDragged, 60, 45, in: view)))
+        expected.pan(dx: 10, dy: 5, viewHeight: 100)
+        XCTAssertEqual(view.orbit, expected)
+        view.set(content: nil, orbit: nil, lighting: .studio, isDark: false, onFirstRender: nil)
+        XCTAssertEqual(interactions, [true, false, true, false, true, false])
+        XCTAssertNotNil(input.dispatchLocal(event(.mouseDragged, 80, 80, in: view)))
+        XCTAssertFalse(view.press(event(.mouseDown, 50, 50, in: view)))
+    }
+
+    func testTheViewerZoomsAndResetsAndABubbleLeavesTheWheelToTheChat() throws {
+        let (view, _) = try liveView()
+        XCTAssertTrue(view.scroll(event(.scroll, 50, 50, scroll: 20, in: view)))
+        var expected = orbit
+        expected.zoom(scale: exp(0.2))
+        XCTAssertEqual(try XCTUnwrap(view.orbit).distance, expected.distance, accuracy: 0.001)
+        XCTAssertTrue(view.press(event(.mouseDown, 50, 50, clicks: 2, in: view)))
+        XCTAssertFalse(view.isInteracting)
+        XCTAssertEqual(view.orbit, orbit)
+        let bubble = try liveView(isViewer: false).view
+        XCTAssertFalse(bubble.scroll(event(.scroll, 50, 50, scroll: 20, in: bubble)))
+        XCTAssertTrue(bubble.scroll(event(.scroll, 50, 50, .meta, scroll: 20, in: bubble)))
+        XCTAssertNotEqual(bubble.orbit, orbit)
+        view.isWireframe = true
+        let wire = value("model", in: view)
+        XCTAssertTrue(view.scroll(event(.scroll, 50, 50, scroll: 140, in: view)))
+        XCTAssertNotEqual(value("model", in: view), wire)
+    }
+
+    func testRegisteredPreviewIsTheOneOfThePlatform() throws {
+        let previous = Platform.modelPreview
+        defer { Platform.modelPreview = previous }
+        Platform.modelPreview = nil
+        let platform = Platform.headless()
+        XCTAssertNil(platform.modelPreview)
+        ModelPreviewLoomScreens.register()
+        XCTAssertTrue(Platform.modelPreview is LoomModelPreview)
+        XCTAssertTrue(platform.modelPreview is LoomModelPreview)
+    }
+}

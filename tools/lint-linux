@@ -429,9 +429,14 @@ class Checker:
         if not maps:
             return {"state": "skipped", "by": [f"the headers in {os.path.relpath(module.path, self.graph.root)}"]}
         digest = hashlib.sha256()
-        for path in sorted(glob.glob(os.path.join(glob.escape(os.path.dirname(maps[0])), "*"))):
-            with open(path, "rb") as handle:
-                digest.update(handle.read())
+        headers = os.path.dirname(maps[0])
+        for folder, directories, files in os.walk(headers):
+            directories.sort()
+            for filename in sorted(files):
+                path = os.path.join(folder, filename)
+                digest.update(os.path.relpath(path, headers).encode() + b"\0")
+                with open(path, "rb") as handle:
+                    digest.update(hashlib.sha256(handle.read()).digest())
         return {"state": "passed", "key": digest.hexdigest(), "flags": ["-Xcc", "-fmodule-map-file=" + maps[0], "-I" + os.path.dirname(maps[0])]}
 
     def compile_swift(self, module, files, includes, output):

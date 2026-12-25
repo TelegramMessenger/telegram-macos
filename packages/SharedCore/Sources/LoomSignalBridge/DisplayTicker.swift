@@ -16,7 +16,7 @@ public final class DisplayTicker {
         if let link = view.makeDisplayLink({ [weak self] in self?.step($0.target) }) {
             cancel = link.invalidate
         } else {
-            cancel = view.loomFrames(maxFps: 0) { [weak self] _ in self?.step(ProcessInfo.processInfo.systemUptime + 1.0 / 60.0) }
+            cancel = view.loomFrames(maxFps: 0) { [weak self] _ in self?.step(LoomHostClock.now + 1.0 / 60.0) }
         }
     }
 

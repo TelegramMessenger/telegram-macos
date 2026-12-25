@@ -56,7 +56,7 @@ test "duration formatting matches the previous Swift display across unit boundar
     set(data: ["mode": "status", "expirationDate": 123456 + 1209600, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 2 WEEKS")
     set(data: ["mode": "status", "expirationDate": 123456 + 2592000, "timestamp": 123456])
-    expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 1 MONTHS")
+    expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 1 MONTH")
     set(data: ["mode": "status", "expirationDate": 123456 + 63072000, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 2 YEARS")
     expect(statusRemaining(nil, 123456) == nil)

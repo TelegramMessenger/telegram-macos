@@ -1,8 +1,10 @@
 import argparse
+import io
 import json
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -50,7 +52,15 @@ def regressions(issues, allowed):
 
 
 def baseline():
-    return json.loads(BASELINE.read_text())
+    return json.loads(BASELINE.read_text(encoding="utf-8"))
+
+
+def loom_binary():
+    if os.environ.get("LOOM_BIN"):
+        return os.environ["LOOM_BIN"]
+    script = str(ROOT / "tools/loom/loom")
+    command = ["bash", script, "--print-bin-path"] if os.name == "nt" else [script, "--print-bin-path"]
+    return subprocess.check_output(command, cwd=ROOT, text=True, encoding="utf-8").strip()
 
 
 def compare_shot(screen, skin, name, issues, prior=None):
@@ -68,7 +78,7 @@ def is_module(binary, file):
     if file.with_suffix(".mock.json").exists() or file.with_suffix(".mock.loom").exists():
         return False
     env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
-    result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, text=True)
+    result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return result.returncode != 0 and "no views" in result.stdout + result.stderr
 
 
@@ -95,10 +105,13 @@ def previous(file, base, directory):
     paths = [relative.parent.as_posix()]
     if not (directory / "skins").exists():
         paths.extend(["skins", "packages/LoomTelegram/Sources/LoomTelegram/Resources"])
-    with subprocess.Popen(["git", "archive", base, "--", *paths], cwd=ROOT, stdout=subprocess.PIPE) as archive:
-        subprocess.run(["tar", "-x", "-C", directory], stdin=archive.stdout, check=True)
-        if archive.wait():
-            raise ValueError(f"Could not load layout fixtures from {base}")
+    try:
+        archive = git("archive", "--format=tar", base, "--", *paths)
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"Could not load layout fixtures from {base}") from error
+    kwargs = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as contents:
+        contents.extractall(directory, **kwargs)
     return directory / relative
 
 
@@ -128,7 +141,7 @@ def main():
     files = [f.resolve() for f in args.files] or changed_screens(args.base)
     if not files:
         return 0
-    binary = os.environ.get("LOOM_BIN") or subprocess.check_output([ROOT / "tools/loom/loom", "--print-bin-path"], text=True).strip()
+    binary = loom_binary()
     limits = baseline()
     status = 0
     with tempfile.TemporaryDirectory() as folder:
@@ -163,12 +176,14 @@ def main():
                     if args.update_baseline and key in limits:
                         limits[key] = dict(counts(current) & Counter(allowed))
     if args.update_baseline and not status:
-        BASELINE.write_text(json.dumps(limits, sort_keys=True, indent=2) + "\n")
+        BASELINE.write_text(json.dumps(limits, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     return status
 
 
 if __name__ == "__main__":
     try:
+        if not sys.stdout.isatty():
+            sys.stdout.reconfigure(encoding="utf-8")
         sys.exit(main())
     except (ValueError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

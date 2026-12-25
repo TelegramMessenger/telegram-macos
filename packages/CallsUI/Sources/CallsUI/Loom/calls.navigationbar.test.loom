@@ -56,7 +56,7 @@ test "elapsed call presentation shows hours from the first full hour and skips u
 
 test "scheduled calls localize long waits and preserve the signed countdown" {
     handle("call", args: [["group": true, "connected": false, "schedule": 100000], false, 1000])
-    expect(clockText() == "Starts in 1 days")
+    expect(clockText() == "Starts in 1 day")
     handle("callVisibility", args: [true])
     handle("callTick", args: [96399.9])
     expect(clockText() == "Starts in 01:00:01")

@@ -1,4 +1,4 @@
-import LoomUI; import Colors; import AppKit
+import LoomUI
 import ColorPalette
 import LoomCore
 import TelegramTheme
@@ -8,9 +8,9 @@ import InputDataUI
 
 final class WebAppPlainPromptTests: XCTestCase {
     private static let themeInstalled: Void = {
-        let image = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { rect in PlatformColor.black.nsColor.setFill(); rect.fill(); return true }
+        let image = LoomImage(size: CGSize(width: 24, height: 24))
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) },
+            image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }
         ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()), animated: false)

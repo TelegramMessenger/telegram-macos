@@ -7,7 +7,14 @@ final class WindowsNetworkTests: XCTestCase {
         var state: WindowsNetworkState?
         var changed: (() -> Void)?
 
-        func currentNetworkState() -> WindowsNetworkState? { state }
+        var reads = 0
+        var duringRead: (() -> Void)?
+
+        func currentNetworkState() -> WindowsNetworkState? {
+            reads += 1
+            defer { duringRead?() }
+            return state
+        }
         func observeNetworkChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
             changed = handler
             return PlatformBlockObservation { [weak self] in self?.changed = nil }
@@ -33,6 +40,36 @@ final class WindowsNetworkTests: XCTestCase {
         let observation = observe()
         defer { observation.cancel() }
         return reported().last
+    }
+
+    func testOnlyTheLastQueuedNetworkChangeNeedsARead() {
+        let observation = queue.sync {
+            let observation = observe()
+            for _ in 0..<32 { source.changed?() }
+            source.state = WindowsNetworkState(connectivity: .ipv4Internet, cost: .fixed)
+            return observation
+        }
+        XCTAssertEqual(reported(), [PlatformNetworkPath(isConnected: true, isMetered: true)])
+        XCTAssertEqual(source.reads, 1)
+        queue.sync {
+            source.changed?()
+            observation.cancel()
+        }
+        XCTAssertEqual(reported().count, 1)
+        XCTAssertEqual(source.reads, 1)
+    }
+
+    func testANetworkChangeDuringTheReadReplacesItsAnswer() {
+        source.duringRead = { [source] in
+            source.duringRead = nil
+            source.state = WindowsNetworkState(connectivity: .ipv6Internet, cost: [])
+            source.changed?()
+        }
+        let observation = observe()
+        defer { observation.cancel() }
+        queue.sync {}
+        XCTAssertEqual(reported(), [PlatformNetworkPath(isConnected: true, isMetered: false)])
+        XCTAssertEqual(source.reads, 2)
     }
 
     func testARoutedNetworkIsAConnection() {

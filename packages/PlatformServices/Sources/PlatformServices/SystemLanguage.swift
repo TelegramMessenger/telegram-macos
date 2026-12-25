@@ -52,6 +52,20 @@ public struct SystemLanguage: Equatable {
         self.init(preferred: wanted + [messages], formats: value("LC_TIME"))
     }
 
+    public static func string(from date: Date, dateStyle: DateFormatter.Style, timeStyle: DateFormatter.Style = .none, locale: Locale = formats) -> String {
+        let formatter = DateFormatter()
+        (formatter.locale, formatter.dateStyle, formatter.timeStyle) = (locale, dateStyle, timeStyle)
+        return formatter.string(from: date)
+    }
+
+    public static func fileSize(_ bytes: Int64, locale: Locale = formats) -> String {
+        #if canImport(Darwin)
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        #else
+        bytes.formatted(.byteCount(style: .file).locale(locale)).replacingOccurrences(of: "kB", with: "KB")
+        #endif
+    }
+
     public static func compare(_ first: String, _ second: String) -> ComparisonResult {
         #if os(Windows) || os(Linux)
         current.compare(first, second)

@@ -60,7 +60,8 @@ public final class MprisMediaControls: PlatformMediaControls {
         var at: Double
 
         func expected(at time: Double) -> Double {
-            position + (player.status == .playing ? max(0, time - at) * player.rate : 0)
+            guard player.status == .playing, let length = player.metadata.length else { return position }
+            return min(Double(length) / 1_000_000, position + max(0, time - at) * player.rate)
         }
     }
 

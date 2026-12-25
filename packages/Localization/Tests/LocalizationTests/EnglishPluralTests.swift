@@ -17,6 +17,12 @@ final class EnglishPluralTests: XCTestCase {
             ("LastSeen.HoursAgo_other", "last seen 1 hour ago", "last seen 2 hours ago"),
             ("Chat.Poll.TotalVotes1_other", "1 vote", "2 votes"),
             ("FormattedDate.InHours_other", "in 1 hour", "in 2 hours"),
+            ("Timer.Days_other", "1 day", "2 days"),
+            ("Timer.Weeks_other", "1 week", "2 weeks"),
+            ("Star.List.Item.Count_other", "1 Star", "2 Stars"),
+            ("DownloadsManager.Control.Title_other", "1 File", "2 Files"),
+            ("StorageUsage.KeepMedia.Exceptions_other", "1 exception", "2 exceptions"),
+            ("Chat.Confirm.DeleteMessages1_other", "Delete selected message?", "Delete selected messages?"),
         ] {
             XCTAssertEqual(translate(key: key, hash: nil, [1], language: language), one)
             XCTAssertEqual(translate(key: key, hash: nil, [2], language: language), two)

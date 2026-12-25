@@ -25,14 +25,26 @@ public final class PlatformWatch<Value: Equatable>: PlatformObservation {
     }
 
     public func refresh(_ read: (_ reply: @escaping (Value) -> Void) -> Void) {
-        let request: UInt64? = lock.withLock {
+        guard let request = beginRequest() else { return }
+        read { [weak self, queue] value in
+            queue.async { [weak self] in self?.deliver(value, for: request) }
+        }
+    }
+
+    package func refreshOnQueue(_ read: @escaping () -> Value?) {
+        guard let request = beginRequest() else { return }
+        queue.async { [weak self] in
+            guard let self, self.lock.withLock({ self.handler != nil && self.lastRequest == request }),
+                  let value = read() else { return }
+            self.deliver(value, for: request)
+        }
+    }
+
+    private func beginRequest() -> UInt64? {
+        lock.withLock {
             guard handler != nil else { return nil }
             lastRequest += 1
             return lastRequest
-        }
-        guard let request else { return }
-        read { [weak self, queue] value in
-            queue.async { [weak self] in self?.deliver(value, for: request) }
         }
     }
 

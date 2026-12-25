@@ -71,7 +71,7 @@ package = Package(
         .testTarget(
             name: "PreviewSenderUITests",
             dependencies: [
-                "PreviewSenderUI",
+                "PreviewSenderRules", "PreviewSenderUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),

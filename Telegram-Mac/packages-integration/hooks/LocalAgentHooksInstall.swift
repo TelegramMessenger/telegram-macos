@@ -1150,12 +1150,13 @@ func activateAIAssistant(context: AccountContext) {
                 AIAssistantChats.shared(context: context).receive(text, widget: widget, file: file, conversation: own.id)
                 return
             }
+            guard let receiver = AIAssistantChats.receiver(of: chat) else { return }
             guard let key, key.account != context.peerId.toInt64() else {
-                AIAssistantChats.shared(context: context).receive(text, widget: widget, file: file, conversation: key?.conversation ?? AIAssistantConversation.mainId)
+                AIAssistantChats.shared(context: context).receive(text, widget: widget, file: file, conversation: receiver)
                 return
             }
             deliverToActiveAccount(context, accountPeerId: key.account) { id, account in
-                AIAssistantChatContents.deliver(text, widget: widget, file: file, account: id, peer: key.account, basePath: account.basePath, conversation: key.conversation)
+                AIAssistantChatContents.deliver(text, widget: widget, file: file, account: id, peer: key.account, basePath: account.basePath, conversation: receiver)
             }
         }
     }
@@ -1185,19 +1186,20 @@ func activateAIAssistant(context: AccountContext) {
     }
     LocalAgentActionService.shared.onGoalProgress = { [weak context] params in
         routeConversation(context, chat: params["chat"] as? String) { context, key in
-            guard let key, key.account == context.peerId.toInt64() else { return }
-            AIAssistantChats.shared(context: context).goalProgress(params, conversation: key.conversation)
+            guard let key, key.account == context.peerId.toInt64(), let receiver = AIAssistantChats.receiver(of: params["chat"] as? String, isProgress: true) else { return }
+            AIAssistantChats.shared(context: context).goalProgress(params, conversation: receiver)
         }
     }
     LocalAgentActionService.shared.onTaskProgress = { [weak context] params in
         routeConversation(context, chat: params["chat"] as? String) { context, key in
+            guard let receiver = AIAssistantChats.receiver(of: params["chat"] as? String, isProgress: true) else { return }
             if let key, key.account != context.peerId.toInt64() {
                 if let owner = agentBackgroundContexts[key.account] {
-                    AIAssistantChats.taskProgress(params, account: owner.account.id, conversation: key.conversation)
+                    AIAssistantChats.taskProgress(params, account: owner.account.id, conversation: receiver)
                 }
                 return
             }
-            AIAssistantChats.shared(context: context).taskProgress(params, conversation: key?.conversation ?? AIAssistantConversation.mainId)
+            AIAssistantChats.shared(context: context).taskProgress(params, conversation: receiver)
         }
     }
     TeleharnessUpdater.shared.watch(context: context)

@@ -604,10 +604,10 @@ test "scheduled countdown matches the call clock" {
     expect(timerText(83) == "01:23")
     expect(timerText(3600) == "01:00:00")
     expect(timerText(86399) == "23:59:59")
-    expect(timerText(86400) == "1 days")
-    expect(timerText(604800) == "1 weeks")
-    expect(timerText(2592000) == "1 months")
-    expect(timerText(31104000) == "1 years")
+    expect(timerText(86400) == "1 day")
+    expect(timerText(604800) == "1 week")
+    expect(timerText(2592000) == "1 month")
+    expect(timerText(31104000) == "1 year")
 }
 
 test "stream timeout requires a waiting stream and more than ten seconds" {
@@ -664,7 +664,7 @@ test "the schedule timer shows a clock below a day and units above" {
     expect(timerText(-1) == "00:01")
     expect(timerText(3725) == "01:02:05")
     expect(timerText(86399) == "23:59:59")
-    expect(timerText(86400) == "1 days")
+    expect(timerText(86400) == "1 day")
     expect(timerText(-1209600) == "2 weeks")
     expect(timerText(5184000) == "2 months")
     expect(timerText(63072000) == "2 years")

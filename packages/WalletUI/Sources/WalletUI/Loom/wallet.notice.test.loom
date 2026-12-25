@@ -20,7 +20,7 @@ test "a wait is written in its largest whole unit" {
     expect(walletWait(59) == "59 seconds" && walletWait(60) == "1 minute" && walletWait(3599) == "59 minutes" && walletWait(3600) == "1 hour")
     expect(walletWait(86399) == "23 hours" && walletWait(2 * 86400) == "2 days" && walletWait(7 * 86400 - 1) == "6 days" && walletWait(14 * 86400) == "2 weeks")
     expect(walletWait(30 * 86400 - 1) == "4 weeks" && walletWait(60 * 86400) == "2 months" && walletWait(360 * 86400 - 1) == "11 months")
-    expect(walletWait(360 * 86400) == "1 years" && walletWait(364 * 86400) == "1 years" && walletWait(729 * 86400) == "1 years" && walletWait(730 * 86400) == "2 years")
+    expect(walletWait(360 * 86400) == "1 year" && walletWait(364 * 86400) == "1 year" && walletWait(729 * 86400) == "1 year" && walletWait(730 * 86400) == "2 years")
 }
 
 test "a failed operation uses the error's words, or its own when it has none" {

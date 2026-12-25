@@ -224,6 +224,19 @@ enum ExportFiles {
         return found.dwReserved0 & 0x2000_0000 != 0
     }
 
+    static func removeFolder(_ url: URL) {
+        for _ in 0 ... publishRetries {
+            do {
+                return try FileManager.default.removeItem(at: url)
+            } catch {
+                guard code(error) == EBUSY else {
+                    return
+                }
+                Thread.sleep(forTimeInterval: publishRetryDelay)
+            }
+        }
+    }
+
     static func availableCapacity(_ url: URL) -> Int64? {
         var available = ULARGE_INTEGER()
         guard GetDiskFreeSpaceExW(extendedPath(url.path), &available, nil, nil) else {
@@ -418,7 +431,7 @@ final class ExportLock {
     func discard(_ directory: URL) {
         #if os(Windows)
         release()
-        try? FileManager.default.removeItem(at: directory)
+        ExportFiles.removeFolder(directory)
         #else
         try? FileManager.default.removeItem(at: directory)
         release()
