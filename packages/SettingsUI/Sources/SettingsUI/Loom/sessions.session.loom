@@ -37,11 +37,7 @@ state updating = ""
 state locating = false
 state terminating = false
 state closed = false
-state titleTarget = nil
-state titleDisplayed = nil
-state titleFrom = ""
-state titleStep = 0
-state titleSeed = 0
+state titleState = shared.emptyTitleScramble
 state titleTimer = nil
 
 func deviceName(details) = details.renamedDevice == nil ? details.device : details.renamedDevice
@@ -57,44 +53,23 @@ on appear() {
     buttonHeight = current ? 50 : nil
 }
 
+func stopTitleTimer() { if titleTimer != nil { titleTimer.cancel(); titleTimer = nil } }
+
+func applyTitleTarget(next) {
+    let update = shared.titleScrambleUpdate(titleState, next)
+    if update != nil {
+        stopTitleTimer()
+        titleState = update.state
+        if update.animate { titleTimer = every(0.033) { let tick = shared.stepTitleScramble(titleState); titleState = tick.state; if tick.done { stopTitleTimer() } } }
+    }
+}
+
 on change(name) {
     if name == "details" && details != nil {
         if openedName == nil { openedName = [details.renamedDevice] }
         else if details.renamedDevice != openedName[0] { renamedHere = true }
     }
-    if name == "details" && current {
-        if details == nil {
-            if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
-            titleTarget = nil
-            titleDisplayed = nil
-        } else {
-            let next = deviceName(details)
-            if next != titleTarget {
-                let prev = titleDisplayed
-                titleTarget = next
-                if prev == nil || next == "" {
-                    if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
-                    titleDisplayed = next
-                } else {
-                    if titleTimer != nil { titleTimer.cancel() }
-                    titleFrom = prev
-                    titleStep = 0
-                    titleSeed += 1
-                    titleDisplayed = shared.scrambleText(prev, next, 0, titleSeed)
-                    titleTimer = every(0.033) {
-                        titleStep += 1
-                        let progress = min(1, titleStep / 18)
-                        if progress >= 1 {
-                            if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
-                            titleDisplayed = titleTarget
-                        } else {
-                            titleDisplayed = shared.scrambleText(titleFrom, titleTarget, progress, titleSeed + titleStep)
-                        }
-                    }
-                }
-            }
-        }
-    }
+    if name == "details" && current { applyTitleTarget(details == nil ? nil : deviceName(details)) }
 }
 
 on toggle(id) {
@@ -154,8 +129,7 @@ on terminateConfirmed() {
             if !closed && terminating {
                 terminating = false
                 primaryButton = primaryState()
-                if err == "freshReset" { ui.info(l10n("RecentSessions.Error.FreshReset")) }
-                if err == "error" { ui.info(l10n("UnknownError")) }
+                if shared.sessionErrorKey(err) != "" { ui.info(l10n(shared.sessionErrorKey(err))) }
             }
         }
     }
@@ -164,7 +138,7 @@ on terminateConfirmed() {
 on close() {
     if !closed {
         closed = true
-        if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
+        stopTitleTimer()
         time.cancelAwaits()
         if updating != "" { sessions.loadMore() }
         updating = ""
@@ -217,6 +191,11 @@ component DeviceInfoValue(title, value, icon) {
             Label(text: title, role: .rowValue)
         }.fillWidth()
     }.padding(leading: 23, top: 5, bottom: 8, trailing: 24).fillWidth()
+}
+
+component RenameableDeviceName() {
+    SessionDeviceName(text: titleState.displayed ?? deviceName(details))
+        .id("device-name").accessibility(deviceName(details), role: "button", help: l10n("RenameDevice.Controller.Title")).onTap { emit("rename") }
 }
 
 FormPage(ready: details != nil, sections: [
@@ -275,8 +254,7 @@ FormPage(ready: details != nil, sections: [
                     if sticker != nil { Media("lottie:" + sticker + ":once").frame(width: 52, height: 52).accessibility(role: "none") }
                 }.margin(bottom: 7)
                 if current {
-                    SessionDeviceName(text: titleDisplayed ?? deviceName(details))
-                        .id("device-name").accessibility(deviceName(details), role: "button", help: l10n("RenameDevice.Controller.Title")).onTap { emit("rename") }
+                    RenameableDeviceName()
                 } else {
                     Label(text: details.device, role: .displaySemibold).textAlign(.center).lineLimit(1)
                 }
@@ -289,8 +267,7 @@ FormPage(ready: details != nil, sections: [
                     ColorFill(color: stickerBackground(icon.rgb), shape: "tile") { Media(sticker) }.frame(width: 60, height: 60)
                     VStack(spacing: 0, alignment: .center) {
                         if current {
-                            SessionDeviceName(text: titleDisplayed ?? deviceName(details))
-                                .id("device-name").accessibility(deviceName(details), role: "button", help: l10n("RenameDevice.Controller.Title")).onTap { emit("rename") }
+                            RenameableDeviceName()
                             Label(text: dates.lastSeenIn(details.activityDate, now, nil, nil), role: .primary, tone: .muted).textAlign(.center).lineLimit(1).padding(top: 1)
                         } else {
                             VStack(spacing: 0, alignment: .center) {

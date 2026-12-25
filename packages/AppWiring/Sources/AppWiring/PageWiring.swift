@@ -9,6 +9,7 @@ import EntertainmentUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
+import GalleryUI
 import GroupCallScreenUI
 import InAppSettings
 import InlineStickerLayer
@@ -43,6 +44,7 @@ public extension AppHooks {
         SceneEffectsHooks.install(sceneEffects)
         FeatureNavigationHooks.install(featureNavigation)
         BrowserHooks.install(browserHooks())
+        GalleryHooks.install(galleryHooks())
         GroupCallScreenUIHooks.install(groupCallHooks())
         AppActions.register(.groupCallShowReactionsWindow) { context, input in
             ReactionsWindowController(context, peerId: input.0, selectedItems: [], react: input.1, onClose: input.2, presentation: input.3, name: input.4, moveTop: true, parentWindow: input.5 as? HandlerWindow).show(input.6)

@@ -41,17 +41,22 @@ for folder in /lib /usr/lib /lib64 /usr/lib64 /lib/*-linux-gnu /usr/lib/*-linux-
 done
 LD_LIBRARY_PATH="$here/lib/sound" exec "$here/@PROGRAM@" "$@"
 """
-MENU = """#!/bin/sh
+MENU = r"""#!/bin/sh
 set -e
-here=$(dirname "$(readlink -f "$0")")
-case $here in
-    *'"'* | *'`'* | *'$'* | *'\\'* | *%*) echo 'Move the folder to a path without ", `, $, % and backslashes' >&2; exit 1 ;;
-esac
+script=$(readlink -f "$0")
+here=${script%/*}
+if [ "$(printf '%s' "$here" | LC_ALL=C tr -cd '\001-\010\012-\037\177' | wc -c)" -ne 0 ]; then
+    echo 'The folder name contains an unsupported control character' >&2; exit 1
+fi
+icon=$(printf '%s' "$here" | sed 's/\\/\\\\/g; s/\t/\\t/g')
+argument=$(printf '%s' "$here" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g; s/\t/\\t/g')
+prefix=
+case $here in *%* | *=*) prefix='/bin/sh ' ;; esac
 applications=${XDG_DATA_HOME:-$HOME/.local/share}/applications
 mkdir -p "$applications"
 {
     grep -v -e '^Exec=' -e '^Icon=' "$here/@ENTRY@"
-    printf 'Exec="%s/Telegram" %%u\\nIcon=%s/@ICON@\\n' "$here" "$here"
+    printf 'Exec=%s"%s/Telegram" %%u\nIcon=%s/@ICON@\n' "$prefix" "$argument" "$icon"
 } > "$applications/@ENTRY@"
 echo "Added $applications/@ENTRY@"
 """

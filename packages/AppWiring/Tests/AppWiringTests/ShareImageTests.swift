@@ -3,6 +3,7 @@ import EntertainmentUI
 import FeatureNavigation
 import Foundation
 import QrStudioUI
+import TelegramContext
 import XCTest
 
 final class ShareImageTests: WiringTestCase {

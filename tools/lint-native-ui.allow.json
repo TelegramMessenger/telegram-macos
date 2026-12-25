@@ -34,7 +34,7 @@
     {"path": "packages/TelegramMedia/Sources/GIFPlayer/", "reason": "GIF and video sample-buffer player"},
     {"path": "packages/TelegramMediaImages/", "patterns": ["generateImage", "cg-drawing"], "reason": "media processing: photo and video thumbnails, blur and rounding of decoded media, not UI drawing"},
     {"path": "packages/FeatureScreensUI/Sources/FeatureScreensUI/WallpaperUI/WallpaperUploadRendering.swift", "patterns": ["appkit-import", "generateImage", "cg-drawing"], "reason": "media processing: crops and renders the uploaded wallpaper image off the main thread, and derives a wallpaper's service tint and pattern placeholder fill from its colours or decoded image"},
-    {"path": "packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/DatabaseUpgradeOverlay.swift", "patterns": ["appkit-import", "cg-drawing"], "reason": "platform binding: places the database upgrade document into the window before any account exists and renders the running app's Dock icon (NSApp.applicationIconImage) for it"},
+    {"path": "packages/InputDataUI/Sources/InputDataUI/DatabaseUpgradeOverlay.swift", "patterns": ["appkit-import", "cg-drawing"], "reason": "platform binding: places the database upgrade document into the window before any account exists and renders the running app's Dock icon (NSApp.applicationIconImage) for it"},
     {"path": "packages/TelegramMedia/Sources/GIFContainer/", "reason": "GIF and software video player surfaces"},
     {"extends": "AVSampleBufferDisplayLayer", "patterns": ["view-subclass"], "reason": "video sample-buffer surface"},
     {"extends": "AVPlayerView", "patterns": ["view-subclass"], "reason": "system video player"},

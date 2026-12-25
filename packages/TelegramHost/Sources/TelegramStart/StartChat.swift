@@ -8,7 +8,6 @@ import ChatUI
 import EntertainmentUI
 import InAppSettings
 import InputDataUI
-import InstantPageRendering
 import LoomUI
 import MediaRecorder
 import Postbox
@@ -30,7 +29,6 @@ enum StartChat {
         chat.updateForumSidebarPane = { StartContext.current?.panes?.setTopics(owner: $1, page: $2, open: $3) }
         ChatUIHooks.install(chat)
         AppHooks.installProfile(StartContext.self)
-        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in nil }))
         ChatLoomScreens.register()
     }
 }

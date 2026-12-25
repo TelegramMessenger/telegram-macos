@@ -4,7 +4,7 @@
   "scenarios": {
     "tabs": {
       "state": {
-        "catalog": {"ready": true, "premium": true, "selectedId": null, "collectibles": [], "packs": [], "categories": [], "focusFilter": false, "featuredStatus": [{"id": "recent:0:1", "fileId": "1"}]},
+        "catalog": {"ready": true, "premium": true, "selectedId": null, "collectibles": [], "packs": [], "categories": [], "focusFilter": false, "featuredStatus": [{"id": "0_1"}]},
         "tabs": [{"id": "pack1", "media": "", "title": "Animals", "installed": true}, {"id": "pack2", "media": "", "title": "Faces", "installed": false}],
         "activeTab": "recent"
       }

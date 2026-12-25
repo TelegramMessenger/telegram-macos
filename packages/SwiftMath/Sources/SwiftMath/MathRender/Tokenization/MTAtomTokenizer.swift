@@ -691,15 +691,9 @@ class MTAtomTokenizer {
     }
 
     private func tokenizeLargeOperator(_ op: MTLargeOperator) -> MTBreakableElement? {
-        // CRITICAL DISTINCTION:
-        // - If op.limits=true (e.g., \sum, \prod, \lim in text mode): Scripts go ABOVE/BELOW
-        //   → makeLargeOp() creates MTLargeOpLimitsDisplay, which is self-contained
-        //   → We should NOT clear scripts, let makeLargeOp() handle everything
-        //
-        // - If op.limits=false (e.g., \int in text mode): Scripts go TO THE SIDE
-        //   → makeLargeOp() would create scripts via makeScripts(), causing duplication
-        //   → We MUST clear scripts and let tokenizeAtomWithScripts() handle them separately
-
+        // Centered limits are rendered by makeLargeOp. For side scripts, render the
+        // bare operator here and let tokenizeAtomWithScripts and the display generator
+        // place its restored superscript and subscript.
         let limits = op.placesLimits(in: style)
 
         let originalSuperScript = op.superScript
@@ -733,7 +727,6 @@ class MTAtomTokenizer {
 
         // CRITICAL: Handle italic correction (delta) for side-script operators
         // When scripts are present and limits is false, the operator width is reduced by delta
-        // (see MTTypesetter.makeLargeOp line 1046-1050)
         // Since we cleared scripts for side-script operators, makeLargeOp() didn't apply this reduction
         var finalWidth = operatorDisplay.width
 

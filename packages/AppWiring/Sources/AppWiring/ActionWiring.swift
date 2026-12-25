@@ -10,6 +10,7 @@ import ChatUI
 import Colors
 import DataUsageUI
 import EntertainmentUI
+import InstantPageRendering
 import InstantPageUI
 import StatisticsUI
 import FeatureNavigation
@@ -132,6 +133,7 @@ public enum AppHooks {
         installModelPreviews()
         installMenus(account: account)
         AudioPlayerUIHooks.install(audioPlayer(account))
+        InstantPageRenderHooks.install(instantPageRenderHooks())
         StarsHooks.install(.init())
         installPaymentsHooks(.init(meUrlHost: { account()?.meUrlHost }))
         MediaRenderHooks.install(media(account))
