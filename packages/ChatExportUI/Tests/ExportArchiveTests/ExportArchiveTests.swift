@@ -983,6 +983,19 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
     }
 
+    func testRemovingStagedFilesWaitsForAnotherReader() throws {
+        let staging = try ExportStagingDirectory.create(in: workspace.appendingPathComponent("ExportStaging.noindex", isDirectory: true))
+        let page = staging.url.appendingPathComponent("messages.html")
+        try Data("plaintext".utf8).write(to: page)
+        let reader = CreateFileW(ExportFiles.extendedPath(page.path), GENERIC_READ, DWORD(FILE_SHARE_READ), nil, DWORD(OPEN_EXISTING), 0, nil)
+        XCTAssertNotEqual(reader, INVALID_HANDLE_VALUE)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+            CloseHandle(reader)
+        }
+        staging.remove()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staging.url.path))
+    }
+
     func testExportsPastTheClassicPathLimit() throws {
         var source = try directory("staging")
         for _ in 0 ..< 6 {
