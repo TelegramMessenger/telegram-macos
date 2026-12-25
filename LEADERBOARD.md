@@ -103,8 +103,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@SrlDnk](https://github.com/SrlDnk) | 547 | Core | 18 | 4 | – |
 | 65 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 66 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 67 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
-| 68 | [@vexi1es](https://github.com/vexi1es) | 499 | Core | 12 | 4 | – |
+| 67 | [@vexi1es](https://github.com/vexi1es) | 524 | Core | 13 | 4 | – |
+| 68 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
 | 69 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 70 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 71 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
