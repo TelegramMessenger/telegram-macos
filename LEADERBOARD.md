@@ -90,10 +90,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 52 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
 | 53 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 54 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
-| 55 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
-| 56 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
-| 57 | [@govbss-spec](https://github.com/govbss-spec) | 605 | Legend | 13 | 7 | 6 |
+| 54 | [@govbss-spec](https://github.com/govbss-spec) | 643 | Legend | 14 | 7 | 6 |
+| 55 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
+| 56 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
+| 57 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 58 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 59 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
 | 60 | [@larrymandes](https://github.com/larrymandes) | 563 | Core | 29 | 2 | 29 |
