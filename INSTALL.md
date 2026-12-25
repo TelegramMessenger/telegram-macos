@@ -150,6 +150,13 @@ On Linux the same command writes `NovaEngineFFI.artifactbundle` instead of the x
 this machine with the same header, for a `binaryTarget` of SwiftPM 6.2 or newer. `core-xprojects/nova-engine/tests/test-linux.sh
 submodules/nova third-party/widget-sandbox/packages/nova-engine` tests it. widget-sandbox doesn't use it yet.
 
+On Windows x64 (Git Bash and the C++ build tools of Visual Studio) it writes the bundle with `nova_embed_ffi.dll`, its
+import library and the same header. SwiftPM 6.3 and 6.4 link it. The program needs `nova_embed_ffi.dll` beside it, and
+only SwiftPM's native build system copies it there: the default in 6.3, `--build-system native` in 6.4. It is a DLL
+because a static library can't hide its Rust standard library in Windows objects, so beside a second Rust library the
+program doesn't link; the DLL exports only the `nova_*` functions. `core-xprojects/nova-engine/tests/test-windows.sh
+submodules/nova third-party/widget-sandbox/packages/nova-engine` tests it.
+
 Package resolution stops until it is built ("local binary target 'NovaEngineFFI' … does
 not contain a binary artifact"), and the app never builds without it: Nova is the only
 JavaScript engine widgets have. widget-sandbox's macOS branch
