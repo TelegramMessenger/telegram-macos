@@ -37,7 +37,7 @@ let production = takeFlag("--production")
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
 let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
 
-func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
+func report(_ message: String) { try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8)) }
 
 do {
     #if os(Linux)
