@@ -12,19 +12,27 @@ let shared = ["AvatarEditorUI", "ChatCore", "ChatHistoryModel", "ChatInputPanel"
 let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI", "InviteLinksUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
 let link = ["-rpath=$ORIGIN", "-rpath=" + hostLibrary]
+let linuxStart: [Target.Dependency] = [.product(name: "LinuxServices", package: "LinuxServices")]
+let securityKeys: [Target.Dependency] = services + [.product(name: "SecurityKeyFixtures", package: "PlatformServices")]
 #elseif os(macOS)
 let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI", "InviteLinksUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac")]
 let link = ["-rpath", "@executable_path/../Frameworks", "-rpath", hostLibrary]
+let linuxStart: [Target.Dependency] = []
+let securityKeys: [Target.Dependency] = []
 #elseif os(Windows)
 let screens = shared
 let services: [Target.Dependency] = [.product(name: "PlatformWindows", package: "PlatformServices")]
 let manifest = Context.packageDirectory + "/../Loom/Devkit/desktop/windows/LoomDesktop.exe.manifest"
 let link = ["/STACK:8388608", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup", "/MANIFEST:EMBED", "/MANIFESTUAC:NO", "/MANIFESTINPUT:" + manifest]
+let linuxStart: [Target.Dependency] = []
+let securityKeys: [Target.Dependency] = []
 #else
 let screens = shared
 let services: [Target.Dependency] = []
 let link: [String] = []
+let linuxStart: [Target.Dependency] = []
+let securityKeys: [Target.Dependency] = []
 #endif
 
 #if os(Windows)
@@ -89,7 +97,7 @@ let package = Package(
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "WindowChrome", package: "LoomAppKit"),
-        ] + screens.map { .product(name: $0, package: $0) } + services, exclude: ownFilms),
+        ] + screens.map { .product(name: $0, package: $0) } + services + linuxStart, exclude: ownFilms),
         .executableTarget(name: "TelegramDesktop", dependencies: ["TelegramStart", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")] + platform,
                           linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux, .macOS, .windows]))]),
         .testTarget(name: "DeviceNameTests", dependencies: [
@@ -132,6 +140,6 @@ let package = Package(
             .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
-        ] + platform, exclude: linuxTests),
+        ] + platform + securityKeys, exclude: linuxTests),
     ]
 )
