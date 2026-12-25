@@ -54,7 +54,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@scarexx](https://github.com/scarexx) | 2446 | Legend | 82 | 25 | 154 |
 | 16 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 17 | [@korolevpavel](https://github.com/korolevpavel) | 2220 | Legend | 117 | 6 | 116 |
-| 18 | [@prorok210](https://github.com/prorok210) | 2117 | Legend | 57 | 23 | – |
+| 18 | [@prorok210](https://github.com/prorok210) | 2142 | Legend | 58 | 23 | – |
 | 19 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 20 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
 | 21 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
@@ -157,9 +157,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 118 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 119 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
 | 120 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
-| 121 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 122 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
-| 123 | [@maximlafe](https://github.com/maximlafe) | 119 | Contributor | 5 | 0 | 3 |
+| 121 | [@maximlafe](https://github.com/maximlafe) | 134 | Contributor | 6 | 0 | 3 |
+| 122 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
+| 123 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
 | 124 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
 | 125 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
 | 126 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
