@@ -103,10 +103,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 65 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 66 | [@DemidPT](https://github.com/DemidPT) | 604 | Legend | 12 | 7 | – |
-| 67 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 68 | [@Zebatuq](https://github.com/Zebatuq) | 596 | Core | 20 | 1 | – |
-| 69 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
-| 70 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 587 | Core | 16 | 3 | 3 |
+| 67 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 602 | Legend | 17 | 3 | 3 |
+| 68 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
+| 69 | [@Zebatuq](https://github.com/Zebatuq) | 596 | Core | 20 | 1 | – |
+| 70 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
 | 71 | [@vexi1es](https://github.com/vexi1es) | 562 | Core | 14 | 4 | – |
 | 72 | [@niikmynick](https://github.com/niikmynick) | 535 | Core | 14 | 5 | – |
 | 73 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
