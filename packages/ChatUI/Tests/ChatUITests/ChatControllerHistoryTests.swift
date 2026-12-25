@@ -4,6 +4,7 @@ import ColorPalette
 import HostedRows
 import InputDataUI
 import InputView
+import LoomCore
 import LoomSignalBridge
 import PlatformServices
 import LoomTelegramAPI
@@ -29,9 +30,9 @@ private func channel(_ id: Int64, _ info: TelegramChannelInfo, flags: TelegramCh
     return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", username: username, info: info, flags: flags, adminRights: rights.map(TelegramChatAdminRights.init(rights:)), linkedMonoforumId: linked.map(peerId))
 }
 
-private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, thread: Int64? = nil, namespace: Int32 = cloud, flags: StoreMessageFlags = .Incoming, tags: MessageTags = [], text: String? = nil, attributes: [MessageAttribute] = []) -> StoreMessage {
+private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, thread: Int64? = nil, namespace: Int32 = cloud, flags: StoreMessageFlags = .Incoming, tags: MessageTags = [], text: String? = nil, attributes: [MessageAttribute] = [], media: [Media] = []) -> StoreMessage {
     StoreMessage(id: MessageId(peerId: peer.id, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: 1_790_000_000 + id * 60, flags: flags, tags: tags,
-                 globalTags: [], localTags: [], forwardInfo: nil, authorId: (author ?? peer).id, text: text ?? "\(id)" + String(repeating: " words that wrap", count: id % 11 == 0 ? 20 : Int(id % 5)), attributes: attributes, media: [])
+                 globalTags: [], localTags: [], forwardInfo: nil, authorId: (author ?? peer).id, text: text ?? "\(id)" + String(repeating: " words that wrap", count: id % 11 == 0 ? 20 : Int(id % 5)), attributes: attributes, media: media)
 }
 
 final class OpenChat {
@@ -116,10 +117,14 @@ final class OpenChat {
         return true
     }
 
+    var scroll: Element { history.surface!.surfaceView.firstScroll()! }
+    var distanceToNewest: CGFloat { scroll.maxScrollOffset - scroll.scrollOffset.y }
+    var isPinned: Bool { history.positionBridge.isPinned }
+
     func settle() {
-        var last = (ids, shown, history.documentOffset.y), since = ProcessInfo.processInfo.systemUptime
+        var last = (ids, shown, history.documentOffset.y, scroll.scrollOffset.y), since = ProcessInfo.processInfo.systemUptime
         reach {
-            let now = (ids, shown, history.documentOffset.y)
+            let now = (ids, shown, history.documentOffset.y, scroll.scrollOffset.y)
             if now != last { (last, since) = (now, ProcessInfo.processInfo.systemUptime) }
             return ProcessInfo.processInfo.systemUptime - since > 0.25
         }
@@ -314,6 +319,123 @@ extension ChatHistoryMediaModeTests {
         chat.close()
         chat.open(anna)
         XCTAssertLessThan(NSMaxRange(chat.history.visibleRows()), chat.history.count)
+    }
+
+    func testAMessageThatChangesWhileTheChatMovesToItIsShownWhole() throws {
+        let chat = try openAnna(45)
+        let texts = (1 ... 5).map { Array(repeating: "line", count: $0).joined(separator: "\n") }
+        for (index, text) in (texts + [""]).enumerated() {
+            let id = Int32(46 + index), media: [Media] = text.isEmpty ? [localTestPhoto(9_400_001)] : []
+            chat.add([message(id, in: anna, flags: [], text: text, media: media)])
+            XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(index)")
+            chat.write { $0.updateMessage(MessageId(peerId: anna.id, namespace: cloud, id: id), update: { _ in .update(message(id, in: anna, flags: [.Failed], text: text, media: media)) }) }
+            chat.settle()
+            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(index)")
+            XCTAssertTrue(chat.isPinned, "\(index)")
+        }
+    }
+
+    func testTheLastOfSeveralMessagesIsShownWhole() throws {
+        let chat = try openAnna(45)
+        for id in 46 ... 50 as ClosedRange<Int32> {
+            chat.add([message(id, in: anna)])
+            XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(id)")
+        }
+        chat.settle()
+        XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5)
+        XCTAssertTrue(chat.isPinned)
+        for (index, count) in (1 ... 5).enumerated() {
+            chat.type(Array(repeating: "line", count: count).joined(separator: "\n"), in: anna)
+            chat.chat.chatInteraction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.sent.count == index + 1 }, "\(count)")
+            chat.settle()
+            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(count)")
+            XCTAssertTrue(chat.isPinned, "\(count)")
+        }
+    }
+
+    func testAJumpArrivesAndLightsItsMessageUp() throws {
+        let chat = try openAnna(45)
+        for (index, target) in ([30, 20, 40, 15] as [Int32]).enumerated() {
+            let lit = ChatHistoryPositionBridge.highlightStarts
+            chat.jump(to: target, in: anna)
+            if index == 3 { chat.add([message(46, in: anna)]) }
+            chat.settle()
+            XCTAssertTrue(chat.shown.contains(target), "\(target)")
+            XCTAssertEqual(ChatHistoryPositionBridge.highlightStarts, lit + 1, "\(target)")
+        }
+    }
+
+    func testAJumpToADateArrivesWhenAMessageComesOnTheWay() throws {
+        let chat = try openAnna(45), date = ChatFocusTarget(messageId: MessageId(peerId: anna.id, namespace: cloud, id: 20), string: nil)
+        let places = [false, true].map { arrives in
+            chat.scroll(by: -100_000)
+            chat.settle()
+            chat.chat.chatInteraction.focusMessageId(nil, date, .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: chat.history.contentInsets.top + 40))
+            if arrives { chat.add([message(46, in: anna)]) }
+            chat.settle()
+            XCTAssertTrue(chat.shown.contains(20), "\(arrives)")
+            return chat.top(20)
+        }
+        XCTAssertEqual(places[1], places[0], accuracy: 0.5)
+    }
+
+    func testTheButtonDownReachesTheNewestMessage() throws {
+        let chat = try openAnna(45)
+        for (index, distance) in ([300, 700, 1200] as [CGFloat]).enumerated() {
+            let id = Int32(46 + index)
+            chat.scroll(by: distance)
+            chat.settle()
+            let anchor = try XCTUnwrap(chat.shown.first), top = chat.top(anchor)
+            chat.add([message(id, in: anna)])
+            XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(index)")
+            chat.settle()
+            XCTAssertEqual(chat.top(anchor), top, accuracy: 0.5, "\(index)")
+            chat.chat.scrollup()
+            chat.settle()
+            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(index)")
+            XCTAssertTrue(chat.isPinned, "\(index)")
+        }
+    }
+
+    func testAPageMoveArrivesWhenARowChanges() throws {
+        let chat = try openAnna(45)
+        func page(changing: Bool) -> CGFloat {
+            chat.scroll(by: -100_000)
+            chat.settle()
+            chat.history.scrollPage(up: true)
+            if changing {
+                XCTAssertTrue(chat.reach { chat.distanceToNewest > 20 })
+                chat.write { $0.updateMessage(MessageId(peerId: anna.id, namespace: cloud, id: 45), update: { _ in .update(message(45, in: anna, flags: [.Failed])) }) }
+            }
+            chat.settle()
+            return chat.distanceToNewest
+        }
+        let whole = page(changing: false)
+        XCTAssertGreaterThan(whole, 200)
+        XCTAssertEqual(page(changing: true), whole, accuracy: 0.5)
+        XCTAssertFalse(chat.isPinned)
+    }
+
+    func testTheReaderScrollsAwayFromAMovingChat() throws {
+        let chat = try openAnna(45)
+        let turns: [(OpenChat) -> Void] = [
+            { chat in chat.history.surface?.surfaceView.scrollByUser(chat.scroll, by: -300) },
+            { $0.scroll(by: 300) },
+            { $0.history.scrollPage(up: true) },
+        ]
+        for (index, turn) in turns.enumerated() {
+            let id = Int32(46 + index * 2)
+            chat.add([message(id, in: anna)])
+            XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(index)")
+            turn(chat)
+            chat.add([message(id + 1, in: anna)])
+            chat.settle()
+            XCTAssertGreaterThan(chat.distanceToNewest, 200, "\(index)")
+            XCTAssertFalse(chat.isPinned, "\(index)")
+            chat.scroll(by: -100_000)
+            chat.settle()
+        }
     }
 
     func testDayNightSwitchRedrawsEachRowOnce() throws {
