@@ -75,6 +75,32 @@ final class TIFFPictureTests: XCTestCase {
         }
     }
 
+    func testCIELabAndICCLabGiveTheSameColors() throws {
+        let cie = TIFFWriter(2, 1, samples: 3, photometric: 8, cells: [[128, 226, 45, 200, 213, 240]])
+        let icc = TIFFWriter(2, 1, samples: 3, photometric: 9, cells: [[128, 98, 173, 200, 85, 112]])
+        let wide = TIFFWriter(2, 1, bits: 16, samples: 3, photometric: 8, cells: [[128, 128, 0, 226, 0, 45, 200, 200, 0, 213, 0, 240]])
+        var planes = TIFFWriter(2, 1, bits: 16, samples: 3, photometric: 9, cells: [[128, 0, 200, 0], [98, 0, 85, 0], [173, 0, 112, 0]])
+        planes.fields[284] = [2]
+        planes.isLittleEndian = false
+        let expected: [UInt8] = [82, 132, 32, 255, 14, 216, 222, 255]
+        let found = try XCTUnwrap(pixels(cie.file))
+        XCTAssertEqual(found.count, expected.count)
+        XCTAssertLessThanOrEqual(zip(found, expected).map { abs(Int($0) - Int($1)) }.max() ?? 255, 1)
+        for writer in [icc, wide, planes] { XCTAssertEqual(pixels(writer.file), found) }
+        planes.cells = [[255, 0, 255, 255], [73, 0, 73, 0], [112, 0, 112, 0]]
+        let white = try XCTUnwrap(pixels(planes.file))
+        XCTAssertEqual(white.prefix(4), white.suffix(4))
+    }
+
+    func testLabRequiresThreeFullSamplesOutsideJPEG() {
+        for model in [8, 9] {
+            for (bits, samples, compression) in [(4, 3, 1), (8, 2, 1), (8, 4, 1), (8, 3, 7)] {
+                let writer = TIFFWriter(1, 1, bits: bits, samples: samples, photometric: model, compression: compression, cells: [[0, 0, 0, 0]])
+                XCTAssertNil(TIFFPicture(writer.file, page: 0))
+            }
+        }
+    }
+
     func testAlphaIsReadAsOnTheMac() {
         let color: [UInt8] = [200, 100, 50, 128]
         for (extra, expected) in [([1], [128, 100, 50, 128]), ([2], [100, 50, 25, 128]), ([0], [100, 50, 25, 128]), (nil, [100, 50, 25, 128])] as [([Int]?, [UInt8])] {
