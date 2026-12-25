@@ -69,14 +69,18 @@ final class PeerMuteRulesTests: XCTestCase {
         }
     }
 
-    func testUnmuteWritesASettingOfItsOwnOnlyForATopicThatIsMutedThroughItsChat() {
+    func testTheToggleWritesItselfWhereTheEnginesToggleWouldDoTheWrongThing() {
         let running = PeerMuteState.muted(until: now + 100), ended = PeerMuteState.muted(until: now - 100)
-        let rows: [(PeerMuteState?, PeerMuteState?, Bool, Bool)] = [
-            (.default, running, false, true), (nil, running, false, true), (.default, .default, true, true), (.default, ended, true, false),
-            (.default, .default, false, false), (running, .default, false, false), (.unmuted, running, false, false), (ended, running, false, false),
+        let topics: [(PeerMuteState?, PeerMuteState?, Bool, PeerMuteRules.Change?)] = [
+            (.default, running, false, .unmute), (nil, running, false, .unmute), (.default, .default, true, .unmute), (.default, ended, true, nil),
+            (.default, .default, false, nil), (running, .default, false, nil), (.unmuted, running, false, nil), (ended, running, false, .forever), (ended, nil, true, .forever),
         ]
-        for (topic, chat, byDefault, expected) in rows {
-            XCTAssertEqual(PeerMuteRules.unmuteWritesOwnSetting(topic: topic, chat: chat, byDefault: byDefault, serverNow: now), expected, "\(String(describing: topic)) in \(String(describing: chat)) \(byDefault)")
+        for (topic, chat, byDefault, expected) in topics {
+            XCTAssertEqual(PeerMuteRules.toggleChange(topic: topic, chat: chat, isTopic: true, byDefault: byDefault, serverNow: now), expected, "topic \(String(describing: topic)) in \(String(describing: chat)) \(byDefault)")
+        }
+        let chats: [(PeerMuteState?, Bool, PeerMuteRules.Change?)] = [(ended, false, .forever), (ended, true, .forever), (.default, true, nil), (.default, false, nil), (.unmuted, true, nil), (running, false, nil), (nil, true, nil)]
+        for (chat, byDefault, expected) in chats {
+            XCTAssertEqual(PeerMuteRules.toggleChange(topic: .unmuted, chat: chat, isTopic: false, byDefault: byDefault, serverNow: now), expected, "chat \(String(describing: chat)) \(byDefault)")
         }
     }
 
