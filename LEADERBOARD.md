@@ -38,13 +38,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 16476 | Legend | 213 | 126 | 4030 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13624 | Legend | 763 | 120 | 1883 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13662 | Legend | 764 | 120 | 1883 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 5 | [@lincoln-study](https://github.com/lincoln-study) | 7194 | Legend | 120 | 70 | 1003 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 6788 | Legend | 170 | 44 | 1631 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
-| 8 | [@markovvii](https://github.com/markovvii) | 3831 | Legend | 69 | 37 | 221 |
+| 8 | [@markovvii](https://github.com/markovvii) | 3906 | Legend | 70 | 38 | 221 |
 | 9 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 10 | [@amrual](https://github.com/amrual) | 3574 | Legend | 49 | 13 | 1840 |
 | 11 | [@savvax](https://github.com/savvax) | 3528 | Legend | 71 | 33 | 146 |
@@ -72,7 +72,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
 | 35 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
-| 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1332 | Legend | 21 | 10 | 319 |
+| 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1370 | Legend | 22 | 10 | 319 |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 38 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 39 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
@@ -141,9 +141,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 102 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 228 | Regular | 6 | 2 | 3 |
 | 103 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 104 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 105 | [@viteax](https://github.com/viteax) | 215 | Regular | 12 | 2 | 10 |
-| 106 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
-| 107 | [@egorprh](https://github.com/egorprh) | 208 | Regular | 19 | 0 | – |
+| 105 | [@egorprh](https://github.com/egorprh) | 218 | Regular | 20 | 0 | – |
+| 106 | [@viteax](https://github.com/viteax) | 215 | Regular | 12 | 2 | 10 |
+| 107 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
 | 108 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 109 | [@07MAXQ](https://github.com/07MAXQ) | 187 | Regular | 12 | 0 | – |
 | 110 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
