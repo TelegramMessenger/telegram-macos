@@ -237,19 +237,18 @@ public final class WindowsPCMOutput: PlatformPCMOutput {
             condition.unlock()
 
             defer {
-                var closeAfterExit = false
                 condition.lock()
+                let closesDevice = phase == .closed && !deviceClosed
+                if closesDevice {
+                    deviceClosed = true
+                    condition.unlock()
+                    device.close()
+                    condition.lock()
+                }
                 pumpThread = nil
                 pumpActive = false
-                if phase == .closed && !deviceClosed {
-                    deviceClosed = true
-                    closeAfterExit = true
-                }
                 condition.broadcast()
                 condition.unlock()
-                if closeAfterExit {
-                    device.close()
-                }
             }
 
             let chunkFrames = max(1, device.bufferFrames)
