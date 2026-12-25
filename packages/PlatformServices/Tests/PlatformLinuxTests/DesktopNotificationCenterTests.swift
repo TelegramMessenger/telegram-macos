@@ -43,6 +43,14 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(results, ["m1 ok", "m1 ok", "m2 ok"])
     }
 
+    func testQuittingTakesTheNotificationsAway() {
+        post("m1")
+        post("m2", account: 2)
+        NotificationCenter.default.post(name: Platform.current.application.notification(.willTerminate), object: nil)
+        XCTAssertEqual(daemon.shown, [:])
+        XCTAssertEqual(delivered(), [])
+    }
+
     func testTheAppPlaysTheSoundWhenTheServerCannot() {
         XCTAssertEqual(sounds(of: ["default", nil, "/tone.ogg"], server: ["body"]), ["default", "/tone.ogg"])
         XCTAssertEqual(sounds(of: ["default"], server: ["body", "sound"]), [])
