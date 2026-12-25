@@ -89,8 +89,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 50 | [@TheStalin1](https://github.com/TheStalin1) | 697 | Legend | 63 | 3 | 48 |
 | 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 52 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
-| 53 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 54 | [@govbss-spec](https://github.com/govbss-spec) | 643 | Legend | 14 | 7 | 6 |
+| 53 | [@govbss-spec](https://github.com/govbss-spec) | 653 | Legend | 15 | 7 | 6 |
+| 54 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 55 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 56 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 57 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
