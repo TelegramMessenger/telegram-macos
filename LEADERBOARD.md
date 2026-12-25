@@ -51,9 +51,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2197 | Legend | 69 | 24 | – |
 | 13 | [@set-night](https://github.com/set-night) | 2028 | Legend | 71 | 10 | 334 |
 | 14 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 15 | [@Jevga22](https://github.com/Jevga22) | 1812 | Legend | 43 | 18 | 57 |
-| 16 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 17 | [@CBEPX](https://github.com/CBEPX) | 1726 | Legend | 28 | 17 | 12 |
+| 15 | [@CBEPX](https://github.com/CBEPX) | 1876 | Legend | 29 | 18 | 12 |
+| 16 | [@Jevga22](https://github.com/Jevga22) | 1812 | Legend | 43 | 18 | 57 |
+| 17 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 18 | [@null00x](https://github.com/null00x) | 1545 | Legend | 29 | 16 | 353 |
 | 19 | [@fizicore](https://github.com/fizicore) | 1533 | Legend | 30 | 17 | 51 |
 | 20 | [@Ampermetorka](https://github.com/Ampermetorka) | 1507 | Legend | 27 | 17 | – |
