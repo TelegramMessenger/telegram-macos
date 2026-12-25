@@ -13,6 +13,7 @@ import EntertainmentUI
 import InstantPageUI
 import StatisticsUI
 import FeatureNavigation
+import GalleryUI
 import FeatureScreensUI
 import Foundation
 import HiddenChats
@@ -133,6 +134,7 @@ public enum AppHooks {
         VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()
         ChatHistoryUIHooks.install(history)
         PeerModerationHooks.install(moderation)
+        AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, shouldBlur: false, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
         register(.linkPreview, or: nil) { context, preview in
             context.loomAppData.linkPreview(existing: preview.existingURL) { [weak preview] url, webpage in
