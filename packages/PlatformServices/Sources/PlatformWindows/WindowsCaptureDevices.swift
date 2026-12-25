@@ -80,11 +80,11 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
     public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { WindowsCaptureInput($0, capturesVideo: true) } }
     public var microphones: [PlatformCaptureInput] { endpoints(.capture).map { WindowsCaptureInput($0, capturesVideo: false) } }
     public var defaultCamera: PlatformCaptureInput? { cameras(includingMuxed: false).first }
-    public var defaultMicrophone: PlatformCaptureInput? { chosen(.capture, in: endpoints(.capture)).map { WindowsCaptureInput($0, capturesVideo: false) } }
+    public var defaultMicrophone: PlatformCaptureInput? { selection(.capture).chosen.map { WindowsCaptureInput($0, capturesVideo: false) } }
     public var audioOutputs: [PlatformAudioOutput] {
         endpoints(.render).map { PlatformAudioOutput(id: Self.number($0.id), uniqueID: $0.id, localizedName: $0.name) }
     }
-    public var defaultAudioOutputID: String { chosen(.render, in: endpoints(.render))?.id ?? "" }
+    public var defaultAudioOutputID: String { selection(.render).chosen?.id ?? "" }
 
     public func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
         guard let microphone else { throw PlatformMicrophoneError.unavailable }
@@ -134,9 +134,9 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
     public func afterCameraPreviewChanges(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
 
     private var devices: WindowsDevices {
-        let microphones = endpoints(.capture), outputs = endpoints(.render)
-        return WindowsDevices(cameras: listedCameras, microphones: microphones, outputs: outputs,
-                              microphone: chosen(.capture, in: microphones)?.id, output: chosen(.render, in: outputs)?.id)
+        let inputs = selection(.capture), outputs = selection(.render)
+        return WindowsDevices(cameras: listedCameras, microphones: inputs.devices, outputs: outputs.devices,
+                              microphone: inputs.chosen?.id, output: outputs.chosen?.id)
     }
 
     func cameraLink(uniqueID: String) -> String? {
@@ -148,7 +148,11 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
     private var listedCameras: [WindowsDevice] { distinct(source.cameras().map { WindowsDevice(id: $0.id, name: $0.name) }) }
 
     private func endpoints(_ flow: WindowsAudioFlow) -> [WindowsDevice] {
-        distinct(source.audioEndpoints(flow).filter { $0.state == WindowsAudioEndpoint.active }.map { WindowsDevice(id: $0.id, name: $0.name) })
+        active(source.audioEndpoints(flow))
+    }
+
+    private func active(_ endpoints: [WindowsAudioEndpoint]) -> [WindowsDevice] {
+        distinct(endpoints.filter { $0.state == WindowsAudioEndpoint.active }.map { WindowsDevice(id: $0.id, name: $0.name) })
     }
 
     private func distinct(_ devices: [WindowsDevice]) -> [WindowsDevice] {
@@ -156,10 +160,17 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
         return devices.filter { !$0.id.isEmpty && known.insert($0.id).inserted }.map { WindowsDevice(id: $0.id, name: $0.name.isEmpty ? $0.id : $0.name) }
     }
 
-    private func chosen(_ flow: WindowsAudioFlow, in devices: [WindowsDevice]) -> WindowsDevice? {
-        guard !devices.isEmpty else { return nil }
-        let id = source.communicationsEndpoint(flow)
-        return devices.first { $0.id == id } ?? devices.first
+    private func selection(_ flow: WindowsAudioFlow) -> (devices: [WindowsDevice], chosen: WindowsDevice?) {
+        let devices: [WindowsDevice], id: String?
+        if let registry = source as? WindowsRegistryCaptureSource {
+            let snapshot = registry.selection(flow)
+            devices = active(snapshot.devices)
+            id = snapshot.id
+        } else {
+            devices = endpoints(flow)
+            id = devices.isEmpty ? nil : source.communicationsEndpoint(flow)
+        }
+        return (devices, devices.first { $0.id == id } ?? devices.first)
     }
 
     private static func number(_ id: String) -> UInt32 { id.utf8.reduce(2_166_136_261) { ($0 ^ UInt32($1)) &* 16_777_619 } }
