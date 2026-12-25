@@ -112,8 +112,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 73 | [@Zebatuq](https://github.com/Zebatuq) | 508 | Core | 18 | 0 | – |
 | 74 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 75 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
-| 76 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
-| 77 | [@jettsba](https://github.com/jettsba) | 455 | Core | 16 | 1 | – |
+| 76 | [@jettsba](https://github.com/jettsba) | 470 | Core | 17 | 1 | – |
+| 77 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 78 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 79 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
 | 80 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
