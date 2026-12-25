@@ -59,6 +59,12 @@ public final class WindowsScreenSharing: PlatformListedScreenSharing {
         (self.host, self.makeSurface, self.schedule) = (host, makeSurface, schedule)
     }
 
+    #if os(Windows)
+    public convenience init(makeSurface: @escaping () -> Surface? = { nil }) {
+        self.init(host: NativeWindowsShareHost(), makeSurface: makeSurface)
+    }
+    #endif
+
     public func currentSources() -> (screens: [PlatformShareSource], windows: [PlatformShareSource]) { (screens, windows) }
 
     public func repeatReading(_ read: @escaping () -> Void) -> PlatformObservation { schedule(read) }
@@ -84,5 +90,15 @@ public final class WindowsScreenSharing: PlatformListedScreenSharing {
         return PlatformShareSource.screens(WindowsMonitor.ordered(active, by: \.monitor).map {
             (number: $0.device, width: $0.monitor.bounds.width, height: $0.monitor.bounds.height)
         })
+    }
+
+    static func videoFrame(width: Int, height: Int, bgra: [UInt8]) -> PlatformVideoFrame? {
+        guard PlatformVideoFrame.bytes(width: width, height: height) > 0, bgra.count == width * height * 4 else { return nil }
+        var rgba = bgra
+        for index in stride(from: 0, to: rgba.count - 3, by: 4) {
+            rgba.swapAt(index, index + 2)
+            rgba[index + 3] = 255
+        }
+        return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(rgba))).flatMap { PlatformVideoFrame($0) }
     }
 }

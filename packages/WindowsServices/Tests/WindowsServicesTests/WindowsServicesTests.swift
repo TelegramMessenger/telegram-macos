@@ -251,6 +251,34 @@ final class WindowsServicesTests: XCTestCase {
         XCTAssertFalse(identity.team.isEmpty)
         XCTAssertEqual(identity.certificate.first, 0x30)
     }
+
+    func testBaseAndInstallWireWindowsScreenSharingAndShareSurface() throws {
+        let settings = PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: true)
+        let bare = WindowsServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing
+        XCTAssertTrue(bare is WindowsScreenSharing)
+        XCTAssertNil(bare?.preview(of: "desktop_capturer_screen_0", settings))
+
+        let view = NSObject()
+        let surface = Surface()
+        let configured = WindowsServices.base(
+            isolatedHelpers: HeadlessIsolatedHelpers(),
+            options: WindowsServices.Options(shareSurface: { (view, surface) })
+        ).screenSharing
+        XCTAssertTrue(configured is WindowsScreenSharing)
+        XCTAssertTrue(configured?.preview(of: "desktop_capturer_screen_0", settings)?.content === view)
+
+        XCTAssertTrue(WindowsServices.install(options: WindowsServices.Options(shareSurface: { (view, surface) })))
+        XCTAssertTrue(Platform.current.screenSharing is WindowsScreenSharing)
+        XCTAssertFalse(try XCTUnwrap(Platform.current.screenSharing).sources().filter { $0.kind == .screen }.isEmpty)
+        Platform.install(WindowHost(base: Platform.current))
+        XCTAssertTrue(Platform.current.screenSharing is WindowsScreenSharing)
+        XCTAssertTrue(Platform.current.screenSharing?.preview(of: "desktop_capturer_screen_0", settings)?.content === view)
+    }
+}
+
+private final class Surface: PlatformVideoSurface {
+    func show(_ frame: PlatformVideoFrame) {}
+    func clear() {}
 }
 
 private final class CountingSilentPCMSource: PlatformPCMSource {
@@ -292,6 +320,7 @@ private final class WindowHost: PlatformServicing {
     var glass: PlatformGlassFactory { base.glass }
     var fonts: PlatformFonts { base.fonts }
     var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
+    var screenSharing: PlatformScreenSharing? { base.screenSharing }
     var compositor: PlatformCompositor { base.compositor }
     func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
 }

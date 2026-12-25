@@ -51,7 +51,7 @@ do {
     LinuxServices.install(options: StartServices.options())
     StartSound.install()
     #elseif os(Windows)
-    WindowsServices.install(options: WindowsServices.Options(input: WindowInput.start(), films: StartFilms.make()))
+    WindowsServices.install(options: WindowsServices.Options(input: WindowInput.start(), films: StartFilms.make(), shareSurface: StartFilms.shareSurface))
     #else
     Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make()))
     #endif

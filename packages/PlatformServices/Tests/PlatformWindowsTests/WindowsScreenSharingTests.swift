@@ -2,6 +2,9 @@ import Foundation
 import PlatformServices
 @testable import PlatformWindows
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 
 final class WindowsScreenSharingTests: XCTestCase {
     private final class Host: WindowsShareHost {
@@ -284,4 +287,132 @@ final class WindowsScreenSharingTests: XCTestCase {
         }
         XCTAssertNil(WindowsScreenSharing(host: host, makeSurface: { nil }).preview(of: "desktop_capturer_screen_0", settings))
     }
+
+    func testVideoFrameConvertsBGRAAndForcesOpaqueAlpha() throws {
+        let samples: [(b: UInt8, g: UInt8, r: UInt8)] = [
+            (255, 0, 0),
+            (0, 255, 0),
+            (0, 0, 255),
+            (255, 255, 255),
+        ]
+        for sample in samples {
+            let pixel: [UInt8] = [sample.b, sample.g, sample.r, 0]
+            let bgra = Array(repeating: pixel, count: 4).flatMap { $0 }
+            let frame = try XCTUnwrap(WindowsScreenSharing.videoFrame(width: 2, height: 2, bgra: bgra))
+            XCTAssertEqual(frame.width, 2)
+            XCTAssertEqual(frame.height, 2)
+            XCTAssertEqual(frame.planes.count, PlatformVideoFrame.bytes(width: 2, height: 2))
+            let pixels = frame.pixels(blueFirst: true)
+            XCTAssertEqual(pixels.count, 16)
+            XCTAssertLessThanOrEqual(abs(Int(pixels[0]) - Int(sample.b)), 3)
+            XCTAssertLessThanOrEqual(abs(Int(pixels[1]) - Int(sample.g)), 3)
+            XCTAssertLessThanOrEqual(abs(Int(pixels[2]) - Int(sample.r)), 3)
+            XCTAssertEqual([pixels[3], pixels[7], pixels[11], pixels[15]], [255, 255, 255, 255])
+        }
+
+        XCTAssertNil(WindowsScreenSharing.videoFrame(width: 0, height: 2, bgra: []))
+        XCTAssertNil(WindowsScreenSharing.videoFrame(width: 2, height: 2, bgra: [0, 0, 0]))
+    }
+
+    #if os(Windows)
+    func testNativeHostListsRealDisplaysAndFiltersCurrentProcessWindows() {
+        let liveSharing = WindowsScreenSharing()
+        let current = liveSharing.currentSources()
+        XCTAssertFalse(current.screens.isEmpty)
+        for screen in current.screens {
+            XCTAssertEqual(screen.kind, .screen)
+            XCTAssertGreaterThan(screen.pixelWidth, 0)
+            XCTAssertGreaterThan(screen.pixelHeight, 0)
+            XCTAssertNil(liveSharing.preview(of: screen.id, settings))
+        }
+
+        let nativeHost = NativeWindowsShareHost()
+        let ownPID = nativeHost.currentProcessIdentifier
+        let ownHandles = Set(
+            nativeHost.windowsFromFrontToBack()
+                .filter { $0.window.processIdentifier == ownPID }
+                .map { PlatformShareSource.identifier(.window, Int(bitPattern: $0.window.handle)) }
+        )
+        for window in current.windows {
+            XCTAssertEqual(window.kind, .window)
+            XCTAssertFalse(ownHandles.contains(window.id))
+            XCTAssertGreaterThan(window.pixelWidth, 0)
+            XCTAssertGreaterThan(window.pixelHeight, 0)
+        }
+
+        if let desktop = GetDesktopWindow() {
+            let desktopHandle = UInt(bitPattern: desktop)
+            XCTAssertTrue(nativeHost.answers(desktopHandle, withinMilliseconds: 500))
+            _ = nativeHost.title(of: desktopHandle)
+        }
+    }
+
+    func testNativeHostCapturesLiveScreenPreviewFrameAndStopsCleanly() throws {
+        final class LiveSurface: PlatformVideoSurface {
+            private let lock = NSLock()
+            private var frames: [PlatformVideoFrame] = []
+            private var clearCount = 0
+            private var firstFrame: XCTestExpectation?
+
+            init(firstFrame: XCTestExpectation) {
+                self.firstFrame = firstFrame
+            }
+
+            func show(_ frame: PlatformVideoFrame) {
+                let expectation = lock.withLock { () -> XCTestExpectation? in
+                    frames.append(frame)
+                    defer { firstFrame = nil }
+                    return firstFrame
+                }
+                expectation?.fulfill()
+            }
+
+            func clear() {
+                lock.withLock { clearCount += 1 }
+            }
+
+            var received: [PlatformVideoFrame] { lock.withLock { frames } }
+            var clears: Int { lock.withLock { clearCount } }
+        }
+
+        let firstFrame = expectation(description: "Received live screen preview frame")
+        let liveSurface = LiveSurface(firstFrame: firstFrame)
+        let previewContent = NSObject()
+        let liveSharing = WindowsScreenSharing(makeSurface: { (previewContent, liveSurface) })
+        let firstScreen = try XCTUnwrap(liveSharing.currentSources().screens.first)
+        let liveSettings = PlatformSharePreviewSettings(maximumWidth: 320, maximumHeight: 240, framesPerSecond: 4, showsCursor: true)
+        let preview = try XCTUnwrap(liveSharing.preview(of: firstScreen.id, liveSettings))
+        XCTAssertTrue(preview.content === previewContent)
+
+        preview.setRunning(true)
+        wait(for: [firstFrame], timeout: 5)
+
+        let captured = try XCTUnwrap(liveSurface.received.first)
+        XCTAssertGreaterThan(captured.width, 0)
+        XCTAssertGreaterThan(captured.height, 0)
+        XCTAssertLessThanOrEqual(captured.width, liveSettings.maximumWidth)
+        XCTAssertLessThanOrEqual(captured.height, liveSettings.maximumHeight)
+        XCTAssertEqual(captured.planes.count, PlatformVideoFrame.bytes(width: captured.width, height: captured.height))
+
+        preview.setRunning(false)
+        XCTAssertGreaterThanOrEqual(liveSurface.clears, 1)
+        let countAfterStop = liveSurface.received.count
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertEqual(liveSurface.received.count, countAfterStop)
+    }
+
+    func testNativeHostReportsDeviceRemovedForMissingScreen() {
+        let removed = expectation(description: "Missing display device triggers deviceRemoved")
+        let host = NativeWindowsShareHost()
+        let liveSettings = PlatformSharePreviewSettings(maximumWidth: 160, maximumHeight: 120, framesPerSecond: 10, showsCursor: false)
+        let observation = host.capture(.screen(displayDevice: 9999), liveSettings) { event in
+            if case .failed(.deviceRemoved) = event {
+                removed.fulfill()
+            }
+        }
+        XCTAssertNotNil(observation)
+        wait(for: [removed], timeout: 5)
+        observation?.cancel()
+    }
+    #endif
 }
