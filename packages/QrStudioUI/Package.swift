@@ -14,8 +14,9 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let package: Package
-if !portableOnly {
+if !portableOnly || hasEngine {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
