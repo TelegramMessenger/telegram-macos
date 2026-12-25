@@ -634,3 +634,23 @@ public struct PlatformRegularFiles {
     }
     #endif
 }
+
+public extension PlatformRegularFiles {
+    static var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "" }
+
+    static func failureLedger(_ path: String) -> URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
+            .appendingPathComponent(path)
+    }
+
+    func resetFailureLedger(_ file: URL, build: String) {
+        guard !build.isEmpty else { return }
+        let marker = file.appendingPathExtension("build")
+        let stored = readFile(marker, maximumBytes: 256).flatMap { String(bytes: $0.bytes, encoding: .utf8) }
+        guard stored != build else { return }
+        removeFile(file.path)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(build.utf8).write(to: marker, options: .atomic)
+    }
+}

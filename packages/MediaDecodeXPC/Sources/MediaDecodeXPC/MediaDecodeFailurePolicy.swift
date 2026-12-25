@@ -7,9 +7,7 @@ struct MediaDecodeFailurePolicy {
     private var journal: MediaCrashJournal
 
     static var defaultPoisonFile: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram")
-            .appendingPathComponent("MediaDecode/poison-v1.txt")
+        PlatformRegularFiles.failureLedger("MediaDecode/poison-v1.txt")
     }
 
     init(poisonFile: URL? = nil, maximumCount: Int = 4096) {
