@@ -5,6 +5,7 @@ import UniqueGiftBackground
 import TelegramCore
 import Postbox
 import SwiftSignalKit
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
 import InlineStickerLayer
@@ -841,7 +842,7 @@ public final class GiftPresentation: LoomBoundLibrary {
     public func theme(_ event: String, _ call: LoomCall, apply: @escaping (PeerId, StarGift.UniqueGift) -> Signal<Void, NoError>) {
         guard let gift = state.gift.unique, let lookup = checkout?.peer else { return }
         let window = resolveWindow(call)
-        _ = (AppActions.perform(.starsSelectContact, context, (window, L.selectPeers.titleSelectChat, { [context, weak window] peerIds in
+        _ = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectChat, limit: 1, confirmation: { [context, weak window] peerIds in
             if gift.themePeerId == peerIds.first {
                 return .single(true)
             } else if let themePeerId = gift.themePeerId {
@@ -860,7 +861,7 @@ public final class GiftPresentation: LoomBoundLibrary {
             } else {
                 return .single(true)
             }
-        })) ?? .single([])).start(next: { [weak self] peerIds in
+        }).start(next: { [weak self] peerIds in
             guard let self, let peerId = peerIds.first else { return }
             let signal = apply(peerId, gift) |> deliverOnMainQueue
             self.actionsDisposable.add(signal.start(completed: { [weak self] in

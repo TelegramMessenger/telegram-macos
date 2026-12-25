@@ -9,6 +9,7 @@ import SwiftSignalKit
 import LoomUI
 import TelegramContext
 import TelegramCore
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -22,8 +23,6 @@ public struct PeerModerationHooks {
     public var makeTagPreviewItem: (CGFloat, any AccountContextProtocol, Peer, String, PeerModerationTagRankType, String, TelegramPresentationTheme, @escaping () -> NSRect) -> HostedRowItem = { width, _, _, _, _, _, _, _ in
         HostedRowItem(NSSize(width: width + 40, height: 0), stableId: UInt32.random(in: .min ... .max))
     }
-    public var selectAddMembers: (any AccountContextProtocol, String) -> Signal<[PeerId], NoError> = { _, _ in .complete() }
-    public var selectSearchChannelMember: (any AccountContextProtocol, PeerId, PeerChannelMemberCategoriesContextsManager, String, @escaping (Peer, @escaping () -> Void, RenderedChannelParticipant?) -> Signal<[ContextMenuItem], NoError>) -> Signal<PeerId?, NoError> = { _, _, _, _, _ in .complete() }
 
     public init() {}
 
@@ -88,7 +87,7 @@ final class PeerMembersSession: LoomBoundLibrary {
         case "pick":
             call.waiveTimeout()
             var picked = false
-            let d = (PeerModerationHooks.shared.selectAddMembers(context, L.channelMembers.selectTitle) |> take(1) |> deliverOnMainQueue).start(next: { ids in
+            let d = (LoomPeerPicker.present(window: context.window, context: context, title: L.channelMembers.selectTitle, source: .contacts(settings: [.contacts, .remote, .excludeBots])) |> take(1) |> deliverOnMainQueue).start(next: { ids in
                 picked = true
                 call.reply(.list(ids.map { .string(String($0.toInt64())) }))
             }, completed: { if !picked { call.reply(.null) } })
@@ -100,14 +99,16 @@ final class PeerMembersSession: LoomBoundLibrary {
         case "search":
             let manager = context.peerChannelMemberCategoriesContextsManager
             let data = screen.loomView?.runtime.value(of: "data")
-            _ = (PeerModerationHooks.shared.selectSearchChannelMember(context, peerId, manager, L.selectPeers.titleSearchMembers, { [self] peer, closeSearch, participant in
-                guard let participant else {
+            let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
+            let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { [self] peer, closeSearch in
+                guard let participant = participants.with({ $0[peer.id] }) else {
                     return .single([ContextMenuItem(L.chat.contextPeerOpenInfo, handler: { closeSearch(); openInfo(peer.id) }, itemImage: "menu_open_profile")])
                 }
                 return .single(memberMenuItems(participant, data: data, accountId: context.peerId, beforeAction: closeSearch, openEditTag: openEditTag, removeMember: { memberId in
                     _ = manager.updateMemberBannedRights(peerId: peerId, memberId: memberId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)).startStandalone()
                 }, openInfo: openInfo))
-            }) |> deliverOnMainQueue).start(next: { if let id = $0 { openInfo(id) } })
+            })
+            _ = (LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSearchMembers, source: source, limit: 1) |> deliverOnMainQueue).start(next: { if let id = $0.first { openInfo(id) } })
         default: break
         }
         call.reply(.null)

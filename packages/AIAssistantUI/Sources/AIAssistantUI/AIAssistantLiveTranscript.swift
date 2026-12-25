@@ -1,6 +1,7 @@
 import Foundation
 import Postbox
 import LocalAgent
+import PlatformServices
 
 public final class AIAssistantLiveTranscript {
     private static var sessions: [String: AIAssistantLiveTranscript] = [:]
@@ -155,7 +156,7 @@ public final class AIAssistantLiveTranscript {
                 AIAssistantLiveTranscript.stop(key: key)
             })
         ] + candidateLanguages.map { code in
-            let name = Locale.current.localizedString(forLanguageCode: code) ?? code
+            let name = SystemLanguage.formats.localizedString(forLanguageCode: code) ?? code
             return AIAssistantAttachment.Command(text: "language_" + code, description: L.aiAssistant.liveTranscriptTranscribeIn(name), run: { [weak self] in
                 self?.setLanguage(code, name: name)
             })

@@ -10,6 +10,7 @@ import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -113,7 +114,7 @@ public final class CommunityDialogs: LoomBoundLibrary {
     public func pick(_ title: String, _ call: LoomCall) {
         guard canAdd else { return }
         let excluded = snapshot?.cachedData?.linkedPeers.map(\.peerId) ?? []
-        let pick = AppActions.perform(.communitySelectChatToAdd, context, (title, excluded)) ?? .single([])
+        let pick = LoomPeerPicker.present(window: context.window, context: context, title: title, source: .communityChats(excludePeerIds: excluded), limit: 1)
         requests.add((pick |> take(1) |> deliverOnMainQueue).start(next: { ids in
             if let peer = ids.first { call.send("communityViewChatPicked", [.string(String(peer.toInt64()))]) }
         }))

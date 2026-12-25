@@ -34,6 +34,21 @@ git clone --filter=blob:none --single-branch --branch loom-macos-pin https://git
 
 Four groups of sources are not in Git: `FlatSerialization`, the Lean sync core and its bindings for TelegramCore and Postbox. `stage.py` copies them from `submodules/telegram-ios` when they were generated there, and otherwise makes them in `<folder>/cache` with flatc 24.12.23 and Lean 4.36.0. It uses the ones on `PATH` (for Lean also `LEAN_TOOLCHAIN` and elan's) or downloads the official releases and checks their SHA-256. Lean is a 0.9 GB download and 2.6 GB unpacked; `<folder>/cache/lean-4.36.0` can go once the engine is staged. There is no download for macOS, and none of flatc for Linux on ARM64: install them there or generate the sources in the submodule.
 
+## Passcode
+
+`PasscodeCore` and `PasscodeAccountManager` are staged too. The formats are those of the Mac app, so what one system sealed opens on the other when the credential and the device secret are there.
+
+- The passcode's secrets have no store yet: every operation throws `unavailable` and nothing is written. The app's own encrypted file follows with #3302. The tests use a store in memory, under the names the Mac app uses.
+- Biometrics are refused with `biometricsUnavailable` and nothing is written for them. On a Mac the system itself releases the key only to an enrolled finger.
+- `PortableCrypto` has the part of CryptoKit that these modules use, on top of `native/`.
+
+The tests need the library from `native/`, see above:
+
+```sh
+swift build --package-path <folder> --product TelegramEnginePackageTests
+swift test --package-path <folder> --skip-build
+```
+
 ## Windows x64 and ARM64
 
 Everything runs in PowerShell on the machine itself. The checkout can have any `core.autocrlf` and `core.symlinks` setting: the staged sources are the same, byte for byte, as on Linux. Install, all for the machine's own processor:
@@ -55,7 +70,7 @@ Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Window
 | `Patches/engine.patch` | Edits to telegram-ios sources that Linux and Windows need |
 | `Shims/` | Portable replacements for Apple and Objective-C modules |
 | `Tests/` | `EngineTests`: file calls, network state, proxy logs and the release of a database. `swift test` in the staged folder runs them once `native/` is built |
-| `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, gzip, big numbers, sound output and, on Linux and Windows, the microphone. `cargo test --manifest-path native/Cargo.toml` in the staged folder runs every kind of proxy against servers on the same machine |
+| `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, AES-GCM and HKDF, gzip, big numbers, sound output and, on Linux and Windows, the microphone. `cargo test --manifest-path native/Cargo.toml` in the staged folder runs every kind of proxy against servers on the same machine |
 
 ## Change a patched file
 

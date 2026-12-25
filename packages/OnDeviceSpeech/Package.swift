@@ -4,8 +4,10 @@ import Foundation
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let hasDocuments = !portableOnly
 #else
 let portableOnly = true
+let hasDocuments = true
 #endif
 let speechLibrary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/speech-native/build").standardized.path
 #if os(Windows)
@@ -14,12 +16,12 @@ let speechArchive = speechLibrary + "/telegram_speech.lib"
 let speechArchive = speechLibrary + "/libtelegram_speech.a"
 #endif
 let hasLibrary = !portableOnly || FileManager.default.fileExists(atPath: speechArchive)
+let documentPackages: [Package.Dependency] = hasDocuments ? [.package(name: "DocumentXPC", path: "../DocumentXPC")] : []
+let documentProducts: [Target.Dependency] = hasDocuments ? [.product(name: "DocumentXPC", package: "DocumentXPC")] : []
 let macPackages: [Package.Dependency] = portableOnly ? [] : [
-    .package(name: "DocumentXPC", path: "../DocumentXPC"),
     .package(name: "PlatformMac", path: "../PlatformMac"),
 ]
 let macProducts: [Target.Dependency] = portableOnly ? [] : [
-    .product(name: "DocumentXPC", package: "DocumentXPC", condition: .when(platforms: [.macOS])),
     .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
 ]
 let portablePackages: [Package.Dependency] = portableOnly ? [
@@ -32,7 +34,6 @@ let portableProducts: [Target.Dependency] = portableOnly ? [
 ] : []
 let macTestProducts: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "MacPixels", package: "PlatformMac"),
-    .product(name: "DocumentXPC", package: "DocumentXPC"),
     .product(name: "DocumentServer", package: "DocumentXPC"),
 ]
 let macTests = ["BarcodeRecognitionTests.swift", "SubjectLiftingTests.swift", "TestBootstrap.swift"].map { "TextRecognizing/" + $0 }
@@ -60,9 +61,10 @@ let package = Package(
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Strings", path: "../Strings"),
-    ] + macPackages + portablePackages,
+    ] + documentPackages + macPackages + portablePackages,
     targets: [
         languages,
         languagesTests,
@@ -82,7 +84,8 @@ let package = Package(
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "PhoneNumbers", package: "Strings"),
-            ] + macProducts + portableProducts,
+                .product(name: "TextDetection", package: "LoomTelegramAPI"),
+            ] + documentProducts + macProducts + portableProducts,
             path: "Sources/OnDeviceSpeech"),
         .testTarget(
             name: "OnDeviceSpeechTests",
@@ -90,7 +93,7 @@ let package = Package(
                 "OnDeviceSpeech",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-            ] + macTestProducts + portableProducts,
+            ] + documentProducts + macTestProducts + portableProducts,
             path: "Tests/OnDeviceSpeechTests",
             exclude: portableOnly ? macTests : []),
     ]

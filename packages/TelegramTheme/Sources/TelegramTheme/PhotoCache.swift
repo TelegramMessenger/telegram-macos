@@ -359,10 +359,6 @@ public func cachedPeerPhotoImage(_ peerId:PeerId, representation: TelegramMediaI
     return peerPhotoCache.cachedImage(for: entry)
 }
 
-public func cachedPeerPhoto(_ peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal<LoomPixelImage?, NoError> {
-    return .single(cachedPeerPhotoImage(peerId, representation: representation, peerNameColor: peerNameColor, size: size, scale: scale, isForum: isForum, isMonoforum: isMonoforum))
-}
-
 public func cachePeerPhoto(image:LoomPixelImage, peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
     let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, peerNameColor, size, scale, isForum, isMonoforum)
     return .single(peerPhotoCache.cacheImage(image, for: entry))
@@ -371,10 +367,6 @@ public func cachePeerPhoto(image:LoomPixelImage, peerId:PeerId, representation: 
 public func cachedEmptyPeerPhotoImage(_ peerId:PeerId, symbol: String, color: PlatformColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> LoomPixelImage? {
     let entry:PhotoCacheKeyEntry = .emptyAvatar(peerId, symbol, color, size, scale, isForum, isMonoforum)
     return peerPhotoCache.cachedImage(for: entry)
-}
-
-public func cachedEmptyPeerPhoto(_ peerId:PeerId, symbol: String, color: PlatformColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal<LoomPixelImage?, NoError> {
-    return .single(cachedEmptyPeerPhotoImage(peerId, symbol: symbol, color: color, size: size, scale: scale, isForum: isForum, isMonoforum: isMonoforum))
 }
 
 public func cacheEmptyPeerPhoto(image:LoomPixelImage, peerId:PeerId, symbol: String, color: PlatformColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {

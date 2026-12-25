@@ -5,11 +5,16 @@
 #include "StaticThreads.h"
 #include "api/audio/create_audio_device_module.h"
 #include "api/environment/environment_factory.h"
-#include "modules/portal/pipewire_utils.h"
 #include "rtc_base/thread.h"
 #include "v2/InstanceV2CompatImpl.h"
 #include "v2/InstanceV2Impl.h"
 #include "v2/InstanceV2ReferenceImpl.h"
+#ifdef _WIN32
+#include "rtc_base/win/scoped_com_initializer.h"
+#include "rtc_base/win32_socket_init.h"
+#else
+#include "modules/portal/pipewire_utils.h"
+#endif
 
 using webrtc::AudioDeviceModule;
 
@@ -44,10 +49,19 @@ static bool createAndDestroy(const std::string &version) {
 }
 
 int main() {
+#ifdef _WIN32
+    const webrtc::ScopedCOMInitializer com(webrtc::ScopedCOMInitializer::kMTA);
+    const webrtc::WinsockInitializer sockets;
+    if (!sound(AudioDeviceModule::kWindowsCoreAudio)) {
+        std::cerr << "WASAPI is missing" << std::endl;
+        return 1;
+    }
+#else
     if (!sound(AudioDeviceModule::kLinuxPulseAudio) || !sound(AudioDeviceModule::kLinuxAlsaAudio) || !webrtc::InitializePipeWire()) {
         std::cerr << "PulseAudio, ALSA or PipeWire is missing" << std::endl;
         return 1;
     }
+#endif
     tgcalls::Register<tgcalls::InstanceV2Impl>();
     tgcalls::Register<tgcalls::InstanceV2ReferenceImpl>();
     tgcalls::Register<tgcalls::InstanceV2CompatImpl>();

@@ -70,7 +70,7 @@ public final class PeerListPane: LoomScreenLibrary {
     var folderSidebarWindowControlsInset: CGFloat? {
         didSet {
             if oldValue != folderSidebarWindowControlsInset {
-                updateLayout(frame.size, transition: .immediate)
+                updateLayout(frame.size)
             }
         }
     }
@@ -78,7 +78,7 @@ public final class PeerListPane: LoomScreenLibrary {
     var windowButtonsInset: CGFloat = 0 {
         didSet {
             if oldValue != windowButtonsInset {
-                updateLayout(frame.size, transition: .immediate)
+                updateLayout(frame.size)
             }
         }
     }
@@ -87,14 +87,14 @@ public final class PeerListPane: LoomScreenLibrary {
     private var panels: ChatListSlots { shell.panels }
     private var headingText = ""
 
-    public var layoutBottomOverlay: ((CGFloat, ContainedViewLayoutTransition) -> NSRect?)?
+    public var layoutBottomOverlay: ((CGFloat) -> NSRect?)?
 
     public var contentBottomInset: CGFloat = 0 {
         didSet {
             guard contentBottomInset != oldValue else {
                 return
             }
-            updateBottomControls(size: frame.size, transition: .immediate)
+            updateBottomControls(size: frame.size)
         }
     }
 
@@ -113,7 +113,7 @@ public final class PeerListPane: LoomScreenLibrary {
         didSet {
             if oldValue != scrolledAway, let state {
                 shell.configure(state, swiping: delta != nil, scrolledAway: scrolledAway)
-                updateBottomControls(size: frame.size, transition: .animated(duration: 0.2, curve: .easeOut))
+                updateBottomControls(size: frame.size, move: "settle")
             }
         }
     }
@@ -161,13 +161,13 @@ public final class PeerListPane: LoomScreenLibrary {
 
     init(frame frameRect: NSRect = .zero) {
         initialFrame = frameRect
-        searchView = ChatListSearchField(frame: NSMakeRect(10, 0, 0, 0), searchTheme: Self.searchTheme(theme), imageScale: theme.scaleFactor)
+        searchView = ChatListSearchField(frame: NSMakeRect(10, 0, 0, 0))
         skinChanges = NotificationCenter.default.observe(Self.skinNotifications) { [weak self] in self?.skinDidChange() }
         searchView.externalScroll = { [weak self] event in
             self?.forwardListScroll(event)
         }
 
-        applyTheme()
+        updateLayout(frame.size)
     }
 
     private var state: PeerListState?
@@ -346,51 +346,32 @@ public final class PeerListPane: LoomScreenLibrary {
         title.updateStatus(panels["premium"] ? state.peer?.peer : nil, context: arguments.context, animated: animated)
 
         if resized { delta = nil }
-        let transition: ContainedViewLayoutTransition = !animated ? .immediate :
-            previous?.appear != state.appear ? .animated(duration: 0.4, curve: .spring) : .animated(duration: 0.2, curve: .easeOut)
-        updateLayout(frame.size, transition: transition)
+        updateLayout(frame.size, move: !animated ? "" : previous?.appear != state.appear ? "appear" : "settle")
     }
 
-    private static func searchTheme(_ theme: TelegramPresentationTheme) -> SearchTheme {
-        SearchTheme(theme.colors.background, theme.search.iconColor, {
-            L.chatList.searchPlaceholder
-        }, theme.search.textColor, theme.search.placeholderColor)
-    }
-
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {
-        let theme = theme as! TelegramPresentationTheme
+    func appearanceChanged() {
         if state != nil { updateHeading() }
-        searchView.searchImageScale = theme.scaleFactor
-        searchView.searchTheme = Self.searchTheme(theme)
+        searchView.refreshSearchStyle()
         if let environment { searchView.attach(environment) }
-        applyTheme()
-    }
-
-    private func applyTheme() {
-        updateLayout(frame.size, transition: .immediate)
+        updateLayout(frame.size)
     }
 
     public private(set) var delta: CGFloat? = nil
 
     public func updateSwipingState(_ state: LoomSwipeTracker, controller: LoomScreenHost) -> Void {
         let keep = controller.stake.keepLeft
-        let (phase, value, transition): (String, CGFloat, ContainedViewLayoutTransition) = switch state.phase {
-        case .changed: ("swiping", state.distance, .immediate)
-        case .began: ("start", 0, .immediate)
-        case .committed: ("success", 0, .animated(duration: 0.2, curve: .easeOut))
-        case .cancelled: ("failed", 0, .animated(duration: 0.2, curve: .easeOut))
+        let (phase, value, move) = switch state.phase {
+        case .changed: ("swiping", state.distance, "")
+        case .began: ("start", CGFloat(0), "")
+        case .committed: ("success", CGFloat(0), "settle")
+        case .cancelled: ("failed", CGFloat(0), "settle")
         }
         delta = shell.decide("swipe", .string(phase), .double(value), .double(frame.width), .double(keep)).asFiniteDouble.map { CGFloat($0) }
         if let arguments = arguments, let state = self.state {
-            self.updateState(state, arguments: arguments, animated: transition.isAnimated)
+            self.updateState(state, arguments: arguments, animated: !move.isEmpty)
         }
 
-        self.updateLayout(frame.size, transition: transition)
-    }
-
-    private func motion(_ transition: ContainedViewLayoutTransition) -> (duration: Double, curve: String) {
-        guard case let .animated(duration, curve) = transition else { return (0, "easeOut") }
-        return (duration, curve.loomMotionCurve)
+        self.updateLayout(frame.size, move: move)
     }
 
     private func present(_ fields: [String: Value], in header: LoomEmbeddedScreen) {
@@ -403,9 +384,9 @@ public final class PeerListPane: LoomScreenLibrary {
         header.view.updateNow()
     }
 
-    public func updateLayout(_ size: NSSize, transition: ContainedViewLayoutTransition) {
+    public func updateLayout(_ size: NSSize, move: String = "") {
         guard let state, let arguments, let header = makeHeader(arguments.context), let input = shell.configuration else { return }
-        let transition: ContainedViewLayoutTransition = layoutSize == size ? transition : .immediate
+        let move = layoutSize == size ? move : ""
         layoutSize = size
         if configured != input {
             configured = input
@@ -415,7 +396,6 @@ public final class PeerListPane: LoomScreenLibrary {
         dragWidth = shell.arrange(width: size.width, buttons: windowButtonsInset, sidebar: folderSidebarWindowControlsInset ?? 0,
                                   header: leftPosition, scale: backingScaleFactor).number("width")
         if let badge = title.badge, badge.visibilityView !== header.view { badge.visibilityView = header.view }
-        let (duration, curve) = motion(transition)
         let connecting = switch state.connectionStatus {
         case .connecting, .waitingForNetwork: true
         case .online, .updating: false
@@ -425,7 +405,7 @@ public final class PeerListPane: LoomScreenLibrary {
                      "height": .double(Double(item.height)), "offset": .double(Double(item.navigationHeight))])
         } ?? .record(["shown": .bool(false), "count": .int(-1), "progress": .double(1), "height": .double(0), "offset": .double(0)])
         present([
-            "motion": .double(duration), "curve": .string(curve),
+            "move": .string(move),
             "metrics": .record(["width": .double(Double(size.width)), "height": .double(Double(size.height)), "buttons": .double(Double(windowButtonsInset)),
                                 "sidebar": .double(Double(folderSidebarWindowControlsInset ?? 0)), "header": .double(Double(leftPosition)),
                                 "left": .double(Double(folderSidebarWindowControlsInset ?? arguments.navigationBarLeftPosition())),
@@ -436,13 +416,13 @@ public final class PeerListPane: LoomScreenLibrary {
                               "forum": .bool(forum != nil), "folders": .bool(loomFolders?.screen != nil)])
         ], in: header)
         if let item = storiesItem, let strip = storiesStrip {
-            strip.set(item: item, size: NSMakeSize(size.width, item.height), animated: transition.isAnimated)
+            strip.set(item: item, size: NSMakeSize(size.width, item.height), animated: !move.isEmpty)
         }
         if let folders = loomFolders, let item = folders.item {
             folders.set(item: item)
         }
-        updateBottomControls(size: size, transition: transition)
-        updateScrollerInset(animated: transition.isAnimated)
+        updateBottomControls(size: size, move: move)
+        updateScrollerInset(animated: !move.isEmpty)
     }
 
     private func getDeltaProgress() -> CGFloat? {
@@ -468,15 +448,14 @@ public final class PeerListPane: LoomScreenLibrary {
         page.handle("metrics", metrics)
     }
 
-    public func updateBottomControls(size: NSSize, transition: ContainedViewLayoutTransition) {
+    public func updateBottomControls(size: NSSize, move: String = "") {
         let dock = dockFrames(size)
-        updateDock(dock, size: size, transition: transition)
+        updateDock(dock, size: size, move: move)
         let top = dock.number("top")
-        let overlay = layoutBottomOverlay?(top, transition)
+        let overlay = layoutBottomOverlay?(top)
         let layout = shell.bottom(size, top: top, overlay: overlay, stacked: dock["stacked"], inset: contentBottomInset)
         if let header, presented["bottom"] != layout.value {
-            let (duration, curve) = motion(transition)
-            present(["bottom": layout.value, "dockDuration": .double(duration), "dockCurve": .string(curve)], in: header)
+            present(["bottom": layout.value, "dockMove": .string(move)], in: header)
         }
         listFrame = NSMakeRect(0, 0, size.width, layout.number("height"))
         updateMetrics()
@@ -499,16 +478,16 @@ public final class PeerListPane: LoomScreenLibrary {
     public func updateRemovalUndo(_ toast: PendingChatRemovalToast?, context: any AccountContextProtocol, undo: @escaping () -> Void, animated: Bool) {
         pendingRemovalUndo = toast.map { ($0, context, undo) }
         undoChanged = true
-        updateBottomControls(size: frame.size, transition: animated ? .animated(duration: 0.2, curve: .easeInEaseOut) : .immediate)
+        updateBottomControls(size: frame.size, move: animated ? "dock" : "")
     }
 
     public func updateDownloads(_ state: DownloadsSummary.State, context: any AccountContextProtocol, open: @escaping () -> Void, animated: Bool) {
         pendingDownloads = (state, context, open)
         downloadsChanged = true
-        updateBottomControls(size: frame.size, transition: animated ? .animated(duration: 0.2, curve: .easeInEaseOut) : .immediate)
+        updateBottomControls(size: frame.size, move: animated ? "dock" : "")
     }
 
-    private func updateDock(_ dock: ChatListSlots, size: NSSize, transition: ContainedViewLayoutTransition) {
+    private func updateDock(_ dock: ChatListSlots, size: NSSize, move: String) {
         if dockScreen == nil, dock["stacked"], let context = pendingDownloads?.context ?? pendingRemovalUndo?.context,
            let environment = (context as? LoomUIContextProviding)?.loomUI,
            let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.dock", bundle: .module), environment: environment,
@@ -536,7 +515,7 @@ public final class PeerListPane: LoomScreenLibrary {
             if downloads == nil || downloadsChanged {
                 let source = downloads ?? DownloadsControl()
                 downloads = source
-                source.update(pending.state, context: pending.context, screen: screen, animated: transition.isAnimated)
+                source.update(pending.state, context: pending.context, screen: screen, animated: !move.isEmpty)
             }
         } else {
             downloads = nil
@@ -554,7 +533,7 @@ public final class PeerListPane: LoomScreenLibrary {
         downloadsChanged = false
         undoChanged = false
         screen.view.performPresentationUpdate {
-            screen.handle("place", [dock.value, .double(transition.duration)])
+            screen.handle("place", [dock.value, .string(move)])
         }
     }
 }

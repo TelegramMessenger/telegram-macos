@@ -62,7 +62,7 @@ private final class StoryCaptionSuggestionsHostImpl: StoryCaptionSuggestionsHost
     }
 
     func updateLayoutIfVisible(animated: Bool) {
-        helper.updateLayout(animated ? .animated(duration: 0.4, curve: .spring) : .immediate)
+        helper.updateLayout(motion: animated ? "follow" : .null)
     }
 
     func showMentions(_ peers: [Peer], in view: PlatformHost, relativeView: PlatformHost, animated: Bool) {
@@ -345,9 +345,6 @@ func installStoriesUIHooks() {
         makeStorySearchMapHost(coordinate: coordinate, appearance: presentation.colors.appearance)
     }
     hooks.fixUndefinedEmojies = { text, entities in fixingUndefinedEmojies(text, entities: entities) }
-    hooks.selectStoryPrivacyPeers = { window, context, title, presentation, selectedPeerIds in
-        LoomPeerPicker.present(window: window, context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]), selectedPeerIds: selectedPeerIds, presentation: presentation)
-    }
     hooks.makeStoryEntertainment = { context, size, presentation, analyticsContext in
         guard let context = context as? AccountContext else { return nil }
         return StoryEntertainmentHostImpl(context: context, size: size, presentation: presentation, analyticsContext: analyticsContext)

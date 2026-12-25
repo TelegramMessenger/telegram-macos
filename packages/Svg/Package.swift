@@ -20,7 +20,7 @@ let package = Package(
     targets: [
         .target(name: "Svg", dependencies: ["SvgPlayback"] + (portableOnly ? [] : [
             .product(name: "PlatformRasterMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-        ])),
+        ]), exclude: portableOnly ? [] : ["Portable"]),
         .testTarget(name: "SvgTests", dependencies: ["Svg", "SvgPlayback"]),
         .target(name: "SvgPlayback"),
         .testTarget(name: "SvgPlaybackTests", dependencies: ["SvgPlayback"]),

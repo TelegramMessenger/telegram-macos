@@ -35,11 +35,45 @@ final class TestHost {
     init(_ canvas: TestCanvas) { self.canvas = canvas }
 
     func selectedRange() -> NSRange { canvas.selection }
+    func markedRange() -> NSRange { canvas.markedRange }
     func insertText(_ text: String, replacementRange: NSRange) { canvas.insert(text, replacing: replacementRange) }
+    func insertText(_ text: NSAttributedString, replacementRange: NSRange) { canvas.insert(text.string, replacing: replacementRange) }
+    func setMarkedText(_ text: String, selectedRange: NSRange, replacementRange: NSRange) { canvas.mark(text, selecting: selectedRange, replacing: replacementRange) }
+    func setMarkedText(_ text: NSAttributedString, selectedRange: NSRange, replacementRange: NSRange) { canvas.mark(text.string, selecting: selectedRange, replacing: replacementRange) }
+    func unmarkText() { canvas.unmark() }
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: inout NSRange) -> NSAttributedString? {
+        guard let result = canvas.substring(in: range) else { return nil }
+        actualRange = result.range
+        return result.text
+    }
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: Never?) -> NSAttributedString? {
+        canvas.substring(in: range)?.text
+    }
     func accessibilityPlaceholderValue() -> String? { canvas.accessibility.placeholder }
+    func accessibilityValue() -> Any? { canvas.accessibility.value }
+    func accessibilityNumberOfCharacters() -> Int { canvas.accessibility.value.utf16.count }
+    func accessibilityLabel() -> String? { canvas.accessibility.label }
+    func setAccessibilityLabel(_ label: String?) { canvas.setAccessibilityLabel(label) }
+    func accessibilitySelectedTextRange() -> NSRange { canvas.accessibility.selection }
+    func setAccessibilitySelectedTextRange(_ range: NSRange) { canvas.accessibilitySelect(range) }
+    func accessibilitySelectedText() -> String? { canvas.accessibility.selectedText }
+    func accessibilityInsertionPointLineNumber() -> Int { accessibilityLine(for: canvas.accessibility.selection.location) }
+    func accessibilityLine(for index: Int) -> Int { canvas.accessibility.lines.lastIndex(where: { $0.location <= index }) ?? 0 }
+    func accessibilityRange(forLine line: Int) -> NSRange {
+        let lines = canvas.accessibility.lines
+        return lines.indices.contains(line) ? lines[line] : NSRange(location: NSNotFound, length: 0)
+    }
+    func accessibilityFrame(for range: NSRange) -> CGRect { canvas.accessibilityRect(for: range) }
+    func accessibilityRange(for point: CGPoint) -> NSRange { canvas.accessibilityRange(at: point) }
+    func accessibilityString(for range: NSRange) -> String? {
+        let text = canvas.accessibility.value as NSString
+        guard range.location >= 0, range.location <= text.length, range.length >= 0, range.length <= text.length - range.location else { return nil }
+        return text.substring(with: range)
+    }
 }
 
 func pressReturn(_ canvas: DocumentCanvasSession, shift: Bool, in window: TestWindow) { canvas.insertReturn(leavingBlock: shift) }
+func pressReturn(_ canvas: DocumentCanvasSession, keyCode: UInt16 = 36, shift: Bool = false) { canvas.insertReturn(leavingBlock: shift) }
 
 class AppKitTestCase: XCTestCase {
     override func setUp() {
@@ -159,6 +193,7 @@ final class TestTextFlow: PlatformTextFlow {
 
     func visitLines(_ visit: (PlatformTextFlowLine) -> Bool) {
         let string = text.string as NSString
+        guard string.length > 0 else { return }
         for line in lines() {
             let range = NSRange(location: line.start - line.paragraph, length: line.length)
             let next = PlatformTextFlowLine(paragraphStart: line.paragraph, range: range, origin: CGPoint(x: 0, y: line.y),

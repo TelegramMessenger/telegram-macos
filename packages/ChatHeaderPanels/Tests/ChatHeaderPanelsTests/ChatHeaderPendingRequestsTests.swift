@@ -30,6 +30,22 @@ final class ChatHeaderPendingRequestsTests: XCTestCase {
         )
     }
 
+    func testPanelsWithDifferentContentAreNotEqual() {
+        typealias Panel = ChatHeaderState.Value
+        let first = EnginePeer(user(1)), second = EnginePeer(user(2)), price = StarsAmount(value: 10, nanos: 0)
+        let paid = Panel.removePaidMessages(payer: first, amount: price, isDirectMessages: true)
+        XCTAssertEqual(paid, .removePaidMessages(payer: first, amount: price, isDirectMessages: true))
+        XCTAssertNotEqual(paid, .removePaidMessages(payer: second, amount: price, isDirectMessages: true))
+        XCTAssertNotEqual(paid, .removePaidMessages(payer: first, amount: StarsAmount(value: 25, nanos: 0), isDirectMessages: true))
+        XCTAssertNotEqual(paid, .removePaidMessages(payer: first, amount: price, isDirectMessages: false))
+        let request = Panel.requestChat(requester: "Ada", chat: "Club", date: 1, isChannel: false)
+        XCTAssertEqual(request, .requestChat(requester: "Ada", chat: "Club", date: 1, isChannel: false))
+        XCTAssertNotEqual(request, .requestChat(requester: "Ada", chat: "Garden", date: 1, isChannel: false))
+        XCTAssertEqual(Panel.promo(.proxy), .promo(.proxy))
+        XCTAssertNotEqual(Panel.promo(.proxy), .promo(.psa(type: "covid", message: nil)))
+        XCTAssertEqual(Panel.restartTopic, .restartTopic)
+    }
+
     func testDismissUsesTheCurrentImporterListAfterARequestIsHandled() {
         let remaining = importer(2).peer.peerId
         let handled = importer(1).peer.peerId
@@ -38,8 +54,10 @@ final class ChatHeaderPendingRequestsTests: XCTestCase {
     }
 
     private func importer(_ id: Int64) -> PeerInvitationImportersState.Importer {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
-        let user = TelegramUser(id: peerId, accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        return PeerInvitationImportersState.Importer(peer: RenderedPeer(peer: user), date: 1, joinedViaFolderLink: false)
+        PeerInvitationImportersState.Importer(peer: RenderedPeer(peer: user(id)), date: 1, joinedViaFolderLink: false)
+    }
+
+    private func user(_ id: Int64) -> TelegramUser {
+        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 }

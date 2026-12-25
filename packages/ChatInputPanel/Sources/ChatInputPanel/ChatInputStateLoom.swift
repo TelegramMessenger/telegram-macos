@@ -41,7 +41,7 @@ final class ChatInputStateProvider {
     private weak var document: ChatInputDocumentHost?
     private(set) var panel: ChatInputPartScreen?
     private(set) var content: ChatState?
-    private var chatTheme: TelegramPresentationTheme?
+    var chatTheme: TelegramPresentationTheme? { didSet { push(animated: false) } }
     private var size: NSSize = .zero
     private var progressAnimates = false
     private var pendingMotion: Value?
@@ -70,11 +70,6 @@ final class ChatInputStateProvider {
         self.chatInteraction = chatInteraction
         self.context = chatInteraction.interactionContext
         self.document = document
-    }
-
-    func updateLocalizationAndTheme(theme: PresentationTheme) {
-        chatTheme = theme as? TelegramPresentationTheme
-        push(animated: false)
     }
 
     func update(_ next: ChatState?, animated: Bool) {
@@ -112,11 +107,11 @@ final class ChatInputStateProvider {
         }
     }
 
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+    func updateLayout(size: NSSize) {
         self.size = size
         guard let screen = panel else { return }
         if screen.isAttached { screen.roleFrame = NSRect(origin: .zero, size: size) }
-        push(animated: transition.isAnimated, layout: transition)
+        push(animated: false, layout: true)
     }
 
     @discardableResult
@@ -170,7 +165,7 @@ final class ChatInputStateProvider {
         }
     }
 
-    private func push(animated: Bool, layout: ContainedViewLayoutTransition? = nil, expired: Double = 0) {
+    private func push(animated: Bool, layout: Bool = false, expired: Double = 0) {
         guard let panel, let images = panel.images as? ChatInputLoomImageMap, size.width > 0, size.height > 0 else { return }
         let colors = theme.colors
         let palette: Value = [
@@ -197,7 +192,7 @@ final class ChatInputStateProvider {
             input = ["member": .bool(data.isMember), "muted": .bool(data.isMuted), "inNews": .bool(data.isInNews),
                      "adding": .bool(actions.isAddingToNews), "joining": .bool(actions.joining), "time": .double(time), "expired": .double(expired),
                      "refresh": .bool(newsAppliedPalette != colors), "scale": loomD(scale),
-                     "motion": layout.map(ChatInputButtonsLoomMotion.record) ?? .null]
+                     "layout": .bool(layout)]
         } else if panel.kind == "news" { return }
         let plan = ChatInputRootPlanner.shared.resolve("stateLayout", [
             .record(facts), style, .list(icons), .record(newsActions?.news ?? [:]), input

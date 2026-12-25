@@ -86,7 +86,6 @@ final class SavedDefaultsTests: XCTestCase {
     }
 }
 
-#if !canImport(Darwin)
 extension SavedDefaultsTests {
     private final class CountedDefaults: SavedDefaults {
         private let counts = NSLock()
@@ -132,4 +131,3 @@ extension SavedDefaultsTests {
         XCTAssertEqual(settings.integer(forKey: key), 59)
     }
 }
-#endif

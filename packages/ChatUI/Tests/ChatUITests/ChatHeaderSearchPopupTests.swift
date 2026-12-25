@@ -12,10 +12,6 @@ import XCTest
 @testable import ChatHeaderPanels
 @testable import ChatUI
 
-final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding {
-    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-}
-
 extension ChatHistoryMediaModeTests {
     private func makeLoomContext() throws -> LoomMediaTestContext {
         let account = try sharedCardAccount()
@@ -183,6 +179,42 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(keys().isEmpty)
     }
 
+    func testPaidMessagesPanelFollowsTheOpenDirectMessagesTopic() throws {
+        UITestBootstrap.install()
+        let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
+        let window = Window(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        context.playbackWindow = window
+        defer { context.playbackWindow = nil }
+        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(30))
+        let channel = makeChatTestChannel(id: channelId, title: "Direct", info: .group(.init(flags: [])), flags: [.isMonoforum])
+        let interaction = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
+        let chat = ChatControllerView(frame: bounds, chatInteraction: interaction)
+        func open(_ id: Int64, _ name: String, stars: Int64) throws -> LoomRecord {
+            let payer = EnginePeer(user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name: name))
+            interaction.update { $0.updatingHeader {
+                $0.peer = channel
+                $0.mainPeer = channel
+                $0.monoforumState = .vertical
+                $0.removePaidMessageFeeData = .init(peer: payer, amount: StarsAmount(value: stars, nanos: 0))
+            } }
+            chat.updateHeader(interaction.presentation, false)
+            guard case let .record(parts)? = chat.view.runtime.value(of: "parts") else { return [:] }
+            let panels = parts.values.compactMap { value -> LoomRecord? in
+                guard case let .record(panel) = value, panel["targetId"] != nil else { return nil }
+                return panel
+            }
+            XCTAssertEqual(panels.count, 1)
+            return try XCTUnwrap(panels.first)
+        }
+        for (id, name, stars) in [(Int64(31), "Ada", Int64(10)), (32, "Grace", 10), (32, "Grace", 25)] {
+            let panel = try open(id, name, stars: stars)
+            XCTAssertEqual(panel["targetId"]?.asString, String(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)).toInt64()))
+            XCTAssertEqual(panel["scopeId"]?.asString, String(channelId.toInt64()))
+            XCTAssertEqual(panel["peerTitle"]?.asString, name)
+            XCTAssertEqual(panel["amount"]?.asFiniteDouble, Double(stars))
+        }
+    }
+
     func testClosingGroupSearchRemovesTheResultsPopup() throws {
         UITestBootstrap.install()
         installChatHeaderPanelsHooksIfNeeded()
@@ -210,7 +242,7 @@ extension ChatHistoryMediaModeTests {
             let facts = ChatScreenFacts(w: bounds.width, h: bounds.height, windowHeight: bounds.height, shadowX: 0, shadowWidth: bounds.width, overflow: 0, barHeight: bar.frame.height, inset: 0, border: 1, panels: header.facts.panels, animated: header.facts.animated, inputHeight: 50, hasHistory: true, selecting: false, assistant: false, recording: false, blur: false, serviceBlur: false)
             guard let plan = layout.request("place", [facts.loomValue, .record(bar.barFacts(for: bounds.width)), 0, "easeOut"]) else { return XCTFail("the header has no place") }
             bar.updateLayout(frame: bar.frame, plan: plan.record("head"))
-            header.updateLayout(plan["widths"]?.asList ?? [], transition: .immediate)
+            header.updateLayout(plan["widths"]?.asList ?? [], animated: false)
             root.updateNow()
         }
         place()

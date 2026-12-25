@@ -25,7 +25,7 @@ int main() {
     expect("broadcast with the reference engine", listener(true));
     expect("broken broadcasts", badBroadcasts());
     if (failures == 0) {
-        std::cout << "group calls, conference calls and broadcasts work through libcall_engine.so" << std::endl;
+        std::cout << "group calls, conference calls and broadcasts work through call_engine" << std::endl;
     }
     call_engine_prepare_to_quit();
     std::cout.flush();

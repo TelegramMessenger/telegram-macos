@@ -63,7 +63,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             let logging = sharedData.entries[SharedDataKeys.loggingSettings]?.get(LoggingSettings.self) ?? LoggingSettings.defaultSettings
             let inspector = DeveloperLoomTools.inspector?()
             let updates = DeveloperLoomUpdates.status?()
-            update(.record([
+            let status: [String: Value] = [
                 "ready": .bool(true),
                 "logs": .bool(logging.logToFile),
                 "animateInputEmoji": .bool(FastSettings.animateInputEmoji),
@@ -92,7 +92,8 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
                         "screenCount": .int(status.screenCount),
                         "rejected": .record(status.rejected.mapValues(Value.string)),
                 ]) } ?? .null,
-            ]))
+            ]
+            update(.record(status))
         })
         return { disposable.dispose() }
     }
@@ -267,6 +268,8 @@ private func windowContents() -> [LoomHost] {
 }
 
 private func layerMemorySnapshot() -> Value {
+    let footprint: Value = Platform.current.processUsage.memoryBytes.map(Value.int) ?? .null
+    #if canImport(AppKit)
     struct LayerKind: Hashable {
         let owner: String
         let contents: String
@@ -319,7 +322,7 @@ private func layerMemorySnapshot() -> Value {
 
     return .record([
         "invalidFrames": .int(invalidFrames), "conversionBytes": .int(convertedBytes),
-        "footprint": Platform.current.processUsage.memoryBytes.map(Value.int) ?? .null,
+        "footprint": footprint,
         "mallocUsed": .int(Int(mallocStats.size_in_use)),
         "mallocAllocated": .int(Int(mallocStats.size_allocated)),
         "layerBytes": .int(totalBytes),
@@ -328,4 +331,7 @@ private func layerMemorySnapshot() -> Value {
             .record(["owner": .string(key.owner), "contents": .string(key.contents), "bytes": .int(entry.bytes), "count": .int(entry.count)])
         }),
     ])
+    #else
+    return .record(["footprint": footprint, "groups": .list([])])
+    #endif
 }

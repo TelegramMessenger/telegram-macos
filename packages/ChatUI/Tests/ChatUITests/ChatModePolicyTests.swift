@@ -1,4 +1,4 @@
-import Foundation; import Postbox; import TelegramCore; import LoomAppKit; import FoundationUtils; import Colors; import Localization; import XCTest; import InputDataUI; import ChatModeTypes
+import Foundation; import Postbox; import TelegramCore; import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors; import Localization; import XCTest; import InputDataUI; import ChatModeTypes
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
@@ -22,7 +22,7 @@ extension ChatHistoryMediaModeTests {
         let primary = [ObjectIdentifier(h1): ChatController<MediaModeTestContext>.binding(first)?.isPrimaryChat == true, ObjectIdentifier(h2): ChatController<MediaModeTestContext>.binding(second)?.isPrimaryChat == true, ObjectIdentifier(hLink): ChatController<MediaModeTestContext>.binding(linked)?.isPrimaryChat == true]
         XCTAssertTrue(primary[ObjectIdentifier(h1)] == true && primary[ObjectIdentifier(h2)] == true && primary[ObjectIdentifier(hLink)] == false)
         let nav = LoomNavigationHost(LoomScreenHost(), window) { primary[ObjectIdentifier($0)] == true }
-        nav.loadViewIfNeeded(window.contentLayoutRect); window.contentView?.addSubview(nav.view); nav.viewDidAppear(false); [h1, h2, hLink].forEach { $0.readyOnce() }
+        nav.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 800, height: 600)); window.mount(nav.view); nav.viewDidAppear(false); [h1, h2, hLink].forEach { $0.readyOnce() }
         defer { nav.viewWillDisappear(false); window.orderOut(nil) }
         nav.push(h1, false); nav.push(h2, true); XCTAssertTrue(nav.hasPageMotion && nav.stack.count == 2 && nav.controller === h2 && styles == [.none])
         nav.push(hLink, true); XCTAssertTrue(nav.stack.count == 3 && nav.controller === hLink && styles == [.none, .push])

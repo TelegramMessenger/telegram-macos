@@ -11,7 +11,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 
@@ -51,7 +51,7 @@ final class ChatCompactPollSolutionTests: XCTestCase {
         }
         let explanation = revealed ? poll.results.solution.map {
             ChatCompactPollCard.ExplanationSource(spans: ChatTextSpans("Explanation\n\($0.text)", color: text, font: .normal(.text)),
-                                                  activity: .init(main: PlatformColor(.systemBlue), secondary: nil, tertiary: nil), linkIsText: false, webpage: nil)
+                                                  activity: .init(main: PlatformColor.black, secondary: nil, tertiary: nil), linkIsText: false, webpage: nil)
         } : nil
         let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1, flags: [.Incoming], media: [poll])
         return .init(poll: poll, message: msg, isIncoming: true, isBubbled: false, grayColor: gray, identifiers: [], isLoading: false, isClosed: poll.isClosed,
@@ -318,10 +318,9 @@ extension ChatHistoryMediaModeTests {
             let rows = try (1 ... 6).map { try pollRow(poll: deadline, id: Int32($0), in: context).item }
             let frame = CGRect(x: 0, y: 0, width: 460, height: 160)
             let window = UITestBootstrap.window(size: frame.size, deferred: false)
-            window.isReleasedWhenClosed = false
             defer { window.close() }
             let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
-            window.contentView?.addSubview(list.view)
+            window.mount(list.view)
             list.set(newestFirst: rows.reversed(), animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
             let farthest = try XCTUnwrap(rows.first)
             let key = list.key(for: farthest)

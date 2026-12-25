@@ -164,15 +164,15 @@ public final class InputContextHelper {
         handlerWindow = nil
     }
 
-    private func place(_ host: InputContextLoomHost, motion: ChatInputDocumentMotion) {
+    private func place(_ host: InputContextLoomHost, motion: Value) {
         guard let container, let relativeView else { return }
         host.place(in: presentationViewport?() ?? container.bounds, field: anchor?() ?? relativeView.rect(relativeView.bounds, toHost: container),
                    height: getHeight?(), inset: fullWidthInset, above: position == .above, motion: motion)
     }
 
-    public func updateLayout(_ transition: ContainedViewLayoutTransition) {
+    public func updateLayout(motion: Value) {
         guard isPresented, let host = loomHost, host.view.superview === container else { return }
-        place(host, motion: .init(transition))
+        place(host, motion: motion)
         host.view.updateNow()
     }
 
@@ -245,7 +245,7 @@ public final class InputContextHelper {
         disposable.set(makeSignal.start(next: { [weak self, weak view, weak relativeView] rows in
             guard let self, relativeView != nil, let view else { return }
             let popup = host.view
-            self.place(host, motion: animated ? .popup : .immediate)
+            self.place(host, motion: animated ? "popup" : .null)
             if let rows, !rows.entries.isEmpty {
                 if popup.superview !== view {
                     if let mount { mount(popup) } else { view.attachSlot(popup, below: nil) }

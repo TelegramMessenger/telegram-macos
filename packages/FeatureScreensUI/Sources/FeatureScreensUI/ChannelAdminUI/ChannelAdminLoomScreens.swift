@@ -2,6 +2,7 @@ import AppAnalytics
 import InputDataUI
 import LoomCore
 import FoundationUtils
+import TelegramScreenBackend
 import TelegramTheme
 import LoomUI
 import Postbox
@@ -86,7 +87,13 @@ public enum ChannelAdminLoomScreens {
                 LoomScreens.present("channel.admin", context: context, native: native)
             },
             pickCandidate: { peerId, _, picked in
-                _ = AppActions.perform(.channelAdminCandidate, context, (peerId, L.admins.addAdmin))?.start(next: { if let (id, p) = $0 { picked(id, p) } })
+                let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
+                let source: PeerPickerSource = peerId.namespace == Namespaces.Peer.CloudGroup
+                    ? .groupMembers(peerId: peerId, participants: participants)
+                    : .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, participants: participants)
+                _ = LoomPeerPicker.present(window: context.window, context: context, title: L.admins.addAdmin, source: source, limit: 1).start(next: { ids in
+                    if let id = ids.first { picked(id, participants.with { $0[id]?.participant }) }
+                })
             },
             openPrivacyLimited: { peerId, adminId, forbidden in
                 let state: [String: Value] = ["peerId": .int(Int(peerId.toInt64())), "ids": .list([.int(Int(adminId.toInt64()))])]

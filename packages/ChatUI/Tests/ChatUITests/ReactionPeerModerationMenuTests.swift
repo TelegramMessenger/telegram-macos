@@ -1,17 +1,15 @@
 import XCTest
-import AppKit
+import Foundation
 import InputDataUI
 import LoomCore
 import Postbox
 import TelegramCore
 import TelegramUtils
-@testable import LoomAppKit
+@testable import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatUI
 
 final class ReactionPeerModerationMenuTests: XCTestCase {
-    private static let menuImages: [NSImage] = ["Icon_Menu_More", "Icon_Menu_Selected"].map { name in
-        let image = TestImages.named(name); _ = image.setName(name); return image
-    }
+    private static let menuImages: Void = ["Icon_Menu_More", "Icon_Menu_Selected"].forEach(TestImages.install)
     override func setUp() { super.setUp(); UITestBootstrap.install(); applyMacEnglishStrings(); _ = Self.menuImages }
 
     private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))

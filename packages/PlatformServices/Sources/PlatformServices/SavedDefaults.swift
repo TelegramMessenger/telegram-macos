@@ -8,7 +8,6 @@ public extension UserDefaults {
     #endif
 }
 
-#if !canImport(Darwin)
 class SavedDefaults: UserDefaults {
     static let delay = 0.25
     private static let savesAtExit: Void = { atexit { _ = UserDefaults.standard.synchronize() } }()
@@ -59,4 +58,3 @@ class SavedDefaults: UserDefaults {
         })
     }
 }
-#endif

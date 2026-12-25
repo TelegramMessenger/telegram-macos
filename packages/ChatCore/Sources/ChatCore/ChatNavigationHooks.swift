@@ -166,8 +166,6 @@ public struct ChatNavigationHooks {
     }
 
     public var reportSponsoredAd: (any AccountContextProtocol, Data, @escaping () -> Void) -> Void = { _, _, _ in }
-    public var selectChannelOwner: (any AccountContextProtocol, Peer, String, String) -> Signal<(PeerId, ChannelParticipant?)?, NoError> = { _, _, _, _ in .single(nil) }
-    public var selectSpecificPeer: (any AccountContextProtocol, ReplyMarkupButtonRequestPeerType, MessageId, Int32, Int32) -> Void = { _, _, _, _, _ in }
     public var showChatGalleryWithContext: ((any AccountContextProtocol, Message, ChatLoomHistoryModel?, ChatMediaLayoutParameters?, ChatGalleryAppearType, Bool, ChatMode?, ChatLocation?, Atomic<ChatLocationContextHolder?>, CachedPeerData?, AnalyticsContext) -> Void)?
     public var showPhotosGallery: (any AccountContextProtocol, PeerId, AnyHashable, LoomScreenController) -> Void = { _, _, _, _ in }
     public var showInstantViewGallery: (any AccountContextProtocol, [InstantPageMedia], Int, AnyHashable?, Message?, ChatLoomHistoryModel?, ChatMediaLayoutParameters?) -> Void = { _, _, _, _, _, _, _ in }

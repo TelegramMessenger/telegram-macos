@@ -33,11 +33,11 @@ private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, threa
                  globalTags: [], localTags: [], forwardInfo: nil, authorId: (author ?? peer).id, text: text ?? "\(id)" + String(repeating: " words that wrap", count: id % 11 == 0 ? 20 : Int(id % 5)), attributes: attributes, media: [])
 }
 
-private final class KeyWindow: Window {
+final class KeyWindow: Window {
     override var isKeyWindow: Bool { true }
 }
 
-private final class OpenChat {
+final class OpenChat {
     let context: LoomMediaTestContext
     let window = KeyWindow(contentRect: NSRect(x: 40, y: 40, width: 600, height: 800), styleMask: .borderless, backing: .buffered, defer: false)
     private let navigation: LoomNavigationHost
@@ -203,7 +203,7 @@ final class WheelReplay {
 }
 
 extension ChatHistoryMediaModeTests {
-    private func makeChat() throws -> OpenChat {
+    func makeChat() throws -> OpenChat {
         installPreviewHooks()
         TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         ChatInterfaceHooks.install(ChatInterfaceHooks(executeUrl: { _, _ in }, executeConfirmedUrl: { _, _ in }))

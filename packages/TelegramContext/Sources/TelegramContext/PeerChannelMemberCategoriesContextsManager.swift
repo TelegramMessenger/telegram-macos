@@ -102,6 +102,10 @@ final class PeerChannelMemberCategoriesContextsManagerImpl {
         context?.replayUpdates(updates)
     }
 
+    func replayAdded(peerId: PeerId, _ results: [(ChannelParticipant?, RenderedChannelParticipant)?]) {
+        replayUpdates(peerId: peerId, results.compactMap { $0.map { ($0.0, $0.1, nil) } })
+    }
+
     func getContext(peerId: PeerId, key: PeerChannelMemberContextKey, requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void, makeContext: () -> ChannelMemberCategoryListContext) -> (Disposable, PeerChannelMemberCategoryControl) {
         let context: PeerChannelMemberCategoriesContext
         if let current = self.contexts[peerId] {
@@ -406,11 +410,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
         |> beforeNext { [weak self] results in
             if let strongSelf = self {
                 strongSelf.impl.with { impl in
-                    for (result, _, _) in results {
-                        if let (previous, updated) = result {
-                            impl.replayUpdates(peerId: peerId, [(previous, updated, nil)])
-                        }
-                    }
+                    impl.replayAdded(peerId: peerId, results.map { $0.0 })
                 }
             }
         }
@@ -445,11 +445,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
             |> beforeNext { [weak self] results in
                 if let strongSelf = self {
                     strongSelf.impl.with { impl in
-                        for result in results {
-                            if let (previous, updated) = result {
-                                impl.replayUpdates(peerId: peerId, [(previous, updated, nil)])
-                            }
-                        }
+                        impl.replayAdded(peerId: peerId, results)
                     }
                 }
             }

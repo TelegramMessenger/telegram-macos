@@ -701,6 +701,7 @@ state headerArea = [0, 0, 0, 0]
 func wallpaperTop(rect) = min(0, rect[1])
 func headerFrame(plan) = [plan.bar[0], plan.bar[1], plan.bar[2], plan.bar[3] + plan.panelsH]
 func nativeCurve(c) = c == "spring" ? "cubic-bezier(0.5, 1.133333, 1, 1)" : c
+func placeMotion(d, c) = d > 0 ? ["duration": d, "curve": nativeCurve(c)] : nil
 
 func slotFacts(p) = ["key": p.key, "kind": p.kind, "tags": p.tags ?? ""]
 
@@ -764,7 +765,7 @@ func placeScreen(facts, g, plan, next, d, c) {
         groupCallMotionState.tickAnimation = nil
     }
     emit("anchor", plan.anchor, d, c)
-    emit("screenResult", [...plan, "head": barPlaced.plan, "widths": panelWidths(g, plan)])
+    emit("screenResult", [...plan, "head": barPlaced.plan, "widths": panelWidths(g, plan), "motion": placeMotion(d, c)])
 }
 
 on open(w, h, wallpaper) {
@@ -1846,13 +1847,13 @@ func newsPanelUpdate(old, data, style) {
     let since = changed && old.mode != nil ? data.time : 0
     let current = (data.expired ?? 0) > 0 ? newsExpired(old.content, data.expired) : old.content
     let content = changed ? newsChange(current ?? [:], mode.kind, mode.muted, since, old.frame[2] ?? 0) : current
-    return !changed && data.motion == nil ? ["mode": mode, "frame": old.frame, "content": content]
+    return !changed && data.layout != true ? ["mode": mode, "frame": old.frame, "content": content]
         : newsPanelPlacement(mode, content, changed, since, data, style)
 }
 
 func newsPanelPlacement(mode, content, changed, since, data, style) {
     let layout = newsBarLayout(mode.kind, style.width, style.height, data.scale)
-    let motion = !changed ? data.motion : since > 0 ? recordingSpringMotion(0.35) : ["duration": 0]
+    let motion = changed && since > 0 ? recordingSpringMotion(0.35) : ["duration": 0]
     return ["mode": mode, "frame": layout.container, "content": newsPlaced(content, layout, motion),
             "animateExpiry": mode.kind == "offer", "delay": mode.kind == "offer" ? (mode.offer == since ? 3 : nil) : since > 0 ? content.expiry : nil]
 }
@@ -1940,7 +1941,7 @@ func composerTransition(v) {
         "recording": recording, "dictation": dictation,
         "resume": input && v.wasRecording && v.animated && !v.transcribing,
         "from": 0.1, "duration": 0.25, "lock": kind == "normal",
-        "morphDuration": 0.22, "fadeIn": 0.12, "fadeOut": 0.08
+        "morph": ["duration": 0.22, "curve": "easeOut"], "fadeIn": 0.12, "fadeOut": 0.08
     ]
 }
 
@@ -2026,7 +2027,7 @@ on settleComposer(panel) {
         composerMorph = [...panel, "out": true]
         quietGlass = filter(quietGlass, q => q.key != panel.key) + [["key": panel.key, "role": panel.role]]
         startComposerGlass(plan.now)
-        fadeComposer(["event": "morphOut", "duration": plan.morphDuration, "fadeOut": plan.fadeOut])
+        fadeComposer(["event": "morphOut", "duration": plan.morph.duration, "fadeOut": plan.fadeOut])
     } else if plan.resume && !plan.entered {
         fadeComposer(["event": "appear", "duration": plan.duration, "from": plan.from, "timing": "spring"])
     } else {
@@ -2239,11 +2240,16 @@ func drawRecorder(motion) {
     recorder = [...r, "peaks": peaks, "panel": recordingPanel(g, bar, trim, r.panel)]
 }
 
-on recorder(facts, motion) {
-    recorder = facts == nil ? nil : [...(recorder ?? ["timeline": [:], "clock": [:]]), ...facts,
+func dictationMotion() = ["duration": reducedMotion ? 0 : 0.22, "curve": "easeOut"]
+func recorderMotion(move) = move == "spring" ? ["duration": 0.3, "curve": nativeCurve("spring")]
+    : move == "still" ? ["duration": 0, "curve": "easeOut"] : move
+
+on recorder(facts, move) {
+    let motion = recorderMotion(move)
+    recorder = facts == nil ? nil : [...(recorder ?? ["timeline": [:], "clock": [:]]), ...facts, "tm": dictationMotion(),
         "peaks": facts.wave == recorder.wave ? recorder.peaks : [], "motion": motion ?? recorder.motion]
     if recorder != nil && recordingAt != nil { drawRecorder(motion) }
-    emit("composerResult", ["animated": motion.duration > 0, "trim": recorderBar().trim])
+    emit("composerResult", ["animated": motion.duration > 0, "trim": recorderBar().trim, "dictation": dictationMotion().duration])
 }
 
 func recordingDescriptionWidth(w, transcribing, timer) = transcribing ? w - 160 : max(0, min(w - 110, w - 44 - timer - 12 - 20))
@@ -2626,7 +2632,8 @@ func composerFieldFacts(f, fit, content, root, extra) {
 func composerAccessoryState(st, fold) = fold == "shown" ? st : ["acc": [...st.acc, "hasTap": false, "menu": nil, "progress": nil, "inert": true,
     "content": fold == "folding" ? st.acc.content : "", "canDismiss": fold == "folding" && st.acc.canDismiss]]
 
-on compose(facts, motion) {
+on compose(facts, move) {
+    let motion = move ?? ["duration": 0, "curve": "easeOut"]
     let f = composerOwn(facts)
     if f.bot != nil { layoutBotMenu(f, motion) }
     composed = f
@@ -2709,7 +2716,7 @@ func composerAttachments(peers, normal, visible, animated, window, wasHidden) {
     let changed = visible != show
     let animate = animated && (!show || visible || (wasHidden && window))
     return ["show": show, "change": changed, "animate": animate,
-            "duration": animate ? 0.2 : 0, "photo": 34, "hidden": peers && !normal]
+            "motion": animate ? ["duration": 0.2, "curve": "easeOut"] : nil, "photo": 34, "hidden": peers && !normal]
 }
 
 on attachments(hasMenu, peers, normal, animated, window) {
@@ -2915,7 +2922,7 @@ func composerSendMotion(wasInside, inside, animated, ready, window, normal, desi
     let animate = animated && ready && window
     let moved = wasInside != inside
     return ["layout": moved || desiredChanged, "moved": moved, "spring": animate && moved && inside && normal,
-            "duration": animate ? (moved ? 0.22 : 0.2) : 0, "threshold": 0.5]
+            "motion": animate ? ["duration": moved ? 0.22 : 0.2, "curve": "easeOut"] : nil, "threshold": 0.5]
 }
 
 on editorHeight(height, scale) {
@@ -2933,7 +2940,7 @@ func selectionPanel(raw, w, h, inset, deleteIcon, forwardIcon, motion) {
     let frames = selectionFrames(w, h, inset)
     let c = selectionCountFrames(w, frames.contentHeight, p.text, frames.textWidth)
     let panel = [
-        "w": w, "h": h, "motion": motion, "report": raw.report == true,
+        "w": w, "h": h, "motion": motion ?? ["duration": 0], "report": raw.report == true,
         "delete": selectionButton(frames.delete, deleteIcon, p.deleteAlpha, f.canDelete, p.deleteLabel),
         "forward": selectionButton(frames.forward, forwardIcon, p.forwardAlpha, p.forwardEnabled, p.forwardLabel),
         "count": [

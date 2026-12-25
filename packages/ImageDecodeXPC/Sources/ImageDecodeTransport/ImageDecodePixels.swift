@@ -1,7 +1,8 @@
-#if canImport(CoreGraphics)
 import Foundation
+#if canImport(CoreGraphics)
 import IsolatedBulk
 import MacPixels
+#endif
 import PlatformServices
 
 struct ImageDecodeAttachments {
@@ -9,10 +10,12 @@ struct ImageDecodeAttachments {
     private var carried: IsolatedBulkMessage?
 
     static func read(_ message: IsolatedMessage) -> (Data, Self)? {
-        guard let parts = IsolatedBulkMessage(message),
-              ImageDecodeLimits.validReplyPayload(byteCount: parts.count, hasSurface: parts.surface != nil) else { return nil }
+        guard let parts = IsolatedBulkMessage(message) else { return nil }
         var attachments = Self()
+        #if canImport(CoreGraphics)
         attachments.surface = parts.surface
+        #endif
+        guard ImageDecodeLimits.validReplyPayload(byteCount: parts.count, hasSurface: attachments.surface != nil) else { return nil }
         attachments.carried = parts.count > 0 ? parts : nil
         return (parts.head, attachments)
     }
@@ -21,7 +24,11 @@ struct ImageDecodeAttachments {
     func copyPixels() -> Data? { carried?.copyBytes() }
 
     func message(head: Data, pixels: Data?) -> IsolatedMessage {
-        IsolatedMessage(head: head, bulk: pixels ?? Data(), surface: surface)
+        #if canImport(CoreGraphics)
+        return IsolatedMessage(head: head, bulk: pixels ?? Data(), surface: surface)
+        #else
+        return IsolatedMessage(head: head, bulk: pixels ?? Data())
+        #endif
     }
 }
 
@@ -35,6 +42,7 @@ extension ImageDecodeReply {
     var hasOneCarrier: Bool { surface == nil || pixelCount == nil }
 
     func raster(_ layout: ImageDecodeLayout, colorSpace: PlatformColorSpace) -> PlatformImage? {
+        #if canImport(CoreGraphics)
         var raster: PlatformImage?
         if let surface {
             surface.removeAllAttachments()
@@ -43,19 +51,54 @@ extension ImageDecodeReply {
             raster = carriedRaster(layout, colorSpace: colorSpace)
         }
         return raster?.cgImage == nil ? nil : raster
+        #else
+        return carriedRaster(layout, colorSpace: colorSpace)
+        #endif
     }
 }
 
 extension ImageDecodeRequest {
-    static func source(of parts: IsolatedBulkMessage) -> Data? { parts.readOnlyBytes() }
-    static func hasOnlyBytes(_ parts: IsolatedBulkMessage) -> Bool { parts.surface == nil }
+    static func source(of parts: IsolatedBulkMessage) -> Data? {
+        #if canImport(CoreGraphics)
+        return parts.readOnlyBytes()
+        #else
+        return parts.copyBytes()
+        #endif
+    }
+
+    static func hasOnlyBytes(_ parts: IsolatedBulkMessage) -> Bool {
+        #if canImport(CoreGraphics)
+        return parts.surface == nil
+        #else
+        return true
+        #endif
+    }
 }
 
 extension ImageDecodeLimits {
+    #if canImport(CoreGraphics)
     static let maximumCarriedBytes = maximumOutputBytes
     static let surfaceAttachments = IsolatedAttachmentCount(surfaces: 1)
-    static func alignedRow(_ bytes: Int) -> Int { XPCFrameSurface.alignedRow(bytes: bytes) }
-    static func acceptsProfile(_ profile: Data) -> Bool { MacColorSpaces.isRGB(.profile(profile)) }
+    #else
+    static let maximumCarriedBytes = IsolatedInlineBulk.maximumBytes
+    static let surfaceAttachments = IsolatedAttachmentCount.none
+    #endif
+
+    static func alignedRow(_ bytes: Int) -> Int {
+        #if canImport(CoreGraphics)
+        return XPCFrameSurface.alignedRow(bytes: bytes)
+        #else
+        return bytes
+        #endif
+    }
+
+    static func acceptsProfile(_ profile: Data) -> Bool {
+        #if canImport(CoreGraphics)
+        return MacColorSpaces.isRGB(.profile(profile))
+        #else
+        return profile == PlatformColorSpace.sRGB.portableProfile || profile == PlatformColorSpace.displayP3.portableProfile
+        #endif
+    }
 
     public static func validSurface(_ surface: PlatformFrameSurface) -> Bool {
         validSurface(width: surface.width, height: surface.height, pixelFormat: surface.pixelFormat,
@@ -68,4 +111,3 @@ extension ImageDecodeLimits {
         return PlatformImage(data: pixels, layout: PlatformPixelLayout(width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, format: .bgra8, isOpaque: opaque, colorSpace: colorSpace))
     }
 }
-#endif
