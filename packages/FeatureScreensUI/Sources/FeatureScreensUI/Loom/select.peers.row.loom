@@ -142,7 +142,7 @@ component PeerEntryRow(item, labels, selectedMap, single) {
             PickerPeerRow(item: item, labels: labels, selectSide: selectSide, picked: picked, passLeft: passLeft)
         } else {
             HStack(spacing: 0) {
-                PickerPeerRow(item: item, labels: labels, selectSide: selectSide, picked: picked, passLeft: passLeft).grow()
+                ZStack { PickerPeerRow(item: item, labels: labels, selectSide: selectSide, picked: picked, passLeft: passLeft) }.grow()
                 for a in slice(item.actions, 0, 4) key a.id {
                     HStack(spacing: 0) {
                         IconButtonFrame(image: a.icon) {

@@ -177,6 +177,31 @@ final class PeerInfoEntryTests: XCTestCase {
         }
     }
 
+    func testEveryAdministrationRowOfAChannelEditorHasAnIcon() throws {
+        UITestBootstrap.install()
+        try withPostbox { postbox in
+            let context = EntryTestContext(fixturePeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
+            let channel = testChannel(id: 33, flags: [.isCreator], broadcast: true)
+            try read(postbox.transaction { transaction in
+                transaction.updatePeersInternal([channel]) { _, u in u }
+                transaction.updatePeerCachedData(peerIds: [channel.id]) { _, _ in CachedChannelData().withUpdatedFlags([.canViewStats]).withUpdatedStatsDatacenterId(2) }
+            })
+            let arguments = testChannelArgs(context: context, peerId: channel.id, state: PeerInfoManagedState(editingState: .init(editingName: nil, editingDescriptionText: "")))
+            let rows = channelInfoEntries(view: try peerView(postbox, channel.id), arguments: arguments, mediaTabsData: PeerMediaTabsData(collections: [], loaded: true),
+                                          inviteLinksCount: 0, joinRequestsCount: 0, availableReactions: nil, stories: nil, revenueState: nil, tonRevenueState: nil,
+                                          mutedByDefault: false, resolveMainPeer: { v, _ in peerViewMainPeer(v) })
+            let items = rows.compactMap { row -> PeerInfoActionRowItem? in
+                guard let row = row as? ChannelInfoEntry<EntryTestContext> else { return nil }
+                switch row.content {
+                case .admins, .members, .stats, .blocked, .recent: return row.item(initialSize: CGSize(width: 380, height: 600), arguments: arguments) as? PeerInfoActionRowItem
+                default: return nil
+                }
+            }
+            XCTAssertEqual(items.count, 5)
+            XCTAssertEqual(items.filter { $0.icon == nil }.map(\.name), [])
+        }
+    }
+
     func testProfileEditPermissionsRevenueInvitesCaptionsAvatarVideoAndAdminRights() {
         let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let group = testChannel(id: 11, adminRights: TelegramChatAdminRights(rights: [.canManageTopics]))

@@ -880,7 +880,7 @@ component GiftDetailBody(metrics) {
                                             GiftTableRow(row: row, label: tableRowLabel(row, labels), leftWidth: leftWidth, last: i == count(rows) - 1)
                                         }
                                     }.fillWidth()
-                                }.fillWidth()
+                                }
                             }.padding(h: metrics.tableInset).fillWidth().id("attributesTable")
 
                             if data.profileSaved != nil && !data.acceptsOnchainGift && !hasNextUpgradeGift(data) {

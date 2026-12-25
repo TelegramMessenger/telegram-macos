@@ -211,14 +211,11 @@ component EditActionRow(pressedValue, raw, key) {
     let valuePressed = pressedValue.id == r.id && pressedValue.card == key
     let titleClip = linkedPeer ? ["x": r.leftInset, "w": max(0, innerWidth), "h": r.height] : nil
     ProfileEditorAction(height: r.height, top: r.topRadius, bottom: r.bottomRadius, press: r.pressColor) {
-        if r.manage == true && r.icon != nil {
+        if r.icon != nil && (r.manage == true || r.peerId == nil && editActionIcons[r.editor ?? ""] != nil && r.icon.width == r.icon.height) {
             ZStack(alignment: .topLeading) {
                 SettingsSectionIcon(image: "peerEdit-" + r.editor, name: r.icon.image, iconSize: r.icon.width)
             }.frame(width: r.icon.width, height: r.icon.height)
                 .margin(leading: r.leftInset, top: round((r.height - r.icon.height) / 2)).id(key + "action-icon:" + r.id)
-        } else if r.icon != nil && r.peerId == nil && editActionIcons[r.editor ?? ""] != nil && r.icon.width == r.icon.height {
-            SettingsSectionIcon(image: "peerEdit-" + r.editor, name: r.icon.image, iconSize: r.icon.width)
-                .margin(leading: r.icon.x ?? r.leftInset, top: r.icon.y ?? round((r.height - r.icon.height) / 2)).id(key + "action-icon:" + r.id)
         } else if r.icon != nil {
             EditRowImage(i: r.icon, x: r.leftInset, y: round((r.height - r.icon.height) / 2)).id(key + "action-icon:" + r.id)
         }
