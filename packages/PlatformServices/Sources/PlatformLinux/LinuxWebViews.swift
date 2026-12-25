@@ -2,7 +2,6 @@ import Foundation
 import PlatformServices
 
 public final class LinuxWebViews: PlatformWebViews {
-    private static let schemes: Set<String> = ["http", "https", "file", "about", "data", "blob", "javascript", "ws", "wss"]
     private let host: LinuxWebHost
     private let deliver: (@escaping () -> Void) -> Void
 
@@ -16,6 +15,6 @@ public final class LinuxWebViews: PlatformWebViews {
         return view
     }
 
-    public func canLoad(scheme: String) -> Bool { Self.schemes.contains(scheme.lowercased()) }
+    public func canLoad(scheme: String) -> Bool { DesktopWebView.canLoad(scheme: scheme) }
     public func clearCache() { host.clearCache() }
 }

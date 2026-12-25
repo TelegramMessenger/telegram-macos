@@ -50,34 +50,15 @@ let modalOptions = ["lowYear": 2013, "canBeNoYear": false, "onlyFuture": false]
 func daysSelected() = dates.dayCount(start, end)
 func clearTitle(days) = l10n(days == 1 ? "MessageCalendar.ClearHistoryForThisDay" : "MessageCalendar.ClearHistoryForTheseDays")
 func inRange(day) = selecting && start != nil && day != nil && day.date >= start && day.date <= end
-func cellWidth() = floor(356 * backingScale / 7) / backingScale
 func canClear() = selecting && start != nil && busy == "" && (showHeader || canSelectInitially || calendar.canSelect == true)
 
 component CalendarCell(day) {
     let selected = !selecting && day.date == selectedDay
     let image = (calendar.previews ?? [:])[str(day.date)] ?? ""
-    let a11yValue = join(filter([day.today ? l10n("Date.Today") : "", selected || inRange(day) ? l10n("VoiceOver.Common.Selected") : ""], value => value != ""), ", ")
-    CalendarDayCell(number: str(day.number), label: day.title, value: a11yValue, enabled: day.enabled, selected: selected, inRange: inRange(day), today: day.today, preview: image)
+    CalendarDayCell(number: str(day.number), label: day.title, value: dates.dayValue(day.today, selected || inRange(day)), enabled: day.enabled, selected: selected, inRange: inRange(day), today: day.today, preview: image)
         .disabled(!day.enabled || busy != "")
         .id("day." + str(day.number))
         .onTap { if day.enabled && busy == "" { emit("pickDay", day.date, false) } }
-}
-
-component CalendarWeek(week, width) {
-    let firstDay = findIndex(week, day => inRange(day))
-    let selectedDays = count(week, day => inRange(day))
-    ZStack(alignment: .leading) {
-        if firstDay >= 0 {
-            CalendarRangeBand(first: firstDay, days: selectedDays, width: width, scale: backingScale)
-        }
-        HStack(spacing: 0) {
-            for day, index in week key index {
-                ZStack {
-                    if day != nil { CalendarCell(day: day) }
-                }.pixelCenter().frame(width: width, height: 42)
-            }
-        }
-    }.frame(height: 42)
 }
 
 on prepareRange() {
@@ -95,7 +76,7 @@ on prepareRange() {
 func firstAllowed() = dates.dayParts(earliest ?? time.dayStart(2013, 8, 1)).date
 func lastAllowed() = dates.dayParts(min(now, latest ?? now)).date
 func allowed(timestamp) = timestamp != nil && timestamp >= firstAllowed() && timestamp <= lastAllowed()
-func shifted(day, delta) = dates.dayParts(day + 43200 + 86400 * delta)
+func shifted(day, delta) = dates.dayParts(day + dates.noon + 86400 * delta)
 func weekOf(day) = shifted(day, -((time.dateParts(day).weekday + 5) % 7)).date
 func firstWeekStart() = weekOf(dates.dayParts(firstAllowed()).monthStart)
 func lastWeekStart() {
@@ -119,28 +100,27 @@ func historyDays() {
 
 component HistoryCalendar() {
     let active = dates.dayParts(month)
-    let title = dates.capitalizedName(formatDate(month + 43200, ["pattern": "LLLL yyyy", "calendar": "gregorian"], appLocale.language))
-    let weekdays = dates.weekdaySymbols(appLocale.language)
+    let title = dates.monthLabel(month, "LLLL yyyy", appLocale.language)
     let first = firstAllowed()
     let last = lastAllowed()
     let firstMonth = dates.dayParts(first).monthStart
     let lastMonth = dates.dayParts(last).monthStart
     VStack(spacing: 0) {
-        CalendarMonthBar(title: selecting ? (start == nil ? l10n("MessageCalendar.SelectDays") : l10n("StarsSubscriptionsActions.Days_other", daysSelected())) : title, weekdays: slice(weekdays, 1, 7) + slice(weekdays, 0, 1), previous: month > firstMonth, next: month < lastMonth, selecting: selecting)
+        CalendarMonthBar(title: selecting ? (start == nil ? l10n("MessageCalendar.SelectDays") : l10n("StarsSubscriptionsActions.Days_other", daysSelected())) : title, weekdays: dates.mondayFirst(dates.weekdaySymbols(appLocale.language)), previous: month > firstMonth, next: month < lastMonth, selecting: selecting)
         VStack(spacing: 0) {
-            for week, i in chunk(historyDays(), 7) key i {
+            for week, i in slice(chunk(historyDays(), 7), 0, 6) key i {
                 let index = findIndex(week, day => inRange(day))
                 ZStack(alignment: .leading) {
                     if index >= 0 {
                         CalendarHistoryRangeBand(first: index, days: count(week, day => inRange(day)), width: 53, scale: backingScale)
                     }
                     HStack(spacing: 0) {
-                        for day in week key day.date {
+                        for day in slice(week, 0, 7) key day.date {
                             let enabled = day.date >= first && day.date <= last
                             let muted = day.month != active.month
                             let selected = !selecting && day.date == selectedDay
                             ZStack {
-                                CalendarHistoryDayCell(number: str(day.day), label: formatDate(day.date + 43200, "full"), value: selected || inRange(day) ? l10n("VoiceOver.Common.Selected") : "", enabled: enabled, selected: selected, inRange: inRange(day), preview: enabled ? historyPreview(day) : "", grayedOut: muted)
+                                CalendarHistoryDayCell(number: str(day.day), label: formatDate(day.date + dates.noon, "full"), value: selected || inRange(day) ? l10n("VoiceOver.Common.Selected") : "", enabled: enabled, selected: selected, inRange: inRange(day), preview: enabled ? historyPreview(day) : "", grayedOut: muted)
                                     .disabled(!enabled || busy != "").id(muted ? "adjacent." + str(day.date) : "day." + str(day.day))
                                     .onTap { emit("pickDay", day.date, contains(modifiers, "shift")) }
                             }.pixelCenter().frame(width: 53, height: 44)
@@ -182,11 +162,10 @@ on navigateDate(date) {
 }
 on edge(forward) { emit("navigateDate", forward ? lastAllowed() : firstAllowed()) }
 on wheel(dy, precise) {
-    scrollDelta = scrollDelta - (precise ? dy : dy * 44)
-    if abs(scrollDelta) >= 44 {
-        let weeks = (scrollDelta > 0 ? 1 : -1) * floor(abs(scrollDelta) / 44)
-        scrollDelta = scrollDelta - weeks * 44
-        let shift = min(6, max(-6, weeks))
+    let step = dates.wheelStep(scrollDelta, dy, precise)
+    scrollDelta = step.delta
+    if step.steps != 0 {
+        let shift = min(6, max(-6, step.steps))
         let top = min(lastWeekStart(), max(firstWeekStart(), shifted(weekStart(), shift * 7).date))
         let mid = shifted(top, 20)
         month = mid.monthStart
@@ -202,37 +181,19 @@ if chatDateCalendar == 1 && month != nil {
 Surface(role: "page") {
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {
-            let grid = dates.grid(displayYear, displayMonth, now, appLocale.language)
-            let canStepBack = dates.previous(displayYear, displayMonth, grid?.today, modalOptions) != nil
-            let canStepForward = dates.next(displayYear, displayMonth, grid?.today, modalOptions) != nil
-            let width = cellWidth()
-            ZStack(alignment: .topLeading) {
-                VStack(spacing: 0, alignment: .leading) {
-                    HStack(spacing: 8) {
-                        TextButton(title: dates.monthTitle(grid, displayYear), size: 15, weight: "medium", color: "text", scale: 1.03, image: "theme:Icon_GeneralNext:accent", imageRight: true)
-                            .id("year").onTap { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }.onMenu { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }
-                        Spacer()
-                        ImageButton(image: canStepBack ? "icon.calendarBack" : "icon.calendarBackDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepBack).flipsForRightToLeft()
-                            .id("previous").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
-                            .onTap { emit("step", false) }
-                        ImageButton(image: canStepForward ? "icon.calendarNext" : "icon.calendarNextDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepForward).flipsForRightToLeft()
-                            .id("next").accessibility(l10n("VoiceOver.Common.Next"), role: "button")
-                            .onTap { emit("step", true) }
-                    }.pixelCenter().padding(leading: 18, trailing: 12).frame(height: 56).fillWidth()
-                    HStack(spacing: 0) {
-                        for weekday, index in dates.weekdays(grid?.symbols) key index {
-                            ZStack { Label(text: weekday, role: .small, tone: .secondary) }.pixelCenter().frame(width: width, height: 24)
+            dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, options: modalOptions, fit: true, gridWidth: 356, backingScale: backingScale, transitionDirection: transitionDirection, bottomPadding: 10) {
+                slot header(grid, title) {
+                    TextButton(title: title, size: 15, weight: "medium", color: "text", scale: 1.03, image: "theme:Icon_GeneralNext:accent", imageRight: true)
+                        .id("year").onTap { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }.onMenu { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }
+                }
+                slot week(week, index, width) {
+                    let firstDay = findIndex(week, day => inRange(day))
+                    ZStack(alignment: .leading) {
+                        if firstDay >= 0 {
+                            CalendarRangeBand(first: firstDay, days: count(week, day => inRange(day)), width: width, scale: backingScale)
                         }
-                    }.padding(leading: 12)
-                    ZStack(alignment: .topLeading) {
-                        for shown in [month] key shown {
-                            VStack(spacing: 0, alignment: .leading) {
-                                for week, index in dates.weeks(grid, displayYear, displayMonth, modalOptions, nil, true) key index {
-                                    CalendarWeek(week: week, width: width).id("week." + str(index))
-                                }
-                            }.padding(leading: 12, top: 2, bottom: 10).id("month." + str(shown))
-                        }
-                    }.contentTransition(transitionDirection).clip().fillWidth()
+                        dates.WeekDays(week: week, width: width, height: 42) { slot day(day) { CalendarCell(day: day) } }
+                    }.frame(height: 42).id("week." + str(index))
                 }
             }.fillWidth()
             if selecting {
@@ -290,16 +251,12 @@ on step(forward) {
         emit("navigateDate", time.dayStart(target.year, target.month, 1))
         return
     }
-    let grid = dates.grid(displayYear, displayMonth, now, appLocale.language)
-    let target = forward ? dates.next(displayYear, displayMonth, grid?.today, modalOptions) : dates.previous(displayYear, displayMonth, grid?.today, modalOptions)
+    let target = dates.stepTarget(displayYear, displayMonth, now, appLocale.language, modalOptions, forward)
     if target != nil {
-        let targetGrid = dates.grid(target.year, target.month, now, appLocale.language)
-        if targetGrid != nil && count(targetGrid.days) > 0 {
-            transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
-            displayYear = target.year
-            displayMonth = target.month
-            month = targetGrid.days[0].date
-        }
+        transitionDirection = target.direction
+        displayYear = target.year
+        displayMonth = target.month
+        month = target.monthStart
     }
 }
 
@@ -314,19 +271,14 @@ on key(name) {
 }
 
 on yearPicked(year) {
-    let grid = dates.grid(displayYear, displayMonth, now, appLocale.language)
-    let request = dates.yearRequest(year, displayMonth, grid?.today, modalOptions)
-    if request != nil {
-        let targetGrid = dates.grid(request.year, request.month, now, appLocale.language)
-        let target = dates.yearSelection(request, selectedDayNumber, targetGrid?.days, grid.today, nil)
-        if target != nil {
-            transitionDirection = target.monthStart < month ? "pushFromLeft" : "pushFromRight"
-            displayYear = target.year
-            displayMonth = target.month
-            month = target.monthStart
-            selectedDay = target.day
-            selectedDayNumber = target.dayNumber
-        }
+    let target = dates.yearTarget(year, displayYear, displayMonth, month, selectedDayNumber, now, appLocale.language, modalOptions, nil)
+    if target != nil {
+        transitionDirection = target.direction
+        displayYear = target.year
+        displayMonth = target.month
+        month = target.monthStart
+        selectedDay = target.day
+        selectedDayNumber = target.dayNumber
     }
 }
 

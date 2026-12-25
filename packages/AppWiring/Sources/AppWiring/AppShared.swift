@@ -1,0 +1,103 @@
+import CallsUI
+import FeatureScreensUI
+import GroupCallScreenUI
+import InputDataUI
+import LoomUI
+import Postbox
+import PrivateCallScreen
+import SwiftSignalKit
+import TelegramCallsCore
+import TelegramContext
+import TelegramCore
+import TelegramMedia
+import TelegramUtils
+
+open class AppShared: SharedAccountCore, SharedAudioPlayer {
+    public var peerCall: PeerCallScreen?
+    public var devicesContext: DevicesContext { devices.modify { $0 ?? DevicesContext(accountManager) }! }
+
+    private let devices = Atomic<DevicesContext?>(value: nil)
+    private let session = Atomic<PCallSession?>(value: nil)
+    private let groupCall = Atomic<GroupCallContext?>(value: nil)
+    private let groupCalls = Promise<GroupCallContext?>(nil)
+    private let player = Atomic<InlineAudioPlayer?>(value: nil)
+    private let playing = ValuePromise<APController?>(nil)
+
+    open var openWindows: [any AppAccountContext] { [] }
+    public private(set) lazy var lock = AppLock(self)
+    public var lockState: AppLockState { lock.state }
+    public var lockStates: Signal<AppLockState, NoError> { lock.states }
+
+    open override func baseSettingsChanged() { applyEffects() }
+    open override func batteryChanged() { applyEffects() }
+    public func applyEffects() { LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur)) }
+
+    public var hasActiveCall: Bool { getCrossAccountCallSession() != nil || getCrossAccountGroupCall() != nil }
+    public var groupCallContext: Signal<GroupCallContext?, NoError> { groupCalls.get() }
+    public var inlineAudioController: Signal<APController?, NoError> { playing.get() }
+    public func getCrossAccountCallSession() -> PCallSession? { session.with { $0 } }
+    public func getCrossAccountGroupCall() -> GroupCallContext? { groupCall.with { $0 } }
+    public func getCrossInlinePlayer() -> InlineAudioPlayer? { player.with { $0 } }
+    public func getAudioPlayer() -> APController? { getCrossInlinePlayer()?.controller }
+
+    public func closeCallWindowModals() {
+        if let window = peerCall?.window { LoomModals.closeAll(in: window) }
+        if let window = getCrossAccountGroupCall()?.window.window { LoomModals.closeAll(in: window) }
+    }
+
+    public func dropCrossCall() {
+        _ = groupCall.swap(nil)
+        _ = session.swap(nil)
+    }
+
+    public func removeCall(_ call: PCallSession) { _ = session.modify { callSlot($0, removing: call) } }
+
+    public func showCall(with call: PCallSession) {
+        _ = session.swap(call)
+        openWindows.forEach { showNavigationCall(call, in: $0) }
+    }
+
+    public func showGroupCall(with call: GroupCallContext) {
+        openWindows.forEach { showNavigationCall(call, in: $0) }
+        _ = groupCall.swap(call)
+    }
+
+    public func updateCurrentGroupCallValue(_ value: GroupCallContext?) { groupCalls.set(.single(groupCall.modify { _ in value })) }
+
+    public func endCurrentCall() -> Signal<Bool, NoError> {
+        if let call = getCrossAccountGroupCall() { return call.leaveSignal() |> filter { $0 } }
+        guard let call = session.swap(nil) else { return .single(true) }
+        return call.hangUpCurrentCall() |> filter { $0 } |> take(1)
+    }
+
+    public func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> {
+        guard let value = groupCall.swap(nil) else { return .single(true) }
+        return value.call.leave(terminateIfPossible: terminate) |> filter { $0 } |> take(1)
+    }
+
+    public func show(_ controller: APController, attachVisible: ((APController) -> Void)?) {
+        let object = InlineAudioPlayer(controller: controller, context: controller.context, attachVisible: attachVisible)
+        openWindows.forEach { object.show(in: $0.bindings.rootNavigation()) }
+        let previous = player.swap(object)
+        playing.set(controller)
+        previous?.controller.stop()
+    }
+
+    public func endInlinePlayer(animated: Bool) {
+        let value = player.swap(nil)
+        playing.set(nil)
+        value?.controller.stop()
+        openWindows.forEach { $0.bindings.rootNavigation().hideHeader(.audio, animated: animated) }
+    }
+}
+
+public func showNavigationCall(_ call: Any, in context: any AppAccountContext) {
+    let binding: CallNavigationLoomContent.Binding
+    if let group = call as? GroupCallContext {
+        binding = .init(facts: group.call.barFacts, audioLevel: group.call.barLevel(isVisible: group.window.window.unoccluded), canBeRemoved: group.call.canBeRemoved, isFlat: group.call.sharedContext.isLite(.blur),
+                        open: { [weak group] in group?.present() }, mute: { [weak group] in group?.call.toggleIsMuted() }, leave: { [weak group] in group?.leave() })
+    } else if let session = call as? PCallSession {
+        binding = CallNavigationLoomContent.binding(for: session)
+    } else { return }
+    CallNavigationLoomContent.show(in: context.bindings.rootNavigation(), environment: context.loomUI, session: call, binding: binding)
+}

@@ -5,8 +5,8 @@ meta swipeBackUsesDistanceThreshold = true
 meta heightState = "viewportHeight"
 
 import stickers
-import navigate
 import ui
+import "./stickers.shared.loom"
 
 state viewportHeight = 0
 state archive = nil from stickers.archived("stickers")
@@ -51,27 +51,6 @@ on removeConfirmed() {
     }
 }
 
-component PackRow(pack) {
-    let subtitle = l10n("Stickers.Set.Count1_other", pack.count)
-    let inFlight = removingIds[pack.id] ?? false
-    Row(id: "pack-" + pack.id, height: 50, enabled: !inFlight) {
-        if pack.thumbnail != "" {
-            Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
-        } else {
-            Spacer().frame(width: 35)
-        }
-        Spacer().frame(width: 15)
-        VStack(spacing: 0, alignment: .leading) {
-            Label(pack.title, role: .row).lineLimit(1)
-            Spacer()
-            Label(subtitle, role: .secondary).lineLimit(1)
-        }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
-        Icon("icon.stickersRemove").id("remove-" + pack.id).onTap { if !inFlight { emit("removePack", pack.id) } }
-    }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
-        .accessibilityAction(l10n("VoiceOver.Common.Remove")) { if !inFlight { emit("removePack", pack.id) } }
-        .onTap { if !inFlight { navigate.url("https://t.me/addstickers/" + pack.shortName) } }
-}
-
 if data == nil {
     FillScreen(bottom: 0) { LoadingState().padding(bottom: 14) }
 } else {
@@ -80,15 +59,13 @@ if data == nil {
     } else {
         SettingsPage(sections: [["id": "packs", "header": l10n("ArchivedStickers.Description"), "tight": true]]) {
             slot section(s) {
-                Card(trailing: 0) {
-                    List(spacing: 0) {
-                        for pack, i in data.items key pack.id {
-                            ZStack(alignment: .bottom) {
-                                PackRow(pack: pack)
-                                if i < count(data.items) - 1 { RowSeparator(inset: 50) }
-                            }
+                StickerPackListCard(items: data.items) {
+                    slot row(pack) {
+                        let inFlight = removingIds[pack.id] ?? false
+                        StickerPackRow(pack: pack, enabled: !inFlight) {
+                            Icon("icon.stickersRemove").id("remove-" + pack.id).onTap { if !inFlight { emit("removePack", pack.id) } }
                         }
-                    }.frame(height: count(data.items) * 50)
+                    }
                 }
             }
             SectionGap()

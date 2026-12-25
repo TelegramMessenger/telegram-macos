@@ -1,3 +1,4 @@
+import DocumentIcons
 import DocumentImportCore
 import DocumentMessages
 import DocumentRecords
@@ -23,21 +24,25 @@ struct PortableDocumentPicture: DocumentPicture {
     }
 
     private init?(_ data: Data, density: CGFloat? = nil) {
-        guard DocumentSVGPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data, fonts: PortableFonts.fonts) else { return nil }
+        guard DocumentSVGPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data, fonts: PortableFonts.fonts, reader: Self.embedded) else { return nil }
         self.init(content: .drawing(picture), size: picture.size, density: density ?? 1, usualScale: density == nil ? 2 : 1)
+    }
+
+    private static func embedded(_ file: Data, _ allows: (_ pixels: Int) -> Bool) -> SvgImage? {
+        guard file.starts(with: PortableIcon.png), let picture = IconPNG([UInt8](file), pixelLimit: 1 << 24), allows(picture.width * picture.height), let image = picture.preview(nil) else { return nil }
+        return SvgImage(width: image.width, height: image.height, bytesPerRow: image.width * 4, pixels: swapRedBlue([UInt8](image.data)))
     }
 
     static func answer(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
         if case .naturalPDF = kind, DocumentReceivedMedia.requiresPDFService(data, isLocal: false), PortableDocumentPDF.isSupported {
             return PortableDocumentPDF.answerNatural(kind, data: data)
         }
-        var failure = IsolatedFailureCode.malformedInput
+        var failure = IsolatedFailureCode.malformedInput, previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         let renderer = DocumentPictureRenderer { data -> PortableDocumentPicture? in
-            if Self.isMarkup(data) { return Self(data) }
+            if isSVGMarkup(data) { return Self(data) }
             failure = .unsupportedInput
             return nil
         }
-        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         previews.boundedImage = { renderer.bounded($0).flatMap(encoded) }
         previews.naturalPDF = { renderer.page($1, of: $0, includeText: $2).flatMap(encoded) }
         guard case let .bytes(reply) = previews.reply(to: kind, data: data) else { return .failure(failure) }
@@ -45,8 +50,7 @@ struct PortableDocumentPicture: DocumentPicture {
     }
 
     static func preparedSVG(_ data: Data) -> Result<Data, IsolatedFailureCode> {
-        var failure = IsolatedFailureCode.malformedInput
-        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
+        var failure = IsolatedFailureCode.malformedInput, previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         previews.preparedSVG = (validate: { validatePreparedSvg($0) { $0 <= 4096 && $1 <= 4096 } }, render: { input in
             func side(_ offset: Int) -> CGFloat { CGFloat(LoomWireBytes.word(input.data, at: input.data.startIndex + offset, as: UInt32.self)) }
             let size = input.size == .zero ? CGSize(width: side(0), height: side(4)) : input.size
@@ -71,7 +75,7 @@ struct PortableDocumentPicture: DocumentPicture {
         return createPreparedSvgImage(prepared, input.size, nil, input.scale).map { Self(content: .image($0), size: input.size, density: input.scale, usualScale: 1) }
     }
 
-    private static func limited<Value>(_ data: Data, _ draw: () -> Value?) -> Result<Value, IsolatedFailureCode> {
+    static func limited<Value>(_ data: Data, _ draw: () -> Value?) -> Result<Value, IsolatedFailureCode> {
         SvgSetWorkingMemoryLimit(UInt(max(1 << 20, min(128 << 20, data.count * 64))))
         defer { SvgSetWorkingMemoryLimit(0) }
         let value = draw()
@@ -87,11 +91,6 @@ struct PortableDocumentPicture: DocumentPicture {
         var pixels = pixels
         for i in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(i, i + 2) }
         return pixels
-    }
-
-    static func isMarkup(_ data: Data) -> Bool {
-        let start = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data
-        return start.first { !($0 == 32 || (9 ... 13).contains($0)) } == UInt8(ascii: "<")
     }
 
     private static func encoded(_ page: DocumentPictureRenderer<Self>.Page) -> Data? { DocumentNaturalFrame.encode(page.metadata).map { $0 + Data(page.image.pixels) } }

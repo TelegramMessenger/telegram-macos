@@ -358,7 +358,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     var normalFontSubstitutions = [NSString: LoomFont]()
     func matchesSubstitution(_ current: Any?, for expected: LoomFont, in range: NSRange) -> Bool {
         guard let current = LoomFont.attribute(current), current.pointSize == expected.pointSize else { return false }
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         let string = text.substring(with: range)
         let cacheable = expected == normalFont && range.length <= 32
         if cacheable, let cached = normalFontSubstitutions[string as NSString] {
@@ -395,7 +395,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     textStorage.enumerateAttributes(in: styleRange, options: .longestEffectiveRangeNotRequired) { attributes, range, _ in
         func update(_ key: NSAttributedString.Key, _ old: Any?, _ value: AnyObject?) {
             if let value {
-                #if canImport(AppKit)
+                #if canImport(AppKit) && !LOOM_PORTABLE
                 let same = value.isEqual(old)
                 #else
                 let same = (value as? AnyHashable) == (old as? AnyHashable)

@@ -120,10 +120,10 @@ private enum ForumTopicIconSpec: Equatable {
         }
     }
 
-    func file(context: any AccountContextProtocol, tint: LoomColor?) -> TelegramMediaFile? {
+    func file(tint: LoomColor?) -> TelegramMediaFile? {
         switch self {
-        case let .letter(color, title): return TelegramUtilsHooks.shared.topicFile?(title, color, false)
-        case .general: return tint.flatMap { AppActions.perform(.featureGeneralTopicIcon, context, PlatformColor($0)) }
+        case let .letter(color, title): return TopicIcon.file(title: title, iconColor: color)
+        case .general: return tint.map { TopicIcon.generalFile(color: PlatformColor($0)) }
         case .emoji: return nil
         }
     }
@@ -158,7 +158,7 @@ private final class ForumTopicSticker: LoomLayerProvider {
         if case let .emoji(id) = spec {
             emoji = (id, session.pickedFile.flatMap { $0.fileId.id == id ? $0 : nil })
         } else {
-            guard let icon = spec.file(context: context, tint: tint) else { return }
+            guard let icon = spec.file(tint: tint) else { return }
             emoji = (icon.fileId.id, icon)
         }
         let current = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,

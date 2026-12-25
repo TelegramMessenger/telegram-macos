@@ -1,7 +1,6 @@
 import TelegramMedia
 import LockdownDialogs
 import InputDataUI
-import InstantPageRendering
 import ChatModeTypes; import CurrencyFormat
 import Foundation
 
@@ -11,10 +10,4 @@ func installLockdownChatNavigation() {
 
 func installMessageTextUtilsHooks() {
     presentSlowModeTooltip = { region, text, updateText in LoomTooltip.show(at: region, text: text, updateText: updateText) }
-}
-
-func installInstantPageUIHooks() {
-    installInstantPageHooks(.init(highlightCode: { code, language, isDark, textColor, textFont, italicFont, mediumFont, themeKeys in
-        CodeSyntax.cachedSyntax(code: code, language: language, theme: SyntaxterTheme(dark: isDark, textColor: textColor, textFont: textFont, italicFont: italicFont, mediumFont: mediumFont, themeKeys: themeKeys))
-    }, audioPlayer: { appDelegate?.sharedApplicationContextValue?.sharedContext.getAudioPlayer() }))
 }

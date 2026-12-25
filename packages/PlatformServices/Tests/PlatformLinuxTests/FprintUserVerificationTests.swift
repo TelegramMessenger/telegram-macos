@@ -238,6 +238,17 @@ final class FprintUserVerificationTests: XCTestCase {
         third.cancel()
     }
 
+    func testDroppingTheObservationDuringAScanFreesTheReaderForTheNextRequest() {
+        var first: PlatformObservation? = beginVerifying()
+        let second = verify("second ")
+        XCTAssertNotNil(first)
+        first = nil
+        XCTAssertEqual(bus.calls, ["claim reader", "start", "stop"])
+        finishCleanup()
+        XCTAssertEqual(bus.calls, ["claim reader", "start", "stop", "release", "claim reader"])
+        second.cancel()
+    }
+
     func testACancelledQueuedRequestWaitsForDeviceLookupToFinish() {
         _ = verification.biometry
         bus.holdsDevice = true
@@ -266,6 +277,9 @@ final class FprintUserVerificationTests: XCTestCase {
         XCTAssertEqual(results, ["first failed", "second failed"])
         bus.claims.removeFirst()(true)
         assertIdle(["first failed", "second failed"], calls: ["claim reader", "release"])
+        let third = verify("third ")
+        XCTAssertEqual(bus.calls.suffix(1), ["claim reader"])
+        third.cancel()
         first.cancel()
         second.cancel()
     }

@@ -650,9 +650,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
         subContext?.load(force: true)
 
-        let isLocked = ChatListUIHooks.shared.appPasslock() ?? .single(false)
-
-        self.suggestAutoarchiveDisposable.set(combineLatest(queue: .mainQueue(), isLocked, context.isKeyWindow, context.engine.notices.getServerProvidedSuggestions()).start(next: { [weak self] locked, isKeyWindow, values in
+        self.suggestAutoarchiveDisposable.set(combineLatest(queue: .mainQueue(), context.sharedContext.isPasscodeLocked, context.isKeyWindow, context.engine.notices.getServerProvidedSuggestions()).start(next: { [weak self] locked, isKeyWindow, values in
                 guard let strongSelf = self, let navigation = strongSelf.navigationController,
                       !strongSelf.didSuggestAutoarchive, values.contains(.autoarchivePopular),
                       isKeyWindow, navigation.stack.count <= 1, !locked else { return }

@@ -63,9 +63,7 @@ public final class AnalyticsPreparedShareJourney: AnalyticsFlowJourney {
     public func metadataUnavailable() {
         scope?.perform {
             guard stage == .loading else { return }
-            flow?.set(result: .metadataUnavailable)
-            flow?.step(.metadataUnavailable)
-            finish(.fail)
+            finish(step: .metadataUnavailable) { $0.set(result: .metadataUnavailable) }
         }
     }
 
@@ -73,29 +71,12 @@ public final class AnalyticsPreparedShareJourney: AnalyticsFlowJourney {
         scope?.perform {
             guard stage == .picker else { return }
             switch result {
-            case .accepted:
-                flow?.set(result: .accepted)
-                flow?.step(.accepted)
-                finish(.success)
-            case .partiallyAccepted:
-                flow?.set(result: .partiallyAccepted)
-                flow?.step(.partiallyAccepted)
-                finish(.fail)
-            case .rejected:
-                flow?.set(result: .rejected)
-                flow?.step(.rejected)
-                finish(.fail)
-            case .unknown:
-                flow?.set(result: .acceptanceUnknown)
-                flow?.step(.acceptanceUnknown)
-                finish(.fail)
-            case .cancelled:
-                flow?.step(.cancelPicker)
-                finish(.cancelled)
-            case .notAccepted:
-                flow?.set(result: .notAccepted)
-                flow?.step(.notAccepted)
-                finish(.fail)
+            case .accepted: finish(step: .accepted, .success) { $0.set(result: .accepted) }
+            case .partiallyAccepted: finish(step: .partiallyAccepted) { $0.set(result: .partiallyAccepted) }
+            case .rejected: finish(step: .rejected) { $0.set(result: .rejected) }
+            case .unknown: finish(step: .acceptanceUnknown) { $0.set(result: .acceptanceUnknown) }
+            case .cancelled: finish(step: .cancelPicker, .cancelled)
+            case .notAccepted: finish(step: .notAccepted) { $0.set(result: .notAccepted) }
             }
         }
     }
@@ -103,8 +84,7 @@ public final class AnalyticsPreparedShareJourney: AnalyticsFlowJourney {
     public func cancelPreview() {
         scope?.perform {
             guard stage == .preview || stage == .picker else { return }
-            flow?.step(.cancelPreview)
-            finish(.cancelled)
+            finish(step: .cancelPreview, .cancelled)
         }
     }
 
@@ -118,9 +98,7 @@ public final class AnalyticsPreparedShareJourney: AnalyticsFlowJourney {
         stage = nil
     }
 
-    var retainedStateCount: Int {
-        return scope?.policy.sync { (flow?.storedStepCount ?? 0) + (stage == nil ? 0 : 1) } ?? 0
-    }
+    var retainedStateCount: Int { retained([stage != nil]) }
 
     deinit {
         discard()

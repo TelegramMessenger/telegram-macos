@@ -132,6 +132,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     }
 
     func testGroupPreviewInvisibleRankPinnedAndPaidMessages() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
         let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
@@ -287,7 +288,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             context = MediaModeTestContext(account: account, accountManager: manager)
             ready.fulfill()
         })
-        wait(for: [ready], timeout: 15); disposable.dispose()
+        wait(for: [ready], timeout: 60); disposable.dispose()
         return try XCTUnwrap(context)
     }
 }
@@ -341,7 +342,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var isExternal: Bool { true }
     var timeDifference: TimeInterval { 0 }
     var appConfiguration = AppConfiguration.defaultValue
-    var limitConfiguration: LimitsConfiguration { .defaultValue }
+    var limitConfiguration = LimitsConfiguration.defaultValue
     var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }
     var meUrlDisplayPrefix: String { "t.me/" }

@@ -56,10 +56,10 @@ final class EditImageExportTests: XCTestCase {
         }
     }
 
+    #if !os(macOS)
     private final class Media: PlatformVideoMedia {
         var open: (URL, Int, Int) -> PlatformVideoFrameFile? = { _, _, _ in nil }
 
-        func sizeAndDuration(path: String) -> (size: CGSize, duration: Double)? { nil }
         func previewImage(path: String, pathExtension: String, maximumSize: CGSize, seconds: Double, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage? { nil }
         func makeFrameReader(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader? { nil }
         func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter? {
@@ -108,6 +108,7 @@ final class EditImageExportTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(file).path))
         }
     }
+    #endif
 
     func testExportToAMissingDirectoryFails() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

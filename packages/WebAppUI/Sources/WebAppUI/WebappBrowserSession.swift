@@ -5,6 +5,7 @@ import Foundation
 import InputDataUI
 import Strings
 import LockdownMode
+import LocalAnimations
 import LoomCore
 import LoomUI
 import Postbox
@@ -125,7 +126,7 @@ final class WebappBrowserSession {
         }
         return account.avatars(sites)
     }()
-    private let toolbarLottieHost: (any BrowserToolbarLottieHost)?
+    private let toolbarLottie = BrowserToolbarLottie()
     private var menuApps: [String: EnginePeer] = [:]
     private weak var window: PageWindow?
     private weak var owner: WebappBrowserController?
@@ -158,7 +159,6 @@ final class WebappBrowserSession {
     init(context: any AccountContextProtocol, account: WebappBrowserAccount, window: PageWindow?, initialTab: BrowserTabData.Data?, initialUniqueId: BrowserTabData.Unique?, initialAnalyticsOrigin: BrowserAnalyticsOrigin?) {
         self.context = context; self.account = account; self.window = window; self.initialTab = initialTab
         self.initialUniqueId = initialUniqueId; self.initialAnalyticsOrigin = initialAnalyticsOrigin
-        self.toolbarLottieHost = BrowserHooks.shared.makeToolbarLottieHost()
         pageFind.onStatusChange = { [weak self] status in
             self?.findResult.set(.record(["status": .string(status)]))
         }
@@ -467,7 +467,7 @@ final class WebappBrowserSession {
         return element.style.image.hasPrefix(prefix) ? WebappBrowserPageControl(entry: pageEntry(for: String(element.style.image.dropFirst(prefix.count)))) : nil
     }
 
-    func hostedLayer(_ element: Element) -> LoomHostedLayer? { toolbarLottieHost?.hostedLayer(element) }
+    func hostedLayer(_ element: Element) -> LoomHostedLayer? { toolbarLottie.hostedLayer(element) }
 
     private func makeRecord(_ snapshot: Snapshot) -> Value {
         let peers = snapshot.tabs.compactMap { $0.peer?._asPeer() }
@@ -659,7 +659,7 @@ private func makeWebViewController(context: any AccountContextProtocol, result: 
             case .straight: requestData = .normal(url: url, botdata: botData(view, ""))
             default: subscriber.putError(.generic); return
             }
-            let thumbFile = (canBeAttach ? attach?.icons[.macOSAnimated] : nil) ?? BrowserHooks.shared.folderBotThumbFile()
+            let thumbFile = (canBeAttach ? attach?.icons[.macOSAnimated] : nil) ?? MenuAnimation.menu_folder_bot.file
             let hasSettings = attach?.flags.contains(.hasSettings) ?? false
             if let entry = analyticsMiniAppEntry(data) { Analytics.shared.send(AnalyticsEvents.botMiniAppOpen(entry: entry)) }
             guard let page = WebpageBrowserPage(context: context, url: url, title: bot.displayTitle, requestData: requestData, thumbFile: thumbFile, fromMenu: true, hasSettings: hasSettings, browser: makeLinkManager(unique), settings: settings, store: store) else {

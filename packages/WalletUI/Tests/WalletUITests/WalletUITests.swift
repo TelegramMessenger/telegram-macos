@@ -3,7 +3,7 @@ import WalletContext
 import TelegramCore
 import Postbox
 import InputDataUI
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI; import FoundationUtils; import Colors
 import TelegramUtils
 import SwiftSignalKit
 import LoomCore

@@ -99,7 +99,8 @@ package = Package(
                 .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
             ],
-            path: "Tests/ChatListUITests"),
+            path: "Tests/ChatListUITests",
+            linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     ]
 )
 if portableOnly {
@@ -108,7 +109,7 @@ if portableOnly {
     for target in package.targets where target.name.hasPrefix("ChatListUI") {
         target.dependencies = target.dependencies.filter { if case let .productItem(name, _, _, _) = $0 { !native.contains(name) } else { true } } + [.product(name: "LoomSignalBridge", package: "SharedCore")]
     }
-    package.targets.first { $0.name == "ChatListUITests" }?.exclude = ["ChatListFolderDropFeedbackTests.swift", "ChatListFolderLoomSurfaceTests.swift", "ChatListFolderPagingTests.swift", "ChatListLoomSelectionTests.swift", "ChatListPluginComposeMenuTests.swift", "MainConnectingStatusChromeTests.swift"]
+    package.targets.first { $0.name == "ChatListUITests" }?.exclude = ["ChatListFolderDragMotionMacTests.swift", "ChatListFolderDropFeedbackMacTests.swift", "ChatListFolderLoomSurfaceMacTests.swift", "ChatListFolderSwipeMacTests.swift", "ChatListLoomSelectionMacTests.swift", "ChatListSearchFieldMacTests.swift", "MainConnectingStatusChromeMacTests.swift"]
 }
 } else {
 package = Package(name: "ChatListUI", targets: [

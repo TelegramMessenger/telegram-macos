@@ -220,12 +220,6 @@ extension ChatLoomDrawnWebpage {
         }
         return nil
     }
-
-    static func mediaControl(argument: String, host message: ChatLoomWebpageHost, size _: NSSize) -> LoomNativeControl? {
-        let parts = argument.split(separator: ".", maxSplits: 1).map(String.init)
-        guard parts.count == 2, message.webpageLayout != nil else { return nil }
-        return ChatLoomDrawnWebpageMedia.control(kind: parts[0], item: message)
-    }
 }
 
 extension ChatLoomDrawnWebpageMedia {
@@ -398,23 +392,17 @@ extension ChatLoomDrawnWebpageMedia {
 
     static func addDocument(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, layout: WPMediaLayout, rect: CGRect, token: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         addDocument(file, parameters: parameters, parent: layout.parent, context: layout.context, approximate: layout.approximateSynchronousValue,
-                    rect: rect, token: token, slot: "wp", id: "wp", model: true, to: &chrome)
+                    rect: rect, token: token, slot: "wp", id: "wp", to: &chrome)
     }
 
     static func addDocument(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, parent: Message, context: any AccountContextProtocol, approximate: Bool,
-                            rect: CGRect, token: String, slot: String, id: String, model hostsModel: Bool, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+                            rect: CGRect, token: String, slot: String, id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let name = parameters.name else { return false }
         let hasThumb = !file.previewRepresentations.isEmpty
         let leftInset: CGFloat = hasThumb ? 80 : 50
-        let top = hostsModel ? modelTop(parameters, file: file, height: rect.height) : 0
-        let center = top + floorToScreenPixels(System.backingScale, (rect.height - top) / 2)
-        if top > 0 {
-            let model = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: max(0, top - ChatFileLayoutParameters.modelPreviewSpacing))
-            guard ChatLoomDrawnChrome.valid(model), chrome.element(.media(id + "Model", kind: "wp", argument: "model.\(token)", model)) else { return false }
-            chrome.anchor("webpage:model", model)
-        }
+        let center = floorToScreenPixels(System.backingScale, rect.height / 2)
         if hasThumb {
-            let thumb = CGRect(x: rect.minX, y: rect.minY + top, width: 70, height: 70)
+            let thumb = CGRect(x: rect.minX, y: rect.minY, width: 70, height: 70)
             let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 8), imageSize: file.previewRepresentations[0].dimensions.size, boundingSize: NSMakeSize(70, 70))
             let account = context.account
             let reference = FileMediaReference.message(message: MessageReference(parent), media: file)
@@ -424,10 +412,10 @@ extension ChatLoomDrawnWebpageMedia {
             }, arguments: arguments))
             guard chrome.element(.source(id + "FileThumb", thumbName, thumb, mode: "stretch")) else { return false }
         }
-        let nameFrame = CGRect(x: rect.minX + leftInset, y: rect.minY + (hasThumb ? center - name.size.height - 2 : top + 1), width: name.size.width, height: name.size.height)
+        let nameFrame = CGRect(x: rect.minX + leftInset, y: rect.minY + (hasThumb ? center - name.size.height - 2 : 1), width: name.size.width, height: name.size.height)
         guard ChatLoomDrawnChrome.valid(nameFrame),
               chrome.element(.source(id + "FileName", textNodeName(name, token: "fname:\(token)"), nameFrame, mode: "stretch")) else { return false }
-        return ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: parent, slot: slot, rect: rect, top: top, id: id + "File",
+        return ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: parent, slot: slot, rect: rect, id: id + "File",
                                                     approximate: approximate, to: &chrome)
     }
 
@@ -500,7 +488,7 @@ extension ChatLoomDrawnWebpageMedia {
                                                                 id: "wpGroupVoice\(index)", to: &chrome) else { return false }
                 } else if let document = parameters as? ChatFileLayoutParameters {
                     guard addDocument(file, parameters: document, parent: parent, context: layout.context, approximate: layout.approximateSynchronousValue,
-                                      rect: frame, token: itemToken, slot: slot, id: "wpGroup\(index)", model: false, to: &chrome) else { return false }
+                                      rect: frame, token: itemToken, slot: slot, id: "wpGroup\(index)", to: &chrome) else { return false }
                 } else {
                     return false
                 }
@@ -512,16 +500,6 @@ extension ChatLoomDrawnWebpageMedia {
             chrome.anchor("webpage:media:\(index)", frame)
         }
         return true
-    }
-
-    static func control(kind: String, item: ChatLoomWebpageHost) -> LoomNativeControl? {
-        switch kind {
-        case "model":
-            guard let layout = item.webpageLayout as? WPMediaLayout, let file = layout.media as? TelegramMediaFile else { return nil }
-            return ChatLoomDrawnRichMediaStatus.modelControl(file: file, message: layout.parent, parameters: layout.parameters, context: layout.context)
-        default:
-            return nil
-        }
     }
 }
 
@@ -608,10 +586,6 @@ extension ChatLoomDrawnRichActions {
         case "webpage:spoiler":
             guard let layout = layout as? WPMediaLayout else { return false }
             return reveal(layout.parameters, parent: layout.parent)
-        case "webpage:model":
-            guard let layout = layout as? WPMediaLayout, let file = layout.media as? TelegramMediaFile else { return false }
-            open(file, parent: layout.parent, parameters: layout.parameters, context: layout.context)
-            return true
         case "webpage:media":
             if let layout = layout as? WPMediaLayout {
                 return webMedia(layout, morph: morph)

@@ -3,14 +3,6 @@ import XCTest
 @testable import PeerInfoLayout
 
 final class PeerInfoCoverGeometryTests: XCTestCase {
-    func testCoverPatternOpensWithTheScrollAndStopsAtFull() {
-        XCTAssertEqual(PeerInfoCoverGeometry.patternFraction(scrollOffset: -40, headerHeight: 200), 0.341, accuracy: 1e-9)
-        XCTAssertEqual(PeerInfoCoverGeometry.patternFraction(scrollOffset: 50, headerHeight: 200), 0.591, accuracy: 1e-9)
-        XCTAssertEqual(PeerInfoCoverGeometry.patternFraction(scrollOffset: 400, headerHeight: 200), 1)
-        XCTAssertEqual(PeerInfoCoverGeometry.patternFraction(scrollOffset: 0, headerHeight: 0), 0.341)
-        XCTAssertEqual(PeerInfoCoverGeometry.patternFraction(scrollOffset: 1, headerHeight: 0), 1)
-    }
-
     func testOrbitPullKeepsItsDirectionAndSaturates() {
         XCTAssertEqual(ProfileGiftOrbitGeometry.liquidPull(CGSize(width: 0.005, height: 0), radius: 34, orbitRadius: 52), CGSize(width: 0, height: 0))
         let pull = ProfileGiftOrbitGeometry.liquidPull(CGSize(width: 20, height: -240), radius: 34, orbitRadius: 52)

@@ -1,6 +1,7 @@
 import AppWiring
 import InputDataUI
 import ChatHistoryModel
+import ChatListUI
 import ChatUI
 import FeatureNavigation
 import ImageDecodeXPC
@@ -89,7 +90,6 @@ let hookInstallers: [() -> Void] = [
     installTelegramThemeHooks,
     installInputDataUIHooks,
     LoomTooltip.install,
-    installFeatureNavigationHooks,
     installLoomScreens,
     installLoomUpdates,
     installAppActions,
@@ -97,7 +97,7 @@ let hookInstallers: [() -> Void] = [
     installPasscodeUIHooks,
     installNotificationListenerHooks,
     { FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) } },
-    installTelegramLinksHooks,
+    installAppLinks,
     installInstantPageRenderHooks,
     installMediaRenderHooks,
     installLottieRenderHooks,
@@ -108,34 +108,23 @@ let hookInstallers: [() -> Void] = [
     },
     installLockdownChatNavigation,
     installMessageTextUtilsHooks,
-    installInstantPageUIHooks,
-    installBrowserUIHooks,
-    installCallsCoreUIHooks,
-    installPaymentsUIHooks,
+    installCallUIHooks,
     installStarsUIHooks,
     installMediaRecorderUIHooks,
-    { VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks() },
     installGalleryUIHooks,
     installPollResultsUIHooks,
-    installWallpaperUIHooks,
     installSettingsUIHooks,
     installKeyboardShortcuts,
     installStoriesUIHooks,
-    installPhoneCallUIHooks,
     { ChatHistoryModelHooks.installChat() },
-    installSelectPeersUIHooks,
     installChatInterfaceUIHooks,
-    installChatModelPreviewHooks,
     installWidgetEngineService,
     installChatHistoryUIHooks,
     installChatInputUIHooks,
     installChatUIHooks,
     installEntertainmentUIHooks,
-    installPeerMediaUIHooks,
     installGroupCallScreenUIHooks,
-    installChatListUIHooks,
-    installShareUIHooks,
-    installAudioPlayerUIHooks,
+    installChatListActions,
     installPeerInfoUIHooks,
     installAIAssistantHooks,
     installLoomEngines,
@@ -147,9 +136,6 @@ let hookInstallers: [() -> Void] = [
 hookInstallers.forEach { $0() }
 #if DEBUG
 LaunchTimeline.mark("main.hooksInstalled")
-#endif
-
-#if DEBUG
 DispatchQueue.main.async { LoomDebugEditor.install(); DevInspector.install(); Mockups.install() }
 #endif
 

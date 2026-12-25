@@ -23,3 +23,15 @@ extension ChatInputDocumentHost {
         return host
     }
 }
+
+extension Value {
+    static func slot(_ frame: NSRect, _ style: LoomRecord = [:]) -> Value { .record(style.merging(["frame": ChatInputRootPlanner.rectValue(frame)])) }
+}
+
+extension ChatInputDocumentHost {
+    func place(_ next: [String: Value], motion: Value? = nil) {
+        planningRuntime.set("placements", .record(LoomRecord(next)))
+        planningRuntime.set("entrance", true)
+        place(motion: motion)
+    }
+}

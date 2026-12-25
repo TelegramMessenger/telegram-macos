@@ -15,6 +15,17 @@ import XCTest
 extension ChatHistoryMediaModeTests {
     private final class GiveawayOpaqueLink: NSObject {}
 
+    func testLinkButtonsAskBeforeTheyOpenTheirAddress() throws {
+        var opened: [String?] = []
+        installChatHistoryTestHooks()
+        ChatHistoryLink.inAppLink = { url, _, _, _, _, _, _, _, confirm in PreviewInAppLink(link: "\(url) \(confirm)") }
+        ChatHistoryLink.executeLink = { link, _ in opened.append((link as? PreviewInAppLink)?.link) }
+        try cardContext { _, peer, interaction in
+            interaction.processRichTextButton(.init(title: "Open", titleWhenForwarded: nil, action: .url("https://example.com/page"), style: nil), in: cardMessage(chat: peer, media: []))
+        }
+        XCTAssertEqual(opened, ["https://example.com/page true"])
+    }
+
     func testInvoiceGiveawayAndTodoCardFallbacksAndReplies() throws {
         LinkHooks.install(.init(callbackLink: { _, _ in GiveawayOpaqueLink() },
                                 openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))

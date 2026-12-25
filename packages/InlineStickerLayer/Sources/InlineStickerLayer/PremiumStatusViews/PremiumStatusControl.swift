@@ -1,3 +1,4 @@
+import InputDataUI
 import LoomCore
 import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
@@ -7,19 +8,8 @@ import Foundation
 import TelegramUtils
 import TelegramTheme
 
-public struct InlineStickerLayerHooks {
-    public let loomTheme: () -> LoomTheme
-
-    public init(loomTheme: @escaping () -> LoomTheme) {
-        self.loomTheme = loomTheme
-    }
-
-    public private(set) static var shared = InlineStickerLayerHooks(loomTheme: { .light })
-
-    public static func install(_ hooks: InlineStickerLayerHooks) {
-        shared = hooks
-        PremiumStatusPresentation.prefetch()
-    }
+func loomAppTheme() -> LoomTheme {
+    InputDataUIHooks.current?.loomEnvironment(theme)?.context.theme ?? .light
 }
 
 func bundledStatusDocument(_ name: String) -> Document? {
@@ -49,7 +39,7 @@ public final class StarsEffectLayer {
     }
 
     public init() {
-        host = Self.document.map { LoomLayerHost(document: $0, theme: InlineStickerLayerHooks.shared.loomTheme(), trust: .app, startsSources: false, rendersInitially: false) }
+        host = Self.document.map { LoomLayerHost(document: $0, theme: loomAppTheme(), trust: .app, startsSources: false, rendersInitially: false) }
         layer.masksToBounds = false
         if let host {
             layer.addSublayer(host.layer)
@@ -64,7 +54,7 @@ public final class StarsEffectLayer {
 
     public func update(color: PlatformColor, size: CGSize) {
         guard let host else { return }
-        host.theme = InlineStickerLayerHooks.shared.loomTheme()
+        host.theme = loomAppTheme()
         host.size = size
         host.set("stars", .record(LoomRecord(["color": .string(loomHexColor(theme.contentFilter.apply(color))), "side": .double(Double(size.width))])))
         host.updateNow()
@@ -108,7 +98,7 @@ public final class PremiumStatusLayer {
     public weak var visibilityView: PlatformHost? { didSet { sticker?.superview = visibilityView } }
 
     public init() {
-        host = Self.document.map { LoomLayerHost(document: $0, theme: InlineStickerLayerHooks.shared.loomTheme(), trust: .app, startsSources: false, rendersInitially: false) }
+        host = Self.document.map { LoomLayerHost(document: $0, theme: loomAppTheme(), trust: .app, startsSources: false, rendersInitially: false) }
         layer.anchorPoint = .zero
         layer.masksToBounds = false
         layer.isOpaque = true
@@ -147,7 +137,7 @@ public final class PremiumStatusLayer {
                 "animated": .bool(animated),
                 "source": .string(sourceKey),
             ]))
-            host.theme = InlineStickerLayerHooks.shared.loomTheme()
+            host.theme = loomAppTheme()
             host.handle("prepare", [next])
             host.updateNow()
             host.handle("update", [next])
@@ -240,6 +230,8 @@ public final class PremiumStatusLayer {
 }
 
 public final class PremiumStatusControl {
+    public static func prefetch() { PremiumStatusPresentation.prefetch() }
+
     public static func accessibilityTrustLabel(_ peer: Peer) -> String? {
         PremiumStatusPresentation.forPeer(peer, left: false).trust.localized
     }

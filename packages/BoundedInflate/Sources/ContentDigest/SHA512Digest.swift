@@ -28,15 +28,34 @@ public enum SHA512Digest {
     ]
 
     public static func hash(_ message: [UInt8]) -> [UInt8] {
-        let whole = message.count / blockBytes * blockBytes, rest = message.count - whole
-        var tail = [UInt8](repeating: 0, count: rest < blockBytes - 16 ? blockBytes : blockBytes * 2)
-        for index in 0..<rest { tail[index] = message[whole + index] }
-        tail[rest] = 0x80
-        for index in 0..<8 { tail[tail.count - 1 - index] = UInt8(truncatingIfNeeded: (UInt64(message.count) &* 8) >> UInt64(index * 8)) }
-        var state = initialState
-        compress(message, blocks: whole / blockBytes, into: &state)
-        compress(tail, blocks: tail.count / blockBytes, into: &state)
-        return state.flatMap { word in (0..<8).map { UInt8(truncatingIfNeeded: word >> (56 - $0 * 8)) } }
+        var stream = Stream()
+        stream.update(message)
+        return stream.finalize()
+    }
+
+    public struct Stream {
+        private var state = SHA512Digest.initialState
+        private var pending: [UInt8] = []
+        private var length: UInt64 = 0
+
+        public init() {}
+
+        public mutating func update(_ bytes: [UInt8]) {
+            length &+= UInt64(bytes.count)
+            let joined = pending.isEmpty ? bytes : pending + bytes
+            let whole = joined.count / blockBytes
+            compress(joined, blocks: whole, into: &state)
+            pending = Array(joined[(whole * blockBytes)...])
+        }
+
+        public func finalize() -> [UInt8] {
+            var state = state, tail = pending + [0x80]
+            let blocks = pending.count < blockBytes - 16 ? 1 : 2
+            tail += [UInt8](repeating: 0, count: blocks * blockBytes - 8 - tail.count)
+            tail += (0..<8).map { UInt8(truncatingIfNeeded: (length &* 8) >> (56 - $0 * 8)) }
+            compress(tail, blocks: blocks, into: &state)
+            return state.flatMap { word in (0..<8).map { UInt8(truncatingIfNeeded: word >> (56 - $0 * 8)) } }
+        }
     }
 
     @inline(__always)

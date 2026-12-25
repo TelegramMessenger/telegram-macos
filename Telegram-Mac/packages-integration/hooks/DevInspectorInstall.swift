@@ -1,4 +1,5 @@
 #if DEBUG
+import AppWiring
 import Cocoa
 import LoomAppKit; import Colors; import TelegramTheme
 import ApiCredentials
@@ -80,7 +81,7 @@ enum DevInspector {
         case .record_start, .record_stop, .replay, .step:
             try refuseHidden()
             guard DeveloperLoomTools.recordingEnabled,
-                  appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked == false else {
+                  appDelegate?.lock?.state.isLocked == false else {
                 throw DevInspectorError("disabled", "Enable local recording on an unlocked screen")
             }
             var args = request.args
@@ -177,7 +178,7 @@ enum DevInspector {
     static func recordingView(_ id: String) throws -> LoomView? {
         try refuseHidden()
         guard DeveloperLoomTools.recordingEnabled, UserDefaults.standard.bool(forKey: enabledKey),
-              appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked == false,
+              appDelegate?.lock?.state.isLocked == false,
               context != nil else { return nil }
         return LoomScreenController.visible.first(where: { $0.screenId == id })?.loomView
     }

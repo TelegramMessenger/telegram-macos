@@ -3,6 +3,7 @@ import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
+import ChatMessageContent
 import HostedRows
 import InputTextView
 import LoomCore
@@ -58,8 +59,8 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
               ChatCompactRowHelpers.admitsServiceCard(message),
               !interaction.isLogInteraction, interaction.mode.customChatContents == nil else { return nil }
         let text = ChatTextComposer()
-        guard let service = ChatCompactRowsHooks.shared.makeServiceContent(message, media, interaction, interaction.interactionContext,
-                                                    entry, presentation, text) else { return nil }
+        guard let service = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: interaction.interactionContext,
+                                                    entry: entry, theme: presentation, text: text) else { return nil }
         let content: Content
         if let data = service.suggestPhotoData {
             content = .suggestPhoto(data)
@@ -72,7 +73,7 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
         } else {
             return nil
         }
-        ChatCompactRowsHooks.shared.applyBoldMarkup(text)
+        ChatServiceContent.applyBoldMarkup(to: text)
         return ChatCompactActionCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, content: content,
                                          pillText: text.length > 0 ? text.spans(color: presentation.chatServiceItemTextColor) : nil, channelCommentButton: channelCommentButton)
     }

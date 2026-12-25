@@ -347,13 +347,7 @@ final class ChatListLoomBody {
             case let ("openBanner", .birthdays(peers)):
                 let view = self.screen.loomView, card = key + "-card"
                 if peers.isEmpty {
-                    LoomScreens.open("calendar.picker", context: context, state: ["height": 330, "lowYear": 1900, "canBeNoYear": true], source: view.map { .element(card, in: $0) } ?? .automatic) { [weak self] result in
-                        guard let seconds = result.asDouble else { return }
-                        DispatchQueue.main.async { [weak self] in
-                            AppActions.perform(.featureUpdateAccountBirthday, context, Date(timeIntervalSince1970: seconds))
-                            self?.screen.handle("closeBirthday", [.int(0)])
-                        }
-                    }
+                    context.addBirthday(height: 330, from: view.map { .element(card, in: $0) } ?? .automatic) { [weak self] in self?.screen.handle("closeBirthday", [.int(0)]) }
                 } else {
                     let anchor = view.map { view in { [weak view] in view?.interactionView(id: card) } }
                     AppActions.perform(.featureShowMultigift, context, (peers.map { $0.peer.id }, anchor))
@@ -1223,7 +1217,7 @@ final class ChatListLoomBody {
                 if spec.fileId != 0 {
                     next = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: spec.fileId, file: nil, emoji: ""), size: side, playPolicy: .framesCount(1), textColor: PlatformColor(ink))
                 } else {
-                    next = InlineStickerItemLayer(account: context.account, file: ForumUI.makeIconFile(title: spec.title, iconColor: spec.color, isGeneral: spec.general), size: side, playPolicy: .framesCount(1))
+                    next = InlineStickerItemLayer(account: context.account, file: TopicIcon.file(title: spec.title, iconColor: spec.color, isGeneral: spec.general), size: side, playPolicy: .framesCount(1))
                 }
                 next.superview = host
                 next.isPlayable = isSidebarTag ? plays : host != nil

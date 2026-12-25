@@ -97,7 +97,7 @@ public final class ModelPreviewStore {
     }
 
     public func canPreview(fileName: String?, mimeType: String?, fileSize: Int64?) -> Bool {
-        guard isAvailable, ModelPreviewFormat.canPreview(fileName: fileName, mimeType: mimeType) else {
+        guard ModelPreviewFormat.canPreview(fileName: fileName, mimeType: mimeType), isAvailable else {
             return false
         }
         if let fileSize = fileSize, fileSize > limits.maxFileSize {

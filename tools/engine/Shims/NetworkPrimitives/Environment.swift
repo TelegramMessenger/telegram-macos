@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 private func hexString(_ data: Data) -> String {
     return data.map { String(format: "%02x", $0) }.joined()
@@ -241,7 +242,7 @@ public final class MTApiEnvironment: NSObject {
         self.deviceModel = deviceModelName ?? model ?? "Desktop"
         self.systemVersion = "\(system) \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
         self.appVersion = "1.0"
-        self.systemLangCode = Locale.preferredLanguages.first ?? "en"
+        self.systemLangCode = SystemLanguage.current.regionalIdentifier
         self.langPack = "macos"
         self.langPackCode = ""
         super.init()
@@ -281,6 +282,13 @@ public final class MTApiEnvironment: NSObject {
 
     public func withUpdatedLangPackCode(_ langPackCode: String?) -> MTApiEnvironment {
         return self.updated { $0.langPackCode = langPackCode }
+    }
+
+    public func withUpdatedDeviceModelName(_ name: String) -> MTApiEnvironment {
+        return self.updated {
+            $0.deviceModelName = name
+            $0.deviceModel = name
+        }
     }
 
     public func withUpdatedSocksProxySettings(_ settings: MTSocksProxySettings?) -> MTApiEnvironment {

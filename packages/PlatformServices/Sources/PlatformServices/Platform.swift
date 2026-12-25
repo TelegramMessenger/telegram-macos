@@ -94,7 +94,7 @@ public protocol PlatformServicing: AnyObject {
 }
 
 public extension PlatformServicing {
-    var systemProxy: PlatformSystemProxy { NoopSystemProxy() }
+    var systemProxy: PlatformSystemProxy { Platform.installedSystemProxy ?? NoopSystemProxy() }
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? {
         PortablePDF.document(of: text, layout: layout, fonts: fonts, files: regularFiles)
     }
@@ -111,7 +111,7 @@ public extension PlatformServicing {
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var mediaFiles: PlatformMediaFiles? { nil }
     var pictures: PlatformPictures { HeadlessPictures() }
-    var audio: PlatformAudio { UnavailableAudio() }
+    var audio: PlatformAudio { Platform.installedAudio ?? UnavailableAudio() }
     var callSound: PlatformCallSound { UnavailableCallSound() }
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { nil }
     var biometricsAvailable: Bool { false }
@@ -138,7 +138,7 @@ public extension PlatformServicing {
     var screenSharing: PlatformScreenSharing? { nil }
     var webViews: PlatformWebViews? { nil }
 
-    var codeSigning: PlatformCodeSigning { UnsignedCode() }
+    var codeSigning: PlatformCodeSigning { Platform.installedCodeSigning ?? UnsignedCode() }
     var blockCipher: PlatformBlockCipher? { nil }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { webViews.flatMap { WebViewPaymentPage(setup, $0) } }
     var captureDevices: PlatformCaptureDevices { HeadlessCaptureDevices() }
@@ -178,6 +178,9 @@ public enum Platform {
     }
     private static let lock = NSLock()
     private static var installed: PlatformServicing?
+    private static var output: PlatformAudio?
+    private static var proxy: PlatformSystemProxy?
+    private static var signing: PlatformCodeSigning?
 
     public static var current: PlatformServicing {
         lock.withLock {
@@ -209,25 +212,49 @@ public enum Platform {
                                 cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil,
                                 audio: PlatformAudio? = nil, mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
                                 videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
-                                geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
+                                geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
                                 captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
-                                modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil) -> PlatformServicing {
+                                modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
+                                systemProxy: PlatformSystemProxy? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys,
                          capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
                          mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
-                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing)
+                         geocoder: geocoder, sharing: sharing, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing, films: films, systemProxy: systemProxy)
     }
 
     public static func install(_ services: PlatformServicing) {
         lock.withLock { installed = services }
     }
 
-    public static func installAudio(_ audio: PlatformAudio) -> Bool {
-        guard let platform = current as? HeadlessPlatform else { return false }
-        platform.audio = audio
-        return true
+    @discardableResult
+    public static func installAudio(_ audio: PlatformAudio?) -> Bool {
+        lock.withLock { output = audio }
+        return audio.map { current.audio === $0 } ?? true
     }
+
+    static var installedAudio: PlatformAudio? { lock.withLock { output } }
+
+    @discardableResult
+    public static func installSystemProxy(_ systemProxy: PlatformSystemProxy?) -> Bool {
+        lock.withLock { proxy = systemProxy }
+        guard let systemProxy else { return true }
+        let active = current.systemProxy
+        if type(of: systemProxy) is AnyClass {
+            return (active as AnyObject) === (systemProxy as AnyObject)
+        }
+        return type(of: active) == type(of: systemProxy)
+    }
+
+    static var installedSystemProxy: PlatformSystemProxy? { lock.withLock { proxy } }
+
+    @discardableResult
+    public static func installCodeSigning(_ codeSigning: PlatformCodeSigning?) -> Bool {
+        lock.withLock { signing = codeSigning }
+        return codeSigning.map { current.codeSigning === $0 } ?? true
+    }
+
+    static var installedCodeSigning: PlatformCodeSigning? { lock.withLock { signing } }
 }
 
 public protocol PlatformObservation: AnyObject {
@@ -235,6 +262,12 @@ public protocol PlatformObservation: AnyObject {
 }
 
 public final class PlatformBlockObservation: PlatformObservation {
+    package static func scheduleOnBackgroundQueue(_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
+        let work = DispatchWorkItem(block: action)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: work)
+        return PlatformBlockObservation { work.cancel() }
+    }
+
     private let lock = NSLock()
     private var onCancel: (() -> Void)?
 
@@ -307,10 +340,6 @@ public extension PlatformHost {
 }
 
 public protocol PlatformScrollBoundary: PlatformHost {}
-
-public protocol PlatformBoundsSource: AnyObject {
-    func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation
-}
 
 public protocol PlatformHost: AnyObject {
     var frame: CGRect { get set }

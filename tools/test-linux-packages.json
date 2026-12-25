@@ -10,7 +10,6 @@
     "HiddenChats",
     "HLSPlayback",
     "HotKey",
-    "ImageDecodePortable",
     "LinuxServices",
     "LockdownMode",
     "LoomApps",
@@ -19,7 +18,6 @@
     "NumberPluralization",
     "PlatformIsolation",
     "PlatformServices",
-    "RingBuffer",
     "Strings",
     "Svg",
     "SwiftMath",
@@ -48,8 +46,11 @@
     "ChatModeTypes",
     "ChatUI",
     "DataUsageUI",
+    "EmojiCatalog",
     "EntertainmentUI",
     "FeatureNavigation",
+    "FeatureScreensUI",
+    "GalleryUI",
     "GroupCallScreenUI",
     "HostedRows",
     "HTMLBubbles",
@@ -70,6 +71,7 @@
     "ModelPreviewUI",
     "NewsUI",
     "OnDeviceSpeech",
+    "PeerInfoUI",
     "PeerMediaUI",
     "PeerModerationUI",
     "PollResultsUI",
@@ -79,6 +81,7 @@
     "QrStudioUI",
     "RichTextEditorViews",
     "SceneEffects",
+    "SettingsUI",
     "SharedCore",
     "StarsUI",
     "StatisticsUI",
@@ -101,6 +104,9 @@
       "needs": "core-xprojects/ffmpeg/build/*/include/libavformat/avformat.h",
       "skips": "its media helper and the helper's tests need our FFmpeg: python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg"
     }
+  },
+  "only": {
+    "LinuxServices": "linux"
   },
   "blocked": {
     "CallsMediaIsolation": "its helper and tests need the headers and libraries of FFmpeg, which the CI image does not have; the rest is Objective-C++ over XPC and IOSurface",

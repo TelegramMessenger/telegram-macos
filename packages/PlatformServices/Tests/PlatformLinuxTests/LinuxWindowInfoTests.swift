@@ -55,13 +55,13 @@ final class LinuxWindowInfoTests: XCTestCase {
         ))
     }
 
-    func testPhysicalLayoutUsesScaleOfMostOverlappedScreen() {
+    func testAWindowBelongsToTheScreenWithMostOfItsArea() {
         let layout = LinuxDisplayLayout([
             monitor("DP-1", x: 0, width: 1920, height: 1080, scale: 1, primary: true),
             monitor("HDMI-1", x: 1920, width: 3840, height: 2160, scale: 2),
         ])
         let onSide = LinuxRect(x: 2120, y: 200, width: 1600, height: 1200)
-        XCTAssertEqual(layout.frame(of: onSide), CGRect(x: 2020, y: 380, width: 800, height: 600))
+        XCTAssertEqual(layout.frame(of: onSide), CGRect(x: 2120, y: -320, width: 1600, height: 1200))
         XCTAssertEqual(layout.screen(for: onSide)?.backingScaleFactor, 2)
         let spanning = LinuxRect(x: 1800, y: 0, width: 1000, height: 1000)
         XCTAssertEqual(layout.screen(for: spanning)?.backingScaleFactor, 2)

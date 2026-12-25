@@ -2,10 +2,6 @@ import stickers
 import navigate
 import ui
 
-let notices = [
-    "birthdayFlood": "Login.FloodWait", "birthdaySaved": "Birthday.Alert.Added", "walletUnavailable": "Account.ViewController.WalletUnavailable"
-]
-
 func prettySize(bytes) {
     let unit = bytes >= 1073741824 ? 3 : bytes >= 1048576 ? 2 : bytes >= 1024 ? 1 : 0
     let value = bytes / pow(1024, unit)
@@ -13,7 +9,7 @@ func prettySize(bytes) {
     return (value == floor(value) ? str(floor(value)) : str(floor(tenths / 10)) + "." + str(tenths % 10)) + " " + ["B", "KB", "MB", "GB"][unit]
 }
 
-func noticeText(kind, value) = kind == "toneSize" ? l10n("NotificationSound.Tones.SizeError", prettySize(value)) : l10n(notices[kind] ?? "UnknownError")
+func noticeText(kind, value) = kind == "toneSize" ? l10n("NotificationSound.Tones.SizeError", prettySize(value)) : l10n(kind == "walletUnavailable" ? "Account.ViewController.WalletUnavailable" : "UnknownError")
 
 on toast(kind) {
     ui.toast(noticeText(kind, nil))
@@ -24,21 +20,6 @@ on info(kind, value) {
     ui.info(noticeText(kind, value))
     ui.done()
 }
-
-on reactionPicked(emoji, fileId, premium) {
-    if emoji != nil || premium {
-        stickers.setQuickReaction(emoji != nil ? ["builtin": emoji] : ["custom": fileId])
-        ui.done()
-    } else {
-        emit("premiumReaction")
-    }
-}
-
-on premiumReaction() {
-    ui.toast(l10n("CustomReaction.PremiumAlert"), nil, ["link": "openPremium", "tap": "openPremium"])
-    after(60) { ui.done() }
-}
-on openPremium(url) { navigate.premium("infiniteReactions"); ui.done() }
 
 on disableAutoNight() {
     let answer = await ui.ask(["title": l10n("DarkMode.Confirm.NightMode.Header"), "text": l10n("DarkMode.Confirm.NightMode.Text"), "ok": l10n("DarkMode.Confirm.NightMode.OK")])

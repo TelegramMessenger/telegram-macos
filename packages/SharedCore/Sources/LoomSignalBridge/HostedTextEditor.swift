@@ -18,6 +18,7 @@ open class HostedTextEditor {
         view.backgroundToken = "clear"
         text.textContainerTracksViewWidth = false
         text.alignsParagraphsByWritingDirection = true
+        for (key, path) in Self.checkingOptions { text[keyPath: path] = UserDefaults.standard.bool(forKey: key + "TGGrowingTextView") }
         installSharedHooks()
     }
 
@@ -28,6 +29,16 @@ open class HostedTextEditor {
     }
 
     open func textDidChange() {}
+
+    private static let checkingOptions: [(String, ReferenceWritableKeyPath<LoomTextEditor, Bool>)] = [
+        ("ContinuousSpellCheckingEnabled", \.isContinuousSpellCheckingEnabled),
+        ("GrammarCheckingEnabled", \.isGrammarCheckingEnabled),
+        ("AutomaticSpellingCorrectionEnabled", \.isAutomaticSpellingCorrectionEnabled),
+        ("AutomaticQuoteSubstitutionEnabled", \.isAutomaticQuoteSubstitutionEnabled),
+        ("AutomaticDashSubstitutionEnabled", \.isAutomaticDashSubstitutionEnabled),
+        ("AutomaticLinkDetectionEnabled", \.isAutomaticLinkDetectionEnabled),
+        ("AutomaticDataDetectionEnabled", \.isAutomaticDataDetectionEnabled)
+    ]
 
     private func installSharedHooks() {
         text.shouldChangeText = { [weak self] in self?.host?.allowsEditorChange(in: $0, replacement: $1.string) ?? true }
@@ -61,6 +72,10 @@ open class HostedTextEditor {
             NotificationCenter.default.post(name: Platform.textSelectionDidChange, object: self)
         }
         text.onHistoryApplied = { [weak self] in self?.host?.editorHistoryApplied() }
+        text.onTextCheckingSettingsChange = { [weak text] in
+            guard let text else { return }
+            for (key, path) in Self.checkingOptions { UserDefaults.standard.set(text[keyPath: path], forKey: key + "TGGrowingTextView") }
+        }
     }
 
     public func routeCommand(_ name: String, native: () -> Void) -> Bool {

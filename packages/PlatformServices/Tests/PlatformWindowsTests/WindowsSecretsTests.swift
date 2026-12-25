@@ -1,10 +1,14 @@
 import PlatformServices
 import PlatformWindows
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 
 final class WindowsSecretsTests: XCTestCase {
     private final class FakeProtection: WindowsDataProtection {
         var refuses = false
+        var beforeWriting: () throws -> Void = {}
 
         private func mix(_ data: Data, _ entropy: Data) -> Data {
             let key = entropy.reduce(UInt8(91)) { $0 &* 31 &+ $1 }
@@ -12,7 +16,8 @@ final class WindowsSecretsTests: XCTestCase {
         }
 
         func protect(_ data: Data, entropy: Data) -> Data? {
-            refuses ? nil : mix(Data("sealed".utf8) + data, entropy)
+            XCTAssertNoThrow(try beforeWriting())
+            return refuses ? nil : mix(Data("sealed".utf8) + data, entropy)
         }
 
         func unprotect(_ data: Data, entropy: Data) -> Data? {
@@ -55,6 +60,16 @@ final class WindowsSecretsTests: XCTestCase {
         try secrets.add(Data([1]), service: "s", account: "a")
         assertThrows(.duplicate, try secrets.add(Data([2]), service: "s", account: "a"))
         XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+    }
+
+    func testTwoFilesOfOneNameAreAnErrorAndAreRemovedTogether() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        try FileManager.default.copyItem(at: XCTUnwrap(files().first), to: folder.appendingPathComponent("copy.secret"))
+        assertThrows(.failed, try secrets.read(service: "s", account: "a"))
+        assertThrows(.failed, try secrets.replace(Data([2]), service: "s", account: "a"))
+        assertThrows(.failed, try secrets.add(Data([2]), service: "s", account: "a"))
+        try secrets.remove(service: "s", account: "a")
+        XCTAssertEqual(try files(), [])
     }
 
     func testAccountsBelongToOneServiceAndMayBeLong() throws {
@@ -101,11 +116,57 @@ final class WindowsSecretsTests: XCTestCase {
         assertThrows(.failed, try secrets.read(service: "s", account: "b"))
     }
 
-    func testADamagedFileDoesNotHideTheOthers() throws {
+    func testADamagedFileIsAnErrorAndNeverMissing() throws {
+        try secrets.add(Data([2]), service: "s", account: "b")
+        let file = try XCTUnwrap(files().first)
         try secrets.add(Data([1]), service: "s", account: "a")
-        try Data("broken".utf8).write(to: folder.appendingPathComponent("0.secret"))
-        XCTAssertEqual(try secrets.accounts(service: "s"), ["a"])
+        let whole = try Data(contentsOf: file)
+        for damaged in [Data(), Data("broken".utf8), Data(whole.dropLast())] {
+            try damaged.write(to: file)
+            assertThrows(.failed, try secrets.read(service: "s", account: "b"))
+            assertThrows(.failed, try secrets.accounts(service: "s"))
+            assertThrows(.failed, try secrets.add(Data([3]), service: "s", account: "b"))
+            assertThrows(.failed, try secrets.replace(Data([3]), service: "s", account: "b"))
+            assertThrows(.failed, try secrets.save(Data([3]), service: "s", account: "b"))
+            assertThrows(.failed, try secrets.remove(service: "s", account: "b"))
+            XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+            XCTAssertTrue(try secrets.replace(Data([1]), service: "s", account: "a"))
+            XCTAssertEqual(try files().count, 2)
+            XCTAssertEqual(try Data(contentsOf: file), damaged)
+        }
+        try whole.write(to: file)
+        XCTAssertEqual(try secrets.read(service: "s", account: "b"), Data([2]))
     }
+
+    #if os(Windows)
+    private func hold(_ file: URL, for time: TimeInterval) throws {
+        let held = CreateFileW(Array(file.path.utf16) + [0], GENERIC_READ, 0, nil, DWORD(OPEN_EXISTING), 0, nil)
+        let address = UInt(bitPattern: try XCTUnwrap(held == INVALID_HANDLE_VALUE ? nil : held))
+        DispatchQueue.global().asyncAfter(deadline: .now() + time) { CloseHandle(HANDLE(bitPattern: address)) }
+    }
+
+    func testAFileThatAnotherProgramHoldsForAMomentIsWaitedFor() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        let file = try XCTUnwrap(files().first)
+        let time = 0.3
+        try hold(file, for: time)
+        XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+        try hold(file, for: time)
+        try secrets.add(Data([2]), service: "s", account: "b")
+        try hold(file, for: time)
+        XCTAssertNil(try secrets.read(service: "s", account: "c"))
+        try hold(file, for: time)
+        XCTAssertEqual(try secrets.accounts(service: "s"), ["a", "b"])
+    }
+
+    func testAFileThatStaysHeldIsAnErrorAndNeverMissing() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        try hold(XCTUnwrap(files().first), for: 60)
+        assertThrows(.failed, try secrets.read(service: "s", account: "a"))
+        assertThrows(.failed, try secrets.add(Data([2]), service: "s", account: "a"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
+    }
+    #endif
 
     func testARefusedProtectionKeepsTheOldSecret() throws {
         try secrets.add(Data([1]), service: "s", account: "a")
@@ -114,5 +175,40 @@ final class WindowsSecretsTests: XCTestCase {
         assertThrows(.failed, try secrets.add(Data([2]), service: "s", account: "b"))
         XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
         XCTAssertEqual(try secrets.accounts(service: "s"), ["a"])
+    }
+
+    func testAReplacementThatCannotBeWrittenKeepsTheOldSecret() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        let file = try XCTUnwrap(files().first)
+        let aside = file.appendingPathExtension("aside")
+        protection.beforeWriting = {
+            try FileManager.default.moveItem(at: file, to: aside)
+            try FileManager.default.createDirectory(at: file.appendingPathComponent("inside"), withIntermediateDirectories: true)
+        }
+        assertThrows(.failed, try secrets.replace(Data([2]), service: "s", account: "a"))
+        XCTAssertEqual(Set(try files().map(\.lastPathComponent)), [file.lastPathComponent, aside.lastPathComponent])
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: aside, to: file)
+        XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+    }
+
+    func testRemovingByPrefixLeavesSimilarNamesAlone() throws {
+        XCTAssertEqual(try secrets.services(prefix: ""), [])
+        for service in ["org.telegram.ton-wallet.b", "org.telegram.ton-wallet.a", "org.telegram.ton-walletx.a", "org.telegram.ton-wallet"] {
+            try secrets.add(Data([1]), service: service, account: "1")
+            try secrets.add(Data([2]), service: service, account: "2")
+        }
+        XCTAssertEqual(try secrets.services(prefix: "org.telegram.ton-wallet."), ["org.telegram.ton-wallet.a", "org.telegram.ton-wallet.b"])
+        try secrets.removeAll(servicePrefix: "org.telegram.ton-wallet.")
+        XCTAssertEqual(try secrets.services(prefix: ""), ["org.telegram.ton-wallet", "org.telegram.ton-walletx.a"])
+        XCTAssertEqual(try files().count, 4)
+    }
+
+    func testADamagedFileIsNotReportedAsRemoved() throws {
+        try secrets.add(Data([1]), service: "org.telegram.ton-wallet.a", account: "1")
+        try Data("broken".utf8).write(to: folder.appendingPathComponent("0.secret"))
+        assertThrows(.failed, try secrets.services(prefix: "org.telegram.ton-wallet."))
+        assertThrows(.failed, try secrets.removeAll(servicePrefix: "org.telegram.ton-wallet."))
+        XCTAssertEqual(try files().count, 2)
     }
 }

@@ -4,7 +4,7 @@ import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-#if canImport(MacPixels)
+#if canImport(MacPixels) && !LOOM_PORTABLE
 import MacPixels
 #else
 import Colors

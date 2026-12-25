@@ -46,9 +46,6 @@ on appear() {
     }
 }
 
-func pixel(value) = floor(value * backingScale) / backingScale
-func cellWidth() = pixel(276 / 7)
-func rowHeight() = pixel((height - 84) / 6)
 func options() = ["lowYear": lowYear, "canBeNoYear": canBeNoYear, "onlyFuture": onlyFuture, "limit": limit]
 func monthPrevious(year, monthNumber, today, opts) = dates.previous(year, monthNumber, today, opts)
 func monthNext(year, monthNumber, today, opts) = dates.next(year, monthNumber, today, opts)
@@ -62,57 +59,24 @@ func pickerYears(today, opts) = dates.years(today, opts)
 
 component DayCell(day, side) {
     let selected = day.date == selectedDay
-    let value = join(filter([day.today ? l10n("Date.Today") : "", selected ? l10n("VoiceOver.Common.Selected") : ""], label => label != ""), ", ")
-    CalendarPickerDay(number: str(day.number), side: side, title: day.title, value: value, enabled: day.enabled, selected: selected, today: day.today)
+    CalendarPickerDay(number: str(day.number), side: side, title: day.title, value: dates.dayValue(day.today, selected), enabled: day.enabled, selected: selected, today: day.today)
         .disabled(!day.enabled || finished)
         .id("day." + str(day.number))
         .onTap { if day.enabled && !finished { emit("pickDay", day.date, day.number) } }
 }
 
-ZStack(alignment: .topLeading) {
-    let grid = monthGrid(displayYear, displayMonth)
-    let opts = options()
-    let canStepBack = dates.previous(displayYear, displayMonth, grid?.today, opts) != nil
-    let canStepForward = dates.next(displayYear, displayMonth, grid?.today, opts) != nil
-    let width = cellWidth()
-    let row = rowHeight()
-    let side = min(width, row) - 4
-    VStack(spacing: 0, alignment: .leading) {
-        HStack(spacing: 8) {
-            if grid != nil && !onlyFuture {
-                CalendarPickerTitle(title: dates.monthTitle(grid, displayYear)).id("year")
-                    .onTap { emit("showYears") }.onMenu { emit("showYears") }.onLongPress { emit("showYears") }
-            } else {
-                Label(text: dates.monthTitle(grid, displayYear), role: .heading).lineLimit(1).id("monthTitle")
-            }
-            Spacer()
-            ImageButton(image: canStepBack ? "icon.calendarBack" : "icon.calendarBackDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepBack).flipsForRightToLeft()
-                .id("previous").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
-                .onTap { emit("step", false) }
-            ImageButton(image: canStepForward ? "icon.calendarNext" : "icon.calendarNextDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepForward).flipsForRightToLeft()
-                .id("next").accessibility(l10n("VoiceOver.Common.Next"), role: "button")
-                .onTap { emit("step", true) }
-        }.pixelCenter().padding(leading: 18, trailing: 12).frame(height: 56).fillWidth()
-        HStack(spacing: 0) {
-            for weekday, index in dates.weekdays(grid?.symbols) key index {
-                ZStack { Label(text: weekday, role: .small, tone: .secondary) }.pixelCenter().frame(width: width, height: 24)
-            }
-        }.padding(leading: 12)
-        ZStack(alignment: .topLeading) {
-            for shown in [month] key shown {
-                VStack(spacing: 0, alignment: .leading) {
-                    for week, index in dates.weeks(grid, displayYear, displayMonth, opts, limit, false) key index {
-                        HStack(spacing: 0) {
-                            for day, column in week key column {
-                                ZStack {
-                                    if day != nil { DayCell(day: day, side: side) }
-                                }.pixelCenter().frame(width: width, height: row)
-                            }
-                        }.id("week." + str(index))
-                    }
-                }.padding(leading: 12, top: 2).id("month." + str(shown))
-            }
-        }.contentTransition(transitionDirection).clip().fillWidth()
+dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, options: options(), limit: limit, gridWidth: 276, backingScale: backingScale, transitionDirection: transitionDirection) {
+    slot header(grid, title) {
+        if grid != nil && !onlyFuture {
+            CalendarPickerTitle(title: title).id("year")
+                .onTap { emit("showYears") }.onMenu { emit("showYears") }.onLongPress { emit("showYears") }
+        } else {
+            Label(text: title, role: .heading).lineLimit(1).id("monthTitle")
+        }
+    }
+    slot week(week, index, width) {
+        let row = dates.pixel((height - 84) / 6, backingScale)
+        dates.WeekDays(week: week, width: width, height: row) { slot day(day) { DayCell(day: day, side: min(width, row) - 4) } }.id("week." + str(index))
     }
 }.frame(height: height).fillWidth().clip()
 
@@ -123,16 +87,12 @@ on showYears() {
 }
 
 on step(forward) {
-    let grid = monthGrid(displayYear, displayMonth)
-    let target = forward ? dates.next(displayYear, displayMonth, grid?.today, options()) : dates.previous(displayYear, displayMonth, grid?.today, options())
-    if !finished && target != nil {
-        let targetGrid = monthGrid(target.year, target.month)
-        if targetGrid != nil && count(targetGrid.days) > 0 {
-            transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
-            displayYear = target.year
-            displayMonth = target.month
-            month = targetGrid.days[0].date
-        }
+    let target = finished ? nil : dates.stepTarget(displayYear, displayMonth, now, appLocale.language, options(), forward)
+    if target != nil {
+        transitionDirection = target.direction
+        displayYear = target.year
+        displayMonth = target.month
+        month = target.monthStart
     }
 }
 
@@ -144,22 +104,15 @@ on key(name) {
 }
 
 on yearPicked(year) {
-    if !finished && year != nil {
-        let grid = monthGrid(displayYear, displayMonth)
-        let request = dates.yearRequest(year, displayMonth, grid?.today, options())
-        if request != nil {
-            let targetGrid = monthGrid(request.year, request.month)
-            let target = dates.yearSelection(request, selectedDayNumber, targetGrid?.days, grid.today, limit)
-            if target != nil {
-                transitionDirection = target.monthStart < month ? "pushFromLeft" : "pushFromRight"
-                displayYear = target.year
-                displayMonth = target.month
-                month = target.monthStart
-                selectedDay = target.day
-                selectedMonth = target.month
-                selectedDayNumber = target.dayNumber
-            }
-        }
+    let target = finished || year == nil ? nil : dates.yearTarget(year, displayYear, displayMonth, month, selectedDayNumber, now, appLocale.language, options(), limit)
+    if target != nil {
+        transitionDirection = target.direction
+        displayYear = target.year
+        displayMonth = target.month
+        month = target.monthStart
+        selectedDay = target.day
+        selectedMonth = target.month
+        selectedDayNumber = target.dayNumber
     }
 }
 

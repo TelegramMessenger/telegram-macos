@@ -288,4 +288,28 @@ final class DocumentRecordsTests: XCTestCase {
             XCTAssertEqual(DocumentSubject(width: 4, height: 4, rect: CGRect(origin: CGPoint(x: 0.25, y: 0.125), size: size)).isValid, valid)
         }
     }
+
+    func testInlineMarkdownRangesFollowCharacterBoundaries() {
+        func isValid(_ text: String, _ ranges: Range<Int>...) -> Bool {
+            DocumentInlineMarkdown(text: text, entities: ranges.map { .init(range: $0, type: .Bold) }, wantsPage: false).isValid
+        }
+        for (text, ranges, expected) in [
+            ("", [], true), ("", [0 ..< 1], false), ("да", [0 ..< 2], true), ("да", [0 ..< 3], false), ("да", [1 ..< 1], false), ("да", [-1 ..< 1], false),
+            ("a😀b", [0 ..< 1, 1 ..< 3, 3 ..< 4], true), ("a😀b", [1 ..< 2], false), ("a😀b", [2 ..< 3], false), ("e\u{301}", [1 ..< 2], true), ("漢字", [0 ..< 1, 1 ..< 2], true),
+            ("one two", [0 ..< 3, 4 ..< 7], true), ("one two", [4 ..< 7, 0 ..< 3], false), ("one two", [0 ..< 3, 2 ..< 4], false),
+        ] as [(String, [Range<Int>], Bool)] {
+            XCTAssertEqual(DocumentInlineMarkdown(text: text, entities: ranges.map { .init(range: $0, type: .Bold) }, wantsPage: false).isValid, expected, "\(text) \(ranges)")
+        }
+        for text in ["\u{fffc}one", "o\u{fffc}ne", "one\u{fffc}"] {
+            XCTAssertFalse(isValid(text))
+            XCTAssertFalse(isValid(text, 0 ..< 2))
+            XCTAssertFalse(isValid(text, 0 ..< 4))
+        }
+        XCTAssertTrue(isValid("\u{fffb}\u{fbfc}\u{2ffc}\u{1fffc}", 0 ..< 5))
+        for (unit, count) in [("a", 400_000), ("漢", 400_000), ("😀", 200_000)] {
+            let atLimit = String(repeating: unit, count: count)
+            XCTAssertTrue(isValid(atLimit, 0 ..< 400_000))
+            XCTAssertFalse(isValid(atLimit + "a", 0 ..< 400_000))
+        }
+    }
 }

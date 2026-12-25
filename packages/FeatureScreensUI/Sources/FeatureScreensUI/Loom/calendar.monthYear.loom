@@ -23,17 +23,14 @@ state last = ["year": 2026, "month": 12]
 
 func minMonth() = year == first.year ? first.month : 1
 func maxMonth() = year == last.year ? last.month : 12
-func months() = map(range(minMonth(), maxMonth() + 1), m => ["value": m, "title": dates.capitalizedName(formatDate(time.dayStart(year, m, 1) + 43200, ["pattern": "LLLL", "calendar": "gregorian"], appLocale.language))])
+func months() = map(range(minMonth(), maxMonth() + 1), m => ["value": m, "title": dates.monthLabel(time.dayStart(year, m, 1), "LLLL", appLocale.language)])
 func years() = map(range(first.year, last.year + 1), y => ["value": y, "title": str(y)])
 
 on wheelDelta(id, dy, precise) {
     if scrolling != id { scrolling = id; delta = 0 }
-    delta = delta - (precise ? dy : dy * 44)
-    if abs(delta) >= 44 {
-        let shift = (delta > 0 ? 1 : -1) * floor(abs(delta) / 44)
-        delta = delta - shift * 44
-        emit("wheelChoice", id, (id == "years" ? year : month) + shift)
-    }
+    let step = dates.wheelStep(delta, dy, precise)
+    delta = step.delta
+    if step.steps != 0 { emit("wheelChoice", id, (id == "years" ? year : month) + step.steps) }
 }
 on wheelChoice(id, value) {
     if id == "years" { year = min(last.year, max(first.year, value)) }

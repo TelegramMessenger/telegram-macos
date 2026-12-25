@@ -8,49 +8,27 @@ import PlatformServices
 @testable import LoomSignalBridge
 import XCTest
 
+func event(_ kind: PlatformEventKind, key: UInt16? = nil, characters: String? = nil, modifiers: DesktopKeyModifiers = [], at point: CGPoint = CGPoint(x: 50, y: 50), in window: PortableWindow) -> PlatformInputEvent {
+    DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, characters: characters, charactersIgnoringModifiers: characters, scrollingDeltaY: -10, hasPreciseScrollingDeltas: true, keyPress: key,
+                      modifiers: modifiers, location: point)
+}
+
 final class PortableDeliveryTests: XCTestCase {
     private let returnKey: UInt16 = 36, escapeKey: UInt16 = 53
-
-    private final class Event: LoomInputEvent {
-        let eventKind: LoomEventKind
-        let eventWindow: LoomHostWindow?
-        let locationInWindow: CGPoint
-        let keyCode: UInt16
-        var eventPhase: LoomEventPhase { [] }
-        var eventMomentum: LoomEventPhase { [] }
-        let eventModifiers: LoomModifierFlags
-        var rawScrollDelta: (x: Double, y: Double, count: Int) { (0, 0, 0) }
-        var timestamp: TimeInterval { 0 }
-        var eventNumber: Int { 0 }
-        var clickCount: Int { 1 }
-        var deltaX: CGFloat { 0 }
-        var deltaY: CGFloat { 0 }
-        var scrollingDeltaX: CGFloat { 0 }
-        var scrollingDeltaY: CGFloat { -10 }
-        var hasPreciseScrollingDeltas: Bool { true }
-        var isDirectionInvertedFromDevice: Bool { false }
-        var magnification: CGFloat { 0 }
-        var rotation: Float { 0 }
-        var isARepeat: Bool { false }
-        let characters: String?
-        var charactersIgnoringModifiers: String? { characters }
-
-        init(_ kind: LoomEventKind, key: UInt16 = 0, characters: String? = nil, modifiers: LoomModifierFlags = [], in window: LoomViewWindow) {
-            (eventKind, eventWindow, locationInWindow, keyCode) = (kind, window, CGPoint(x: 50, y: 50), key)
-            (self.characters, eventModifiers) = (characters, modifiers)
-        }
-    }
 
     private final class TextInput: LoomDocumentTextInput {
         var keys: [UInt16] = [], commands: [String] = []
         var string = ""
         var selection = NSRange(location: 0, length: 0)
         var markedRange = NSRange(location: NSNotFound, length: 0)
+        var accessibility: LoomEditorAccessibility { .init(label: nil, placeholder: nil, value: "", selection: selection, selectedText: "", lines: []) }
         func insert(_ text: String, replacing range: NSRange) {}
         func mark(_ text: String, selecting selection: NSRange, replacing range: NSRange) { (string, markedRange) = (text, NSRange(location: text.isEmpty ? NSNotFound : 0, length: text.utf16.count)) }
         func unmark() { markedRange = NSRange(location: NSNotFound, length: 0) }
         func paste(_ text: String) {}
         func select(_ range: NSRange) {}
+        func accessibilitySelect(_ range: NSRange) {}
+        func accessibilityRect(for range: NSRange) -> CGRect { .zero }
         func rect(for proposedRange: NSRange) -> (rect: CGRect, range: NSRange)? { nil }
         func index(at point: CGPoint) -> Int { 0 }
         func handleKey(_ event: LoomInputEvent) -> Bool {
@@ -61,8 +39,30 @@ final class PortableDeliveryTests: XCTestCase {
         func performCommand(_ name: String) -> Bool { commands.append(name); return true }
     }
 
-    private func makeView(in parent: LoomHostView) throws -> LoomView {
-        let view = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 100, height: 100)"), frame: CGRect(x: 0, y: 0, width: 100, height: 100), trust: .app)
+    private final class Measurer: TextMeasurer {
+        func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { .zero }
+        func imageSize(_ element: Element) -> CGSize { .zero }
+    }
+
+    private final class ScrollingSurface: LoomViewSurface {
+        let session: LoomLayoutSession
+        var inputCaptureHint: String?
+        var points: [CGPoint] = [], scrolls = true
+
+        init(_ request: LoomViewSurfaceRequest) {
+            session = LoomLayoutSession(document: request.document, state: request.state, measurer: Measurer(), environment: request.environment,
+                                        libraries: request.context.libraries, trust: request.trust)
+        }
+
+        func wear(_ theme: LoomTheme) {}
+        func scroll(_ event: LoomInputEvent, at point: CGPoint) -> Bool {
+            points.append(point)
+            return scrolls
+        }
+    }
+
+    private func makeView(_ source: String = "Rect().frame(width: 100, height: 100)", in parent: LoomHostView) throws -> LoomView {
+        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 100, height: 100), trust: .app)
         parent.addSubview(view)
         return view
     }
@@ -82,7 +82,7 @@ final class PortableDeliveryTests: XCTestCase {
             event.platformEvent.map { child?.parentHost?.deliver($0) }
             return true
         }
-        for kind in [LoomEventKind.primaryDown, .primaryDragged, .primaryUp] { _ = window.send(Event(kind, in: window)) }
+        for kind in [PlatformEventKind.mouseDown, .mouseDragged, .mouseUp] { window.sendEvent(event(kind, in: window)) }
         XCTAssertEqual(offered, 3)
         XCTAssertEqual(received, [.primaryDown, .primaryDragged, .primaryUp])
     }
@@ -96,8 +96,43 @@ final class PortableDeliveryTests: XCTestCase {
             event.platformEvent.map { child?.parentHost?.deliver($0) }
             return true
         }
-        _ = window.send(Event(.scroll, in: window))
+        window.sendEvent(event(.scroll, in: window))
         XCTAssertEqual([offered, received], [1, 1])
+    }
+
+    func testAWheelTurnGivenToAListDoesNotComeBack() throws {
+        LoomView.makeSurface = { ScrollingSurface($0) }
+        defer { LoomView.makeSurface = nil }
+        let window = makeWindow(), chat = try makeView(in: window.root), list = try makeView("ScrollView { Rect().frame(width: 100, height: 400) }.fillWidth().fillHeight().id(\"list\")", in: chat)
+        list.updateNow()
+        let scroll = try XCTUnwrap(list.element(id: "list")), surface = try XCTUnwrap(list.surface as? ScrollingSurface)
+        (chat.surface as? ScrollingSurface)?.scrolls = false
+        surface.scrolls = false
+        var handed = 0
+        chat.onUnconsumedScrollWheel = { [weak list] event in
+            handed += 1
+            if handed < 3 { event.platformEvent.map { list?.scroll($0, in: scroll) } }
+            return true
+        }
+        list.scrollWheel(with: try XCTUnwrap(event(.scroll, in: window).loomEvent))
+        XCTAssertEqual(handed, 1)
+        XCTAssertEqual(surface.points.count, 2)
+    }
+
+    func testAWheelTurnGivenToAListScrollsItWithThePointerBesideIt() throws {
+        LoomView.makeSurface = { ScrollingSurface($0) }
+        defer { LoomView.makeSurface = nil }
+        let window = makeWindow()
+        let page = try makeView("VStack(spacing: 0) { Rect().frame(height: 60)\nScrollView { Rect().frame(width: 100, height: 400) }.fillWidth().frame(height: 40).id(\"list\") }", in: window.root)
+        page.updateNow()
+        let scroll = try XCTUnwrap(page.element(id: "list")), turn = event(.scroll, in: window)
+        XCTAssertEqual(page.rect(of: scroll), CGRect(x: 0, y: 60, width: 100, height: 40))
+        page.scroll(turn, in: scroll)
+        page.shouldScroll = { _ in false }
+        page.scroll(turn, in: scroll)
+        let points = try XCTUnwrap(page.surface as? ScrollingSurface).points
+        XCTAssertEqual(points.count, 1)
+        XCTAssertTrue(points.allSatisfy(page.rect(of: scroll).contains))
     }
 
     func testAWindowHandlerHandsAPressToAView() throws {
@@ -109,7 +144,7 @@ final class PortableDeliveryTests: XCTestCase {
             view.deliver(event)
             return .invoked
         }
-        _ = window.send(Event(.primaryDown, in: window))
+        window.sendEvent(event(.mouseDown, in: window))
         XCTAssertEqual([handled, received], [1, 1])
     }
 
@@ -122,17 +157,70 @@ final class PortableDeliveryTests: XCTestCase {
             view.deliver(event)
             return .invoked
         }
-        _ = window.send(Event(.keyDown, key: returnKey, in: window))
+        window.sendEvent(event(.keyDown, key: returnKey, in: window))
         XCTAssertEqual(handled, 1)
         XCTAssertEqual(input.keys, [returnKey])
 
-        input.mark("ni", selecting: input.selection, replacing: input.selection)
-        view.deliver(try XCTUnwrap(Event(.keyDown, key: returnKey, in: window).platformEvent))
-        XCTAssertEqual([input.string, "\(input.markedRange.location)"], ["ni", "\(NSNotFound)"])
-        input.mark("ni", selecting: input.selection, replacing: input.selection)
-        view.deliver(try XCTUnwrap(Event(.keyDown, key: escapeKey, in: window).platformEvent))
-        XCTAssertEqual([input.string, "\(input.markedRange.location)"], ["", "\(NSNotFound)"])
+        for (key, kept) in [(returnKey, "ni"), (escapeKey, "")] {
+            input.mark("ni", selecting: input.selection, replacing: input.selection)
+            view.deliver(event(.keyDown, key: key, in: window))
+            XCTAssertEqual([input.string, "\(input.markedRange.location)"], [kept, "\(NSNotFound)"])
+        }
         XCTAssertEqual(input.keys, [returnKey])
+    }
+
+    func testPasteMenuAndFocusedCommandOfferFilesToTheEditor() throws {
+        final class Host: PlatformTextEditorHost {
+            var acceptsPastedImages = true
+            var paste: PlatformTextCommand?
+            var files = [[URL]]()
+            func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
+                paste = commands.first { $0.kind == .paste }
+                return true
+            }
+            func pasteSelection(native: () -> Void) {
+                let urls = Platform.current.pasteboard.pasteboardItems.compactMap(\.fileURL)
+                if acceptsPastedImages, !urls.isEmpty { files.append(urls) } else { native() }
+            }
+        }
+        let services = Platform.current, board = MemoryPasteboard()
+        Platform.install(Platform.headless(pasteboard: board))
+        defer { Platform.install(services) }
+        let host = Host(), window = makeWindow()
+        defer { window.close() }
+        let editor = PortableTextEditor(size: window.root.bounds.size, attributes: [:], rules: host)
+        editor.host = host
+        editor.view.frame = window.root.bounds
+        window.root.addSubview(editor.view)
+        func pasteCommand() -> PlatformTextCommand? {
+            host.paste = nil
+            window.sendEvent(event(.rightMouseDown, in: window))
+            return host.paste
+        }
+        let files = ["a.txt", "b.txt"].map { FileManager.default.temporaryDirectory.appendingPathComponent($0) }
+        XCTAssertTrue(board.writeFileURLs(files))
+        let paste = pasteCommand()
+        XCTAssertNotNil(paste)
+        paste?.perform()
+        let input = try XCTUnwrap(window.focusedTextInput?.documentTextInput)
+        XCTAssertTrue(input.performCommand("paste:"))
+        XCTAssertEqual(host.files, [files, files])
+        XCTAssertEqual(editor.string, "")
+        host.acceptsPastedImages = false
+        XCTAssertNil(pasteCommand())
+        board.clearContents()
+        board.setData(Data([1]), forType: .png)
+        XCTAssertNil(pasteCommand())
+        host.acceptsPastedImages = true
+        XCTAssertNotNil(pasteCommand())
+        host.acceptsPastedImages = false
+        board.setString("plain", forType: .string)
+        try XCTUnwrap(pasteCommand()).perform()
+        XCTAssertEqual(editor.string, "plain")
+        editor.isEditable = false
+        XCTAssertNil(pasteCommand())
+        _ = input.performCommand("paste:")
+        XCTAssertEqual(editor.string, "plain")
     }
 
     func testCopyTakesTheSelectionThatHasTheFocus() throws {
@@ -140,7 +228,7 @@ final class PortableDeliveryTests: XCTestCase {
         view.documentTextInput = input
         var selected: String? = "from a message"
         let selection = Hosts.current.focusAnchor(copied: { selected.map { _ = board.copy($0) } }, resigned: { selected = nil })
-        func copy() { _ = window.send(Event(.keyDown, key: 8, characters: "c", modifiers: .command, in: window)) }
+        func copy() { window.sendEvent(event(.keyDown, key: 8, characters: "c", modifiers: .meta, in: window)) }
         board.copy("before")
         copy()
         XCTAssertEqual(board.string(forType: .string), "before")

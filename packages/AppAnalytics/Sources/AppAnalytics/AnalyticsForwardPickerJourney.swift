@@ -53,9 +53,7 @@ public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
     public func sourceUnavailable() {
         scope?.perform {
             guard stage == .loading else { return }
-            flow?.set(result: .sourceUnavailable)
-            flow?.step(.sourceUnavailable)
-            finish(.fail)
+            finish(step: .sourceUnavailable) { $0.set(result: .sourceUnavailable) }
         }
     }
 
@@ -135,26 +133,24 @@ public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
     public func complete(_ result: Spec.Result) {
         scope?.perform {
             guard stage == .submitting else { return }
-            flow?.set(result: result)
-            switch result {
-            case .draftPrepared: flow?.step(.draftPrepared)
-            case .destinationReady: flow?.step(.destinationReady)
-            case .accepted: flow?.step(.accepted)
-            case .partiallyAccepted: flow?.step(.partiallyAccepted)
-            case .rejected: flow?.step(.rejected)
-            case .acceptanceUnknown: flow?.step(.acceptanceUnknown)
-            case .sourceUnavailable: flow?.step(.sourceUnavailable)
-            case .targetUnavailable: flow?.step(.targetUnavailable)
+            let step: Spec.Step = switch result {
+            case .draftPrepared: .draftPrepared
+            case .destinationReady: .destinationReady
+            case .accepted: .accepted
+            case .partiallyAccepted: .partiallyAccepted
+            case .rejected: .rejected
+            case .acceptanceUnknown: .acceptanceUnknown
+            case .sourceUnavailable: .sourceUnavailable
+            case .targetUnavailable: .targetUnavailable
             }
-            finish(result == .draftPrepared || result == .destinationReady || result == .accepted ? .success : .fail)
+            finish(step: step, result == .draftPrepared || result == .destinationReady || result == .accepted ? .success : .fail) { $0.set(result: result) }
         }
     }
 
     public func cancel() {
         scope?.perform {
             guard stage == .picker || stage == .submitting else { return }
-            flow?.step(.cancel)
-            finish(.cancelled)
+            finish(step: .cancel, .cancelled)
         }
     }
 
@@ -172,27 +168,7 @@ public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
         searched = false
     }
 
-    var retainedStateCount: Int {
-        return scope?.policy.sync { () -> Int in
-            var count: Int = flow?.storedStepCount ?? 0
-            if stage != nil {
-                count += 1
-            }
-            if retryPending {
-                count += 1
-            }
-            if retryCount != 0 {
-                count += 1
-            }
-            if submission != nil {
-                count += 1
-            }
-            if searched {
-                count += 1
-            }
-            return count
-        } ?? 0
-    }
+    var retainedStateCount: Int { retained([stage != nil, retryPending, retryCount != 0, submission != nil, searched]) }
 
     deinit { discard() }
 }

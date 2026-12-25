@@ -12,7 +12,7 @@ final class WindowsFilePanelsTests: XCTestCase {
     func testPhotoSelectionUsesSharedMediaRequest() throws {
         let window = FakeWindow(windowHandle: 42)
         var counts: [Int] = []
-        let panel = try XCTUnwrap(panels.choosePhotos(limit: 1, in: window) { counts.append($0.count) })
+        let panel = try XCTUnwrap((panels as PlatformFilePanels).choosePhotos(limit: 1, in: window) { counts.append($0.count) })
         XCTAssertEqual(driver.requests.last?.mode, .open)
         XCTAssertEqual(driver.requests.last?.ownerWindowHandle, 42)
         XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), false)

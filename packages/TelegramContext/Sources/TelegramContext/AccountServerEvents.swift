@@ -24,6 +24,7 @@ public extension AccountContextCore {
                                         logOut: { _ = logoutFromAccount(id: id, accountManager: manager, alreadyLoggedOutRemotely: false).start() },
                                         showTerms: showTerms, showNotice: showNotice, ended: ended))
         subscriptions.add(engine.peers.managedUpdatedRecentPeers().start())
+        account.importableContacts.set(.single([:]))
         return subscriptions
     }
 }

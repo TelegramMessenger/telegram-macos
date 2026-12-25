@@ -3,7 +3,7 @@
 import PackageDescription
 
 #if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1" && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 #else
 let portableOnly = true
 #endif
@@ -45,7 +45,7 @@ package = Package(
             .product(name: "LocalizedDateFormatting", package: "TelegramUtils"),
             .product(name: "RepliesPeerIds", package: "TelegramUtils"),
         ]),
-        .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", "SharedCore"]),
+        .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", "SharedCore", .product(name: "RepliesPeerIds", package: "TelegramUtils")]),
         .target(name: "ChatModeTypes", dependencies: [
             "ChatPermissions", "MessageTypes", "PreviewRanges", "SharedCore", "TelegramUtils", "TelegramLinks",
             "TelegramContext", "TelegramTheme", "TelegramMediaImages", "OnDeviceSpeech", "AppAnalytics",

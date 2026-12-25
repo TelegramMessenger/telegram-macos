@@ -188,6 +188,7 @@ def lint(root, catalog, used, show_all):
     issues, missing = translation_issues(root, catalog)
     issues.extend(catalog.placeholder_issues)
     related = {f"{key.removesuffix('_other')}_{suffix}" for key in used if key.endswith("_other") for suffix in PLURAL_FORMS.values()}
+    related |= {f"{key}_computer" for key in used | related}
     unused = sorted(set(catalog.entries) - used - related)
     for issue in issues:
         print(issue, file=sys.stderr)

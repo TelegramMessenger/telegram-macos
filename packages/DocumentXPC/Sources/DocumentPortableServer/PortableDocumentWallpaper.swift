@@ -7,23 +7,13 @@ import PlatformServices
 import Svg
 
 enum PortableDocumentWallpaper {
-    private static let maximumSVGBytes = 8 * 1024 * 1024
-    private static let imageReplyOverhead = 16 + 36
+    private static let imageReplyOverhead = 16 + DocumentImageWire.previewHeaderBytes
 
     static func answer(_ data: Data) -> Result<Data, IsolatedFailureCode> {
-        guard let input = DocumentWallpaperWire.decodeInput(data) else { return .failure(.malformedInput) }
-        let xml: Data
-        if input.data.starts(with: [0x1f, 0x8b]) {
-            guard let expanded = NativeBoundedInflate.decompress(input.data, format: .gzip, maximumOutputSize: maximumSVGBytes) else { return .failure(.malformedInput) }
-            xml = expanded
-        } else {
-            xml = input.data
-        }
+        guard let input = DocumentWallpaperWire.decodeInput(data),
+              let xml = input.decompressedData(using: { NativeBoundedInflate.decompress($0, format: .gzip, maximumOutputSize: $1) }) else { return .failure(.malformedInput) }
         guard DocumentSVGPreflight.isAcceptable(xml) else { return .failure(.unsupportedInput) }
-        let parserBytes = max(1 << 20, min(128 << 20, xml.count * 64))
-        SvgSetWorkingMemoryLimit(UInt(parserBytes))
-        defer { SvgSetWorkingMemoryLimit(0) }
-        let result: DocumentWallpaperResult
+        let output: Result<DocumentWallpaperResult, IsolatedFailureCode>
         if input.render {
             let width = Int(ceil(input.size.width * input.scale)), height = Int(ceil(input.size.height * input.scale))
             guard width * height * 4 <= min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - imageReplyOverhead) else { return .failure(.resourceLimit) }
@@ -32,22 +22,19 @@ enum PortableDocumentWallpaper {
                 guard let image = SvgImage(width: pattern.width, height: pattern.height, bytesPerRow: pattern.width * 4, pixels: PortableDocumentPicture.swapRedBlue(Array(pattern.data))) else { return .failure(.malformedInput) }
                 slots.append(SvgSlotImage(image, isPattern: true))
             }
-            let raster = createSvgImageNanoAtScale(xml, input.size, slots, input.scale)
-            guard !SvgWorkingMemoryLimitExceeded() else { return .failure(.resourceLimit) }
-            guard let raster, raster.width == width, raster.height == height, raster.bytesPerRow == width * 4, raster.pixels.count == width * height * 4 else { return .failure(.malformedInput) }
-            let preview = DocumentImagePreview(data: Data(PortableDocumentPicture.swapRedBlue(raster.pixels)), width: width, height: height, size: input.size)
-            result = DocumentWallpaperResult(image: preview, metadata: nil)
-        } else {
-            let values = svgSlotsDataFromSVG(xml, input.size)
-            guard !SvgWorkingMemoryLimitExceeded() else { return .failure(.resourceLimit) }
-            var metadata: DocumentWallpaperMetadata?
-            if let values {
-                guard JSONSerialization.isValidJSONObject(values), let bytes = try? JSONSerialization.data(withJSONObject: values), bytes.count <= 2 * 1024 * 1024,
-                      let decoded = try? JSONDecoder().decode(DocumentWallpaperMetadata.self, from: bytes), decoded.isValid else { return .failure(.malformedInput) }
-                metadata = decoded
+            output = PortableDocumentPicture.limited(xml) {
+                guard let raster = createSvgImageNanoAtScale(xml, input.size, slots, input.scale),
+                      raster.width == width, raster.height == height, raster.bytesPerRow == width * 4, raster.pixels.count == width * height * 4 else { return nil }
+                let preview = DocumentImagePreview(data: Data(PortableDocumentPicture.swapRedBlue(raster.pixels)), width: width, height: height, size: input.size)
+                return DocumentWallpaperResult(image: preview, metadata: nil)
             }
-            result = DocumentWallpaperResult(image: nil, metadata: metadata)
+        } else {
+            output = PortableDocumentPicture.limited(xml) {
+                guard let values = svgSlotsDataFromSVG(xml, input.size) else { return DocumentWallpaperResult(image: nil, metadata: nil) }
+                return DocumentWallpaperMetadata.decode(jsonObject: values).map { DocumentWallpaperResult(image: nil, metadata: $0) }
+            }
         }
+        guard case let .success(result) = output else { return output.map { _ in Data() } }
         guard let reply = DocumentWallpaperWire.encode(result) else { return .failure(.malformedInput) }
         guard reply.count <= IsolatedMessage.maximumInlineBytes else { return .failure(.resourceLimit) }
         return .success(reply)

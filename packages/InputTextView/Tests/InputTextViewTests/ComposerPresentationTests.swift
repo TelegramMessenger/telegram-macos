@@ -1,5 +1,7 @@
 import Colors
-import AppKit
+import Foundation
+import LoomUI
+import PlatformServices
 @testable import ChatInputText
 @testable import InputView
 import XCTest
@@ -26,7 +28,7 @@ final class ComposerPresentationTests: XCTestCase {
         XCTAssertEqual(editor.selectedRange, NSRange(draft.selectionRange))
         editor.inputApplyTransform(.clear)
         XCTAssertTrue(editor.inputTextState.attributes.isEmpty)
-        try XCTUnwrap(nativeEditor.undoManager).undo()
+        nativeEditor.history.undo()
         XCTAssertEqual(editor.interactions.presentation, draft.textInputState())
 
         let moved = InputEditingSession(size: surface.bounds.size)
@@ -46,7 +48,7 @@ final class ComposerPresentationTests: XCTestCase {
         let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
         editor.set(draft)
         editor.view.removeAllUndoActions()
-        let undo = try XCTUnwrap(editor.inputView.undoManager)
+        let undo = editor.inputView.history
         var updates = [Updated_ChatTextInputState]()
         editor.interactions.inputDidUpdate = { updates.append($0) }
         editor.inputApplyTransform(.clear)
@@ -72,12 +74,11 @@ final class ComposerPresentationTests: XCTestCase {
         let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
         editor.set(draft)
         editor.view.removeAllUndoActions()
-        let undo = try XCTUnwrap(editor.inputView.undoManager)
-        undo.groupsByEvent = false
-        undo.beginUndoGrouping()
-        editor.inputApplyTransform(.clear)
-        editor.insertText(Updated_ChatTextInputState(string: "other"))
-        undo.endUndoGrouping()
+        let undo = editor.inputView.history
+        undo.group {
+            editor.inputApplyTransform(.clear)
+            editor.insertText(Updated_ChatTextInputState(string: "other"))
+        }
         let replacement = editor.inputTextState
         var updates = [Updated_ChatTextInputState]()
         editor.interactions.inputDidUpdate = { updates.append($0) }
@@ -93,7 +94,6 @@ final class ComposerPresentationTests: XCTestCase {
     }
 
     func testNewlineReplacesSelectedListTextAndUndoRestoresIt() throws {
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
         for prefix in ["• keep ", "3. keep "] {
             let editor = InputEditingSession(size: NSMakeSize(300, 80))
             editor.interactions.processEnter = { _ in false }
@@ -102,14 +102,15 @@ final class ComposerPresentationTests: XCTestCase {
             let range = prefix.utf16.count ..< (prefix + selected).utf16.count
             editor.set(ChatTextInputState(inputText: text, selectionRange: range, attributes: [.bold(0 ..< 1)]))
             editor.view.removeAllUndoActions()
-            editor.inputView.native.view.keyDown(with: event)
+            let window = EditorWindow(size: CGSize(width: 320, height: 120))
+            window.add(try XCTUnwrap(editor.makeLoomSurface()))
+            try window.pressShiftReturn(in: try XCTUnwrap(editor.responder as? LoomView))
 
             XCTAssertEqual(editor.string(), prefix + "\ntail")
             XCTAssertEqual(editor.selectedRange, NSMakeRange(prefix.utf16.count + 1, 0))
             XCTAssertEqual(editor.interactions.presentation.string, editor.string())
             XCTAssertEqual(chatTextAttributes(from: editor.inputView.attributedString()), [.bold(0 ..< 1)])
-            let undo = try XCTUnwrap(editor.inputView.undoManager)
-            undo.undo()
+            editor.inputView.history.undo()
             XCTAssertEqual(editor.string(), text)
             XCTAssertEqual(editor.selectedRange, NSRange(range))
         }
@@ -134,7 +135,7 @@ final class ComposerPresentationTests: XCTestCase {
         for view in [editor, other] {
             XCTAssertEqual(view.inputView.string, draft.inputText)
             XCTAssertEqual(view.inputView.selectedRange(), NSRange(location: 1, length: 2))
-            XCTAssertEqual(view.inputView.attributedString().attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor, PlatformColor.clear.nsColor)
+            XCTAssertEqual(PlatformColor.attribute(view.inputView.attributedString().attribute(.foregroundColor, at: 5, effectiveRange: nil)), .clear)
         }
         editor.inputView.setSelectedRange(NSRange(location: 7, length: 0))
         editor.chatInputTextViewDidChangeSelection(dueToEditing: false)
@@ -159,7 +160,7 @@ final class ComposerPresentationTests: XCTestCase {
         XCTAssertEqual(editor.selectedRange, NSRange(location: 1, length: 2))
         XCTAssertEqual(storage.string, draft.inputText)
         XCTAssertEqual(chatTextAttributes(from: storage), draft.attributes)
-        XCTAssertFalse(editor.inputView.undoManager?.canUndo ?? false)
+        XCTAssertFalse(editor.inputView.history.canUndo)
     }
 
     func testSelectionUpdatesCheckLiveFormattingAndPublishTheAppliedRange() throws {
@@ -174,15 +175,15 @@ final class ComposerPresentationTests: XCTestCase {
         editor.interactions.inputDidUpdate = { [weak editor] _ in
             if let editor { selections.append(editor.selectedRange) }
         }
-        storage.addAttribute(.foregroundColor, value: PlatformColor(0xff0000).nsColor, range: NSRange(location: 5, length: 4))
+        storage.addAttribute(.foregroundColor, value: PlatformColor(0xff0000).ink, range: NSRange(location: 5, length: 4))
         editor.selectAll()
-        XCTAssertEqual(storage.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor, PlatformColor.clear.nsColor)
-        XCTAssertFalse(editor.inputView.undoManager?.canUndo ?? false)
+        XCTAssertEqual(PlatformColor.attribute(storage.attribute(.foregroundColor, at: 5, effectiveRange: nil)), .clear)
+        XCTAssertFalse(editor.inputView.history.canUndo)
         storage.setAttributedString(NSAttributedString(string: draft.inputText))
         editor.setToEnd()
         XCTAssertEqual(chatTextAttributes(from: storage), draft.attributes)
         XCTAssertEqual(selections, [NSRange(location: 0, length: 9), NSRange(location: 9, length: 0)])
-        XCTAssertTrue(editor.inputView.undoManager?.canUndo ?? false)
+        XCTAssertTrue(editor.inputView.history.canUndo)
     }
 
     func testNestedReplacementAndLaterExternalChangesReachTheEditor() {
@@ -218,7 +219,7 @@ final class ComposerPresentationTests: XCTestCase {
         XCTAssertEqual(editor.string(), draft.inputText)
         XCTAssertEqual(editor.selectedRange, NSRange(location: 1, length: 2))
         XCTAssertEqual(chatTextAttributes(from: editor.inputView.attributedString()), draft.attributes)
-        XCTAssertFalse(editor.inputView.undoManager?.canUndo ?? false)
+        XCTAssertFalse(editor.inputView.history.canUndo)
 
         var moved = draft.textInputState()
         moved.selectionRange = 4 ..< 4
@@ -233,7 +234,7 @@ final class ComposerPresentationTests: XCTestCase {
         editor.interactions = TextView_Interactions()
         XCTAssertTrue(editor.isEmpty)
         XCTAssertEqual(editor.selectedRange, NSRange(location: 0, length: 0))
-        XCTAssertFalse(editor.inputView.undoManager?.canUndo ?? false)
+        XCTAssertFalse(editor.inputView.history.canUndo)
     }
 
     func testDraftReadsKeepOverlappingFormattingAcrossNativeStyleAndSelectionChanges() throws {
@@ -247,7 +248,7 @@ final class ComposerPresentationTests: XCTestCase {
         storage.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
         editor.inputView.setSelectedRange(NSRange(location: end - 9, length: 2))
         let first = editor.inputTextState
-        storage.setAttributes([.foregroundColor: PlatformColor(0xff0000).nsColor], range: NSRange(location: 0, length: end))
+        storage.setAttributes([.foregroundColor: PlatformColor(0xff0000).ink], range: NSRange(location: 0, length: end))
         editor.inputView.setSelectedRange(NSRange(location: end, length: 0))
         let second = editor.inputTextState
         XCTAssertEqual(first.selectionRange, end - 9 ..< end - 7)
@@ -264,7 +265,7 @@ final class ComposerPresentationTests: XCTestCase {
             .animated(2 ..< 4, "😀", 123, nil, nil), .spoiler(5 ..< 9)
         ])
         storage.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
-        storage.addAttribute(.foregroundColor, value: PlatformColor(0xff0000).nsColor, range: NSRange(location: 0, length: 2))
+        storage.addAttribute(.foregroundColor, value: PlatformColor(0xff0000).ink, range: NSRange(location: 0, length: 2))
         editor.inputView.setSelectedRange(NSRange(location: 2, length: 2))
         XCTAssertTrue(editor.interactions.presentation.string.isEmpty)
         let text = editor.string()

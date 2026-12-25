@@ -27,7 +27,7 @@ struct TIFFWriter {
             fields = fields.filter { !$0.value.isEmpty }
             var entries: [UInt8] = []
             for (tag, values) in fields.sorted(by: { $0.key < $1.key }) {
-                let isRatio = tag == 282 || tag == 283, size = tag == 34675 || tag == 347 ? 1 : 4, bytes = values.flatMap { number($0, size) }
+                let isRatio = tag == 282 || tag == 283 || tag == 529 || tag == 532, size = tag == 34675 || tag == 347 ? 1 : 4, bytes = values.flatMap { number($0, size) }
                 entries += number(tag, 2) + number(isRatio ? 5 : size == 1 ? 7 : 4, 2) + number(isRatio ? values.count / 2 : values.count, 4)
                 if bytes.count > 4 {
                     entries += number(file.count, 4)

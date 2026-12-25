@@ -1,6 +1,13 @@
 import DocumentIcons
+#if os(Windows)
+import DocumentWindowsPDFNative
+#endif
 import Foundation
 import ImageDecodeCore
+import ImageDecodeHEIF
+#if canImport(ImageDecodeHEIFTiles)
+import ImageDecodeHEIFTiles
+#endif
 import ImageDecodeTIFF
 import ImageDecodeTransport
 import PlatformServices
@@ -11,6 +18,13 @@ extension ImageDecodeTransport.ImageDecodeOptions: ImageDecodeCore.ImageDecodeSe
 enum PortableImageDecodeService {
     private static let pool = ImageDecodeSessionPool(memory: ImageDecodeWorkingSet.sharedBudget, maximumBytes: 384 * 1024 * 1024, expiryQueue: DispatchQueue(label: "ImageDecode.session-expiry", qos: .utility))
     private static let sessions = ImageDecodeSourceSessions { ImageDecodeSourceSession<AnimatedPicture, ImageDecodeOptions>(pool: pool, clock: { ProcessInfo.processInfo.systemUptime }) { data, _ in try AnimatedPicture(data) } }
+
+    static func prepare() {
+        PortableFonts.prepare()
+        #if os(Windows)
+        document_windows_pdf_prepare()
+        #endif
+    }
 
     static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
         if ImageDecodeOperation(request.operation) == .warmUp { return .success(Data()) }
@@ -54,6 +68,9 @@ enum PortableImageDecodeService {
             }
             if WindowsBitmap.matches(request.source) { return try bitmap(request, workingSet: workingSet, isCancelled: isCancelled) }
             if PhotoshopPicture.matches(request.source) { return try photoshop(request, workingSet: workingSet, isCancelled: isCancelled) }
+            #if os(Windows)
+            if request.source.starts(with: "%PDF-".utf8) { return try pdf(request, workingSet: workingSet, isCancelled: isCancelled) }
+            #endif
             if NetpbmPicture.hasHeader(request.source) {
                 return try netpbm(request, workingSet: workingSet, isCancelled: isCancelled)
             }
@@ -61,9 +78,14 @@ enum PortableImageDecodeService {
                 return try radiance(request, workingSet: workingSet, isCancelled: isCancelled)
             }
             if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
-            return try picture(request, workingSet: workingSet)
+            if request.options.format == .automatic, HEIFPicture.hasHeader(request.source) { return try heif(request, workingSet: workingSet, isCancelled: isCancelled) }
+            guard let header = ImageDecodeFileHeader(request.source) else {
+                guard allowedPortableOptions(request) != nil else { return nil }
+                return try svg(request, workingSet: workingSet, isCancelled: isCancelled)
+            }
+            return try picture(request, header: header, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
-        case .svgNano: return try PortableSvgNano.reply(to: request, workingSet: workingSet)
+        case .svgNano: return try svg(request, workingSet: workingSet, isCancelled: isCancelled)
         case .svg, .svgPrepared, .svgSlots: return nil
         }
     }
@@ -85,9 +107,8 @@ enum PortableImageDecodeService {
         return raster(image, reply: reply, opaque: false, options: options)
     }
 
-    private static func picture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+    private static func picture(_ request: ImageDecodeRequest, header: ImageDecodeFileHeader, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
         let options = request.options
-        guard let header = ImageDecodeFileHeader(request.source) else { return nil }
         if header.isAnimated { return try animation(request, header: header, workingSet: workingSet) }
         guard options.frameIndex == 0, !options.gifSession,
               header.kind == .webP ? ImageDecodeLimits.validOutput(width: header.width, height: header.height) : options.format != .webP,
@@ -176,9 +197,9 @@ enum PortableImageDecodeService {
         }
     }
 
-    private static func allowedPortableOptions(_ request: ImageDecodeRequest) -> ImageDecodeOptions? {
+    static func allowedPortableOptions(_ request: ImageDecodeRequest, anyFrame: Bool = false) -> ImageDecodeOptions? {
         let options = request.options
-        guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
+        guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, anyFrame || options.frameIndex == 0,
               !options.gifSession, !options.webPSession else { return nil }
         return options
     }
@@ -193,7 +214,7 @@ enum PortableImageDecodeService {
         return raster(image, reply: reply, opaque: true, options: options)
     }
 
-    private static func described(_ type: String, width: Int, height: Int, orientation: Int) -> ImageDecodeReply {
+    static func described(_ type: String, width: Int, height: Int, orientation: Int) -> ImageDecodeReply {
         var reply = ImageDecodeReply(width: width, height: height)
         reply.type = type
         reply.orientation = orientation
@@ -220,9 +241,7 @@ enum PortableImageDecodeService {
     }
 
     private static func bitmap(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
-        let options = request.options
-        guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
-              !options.gifSession, !options.webPSession else { return nil }
+        guard let options = allowedPortableOptions(request) else { return nil }
         try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: WindowsBitmap.type))
         guard let picture = WindowsBitmap([UInt8](request.source)),
               picture.width * picture.height <= PictureDecoder.maximumPixels,
@@ -264,6 +283,35 @@ enum PortableImageDecodeService {
         reply.opaque = !picture.hasAlpha
         reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
         return reply
+    }
+
+    private static func heif(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+        let options = request.options
+        guard options.frameIndex == 0, !options.gifSession, !options.webPSession else { return nil }
+        try workingSet.reserve(request.source.count * 3)
+        guard let picture = HEIFPicture([UInt8](request.source)),
+              !ImageDecodeImageIOPolicy.formatsRestricted || ImageDecodeImageIOPolicy.allowedTypes.contains(picture.type),
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) else { return nil }
+        var reply = described(picture.type, width: picture.width, height: picture.height, orientation: picture.orientation)
+        if options.probeOnly { return reply }
+        #if canImport(ImageDecodeHEIFTiles)
+        let ratio = min(1, Double(maximum) / Double(max(picture.width, picture.height)))
+        let width = max(1, Int(Double(picture.width) * ratio)), height = max(1, Int(Double(picture.height) * ratio))
+        let isThumbnail = options.thumbnail || max(picture.width, picture.height) > options.maxPixelSize
+            || !ImageDecodeLimits.validOutput(width: picture.width, height: picture.height)
+        let isTurned = isThumbnail && options.transform && picture.orientation > 1
+        try workingSet.reserve(picture.decodingBytes + width * height * (isTurned ? 16 : 12))
+        let tiles = HEIFTileDecoder()
+        guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled, decode: tiles.decode) else { return nil }
+        (reply.pixelWidth, reply.pixelHeight) = isTurned && picture.orientation > 4 ? (height, width) : (width, height)
+        reply.rowBytes = reply.pixelWidth * 4
+        reply.pixels = Data(pixels)
+        reply.opaque = !picture.hasAlpha
+        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
+        #else
+        return nil
+        #endif
     }
 
     private static func outline(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {

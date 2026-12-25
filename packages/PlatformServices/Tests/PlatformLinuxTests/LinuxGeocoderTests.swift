@@ -281,13 +281,17 @@ final class LinuxGeocoderTests: XCTestCase {
         for replied in [false, true] {
             let network = ManualTransport()
             let provider = LinuxGeocoder(endpoint: endpoint, transport: network.send, decoder: decoder, schedule: network.schedule)
-            var request: PlatformObservation? = provider.coordinate(of: "Test") { _ in XCTFail("Cancelled lookup delivered") }
+            var stopsAtRelease: Int?
+            var request: PlatformObservation? = provider.coordinate(of: "Test") { [capture = PlatformBlockObservation { stopsAtRelease = network.stops }] _ in
+                withExtendedLifetime(capture) { XCTFail("Cancelled lookup delivered") }
+            }
             if replied {
                 network.reply?(nil)
                 request?.cancel()
                 request?.cancel()
             }
             request = nil
+            XCTAssertEqual(stopsAtRelease, 1)
             network.reply?(Data(searchJSON.utf8))
             network.expire?()
             XCTAssertEqual(network.stops, 1)

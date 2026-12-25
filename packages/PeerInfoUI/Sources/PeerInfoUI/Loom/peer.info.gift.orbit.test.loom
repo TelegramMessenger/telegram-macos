@@ -398,3 +398,25 @@ test "Glass gifts stack the lens, the sticker and the highlight in one group" {
     handle("frame", args: [2.1, [["id": "a", "plain": true]], [], true])
     expect(!element("giftOrbit:glass:a").exists && !element("giftOrbit:front:a").exists && element("giftOrbit:sticker:a").exists)
 }
+
+test "The avatar swallows the near gifts first, on paths that do not change while the gifts orbit" {
+    handle("scrolled", args: [["span": 100]])
+    handle("prepare", args: [440, ["x": 160, "y": 40, "w": 120, "h": 120], ["x": 0, "y": -40, "w": 440, "h": 600], 0.5, 0, 0, false])
+    handle("frame", args: [2, [["id": "near", "x": 90, "y": 0, "z": 40, "radius": 30, "pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "glow": 0, "grow": 0, "glass": true], ["id": "far", "x": 190, "y": 0, "z": 40, "radius": 30, "pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "glow": 0, "grow": 0, "glass": true]], [], false])
+    expect(placements[0].wave < placements[1].wave && placements[1].drawn && placements[1].visible == 1)
+    expect(swallow[0].at[0] == 0 && swallow[placements[0].wave].at[0] < swallow[placements[1].wave].at[0] && swallow[5].at[16] < 76)
+    expect(swallow[0].x[0] == 0 && swallow[0].scale[0] == 1 && swallow[0].opacity[0] == 1)
+    expect(swallow[0].x[16] == 220 && swallow[0].y[16] == 100 && swallow[0].scale[16] == 0 && swallow[0].opacity[16] == 0)
+}
+
+test "A swallowed gift stays in its plane for the way back, and an open photo hides it" {
+    handle("scrolled", args: [["span": 100]])
+    handle("facts", args: [true, 1, false, 120, 120, 440, 600, 2, true])
+    expect(gate.shows && !gate.runs && !gate.music)
+    handle("prepare", args: [440, ["x": 160, "y": 40, "w": 120, "h": 120], ["x": 0, "y": -40, "w": 440, "h": 600], 1, 0, 0, false])
+    handle("frame", args: [2, [["id": "near", "x": 90, "y": 0, "z": 40, "radius": 30, "pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "glow": 0, "grow": 0, "glass": true], ["id": "far", "x": 190, "y": 0, "z": 40, "radius": 30, "pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "glow": 0, "grow": 0, "glass": true]], [], false])
+    expect(placements[0].drawn && count(planeSprites(placements, false)) == 2)
+    handle("scrolled", args: [nil])
+    handle("facts", args: [true, 1, false, 120, 120, 440, 600, 2, true])
+    expect(!gate.shows)
+}

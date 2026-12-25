@@ -21,7 +21,6 @@ public protocol HostProvider: AnyObject {
     func passRightClick(_ event: PlatformInputEvent, after view: LoomView)
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?)
     func clip(_ host: LoomHost)
-    func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?)
     func layOut(_ host: LoomPlatformView)
     func linkText(at hit: LoomPlatformView?) -> LoomPlatformView?
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval
@@ -62,7 +61,7 @@ public protocol HostProvider: AnyObject {
     func followPresses(on slot: LoomLayerSlot, accepts: @escaping (CGPoint) -> Bool, begin: @escaping (CGPoint) -> Bool, move: @escaping (CGPoint, Bool) -> Bool,
                        cancel: @escaping () -> Void, zoom: @escaping (Bool, Bool, CGFloat) -> Bool)
     func picture(_ image: LoomImage) -> PlatformImage
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow
     func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow
     #endif
@@ -77,6 +76,24 @@ public extension HostProvider {
     func attach(_ accessory: AnyObject, to view: LoomView) { view.companions[ObjectIdentifier(HostProvider.self)] = accessory }
     func accessory(of view: LoomView) -> AnyObject? { view.companions[ObjectIdentifier(HostProvider.self)] }
     func clipsContent(_ host: LoomPlatformView) -> Bool { host.layer?.masksToBounds == true }
+
+    func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {
+        guard let layer = host.layer else { return }
+        let known = layer.mask as? PageClipMask
+        guard let edge else {
+            if known != nil { layer.mask = nil }
+            return
+        }
+        let frame = CGRect(x: 0, y: edge.top, width: host.frame.width, height: max(0, host.frame.height - edge.top))
+        withoutLayerActions {
+            let mask = known ?? PageClipMask()
+            mask.backgroundColor = LoomTheme.rgb(0)
+            mask.cornerRadius = edge.cornerRadius
+            mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            if mask.frame != frame { mask.frame = frame }
+            if layer.mask !== mask { layer.mask = mask }
+        }
+    }
 
     func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer? {
         texturePainter(vertex: vertex, fragment: fragment, images: images).map { TextureEffect($0, opacity: opacity, frame: frame) }
@@ -120,7 +137,7 @@ public extension HostProvider {
 
     func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect? {
         guard let view = host as? PlatformHost, let window = view.hostWindow else { return nil }
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         guard let shown = layer.appKitLayer, let root = host.appKitView?.layer else { return nil }
         return window.convertToScreen(view.rect(LoomLayerSnapshot.frame(of: shown, relativeTo: root), toHost: nil))
         #else
@@ -137,6 +154,8 @@ public extension HostProvider {
         #endif
     }
 }
+
+private final class PageClipMask: SimpleLayer {}
 
 extension LoomHostLayer {
     var drawn: LoomPlatformLayer? { self as? LoomPlatformLayer }
@@ -159,7 +178,7 @@ public protocol HostProviding: AnyObject {
 }
 
 public enum Hosts {
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     private static let linked = (NSClassFromString("TGHostMac") as? HostProviding.Type)?.makeHosts()
     #else
     private static let linked: HostProvider? = PortableHosts()
@@ -173,7 +192,7 @@ public enum Hosts {
     }
 }
 
-#if os(macOS)
+#if os(macOS) && !LOOM_PORTABLE
 public func makeFloatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow { Hosts.current.floatingOverlay(frame: frame, title: title) }
 
 public extension AssistantContextResolver {
@@ -186,7 +205,7 @@ public extension AssistantContextResolver {
 public extension PlatformWindow {
     var openMenuFrames: [CGRect] {
         let hosts = contentHost?.subhosts ?? []
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         let menus = hosts.filter { ($0.subhosts.first as? LoomPlatformView)?.identifier == LoomMenuPanel.identifier }
         #else
         let menus = (hosts + hosts.flatMap(\.subhosts)).filter { $0.subhosts.first is LoomMenuPanel }

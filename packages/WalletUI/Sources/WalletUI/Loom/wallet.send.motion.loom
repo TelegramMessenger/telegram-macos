@@ -180,7 +180,7 @@ func rmGroupBuild(acc, group, prev, glyphs, plan, samples, m) {
     let fontTo = before.font == after.font ? nil : after.font
     let separatorNew = first(filter(new, i => glyphs[i].group == "grouping"))
     let separatorOld = first(filter(old, i => prev[i].group == "grouping"))
-    let separator = separatorNew != nil ? glyphs[separatorNew].t : (separatorOld != nil ? prev[separatorOld].t : "\u{0}")
+    let separator = separatorNew != nil ? glyphs[separatorNew].t : (separatorOld != nil ? prev[separatorOld].t : fromCodepoints([0]))
     let built = group == "suffix" || group == "prefix" ? rmLetters(a, b, before.font, fontTo, before.color, after.color, m)
         : plan.spin ? rmSpinning(a, b, before.font, fontTo, before.color, after.color, group == "integer", plan.up, m)
         : rmNumber(a, b, before.font, fontTo, before.color, after.color, separator, plan.liquid ?? true, m)

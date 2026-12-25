@@ -7,6 +7,7 @@ meta ready = "secret"
 
 meta sensitive = true
 
+import "./export.progress.format.loom"
 import ui
 
 state saved = false
@@ -55,12 +56,5 @@ FormPage(ready: secret != nil, sections: [
         ["kind": "action", "id": "export_open_browser", "title": l10n("EncryptedExport.OpenInBrowser")],
         ["kind": "action", "id": "export_reveal", "title": l10n("EncryptedExport.ShowInFinder")]]]
 ]) {
-    slot row(r) {
-        HStack(spacing: 16) {
-            ExportPasswordText(text: secret ?? "", label: l10n("EncryptedExport.ExportPassword") + ", " + (secret ?? "")).grow().id(r.id)
-            ImageButton(image: "icon.fastCopyLink", width: 30, height: 30, scale: 1.03)
-                .id("export_copy_password").accessibility(l10n("EncryptedExport.CopyPassword"))
-                .onTap { emit("copyPassword") }
-        }.pixelCenter("round").padding(leading: 14, trailing: 8).frame(height: 50).fillWidth()
-    }
+    slot row(r) { ExportPasswordRow(id: r.id, secret: secret) }
 }

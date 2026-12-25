@@ -17,15 +17,22 @@ extension LoomScreenArguments {
     }
 }
 
+let walletDrawsDiamond: Bool = {
+    #if arch(x86_64) && canImport(Darwin)
+    return false
+    #else
+    return true
+    #endif
+}()
+
 @available(macOS 10.15, *)
 final class WalletAmountHeroLoom {
     private let scene: (Element) -> PremiumScene?
-    #if arch(arm64)
     private weak var diamond: PremiumScene?
+    private weak var recorded: WalletAmountDiamondControl?
     private var element: Element?
-    #else
-    private weak var diamond: WalletAmountDiamondControl?
-    #endif
+
+    var onHold: () -> Void = {}
 
     init(_ arguments: LoomScreenArguments) {
         scene = arguments.diamondScene
@@ -36,18 +43,13 @@ final class WalletAmountHeroLoom {
             self?.replay()
         }
         libraries.bindAction("walletAmount.spinDiamond") { [weak self] (velocity: Double, decay: Double, _: LoomCall) in
-            #if arch(arm64)
             self?.diamond?.handle(event: "spin", arguments: [.double(velocity), .double(decay)])
-            #endif
         }
     }
 
     private func replay() {
-        #if arch(arm64)
         diamond?.handle(event: "replay", arguments: [])
-        #else
-        diamond?.hero.replay()
-        #endif
+        recorded?.hero.replay()
     }
 
     func layers(_ libraries: LoomLibraries) -> LoomHostedLayerFactory {
@@ -57,31 +59,29 @@ final class WalletAmountHeroLoom {
 
     var media: LoomNativeControlFactory {
         return { [self] element, _ in
-            #if arch(arm64)
+            guard walletDrawsDiamond else {
+                guard element.style.image == "walletAmount.diamond" || element.style.image.hasPrefix("walletDiamond:") else { return nil }
+                let control = WalletAmountDiamondControl()
+                recorded = control
+                return control
+            }
             guard element.style.image == "walletAmount.diamond", let control = scene(element) else { return nil }
             self.element = element
-            #else
-            guard element.style.image == "walletAmount.diamond" || element.style.image.hasPrefix("walletDiamond:") else { return nil }
-            let control = WalletAmountDiamondControl()
-            #endif
+            control.onEvent = { [weak self] in if $0 == "held" { self?.onHold() } }
             diamond = control
             return control
         }
     }
 
-    #if arch(arm64)
-    func takeTransferDiamond(beforeRelease: () -> Void = {}) -> WalletSendTransferAnimationSource? {
-        guard let diamond, let element, case let .record(playback) = element.style.playback,
-              let source = WalletSendTransferAnimationSource.capture(scene: diamond, width: CGFloat(playback["width"]?.asDouble ?? 0)) else { return nil }
+    func takeTransferDiamond(beforeRelease: () -> Void = {}) -> DiamondFlight? {
+        guard let diamond, let element, let flight = DiamondFlight(diamond) else { return nil }
         beforeRelease()
-        let loomView = sequence(first: (diamond.nativeHost as? PlatformHost)?.parentHost, next: { $0?.parentHost }).compactMap { $0 as? LoomView }.first
-        _ = loomView?.releaseNativeControl(for: element)
-        return source
+        let loomView = sequence(first: flight.view.parentHost, next: { $0?.parentHost }).compactMap { $0 as? LoomView }.first
+        _ = loomView?.releaseNativeControl(for: loomView?.element(id: element.style.id) ?? element)
+        return flight
     }
-    #endif
 }
 
-#if !arch(arm64)
 @available(macOS 10.15, *)
 private final class WalletAmountDiamondControl: LoomNativePlaybackControl, LoomHostProvider {
     let hero = WalletDiamondHeroView()
@@ -101,4 +101,3 @@ private final class WalletAmountDiamondControl: LoomNativePlaybackControl, LoomH
         hero.setPlayable(playable)
     }
 }
-#endif

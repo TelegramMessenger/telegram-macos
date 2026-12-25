@@ -22,10 +22,6 @@ public protocol GalleryMediaPlaybackControl: AnyObject {
     func clearNowPlaying()
 }
 
-public extension AppAction where Input == (Message, MessageTextEntityType, String, () -> Void), Output == Any? {
-    static var galleryCaptionLink: Self { .init("gallery.captionLink") }
-}
-
 enum GalleryAppActions {
     static func showShareObserved(_ context: any AccountContextProtocol, _ message: Message, _ messages: [Message]?, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {
         let origin = GalleryAnalyticsContext(accountContext: context, inherited: analyticsContext)

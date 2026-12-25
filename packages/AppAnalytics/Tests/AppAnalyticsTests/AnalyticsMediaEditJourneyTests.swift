@@ -27,7 +27,16 @@ final class AnalyticsMediaEditJourneyTests: AnalyticsFlowTestCase {
         prepare(journey, entry: .dropTarget)
         let selection = try XCTUnwrap(journey.beginReplacement(entry: .replacementPicker, mode: .file))
         journey.cancelledSelection(selection)
-        let request = try XCTUnwrap(submit(journey)); XCTAssertTrue(sent.isEmpty); request.complete { .applied }
+        let request = try XCTUnwrap(submit(journey, retry: true)); XCTAssertTrue(sent.isEmpty)
+        analytics.setSink({ [unowned self] name, value in
+            XCTAssertEqual(name, AnalyticsEventName.flowEnd.rawValue)
+            if case let .dictionary(data) = value { self.sent.append(data); self.events.append((name, data)) }
+            if self.sent.count == 1 {
+                XCTAssertNil(journey.beginReplacement(entry: .clipboard, mode: .media))
+                request.complete { XCTFail("Read stale result during completion"); return .applied }
+            }
+        }, owner: owner)
+        request.complete { .applied }
         assertPayload(
             ["flow": .string("chat.media_edit"), "entry_point": .string("clipboard"), "media_mode": .string("media"), "replacement_count": .string("2_3"), "outcome": .string("success")],
             steps: ["paste", "apply_replacement", "drop", "apply_replacement", "open_picker", "cancel_selection", "submit", "applied"]

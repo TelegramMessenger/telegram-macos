@@ -274,7 +274,7 @@ public final class ChatLoomBubbleImages {
             self.tint = tint
             super.init(playsMedia: false)
             layer.masksToBounds = true
-            #if canImport(CoreText)
+            #if canImport(CoreText) && !LOOM_PORTABLE
             let label = LoomCoreTextBackend.LabelLayout(.init(text, font: LoomFont.systemFont(ofSize: max(1, min(size.width, size.height) - 1)), color: .black))
             layer.contents = LoomRaster.image(in: size.bounds, scale: System.backingScale) {
                 label.drawFirstLine(in: $0, at: CGPoint(x: (size.width - label.size.width) / 2, y: (size.height - label.size.height) / 2))
@@ -1366,7 +1366,7 @@ public final class ChatLoomDrawnRows: LoomRowDataSource {
         if let control = ChatDrawnRowsHooks.shared.makeWidgetControl(self, source, size) { return control }
         if let control = ChatLoomDrawnRowChrome.control(source: source, owner: self, size: size) { return control }
         if let control = ChatDrawnRowsHooks.shared.serviceMediaControl(self, source, size) { return control }
-        if let control = ChatLoomDrawnRich.mediaControl(owner: self, source: source, size: size) { return control }
+        if let control = ChatLoomDrawnAudioLive.live(for: self)?.modelControl(source: source) { return control }
         if let control = ChatLoomDrawnCard.mediaControl(owner: self, source: source, size: size) { return control }
         return nil
     }

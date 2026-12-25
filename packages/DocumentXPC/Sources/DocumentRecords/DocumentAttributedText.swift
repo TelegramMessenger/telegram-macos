@@ -72,24 +72,7 @@ public struct DocumentAttributedText: Codable {
 
     private static func validate(text: String, runs: [DocumentTextRun]) -> Bool {
         guard runs.count <= DocumentLimits.maximumRuns else { return false }
-        var utf16Count = 0
-        var hasSurrogate = false
-        for b in text.utf8 {
-            if b < 0x80 {
-                utf16Count += 1
-            } else if b >= 0xf0 {
-                utf16Count += 2
-                hasSurrogate = true
-            } else if b >= 0xc0 {
-                utf16Count += 1
-            }
-        }
-        guard utf16Count <= DocumentLimits.maximumTextUnits else { return false }
-        let needsUnits = hasSurrogate || runs.contains { $0.attachment != nil }
-        let units = needsUnits ? Array(text.utf16) : []
-        func boundary(_ index: Int) -> Bool {
-            !hasSurrogate || index == 0 || index == units.count || !(0xdc00 ... 0xdfff).contains(units[index]) || !(0xd800 ... 0xdbff).contains(units[index - 1])
-        }
+        guard let utf16 = DocumentUTF16(text, maximum: DocumentLimits.maximumTextUnits, needsUnits: runs.contains { $0.attachment != nil }) else { return false }
         func color(_ value: [Double]?) -> Bool {
             guard let value else { return true }
             return value.count == 4 &&
@@ -102,13 +85,13 @@ public struct DocumentAttributedText: Codable {
         var attachmentBytes = 0
         var attachmentCount = 0
         for run in runs {
-            guard run.location >= end, run.location <= utf16Count, run.length > 0, run.length <= utf16Count - run.location, boundary(run.location), boundary(run.location + run.length), (run.fontName?.utf8.count ?? 0) <= 256, (run.link?.utf8.count ?? 0) <= 8192, color(run.foreground), color(run.background) else { return false }
+            guard run.location >= end, run.location <= utf16.count, run.length > 0, run.length <= utf16.count - run.location, utf16.boundary(run.location), utf16.boundary(run.location + run.length), (run.fontName?.utf8.count ?? 0) <= 256, (run.link?.utf8.count ?? 0) <= 8192, color(run.foreground), color(run.background) else { return false }
             if let size = run.fontSize, !size.isFinite || size < 1 || size > 512 { return false }
             if let alignment = run.alignment, alignment < 0 || alignment > 4 { return false }
             if let underline = run.underline, underline < 0 || underline > 0xffff { return false }
             if let strikethrough = run.strikethrough, strikethrough < 0 || strikethrough > 0xffff { return false }
             if let attachment = run.attachment {
-                guard attachment.isValid, run.length == 1, units[run.location] == 0xfffc, attachment.data.count <= DocumentTextAttachment.maximumBytes - attachmentBytes else { return false }
+                guard attachment.isValid, run.length == 1, utf16.units[run.location] == 0xfffc, attachment.data.count <= DocumentTextAttachment.maximumBytes - attachmentBytes else { return false }
                 attachmentBytes += attachment.data.count
                 guard (attachment.preview?.data.count ?? 0) <= DocumentTextAttachment.maximumBytes - attachmentBytes else { return false }
                 attachmentBytes += attachment.preview?.data.count ?? 0

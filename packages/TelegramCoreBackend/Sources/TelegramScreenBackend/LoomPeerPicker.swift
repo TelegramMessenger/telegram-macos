@@ -551,13 +551,13 @@ final class PeerPickerSession: LoomBoundLibrary {
                 let adminsP = Promise<[RenderedChannelParticipant]>(), membersP = Promise<[RenderedChannelParticipant]>()
                 var loadA = false, loadM = false
                 let sq = q.isEmpty ? nil : q
-                adminsDisposable.set(manager.admins(peerId: peerId, searchQuery: sq) { s in loadA = { if case .loading = s.loadingState { return true }; return false }(); adminsP.set(.single(s.list)) }.0)
+                adminsDisposable.set(manager.admins(peerId: peerId) { s in loadA = { if case .loading = s.loadingState { return true }; return false }(); adminsP.set(.single(s.list)) }.0)
                 loadDisposable.set(manager.recent(peerId: peerId, searchQuery: sq, requestUpdate: true) { s in loadM = { if case .loading = s.loadingState { return true }; return false }(); membersP.set(.single(s.list)) }.0)
                 return combineLatest(adminsP.get(), membersP.get()) |> map { admins, members in
                     var map = admins.reduce(into: [PeerId: RenderedChannelParticipant]()) { $0[$1.peer.id] = $1 }
                     for m in members where map[m.peer.id] == nil { map[m.peer.id] = m }
                     _ = participants?.swap(map)
-                    var items = Self.items(PeerPickerRules.ownerRows(admins: admins, members: members, accountPeerId: account.peerId))
+                    var items = Self.items(PeerPickerRules.ownerRows(admins: admins, members: members, query: q, accountPeerId: account.peerId, title: { $0.displayTitle }))
                     if items.isEmpty && !(loadA || loadM) { items.append(.searchEmpty(theme.icons[.emptySearch])) }
                     return (items, prev.swap(q) != q, q)
                 }

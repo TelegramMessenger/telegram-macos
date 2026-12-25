@@ -349,21 +349,6 @@ enum ChatLoomDrawnRich {
         guard parts.count == 3, let key = Int(parts[0]), owner.registration(for: key) != nil else { return nil }
         return (key, parts[1], parts[2])
     }
-
-    static func mediaControl(owner: ChatLoomDrawnRows, source: String, size: NSSize) -> LoomNativeControl? {
-        guard source.hasPrefix(mediaPrefix), let (key, kind, value) = parse(source, owner: owner), let row = owner.rowItem?(key) else { return nil }
-        switch kind {
-        case "wp":
-            if let host = row as? ChatLoomWebpageHost {
-                return ChatDrawnRowsHooks.shared.webpageMediaControl(value, host, size)
-            }
-        case "rt":
-            return ChatDrawnRowsHooks.shared.richTextMediaControl(value, row, size)
-        default:
-            break
-        }
-        return nil
-    }
 }
 
 public final class ChatLoomDrawnRichImages: LoomImageSource {

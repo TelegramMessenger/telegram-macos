@@ -61,29 +61,7 @@ extension ChatController {
                 return
             }
             
-            guard let peer = self.chatInteraction.presentation.peer else {
-                return
-            }
-            
-            var canManagePin = false
-            if let channel = peer as? TelegramChannel {
-                canManagePin = channel.hasPermission(.pinMessages)
-            } else if let group = peer as? TelegramGroup {
-                switch group.role {
-                case .creator, .admin:
-                    canManagePin = true
-                default:
-                    if let defaultBannedRights = group.defaultBannedRights {
-                        canManagePin = !defaultBannedRights.flags.contains(.banPinMessages)
-                    } else {
-                        canManagePin = true
-                    }
-                }
-            } else if let _ = peer as? TelegramUser, self.chatInteraction.presentation.canPinMessage {
-                canManagePin = true
-            }
-
-            if canManagePin {
+            if self.chatInteraction.presentation.canPinMessageInPeer {
                 let count = self.chatInteraction.presentation.pinnedMessageId?.totalCount ?? 1
                 
                 LoomAppUI.ask(L.chat.unpinAllMessagesConfirmation(count), ok: L.chat.confirmUnpinOK, cancel: L.modal.cancel, for: context.window) { [weak self] answer in

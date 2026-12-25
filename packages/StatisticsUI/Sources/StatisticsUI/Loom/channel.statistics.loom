@@ -17,6 +17,7 @@ state inks = nil from theme.components([.text, .green, .red])
 
 state chartDetails = [:]
 state pendingZoom = [:]
+state zoomRequest = 0
 
 func metricTitles() = [
     "followers": l10n("ChannelStats.Overview.Followers"),
@@ -66,10 +67,12 @@ func channelGraphs(charts, loading) {
 }
 
 on statsChartZoom(source, x) {
-    pendingZoom[source] = x
+    zoomRequest += 1
+    let request = zoomRequest
+    pendingZoom[source] = request
     try {
         let detail = await stats.chartDetail(source, x)
-        if pendingZoom[source] == x && data.charts[detail.id].source == source {
+        if pendingZoom[source] == request && data.charts[detail.id].source == source {
             pendingZoom[source] = nil
             chartDetails[detail.id] = ["source": source, "data": detail]
         }

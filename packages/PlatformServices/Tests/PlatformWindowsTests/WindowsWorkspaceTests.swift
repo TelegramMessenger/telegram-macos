@@ -6,21 +6,20 @@ import XCTest
 final class WindowsWorkspaceTests: XCTestCase {
     private let shell = FakeShellBus()
 
-    func testCaptureSettingsUseEachDevicesWindowsPage() {
+    func testSettingsPagesUseTheirWindowsAddress() {
         let service: PlatformWorkspace = workspace
-        XCTAssertTrue(service.openCapturePrivacySettings(for: .audio))
-        XCTAssertTrue(service.openCapturePrivacySettings(for: .video))
-        XCTAssertEqual(shell.links, ["ms-settings:privacy-microphone", "ms-settings:privacy-webcam"])
+        for page in PlatformSettingsPage.allCases { XCTAssertTrue(service.openSettingsPage(page)) }
+        XCTAssertEqual(shell.links, ["ms-settings:notifications", "ms-settings:privacy-microphone", "ms-settings:privacy-webcam"])
         XCTAssertTrue(shell.files.isEmpty)
     }
 
-    func testCaptureSettingsReportShellFailureWithoutChangingOrdinaryLinkHandling() throws {
+    func testSettingsPagesReportShellFailureWithoutChangingOrdinaryLinkHandling() throws {
         shell.accept = false
-        XCTAssertFalse(workspace.openCapturePrivacySettings(for: .audio))
+        XCTAssertFalse(workspace.openSettingsPage(.microphone))
         shell.accept = true
         XCTAssertFalse(workspace.open(try XCTUnwrap(URL(string: "ms-settings:privacy-microphone"))))
         XCTAssertEqual(shell.links, ["ms-settings:privacy-microphone"])
-        XCTAssertFalse(base.openCapturePrivacySettings(for: .video))
+        XCTAssertFalse(base.openSettingsPage(.camera))
     }
 
     func testRevealKeepsDistinctUnicodeSpellingsOfFilesAndFolders() throws {

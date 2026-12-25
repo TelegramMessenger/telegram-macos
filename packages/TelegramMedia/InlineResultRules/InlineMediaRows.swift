@@ -1,5 +1,6 @@
 import Foundation
 import IdentifiedEquatable
+import LoomCore
 import Postbox
 import TelegramCore
 

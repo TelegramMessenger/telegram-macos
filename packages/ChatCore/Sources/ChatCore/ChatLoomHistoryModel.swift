@@ -48,6 +48,7 @@ public protocol ChatLoomHistorySurface: AnyObject {
     func surfaceShow(distance: CGFloat)
     func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void)
     func surfaceFreezeScroll()
+    var hasActiveScrollGlide: Bool { get }
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>)
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange)
     func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets)
@@ -77,6 +78,7 @@ public extension ChatLoomHistorySurface {
     var surfaceKeepsGliding: Bool { true }
     func surfaceDidEndLiveResize() {}
     func surfaceFreezeScroll() {}
+    var hasActiveScrollGlide: Bool { false }
     var surfaceLayoutGeneration: Int? { nil }
     func surfaceReload(items: [HostedRowItem]) {
         for item in items {
@@ -610,11 +612,12 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public func surfaceDidScroll() {
-        guard applyingSurface == 0, let distance = surface?.surfaceDistance else { return }
+        guard applyingSurface == 0, let surface, let distance = surface.surfaceDistance else { return }
         let reported = ChatLoomHistoryModel.reportedY(distance: distance, minimum: minimumY, current: clipY)
         guard reported != clipY else { return }
         clipY = reported
-        positionBridge.didScroll(leavingGlide: destinationY.map { abs(reported - $0) > 1 } ?? false)
+        let followsGlide = surface.hasActiveScrollGlide && (positionBridge.glide != nil || destinationY == nil)
+        if !followsGlide { positionBridge.didScroll(leavingGlide: destinationY.map { abs(reported - $0) > 1 } ?? false) }
         clipDidChange(updateSurface: false)
     }
 
@@ -1337,7 +1340,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
         applyingSurface += 1
         if animated {
-            surface.surfaceAnimate(distance: distance, from: nil, duration: ChatLoomHistoryModel.duration, timing: .easeOut, completion: { _ in })
+            surface.surfaceAnimate(distance: distance, from: nil, duration: ChatLoomHistoryModel.duration, timing: .easeOut, completion: { [weak self] in if $0 { self?.syncClipFromSurface() } })
         } else {
             surface.surfaceShow(distance: distance)
         }

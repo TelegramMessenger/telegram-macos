@@ -1,5 +1,7 @@
+import AppWiring
 import FoundationUtils
 import InputDataUI
+import LoomCompiler
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -14,7 +16,17 @@ final class StartLibrariesTests: XCTestCase {
 
     func testTheFilesOfTheAppLieBesideTheProgram() throws {
         guard Bundle.main.path(forResource: "en", ofType: "lproj") != nil else { throw XCTSkip("build.py puts the files there") }
-        for name in ["mime-types.txt", "PhoneCountries.txt", "builtin-wallpaper-svg"] { XCTAssertNotNil(Bundle.main.path(forResource: name, ofType: nil), name) }
+        for name in ["mime-types.txt", "PhoneCountries.txt", "builtin-wallpaper-svg", "countries"] { XCTAssertNotNil(Bundle.main.path(forResource: name, ofType: nil), name) }
+    }
+
+    func testTheTonesAndEffectsLieBesideTheProgram() throws {
+        guard Bundle.main.path(forResource: "en", ofType: "lproj") != nil else { throw XCTSkip("build.py puts the files there") }
+        let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../Resources").standardizedFileURL
+        for folder in ["notifies", "sounds"] {
+            let names = try FileManager.default.contentsOfDirectory(atPath: resources.appendingPathComponent(folder).path).filter { !$0.hasPrefix(".") }
+            XCTAssertFalse(names.isEmpty, folder)
+            for name in names { XCTAssertNotNil(Bundle.main.path(forResource: name, ofType: nil), name) }
+        }
     }
 
     func testDocumentsGetTheDatesOfTheApp() {
@@ -24,6 +36,14 @@ final class StartLibrariesTests: XCTestCase {
             XCTAssertFalse(text("app.listDate", .int(Int(timestamp))).isEmpty)
             XCTAssertEqual(text("app.listDate", .int(Int(timestamp))), DateUtils.string(forMessageListDate: timestamp))
         }
+    }
+
+    func testTheScreensWriteDatesInTheRegionOfTheSystem() throws {
+        StartTheme.install { .standart }
+        let document = try LoomCompiler.compile("state date = \"\"\non written(time) { date = formatDate(time, \"dateTimeSeconds\") }\nRect()", trust: .app)
+        let runtime = LoomRuntime(document: document, environment: StartLibraries.context(libraries).makeEnvironment(), trust: .app), time = 1_766_574_000
+        XCTAssertTrue(runtime.handle("written", [.int(time)]))
+        XCTAssertEqual(runtime.value(of: "date")?.asString, DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(time))))
     }
 
     func testADateMomentHasATitleAndATime() {
@@ -52,5 +72,10 @@ final class StartLibrariesTests: XCTestCase {
         _ = form.view
         XCTAssertFalse(Platform.current.application.deviceModelName.isEmpty)
         XCTAssertEqual(form.loomView?.runtime.value(of: "systemName")?.asString, Platform.current.application.deviceModelName)
+    }
+
+    func testAQuickReactionCanBeChosen() {
+        AppLibrary.install(libraries)
+        XCTAssertFalse(libraries.unimplemented.contains("app.pickQuickReaction"))
     }
 }

@@ -299,7 +299,6 @@ class MTDisplayGenerator {
         }
 
         // Calculate horizontal advance: base width + max(script widths) + spacing
-        // This matches MTTypesetter.makeScripts() logic (line 626)
         // Superscript width includes delta, subscript doesn't
         let scriptWidth = max(superscriptWidth + delta, subscriptWidth)
         let spaceAfterScript = font.mathTable?.spaceAfterScript ?? 0

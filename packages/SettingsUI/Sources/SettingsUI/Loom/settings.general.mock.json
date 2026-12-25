@@ -5,7 +5,8 @@
     "features": {
       "assistantTab": false,
       "plugins": false,
-      "loomDeveloper": false
+      "loomDeveloper": false,
+      "forceTouch": true
     },
     "liteMode": false,
     "spellWhileTyping": true,
@@ -31,7 +32,8 @@
         "features": {
           "assistantTab": true,
           "plugins": true,
-          "loomDeveloper": true
+          "loomDeveloper": true,
+          "forceTouch": true
         },
         "liteMode": true,
         "spellWhileTyping": false,
@@ -57,7 +59,8 @@
         "features": {
           "assistantTab": false,
           "plugins": true,
-          "loomDeveloper": false
+          "loomDeveloper": false,
+          "forceTouch": true
         },
         "liteMode": false,
         "spellWhileTyping": false,
@@ -83,7 +86,8 @@
         "features": {
           "assistantTab": false,
           "plugins": false,
-          "loomDeveloper": true
+          "loomDeveloper": true,
+          "forceTouch": true
         },
         "liteMode": false,
         "spellWhileTyping": false,
@@ -99,6 +103,33 @@
         "rtf": false,
         "largePhotos": false,
         "forceTouch": "forward",
+        "sending": "enter",
+        "profileId": false
+      }
+    },
+    "computer": {
+      "state": {
+        "ready": true,
+        "features": {
+          "assistantTab": false,
+          "plugins": false,
+          "loomDeveloper": false,
+          "forceTouch": false
+        },
+        "liteMode": false,
+        "spellWhileTyping": false,
+        "spellGrammar": false,
+        "spellAuto": false,
+        "emojiReplacements": false,
+        "predictEmoji": true,
+        "bigEmoji": false,
+        "contactsTab": false,
+        "callsTab": false,
+        "statusBar": false,
+        "previewChats": false,
+        "rtf": false,
+        "largePhotos": false,
+        "forceTouch": "reply",
         "sending": "enter",
         "profileId": false
       }

@@ -1,27 +1,16 @@
+import "./chat.menu.shared.loom"
+
 meta background = "clear"
 
 state output = nil
 
-func hasPeer(peers, id) = any(peers, peer => peer.id == id)
 func forwardCandidate(peer) = !peer.isSelf && !peer.deleted && peer.canSend
 func forwardTitle(peer) = peer.isSelf ? l10n("Peer.SavedMessages") : count(peer.title) > 20 ? substring(peer.title, 0, 17) + "..." : peer.title
 func recipient(peer) = ["kind": "peer", "index": peer.index, "title": forwardTitle(peer)]
-func separator(show) = show ? [["kind": "separator"]] : []
-
-func forwardHistory(self, recent, favorite, dialogs) = [recipient(self)]
-    + separator(count(recent) + count(favorite) + count(dialogs) > 0)
-    + map(filter(recent, peer => !peer.secret), peer => recipient(peer))
-    + separator(count(recent) > 0)
-    + map(favorite, peer => recipient(peer))
-    + separator(count(recent) + count(favorite) > 0 && count(dialogs) > 0)
-    + map(filter(dialogs, peer => !peer.secret), peer => recipient(peer))
 
 func forwardMenu(input) {
-    let recent = slice(filter(input.recent, peer => forwardCandidate(peer)), 0, 5)
-    let favorite = slice(filter(input.favorite, peer => forwardCandidate(peer) && !hasPeer(recent, peer.id)), 0, 5)
-    let excluded = recent + favorite
-    let dialogs = slice(filter(reverse(input.dialogs), peer => forwardCandidate(peer) && !hasPeer(excluded, peer.id)), 0, 5)
-    return forwardHistory(input.selfPeer, recent, favorite, dialogs)
+    let plan = forwardPlan(filter(input.recent, p => forwardCandidate(p)), filter(input.favorite, p => forwardCandidate(p)), filter(input.dialogs, p => forwardCandidate(p)))
+    return [recipient(input.selfPeer)] + map(plan, item => item.sep ? ["kind": "separator"] : recipient(item.peer))
         + (input.hasFolders ? [["kind": "separator"], ["kind": "folders", "title": l10n("Chat.Context.Folders")]] : [])
         + [["kind": "more", "title": l10n("Chat.Context.Forward.More")]]
 }
@@ -53,39 +42,23 @@ func pinPlan(v, kind) = kind == "" ? nil : [
     "checked": ["silent": false, "peerOnly": false]
 ]
 
-func mediaEntry(action, title) = [["action": action, "title": title]]
-
 func ringtoneAction(r) = r.saved ? "remove"
     : r.size < r.maxSize && r.duration < r.maxDuration && r.count < r.maxCount ? "add" : nil
 
-func ringtoneEntry(ringtone) {
-    let saved = ringtone.saved
-    return ringtoneAction(ringtone) != nil
-        ? [["action": saved ? "removeRingtone" : "addRingtone",
-            "title": l10n(saved ? "Chat.Context.SaveRingtone.Remove" : "Chat.Context.SaveRingtone.Add"),
-            "success": l10n(saved ? "Chat.Context.SaveRingtone.RemoveSuccess" : "Chat.Context.SaveRingtone.AddSuccess")]]
-        : []
-}
+func mediaItem(spec) = spec.success != nil
+    ? ["action": spec.action, "title": spec.title, "success": spec.success]
+    : ["action": spec.action, "title": spec.title]
 
 func fileMediaMenu(f) {
-    let gif = f.video && f.animated
-        ? (f.gifSaved ? mediaEntry("removeGif", l10n("Message.Context.RemoveGif")) : mediaEntry("addGif", l10n("Message.Context.SaveGif")))
-        : []
+    let gif = f.video && f.animated ? (f.gifSaved ? "saved" : "unsaved") : nil
     let knownSticker = f.sticker && f.stickerSaved != nil
-    let stickerSet = knownSticker && f.stickerSet ? mediaEntry("stickerSet", l10n("Context.ViewStickerSet")) : []
-    let sticker = knownSticker
-        ? (f.stickerSaved ? mediaEntry("removeSticker", l10n("Chat.Context.RemoveFavoriteSticker"))
-            : mediaEntry("addSticker", l10n("Chat.Context.AddFavoriteSticker")))
-        : []
-    let sound = f.ringtone != nil ? ringtoneEntry(f.ringtone) : []
-    return gif + stickerSet + sticker + sound
-        + (!f.story && !f.processing ? mediaEntry("saveFile", l10n("Chat.Context.SaveMedia")) : [])
+    let ringtone = f.ringtone != nil ? ringtoneAction(f.ringtone) : nil
+    return map(fileMediaSpecs(gif, knownSticker && f.stickerSet, knownSticker ? f.stickerSaved : nil, ringtone, !f.story && !f.processing), spec => mediaItem(spec))
 }
 
 func mediaMenu(f) = f.file ? fileMediaMenu(f)
-    : f.image && !f.story
-        ? (f.complete ? mediaEntry("copyImage", l10n("Chat.Context.CopyMedia")) : []) + mediaEntry("saveImage", l10n("Chat.Context.SaveMedia"))
-        : []
+    : f.image && !f.story ? map(imageMediaSpecs(f.complete), spec => mediaItem(spec))
+    : []
 
 func mediaFavoriteFeedback(f) {
     let gif = f.media == "gif"

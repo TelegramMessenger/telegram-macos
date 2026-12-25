@@ -4,19 +4,26 @@ import LoomUI
 import PlatformServices
 
 final class PortableSurface: LoomSizedLayer, SpriteSurface {
-    private let layer = SimpleLayer()
+    private let layer = SimpleLayer(), picture = SimpleLayer()
+    private var lastOpacity: Float = 1, fade: LoomTween?
 
     init(onResize: @escaping (CGSize) -> Void) {
+        layer.addSublayer(picture)
         super.init(layer, resize: onResize)
     }
 
     var boundsSize: CGSize { layer.bounds.size }
-    func updateDrawableSize(scale: CGFloat) {}
-    func setOpacity(_ value: Float) { layer.opacity = value }
-    func setHidden(_ hidden: Bool) { layer.isHidden = hidden }
+    func updateDrawableSize(scale: CGFloat) { picture.contentsScale = scale }
+    func show(_ image: LoomPixelImage?, in frame: CGRect) { withoutLayerActions { (picture.contents, picture.frame) = (image, frame) } }
+    func setOpacity(_ value: Float) { (lastOpacity, picture.opacity) = (picture.opacity, fade == nil ? value : picture.opacity) }
+    func setHidden(_ hidden: Bool) { picture.isHidden = hidden }
     func setBackdropImage(_ image: LoomPixelImage, scale: CGFloat) { (layer.contentsScale, layer.contents) = (scale, image) }
-    func fadeOut(duration: Double, key: String, reduceMotion: Bool) { layer.opacity = 0 }
-    func cancelFade(key: String) { layer.opacity = 1 }
+    func fadeOut(duration: Double, key: String, reduceMotion: Bool) {
+        guard !reduceMotion, lastOpacity > 0 else { return }
+        fade = LoomTween(duration: duration, from: CGFloat(lastOpacity), to: 0, curve: .timing("linear"), update: { [picture] in picture.opacity = Float($0) }, completion: { [weak self] in self?.fade = nil })
+    }
+
+    func cancelFade(key: String) { if fade != nil { (fade, picture.opacity) = (nil, 0) } }
     func point(_ point: CGPoint, in other: SpriteSurface) -> CGPoint { (other as? PortableSurface).map { layer.convert(point, to: $0.layer) } ?? point }
 }
 

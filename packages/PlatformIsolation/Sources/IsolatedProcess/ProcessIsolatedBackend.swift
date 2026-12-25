@@ -18,12 +18,14 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
         self.cpuSeconds = cpuSeconds
     }
 
-    public static func install(directory: URL? = nil, services: (IsolatedBackend) -> PlatformServicing = { Platform.headless(isolatedHelpers: $0, input: Platform.current.input) }) {
+    public static func install(directory: URL? = nil, services: (IsolatedBackend) -> PlatformServicing = { Platform.headless(isolatedHelpers: $0, input: Platform.current.input, fonts: Platform.current.fonts) }) {
         Platform.install(services(ProcessIsolatedBackend(directory: directory ?? IsolatedHelper.programs)))
     }
 
     private func program(_ helper: IsolatedHelper) -> String? { helper.program(in: directory) }
     #endif
+
+    public func has(_ helper: IsolatedHelper) -> Bool { program(helper) != nil }
 
     public func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
         guard let program = program(helper) else { throw IsolatedServiceError.unavailable }

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 @testable import ChatInputPanel
 @testable import InlineStickerLayer
 import LoomCore
@@ -17,16 +17,16 @@ final class StickerShimmerMaskTests: XCTestCase {
             XCTAssertEqual(host.frame(of: el), CGRect(origin: .zero, size: size))
             XCTAssertEqual(el.style.cornerRadius, radius)
         }
-        func mask(_ host: LoomLayerHost) throws -> NSBitmapImageRep {
+        func mask(_ host: LoomLayerHost) throws -> LoomPixelImage {
             guard case let .record(fields)? = host.value(of: "silhouette"), let name = fields["image"]?.asString else { throw NSError(domain: "mask", code: 1) }
             let images = try XCTUnwrap(host.images)
             XCTAssertTrue(images.handles(name))
-            var image: CGImage?
+            var image: LoomPixelImage?
             let req = images.loadImage(name, size: size, scale: 1) { loaded, _ in image = loaded }
             let deadline = Date().addingTimeInterval(2)
             while image == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
             withExtendedLifetime(req) {}
-            return NSBitmapImageRep(cgImage: try XCTUnwrap(image))
+            return try XCTUnwrap(image)
         }
 
         let blank = StickerSilhouetteShimmer()
@@ -44,8 +44,9 @@ final class StickerShimmerMaskTests: XCTestCase {
         let rHost = try XCTUnwrap(rounded.host), iHost = try XCTUnwrap(inline.host)
         XCTAssertNil(rHost.element(id: "blank")); XCTAssertNotNil(rHost.element(id: "silhouette"))
         let s1 = try mask(rHost), s2 = try mask(iHost)
-        XCTAssertEqual(s1.colorAt(x: 3 * s1.pixelsWide / 40, y: s1.pixelsHigh / 40)?.alphaComponent, 1)
-        XCTAssertEqual(s1.tiffRepresentation, s2.tiffRepresentation)
+        let ink = ChatDecorationProbe.pixels(s1)
+        XCTAssertEqual(ink[(s1.height / 40 * s1.width + 3 * s1.width / 40) * 4 + 3], 255)
+        XCTAssertTrue(s1.width == s2.width && s1.height == s2.height && ink == ChatDecorationProbe.pixels(s2))
 
         let largeSize = CGSize(width: 72, height: 72)
         let large = StickerShimmer()

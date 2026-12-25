@@ -11,10 +11,6 @@ import TelegramContext
 import LoomUI; import PlatformServices; import TelegramTheme
 import WalletContext
 
-public extension AppAction where Input == Void, Output == Signal<Bool, NoError> {
-    static var walletAppPasslock: Self { .init("wallet.appPasslock") }
-}
-
 public extension AppAction where Input == (StarGift.UniqueGift, PlatformWindow), Output == Void {
     static var walletOpenGiftCraft: Self { .init("wallet.openGiftCraft") }
 }
@@ -201,20 +197,7 @@ public final class WalletPrompt: LoomBoundLibrary {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.environment = base.map(walletLoomEnvironment).map { wallet in
-            wallet.derived {
-                var context = wallet.refresh()
-                let makeControl = context.makeNativeControl
-                context.makeNativeControl = { element, changed in
-                    let control = makeControl?(element, changed)
-                    if element.style.id == "passcode", let input = control as? LoomMutableTextInput {
-                        input.allowsTextMutation = { [weak element] in element?.style.disabled == false }
-                    }
-                    return control
-                }
-                return context
-            }
-        }
+        screen.environment = base.map(walletLoomEnvironment)
         screen.state["touchId"] = .bool(prompt.authenticateBiometrics != nil)
         screen.libraries = prompt.bindings
     }

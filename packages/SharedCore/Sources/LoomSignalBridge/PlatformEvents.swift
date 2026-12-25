@@ -25,7 +25,7 @@ public extension PlatformHost {
 
 public extension PlatformInputEvent {
     func native<Native>() -> Native? { self as? Native }
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     var loomEvent: LoomInputEvent? { self as? LoomInputEvent }
     #else
     var loomEvent: LoomInputEvent? { self as? LoomInputEvent ?? HostInput(self) }
@@ -33,7 +33,7 @@ public extension PlatformInputEvent {
 }
 
 public extension LoomInputEvent {
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     var platformEvent: PlatformInputEvent? { self as? PlatformInputEvent }
     #else
     var platformEvent: PlatformInputEvent? { self as? PlatformInputEvent ?? PortableEvent(self) }
@@ -56,10 +56,13 @@ public extension EmptyAvatartType {
 
 public extension LoomView {
     func scroll(_ event: PlatformInputEvent, in scroll: Element) {
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         event.native().map { scrollWheel(with: $0, scrolling: scroll) }
         #else
-        event.loomEvent.map { scrollWheel(with: $0) }
+        let shown = rect(of: scroll).intersection(bounds)
+        guard let event = event.loomEvent, shouldScroll?(event) != false, !shown.isEmpty else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        if surface.scroll(event, at: shown.contains(point) ? point : CGPoint(x: shown.midX, y: shown.midY)) { updateIfPending() }
         #endif
     }
     @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { event.keyPress.flatMap { LoomKeyNames.navigation($0) } }
@@ -68,7 +71,7 @@ public extension LoomView {
 }
 
 public extension LoomColorSpace {
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     static let device = CGColorSpaceCreateDeviceRGB()
     #else
     static let device = LoomColorSpace(name: LoomColorSpace.sRGB)!
@@ -78,7 +81,7 @@ public extension LoomColorSpace {
 public extension LoomView {
     var menuInput: PlatformInputEvent? { (menuEvent as LoomInputEvent?)?.platformEvent }
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool {
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         event.native().map { handleRevealScrollWheel($0, at: point) } == true
         #else
         guard let point, let event = event.loomEvent, surface.scroll(event, at: point) else { return false }
@@ -122,7 +125,7 @@ public extension LoomView {
     @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { pagerWheel($0) } == true }
 }
 
-#if os(macOS)
+#if os(macOS) && !LOOM_PORTABLE
 public extension LoomPluginTransform { static let identity = CATransform3DIdentity }
 
 public extension CAMediaTimingFunction {

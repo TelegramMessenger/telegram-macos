@@ -607,15 +607,11 @@ private final class PictureRenderer: PlatformPictureRenderer {
 extension PlatformPixels {
     private func forEachBatch(in target: PlatformColorSpace, _ consume: ([UInt8]) -> Void) -> Bool {
         let space = PictureSpace(output: target, linear: true)
-        let source = premultipliedRGBA
-        guard let conversion = space.conversion(from: colorSpace), source.count <= Self.byteLimit,
-              source.count.isMultiple(of: 4) else { return false }
-        let batchSize = 16_384 * 4
-        for start in stride(from: source.startIndex, to: source.endIndex, by: batchSize) {
-            let length = min(batchSize, source.endIndex - start)
-            var bytes = Array(source[start ..< start + length])
+        guard let conversion = space.conversion(from: colorSpace), premultipliedRGBA.count <= Self.byteLimit,
+              premultipliedRGBA.count.isMultiple(of: 4) else { return false }
+        forEachRGBABatch { bytes in
             if conversion != .unchanged {
-                for i in stride(from: 0, to: length, by: 4) {
+                for i in stride(from: 0, to: bytes.count, by: 4) {
                     let pixel = space.bytes(space.pixel(bytes, at: i, conversion))
                     (bytes[i], bytes[i + 1], bytes[i + 2]) = (pixel.x, pixel.y, pixel.z)
                 }

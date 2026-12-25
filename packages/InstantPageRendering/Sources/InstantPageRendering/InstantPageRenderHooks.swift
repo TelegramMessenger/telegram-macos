@@ -15,9 +15,7 @@ public struct InstantPageRenderHooks {
         return value
     }
     public static func install(_ hooks: InstantPageRenderHooks) {
-        #if os(macOS)
         InstantPageFormulaMedia.register()
-        #endif
         self.value = hooks
     }
 }

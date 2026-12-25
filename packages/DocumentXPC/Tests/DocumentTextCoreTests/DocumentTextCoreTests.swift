@@ -161,6 +161,52 @@ final class DocumentTextCoreTests: XCTestCase {
         }
     }
 
+    func testInlineEntitiesCountUTF16Units() throws {
+        let source = "👋🏽 é e\u{301} **жирный 😀** `漢字` ~~𝒳~~ ||да||\n> цитата 🇺🇦\n# Глава 😀\n```swift\nlet п = \"👨‍👩‍👧\"\n```\nдалі [сайт 😀](https://example.org/ї)"
+        let value = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: false))
+        XCTAssertEqual(value.text, "👋🏽 é e\u{301} жирный 😀 漢字 𝒳 да\nцитата 🇺🇦\nГлава 😀\nlet п = \"👨‍👩‍👧\"\nдалі сайт 😀")
+        let units = Array(value.text.utf16)
+        XCTAssertEqual(value.entities.map { String(decoding: units[$0.range], as: UTF16.self) }, ["жирный 😀", "漢字", "𝒳", "да", "цитата 🇺🇦", "Глава 😀", "let п = \"👨‍👩‍👧\"", "сайт 😀"])
+        XCTAssertEqual(value.entities.map(\.type), [.Bold, .Code, .Strikethrough, .Spoiler, .BlockQuote(isCollapsed: false), .Bold, .Pre(language: "swift"), .TextUrl(url: "https://example.org/ї")])
+        for encoding in [String.Encoding.utf16LittleEndian, .utf16BigEndian] {
+            let mark: [UInt8] = encoding == .utf16LittleEndian ? [0xff, 0xfe] : [0xfe, 0xff]
+            let same = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(mark) + XCTUnwrap(source.data(using: encoding)), arriving: false))
+            XCTAssertEqual(same.text, value.text)
+            XCTAssertEqual(same.entities.map(\.range), value.entities.map(\.range))
+        }
+    }
+
+    func testInlineMarkdownLimitCountsUTF16Units() {
+        for (unit, count) in [("a", 400_000), ("й", 400_000), ("漢", 400_000), ("😀", 200_000)] {
+            let atLimit = String(repeating: unit, count: count)
+            XCTAssertEqual(DocumentInlineMarkdownParser.parse(data: Data(atLimit.utf8), arriving: false)?.text, atLimit)
+            XCTAssertNil(DocumentInlineMarkdownParser.parse(data: Data((atLimit + "a").utf8), arriving: false), unit)
+        }
+        XCTAssertNil(DocumentInlineMarkdownParser.parse(data: Data(("**" + String(repeating: "a", count: 399_997) + "**").utf8), arriving: false))
+    }
+
+    func testAnArrivingLinkStaysPlainUntilItEnds() throws {
+        for (source, count) in [("😀 [да](tg://user?id=42", 0), ("😀 tg://user?id=42", 0), ("😀 tg://user?id=42 да", 1), ("😀 [да](tg://user?id=42 да", 0), ("😀 [да](tg://user?id=42 да)", 1)] {
+            XCTAssertEqual(try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: true)).entities.count, count, source)
+        }
+    }
+
+    func testAddressesInCodeMarksAreLinks() throws {
+        for (source, kinds) in [
+            ("`https://example.org/ї`", [.TextUrl(url: "https://example.org/%D1%97")]), ("`http`", [.Code]), ("`http://example.org b`", [.Code]), ("`example.org`", [.Code]), ("`їжак`", [.Code]),
+        ] as [(String, [DocumentInlineMarkdown.Entity.Kind])] {
+            XCTAssertEqual(try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: false)).entities.map(\.type), kinds, source)
+        }
+    }
+
+    func testLinkDestinationsEndAtSeparatorsOfAnyLength() throws {
+        for (character, isSeparator) in [("\u{85}", true), ("\u{a0}", true), ("\u{2028}", true), ("\u{3000}", true), ("\u{e0001}", true), ("ї", false), ("漢", false), ("😀", false)] {
+            let source = "[a](https://example.org/\(character)b)"
+            let value = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: false))
+            XCTAssertEqual(value.text, isSeparator ? source : "a", source.debugDescription)
+        }
+    }
+
     func testFencedCodeTrimsCompleteLineEndings() throws {
         for separator in ["\n", "\r\n"] {
             let code = "one" + separator + "😀"
@@ -635,6 +681,12 @@ final class DocumentTextCoreTests: XCTestCase {
             ("a |\u{301} b\n--- | ---", false),
             ("- one\n\u{A0}```\n- two\n ```", false),
             ("Один\n\u{3000}- два\n٣. три", true),
+            ("\n# Heading", true),
+            ("a | b\n\n--- | ---", false),
+            ("a | b\nтекст\n--- | ---", false),
+            ("```\n$$x$$\n# Heading\n```", false),
+            ("```\n# Heading\n```\n\u{B}# Heading\nтекст $x^2$", true),
+            ("\t \u{B}- one\n\u{C}+ two", true),
             (String(repeating: "plain text\n", count: 500) + "$$x$$", true),
             ("", false),
         ] {

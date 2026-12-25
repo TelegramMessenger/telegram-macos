@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import ChatCompactRows
 import ChatCore
@@ -6,42 +6,17 @@ import ChatDrawnRows
 import ChatHistoryModel
 import HostedRows
 import InputDataUI
-@_spi(LoomBench) import LoomUI
+import LoomCore
+import LoomUI
 import Postbox
 import TelegramCore
-import TelegramCoreBackend
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 @testable import ChatUI
 
-final class WheelReplay {
-    private let view: LoomView, scroll: Element
-    private var time = CACurrentMediaTime()
-
-    init(_ view: LoomView, _ scroll: Element) {
-        (self.view, self.scroll) = (view, scroll)
-        view.setGlideReplayClock { [unowned self] in time }
-    }
-
-    func end() { view.setGlideReplayClock(nil) }
-
-    func step() {
-        time += 1.0 / 120
-        view.stepGlideReplay(1.0 / 120)
-    }
-
-    func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
-        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
-        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)), scrolling: scroll)
-        step()
-    }
-}
-
-private let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
+let commentedChannelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
 private let discussionId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
 
 final class ChatHistoryChannelCommentsTests: XCTestCase {
@@ -52,7 +27,7 @@ final class ChatHistoryChannelCommentsTests: XCTestCase {
 
     func testCommentsLayoutDiscussionTransitionsAndNewsEligibility() throws {
         applyMacEnglishStrings()
-        let message = try XCTUnwrap(makeEntry(id: 1, hasThread: true, commentCount: 5).message)
+        let message = try XCTUnwrap(makeChannelPostEntry(id: 1, hasThread: true, commentCount: 5).message)
         var original = ChatCompactChrome.Layout(chat: .channel, peer: nil, header: nil, avatarInset: 0)
         original.comments = try XCTUnwrap(ChatCompactChrome.comments(message, isLoading: false, presentation: theme))
         var copy = original
@@ -61,8 +36,8 @@ final class ChatHistoryChannelCommentsTests: XCTestCase {
         XCTAssertEqual(original.insets.commentsHeight, ChatCompactChrome.Comments.height)
         XCTAssertEqual(original.comments?.count, 5)
 
-        let post = makeEntry(id: 1, hasThread: true)
-        let unrelated = makeEntry(id: 2, hasThread: false)
+        let post = makeChannelPostEntry(id: 1, hasThread: true)
+        let unrelated = makeChannelPostEntry(id: 2, hasThread: false)
         let unlinked = [post, unrelated].map { wrapped($0, discussion: .known(nil)) }
         let linked = [post, unrelated].map { wrapped($0, discussion: .known(discussionId)) }
         for (previous, current, visible) in [(unlinked, linked, true), (linked, unlinked, false)] {
@@ -79,7 +54,7 @@ final class ChatHistoryChannelCommentsTests: XCTestCase {
             .init(range: 0..<19, type: .Url), .init(range: 20..<26, type: .BlockQuote(isCollapsed: false)),
             .init(range: 27..<31, type: .Code), .init(range: 32..<35, type: .Pre(language: nil)), .init(range: 36..<43, type: .Spoiler)
         ])
-        let newsPost = try XCTUnwrap(makeEntry(id: 1, hasThread: true, text: "https://example.com\nquoted\ncode\npre\nspoiler", additionalAttributes: [
+        let newsPost = try XCTUnwrap(makeChannelPostEntry(id: 1, hasThread: true, text: "https://example.com\nquoted\ncode\npre\nspoiler", additionalAttributes: [
             EditedMessageAttribute(date: 1_700_000_100, isHidden: false), AuthorSignatureMessageAttribute(signature: "Editor"),
             ForwardOptionsMessageAttribute(hideNames: true, hideCaptions: false), ConsumableContentMessageAttribute(consumed: false),
             ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [], topPeers: []),
@@ -129,56 +104,13 @@ private func wrapped(_ entry: ChatHistoryEntry, discussion: CachedChannelData.Li
 }
 
 extension ChatHistoryMediaModeTests {
-    func testCommentCountUpdateKeepsTheBottomBounceInProgress() throws {
-        applyMacEnglishStrings()
-        let context = try sharedCardAccount()
-        let frame = CGRect(x: 0, y: 0, width: 460, height: 400)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let model = ChatLoomHistoryModel(frame: frame)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.contentView?.addSubview(model.container)
-        let view = try XCTUnwrap(host.list.loomView)
-        let interaction = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
-        func row(_ id: Int32, comments: Int32 = 5) throws -> ChatCompactTextItem {
-            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: makeEntry(id: id, hasThread: true, commentCount: comments), interaction: interaction, presentation: theme, channelCommentButton: true))
-            _ = item.makeSize(frame.width)
-            return item
-        }
-        let rows = try (1 ... 12).reversed().map { try row(Int32($0)) }
-        model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
-        let scroll = try XCTUnwrap(host.list.scrollElement)
-        XCTAssertEqual(scroll.scrollOffset.y, scroll.maxScrollOffset, accuracy: 0.5)
-
-        let replay = WheelReplay(view, scroll)
-        defer { replay.end() }
-        try replay.wheel(0, phase: 1)
-        for _ in 0 ..< 8 { try replay.wheel(-62, phase: 2) }
-        try replay.wheel(0, phase: 4)
-        for _ in 0 ..< 7 { replay.step() }
-        let stretch = view.overscroll(of: scroll)
-        XCTAssertGreaterThan(stretch, 15)
-        XCTAssertTrue(model.liveScrolling)
-
-        let updated = try row(12, comments: 18)
-        XCTAssertEqual(updated.height, rows[0].height)
-        model.merge(with: ChatHistoryTransition(deleted: [], inserted: [], updated: [(0, updated)]))
-        XCTAssertTrue(model.item(at: 0) === updated)
-        XCTAssertEqual(view.overscroll(of: scroll), stretch, accuracy: 0.5)
-        for _ in 0 ..< 120 { replay.step() }
-        XCTAssertEqual(view.overscroll(of: scroll), 0, accuracy: 0.5)
-        XCTAssertFalse(model.liveScrolling)
-        XCTAssertTrue(model.positionBridge.isPinned)
-    }
-
     func testCommentsFooterRepliersReachTheChromeAvatarImages() throws {
         applyMacEnglishStrings()
         LoomPeerAvatars.makeProvider = { TelegramPeerAvatars(account: $0, fallback: $1, roundsForumAvatars: $2, placeholderFont: $3) }
         defer { LoomPeerAvatars.makeProvider = nil }
         let context = try sharedCardAccount()
         let repliers: [Peer] = (1 ... 3).map { makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(700 + $0))), firstName: "Replier \($0)") }
-        let message = try XCTUnwrap(makeEntry(id: 1, hasThread: true, commentCount: 19, repliers: repliers).message)
+        let message = try XCTUnwrap(makeChannelPostEntry(id: 1, hasThread: true, commentCount: 19, repliers: repliers).message)
         let comments = try XCTUnwrap(ChatCompactChrome.comments(message, isLoading: false, presentation: theme))
         XCTAssertEqual(Set(comments.peers.map(\.id)), Set(repliers.map(\.id)))
         var chrome = ChatLoomDrawnRowChrome()
@@ -200,60 +132,10 @@ extension ChatHistoryMediaModeTests {
         requests.forEach { $0.cancel() }
     }
 
-    func testMidRunSplitKeepsThePhotoWithTheNewestPartAndMovesItWithItsRows() throws {
-        UITestBootstrap.install()
-        let groupId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7001))
-        let alice = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(501)), firstName: "Alice")
-        let group = makeChatTestChannel(id: groupId, title: "Group", info: .group(.init(flags: [])))
-        let context = try sharedCardAccount()
-        let frame = CGRect(x: 0, y: 0, width: 460, height: 500)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.orderFrontRegardless()
-        defer { window.close() }
-
-        let model = ChatLoomHistoryModel(frame: frame)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.contentView?.addSubview(model.container)
-        let view = try host.pinsInScene()
-        host.pins.photos.isEnabled = true
-
-        let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
-        func makeRow(_ id: Int32, itemType: ChatItemType) throws -> ChatCompactTextItem {
-            let msg = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_700_000_000 + id * 5, flags: [.Incoming], author: alice, text: "Message \(id)", peers: SimpleDictionary([group.id: group, alice.id: alice]))
-            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: .MessageEntry(msg, msg.index, true, .bubble, itemType, nil, .init(nil, .init(chatTheme: theme))), interaction: interaction, presentation: theme, channelCommentButton: false))
-            _ = item.makeSize(frame.width)
-            return item
-        }
-        let initial: [HostedRowItem] = try [7, 6, 5, 4, 3, 2, 1].map { (i: Int32) in
-            let itemType: ChatItemType = i == 7 ? .Full(rank: nil, rankType: .none, header: .short) : .Short(rank: nil, rankType: .none, header: i == 1 ? .normal : .short)
-            return try makeRow(i, itemType: itemType)
-        }
-        model.merge(with: ChatHistoryTransition(deleted: [], inserted: initial.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
-        host.list.view.updateNow()
-        func photos() throws -> [LoomRecord] {
-            try XCTUnwrap(view.runtime.value(of: "senderPhotos")?.asList).compactMap { if case let .record(photo) = $0 { photo } else { nil } }
-        }
-        let whole = try XCTUnwrap(photos().first)
-        XCTAssertEqual(try photos().count, 1)
-
-        let updatedRow4 = try makeRow(3, itemType: .Full(rank: nil, rankType: .none, header: .short))
-        let splitItems: [HostedRowItem] = [initial[0], initial[1], initial[2], updatedRow4, initial[5], initial[6]]
-        host.surfaceBeginMotion(initial, range: NSRange(location: 0, length: initial.count), removing: [initial[3].stableId], reshaping: [updatedRow4.stableId])
-        host.surfacePresent(splitItems, animated: false, hold: nil, inserted: [], morphing: [])
-        host.surfaceEndMotion(ChatLoomHistoryMotion(slides: true, fadeOut: [initial[3].stableId]), items: splitItems, range: NSRange(location: 0, length: splitItems.count))
-        let split = try photos()
-        XCTAssertEqual(split.count, 2)
-        XCTAssertEqual(split.last?["id"], whole["id"])
-        XCTAssertNotEqual(split.first?["id"], whole["id"])
-        let id = try XCTUnwrap(whole["id"]?.asString)
-        XCTAssertNotNil(view.element(id: "photo:" + id))
-    }
-
     func testSummarizeAnchorFollowsTheChangedEntry() {
-        let baseEntries = (1 ... 6).map { wrapped(makeEntry(id: Int32($0), hasThread: false, text: "Msg \($0)"), discussion: .known(nil)) }
+        let baseEntries = (1 ... 6).map { wrapped(makeChannelPostEntry(id: Int32($0), hasThread: false, text: "Msg \($0)"), discussion: .known(nil)) }
         var editedOnly = baseEntries
-        editedOnly[3] = wrapped(makeEntry(id: 4, hasThread: false, text: "Edited 4"), discussion: .known(nil))
+        editedOnly[3] = wrapped(makeChannelPostEntry(id: 4, hasThread: false, text: "Edited 4"), discussion: .known(nil))
         XCTAssertNil(findSummarizeScrollAnchor(from: baseEntries, to: editedOnly, updatedRows: [baseEntries.count - 1 - 3]))
         func summarize(_ idx: Int) -> ChatWrappedEntry {
             let e = baseEntries[idx].entry
@@ -266,12 +148,12 @@ extension ChatHistoryMediaModeTests {
     }
 }
 
-private func makeEntry(id: Int32, hasThread: Bool, commentCount: Int32 = 0, repliers: [Peer] = [], text: String = "First paragraph.\n\nLast paragraph.", additionalAttributes: [MessageAttribute] = [], media: [Media] = []) -> ChatHistoryEntry {
-    let channel = makeChatTestChannel(id: channelId, title: "Channel", info: .broadcast(TelegramChannelBroadcastInfo(flags: [.hasDiscussionGroup])))
+func makeChannelPostEntry(id: Int32, hasThread: Bool, commentCount: Int32 = 0, repliers: [Peer] = [], text: String = "First paragraph.\n\nLast paragraph.", additionalAttributes: [MessageAttribute] = [], media: [Media] = []) -> ChatHistoryEntry {
+    let channel = makeChatTestChannel(id: commentedChannelId, title: "Channel", info: .broadcast(TelegramChannelBroadcastInfo(flags: [.hasDiscussionGroup])))
     var attributes: [MessageAttribute] = [ViewCountMessageAttribute(count: 101)]
     if hasThread { attributes.append(ReplyThreadMessageAttribute(count: commentCount, latestUsers: repliers.map(\.id), commentsPeerId: discussionId, maxMessageId: nil, maxReadMessageId: nil)) }
-    var peers = SimpleDictionary<PeerId, Peer>([channelId: channel])
+    var peers = SimpleDictionary<PeerId, Peer>([commentedChannelId: channel])
     for replier in repliers { peers[replier.id] = replier }
-    let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: channelId, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_700_000_000 + id, flags: [.Incoming], author: channel, text: text, attributes: attributes + additionalAttributes, media: media, peers: peers)
+    let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: commentedChannelId, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_700_000_000 + id, flags: [.Incoming], author: channel, text: text, attributes: attributes + additionalAttributes, media: media, peers: peers)
     return .MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
 }

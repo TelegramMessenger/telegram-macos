@@ -7,13 +7,31 @@ public enum Ed25519 {
     private static let order: [UInt64] = [0x5812631a5cf5d3ed, 0x14def9dea2f79cd6, 0, 1 << 60]
 
     public static func isValidSignature(_ signature: Data, for message: Data, publicKey: Data) -> Bool {
-        guard signature.count == signatureBytes, publicKey.count == publicKeyBytes else { return false }
-        let signature = [UInt8](signature), publicKey = [UInt8](publicKey)
-        let commitment = littleEndianWords(signature.prefix(32)), response = littleEndianWords(signature.suffix(32))
-        guard precedesOrder(response), let key = EdwardsPoint(words: littleEndianWords(publicKey[...])) else { return false }
-        let digest = SHA512Digest.hash(signature.prefix(32) + publicKey + message)
-        let challenge = reduced(littleEndianWords(digest[...]))
-        return EdwardsPoint.baseMultiplied(by: response, adding: key.negated, multipliedBy: challenge).words == commitment
+        guard var verifier = Verifier(signature: signature, publicKey: publicKey) else { return false }
+        verifier.update([UInt8](message))
+        return verifier.isValid
+    }
+
+    public struct Verifier {
+        private let commitment: [UInt64], response: [UInt64]
+        private let key: EdwardsPoint
+        private var digest = SHA512Digest.Stream()
+
+        public init?(signature: Data, publicKey: Data) {
+            guard signature.count == signatureBytes, publicKey.count == publicKeyBytes else { return nil }
+            let signature = [UInt8](signature), publicKey = [UInt8](publicKey)
+            (commitment, response) = (littleEndianWords(signature.prefix(32)), littleEndianWords(signature.suffix(32)))
+            guard precedesOrder(response), let key = EdwardsPoint(words: littleEndianWords(publicKey[...])) else { return nil }
+            self.key = key
+            digest.update(signature.prefix(32) + publicKey)
+        }
+
+        public mutating func update(_ bytes: [UInt8]) { digest.update(bytes) }
+
+        public var isValid: Bool {
+            let challenge = reduced(littleEndianWords(digest.finalize()[...]))
+            return EdwardsPoint.baseMultiplied(by: response, adding: key.negated, multipliedBy: challenge).words == commitment
+        }
     }
 
     static func littleEndianWords(_ bytes: ArraySlice<UInt8>) -> [UInt64] {

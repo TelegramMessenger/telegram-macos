@@ -21,11 +21,13 @@ public extension IsolatedConnection {
 
 public protocol IsolatedBackend: AnyObject {
     var carriesAttachments: Bool { get }
+    func has(_ helper: IsolatedHelper) -> Bool
     func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection
 }
 
 public extension IsolatedBackend {
     var carriesAttachments: Bool { false }
+    func has(_ helper: IsolatedHelper) -> Bool { true }
 }
 
 public final class IsolatedTransport: IsolatedService {
@@ -70,6 +72,7 @@ public final class IsolatedTransport: IsolatedService {
     }
 
     var usage: (requests: Int, bytes: Int) { lock.withLock { session.usage } }
+    public var isInstalled: Bool { backend.has(helper) }
 
     @discardableResult
     public func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,

@@ -29,12 +29,11 @@ final class ChatListSearchScopeTests: XCTestCase {
         XCTAssertEqual(generalLocation.withUpdatedSouce(.groupChats), .general(scope: .groups, groupId: nil, tags: nil, minDate: nil, maxDate: nil, folderId: nil, communityId: communityId))
         XCTAssertEqual(peerTags.location(.allChats).withUpdatedSouce(.channels), peerTags.location(.allChats))
 
-        let targetCases: [(SearchControllerTarget, Bool, Bool)] = [
-            (.common(.root), true, false), (.common(Namespaces.PeerGroup.archive), true, false),
-            (.forum(communityId), false, true), (.savedMessages(communityId), false, true), (.community(communityId), false, false),
+        let targetCases: [(SearchControllerTarget, Bool)] = [
+            (.common(.root), false), (.common(Namespaces.PeerGroup.archive), false),
+            (.forum(communityId), true), (.savedMessages(communityId), true), (.community(communityId), false),
         ]
-        for (target, isCommon, isForum) in targetCases {
-            XCTAssertEqual(target.isCommon, isCommon)
+        for (target, isForum) in targetCases {
             XCTAssertEqual(target.isForum, isForum)
         }
 

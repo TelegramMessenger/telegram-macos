@@ -1,0 +1,23 @@
+func spring(t, omega, damping) {
+    let factor = sqrt(1 - damping * damping)
+    let phase = omega * factor * t
+    return 1 - pow(2.718281828459045, -damping * omega * t) * (cos(phase) + damping / factor * sin(phase))
+}
+
+func pillAt(t, startX, startY, barX, barMidY, barW, barH) {
+    let diameter = 10 + (barH - 10) * spring(t, 22, 0.8)
+    let y = startY + (barMidY - startY) * spring(t, 17, 0.55)
+    let stretch = t < 0.1 ? 0 : spring(t - 0.1, 15, 0.72)
+    let left = startX - diameter / 2 + (barX + barH / 2 - startX) * stretch
+    return [left, y - diameter / 2, diameter + (barW - barH) * stretch, diameter]
+}
+
+func pulledTail(t, y, targetX, targetY, targetDiameter) {
+    let pull = spring(t, 16, 0.6)
+    let d = 12 + (targetDiameter - 12) * min(1, pull)
+    return [targetX - d / 2, y + (targetY - y) * pull - d / 2, d, d]
+}
+
+func popAlpha(t, start) = 1 - pow(1 - clamp((t - start) / 0.18, 0, 1), 3)
+
+func popScale(alpha) = 0.6 + 0.4 * alpha

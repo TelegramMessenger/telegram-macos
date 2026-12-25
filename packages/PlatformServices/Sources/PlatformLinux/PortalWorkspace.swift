@@ -12,18 +12,16 @@ public protocol LinuxFileIconBus: PortalWorkspaceBus, LinuxIconTheme {
     func loadIcon(_ icon: LinuxThemeIcon, pixels: Int) -> PlatformImage?
 }
 
-public final class PortalWorkspace: PlatformWorkspace {
+public final class PortalWorkspace: DesktopWorkspace {
     public var linkHandler: DesktopLinkHandler?
     let fileViewer = DispatchQueue(label: "org.telegram.file-viewer", qos: .userInitiated)
+    var settingsDesktops = LinuxSettingsCommand.desktops(), programFolders = LinuxPrograms.folders
     private let bus: PortalWorkspaceBus
-    private let base: PlatformWorkspace
     private let processShell: LinuxProcessShell?
-    private let sessionEvents: DesktopSessionEvents?
     private let thumbnails: LinuxFileThumbnails?
     #if os(Linux)
     private let trash: DesktopTrash
     private let trashQueue: DispatchQueue
-    private let deliver: (@escaping () -> Void) -> Void
     #endif
 
     public convenience init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil,
@@ -40,58 +38,42 @@ public final class PortalWorkspace: PlatformWorkspace {
         #if os(Linux)
         self.trash = dataDirectory.map { DesktopTrash(dataDirectory: $0, userID: UInt32(geteuid())) } ?? DesktopTrash()
         self.trashQueue = trashQueue ?? DispatchQueue(label: "org.telegram.trash", qos: .userInitiated)
-        self.deliver = deliver
         #endif
         self.processShell = processShell
-        self.sessionEvents = sessionEvents
         self.thumbnails = thumbnails
         self.bus = bus
-        self.base = base
+        super.init(base: base, browserScheme: LinuxBrowser.scheme, sessionEvents: sessionEvents, deliver: deliver)
     }
 
-    @discardableResult public func open(_ url: URL) -> Bool {
-        if url.isFileURL {
-            guard let path = Self.localPath(url) else { return false }
-            return bus.openFile(path)
-        }
-        switch url.scheme?.lowercased() {
-        case "http", "https": guard url.host?.isEmpty == false else { return false }
-        case "mailto", "tel": guard URLComponents(string: url.absoluteString)?.percentEncodedPath.isEmpty == false else { return false }
-        default: return false
-        }
-        return bus.openURI(url.absoluteString)
+    @discardableResult public override func openSettingsPage(_ page: PlatformSettingsPage) -> Bool {
+        LinuxSettingsCommand(page, desktops: settingsDesktops)?.start(in: programFolders) ?? false
     }
 
-    public func open(_ urls: [URL], withApplicationAt application: URL) {
-        if application.scheme?.lowercased() == LinuxBrowser.scheme {
-            guard let browser = bus as? LinuxBrowserBus,
-                  let target = LinuxBrowser.resolve(application, on: browser) else { return }
-            let uris = urls.compactMap { url -> String? in
-                if LinuxBrowser.webScheme(url) != nil { return url.absoluteString }
-                guard let path = Self.localPath(url, allowDirectory: false),
-                      !url.absoluteString.lowercased().contains("%2f") else { return nil }
-                return URL(fileURLWithPath: path).absoluteString
-            }
-            if !uris.isEmpty { browser.openBrowser(target, uris: uris) }
-            return
+    public override func openLocalFile(_ url: URL) -> Bool { Self.localPath(url).map(bus.openFile) ?? false }
+    public override func openURI(_ uri: String) -> Bool { bus.openURI(uri) }
+
+    public override func openWithBrowser(_ urls: [URL], application: URL) {
+        guard let browser = bus as? LinuxBrowserBus, let target = LinuxBrowser.resolve(application, on: browser) else { return }
+        let uris = urls.compactMap { url -> String? in
+            if LinuxBrowser.webScheme(url) != nil { return url.absoluteString }
+            guard let path = Self.localPath(url, allowDirectory: false), !url.absoluteString.lowercased().contains("%2f") else { return nil }
+            return URL(fileURLWithPath: path).absoluteString
         }
-        for url in urls { open(url) }
+        if !uris.isEmpty { browser.openBrowser(target, uris: uris) }
     }
 
-    public func openFile(_ path: String) -> Bool {
+    @discardableResult public override func openFile(_ path: String) -> Bool {
         guard !path.isEmpty, !path.contains("\0") else { return false }
         return open(URL(fileURLWithPath: path))
     }
 
-    public func activateFileViewerSelecting(_ urls: [URL]) {
-        let files = urls.compactMap { Self.localPath($0) }.map { URL(fileURLWithPath: $0) }
-        guard !files.isEmpty else { return }
+    public override func activateFileViewerSelecting(_ urls: [URL]) {
+        let groups = Self.groupFileViewerItems(urls, item: { Self.localPath($0) }, folder: { URL(fileURLWithPath: $0).deletingLastPathComponent().path })
+        guard !groups.isEmpty else { return }
+        let uris = groups.flatMap(\.items).map { URL(fileURLWithPath: $0).absoluteString }
         fileViewer.async { [bus] in
-            guard !bus.showItems(files.map(\.absoluteString)) else { return }
-            var folders = Set<URL>()
-            for file in files where folders.insert(file.deletingLastPathComponent()).inserted {
-                bus.openDirectory(containing: file.path)
-            }
+            guard !bus.showItems(uris) else { return }
+            for group in groups { if let first = group.items.first { bus.openDirectory(containing: first) } }
         }
     }
 
@@ -108,64 +90,48 @@ public final class PortalWorkspace: PlatformWorkspace {
         return url.path
     }
 
-    public func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
-        guard let shell = processShell else { return base.runningApplication(processIdentifier: processIdentifier) }
-        return LinuxRunningApplication(pid: processIdentifier, shell: shell)
+    public override func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
+        processShell.map { LinuxRunningApplication.make(pid: processIdentifier, shell: $0) } ?? super.runningApplication(processIdentifier: processIdentifier)
     }
 
-    public var frontmostApplication: PlatformRunningApplication? {
-        guard let shell = processShell else { return base.frontmostApplication }
+    public override var frontmostApplication: PlatformRunningApplication? {
+        guard let shell = processShell else { return super.frontmostApplication }
         return shell.frontmostPID.flatMap { runningApplication(processIdentifier: $0) }
     }
 
-    public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
-    public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
-    public func urlForApplication(toOpen url: URL) -> URL? {
+    public override func urlForApplication(toOpen url: URL) -> URL? {
         if let browser = bus as? LinuxBrowserBus, let scheme = LinuxBrowser.webScheme(url),
            let target = LinuxBrowser.lookup(scheme, on: browser) { return target }
-        return base.urlForApplication(toOpen: url)
+        return super.urlForApplication(toOpen: url)
     }
-    public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
-        guard let theme = bus as? LinuxFileIconBus else { return base.iconImage(forFile: path, pixelSize: pixelSize) }
+
+    public override func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
+        guard let theme = bus as? LinuxFileIconBus else { return super.iconImage(forFile: path, pixelSize: pixelSize) }
         return LinuxFileIcons.image(for: .path(path), size: pixelSize, theme: theme, load: theme.loadIcon)
     }
 
-    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
-        guard let theme = bus as? LinuxFileIconBus else { return base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+    public override func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
+        guard let theme = bus as? LinuxFileIconBus else { return super.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
         return LinuxFileIcons.image(for: .fileExtension(ext), size: pixelSize, theme: theme, load: theme.loadIcon)
     }
-    public func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
-        guard let thumbnails else { return base.thumbnail(for: url, size: size, scale: scale, completion: completion) }
+
+    public override func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
+        guard let thumbnails else { return super.thumbnail(for: url, size: size, scale: scale, completion: completion) }
         thumbnails.thumbnail(forPath: Self.localPath(url, allowDirectory: false), size: size, scale: scale, completion: completion)
     }
-    public func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {
-        #if os(Linux)
-        trashQueue.async { [trash, deliver] in
-            trash.recycle(urls) { moved, error in
-                if let completion { deliver { completion(moved, error) } }
-            }
+
+    #if os(Linux)
+    public override func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {
+        let deliver = self.deliver
+        trashQueue.async { [trash] in
+            trash.recycle(urls) { moved, error in if let completion { deliver { completion(moved, error) } } }
         }
-        #else
-        base.recycle(urls, completion: completion)
-        #endif
     }
-    public func trash(_ item: URL) throws -> URL? {
-        #if os(Linux)
-        return try trash.trash(item)
-        #else
-        return try base.trash(item)
-        #endif
-    }
-    public func markDownloaded(_ file: URL) { base.markDownloaded(file) }
-    public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
-        base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
-    }
-    public func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
-        guard let linkHandler = linkHandler else { return base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
+    public override func trash(_ item: URL) throws -> URL? { try trash.trash(item) }
+    #endif
+
+    public override func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
+        guard let linkHandler else { return super.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
         linkHandler.register(scheme: scheme)
-    }
-    public var isScreenLocked: Bool? { sessionEvents?.isScreenLocked ?? base.isScreenLocked }
-    public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
-        sessionEvents?.observe(event, handler) ?? base.observe(event, handler)
     }
 }

@@ -7,10 +7,15 @@ import SwiftSignalKit
 public let menuIconSize = CGSize(width: 18, height: 18)
 
 public struct MenuIconFrames {
-    private let bgra: (LoomPixelImage) -> (Data, LoomColorSpace)?
+    public init() {}
 
-    public init(bgra: @escaping (LoomPixelImage) -> (Data, LoomColorSpace)?) {
-        self.bgra = bgra
+    private static func bgra(_ image: LoomPixelImage) -> (Data, LoomColorSpace)? {
+        #if canImport(CoreGraphics)
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, image.bitmapInfo.rawValue == LoomBitmap.bgra, let space = image.colorSpace else { return nil }
+        return (image.dataProvider?.data as Data?).map { ($0, space) }
+        #else
+        return LoomColorSpace(name: LoomColorSpace.sRGB).map { (Data(image.pixels), $0) }
+        #endif
     }
 
     private static func tint(_ color: PlatformColor) -> SIMD3<Double> {
@@ -112,7 +117,7 @@ public struct MenuIconFrames {
         guard let container = animation(sticker, color: color, scale: scale)?.initialize(),
               let first = container.renderWaiting(at: container.startFrame, timeout: 0.5), let rendered = first.image else { return nil }
         let key = FrameKey(plane: PlaneKey(name: sticker.rawValue, scale: scale), tint: Self.tint(color))
-        guard let (data, space) = bgra(rendered),
+        guard let (data, space) = Self.bgra(rendered),
               let captured = MenuIconFrame.capture(data, width: rendered.width, height: rendered.height, bytesPerRow: rendered.bytesPerRow, space: space) else { return rendered }
         Self.lock.lock()
         Self.refreshEnvironment()

@@ -1,5 +1,6 @@
 import Foundation; import PlatformServices
 import FoundationUtils
+import LoomCore
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -46,7 +47,7 @@ final class PersonalChannelRowItem: PeerInfoButtonRowItem {
             }
         }
         for mark in emoji.sorted(by: { $0.location > $1.location }) {
-            text.replaceCharacters(in: NSRange(location: mark.location, length: mark.length), with: "")
+            text.replaceExactly(in: NSRange(location: mark.location, length: mark.length), with: "")
         }
         var spoken = text as String
         if !emoji.isEmpty {

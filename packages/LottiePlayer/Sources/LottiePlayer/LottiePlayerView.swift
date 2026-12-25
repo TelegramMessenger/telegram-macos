@@ -15,7 +15,7 @@ open class LottiePlayerView: LoomHostView {
             let (name, data, size, still) = input
             let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
             player.userInteractionEnabled = false
-            #if os(macOS)
+            #if os(macOS) && !LOOM_PORTABLE
             player.setAccessibilityElement(false)
             #endif
             player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: size), cachePurpose: .none, playPolicy: still ? .framesCount(1) : .onceEnd))
@@ -25,7 +25,7 @@ open class LottiePlayerView: LoomHostView {
 
     public override var isFlipped: Bool { true }
 
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         player.resize(newSize)

@@ -1,8 +1,16 @@
+#if os(macOS)
 import AppKit
+import LoomAppKit
+#else
+import Foundation
+import LoomSignalBridge
+#endif
 import InputView
 import LoomCore
-import LoomUI
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomNavigation
+@testable import LoomUI
+import Colors; import FoundationUtils
+import PlatformServices
 import XCTest
 @testable import InputTextView
 
@@ -22,15 +30,17 @@ final class LoomRichInputCounterTests: XCTestCase {
         return LoomRuntime(document: document).root
     }
 
-    private func mount(_ control: LoomRichInputControl, element: Element) throws -> (NSWindow, LoomView) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
-        control.view.frame = control.frame(for: NSRect(x: 5, y: 10, width: 280, height: 42))
-        window.contentView?.addSubview(control.view)
+    private func mount(_ control: LoomRichInputControl, element: Element) throws -> (EditorWindow, LoomView) {
+        let window = EditorWindow(size: CGSize(width: 300, height: 100))
+        control.view.frame = control.frame(for: CGRect(x: 5, y: 10, width: 280, height: 42))
+        window.add(control.view)
         control.update(element, theme: .light, animated: false)
-        let editor = try XCTUnwrap(control.responder as? LoomView)
-        window.makeFirstResponder(editor)
+        let editor = try XCTUnwrap(control.focusTarget as? LoomView)
+        window.focus(editor)
         return (window, editor)
     }
+
+    private func text(of editor: LoomView) throws -> PlatformTextEditor { try XCTUnwrap(ChatInputTextView.owner(of: editor)).textView }
 
     private func counter(_ control: LoomRichInputControl) -> LoomView? {
         control.view.subviews.compactMap { $0 as? LoomView }.first { $0.runtime.root.style.id == "rich-input-counter" }
@@ -68,23 +78,25 @@ final class LoomRichInputCounterTests: XCTestCase {
         let control = LoomRichInputControl(initial, changed: { _ in })
         let (window, editor) = try mount(control, element: initial)
         let surface = try XCTUnwrap(control.view as? LoomView)
-        let mounted = try XCTUnwrap(editor.enclosingScrollView)
-        XCTAssertIdentical(window.contentView.flatMap { LoomRichInputControl.find(in: $0, id: "rich-input") }, control)
+        let mounted = try XCTUnwrap(editor.enclosingScrollView), input = try text(of: editor)
+        XCTAssertIdentical(window.content.flatMap { LoomRichInputControl.find(in: $0, id: "rich-input") }, control)
+        XCTAssertFalse(clips(surface))
+        #if os(macOS)
         XCTAssertEqual(editor.accessibilityRole(), .textArea)
-        XCTAssertFalse(surface.layer?.masksToBounds ?? true)
+        #endif
         let originalScrollWidth = mounted.frame.width
         let originalCounterX = try XCTUnwrap(counter(control)).frame.minX
 
-        editor.documentTextInput?.accessibilitySelect(NSRange(location: 8, length: 0))
-        editor.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: editor.selectedRange())
-        let markedRange = editor.markedRange()
-        surface.frame = control.frame(for: NSRect(x: 5, y: 10, width: 220, height: 42))
+        input.setSelectedRange(NSRange(location: 8, length: 0))
+        input.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: input.selectedRange())
+        let markedRange = input.markedRange()
+        surface.frame = control.frame(for: CGRect(x: 5, y: 10, width: 220, height: 42))
 
         XCTAssertLessThan(mounted.frame.width, originalScrollWidth)
         XCTAssertLessThan(try XCTUnwrap(counter(control)).frame.minX, originalCounterX)
-        XCTAssertTrue(editor.hasMarkedText())
-        XCTAssertEqual(editor.markedRange(), markedRange)
-        XCTAssertIdentical(window.firstResponder, editor)
+        XCTAssertTrue(input.hasMarkedText())
+        XCTAssertEqual(input.markedRange(), markedRange)
+        XCTAssertIdentical(window.focused, editor)
         let parent = try XCTUnwrap(surface.superview)
         let hitPoint = parent.convert(CGPoint(x: 10, y: 10), from: editor)
         XCTAssertIdentical(surface.hitTest(hitPoint), editor)
@@ -99,14 +111,15 @@ final class LoomRichInputCounterTests: XCTestCase {
         control.onInputStateChange = { drafts.append(($0, $1.string)) }
         let (window, editor) = try mount(control, element: initial)
         let session = try XCTUnwrap(ChatInputTextView.owner(of: editor)?.delegate as? InputEditingSession)
-        window.makeFirstResponder(nil)
-        window.makeFirstResponder(editor)
+        window.focus(nil)
+        window.focus(editor)
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertFalse(responders.isEmpty)
         XCTAssertTrue(responders.allSatisfy { $0 === session })
 
-        editor.documentTextInput?.accessibilitySelect(NSRange(location: 3, length: 0))
-        editor.insertText("d", replacementRange: editor.selectedRange())
+        let input = try text(of: editor)
+        input.setSelectedRange(NSRange(location: 3, length: 0))
+        input.insertText("d", replacementRange: input.selectedRange())
         XCTAssertIdentical(drafts.last?.0, session)
         XCTAssertEqual(drafts.last?.1, "abcd")
     }
@@ -116,29 +129,30 @@ final class LoomRichInputCounterTests: XCTestCase {
         let control = LoomRichInputControl(initial, changed: { _ in })
         let (window, editor) = try mount(control, element: initial)
         let surface = try XCTUnwrap(control.view as? LoomView)
-        let mounted = try XCTUnwrap(surface.element(withId: "rich-input-editor").flatMap { surface.nativeView(for: $0) } as? NSScrollView)
+        let mounted = try XCTUnwrap(surface.element(withId: "rich-input-editor").flatMap { surface.nativeView(for: $0) } as? ScrollView)
         let owner = try XCTUnwrap(ChatInputTextView.owner(of: editor))
-        let session = try XCTUnwrap(owner.delegate as? InputEditingSession)
-        XCTAssertIdentical(session.inputView, owner.textView)
-
+        let session = try XCTUnwrap(owner.delegate as? InputEditingSession), input = owner.textView
+        XCTAssertIdentical(session.inputView, input)
+        #if os(macOS)
         let foreignRoot = NSView()
         let foreignEditor = NSTextView()
         foreignRoot.addSubview(foreignEditor)
         XCTAssertNil(LoomRichInputControl.find(in: foreignRoot, id: "rich-input"))
-        XCTAssertTrue(editor.isDescendant(of: mounted))
-        XCTAssertIdentical(mounted.superview, surface)
-        XCTAssertIdentical(window.contentView.flatMap { LoomRichInputControl.find(in: $0, id: "rich-input") }, control)
         XCTAssertEqual(editor.accessibilityRole(), .textArea)
+        #endif
+        XCTAssertTrue(sequence(first: editor, next: \.superview).contains { $0 === mounted })
+        XCTAssertIdentical(mounted.superview, surface)
+        XCTAssertIdentical(window.content.flatMap { LoomRichInputControl.find(in: $0, id: "rich-input") }, control)
         XCTAssertEqual(counterText(control), "5")
 
         let width = mounted.frame.width
-        editor.documentTextInput?.accessibilitySelect(NSRange(location: 8, length: 0))
-        editor.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: editor.selectedRange())
-        let markedRange = editor.markedRange()
-        surface.frame = control.frame(for: NSRect(x: 5, y: 10, width: 220, height: 42))
+        input.setSelectedRange(NSRange(location: 8, length: 0))
+        input.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: input.selectedRange())
+        let markedRange = input.markedRange()
+        surface.frame = control.frame(for: CGRect(x: 5, y: 10, width: 220, height: 42))
         XCTAssertLessThan(mounted.frame.width, width)
-        XCTAssertEqual(editor.markedRange(), markedRange)
-        XCTAssertIdentical(window.firstResponder, editor)
+        XCTAssertEqual(input.markedRange(), markedRange)
+        XCTAssertIdentical(window.focused, editor)
     }
 
     func testEmojiPickerIsAPaintedButtonBesideTheNativeEditor() throws {
@@ -159,17 +173,19 @@ final class LoomRichInputCounterTests: XCTestCase {
         XCTAssertLessThanOrEqual(frame.maxX, surface.bounds.width)
 
         XCTAssertTrue(surface.takesClick(at: CGPoint(x: frame.midX, y: frame.midY)))
+        #if os(macOS)
         let children = surface.accessibilityChildren() ?? []
         let accessible = children.compactMap { $0 as? NSAccessibilityProtocol }.first { $0.accessibilityRole() == .button }
         XCTAssertEqual(accessible?.accessibilityLabel(), L.voiceOver.commonEmoji)
         XCTAssertTrue(accessible?.accessibilityPerformPress() == true)
-        XCTAssertTrue(window.firstResponder === editor)
         XCTAssertEqual(editor.accessibilityRole(), .textArea)
+        #endif
+        XCTAssertTrue(window.focused === editor)
 
         let updated = field("abcdefgh")
         direct.update(updated, theme: .light, animated: false)
         XCTAssertNil(surface.element(id: "rich-input-emoji"))
-        XCTAssertTrue(window.firstResponder === editor)
+        XCTAssertTrue(window.focused === editor)
         XCTAssertTrue(surface.usesAppKitAccessibility)
     }
 
@@ -180,11 +196,8 @@ final class LoomRichInputCounterTests: XCTestCase {
         let (window, editor) = try mount(control, element: initial)
         XCTAssertEqual(counterText(control), "5")
 
-        let pasteboard = NSPasteboard.withUniqueName()
-        defer { pasteboard.releaseGlobally() }
-        XCTAssertTrue(pasteboard.setString("🙂e\u{301}", forType: .string))
-        editor.documentTextInput?.accessibilitySelect(NSRange(location: 8, length: 0))
-        XCTAssertTrue(editor.readSelection(from: pasteboard))
+        try text(of: editor).setSelectedRange(NSRange(location: 8, length: 0))
+        try paste("🙂e\u{301}", into: editor)
 
         guard case let .record(last)? = published else { return XCTFail("Expected native paste to publish the draft") }
         let pasted = try XCTUnwrap(last["text"]?.asString)
@@ -193,12 +206,14 @@ final class LoomRichInputCounterTests: XCTestCase {
 
         let label = try XCTUnwrap(counter(control))
         XCTAssertEqual(counterText(control), "1")
+        #if os(macOS)
         XCTAssertFalse(label.isAccessibilityElement())
         XCTAssertFalse(label.acceptsFirstResponder)
         XCTAssertEqual(label.accessibilityChildren()?.count, 0)
+        #endif
         XCTAssertFalse(label.takesClick(at: CGPoint(x: label.bounds.midX, y: label.bounds.midY)))
         XCTAssertFalse(control.view.subviews.contains { $0 is LoomAttributedText })
-        XCTAssertTrue(window.firstResponder === editor)
+        XCTAssertTrue(window.focused === editor)
     }
 
     func testMarkedTextCanCommitWithoutLosingTheCaretOrOverLimitWarning() throws {
@@ -206,18 +221,19 @@ final class LoomRichInputCounterTests: XCTestCase {
         var published: Value?
         let control = LoomRichInputControl(initial, changed: { published = $0 })
         let (window, editor) = try mount(control, element: initial)
-        editor.documentTextInput?.accessibilitySelect(NSRange(location: 8, length: 0))
-        editor.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: editor.selectedRange())
-        XCTAssertTrue(editor.hasMarkedText())
+        let input = try text(of: editor)
+        input.setSelectedRange(NSRange(location: 8, length: 0))
+        input.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: input.selectedRange())
+        XCTAssertTrue(input.hasMarkedText())
 
-        editor.insertText("日本語入力法", replacementRange: editor.markedRange())
-        XCTAssertFalse(editor.hasMarkedText())
-        XCTAssertEqual(editor.selectedRange(), NSRange(location: 14, length: 0))
+        input.insertText("日本語入力法", replacementRange: input.markedRange())
+        XCTAssertFalse(input.hasMarkedText())
+        XCTAssertEqual(input.selectedRange(), NSRange(location: 14, length: 0))
         guard case let .record(last)? = published else { return XCTFail("Expected composition to publish the committed draft") }
         control.update(field(try XCTUnwrap(last["text"]?.asString)), theme: .light, animated: false)
 
         XCTAssertEqual(counterText(control), "-1")
-        XCTAssertTrue(window.firstResponder === editor)
+        XCTAssertTrue(window.focused === editor)
     }
 
     func testPlainGrowingEditsAnimateTheEditorIntoItsSurfaceSlot() throws {
@@ -234,11 +250,12 @@ final class LoomRichInputCounterTests: XCTestCase {
         let slot: () throws -> CGRect = { surface.rect(of: try XCTUnwrap(surface.element(id: "rich-input-editor"))) }
         XCTAssertEqual(scroll.frame, try slot())
 
-        editor.insertText("first\nsecond\nthird", replacementRange: editor.selectedRange())
+        let input = try text(of: editor)
+        input.insertText("first\nsecond\nthird", replacementRange: input.selectedRange())
         XCTAssertEqual(scroll.frame, try slot())
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertEqual(scroll.frame, try slot())
-        XCTAssertIdentical(window.firstResponder, editor)
+        XCTAssertIdentical(window.focused, editor)
     }
 
     func testShortDraftDoesNotMountTheCounter() throws {

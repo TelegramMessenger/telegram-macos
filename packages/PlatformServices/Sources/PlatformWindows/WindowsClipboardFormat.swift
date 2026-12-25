@@ -560,7 +560,7 @@ public enum WindowsClipboardCodec {
     }
 
     static func isAllowedClipboardFilePath(_ path: String) -> Bool {
-        path.utf8.count > 3 && !path.utf8.contains(127) && WindowsFilePath.isLocalItem(path)
+        path.utf8.count > 3 && !path.utf8.contains(127) && (WindowsFilePath.isLocalItem(path) || WindowsFilePath.isShareItem(path))
     }
 
     static func fileURL(from path: String) -> URL? {

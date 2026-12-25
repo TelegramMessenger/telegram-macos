@@ -149,9 +149,7 @@ public final class AnalyticsRecordingJourney: AnalyticsFlowJourney {
     public func draftInserted() {
         scope?.perform {
             guard stage == .transcribing else { return }
-            flow?.set(result: .draftInserted)
-            flow?.step(.draftInserted)
-            finish(.success)
+            finish(step: .draftInserted, .success) { $0.set(result: .draftInserted) }
         }
     }
 
@@ -181,17 +179,14 @@ public final class AnalyticsRecordingJourney: AnalyticsFlowJourney {
     public func fail(_ reason: Spec.LastBlocker) {
         scope?.perform {
             guard isInteractive || isPreparing else { return }
-            flow?.set(lastBlocker: reason)
-            flow?.step(.blocked)
-            finish(.fail)
+            finish(step: .blocked) { $0.set(lastBlocker: reason) }
         }
     }
 
     public func cancel() {
         scope?.perform {
             guard isInteractive else { return }
-            flow?.step(.cancel)
-            finish(.cancelled)
+            finish(step: .cancel, .cancelled)
         }
     }
 
@@ -236,17 +231,14 @@ public final class AnalyticsRecordingJourney: AnalyticsFlowJourney {
     fileprivate func cancelPreparation() {
         scope?.perform {
             guard isPreparing else { return }
-            flow?.step(.cancel)
-            finish(.cancelled)
+            finish(step: .cancel, .cancelled)
         }
     }
 
     fileprivate func failPreparation(_ reason: Spec.LastBlocker) {
         scope?.perform {
             guard isPreparing else { return }
-            flow?.set(lastBlocker: reason)
-            flow?.step(.blocked)
-            finish(.fail)
+            finish(step: .blocked) { $0.set(lastBlocker: reason) }
         }
     }
 
@@ -273,23 +265,18 @@ public final class AnalyticsRecordingJourney: AnalyticsFlowJourney {
             }
             switch result {
             case .accepted:
-                flow?.set(result: stage == .submittingText ? .textAccepted : .mediaAccepted)
-                flow?.step(.accepted)
-                finish(.success)
+                finish(step: .accepted, .success) { $0.set(result: stage == .submittingText ? .textAccepted : .mediaAccepted) }
             case .partiallyAccepted:
-                guard stage == .submittingText else {
-                    discard()
-                    return
+                guard stage == .submittingText else { return discard() }
+                finish(step: .partiallyAccepted) {
+                    $0.set(result: .textPartiallyAccepted)
+                    $0.set(lastBlocker: .enqueueRejected)
                 }
-                flow?.set(result: .textPartiallyAccepted)
-                flow?.set(lastBlocker: .enqueueRejected)
-                flow?.step(.partiallyAccepted)
-                finish(.fail)
             case .rejected:
-                flow?.set(result: .rejected)
-                flow?.set(lastBlocker: .enqueueRejected)
-                flow?.step(.rejected)
-                finish(.fail)
+                finish(step: .rejected) {
+                    $0.set(result: .rejected)
+                    $0.set(lastBlocker: .enqueueRejected)
+                }
             }
         }
     }
@@ -313,30 +300,7 @@ public final class AnalyticsRecordingJourney: AnalyticsFlowJourney {
         oneTime = false
     }
 
-    var retainedStateCount: Int {
-        return scope?.policy.sync { () -> Int in
-            var count: Int = flow?.storedStepCount ?? 0
-            if stage != nil {
-                count += 1
-            }
-            if kind != nil {
-                count += 1
-            }
-            if locked {
-                count += 1
-            }
-            if reviewed {
-                count += 1
-            }
-            if pendingTrimChange {
-                count += 1
-            }
-            if oneTime {
-                count += 1
-            }
-            return count
-        } ?? 0
-    }
+    var retainedStateCount: Int { retained([stage != nil, kind != nil, locked, reviewed, pendingTrimChange, oneTime]) }
 
     deinit {
         discard()

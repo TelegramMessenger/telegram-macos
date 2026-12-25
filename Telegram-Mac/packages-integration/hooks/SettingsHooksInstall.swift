@@ -1,3 +1,4 @@
+import AppWiring
 import PlatformServices
 import ChatHistoryModel
 import ChatUI
@@ -25,62 +26,8 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
-extension ChatLoomAppearancePreview: @retroactive AppearanceDrawnPreview {
-    public func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme) {
-        let entries: [ChatHistoryEntry] = messages.map { message in
-            .MessageEntry(
-                message, MessageIndex(message), true, bubbled ? .bubble : .list,
-                .Full(rank: nil, rankType: .none, header: .normal), nil,
-                ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings)
-            )
-        }
-        self.update(entries: entries, presentation: presentation)
-    }
-}
-extension inAppLink: AboutInAppLink {}
-extension inAppLink: SettingsSearchInAppLinkValue {
-    var settingsSearchInAppLink: SettingsSearchInAppLink {
-        guard case let .instantView(link, webpage, anchor) = self else { return .other }
-        return .instantView(link: link, webpage: webpage, anchor: anchor)
-    }
-}
-extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
-extension ChatController: @retroactive SettingsChatController {}
-
-final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPicker {
-    private let callback: ([PeerId]) -> Signal<Never, NoError>
-    let autoDeletionTimeout: Int32
-    init(_ context: AccountContext, currentValue: Int32, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
-        self.autoDeletionTimeout = currentValue
-        self.callback = callback
-        super.init(context)
-    }
-
-    override var hasCaptionView: Bool {
-        return false
-    }
-    override var blockCaptionView: Bool { true }
-    override var hasFolders: Bool { false }
-    override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        return callback(peerIds) |> castError(String.self)
-    }
-
-    override var alwaysEnableDone: Bool {
-        return true
-    }
-    override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo)
-    }
-}
-
 func installSettingsUIHooks() {
-    var hooks = SettingsHooks(themePreviewPNG: { Platform.current.pngData(generateThemePreview(for: $0, wallpaper: $1, backgroundMode: $2)) }, executeInAppLink: { url in
-        if let link = url as? inAppLink { execute(inapp: link) }
-    }, resolveInstantViewUrl: { account, url in
-        resolveInstantViewUrl(account: account, url: url) |> map { $0 as SettingsSearchInAppLinkValue }
-    }, instantViewInAppLink: { link, webpage, anchor in
-        inAppLink.instantView(link: link, webpage: webpage, anchor: anchor)
-    }, appUpdateState: {
+    var hooks = AppHooks.settings(appUpdateState: {
         #if APP_STORE
         return nil
         #else
@@ -98,23 +45,6 @@ func installSettingsUIHooks() {
         }
         #endif
     })
-    hooks.makeDrawnChatPreview = { context, accent in
-        let interaction = ChatInteraction(chatLocation: .peer(accent ? PeerId(0) : context.peerId), context: context as! AccountContext,
-                                          isLogInteraction: !accent, disableSelectAbility: true)
-        return ChatLoomAppearancePreview(interaction: interaction, layout: accent ? .accent : .settings)
-    }
-    hooks.makeThemeChatPreview = { context, editing in
-        let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true)
-        return ChatLoomAppearancePreview(interaction: interaction, layout: editing ? .editor : .theme)
-    }
-    hooks.makeRevealEffect = { host, point, cellSize in
-        guard let view = (host as? LoomHost)?.appKitView else { return nil }
-        let effect = RadialDustView(panel: view, host: view, originView: view, origin: point, cellSize: cellSize)
-        return (effect.snapshot, { [weak view] cover in
-            cover.autoresizingMask = [.width, .height]
-            view?.addSubview(cover)
-        }, { effect.start(backdrop: $0, firstFrame: $1, completion: $2) }, effect.cancel)
-    }
     hooks.makeStatusOverlayEffect = { context, name, width, height in
         let parts = name.split(separator: ":"), size = CGSize(width: width, height: height)
         guard parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
@@ -128,10 +58,15 @@ func installSettingsUIHooks() {
             return nil
         }
     }
-    hooks.makeAvatarVideoLayer = SettingsRootAvatarVideoLayer.init
-    hooks.importWallpaperImage = { importWallpaperImage(postbox: $0.postbox, data: $1) }
     SettingsHooks.install(hooks)
-    installSelectColorHooks()
+    HiddenSpaceRevealTransition.makeEffect = { host, point, cellSize in
+        guard let view = (host as? LoomHost)?.appKitView else { return nil }
+        let effect = RadialDustView(panel: view, host: view, originView: view, origin: point, cellSize: cellSize)
+        return (effect.snapshot, { [weak view] cover in
+            cover.autoresizingMask = [.width, .height]
+            view?.addSubview(cover)
+        }, { effect.start(backdrop: $0, firstFrame: $1, completion: $2) }, effect.cancel)
+    }
 }
 
 private var keyboardShortcutsMenuSync: Disposable?
@@ -184,62 +119,6 @@ func loomAppUpdateAction(_ action: LoomAppDataAction) {
     }
 }
 #endif
-
-func nightSolarTimes(_ latitude: Double, _ longitude: Double) -> Value {
-    guard let sun = SunTimes(date: Date(), timeZone: .current, latitude: latitude, longitude: longitude) else { return .null }
-    return ["sunset": .int(Int(sun.sunset.timeIntervalSince1970)), "sunrise": .int(Int(sun.sunrise.timeIntervalSince1970))]
-}
-
-func locateNightSchedule(_ call: LoomCall, apply: @escaping (AutoNightSchedule) -> Void) {
-    let schedule = requestUserLocation() |> take(1) |> mapToSignal { result -> Signal<AutoNightSchedule, UserLocationError> in
-        switch result {
-        case let .success(point):
-            return reverseGeocodeLocation(latitude: point.latitude, longitude: point.longitude)
-                |> castError(UserLocationError.self)
-                |> map { .sunrise(latitude: point.latitude, longitude: point.longitude, localizedGeo: $0?.city) }
-        }
-    }
-    call.complete(schedule, value: { apply($0); return .null })
-}
-
-private final class SettingsRootAvatarVideoLayer: SettingsAvatarVideoLayer, LoomLayerProvider {
-    private let player: MediaPlayer
-    private let surface = MediaPlayerSurface()
-    private weak var host: PlatformHost?
-    private var isPlaying = false
-    let playsMedia = true
-    let playbackVisibleAncestorID: String?
-    var nativeContent: LoomHostLayer { surface.layer }
-
-    init(context: any AccountContextProtocol, video: TelegramMediaImage.VideoRepresentation, visibleAncestorID: String) {
-        playbackVisibleAncestorID = visibleAncestorID
-        player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(context.peerId), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
-        player.actionAtEnd = .loop(nil)
-        player.attachPlayerSurface(surface)
-        if let timestamp = video.startTimestamp { player.seek(timestamp: timestamp) }
-    }
-
-    func attached(to host: LoomHost?) {
-        self.host = host as? PlatformHost
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        surface.bounds = CGRect(origin: .zero, size: size)
-    }
-
-    func seekToStart() { player.seek(timestamp: 0) }
-
-    func setPlayable(_ playable: Bool) {
-        let shouldPlay = playable && host?.hostWindow?.isKeyWindow == true
-        guard shouldPlay != isPlaying else { return }
-        isPlaying = shouldPlay
-        if shouldPlay {
-            player.play()
-        } else {
-            player.pause()
-        }
-    }
-}
 
 extension InlineStickerItemLayer: @retroactive LoomOverlayEffect {
     public var layer: CALayer { self }

@@ -430,7 +430,7 @@ The capture exclusion manager tracks weak view references, observes frame change
 
 Message and story notification pipelines carry NSImage through batching and lock-state decisions. A portable request can defer macOS image creation until delivery.
 
-**Files** [`packages/FeatureScreensUI/Sources/FeatureScreensUI/NotificationsCore/NotificationListener.swift`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/NotificationsCore/NotificationListener.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformNotifications.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformNotifications.swift)
+**Files** [`packages/FeatureScreensUI/Sources/NotificationsCore/NotificationListener.swift`](../packages/FeatureScreensUI/Sources/NotificationsCore/NotificationListener.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformNotifications.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformNotifications.swift)
 
 **Acceptance criteria**
 
@@ -4096,7 +4096,6 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | NumberPluralization | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | OnDeviceSpeech | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | PlatformServices | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| RingBuffer | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | Svg | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | TelegramIconsTheme | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | TelegramXPC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

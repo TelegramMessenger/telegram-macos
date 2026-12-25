@@ -18,7 +18,7 @@ import LoomUI
 import InAppSettings
 import TelegramMediaImages
 import TelegramMedia
-
+import FoundationUtils
 import ChatHistoryModel
 
 enum ChatListLoomRows {
@@ -174,9 +174,9 @@ enum ChatListLoomRows {
             return String(fileId)
         }
         if topic.id == 1 {
-            return bundledTopicEmojiID(ForumUI.makeIconFile(title: topic.title, iconColor: topic.iconColor, isGeneral: true))
+            return bundledTopicEmojiID(TopicIcon.file(title: topic.title, iconColor: topic.iconColor, isGeneral: true))
         }
-        let icon = cache?.letterIcon(title: topic.title, color: topic.iconColor) ?? ForumUI.makeLetterIconFile(title: topic.title, iconColor: topic.iconColor)
+        let icon = cache?.letterIcon(title: topic.title, color: topic.iconColor) ?? TopicIcon.letterFile(title: topic.title, iconColor: topic.iconColor)
         return bundledTopicEmojiID(icon.file, resourceId: icon.resourceId)
     }
 
@@ -211,10 +211,10 @@ enum ChatListLoomRows {
 
         func letterIcon(title: String, color: Int32) -> (file: TelegramMediaFile, resourceId: String) {
             let initial: String = title.prefix(1)
-            guard initial.utf8.count <= 64 else { return ForumUI.makeLetterIconFile(title: title, iconColor: color) }
+            guard initial.utf8.count <= 64 else { return TopicIcon.letterFile(title: title, iconColor: color) }
             let key = IconKey(initial: Array(initial.utf8), color: color)
             if let icon = icons[key] { return icon }
-            let icon = ForumUI.makeLetterIconFile(title: initial, iconColor: color)
+            let icon = TopicIcon.letterFile(title: initial, iconColor: color)
             if icons.count < 64 { icons[key] = icon }
             return icon
         }
@@ -750,9 +750,8 @@ enum ChatListLoomRows {
         if let message {
             let timestamp = Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference))
             if isTopic {
-                var instant = time_t(timestamp), local = tm()
-                localtime_r(&instant, &local)
-                topicYMD = .list([.int(Int(local.tm_year) + 1900), .int(Int(local.tm_mon) + 1), .int(Int(local.tm_mday))])
+                let day = DateUtils.localTime(timestamp)
+                topicYMD = .list([.int(Int(day.tm_year) + 1900), .int(Int(day.tm_mon) + 1), .int(Int(day.tm_mday))])
             }
             date = dates.label(timestamp)
         }

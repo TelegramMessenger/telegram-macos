@@ -268,13 +268,17 @@ extension WindowsFilePath {
     static func isLocalItem(_ path: String) -> Bool {
         guard !path.hasPrefix("\\") else { return false }
         let relative = path.unicodeScalars.dropFirst(3)
-        if relative.isEmpty { return true }
-        let components = relative.split(separator: "\\", omittingEmptySubsequences: false)
-        for component in components {
-            guard !component.isEmpty, component.last != ".", component.last != " ",
-                  !component.contains(where: { "<>:\"|?*".unicodeScalars.contains($0) }),
-                  !PlatformDownloadName.isWindowsDeviceName(String(component)) else { return false }
-        }
-        return true
+        return relative.isEmpty || relative.split(separator: "\\", omittingEmptySubsequences: false).allSatisfy(isItemName)
+    }
+
+    static func isShareItem(_ path: String) -> Bool {
+        let names = path.unicodeScalars.dropFirst(2).split(separator: "\\", omittingEmptySubsequences: false)
+        return path.hasPrefix("\\\\") && names.count > 2 && names.allSatisfy(isItemName)
+            && !["pipe", "mailslot"].contains(String(names[1]).lowercased())
+    }
+
+    private static func isItemName(_ name: Substring.UnicodeScalarView) -> Bool {
+        !name.isEmpty && name.last != "." && name.last != " " && !name.contains(where: { "<>:\"|?*".unicodeScalars.contains($0) })
+            && !PlatformDownloadName.isWindowsDeviceName(String(name))
     }
 }

@@ -1,5 +1,5 @@
 
-public final class AnalyticsMediaEditJourney: AnalyticsRevocable {
+public final class AnalyticsMediaEditJourney: AnalyticsFlowJourney {
     public typealias Spec = AnalyticsFlows.ChatMediaEdit
 
     public enum Result {
@@ -12,8 +12,8 @@ public final class AnalyticsMediaEditJourney: AnalyticsRevocable {
         case submitting
     }
 
-    private let scope: AnalyticsScope?
-    private var flow: AnalyticsFlow<Spec>?
+    let scope: AnalyticsScope?
+    var flow: AnalyticsFlow<Spec>?
     private var stage: Stage?
     private var generation = 0
     private var pendingReplacement: Int?
@@ -174,10 +174,7 @@ public final class AnalyticsMediaEditJourney: AnalyticsRevocable {
     }
 
     public func discard() {
-        scope?.policy.sync {
-            revokeAnalytics()
-            scope?.removeObserver(self)
-        }
+        endObservation()
     }
 
     fileprivate func complete(attempt: Int, buildResult: () -> Result?) {
@@ -209,14 +206,6 @@ public final class AnalyticsMediaEditJourney: AnalyticsRevocable {
             guard stage == .submitting, self.attempt == attempt else { return }
             discard()
         }
-    }
-
-    private func finish(_ outcome: AnalyticsFlowOutcome) {
-        let flow = self.flow
-        self.flow = nil
-        revokeAnalytics()
-        scope?.removeObserver(self)
-        flow?.finish(outcome)
     }
 
     func revokeAnalytics() {

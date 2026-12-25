@@ -18,8 +18,15 @@ final class LinuxServicesTests: XCTestCase {
     private var previous: PlatformServicing?
     private var requests: [URLRequest] = []
 
-    override func setUp() { previous = Platform.current }
-    override func tearDown() { previous.map(Platform.install) }
+    override func setUp() {
+        previous = Platform.current
+        Platform.installCodeSigning(nil)
+    }
+    override func tearDown() {
+        Platform.installSystemProxy(nil)
+        Platform.installCodeSigning(nil)
+        previous.map(Platform.install)
+    }
 
     private final class Sharing: DesktopShareTransport {
         var requests: [DesktopShareRequest] = []
@@ -38,8 +45,9 @@ final class LinuxServicesTests: XCTestCase {
         func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) { completion(nil) }
     }
 
-    private final class Elsewhere: PlatformServicing {
-        let base = Platform.headless()
+    private class Elsewhere: PlatformServicing {
+        let base: PlatformServicing
+        init(_ base: PlatformServicing = Platform.headless()) { self.base = base }
         var workspace: PlatformWorkspace { base.workspace }
         var accessibility: PlatformAccessibility { base.accessibility }
         var pasteboard: PlatformPasteboard { base.pasteboard }
@@ -62,10 +70,8 @@ final class LinuxServicesTests: XCTestCase {
         func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
     }
 
-    private final class GlassHost: LinuxGlassHost {
-        func makeSurface(_ style: PlatformGlassStyle, mode: LinuxGlassMode) -> PlatformGlassSurface? { nil }
-        func makeGroup(flipped: Bool, spacing: CGFloat, mode: LinuxGlassMode) -> PlatformGlassGroup? { nil }
-        func whenIdle(_ work: @escaping () -> Void) { work() }
+    private final class PassingOn: Elsewhere {
+        var audio: PlatformAudio { base.audio }
     }
 
     private func answering(_ body: String?) -> LinuxGeocoder.Transport {
@@ -102,7 +108,6 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertTrue(platform.fonts is LinuxFonts)
         XCTAssertFalse(platform.geocoder is LinuxGeocoder)
         XCTAssertFalse(platform.sharing is DesktopSharing)
-        XCTAssertFalse(platform.glass is LinuxGlassFactory)
         XCTAssertFalse(platform.captureProtection is LinuxCaptureProtection)
         lookup(nil as PlatformCoordinate?) { platform.geocoder.coordinate(of: "Test", completion: $0) }
         let named = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(geocoder: endpoint))
@@ -110,13 +115,11 @@ final class LinuxServicesTests: XCTestCase {
     }
 
     func testHostsHandedToTheOptionsAreInstalled() {
-        let sharing = Sharing(), host = GlassHost(), input = Platform.headless().input
+        let sharing = Sharing(), input = Platform.headless().input
         var requests: [String] = []
-        let options = LinuxServices.Options(glass: (host, .glass), sharing: sharing, hyprland: { requests.append($0); return "ok" }, input: input)
+        let options = LinuxServices.Options(sharing: sharing, hyprland: { requests.append($0); return "ok" }, input: input)
         let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: options)
         XCTAssertTrue(platform.input === input && platform.sharing is DesktopSharing)
-        XCTAssertTrue(platform.glass is LinuxGlassFactory)
-        XCTAssertTrue(platform.glass.available)
         let shared = expectation(description: "shared")
         platform.sharing.showPicker(items: [.url(URL(string: "https://example.org/")!)], relativeTo: .zero, in: NSObject(), preferredEdge: .maxY) { isShared in
             XCTAssertTrue(isShared)
@@ -126,9 +129,6 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertEqual(sharing.requests.count, 1)
         XCTAssertTrue(platform.captureProtection.setProtected(true, for: .window(0xab)))
         XCTAssertEqual(requests, ["/dispatch setprop address:0xab no_screen_share 1"])
-        let blurOnly = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(glass: (host, .blur)))
-        XCTAssertFalse(blurOnly.glass.available)
-        XCTAssertTrue(blurOnly.glass.blurEnabled)
     }
 
     func testTheNetworkPasskeysAndCaptureDevicesOfTheStartFileStayUnderPlatformCurrent() {
@@ -138,6 +138,7 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertTrue(platform.network === network && platform.passkeys === passkeys && platform.captureDevices === devices && platform.codeSigning === codeSigning && platform.callSound === callSound)
         XCTAssertTrue(platform.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])) && platform.callSound.isSupported)
         let plain = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers())
+        XCTAssertNotNil(plain.network.session(.ephemeral, handlers: PlatformSessionHandlers()))
         XCTAssertFalse(plain.network === network || plain.codeSigning === codeSigning || plain.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])) || plain.callSound === callSound || plain.callSound.isSupported)
     }
 
@@ -197,6 +198,89 @@ final class LinuxServicesTests: XCTestCase {
         Platform.install(Platform.headless())
         LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false))
         XCTAssertEqual(watching, 0)
+    }
+
+    func testTheSoundOutputStaysWhenAWindowPutsItsPlatformInFront() {
+        let native = LinuxNativeSound(served: { false }, open: { _, _, _, _ in 2 }, need: { _ in 0 }, put: { _, _, _ in 0 }, run: { _, _ in }, flush: { _ in }, gain: { _, _ in }, speed: { _, _ in },
+                                      state: { _ in 0 }, played: { _ in 0 }, close: { _ in }, watch: { _, _ in 2 }, unwatch: { _ in }, devices: { _ in 0 })
+        defer { Platform.installAudio(nil) }
+        for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
+            Platform.installAudio(nil)
+            Platform.install(Platform.headless())
+            LinuxServices.install(directory: Self.programs)
+            XCTAssertTrue(LinuxAudio.install(native))
+            Platform.install(window(Platform.current))
+            XCTAssertTrue(Platform.current.audio is LinuxAudio)
+            Platform.installAudio(nil)
+            XCTAssertFalse(Platform.current.audio is LinuxAudio)
+            XCTAssertTrue(LinuxAudio.install(native))
+            XCTAssertTrue(Platform.current.audio is LinuxAudio)
+        }
+    }
+
+    func testTheSystemProxyStaysWhenAWindowPutsItsPlatformInFront() {
+        defer { Platform.installSystemProxy(nil) }
+        for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
+            Platform.installSystemProxy(nil)
+            Platform.install(Platform.headless())
+            XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
+            XCTAssertTrue(Platform.current.systemProxy is LinuxSystemProxy)
+            Platform.install(window(Platform.current))
+            XCTAssertTrue(Platform.current.systemProxy is LinuxSystemProxy)
+            Platform.installSystemProxy(nil)
+            XCTAssertFalse(Platform.current.systemProxy is LinuxSystemProxy)
+        }
+    }
+
+    func testInstallUsesCustomSystemProxyAndResolvesThroughFollower() {
+        defer { Platform.installSystemProxy(nil) }
+        let proxy = LinuxSystemProxy(bus: nil, environment: { ["ALL_PROXY": "socks5://127.0.0.1:1080"] })
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false, systemProxy: proxy)))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === proxy)
+
+        let replacement = LinuxSystemProxy(bus: nil)
+        XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false, systemProxy: replacement)))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === proxy)
+
+        final class StaticNetwork: PlatformNetwork {
+            func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
+                queue.async { handler(PlatformNetworkPath(isConnected: true, isMetered: false, address: Data([10, 0, 0, 1]))) }
+                return PlatformBlockObservation {}
+            }
+        }
+
+        let resolved = expectation(description: "resolved")
+        let settings = UserDefaults(suiteName: "linux-proxy-test-\(UUID().uuidString)")!
+        let follower = SystemProxyFollower(service: Platform.current.systemProxy, network: StaticNetwork(), url: URL(string: "https://149.154.167.50:443/")!, settings: settings)
+        let observation = follower.observe { status in
+            if status.route == .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080)) {
+                resolved.fulfill()
+            }
+        }
+        withExtendedLifetime(observation) { wait(for: [resolved], timeout: 5) }
+    }
+
+    func testTheCodeSigningStaysWhenAWindowPutsItsPlatformInFront() {
+        let custom = UnsignedCode(verifySignature: { signature, message, algorithm, certificate in
+            (signature, message, algorithm, certificate) == (Data([1]), Data([2]), .ecdsaSHA256, Data([3]))
+        })
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(codeSigning: custom, followsTimeZone: false)))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+        Platform.install(Elsewhere(Platform.current))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+        XCTAssertTrue(Platform.current.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])))
+        XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
+        XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
+        XCTAssertFalse(Platform.current.codeSigning === custom)
+        Platform.install(Elsewhere(Platform.current))
+        XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
+        XCTAssertFalse(Platform.current.codeSigning === custom)
     }
 
     func testInstallPutsTheBaseBehindPlatformCurrent() {

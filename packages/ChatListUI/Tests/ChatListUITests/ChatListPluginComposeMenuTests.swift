@@ -1,6 +1,6 @@
-import AppKit
 import XCTest
-import LoomAppKit; import Colors
+import Colors
+import PlatformServices
 import LocalAnimations
 import LoomCore
 import LoomTelegram
@@ -33,14 +33,14 @@ final class ChatListPluginComposeMenuTests: XCTestCase {
         var opened: [String] = []
         let url = try XCTUnwrap(Bundle.module.url(forResource: "chatlist.header-control", withExtension: "loomb", subdirectory: "Loom"))
         var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = LoomTelegramLibraries.registry()
-        let view = LoomView(document: try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram)), initialState: ["presentsMenu": .bool(true)], frame: NSRect(x: 0, y: 0, width: 40, height: 40), native: context, trust: .app)
-        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 200, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView?.addSubview(view); addTeardownBlock { window.close() }
+        let view = LoomView(document: try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram)), context: context, initialState: ["presentsMenu": .bool(true)], frame: CGRect(x: 0, y: 0, width: 40, height: 40), trust: .app)
+        let window = UITestBootstrap.pointerWindow(size: CGSize(width: 200, height: 120))
+        window.mount(view); addTeardownBlock { window.close() }
 
         let group = ChatListPluginMenuGroup(items: [ChatListPluginMenuEntry(title: "Terminal", open: { opened.append("Terminal") })], more: [], moreTitle: "More")
         let items = composeMenu(plugins: [group]), menu = ChatListRowLoomMenu()
         var shown: Value?
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 10, y: 10), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let event = window.mouseEvent(.mouseDown, at: CGPoint(x: 10, y: 10))
         menu.present(items, in: view, options: LoomMenuOptions(event: event, anchor: view)) { shown = $0 }
         let records = try XCTUnwrap(shown?.asList)
         XCTAssertNil(menu.bridge.rejection)

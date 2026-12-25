@@ -1,6 +1,7 @@
 #if os(Windows)
 import WinSDK
 #endif
+import PlatformServices
 import XCTest
 @testable import HiddenSpace
 
@@ -81,7 +82,7 @@ final class HiddenSpaceStoreTests: XCTestCase {
         try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: false)
         let started = Date()
         XCTAssertThrowsError(try store.prepare()) { error in
-            XCTAssertEqual(error as? HiddenSpaceError, .lockUnavailable)
+            XCTAssertEqual(error as? PlatformFiles.LockFailure, .unavailable)
         }
         XCTAssertLessThan(Date().timeIntervalSince(started), 1)
     }

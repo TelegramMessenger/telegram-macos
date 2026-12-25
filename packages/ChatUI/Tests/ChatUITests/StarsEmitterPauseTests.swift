@@ -1,11 +1,10 @@
 import Colors
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
-import LoomUI
-import TelegramTheme
+@testable import LoomUI
 import XCTest
-import QuartzCore
 
 final class StarsEmitterPauseTests: XCTestCase {
     override func setUp() {
@@ -13,38 +12,37 @@ final class StarsEmitterPauseTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    private func emitters(_ layer: CALayer) -> [CAEmitterLayer] {
-        let own = (layer as? CAEmitterLayer).map { [$0] } ?? []
-        return own + (layer.sublayers ?? []).flatMap { emitters($0) }
+    func starChip() throws -> LoomView {
+        LoomView(document: try LoomScreenSource.bundled(id: "chat.history.drawn.reaction-flight", bundle: ChatUIResources.bundle).bundledDocument(),
+                 initialState: ["chips": [["id": "stars", "x": 5, "y": 5, "w": 58, "h": 28, "ix": 6, "iw": 20, "stars": true]]],
+                 frame: CGRect(x: 0, y: 0, width: 120, height: 60), trust: .app)
     }
 
-    private func sparkleRate(_ layer: CALayer) -> Float {
-        emitters(layer).reduce(0) { total, emitter in
-            total + emitter.birthRate * (emitter.emitterCells ?? []).reduce(0) { $0 + $1.birthRate }
-        }
+    private func particles(_ runtime: LoomRuntime) -> [Element] {
+        var found: [Element] = []
+        runtime.root.forEachDescendant { if $0.kind == .particles { found.append($0) } }
+        return found
     }
 
-    func testStarReactionChipDrawsItsSparkles() throws {
-        let bundle = try XCTUnwrap(Bundle(url: try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("ChatUI_ChatUI.bundle")))
-        let view = LoomView(document: try LoomScreenSource.bundled(id: "chat.history.drawn.reaction-flight", bundle: bundle).bundledDocument(),
-                            initialState: ["chips": [["id": "stars", "x": 5, "y": 5, "w": 58, "h": 28, "ix": 6, "iw": 20, "stars": true]]],
-                            frame: CGRect(x: 0, y: 0, width: 120, height: 60), trust: .app)
-        let star = TelegramThemeHooks.shared.image(.starReactionParticle).precomposed(.white, scale: 2)
-        view.theme = LoomTheme(colors: [:], isDark: false, images: { $0 == "theme:star_reaction_particle:white" ? star : nil })
+    func testStarReactionChipAsksForItsSparkles() throws {
+        let view = try starChip()
         view.updateNow()
-        let emitter = try XCTUnwrap(emitters(try XCTUnwrap(view.layer)).first), cell = try XCTUnwrap(emitter.emitterCells?.first)
-        XCTAssertTrue(emitter.frame.size == CGSize(width: 68, height: 38) && emitter.emitterSize.width == 68 * 0.7 && emitter.emitterShape == .circle)
-        XCTAssertTrue(cell.birthRate == 20 && cell.lifetime == 1.5 && cell.velocity == 10 && cell.contents != nil)
+        let sparkles = try XCTUnwrap(particles(view.runtime).first), values = sparkles.style.particles
+        let cell = LoomParticleCell(values, image: sparkles.style.image)
+        XCTAssertEqual(view.rect(of: sparkles).size, CGSize(width: 68, height: 38))
+        XCTAssertEqual(LoomParticles.area(values, in: CGSize(width: 68, height: 38)).size.width, 68 * 0.7, accuracy: 0.001)
+        XCTAssertTrue(cell.birthRate == 20 && cell.lifetime == 1.5 && cell.velocity == 10 && cell.image == "theme:star_reaction_particle:white")
     }
 
-    func testGiftStatusEmitterStopsWhenNotPlaying() {
+    func testGiftStatusStarsAreBornOnlyWhilePlaying() throws {
         let stars = StarsEffectLayer()
-        stars.update(color: PlatformColor(.systemYellow), size: CGSize(width: 25, height: 25))
-        XCTAssertFalse(emitters(stars.layer).isEmpty)
-        XCTAssertGreaterThan(sparkleRate(stars.layer), 0)
+        stars.update(color: PlatformColor(0xffcc00), size: CGSize(width: 25, height: 25))
+        let host = try XCTUnwrap(stars.layer.sublayers?.lazy.compactMap { ($0 as? LoomLayerHostRootLayer)?.host }.first)
+        func births() throws -> Double { LoomParticleCell(try XCTUnwrap(particles(host.runtime).first).style.particles, image: "").birthRate }
+        XCTAssertGreaterThan(try births(), 0)
         stars.isPlaying = false
-        XCTAssertEqual(sparkleRate(stars.layer), 0)
+        XCTAssertEqual(try births(), 0)
         stars.isPlaying = true
-        XCTAssertGreaterThan(sparkleRate(stars.layer), 0)
+        XCTAssertGreaterThan(try births(), 0)
     }
 }

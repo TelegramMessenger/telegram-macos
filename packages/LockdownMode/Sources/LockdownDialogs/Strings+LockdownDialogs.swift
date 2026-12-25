@@ -7,6 +7,10 @@ enum L {
         static func messageDeleteForMeAndPerson(_ p1: String) -> String { Localization.translate(key: "Chat.Message.DeleteForMeAndPerson", hash: 0x90c44c9fcff1f2ae, [p1]) }
     }
 
+    enum confirm {
+        static var delete: String { Localization.translate(key: "Confirm.Delete", hash: 0xd9604f619aeb5782) }
+    }
+
     enum lockdown {
         static var blockedBots: String { Localization.translate(key: "Lockdown.Blocked.Bots", hash: 0xf851775695ed014c) }
         static var blockedDestructiveActions: String { Localization.translate(key: "Lockdown.Blocked.DestructiveActions", hash: 0x1b0a53df01adf11b) }

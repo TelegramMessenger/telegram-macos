@@ -1,15 +1,26 @@
 import Foundation
 import PlatformServices
 
+extension WindowsRect {
+    var windowBounds: PlatformWindowBounds {
+        PlatformWindowBounds(left: Double(left), top: Double(top), right: Double(right), bottom: Double(bottom))
+    }
+}
+
+extension WindowsMonitor: PlatformMonitor {
+    package var identifier: String { devicePath }
+    package var windowBounds: PlatformWindowBounds { bounds.windowBounds }
+}
+
 /// Maps Windows monitors, in physical pixels with y down, to screens in logical pixels with y up from the bottom of the primary screen.
 public struct WindowsDisplayLayout: Equatable {
     public let screens: [PlatformScreen]
     private let monitors: [WindowsMonitor]
 
     public init(_ monitors: [WindowsMonitor]) {
-        let monitors = Self.ordered(monitors.filter { !$0.bounds.isEmpty }, by: \.self)
-        let origins = Self.origins(monitors)
-        let ids = Self.displayIDs(monitors)
+        let monitors = WindowsMonitor.ordered(monitors, by: \.self)
+        let origins = Self.separated(Self.origins(monitors), monitors)
+        let ids = WindowsMonitor.displayIDs(monitors)
         let height = monitors.first.map { CGFloat($0.bounds.height) / $0.scale } ?? 0
         self.monitors = monitors
         screens = monitors.indices.map { index in
@@ -41,29 +52,7 @@ public struct WindowsDisplayLayout: Equatable {
     }
 
     private func index(for window: WindowsRect) -> Int? {
-        let bounds = PlatformWindowBounds(left: Double(window.left), top: Double(window.top), right: Double(window.right), bottom: Double(window.bottom))
-        let screens = monitors.map { PlatformWindowBounds(left: Double($0.bounds.left), top: Double($0.bounds.top), right: Double($0.bounds.right), bottom: Double($0.bounds.bottom)) }
-        return PlatformWindowBounds.screenIndex(for: bounds, in: screens)
-    }
-
-    static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> WindowsMonitor) -> [Display] {
-        let sorted = displays.sorted {
-            let (a, b) = (monitor($0), monitor($1))
-            return (a.bounds.left, a.bounds.top, a.devicePath) < (b.bounds.left, b.bounds.top, b.devicePath)
-        }
-        guard let primary = sorted.firstIndex(where: { monitor($0).isPrimary }) ?? sorted.firstIndex(where: { monitor($0).bounds.contains(x: 0, y: 0) }) else { return sorted }
-        return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
-    }
-
-    private static func displayIDs(_ monitors: [WindowsMonitor]) -> [UInt32] {
-        var ids = [UInt32](repeating: 0, count: monitors.count)
-        var used: Set<UInt32> = []
-        for index in monitors.indices.sorted(by: { monitors[$0].devicePath < monitors[$1].devicePath }) {
-            var id = monitors[index].devicePath.lowercased().utf8.reduce(2_166_136_261 as UInt32) { ($0 ^ UInt32($1)) &* 16_777_619 }
-            while !used.insert(id).inserted { id &+= 1 }
-            ids[index] = id
-        }
-        return ids
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors.map(\.windowBounds))
     }
 
     private static func frame(_ rect: WindowsRect, on monitor: WindowsMonitor, origin: CGPoint, topY: CGFloat) -> CGRect {
@@ -118,6 +107,24 @@ public struct WindowsDisplayLayout: Equatable {
             }
         }
         return origins
+    }
+
+    private static func separated(_ origins: [CGPoint], _ monitors: [WindowsMonitor]) -> [CGPoint] {
+        var frames = zip(origins, monitors).map { CGRect(origin: $0, size: CGSize(width: CGFloat($1.bounds.width) / $1.scale, height: CGFloat($1.bounds.height) / $1.scale)) }
+        var isMoving = true
+        while isMoving {
+            isMoving = false
+            for (a, first) in monitors.enumerated() {
+                for (b, second) in monitors.enumerated() {
+                    let right = NSMaxX(frames[a]) - NSMinX(frames[b]), down = NSMaxY(frames[a]) - NSMinY(frames[b])
+                    let isRight = first.bounds.right <= second.bounds.left, isBelow = first.bounds.bottom <= second.bounds.top
+                    guard isRight || isBelow, min(right, down, NSMaxX(frames[b]) - NSMinX(frames[a]), NSMaxY(frames[b]) - NSMinY(frames[a])) > 0.01 else { continue }
+                    if isRight, !isBelow || right <= down { frames[b].origin.x = NSMaxX(frames[a]) } else { frames[b].origin.y = NSMaxY(frames[a]) }
+                    isMoving = true
+                }
+            }
+        }
+        return frames.map { CGPoint(x: $0.origin.x - frames[0].origin.x, y: $0.origin.y - frames[0].origin.y) }
     }
 
     private static func offset(of child: WindowsMonitor, from parent: WindowsMonitor) -> CGPoint? {

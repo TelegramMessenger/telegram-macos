@@ -1,3 +1,4 @@
+import AppWiring
 import Foundation
 import MetalEngine
 import PlatformServices
@@ -9,23 +10,17 @@ import TelegramCoreBackend
 import SwiftSignalKit
 import FeatureScreensUI
 import TelegramMedia
-import AvatarEditorUI
-import CallsUI
 import ChatHistoryModel
 import ChatListUI
 import ChatModeTypes
 import ChatUI
 import GalleryUI
-import GroupCallScreenUI
 import HostedRows
 import HTMLBubbles
-import ImageCanvasUI
 import InputDataUI
 import LockdownMode
 import PeerInfoUI
 import PeerMediaUI
-import PreviewSenderUI
-import PeerModerationUI
 import StarsUI
 import StoriesUI
 import TelegramContext
@@ -170,257 +165,13 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
     }
 }
 
-extension PeerMediaPhotosPage: @retroactive PeerInfoMediaPhotosSearchable {
-
-}
-
-extension StoryMediaSession: @retroactive PeerMediaMyStoriesPage, @retroactive PeerInfoStoryMediaController {
-    public func setPeerInfoProfileTheme(_ colors: PeerInfoStoryMediaColors?) {
-        setProfileTheme(colors.map {
-            StoryMediaColors(
-                text: storyMediaHex($0.textColor),
-                grayText: storyMediaHex($0.grayTextColor),
-                accent: storyMediaHex($0.accentColor),
-                background: storyMediaHex($0.backgroundColor),
-                selectedImage: $0.selectedImage
-            )
-        })
-    }
-}
-
-private func storyMediaHex(_ color: PlatformColor) -> String {
-    let rgb = color.sRGB
-    let r = Int((rgb.redComponent * 255).rounded()), g = Int((rgb.greenComponent * 255).rounded()), b = Int((rgb.blueComponent * 255).rounded()), a = Int((rgb.alphaComponent * 255).rounded())
-    return String(format: "#%02x%02x%02x%02x", r, g, b, a)
-}
-
-private func peerInfoVideoAvatarState(_ state: VideoAvatarGeneratorState) -> PeerInfoVideoAvatarState {
-    switch state {
-    case let .start(thumb): return .start(thumb: thumb)
-    case let .progress(progress): return .progress(progress)
-    case let .complete(thumb, video, keyFrame): return .complete(thumb: thumb, video: video, keyFrame: keyFrame)
-    case .error: return .error
-    }
-}
-
-func peerMediaProfileColors(_ arguments: LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> {
-    let colors: Signal<PeerInfoRowTheme?, NoError> = arguments.native("colors") ?? .single(nil)
-    return colors |> map { $0.map { PeerMediaProfileColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground,
-                                                           grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) } }
-}
-
-private func matchingProfileMusicController(_ controller: AnyObject?, peerId: PeerId, accountId: AccountRecordId) -> APProfileSavedController? {
-    guard let controller = controller as? APProfileSavedController, controller.peer.id == peerId, controller.account.id == accountId else {
-        return nil
-    }
-    return controller
-}
-
-private func showPeerInfoProfileMusicPlayerList(
-    _ context: any AccountContextProtocol,
-    _ peer: EnginePeer,
-    _ musicFile: TelegramMediaFile,
-    _ savedMusic: ProfileSavedMusicContext.State?,
-    _ profileSavedMusic: ProfileSavedMusicContext
-) {
-    let context = context as! AccountContext
-    guard let controller = context.sharedContext.getAudioPlayer() as? APProfileSavedController,
-          controller.profileMusicContext === profileSavedMusic,
-          controller.account.id == context.account.id else { return }
-    LoomScreens.present("audio.profileplayer", context: context, native: ["player": controller, "profile": (peer, musicFile)])
-}
-
-private func activePeerInfoProfileMusic(_ context: any AccountContextProtocol, _ peerId: PeerId) -> (state: ProfileSavedMusicContext.State?, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)? {
-    let context = context as! AccountContext
-    guard let controller = matchingProfileMusicController(context.sharedContext.getAudioPlayer(), peerId: peerId, accountId: context.account.id) else {
-        return nil
-    }
-    var playing: TelegramMediaFile?
-    if let entry = controller.currentSong?.entry, case let .savedMusic(reference, _) = entry { playing = reference.media }
-    return (controller.currentState, controller.profileMusicContext, playing)
-}
-
-func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?, onError: @escaping () -> Void) {
-    guard let activeCall = current else {
-        createVoiceChat(context: context, peerId: peerId, canBeScheduled: true)
-        return
-    }
-    let join: (PeerId, Date?, Bool) -> Void = { joinAs, _, _ in
-        _ = requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: activeCall, initialInfo: nil, joinHash: nil, reference: nil).start(next: { result in
-            switch result {
-            case let .samePeer(callContext), let .success(callContext): applyGroupCallResult(context.sharedContext, callContext)
-            default: onError()
-            }
-        })
-    }
-    if let callJoinPeerId {
-        join(callJoinPeerId, nil, false)
-    } else { selectGroupCallJoiner(context: context, peerId: peerId, completion: join, waiting: peerInfoActionWait(link: true)) }
-}
-
-private func installPeerInfoChannelAppActions() {
-    AppActions.register(.peerInfoMakeInviteLinksManager) { context, peerId in
-        guard let store = (context as? AccountContext)?.loomAppData.inviteLinkStore(peerId, adminId: nil) else { return nil }
-        return (store, store.state |> map { LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1 ? $0.totalCount : $0.effectiveCount })
-    }
-}
-
-private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> LoomScreenModal? {
-    let data = request.existingData?.unwrap(as: EditedImageData.self) ?? EditedImageData(originalUrl: request.url)
-    let options = EditImageCanvasOptions(
-        onCancelled: request.onCancelled,
-        exportImage: { updatedPaintings, updatedEntities, isCurrent, completion in
-            guard request.beginExport() else {
-                completion(false)
-                return EmptyDisposable
-            }
-            var editedData = data
-            editedData.paintings = updatedPaintings
-            editedData.entities = updatedEntities
-            var applied = false
-            var finished = false
-            let new = EditedImageData.generateNewUrl(data: editedData, selectedRect: CGRect(origin: .zero, size: request.image.size), selectedImageSize: request.image.size, allowsAnimation: true) |> deliverOnMainQueue |> afterDisposed {
-                Queue.mainQueue().justDispatch {
-                    finished = true
-                    request.updatePreview(nil)
-                    request.finishRendering(applied)
-                }
-            }
-            let subscription = DisposableSet()
-            request.setDisposable(subscription)
-            request.startRendering {
-                if request.retryEditing() { completion(false) }
-            }
-            if editedData.hasAnimatedStickers {
-                let preview: Signal<CGImage, NoError> = Signal { subscriber in
-                    subscriber.putNext(editedData.makeImage(request.image, interface: false))
-                    subscriber.putCompletion()
-                    return EmptyDisposable
-                } |> runOn(resourcesQueue) |> deliverOnMainQueue
-                subscription.add(preview.start(next: { preview in
-                    guard !finished else { return }
-                    request.updatePreview(preview)
-                }))
-            }
-            subscription.add(request.analyticsContext.preservingPresentation(new).start(next: { result in
-                guard case let .success(new) = result, isCurrent() else {
-                    if request.retryEditing() { completion(false) }
-                    return
-                }
-                let wrapped = editedData.hasntData ? nil : OpaqueEditedImageData(editedData)
-                guard request.applyResult(new, wrapped) else { return }
-                applied = true
-                completion(true)
-            }))
-            return subscription
-        },
-        alone: true,
-        analyticsContext: request.analyticsContext
-    )
-    return makeImageCanvas(request.image, context: request.context, actions: data.paintings, entities: data.entities, options: options) { _, _ in } as? LoomScreenModal
-}
-
-private func installPreviewSenderEditorAppActions() {
-    var previewImageEditorHooks = PreviewSenderImageEditorHooks()
-    previewImageEditorHooks.originalUrl = { $0.unwrap(as: EditedImageData.self)?.originalUrl }
-    previewImageEditorHooks.paint = makePreviewPaintEditor
-    previewImageEditorHooks.editVideo = { context, url, edited, analytics, cancelled, completion in
-        makeVideoEditor(context: context, url: url, edited: edited as? EditedVideoData, analytics: analytics, onCancelled: cancelled, completion: completion)
-    }
-    PreviewSenderImageEditorHooks.install(previewImageEditorHooks)
-}
-
 func installPeerInfoUIHooks() {
-    var hooks = PeerInfoUIHooks(
-        showProfileMusicPlayerList: showPeerInfoProfileMusicPlayerList,
-        activeProfileMusic: activePeerInfoProfileMusic
-    )
-    hooks.members = { context, source in
-        guard let context = context as? AccountContext else { return nil }
-        let manager = context.peerChannelMemberCategoriesContextsManager
-        let peerId = source.peerId
-        return context.loomAppData.memberList(peerId: peerId, rows: source.rows,
-            loadMore: { [weak source] in source?.loadMore() },
-            refresh: { [weak source] in source?.refresh($0, run: $1) },
-            remove: { [weak source] in source?.remove($0, peer: $1, request: $2, failed: $3) },
-            ban: { manager.updateMemberBannedRights(peerId: peerId, memberId: $0, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)) })
+    AppHooks.installProfile(AccountContext.self) { hooks in
+        hooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
+        hooks.profileGiftDropSupportsClubLighting = { MetalProfileGiftDropLayer.supportsClubLighting }
+        hooks.makeProfileGiftDropSurface = { MetalProfileGiftDropLayer.isAvailable ? MetalProfileGiftDropLayer(pass: $0) : nil }
+        hooks.makeProfileGiftSymbolAtlas = { MetalProfileGiftDropLayer.symbolAtlas($0) }
     }
-    hooks.startProfileMusic = { context, peer, profileSavedMusic, musicFile, savedMusic in
-        let controller = APProfileSavedController(context: context, peer: peer, profileMusicContext: profileSavedMusic, selectedFile: musicFile, baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate)
-        controller.show()
-        controller.start()
-        showPeerInfoProfileMusicPlayerList(context, peer, musicFile, savedMusic, profileSavedMusic)
-    }
-    hooks.profileMusicPlayback = { context, peerId in
-        let context = context as! AccountContext
-        let accountId = context.account.id
-        return context.sharedContext.inlineAudioController |> mapToSignal {
-            matchingProfileMusicController($0, peerId: peerId, accountId: accountId)?.playbackPlayer ?? .single(nil)
-        }
-    }
-    hooks.profileMusicTrack = { context, peerId in
-        let context = context as! AccountContext
-        let accountId = context.account.id
-        return context.sharedContext.inlineAudioController |> deliverOnMainQueue |> mapToSignal { controller -> Signal<ProfileMusicTrack?, NoError> in
-            guard let controller = matchingProfileMusicController(controller, peerId: peerId, accountId: accountId) else { return .single(nil) }
-            return controller.playbackPlayer |> deliverOnMainQueue |> mapToSignal { [weak controller] player -> Signal<ProfileMusicTrack?, NoError> in
-                guard let player, case let .savedMusic(reference, _)? = controller?.currentSong?.entry else { return .single(nil) }
-                return player.status |> map { ProfileMusicTrack(file: reference.media, playing: $0.status == .playing && $0.generationTimestamp > 0) }
-            }
-        }
-    }
-    hooks.makeVoiceChat = openVoiceChat
-    hooks.startPhoneCall = { context, peerId, isVideo in
-        phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue |> afterNext { applyUIPCallResult(context, $0) } |> map { _ in }
-    }
-    hooks.addBotAsMember = { context, bot, group, added, failed in
-        let request = addBotAsMember(context: context, peer: bot, to: group)
-        _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
-    }
-    hooks.webAppLocationPermission = { webAppPermissionsState(context: $0, peerId: $1) |> map { $0?.location?.isAllowed } }
-    hooks.toggleWebAppLocationPermission = { context, peerId in
-        _ = updateWebAppPermissionsStateInteractively(context: context, peerId: peerId) { current in
-            WebAppPermissionsState(location: WebAppPermissionsState.Location(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
-        }.start()
-    }
-    hooks.makeMediaPhotosPage = { PeerMediaPhotosPage() }
-    hooks.openForum = { ForumUI.open($0, addition: $1, context: $2) }
-    hooks.selectReportReason = reportReasonSelector(context:)
-    hooks.selectVideoAvatar = { context, path, localize, signal, confirm in
-        selectVideoAvatar(context: context, path: path, localize: localize, signal: { signal($0 |> map(peerInfoVideoAvatarState)) }, confirm: confirm)
-    }
-    hooks.showAvatarConstructor = { context, photo, video in
-        presentAvatarConstructor(context: context) { makeAvatarVideo($0, updatePhoto: photo, updateVideo: { video($0 |> map(peerInfoVideoAvatarState)) }) }
-    }
-    hooks.isChatControllerForPeer = { controller, peerId, requireNoThread in
-        guard let chat = ChatController.binding(controller) else { return false }
-        return requireNoThread ? (chat.chatLocation.peerId == peerId && chat.chatLocation.threadId == nil) : chat.chatInteraction.peerId == peerId
-    }
-    hooks.triggerChatTranslation = { controller in
-        guard let chat = ChatController.binding(controller), let to = chat.chatInteraction.presentation.translateState?.to else { return }
-        chat.chatInteraction.translateTo(to)
-    }
-    hooks.openChatSearch = { ChatController.binding($0)?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }
-    hooks.showInlineAudioPlayerInChat = { navigation, controller in
-        guard let chat = ChatController.binding(navigation.stack.first { ChatController.binding($0) != nil }) else { return false }
-        chat.showInlineAudioPlayer(controller)
-        return true
-    }
-    hooks.profileMedia = { context, peer, bot, archive in
-        (context as? AccountContext)?.loomAppData.profileMediaSources(peer: peer, bot: bot, archive: archive)
-    }
-    hooks.selectionRestriction = MessageActionsRestriction.text
-    hooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
-    hooks.addCaptureExclusion = { accountCaptureExclusionManager(for: $0)?.addExclusion(for: $1, view: $2) }
-    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: $2) } }
-    hooks.diceAnimationEffect = { $0.diceCache.animationEffect(for: $1) }
-    hooks.profileGiftDropSupportsClubLighting = { MetalProfileGiftDropLayer.supportsClubLighting }
-    hooks.makeProfileGiftDropSurface = { MetalProfileGiftDropLayer.isAvailable ? MetalProfileGiftDropLayer(pass: $0) : nil }
-    hooks.makeProfileGiftSymbolAtlas = { MetalProfileGiftDropLayer.symbolAtlas($0) }
-    PeerInfoUIHooks.install(hooks)
-    installPeerInfoChannelAppActions()
-    installPreviewSenderChatHooks()
-    installPreviewSenderEditorAppActions()
 }
 
 private final class MetalProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject, ProfileGiftDropSurface {
@@ -523,5 +274,3 @@ private final class MetalProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEng
         return texture
     }
 }
-
-extension GiftAlbumAssets: PeerInfoGiftAlbums {}

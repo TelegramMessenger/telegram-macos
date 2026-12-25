@@ -275,7 +275,8 @@ func pageResolvedAvatar(avatar, photo, video) = avatar == nil ? nil : [...avatar
 ]
 
 func pageScrolledAvatar(avatar) = avatar == nil || avatar.scroll == nil ? avatar
-    : [...avatar, "scroll": [...avatar.scroll, "offset": pageScroll], "scale": headerAvatarScale([...avatar.scroll, "offset": pageScroll, "pull": 0]), "fraction": headerPhotoFraction([...avatar.scroll, "offset": pageScroll])]
+    : avatar.scroll.unique != true ? [...avatar, "scale": headerAvatarScale([...avatar.scroll, "offset": 0, "pull": 0]), "fraction": 0]
+    : [...avatar, "scale": headerAvatarScale([...avatar.scroll, "offset": 0, "pull": 0]), "fraction": headerPhotoFraction([...avatar.scroll, "offset": pageScroll])]
 
 func pageHeaderLayout(raw) {
     let layout = raw.layout
@@ -940,7 +941,7 @@ component AccessibleInfoCard(row, ax, colored) {
 ZStack(alignment: .topLeading) {
     if profileBackdrop != nil {
         ZStack(alignment: .topLeading) {
-            ProfileViewportBackdrop(d: profileBackdrop, fade: profilePatternFade)
+            ProfileViewportBackdrop(d: profileBackdrop, scroll: pageScroll, fade: profilePatternFade)
         }.frame(width: profileBackdrop.viewportW, height: profileBackdrop.viewportH).clip()
     }
     ScrollView {
@@ -1029,7 +1030,7 @@ ZStack(alignment: .topLeading) {
         if header != nil && (hasPinned ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
             let identity = hasPinned ? pinnedHeaderIdentity : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
             HeaderIdentity(record: identity, width: header.width, height: header.viewportH ?? header.height,
-                           visible: hasPinned || headerOverlays, scroll: pageScroll, home: header.top)
+                           visible: hasPinned || headerOverlays, scroll: pageScroll, home: header.top, anchor: hasPinned ? pinnedHeaderIdentity : inlineHeaderIdentity)
         }
     }.fillWidth().fillHeight().aboveNatives()
     if giftOrbit && header != nil {

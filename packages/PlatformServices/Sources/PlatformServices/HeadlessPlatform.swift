@@ -24,16 +24,21 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let input: PlatformInput
     let network: PlatformNetwork
     let passkeys: PlatformPasskeys
-    let glass: PlatformGlassFactory
+    let glass: PlatformGlassFactory = HeadlessGlass()
     let geocoder: PlatformGeocoder
     let captureProtection: PlatformCaptureProtection
     let screenSharing: PlatformScreenSharing?
-    let codeSigning: PlatformCodeSigning
+    private let ownCodeSigning: PlatformCodeSigning?
+    var codeSigning: PlatformCodeSigning { ownCodeSigning ?? Platform.installedCodeSigning ?? UnsignedCode() }
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
-    var audio: PlatformAudio
+    private let ownAudio: PlatformAudio?
+    var audio: PlatformAudio { ownAudio ?? Platform.installedAudio ?? UnavailableAudio() }
+    private let ownSystemProxy: PlatformSystemProxy?
+    var systemProxy: PlatformSystemProxy { ownSystemProxy ?? Platform.installedSystemProxy ?? NoopSystemProxy() }
     let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
+    private let films: PlatformFilms?
     private let ownModelPreview: PlatformModelPreview?
     var modelPreview: PlatformModelPreview? { ownModelPreview ?? Platform.modelPreview }
     let webViews: PlatformWebViews?
@@ -52,9 +57,10 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
          videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
-         geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
+         geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
          captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
-         modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil) {
+         modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
+         systemProxy: PlatformSystemProxy? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -69,17 +75,18 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.mediaControls = mediaControls
         self.videoEncoder = videoEncoder
         self.speech = speech
-        self.audio = audio ?? UnavailableAudio()
+        ownAudio = audio
+        ownSystemProxy = systemProxy
         self.callSound = callSound ?? UnavailableCallSound()
         self.videoMedia = videoMedia
+        self.films = films
         ownModelPreview = modelPreview
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
         self.geocoder = geocoder ?? UnavailableGeocoder()
         self.sharing = sharing ?? HeadlessFilePanels()
-        self.glass = glass ?? HeadlessGlass()
         self.captureProtection = captureProtection ?? UnavailableCaptureProtection()
-        self.codeSigning = codeSigning ?? UnsignedCode()
+        ownCodeSigning = codeSigning
         self.screenSharing = screenSharing
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
@@ -91,6 +98,12 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
     func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { videoEncoder?(configuration) }
+
+    var mediaEditing: PlatformMediaEditing? { films?.mediaEditing }
+    func makeMediaPlayer() -> PlatformMediaPlayer? { films?.makeMediaPlayer() }
+    func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { films?.makeLoopingVideoPlayer(url: url, range: range) }
+    func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { films?.makeVideoEditSession(url: url) }
+    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { films?.makeVideoFileExport(request) }
 
     func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime) -> PlatformMediaSample? {
         videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)
@@ -186,7 +199,6 @@ public final class MemoryPasteboard: PlatformPasteboard {
         }
     }
 
-    public func clearContents() -> Int { declareTypes([]) }
     public func declareTypes(_ types: [PlatformPasteboardType]) -> Int { replace(types, urls: []) }
 
     private func replace(_ types: [PlatformPasteboardType], urls: [URL]) -> Int {
@@ -204,10 +216,6 @@ public final class MemoryPasteboard: PlatformPasteboard {
             for type in types where !declared.contains(type) { declared.append(type) }
             return count
         }
-    }
-
-    public func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
-        setData(Data(string.utf8), forType: type)
     }
 
     public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {

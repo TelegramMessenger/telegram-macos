@@ -22,7 +22,7 @@ public final class SampleBufferLayer {
     }
 
     func show(_ sample: MediaDecodeSampleBuffer) {
-        #if !canImport(AVFoundation)
+        #if !canImport(AVFoundation) || LOOM_PORTABLE
         video?.mark(sample, display: .immediate, resetsDecoder: false)
         #endif
         video?.enqueue(sample)

@@ -7,7 +7,7 @@ private final class WeakAnalyticsMediaSubmissionGroup {
     }
 }
 
-public final class AnalyticsMediaJourney: AnalyticsRevocable {
+public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
     public typealias Spec = AnalyticsFlows.ChatMediaCompose
 
     private enum Stage {
@@ -22,9 +22,9 @@ public final class AnalyticsMediaJourney: AnalyticsRevocable {
         case skipped
     }
 
-    private let scope: AnalyticsScope?
+    let scope: AnalyticsScope?
     private let context: AnalyticsContext
-    private var flow: AnalyticsFlow<Spec>?
+    var flow: AnalyticsFlow<Spec>?
     private var stage: Stage?
     private var hasAttachments = false
     private var retryCount = 0
@@ -195,10 +195,7 @@ public final class AnalyticsMediaJourney: AnalyticsRevocable {
     }
 
     public func discard() {
-        scope?.policy.sync {
-            revokeAnalytics()
-            scope?.removeObserver(self)
-        }
+        endObservation()
     }
 
     fileprivate func complete(part: Int, result: Spec.SubmissionResult?) {
@@ -262,14 +259,6 @@ public final class AnalyticsMediaJourney: AnalyticsRevocable {
                 finish(.fail)
             }
         }
-    }
-
-    private func finish(_ outcome: AnalyticsFlowOutcome) {
-        let flow = self.flow
-        self.flow = nil
-        revokeAnalytics()
-        scope?.removeObserver(self)
-        flow?.finish(outcome)
     }
 
     func revokeAnalytics() {

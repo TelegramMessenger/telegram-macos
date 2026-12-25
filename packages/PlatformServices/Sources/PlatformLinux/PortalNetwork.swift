@@ -1,5 +1,8 @@
 import Foundation
 import PlatformServices
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct PortalNetworkStatus: Equatable {
     public static let localOnly: UInt32 = 1
@@ -51,6 +54,12 @@ public final class PortalNetwork: PlatformNetwork {
         read()
         return watch
     }
+
+    #if canImport(FoundationNetworking)
+    public func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? {
+        PortableNetworkSession.make(configuration, handlers: handlers)
+    }
+    #endif
 
     private static func ask(again pauses: ArraySlice<TimeInterval>, in round: Int, of rounds: Rounds, on queue: DispatchQueue,
                             schedule: @escaping (DispatchQueue, TimeInterval, @escaping () -> Void) -> Void, _ read: @escaping () -> Void) {

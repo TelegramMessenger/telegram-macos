@@ -179,7 +179,7 @@ struct ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
             }
             return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.subscribers, icon: theme.icons[.peerInfoMembers], type: .nextCount(count), viewType: viewType, action: arguments.members, customTheme: actionCardTheme)
         case let .admins(count):
-            if !editorTitle.isEmpty { return editorAction(initialSize, arguments.admins) }
+            if editActionKind == .row || placement.role["contactMode"] != nil { return editorAction(initialSize, arguments.admins) }
             return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.administrators, icon: theme.icons[.peerInfoAdmins], type: .nextCount(count), viewType: viewType, action: arguments.admins, customTheme: actionCardTheme)
         case .recent:
             if editActionKind == .row { return editorAction(initialSize, arguments.eventLog) }

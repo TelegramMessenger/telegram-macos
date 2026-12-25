@@ -30,7 +30,7 @@ public struct MediaRenderHooks {
     public let toggleInteractiveFetchPaused: (any AccountContextProtocol, String, Bool) -> Void
     public let fetchStatus: (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError>
     public let presentStickerPreview: (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool
-    public let makeLottieRendererFromData: (Data, Int32?, Int) -> MediaLottieRenderer?
+    public var makeLottieRendererFromData: (Data, Int32?, Int) -> MediaLottieRenderer?
 
     public init(interactiveSymbolData: @escaping (String, Bool) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .complete() },
                 savePanel: @escaping (String, String, PlatformWindow, String?) -> Void = { _, _, _, _ in },

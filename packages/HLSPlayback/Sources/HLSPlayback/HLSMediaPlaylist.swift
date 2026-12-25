@@ -257,14 +257,6 @@ public struct HLSMediaPlaylist: Equatable {
         }
         return 0 ..< max(upperBound, self.initSegment.upperBound)
     }
-    
-    // Bytes from the start of the resource to the end of the first segment that holds any media.
-    public func firstFrameRange() -> Range<Int64>? {
-        guard let segment = self.segments.first(where: { $0.duration > 0.0 }) else {
-            return nil
-        }
-        return 0 ..< max(segment.byteRange.upperBound, self.initSegment.upperBound)
-    }
 }
 
 private struct PlaylistLines {

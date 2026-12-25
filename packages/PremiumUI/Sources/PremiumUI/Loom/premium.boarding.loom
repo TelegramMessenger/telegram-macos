@@ -18,7 +18,8 @@ import messages
 import navigate
 import premium
 import entities from "telegram:entities"
-import perks from "./premium-perk-copy.loom"
+import markdown from "telegram:markdown"
+import perks from "telegram:perks"
 import ui
 
 state boardingSource = nil
@@ -72,7 +73,7 @@ func initialPerk(source) =
     startsWith(source, "stories__") ? "stories" :
     source == "premium_emoji" ? "animated_emoji" :
     source == "noforwards" ? "pm_noforwards" :
-    source == "business" || perkAssets()[source] == nil ? nil : source
+    source == "business" || perks.perkIcon(source) == "" ? nil : source
 
 func premiumPerks() {
     let ids = perkIds(false)
@@ -118,18 +119,6 @@ func headerPlan(h) = boardingHeaderPlan(["source": data.source, "premium": data.
 
 func titleValues(text, h) = join(map(split(text, "{{name}}"), part => replace(part, "{{pack}}", h.pack ?? "")), h.name ?? "")
 
-func titleLinkRuns(part) {
-    let label = split(part, "](")
-    let tail = split(join(slice(label, 1, count(label)), "]("), ")")
-    return count(label) < 2 || count(tail) < 2 ? [["text": "[" + part]] :
-        [["text": first(label), "link": first(tail)], ["text": join(slice(tail, 1, count(tail)), ")")]]
-}
-
-func titleRuns(template) {
-    let parts = split(template, "[")
-    return reduce(slice(parts, 1, count(parts)), [["text": first(parts) ?? ""]], (runs, part) => runs + titleLinkRuns(part))
-}
-
 func titleEmojiSpans(text, weight, emoji) {
     let parts = split(text, "🤡")
     let size = weight == "bold" ? 13 : 15
@@ -137,15 +126,14 @@ func titleEmojiSpans(text, weight, emoji) {
         (part == "" ? [] : [["text": part, "size": size, "weight": weight]]))
 }
 
-func titleRunSpans(run, h, kind) {
-    let parts = split(run.text, "**")
-    return run.link != nil ? [["text": titleValues(run.text, h), "size": 15, "weight": "medium", "color": "avatarViolet", "link": kind == "pack" || run.link == "" ? "pack" : run.link]] :
-        reduce(parts, [], (spans, part, i) => spans + titleEmojiSpans(titleValues(part, h), i % 2 == 1 && i < count(parts) - 1 ? "bold" : "medium", kind == "pack" ? h.packEmoji : nil))
-}
+func titleRunSpans(run, h, kind) = run.link != nil
+    ? [[...run, "text": titleValues(run.text, h), "link": kind == "pack" || run.link == "" ? "pack" : run.link]]
+    : titleEmojiSpans(titleValues(run.text, h), run.weight, kind == "pack" ? h.packEmoji : nil)
 
 func linkedTitle(h) {
     let plan = headerPlan(h)
-    return plan.title == nil ? nil : reduce(titleRuns(plan.title), [], (spans, run) => spans + titleRunSpans(run, h, plan.kind))
+    let style = ["base": ["size": 15, "weight": "medium"], "bold": ["weight": "bold"], "link": ["weight": "medium", "color": "avatarViolet"]]
+    return plan.title == nil ? nil : reduce(markdown.spans(plan.title, style), [], (spans, run) => spans + titleRunSpans(run, h, plan.kind))
 }
 
 func headerTitle(h) =
@@ -168,21 +156,9 @@ func headerInfo(h) =
 
 func statusSpans() = entities.spans(data.statusText, data.statusEntities, ["linkPrefix": "status:"])
 
-func plainSpan(text, size, weight) = ["text": text, "size": size, "weight": weight]
-func singleSpan(text, size, weight) = text == "" ? [] : [plainSpan(text, size, weight)]
+func singleSpan(text, size, weight) = text == "" ? [] : [["text": text, "size": size, "weight": weight]]
 
-func appendInfoRun(runs, part, emphasized) {
-    let merge = count(runs) > 0 && last(runs).emphasized == emphasized
-    return part == "" ? runs : merge ?
-        slice(runs, 0, count(runs) - 1) + [["text": last(runs).text + part, "emphasized": emphasized]] :
-        runs + [["text": part, "emphasized": emphasized]]
-}
-
-func infoSpans(h, text) {
-    let parts = split(text, "**")
-    let runs = reduce(parts, [], (runs, part, i) => appendInfoRun(runs, part, i % 2 == 1 && i < count(parts) - 1))
-    return map(slice(runs, 0, 512), run => plainSpan(run.text, 13, run.emphasized ? "medium" : "regular"))
-}
+func infoSpans(text) = markdown.spans(text, ["base": ["size": 13, "weight": "regular"], "bold": ["weight": "medium"]])
 
 func newPerk(id) = contains(data.newPerks, id) && !contains(viewedPerks, id)
 
@@ -325,7 +301,7 @@ component SceneHeader() {
     let accountStatus = headerPlan(h).kind == "account"
     let info = accountStatus ? "" : headerInfo(h)
     let plainInfo = business() ? info : replace(info, "**", "")
-    let body = accountStatus ? statusSpans() : business() ? singleSpan(plainInfo, 13, "regular") : infoSpans(h, info)
+    let body = accountStatus ? statusSpans() : business() ? singleSpan(plainInfo, 13, "regular") : infoSpans(info)
     ZStack(alignment: .top) {
         if sticker {
             VStack(spacing: 0, alignment: .center) {
@@ -366,28 +342,6 @@ component Period(p, last, offeredMonths) {
         .id("period-\(p.months)").onTap { months = p.months }
 }
 
-func perkAssets() = [
-    "double_limits": "Icon_Premium_Boarding_X2", "more_upload": "Icon_Premium_Boarding_Files",
-    "faster_download": "Icon_Premium_Boarding_Speed", "voice_to_text": "Icon_Premium_Boarding_Voice",
-    "no_ads": "Icon_Premium_Boarding_Ads", "infinite_reactions": "Icon_Premium_Boarding_Reactions",
-    "emoji_status": "Icon_Premium_Boarding_Status", "premium_stickers": "Icon_Premium_Boarding_Stickers",
-    "animated_emoji": "Icon_Premium_Boarding_Emoji", "advanced_chat_management": "Icon_Premium_Boarding_Chats",
-    "profile_badge": "Icon_Premium_Boarding_Badge", "animated_userpics": "Icon_Premium_Boarding_Profile",
-    "translations": "Icon_Premium_Boarding_Translations", "stories": "Icon_Premium_Stories",
-    "wallpapers": "Icon_Premium_Wallpapers", "peer_colors": "Icon_Premium_Peer_Colors",
-    "saved_tags": "Icon_Premium_Boarding_Tag", "last_seen": "Icon_Premium_Boarding_LastSeen",
-    "message_privacy": "Icon_Premium_Boarding_MessagePrivacy", "pm_noforwards": "Icon_PremiumBoarding_Noforward",
-    "business": "Icon_PremiumBoarding_Business", "business_location": "Icon_Premium_Business_Location",
-    "business_hours": "Icon_Premium_Business_Hours", "quick_replies": "Icon_Premium_Business_QuickReply",
-    "greeting_message": "Icon_Premium_Business_Greeting", "away_message": "Icon_Premium_Business_Away",
-    "business_bots": "Icon_Premium_Business_Bot", "business_intro": "Icon_Premium_Business_Intro",
-    "business_links": "Icon_Premium_Business_Links", "folder_tags": "Icon_Premium_Boarding_Tag",
-    "todo": "Icon_Premium_Boarding_Todo", "ai_compose": "Icon_PremiumBoarding_AI",
-    "rich_formatting": "Icon_Premium_Boarding_Article"
-]
-
-func perkIcon(id) = perkAssets()[id] == nil ? "" : "theme:" + perkAssets()[id]
-
 func premiumPerkColors() = [
     "#ef6922ff", "#d6593eff", "#e95a2cff", "#e74e33ff", "#e54837ff", "#e3433cff", "#db374bff", "#cb3e6dff",
     "#bc4395ff", "#ab4ac4ff", "#9b4fedff", "#7861ffff", "#8958ffff", "#676bffff", "#4e8aeaff", "#5b79ffff",
@@ -401,7 +355,7 @@ func businessPerkColors(monochrome) = monochrome
 component Perk(id, index, tint, separator) {
     let title = perks.perkTitle(id)
     let detail = perks.perkInfo(id, boardingLimits())
-    PremiumPerkRow(title: title, detail: detail, icon: perkIcon(id), tint: tint, isNew: newPerk(id), separator: separator)
+    PremiumPerkRow(title: title, detail: detail, icon: perks.perkIcon(id), tint: tint, isNew: newPerk(id), separator: separator)
         .accessibility(title, role: "button", help: detail)
         .id(id).onTap { openPerk(id, selectedMonths(), true) }
 }
