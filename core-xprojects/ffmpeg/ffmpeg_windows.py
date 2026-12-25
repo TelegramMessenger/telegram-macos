@@ -27,9 +27,10 @@ RECIPES = {
     ],
     "dav1d": [MESON + " -Denable_tools=false -Denable_tests=false", "ninja -C build -j{jobs}"],
     "opus": [MESON + " -Dtests=disabled -Ddocs=disabled -Dextra-programs=disabled", "ninja -C build -j{jobs}"],
+    "openh264": [MESON + " -Dtests=disabled", "ninja -C build -j{jobs} libopenh264.a"],
     "ffmpeg": [
         "sh ./configure --cc=clang --ar=llvm-ar --nm=llvm-nm --ranlib=true --pkg-config={output}/pkg-config --target-os=win32 --arch=x86_64 '--extra-cflags={c}' '--extra-ldflags=-fms-runtime-lib=dll -Wl,-nodefaultlib:libcmt'"
-        " --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-swresample --enable-libopus --enable-libvpx --enable-libdav1d {components}",
+        " --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-swresample --enable-libopus --enable-libvpx --enable-libdav1d --enable-libopenh264 --enable-encoder=aac,libopenh264 {components}",
         "make -j{jobs} SHELL=sh",
     ],
 }
@@ -37,12 +38,14 @@ LIBRARIES = {
     "vpx": {"out/libvpx.a": "vpx.lib"},
     "dav1d": {"build/src/libdav1d.a": "dav1d.lib"},
     "opus": {"build/src/libopus.a": "opus.lib"},
+    "openh264": {"build/libopenh264.a": "openh264.lib"},
     "ffmpeg": {f"lib{name}/{name}.lib": f"{name}.lib" for name in ("avformat", "avcodec", "swresample", "avutil")},
 }
 HEADERS = {
     "vpx": {"vpx": "vpx"},
     "dav1d": {"include/dav1d": "dav1d", "build/include/dav1d": "dav1d"},
     "opus": {"include": "opus"},
+    "openh264": {"codec/api/wels": "wels"},
     "ffmpeg": {name: name for name in ("libavformat", "libavcodec", "libswresample", "libavutil")},
 }
 PKG_CONFIG = """#!/bin/sh
@@ -53,6 +56,7 @@ case "$*" in
     *--libs*opus*) echo "-L{output}/lib -lopus" ;;
     *--libs*vpx*) echo "-L{output}/lib -lvpx" ;;
     *--libs*dav1d*) echo "-L{output}/lib -ldav1d" ;;
+    *--libs*openh264*) echo "-L{output}/lib -lopenh264" ;;
     *) exit 1 ;;
 esac
 """
@@ -78,6 +82,9 @@ def build(name, output, known, environment):
     else:
         copy(Path(str(TREES[name]).format(version=version)), folder)
     environment = environment | (compilers(name, output) if name in ("vpx", "ffmpeg") else {"CC": "clang", "CXX": "clang++"})
+    if name == "openh264":
+        (folder / "test").mkdir(exist_ok=True)
+        (folder / "test/meson.build").touch()
     inside = folder / "out" if name == "vpx" else folder
     inside.mkdir(exist_ok=True)
     with open(folder.with_suffix(".log"), "wb") as log:
@@ -95,7 +102,7 @@ def build(name, output, known, environment):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build FFmpeg with dav1d, libvpx and Opus on Windows x64")
+    parser = argparse.ArgumentParser(description="Build FFmpeg with dav1d, libvpx, OpenH264 and Opus on Windows x64")
     parser.add_argument("output", type=Path)
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     options = parser.parse_args()
@@ -116,7 +123,7 @@ def main():
     known = {"jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "components": components(PINS["ffmpeg"].read_text())}
     started = time.monotonic()
     with ThreadPoolExecutor() as pool:
-        for name in pool.map(lambda name: build(name, output, known, environment) or name, ("vpx", "dav1d", "opus")):
+        for name in pool.map(lambda name: build(name, output, known, environment) or name, ("vpx", "dav1d", "opus", "openh264")):
             print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
     build("ffmpeg", output, known, environment)
     print(f"ffmpeg is ready after {time.monotonic() - started:.0f} s")

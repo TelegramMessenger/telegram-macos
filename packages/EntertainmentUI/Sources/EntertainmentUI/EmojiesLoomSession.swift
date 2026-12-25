@@ -574,7 +574,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
                   case let .item(item, _)? = mediaSpec(for: media.style.image)?.kind,
                   let (source, start) = sources[item.fileId],
                   viewport.contains(view.rect(of: media)),
-                  let slot = media.appKitLayer,
+                  let slot = view.layer(of: media),
                   let hosted = hostedPool[hostedKey(for: media)], hosted.layer.superlayer === slot,
                   let carry = hosted.carry(source, from: slot.convert(start, from: root), into: slot) else { return }
             sources[item.fileId] = nil
@@ -649,7 +649,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     private var liveAncestors = Set<ObjectIdentifier>()
     private var liveAncestorsResetScheduled = false
 
-    private func isLive(_ hosted: LoomLayerProvider) -> Bool {
+    private func isLive(_ hosted: EmojiesHostedLayer) -> Bool {
+        #if os(macOS)
         guard let host = hosted.layer.superlayer, var current = host.superlayer else { return false }
         let root = view?.layer
         var visited: [ObjectIdentifier] = []
@@ -667,6 +668,9 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
             }
             current = next
         }
+        #else
+        return hosted.isAttached
+        #endif
     }
 
     private func rememberLiveAncestors(_ ids: [ObjectIdentifier]) {
@@ -1021,6 +1025,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
     private let spec: EmojiesMediaSpec
     let playback: EmojiesPlayback
     private weak var view: PlatformHost?
+    var isAttached: Bool { view != nil }
     private var sticker: InlineStickerItemLayer?
     private var stars: StarsEffectLayer?
     private var lastSize: CGSize = .zero
