@@ -1,4 +1,5 @@
 import ApiCredentials
+import AppWiring
 import LoomAppKit; import Colors; import FoundationUtils
 import LoomUI
 import LoomPlugins
@@ -31,7 +32,7 @@ import TelegramTheme
 import WebAppUI
 
 func isEmptyChatPane(_ controller: LoomScreenHost) -> Bool {
-    return (controller as? LoomScreenController)?.screenId == "widget.emptychat" || PluginMount.emptyPane(controller) != nil
+    return isEmptyChatScreen(controller) || PluginMount.emptyPane(controller) != nil
 }
 
 final class UnauthorizedApplicationContext {

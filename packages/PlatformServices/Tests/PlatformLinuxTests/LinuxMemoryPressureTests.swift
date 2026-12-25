@@ -353,6 +353,7 @@ final class LinuxMemoryPressureTests: XCTestCase {
         warn?(255)
         files[Self.system] = stall(some: "20.00", full: "20.00")
         poll?()
+        XCTAssertEqual(reads, [])
         XCTAssertEqual(reported(), [])
     }
 

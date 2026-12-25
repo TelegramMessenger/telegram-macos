@@ -74,7 +74,9 @@ public protocol PlatformMediaControls: AnyObject {
 }
 
 public extension PlatformMediaControls {
-    func observePlayback(_ player: AnyObject, _ handler: @escaping (PlatformPlaybackStatus) -> Void) -> PlatformObservation? { nil }
+    func observePlayback(_ player: AnyObject, _ handler: @escaping (PlatformPlaybackStatus) -> Void) -> PlatformObservation? {
+        (player as? PortableMediaPlayer)?.observePlayback(handler)
+    }
 }
 
 public final class PlatformMediaCommandHandlers {

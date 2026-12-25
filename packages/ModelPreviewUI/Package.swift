@@ -15,6 +15,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
 ]
 
+let scene: [Target.Dependency] = ["Loom3D", "LoomCore", "LoomModelPayload", "LoomUI"].map { .product(name: $0, package: "Loom") }
 let services = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 #if os(Linux) || os(Windows)
 let isolation: [Target.Dependency] = [.product(name: "IsolatedProcess", package: "PlatformIsolation")]
@@ -54,10 +55,14 @@ let targets: [Target] = [
     .testTarget(name: "ModelPreviewClientTests", dependencies: [
         "ModelPreviewCore", services,
     ] + bulk),
+    .target(name: "ModelPreviewScene", dependencies: [services] + scene),
+    .testTarget(name: "ModelPreviewSceneTests", dependencies: [
+        "ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewScene", services, .product(name: "LoomCompiler", package: "Loom"),
+    ] + scene),
 ]
 
-let ui: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
-    + deps.map { .product(name: $0.0, package: $0.0, condition: nil) } + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [])
+let view: [Target.Dependency] = ["LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
+let ui: [Target.Dependency] = view + deps.map { .product(name: $0.0, package: $0.0, condition: nil) } + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [])
 let uiProducts: [Product] = hasUI ? [.library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"])] : []
 let uiPackages: [Package.Dependency] = hasUI ? [.package(name: "LoomTelegram", path: "../LoomTelegram")] + deps.map { .package(name: $0.0, path: $0.1) } : []
 let uiTargets: [Target] = hasUI ? [
@@ -65,6 +70,7 @@ let uiTargets: [Target] = hasUI ? [
         name: "ModelPreviewUI",
         dependencies: [
             "ModelPreviewCore",
+            "ModelPreviewScene",
             .product(name: "PlatformServices", package: "PlatformServices"),
         ] + ui,
         path: "Sources/ModelPreviewUI",
@@ -73,9 +79,10 @@ let uiTargets: [Target] = hasUI ? [
         name: "ModelPreviewUITests",
         dependencies: [
             "ModelPreviewCore",
+            "ModelPreviewScene",
             "ModelPreviewUI",
             .product(name: "PlatformServices", package: "PlatformServices"),
-        ] + (portableOnly ? ui : []),
+        ] + (portableOnly ? ui : view),
         path: "Tests/ModelPreviewUITests",
         exclude: portableOnly ? [] : ["ModelPreviewSharedViewTests.swift"]),
 ] : []

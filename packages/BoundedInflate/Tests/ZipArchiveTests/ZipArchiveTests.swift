@@ -194,6 +194,73 @@ final class ZipArchiveTests: XCTestCase {
     }
     #endif
 
+    func testAFolderThatCannotBeListedFailsWhereverItIsAndLeavesNoArchive() throws {
+        let album = root.appendingPathComponent("album"), first = try file("album/1.txt", Data([1]))
+        _ = try (file("album/closed/2.txt"), file("album/deep/er/closed/3.txt"), file("album/zz/4.txt", Data([4])))
+        #if !os(Windows)
+        try XCTSkipIf(geteuid() == 0, "root reads every folder")
+        #endif
+        for (closed, picked) in [("album/closed", [album]), ("album/deep/er/closed", [first, album]), ("album", [album])] {
+            let open = try denyListing(root.appendingPathComponent(closed))
+            defer { open() }
+            XCTAssertThrowsError(try ZipArchive.write(picked, to: zip), closed) { XCTAssertEqual($0 as? ZipError, .zipFail) }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: zip.path), closed)
+        }
+        try ZipArchive.write([album], to: zip)
+        XCTAssertEqual(try Archive(Data(contentsOf: zip)).entries.count, 4)
+    }
+
+    func testClosedSystemFoldersAreLeftOutAtTheRootOfAVolumeOnly() throws {
+        let volume = root.appendingPathComponent("volume"), listed = root.appendingPathComponent("volume/$RECYCLE.BIN/S-1-5-21")
+        _ = try (file("volume/docs/1", Data([1])), file("volume/$RECYCLE.BIN/S-1-5-21/2"), file("volume/.fseventsd/3", Data([3])))
+        let system = ["lost+found", ".Trashes", ".Spotlight-V100", ".DocumentRevisions-V100", ".TemporaryItems", ".Trash", ".Trash-1000", "System Volume Information"].map(volume.appendingPathComponent)
+        for folder in system { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        #if !os(Windows)
+        try XCTSkipIf(geteuid() == 0, "root reads every folder")
+        #endif
+        let isRoot = { (path: String) in path == volume.path + "/" }
+        func names(_ picked: URL, _ isRoot: (String) -> Bool) throws -> Set<String> {
+            Set(try ZipSource.files(in: [picked], isVolumeRoot: isRoot)?.map(\.name) ?? [])
+        }
+        for closed in system + [listed] {
+            let open = try denyListing(closed)
+            defer { open() }
+            let rest: Set = ["volume/docs/1", "volume/.fseventsd/3"]
+            XCTAssertEqual(try names(volume, isRoot), closed == listed ? rest : rest.union(["volume/$RECYCLE.BIN/S-1-5-21/2"]), closed.path)
+            XCTAssertThrowsError(try names(volume) { _ in false }, closed.path)
+            XCTAssertThrowsError(try names(root, { $0 == self.root.path + "/" }), closed.path)
+            XCTAssertThrowsError(try names(closed, isRoot), closed.path)
+        }
+        for name in ["docs", ".Trash-", ".Trash-1000x", ".Trash-x"] {
+            let folder = volume.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let open = try denyListing(folder)
+            defer { open() }
+            XCTAssertThrowsError(try names(volume, isRoot), name)
+        }
+    }
+
+    func testTheRootOfAVolumeIsTold() {
+        XCTAssertFalse(ZipSource.isVolumeRoot(root.path + "/"))
+        #if os(Windows)
+        XCTAssertTrue(ZipSource.isVolumeRoot("C:/"))
+        #else
+        for path in ["/", "/dev/"] { XCTAssertTrue(ZipSource.isVolumeRoot(path), path) }
+        XCTAssertFalse(ZipSource.isVolumeRoot("/usr/bin/"))
+        #endif
+    }
+
+    func testCancellingStopsTheWalkOfAFolder() throws {
+        for index in 0 ..< 50 { _ = try file("album/\(index)/file") }
+        var checks = 0
+        XCTAssertFalse(try ZipArchive.write([root.appendingPathComponent("album")], to: zip) {
+            checks += 1
+            return checks == 3
+        })
+        XCTAssertEqual(checks, 3)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: zip.path))
+    }
+
     func testFilesThatCannotBeReadOrWrittenFailAndLeaveNoArchive() throws {
         let good = try file("good", Data([1]))
         XCTAssertThrowsError(try ZipArchive.write([good, root.appendingPathComponent("missing")], to: zip)) { XCTAssertEqual($0 as? ZipError, .zipFail) }
@@ -237,12 +304,28 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0, "\(program) \(urls)")
     }
 
-    func testLinksAndFoldersWithoutReadRightsAreLeftOut() throws {
-        let folder = root.appendingPathComponent("Documents"), names = ["My Music", "closed"]
-        _ = try (file("Documents/1.txt"), file("Documents/closed/2.txt"), file("Music/3.txt"))
-        try run("cmd", ["/c", "mklink", "/J"], [folder.appendingPathComponent(names[0]), root.appendingPathComponent("Music")])
-        for name in names { try run("icacls", [], [folder.appendingPathComponent(name)], ["/deny", "*S-1-1-0:(RD)", "/L"]) }
-        defer { for name in names { try? run("icacls", [], [folder.appendingPathComponent(name)], ["/remove:d", "*S-1-1-0", "/L"]) } }
+    private func denyListing(_ folder: URL) throws -> () -> Void {
+        try run("icacls", [], [folder], ["/deny", "*S-1-1-0:(RD)", "/L"])
+        return { try? self.run("icacls", [], [folder], ["/remove:d", "*S-1-1-0", "/L"]) }
+    }
+
+    func testADriveWithAClosedSystemFolderIsPacked() throws {
+        _ = try (file("drive/docs/1", Data([1])), file("drive/System Volume Information/2"))
+        let letter = try XCTUnwrap("PQRSTUVWXY".first { !FileManager.default.fileExists(atPath: "\($0):/") })
+        try run("subst", ["\(letter):"], [root.appendingPathComponent("drive")])
+        defer { try? run("subst", ["\(letter):", "/D"], []) }
+        let open = try denyListing(root.appendingPathComponent("drive/System Volume Information"))
+        defer { open() }
+        try ZipArchive.write([URL(fileURLWithPath: "\(letter):\\")], to: zip)
+        XCTAssertEqual(try Archive(Data(contentsOf: zip)).entries.map(\.name), ["\(letter)/docs/1"])
+    }
+
+    func testAJunctionWithoutReadRightsIsLeftOut() throws {
+        let folder = root.appendingPathComponent("Documents"), junction = folder.appendingPathComponent("My Music")
+        _ = try (file("Documents/1.txt"), file("Music/3.txt"))
+        try run("cmd", ["/c", "mklink", "/J"], [junction, root.appendingPathComponent("Music")])
+        let open = try denyListing(junction)
+        defer { open() }
         try ZipArchive.write([folder], to: zip)
         XCTAssertEqual(try Archive(Data(contentsOf: zip)).entries.map(\.name), ["Documents/1.txt"])
 
@@ -267,6 +350,11 @@ final class ZipArchiveTests: XCTestCase {
         })
     }
     #else
+    private func denyListing(_ folder: URL) throws -> () -> Void {
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        return { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+    }
+
     private func makeFolder(_ url: URL) throws {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }

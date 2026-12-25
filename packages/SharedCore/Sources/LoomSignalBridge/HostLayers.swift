@@ -91,7 +91,7 @@ public protocol TexturePainter: AnyObject {
 final class TextureEffect: LoomLayerProvider {
     private let painter: TexturePainter
     private let frame: (Double, Double, Double, Double) -> TextureEffectFrame?
-    private let start = ProcessInfo.processInfo.systemUptime
+    private let start = PlatformClock.now
     private var link: LoomFrameLink?
     private var size = CGSize.zero
     private var shown: TextureEffectFrame?
@@ -116,7 +116,7 @@ final class TextureEffect: LoomLayerProvider {
     func setPlayable(_ playable: Bool) { link?.isPaused = !playable }
 
     private func draw() {
-        guard !isPainting, painter.isSeen, let next = frame(size.width, size.height, painter.layer.contentsScale, ProcessInfo.processInfo.systemUptime - start) else { return }
+        guard !isPainting, painter.isSeen, let next = frame(size.width, size.height, painter.layer.contentsScale, PlatformClock.now - start) else { return }
         if let shown, shown == next { return }
         isPainting = true
         painter.paint(next) { [weak self] painted in

@@ -35,7 +35,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     var audio: PlatformAudio { ownAudio ?? Platform.installedAudio ?? UnavailableAudio() }
     let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
-    let modelPreview: PlatformModelPreview?
+    private let ownModelPreview: PlatformModelPreview?
+    var modelPreview: PlatformModelPreview? { ownModelPreview ?? Platform.modelPreview }
     let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
@@ -72,7 +73,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         ownAudio = audio
         self.callSound = callSound ?? UnavailableCallSound()
         self.videoMedia = videoMedia
-        self.modelPreview = modelPreview
+        ownModelPreview = modelPreview
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
         self.geocoder = geocoder ?? UnavailableGeocoder()

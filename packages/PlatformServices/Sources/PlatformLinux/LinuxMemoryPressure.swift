@@ -32,7 +32,7 @@ public final class LinuxMemoryPressure: PlatformMemoryPressure {
         }
         var files = LinuxMemoryFiles(read: readFile)
         let readings = schedule { [weak shortages] in
-            if let shortages { files.poll(shortages) }
+            if let shortages, shortages.isActive { files.poll(shortages) }
         }
         shortages.follow(PlatformBlockObservation {
             warnings?.cancel()

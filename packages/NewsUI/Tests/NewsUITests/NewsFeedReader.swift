@@ -105,6 +105,8 @@ final class NewsFeedReader {
         stage.step(1.0 / 120)
     }
 
+    func step(_ interval: TimeInterval) { stage.step(interval) }
+
     func frames(_ count: Int) { for _ in 0 ..< count { frame() } }
 
     func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {

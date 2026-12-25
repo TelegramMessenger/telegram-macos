@@ -63,11 +63,11 @@ public final class WindowsMicrophone: PlatformMicrophone {
     deinit { stop() }
 
     public func stop() {
-        let wasOpen: Bool = lock.withLock {
+        let stopped = lock.withLock {
             defer { handler = nil }
-            return handler != nil
+            return handler
         }
-        if wasOpen { source.close() }
+        if let stopped { withExtendedLifetime(stopped) { source.close() } }
     }
 
     private func schedule() {

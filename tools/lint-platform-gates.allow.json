@@ -29,6 +29,10 @@
       "reason": "queues and shows decoded frames; on the Mac the system's sample buffer layer does that"
     },
     {
+      "path": "packages/SettingsUI/Sources/SettingsRules/Portable/EngineProxyCheck.swift",
+      "reason": "asks the engine's Rust library why a proxy fails; the engine of the Mac app has no such call"
+    },
+    {
       "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableDragging.swift",
       "reason": "follows drags inside the app's own windows; on the Mac AppKit's drag session does that"
     },
