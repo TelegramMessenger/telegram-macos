@@ -2,7 +2,6 @@ import argparse
 import hashlib
 import json
 import os
-import platform
 import plistlib
 import re
 import runpy
@@ -19,31 +18,10 @@ official_inputs_list = root / "OfficialSkins.inputs.xcfilelist"
 loom = root.parent / "tools/loom/loom"
 info_plist = root.parent / "Telegram-Mac/Info.plist"
 contracts_file = root.parent / "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"
-prelude_file = root.parent / "packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom"
 parts = ("manifest.json", "theme.json", "style.json", "palette.json")
 palette_groups = {"loom": None, "native": "palette"}
 sides = ("day", "night")
 maximum_line = 200
-MAX_EXTENDS_CHAIN = 10
-TOKEN_DEFAULTS = {
-    "pageInset": 20, "rowInset": 14, "headerInset": 34, "sectionGap": 20,
-    "listRowHeight": 40, "cardCornerRadius": 20, "pickerRowHeight": 42,
-    "pickerRowPhoto": 32, "pickerRowInset": 10, "menuIconGap": 6,
-    "tooltipPadH": 12, "tooltipPadV": 6, "profileCardWidth": 674,
-    "profileCardRadius": 26,
-}
-FIXED_TOKENS = {
-    "tooltipGap": 4, "tooltipEdge": 10, "modalHeaderHeight": 56, "modalFooterHeight": 60,
-    "alertWidth": 280, "alertOptionsWidth": 350, "profileValueLeading": 14,
-    "profileValueSize": 0, "profileColoredBody": 1, "profileCompactHeader": 0,
-    "profileAvatarSize": 120, "profileMediaList": 0, "profileFieldLayout": 0,
-    "profileGiftGlass": 1, "walletCardFlight": 0, "giftDetailWidth": 0,
-    "modalCloseTrailing": 0, "toastMeasureInWindow": 0, "chatStackBack": 0,
-    "messageMenuLayout": 0, "compactPlayer": 0, "chatDateCalendar": 0,
-    "datePillFullWidth": 0, "folderSettingsLayout": 0, "proxySettingsLayout": 0,
-    "languagePackLayout": 0, "accountInfoLayout": 0, "dataStorageLayout": 0,
-    "notificationSettingsLayout": 0, "mediaSendDialog": 0,
-}
 
 
 read_contracts = runpy.run_path(str(root.parent / "tools/skins/contracts.py"))["read_contracts"]
@@ -278,172 +256,10 @@ def app_build():
     return str(plistlib.loads(info_plist.read_bytes())["CFBundleVersion"])
 
 
-def use_desktop_runner(env):
-    return not platform.mac_ver()[0] and not env.get("LOOM_BIN")
-
-
-def desktop_runner(env):
-    configured = env.get("LOOM_DESKTOP_BIN")
-    if configured:
-        path = Path(configured)
-        return path if path.is_file() and os.access(path, os.X_OK) else None
-    names = ("LoomDesktop.exe", "LoomDesktop") if sys.platform == "win32" else ("LoomDesktop",)
-    for build in ("release", "debug"):
-        for name in names:
-            candidate = root.parent / "packages/Loom/Devkit/desktop/.build" / build / name
-            if candidate.is_file() and os.access(candidate, os.X_OK):
-                return candidate
-    for name in names:
-        found = shutil.which(name)
-        if found:
-            return Path(found)
-    return None
-
-
-def _bar_fade_literals():
-    alphas = []
-    for index in range(33):
-        t = index / 32.0
-        alphas.append(0.6 * (1.0 - t * t * t * (t * (t * 6.0 - 15.0) + 10.0)))
-    colors = "[" + ", ".join(f"color(.background, opacity: {alpha})" for alpha in [0.6, *alphas]) + "]"
-    stops = "[0.0, " + ", ".join(str(0.4 + 0.6 * index / 32.0) for index in range(33)) + "]"
-    return colors, stops
-
-
-def assemble_prelude(source_file=None):
-    path = Path(source_file or prelude_file)
-    core = path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    families_dir = path.parent / "families"
-    if "//@family " not in core and families_dir.is_dir():
-        parts_list = [core]
-        for family in sorted(families_dir.glob("*.loom")):
-            body = family.read_text(encoding="utf-8").replace("\r\n", "\n")
-            parts_list.append(f"//@family {family.stem}\n{body}")
-        core = "\n".join(parts_list)
-    if "{{barFadeColors}}" in core or "{{barFadeStops}}" in core:
-        colors, stops = _bar_fade_literals()
-        core = core.replace("{{barFadeColors}}", colors).replace("{{barFadeStops}}", stops)
-    return core
-
-
-def style_prelude(text, tokens):
-    if not tokens:
-        return text
-    density = min(125, max(80, tokens.get("density", 100)))
-    merged = {**TOKEN_DEFAULTS, **FIXED_TOKENS}
-    for name, default in merged.items():
-        if name in TOKEN_DEFAULTS:
-            adjusted = tokens.get(name, (default * density + 50) // 100)
-        else:
-            adjusted = tokens.get(name, default)
-        if adjusted != default:
-            text = text.replace(f"let {name} = {default}\n", f"let {name} = {adjusted}\n")
-    if "infoInset" in tokens:
-        text = text.replace("let infoInset = pageInset\n", f"let infoInset = {tokens['infoInset']}\n")
-    return text
-
-
-def replace_component(text, name, replacement):
-    pattern = re.compile(rf"^[ \t]*component\s+{re.escape(name)}\s*\(", re.MULTILINE)
-    match = pattern.search(text)
-    if match is None:
-        return text.rstrip("\n") + "\n\n" + replacement.strip() + "\n"
-    index = match.start()
-    length = len(text)
-    depth = 0
-    seen_brace = False
-    while index < length:
-        ch = text[index]
-        if text.startswith("//", index):
-            end = text.find("\n", index)
-            index = length if end < 0 else end + 1
-            continue
-        if text.startswith("/*", index):
-            end = text.find("*/", index + 2)
-            index = length if end < 0 else end + 2
-            continue
-        if ch == '"':
-            if text.startswith('"""', index):
-                end = text.find('"""', index + 3)
-                index = length if end < 0 else end + 3
-            else:
-                index += 1
-                while index < length and text[index] not in '"\n':
-                    index += 2 if text[index] == "\\" else 1
-                index += 1
-            continue
-        if ch == "{":
-            depth += 1
-            seen_brace = True
-        elif ch == "}":
-            depth -= 1
-            if seen_brace and depth == 0:
-                end = index + 1
-                if end < length and text[end] == "\n":
-                    end += 1
-                return text[:match.start()] + replacement.rstrip("\n") + "\n" + text[end:]
-        index += 1
-    return text.rstrip("\n") + "\n\n" + replacement.strip() + "\n"
-
-
-def skin_chain(folder):
-    folder = Path(folder)
-    if not is_skin(folder):
-        raise ValueError(f"{folder}: missing manifest.json or skin.json")
-    layers = []
-    seen = set()
-    current = folder
-    while current is not None:
-        if len(layers) >= MAX_EXTENDS_CHAIN:
-            raise ValueError(f"The extends chain of {folder.name} is longer than {MAX_EXTENDS_CHAIN}")
-        if not is_skin(current):
-            raise ValueError(f"{folder.name}: missing parent skin {current.name}")
-        pkg = package(current)
-        manifest = pkg.get("manifest") if isinstance(pkg.get("manifest"), dict) else None
-        skin_id = manifest.get("id") if manifest else None
-        if not isinstance(skin_id, str) or not skin_id:
-            raise ValueError(f"{current}: missing manifest id")
-        if skin_id in seen:
-            raise ValueError(f"The extends chain of {folder.name} has a cycle at {skin_id}")
-        seen.add(skin_id)
-        layers.insert(0, (skin_id, pkg))
-        parent = manifest.get("extends")
-        if parent is None:
-            current = None
-        elif isinstance(parent, str) and parent:
-            current = current.parent / parent
-        else:
-            raise ValueError(f"{current}: invalid extends value")
-    return layers
-
-
-def compose_prelude(folder, *, protected=False, official=True, prelude=None, contracts=None):
-    layers = skin_chain(folder)
-    registry = read_contracts(contracts or contracts_file)
-    tokens = {}
-    for _, pkg in layers:
-        layer_tokens = (pkg.get("style") or {}).get("tokens")
-        if isinstance(layer_tokens, dict):
-            for key, value in layer_tokens.items():
-                if isinstance(value, int) and not isinstance(value, bool):
-                    tokens[key] = value
-    text = style_prelude(assemble_prelude(prelude or prelude_file), tokens)
-    for _, pkg in layers:
-        components = pkg.get("components")
-        if not isinstance(components, dict):
-            continue
-        for name, source in sorted(components.items()):
-            entry = registry.get(name)
-            if entry is not None:
-                if protected and not official and entry.get("protected", False):
-                    continue
-                target = entry.get("component", name)
-                if target != name:
-                    source = re.sub(rf"^\s*component\s+{re.escape(name)}\b", f"component {target}", source, count=1)
-            else:
-                target = name
-            text = replace_component(text, target, source)
-    return text, [skin_id for skin_id, _ in layers]
+def loom_command(*arguments):
+    if sys.platform == "win32":
+        return ["bash", str(loom), *arguments]
+    return [str(loom), *arguments]
 
 
 def test_contracts(folder=None, *, environment=None):
@@ -453,27 +269,7 @@ def test_contracts(folder=None, *, environment=None):
     if folder:
         env["LOOM_SKIN_SOURCE"] = str(folder.resolve())
     skin = folder.name if folder else "builtin"
-    with tempfile.TemporaryDirectory() as scratch:
-        if use_desktop_runner(env):
-            runner = desktop_runner(env)
-            if runner is None:
-                return [f"{skin}: LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)"]
-            if folder is None:
-                command = [str(runner), "--contract-test", str(contracts_file), "--prelude", str(prelude_file)]
-            else:
-                try:
-                    composed, _ = compose_prelude(folder)
-                except (OSError, ValueError) as error:
-                    return [f"{skin}: {error}"]
-                composed_path = Path(scratch) / f"{skin}.prelude.loom"
-                composed_path.write_text(composed, encoding="utf-8")
-                command = [
-                    str(runner), "--contract-test", str(contracts_file),
-                    "--prelude", str(composed_path), "--reference", str(prelude_file),
-                ]
-        else:
-            command = [str(loom), "contract-test", "--json"]
-        check = subprocess.run(command, env=env, cwd=root.parent, capture_output=True, text=True)
+    check = subprocess.run(loom_command("contract-test", "--json"), env=env, cwd=root.parent, capture_output=True, text=True)
     try:
         report = json.loads(check.stdout)
     except ValueError:
@@ -489,38 +285,26 @@ def test_contracts(folder=None, *, environment=None):
     return failures
 
 
-def validate(folders, *, environment=None):
-    source_env = os.environ if environment is None else environment
-    use_desktop = use_desktop_runner(source_env)
-    env = dict(source_env, LOOM_CLI_NO_BUILD="1")
-    env.pop("LOOM_BIN", None)
+def validate(folders):
+    environment = dict(os.environ, LOOM_CLI_NO_BUILD="1")
+    environment.pop("LOOM_BIN", None)
     officials = official_folders()
     names = {folder.resolve() for folder in officials}
     problems = []
-    if use_desktop:
-        for folder in folders:
-            try:
-                pack(folder)
-                skin_chain(folder)
-            except (OSError, ValueError) as error:
-                problems.append(f"{folder}: {error}")
-                continue
-            problems += test_contracts(folder, environment=env)
-        return problems
     with tempfile.TemporaryDirectory() as scratch:
         directory = Path(scratch)
         for folder in officials + [folder for folder in folders if folder.resolve() not in names]:
             (directory / (folder.name + ".tgskin")).write_bytes(pack(folder))
         for folder in folders:
-            command = [str(loom), "skin-check", str(directory / (folder.name + ".tgskin")), "--build", app_build()]
+            command = loom_command("skin-check", str(directory / (folder.name + ".tgskin")), "--build", app_build())
             if folder.resolve() not in names:
                 command.append("--user")
-            result = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            result = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             if result.returncode:
                 lines = [line for line in result.stdout.splitlines() if line.strip()] or [f"loom skin-check exited with {result.returncode}"]
                 problems += [f"{folder}: {line}" for line in lines]
             else:
-                problems += test_contracts(folder, environment=env)
+                problems += test_contracts(folder, environment=environment)
     return problems
 
 
@@ -593,7 +377,7 @@ def tool_environment():
 def compile_official(directory, cache):
     environment = tool_environment()
     try:
-        binary = subprocess.run([str(loom), "--print-bin-path"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True,
+        binary = subprocess.run(loom_command("--print-bin-path"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True,
                                 env=environment).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as error:
         reason = (getattr(error, "stderr", None) or str(error)).strip()
