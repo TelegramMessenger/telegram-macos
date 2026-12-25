@@ -6,6 +6,7 @@ import TelegramStart
 #if os(Linux)
 import LinuxServices
 #elseif os(Windows)
+import IsolatedProcess
 import PlatformWindows
 #endif
 
@@ -43,7 +44,7 @@ do {
     #if os(Linux)
     LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make()))
     #else
-    Platform.install(Platform.headless(input: WindowInput.start()))
+    ProcessIsolatedBackend.install { Platform.headless(isolatedHelpers: $0, input: WindowInput.start()) }
     #endif
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)

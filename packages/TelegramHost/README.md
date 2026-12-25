@@ -19,6 +19,8 @@ Shortcuts changed on the Keyboard Shortcuts page are kept for the next start: `K
 
 One copy runs for each folder. A second start with a `tg:` link hands it to the running copy and ends with 0 (`StartLinks`). The link is the first argument after the program's own options, as the desktop file passes it, or stands behind `--`, as the command in the Windows registry does. Nothing behind `--` is read as an option. Without a link the second start stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
 
+Speech becomes text on the computer itself: a voice message, a recording before it is sent and dictation. `connectSpeech` in `AppWiring` gives the accounts to `SpeechModels`, for this program and for the Mac app. The list of models and the models come from the server of a signed-in account and lie in `speech` in the folder of the accounts. An account on the test servers gets none, so without `--production` speech stays off.
+
 It connects through the SOCKS5 proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). The setting `usesSystemProxy` turns that off.
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
@@ -27,7 +29,7 @@ The tray icon (`StartTray`) follows the switch in General Settings. A click on i
 
 ## Build and run
 
-Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [the call library](../../core-xprojects/calls/README.md#build) need, with its submodules, and stage the engine once. The first build also builds the call library, in a few minutes, and on Linux FFmpeg and the helpers that read photos, films, sounds and documents and draw animations, and puts them beside the program. The helpers are always built as release, because a debug one needs several seconds for a photo. On Windows the helpers are still missing:
+Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [the call library](../../core-xprojects/calls/README.md#build) need, with its submodules, and stage the engine once. The first build also builds the call library, in a few minutes, the speech library, FFmpeg and the helpers, and puts them beside the program. `LiveCaptionsService` writes the captions of a call and needs `submodules/tinyasr`, whose models take 700 MB. `MediaDecodeService` reads films and sounds and needs [FFmpeg's tools](../../core-xprojects/ffmpeg/README.md), so on Windows it is built for x64 only. On Linux there are also the helpers that read photos and documents and draw animations; on Windows these are still missing. The helpers are always built as release, because a debug one needs several seconds for a photo:
 
 ```sh
 python3 -B tools/engine/stage.py <folder>
@@ -41,11 +43,11 @@ PDF files get no preview outside the Mac yet, and a GIF can't be sent as a film:
 
 | Option | Effect |
 |---|---|
-| `--root <folder>` | keeps the accounts and settings in this folder. The switches that `FastSettings` keeps in `UserDefaults` are shared by all folders |
+| `--root <folder>` | keeps the accounts, settings and speech models in this folder. The switches that `FastSettings` keeps in `UserDefaults` are shared by all folders |
 | `--open <screen id>` | opens this screen instead of the sign-in and connects no account. With `--sample` a screen that is not in the program or needs a caller is named on stderr and the program ends with 1. With an account it opens beside the chat list, and a card over it |
 | `--sample <folder>` | in a Debug build, signs in to a made-up account with a few chats and no connection, the one that `TG_OFFLINE_SEED` opens on the Mac. Photos and files of its messages come from the folder, which may be empty. With `--open` the screen opens in this account |
 | `--peer <id>` | with `--sample`, the chat that `--open chat.screen` shows, by its peer id |
-| `--production` | signs in on Telegram's real servers instead of the test servers |
+| `--production` | signs in on Telegram's real servers instead of the test servers. With `--sample` the made-up account counts as one of the real servers and still has no connection |
 | `--day`, `--night` | ignores the appearance of the system |
 
 `TelegramStart` hands the animations of stickers and of the pages to `LottieRenderService` (`lottie:` names of bundled animations through `LocalAnimationLayers`, the pages of `AuthUI` through their own layers), and the avatars and photos of an account to `ImageDecodeService` (`StartContext.loomImages`). The program never draws an animation or decodes a picture itself: where a helper is missing or can't lock itself down, they stay empty, and the next one tries again.

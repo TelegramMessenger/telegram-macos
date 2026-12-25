@@ -13,7 +13,9 @@ WINDOW = ROOT / "packages/Loom/Devkit/gpui"
 CALLS = ROOT / "core-xprojects/calls/calls.py"
 CALL_ENGINE = ROOT / "core-xprojects/calls/build"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
-HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "TelegramXPC": ["LottieRenderService"]}
+SPEECH = ROOT / "core-xprojects/speech-native"
+HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "TelegramXPC": ["LottieRenderService"]}
+NEWER_VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"]
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
@@ -30,15 +32,22 @@ def call_engine(system, jobs):
 
 
 def build_helpers(output, jobs):
-    run("bash", ROOT / "core-xprojects/loom-media/build.sh")
-    run("sh", ROOT / "core-xprojects/tlottie/build.sh")
-    if not any(FFMPEG.glob("*/include/libavformat/avformat.h")):
-        run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
-    for package, names in HELPERS.items():
+    windows, packages = platform.system() == "Windows", list(HELPERS)
+    if windows:
+        packages = ["LiveCaptions"] if platform.machine().lower() == "arm64" else ["LiveCaptions", "MediaDecodeXPC"]
+    else:
+        run("bash", ROOT / "core-xprojects/loom-media/build.sh")
+        run("sh", ROOT / "core-xprojects/tlottie/build.sh")
+    run("bash", ROOT / "core-xprojects/tinyasr/build.sh")
+    if "MediaDecodeXPC" in packages and not any(FFMPEG.glob("*/include/libavformat/avformat.h")):
+        run(sys.executable, "-B", *([FFMPEG.with_name("ffmpeg_windows.py"), FFMPEG / "x64"] if windows else [CALLS, FFMPEG, "--ffmpeg"]), "--jobs", jobs)
+    for package in packages:
         folder = ROOT / "packages" / package
-        for name in names:
-            run("swift", "build", "--manifest-cache", "none", "--product", name, "--configuration", "release", "--jobs", jobs, cwd=folder)
-            shutil.copy2(folder / ".build/release" / name, output / name)
+        build = ["swift", "build", "--manifest-cache", "none", "--configuration", "release", "--jobs", jobs, *(NEWER_VISUAL_STUDIO if windows else [])]
+        for name in HELPERS[package]:
+            run(*build, "--product", name, cwd=folder)
+            program = name + (".exe" if windows else "")
+            shutil.copy2(Path(run(*build, "--show-bin-path", output=subprocess.PIPE, cwd=folder).strip()) / program, output / program)
 
 
 def main():
@@ -60,19 +69,20 @@ def main():
     calls = call_engine(system, options.jobs)
     folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": library.as_posix(), "CLIENT_CALLS_LIBRARY": calls.as_posix()}
     flags = ["--configuration", options.configuration, "--jobs", options.jobs]
+    run("bash", SPEECH / "speech-native/build.sh", ROOT / "third-party/speech-native", SPEECH / "build")
     if system == "Windows":
         shutil.copyfile(library / "loom_gpui.dll.lib", library / "loom_gpui.lib")
-        flags += ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"]
+        flags += NEWER_VISUAL_STUDIO
     else:
         flags += ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     run("swift", "build", *(["--build-tests"] if options.test else []), *flags, **folders)
     output = Path(run("swift", "build", *flags, "--show-bin-path", output=subprocess.PIPE, **folders).strip())
     files = [ROOT / "Telegram-Mac/en.lproj", *(ROOT / "Resources/tgs").glob("*.tgs"), *(ROOT / "Resources/data" / name for name in ("PhoneCountries.txt", "builtin-wallpaper-svg", "mime-types.txt")), ROOT / "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_64.png"]
+    build_helpers(output, options.jobs)
     if system == "Windows":
         for file in [*files, library / "loom_gpui.dll", calls / "call_engine.dll", *(engine / "native/target/release").glob("*.dll")]:
             (shutil.copytree if file.is_dir() else shutil.copy2)(file, output / file.name, **({"dirs_exist_ok": True} if file.is_dir() else {}))
     else:
-        build_helpers(output, options.jobs)
         for file in files:
             if not (output / file.name).exists():
                 (output / file.name).symlink_to(file, target_is_directory=file.is_dir())

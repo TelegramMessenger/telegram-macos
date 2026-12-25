@@ -39,9 +39,10 @@ final class AccountMediaTests: XCTestCase {
     private static let photo = compressImageToJPEG(LoomPixelImage(width: 64, height: 36, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 36))!, quality: 0.9)!
     private static let gif = Data(base64Encoded: "R0lGODlhBgADAIIAAAAAAP8AAAD/AAAA/////wAAAAAAAAAAACH5BAUCAAAALAAAAAAGAAMAAAMMGBGBEREYEYERERiRACH5BAUDAAAALAEAAQACAAEAAAMCKJIAIfkECQAAAAAsAwAAAAMAAgAAAwU4M4MwCQAh+QQNAQAAACwAAAIABgABAAADBUhEhEQJACH5BAUFAAAALAUAAAABAAIAAAMCSJQAIfkEBQoAAAAsAAAAAAYAAwAAAwwIAIAAMAgAgAAACJAAOw==")!
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
-    private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
+    static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
-    private static var usual: PlatformServicing!, account: Account!, shared: StartShared!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
+    private(set) static var account: Account!
+    private static var usual: PlatformServicing!, shared: StartShared!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
 
     private var box: MediaBox { Self.account.postbox.mediaBox }
 
@@ -55,8 +56,11 @@ final class AccountMediaTests: XCTestCase {
                 try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try bytes.write(to: file)
             }
-            shared = try StartAccounts.open(in: root, usesTestServers: true, links: [], openLinks: { _ in }, warn: { _ in })
+            try storeSpeechModels(in: root.appendingPathComponent("speech"))
+            shared = try StartAccounts.open(in: root, usesTestServers: false, links: [], openLinks: { _ in }, warn: { _ in })
             logger = .shared
+            let nowhere = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
+            _ = outcome(updateProxySettingsInteractively(accountManager: shared.accountManager) { _ in ProxySettings(enabled: true, servers: [nowhere], activeServer: nowhere, useForCalls: false) })
             settingsWereReady = shared.accountManager.mediaBox.isEncryptionConfigured
             let accounts = shared.openAccounts!
             subscriptions.add(accounts.signIns.start(next: { request in
@@ -80,7 +84,7 @@ final class AccountMediaTests: XCTestCase {
 
     override func setUpWithError() throws { _ = try XCTUnwrap(Self.account, Self.problem) }
 
-    private static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
+    static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
         let limit = Date(timeIntervalSinceNow: seconds)
         while !isReady() {
             guard Date() < limit else { return false }
@@ -98,17 +102,17 @@ final class AccountMediaTests: XCTestCase {
         return outcome
     }
 
-    private static func file(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> TelegramMediaFile {
+    static func file(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> TelegramMediaFile {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                           mimeType: type, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
-    private static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> Signal<[MessageId?], NoError> {
+    static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> Signal<[MessageId?], NoError> {
         enqueueMessages(account: account, peerId: friend, messages: [.message(text: name, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file(name, resource, type)), threadId: nil, replyToMessageId: nil, replyToStoryId: nil,
                                                                               localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
 
-    private func message(_ name: String) -> Message? {
+    func message(_ name: String) -> Message? {
         Self.outcome(Self.account.postbox.transaction { transaction -> Message? in
             var found: Message?
             transaction.withAllMessages(peerId: Self.friend, namespace: Namespaces.Message.Local) { message in
@@ -158,8 +162,8 @@ final class AccountMediaTests: XCTestCase {
         size(ofPicture: Self.outcome(box.cachedResourceRepresentation(resource, representation: representation, complete: true)).value?.read())
     }
 
-    private func needs(_ helpers: String...) throws {
-        for helper in helpers { try XCTSkipUnless(Self.files.isExecutableFile(atPath: Self.programs.appendingPathComponent(helper).path), "needs \(helper)") }
+    func needs(_ helpers: String...) throws {
+        for helper in helpers { try XCTSkipIf(IsolatedHelper(name: helper, operations: []).program(in: Self.programs) == nil, "needs \(helper)") }
     }
 
     private func checksum(_ data: Data) -> Data {

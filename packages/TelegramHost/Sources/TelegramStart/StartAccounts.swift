@@ -1,4 +1,5 @@
 import ApiCredentials
+import AppWiring
 import EncryptionProvider
 import Foundation
 import MTProtoRustEngine
@@ -43,6 +44,7 @@ enum StartAccounts {
         shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, cleanup: {
             managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryption)
         }, signsInToTest: usesTestServers))
+        shared.connectSpeech(in: folder)
         return shared
     }
 }
