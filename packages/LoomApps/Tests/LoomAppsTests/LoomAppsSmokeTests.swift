@@ -1,11 +1,13 @@
 #if os(Windows)
 import IsolatedServiceChecks
 import WinSDK
-#else
+#elseif canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
 #endif
 @testable import LoomAppsBridge
-import LoomAppsCore
+@testable import LoomAppsCore
 import LoomCompilerServer
 import LoomCompilerXPC
 import LoomCore
@@ -35,6 +37,7 @@ final class LoomAppsSmokeTests: XCTestCase {
 
     #if os(Windows)
     private static let showsIcon = false
+    private static let killed = "exited (9)"
     private static let folder: URL = {
         let build = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
         let names = try! FileManager.default.contentsOfDirectory(atPath: build.path)
@@ -51,8 +54,18 @@ final class LoomAppsSmokeTests: XCTestCase {
         XCTAssertTrue(TerminateProcess(process, 9))
         CloseHandle(process)
     }
+    #elseif os(Linux)
+    private static let showsIcon = false
+    private static let killed = "crashed (signal 9)"
+
+    private func kill(_ pid: Int32) { Glibc.kill(pid, SIGKILL) }
+
+    private var helper: URL {
+        URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("loom-app-host")
+    }
     #else
     private static let showsIcon = true
+    private static let killed = "crashed (signal 9)"
 
     private func kill(_ pid: Int32) { Darwin.kill(pid, SIGKILL) }
 
@@ -79,7 +92,7 @@ final class LoomAppsSmokeTests: XCTestCase {
     }
 
     private func makeManager(_ recorder: Recorder, consent: Bool = true, engine: TelegramMockEngine? = nil,
-                             confirmer: TelegramMockConfirmer? = nil) -> LoomAppsManager {
+                             confirmer: TelegramMockConfirmer? = nil, helper: URL? = nil) -> LoomAppsManager {
         let backend = TelegramReadMockBackend(mode: .populated)
         let hooks = LoomAppsHooks(readBackend: { engine ?? backend }, writeBackend: { engine },
                                   confirmer: { _ in confirmer }, isPeerVisible: { _ in true },
@@ -92,7 +105,7 @@ final class LoomAppsSmokeTests: XCTestCase {
                                       done(consent)
                                   },
                                   compile: Self.compile)
-        let manager = LoomAppsManager(store: LoomAppStore(root: root), hooks: hooks, helper: helper)
+        let manager = LoomAppsManager(store: LoomAppStore(root: root), hooks: hooks, helper: helper ?? self.helper)
         manager.extraArguments = ["--headless"]
         return manager
     }
@@ -139,7 +152,7 @@ final class LoomAppsSmokeTests: XCTestCase {
         return session
     }
 
-    #if !os(Windows)
+    #if os(macOS)
     private func launchHost(_ redirections: String, input: Pipe = Pipe(), output: Pipe = Pipe()) throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -188,7 +201,9 @@ final class LoomAppsSmokeTests: XCTestCase {
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 70)
     }
+    #endif
 
+    #if os(Windows)
     private func shownWindow(of pid: Int32) -> HWND? {
         var next = FindWindowExW(nil, nil, nil, nil)
         while let window = next {
@@ -240,6 +255,9 @@ final class LoomAppsSmokeTests: XCTestCase {
         XCTAssertEqual(session.phase, .ended("exited (0)"))
     }
 
+    #endif
+
+    #if !os(macOS)
     func testThemeChangeReachesTheRunningApp() throws {
         let manager = makeManager(Recorder())
         try manager.store.save(LoomAppManifest(id: "theme", title: "Theme"), source: "Text(\"Same\").id(\"label\").foreground(\"text\")\n")
@@ -252,6 +270,35 @@ final class LoomAppsSmokeTests: XCTestCase {
         XCTAssertNotEqual(light, dark["elements"])
         manager.stopAll()
         XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
+    }
+    #endif
+
+    #if os(Linux)
+    func testAProgramThatDoesNotProtectItselfGetsNoApp() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let frame = root.appendingPathComponent("frame"), program = root.appendingPathComponent("program")
+        try XCTUnwrap(LoomAppWire.encode(LoomAppFrame(.ready))).write(to: frame)
+        try Data("#!/bin/sh\ncat '\(frame.path)' >&3\nexec sleep 30\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
+        let manager = makeManager(Recorder(), helper: program)
+        try manager.store.save(LoomAppManifest(id: "open", title: "Open"), source: "Text(\"Open\")\n")
+        var session: LoomAppSession?
+        manager.run("open") { session = try? $0.get() }
+        XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
+        XCTAssertEqual(session?.phase, .ended("crashed (signal 9)"))
+        XCTAssertEqual(session?.documentsSent, 0)
+        XCTAssertEqual(session?.log.contains("the app is not in a protected process"), true, "\(session?.log ?? [])")
+    }
+
+    func testAnAppThatNeedsAWindowIsRefused() throws {
+        let manager = makeManager(Recorder())
+        manager.extraArguments = []
+        try manager.store.save(LoomAppManifest(id: "window", title: "Window"), source: "Text(\"Window\")\n")
+        var outcome: Result<LoomAppSession, LoomAppStoreError>?
+        manager.run("window") { outcome = $0 }
+        guard case let .failure(error)? = outcome else { return XCTFail("expected a refusal") }
+        XCTAssertEqual(error.code, "unavailable")
+        XCTAssertTrue(manager.running.isEmpty)
     }
     #endif
 
@@ -474,7 +521,7 @@ final class LoomAppsSmokeTests: XCTestCase {
         XCTAssertGreaterThan(pid, 0)
         kill(pid)
         XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
-        XCTAssertEqual(session.phase, .ended(Self.showsIcon ? "crashed (signal 9)" : "exited (9)"))
+        XCTAssertEqual(session.phase, .ended(Self.killed))
         let again = try start(manager, "snoop")
         XCTAssertNotEqual(again.processIdentifier, pid)
         manager.stopAll()
