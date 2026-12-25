@@ -72,7 +72,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1353 | Legend | 31 | 12 | 31 |
 | 35 | [@vezmenov](https://github.com/vezmenov) | 1320 | Legend | 41 | 7 | – |
-| 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1284 | Legend | 19 | 10 | 319 |
+| 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1294 | Legend | 20 | 10 | 319 |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 38 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 39 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
