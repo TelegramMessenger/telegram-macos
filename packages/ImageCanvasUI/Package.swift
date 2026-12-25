@@ -42,7 +42,7 @@ package = Package(
             dependencies: [
                 "CanvasMetrics", "PhotoEditing", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
                 "TelegramMedia", "LottiePlayer", "MediaDecodeXPC", "TelegramContext", "OnDeviceSpeech", "InputDataUI",
-                "ImageDecodeXPC", "LoomTelegram",
+                "LoomTelegram",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
