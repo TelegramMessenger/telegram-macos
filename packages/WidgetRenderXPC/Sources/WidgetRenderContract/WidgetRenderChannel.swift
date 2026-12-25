@@ -38,11 +38,11 @@ public final class WidgetRenderServiceChannel: WidgetRenderServiceXPC {
     public init(_ channel: IsolatedChannel) { self.channel = channel }
 
     private func post(_ kind: Kind, capacity: Int = 0, _ write: (inout IsolatedWriter) -> Void = { _ in }) {
-        channel.send(kind.rawValue, WidgetRenderChannel.body(capacity: capacity, write))
+        channel.send(kind.rawValue, IsolatedWriter.write(capacity: capacity, write))
     }
 
     public func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void) {
-        let body = WidgetRenderChannel.body { $0.put(theme); $0.put(width); $0.put(scale); $0.put(settings) }
+        let body = IsolatedWriter.write { $0.put(theme); $0.put(width); $0.put(scale); $0.put(settings) }
         channel.call(Kind.open.rawValue, body) { answer in
             guard let answer else { return }
             reply(IsolatedReader.read(answer) { try $0.optional { try $0.string(maximum: 4096) } } ?? "the widget render service sent an unreadable answer")
@@ -73,7 +73,7 @@ public final class WidgetRenderClientChannel: WidgetRenderClientXPC {
     public init(_ channel: IsolatedChannel) { self.channel = channel }
 
     private func post(_ kind: Kind, capacity: Int = 0, attachments: IsolatedAttachments = IsolatedAttachments(), _ write: (inout IsolatedWriter) -> Void = { _ in }) {
-        channel?.send(kind.rawValue, WidgetRenderChannel.body(capacity: capacity, write), attachments: attachments)
+        channel?.send(kind.rawValue, IsolatedWriter.write(capacity: capacity, write), attachments: attachments)
     }
 
     public func preparedMessage(_ payload: Data, sourceBytes: Int) {
@@ -109,7 +109,7 @@ public enum WidgetRenderChannel {
                     (theme: try reader.text(), width: try reader.number(), scale: try reader.number(), settings: try reader.payload())
                 }) else { return false }
                 service.open(theme: options.theme, width: options.width, scale: options.scale, settings: options.settings) { error in
-                    reply(body { $0.put(error) { $0.put($1) } })
+                    reply(IsolatedWriter.write { $0.put(error) { $0.put($1) } })
                 }
             case .ask: service.ask(message.body, reply: reply)
             default: return false
@@ -156,7 +156,7 @@ public enum WidgetRenderChannel {
         guard let kind = WidgetRenderClientChannel.Kind(rawValue: message.kind), message.attachments.files.isEmpty, message.attachments.surfaces.count == (kind == .surface ? 1 : 0) else { return false }
         if let reply = message.reply {
             guard kind == .menu else { return false }
-            client.menu(message.body) { choice in reply(body { $0.put(Int32(truncatingIfNeeded: choice)) }) }
+            client.menu(message.body) { choice in reply(IsolatedWriter.write { $0.put(Int32(truncatingIfNeeded: choice)) }) }
             return true
         }
         return perform(message.body) { reader in
@@ -186,12 +186,6 @@ public enum WidgetRenderChannel {
             case .menu: throw IsolatedFailureCode.malformedInput
             }
         }
-    }
-
-    fileprivate static func body(capacity: Int = 0, _ write: (inout IsolatedWriter) -> Void) -> Data {
-        var writer = IsolatedWriter(capacity: capacity)
-        write(&writer)
-        return writer.data
     }
 
     private static func perform(_ body: Data, _ read: (inout IsolatedReader) throws -> () -> Void) -> Bool {
