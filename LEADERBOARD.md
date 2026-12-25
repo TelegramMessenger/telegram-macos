@@ -2,8 +2,6 @@
 
 Points reward how hard a task is and how good the work is, not how many lines it changes. Pull requests count in all three repositories: [telegram-macos](https://github.com/TelegramMessenger/telegram-macos/pulls) (branch `loom`), the [Loom](https://github.com/TelegramMessenger/Loom/pulls) engine (branch `main`) and our [GPUI](https://github.com/TelegramMessenger/gpui/pulls) fork (branch `telegram`). Tasks that bring the full app to Linux and Windows come first.
 
-💬 **Join the contributors' group on Telegram: [t.me/macswift](https://t.me/macswift).**
-
 ## 🏆 Prize
 
 At the end of the season:
@@ -50,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 3455 | Legend | 61 | 34 | 221 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2684 | Legend | 161 | 41 | 452 |
-| 12 | [@Jevga22](https://github.com/Jevga22) | 2636 | Legend | 61 | 24 | 57 |
+| 12 | [@Jevga22](https://github.com/Jevga22) | 2651 | Legend | 62 | 24 | 57 |
 | 13 | [@amrual](https://github.com/amrual) | 2473 | Legend | 40 | 11 | 976 |
 | 14 | [@adirov](https://github.com/adirov) | 2369 | Legend | 36 | 22 | 228 |
 | 15 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
