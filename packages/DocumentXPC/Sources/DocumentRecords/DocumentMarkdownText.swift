@@ -104,28 +104,12 @@ public struct DocumentMarkdownText: Codable {
 
     private static func validate(text: String, runs: [Run]) -> Bool {
         guard runs.count <= 20_000 else { return false }
-        var utf16Count = 0
-        var hasSurrogate = false
-        for b in text.utf8 {
-            if b < 0x80 {
-                utf16Count += 1
-            } else if b >= 0xf0 {
-                utf16Count += 2
-                hasSurrogate = true
-            } else if b >= 0xc0 {
-                utf16Count += 1
-            }
-        }
-        guard utf16Count <= 400_000 else { return false }
-        let units = hasSurrogate ? Array(text.utf16) : []
-        func boundary(_ index: Int) -> Bool {
-            !hasSurrogate || index == 0 || index == units.count || !(0xdc00 ... 0xdfff).contains(units[index]) || !(0xd800 ... 0xdbff).contains(units[index - 1])
-        }
+        guard let utf16 = DocumentUTF16(text, maximum: 400_000) else { return false }
         var end = 0
         var nodes: [Int: (component: Component, parent: Int)] = [:]
         var totalStrings = 0
         for run in runs {
-            guard run.location == end, run.length > 0, run.length <= utf16Count - end, boundary(end), boundary(end + run.length), run.components.count <= 128, run.inline <= 0x1ff else { return false }
+            guard run.location == end, run.length > 0, run.length <= utf16.count - end, utf16.boundary(end), utf16.boundary(end + run.length), run.components.count <= 128, run.inline <= 0x1ff else { return false }
             var parent = 0
             for component in run.components.reversed() {
                 guard component.isValidBlock else { return false }
@@ -154,6 +138,6 @@ public struct DocumentMarkdownText: Codable {
             }
             end += run.length
         }
-        return end == utf16Count
+        return end == utf16.count
     }
 }
