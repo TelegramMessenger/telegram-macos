@@ -21,9 +21,4 @@ func installChatInterfaceUIHooks() {
             return .single(GroupCallPanelData(peerId: peerId, isChannel: isChannel, info: data.info, topParticipants: data.topParticipants, participantCount: data.info.participantCount, activeSpeakers: [], groupCall: groupCallContext))
         }
     }
-    ChatInterfaceHooks.install(ChatInterfaceHooks(executeUrl: { chatInteraction, url in
-        execute(inapp: inApp(for: url.nsstring, context: chatInteraction.context, openInfo: chatInteraction.openInfo, hashtag: chatInteraction.modalSearch, command: chatInteraction.sendPlainText, applyProxy: chatInteraction.applyProxy))
-    }, executeConfirmedUrl: { chatInteraction, url in
-        execute(inapp: inApp(for: url.nsstring, context: chatInteraction.context, openInfo: chatInteraction.openInfo, hashtag: chatInteraction.modalSearch, command: chatInteraction.sendPlainText, applyProxy: chatInteraction.applyProxy, confirm: true), progress: LoomSpinnerBinding.current)
-    }))
 }
