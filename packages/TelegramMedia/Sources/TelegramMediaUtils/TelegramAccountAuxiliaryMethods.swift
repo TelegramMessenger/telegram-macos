@@ -1,9 +1,22 @@
 import Foundation
 import ImageDecodeXPC
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramHelpers
 import TelegramMediaResources
+
+public func prepareAccountMedia() {
+    registerTelegramMediaResources()
+    MediaBox.encryptsNewMediaByDefault = true
+    Queue.concurrentBackgroundQueue().async { removeAbandonedCopies(in: .shared) }
+}
+
+func removeAbandonedCopies(in store: MediaBoxPlaintextLeaseStore) {
+    guard Platform.current.regularFiles.isOwnedDirectory(store.rootPath) else { return }
+    store.removeAbandonedProcessDirectories()
+}
 
 public let telegramAccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResource: { postbox, resource, range, tag in
     if let resource = resource as? LocalFileGifMediaResource {
@@ -34,7 +47,7 @@ private func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signa
 
         let queue: Queue = Queue()
         let cancelled = Atomic(value: false)
-        let exportPath = NSTemporaryDirectory() + "\(resource.randomId).mp4"
+        let exportPath = temporaryMediaFolder + "\(resource.randomId).mp4"
         queue.async {
             guard !cancelled.with({ $0 }) else { return }
             guard let data = isolatedImageData(contentsOf: URL(fileURLWithPath: resource.path)) else {

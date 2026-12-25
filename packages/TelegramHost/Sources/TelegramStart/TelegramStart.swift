@@ -122,7 +122,10 @@ public final class TelegramStart {
         if let signIn { LoomScreens.present(signIn.modal, for: window, style: .sheet.animated(false), replacesSameClass: true, ordersFront: true) }
     }
 
-    public func finish() { settings.save() }
+    public func finish() {
+        settings.save()
+        MediaBoxPlaintextLeaseStore.shared.purgeAll()
+    }
 
     deinit { subscriptions.dispose() }
 

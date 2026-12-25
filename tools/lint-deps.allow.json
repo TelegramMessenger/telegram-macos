@@ -200,6 +200,8 @@
   "AssistantMotion -> PlatformServices": "Places the floating assistant on screens and reads other windows through the platform protocols; builds on Linux.",
   "CallRules -> ContentDigest": "Checks the downloaded call audio weights with the portable SHA-256.",
   "TelegramMedia -> AssetBytes": "Hands encrypted media bytes to AVFoundation through the one resource loader shared with the decode service",
+  "TelegramMedia -> DocumentXPC": "Has the document helper draw SVG wallpapers and the first page of a received PDF file",
+  "TelegramMedia -> TelegramHelpers": "Packs a folder that is sent with the archiver whose progress the chat shows",
   "ChatHistoryModel -> AppAnalytics": "The shared request that opens a chat carries where it was opened from",
   "ChatHistoryModel -> PlatformMac": "the Mac bitmap of a video's first frame, macOS only",
   "ChatModeTypes -> AppAnalytics": "The shared request that opens the media viewer carries where it was opened from",
