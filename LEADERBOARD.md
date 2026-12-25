@@ -130,7 +130,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 91 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 92 | [@howdeploy](https://github.com/howdeploy) | 279 | Regular | 7 | 2 | – |
 | 93 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 94 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 256 | Regular | 9 | 2 | – |
+| 94 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 258 | Regular | 10 | 2 | – |
 | 95 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 96 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 97 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
