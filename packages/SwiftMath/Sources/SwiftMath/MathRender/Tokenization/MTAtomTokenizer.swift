@@ -91,16 +91,22 @@ class MTAtomTokenizer {
             return tokenizeOperator(atom)
 
         case .open:
-            return tokenizeOpenDelimiter(atom)
+            return textElement(atom, text: atom.nucleus, ascent: font.fontSize * 0.6,
+                               breaks: (true, false, MTBreakPenalty.acceptable, MTBreakPenalty.bad))
 
         case .close:
-            return tokenizeCloseDelimiter(atom)
+            return textElement(atom, text: atom.nucleus, ascent: font.fontSize * 0.6,
+                               breaks: (false, true, MTBreakPenalty.bad, MTBreakPenalty.acceptable))
 
         case .punctuation:
-            return tokenizePunctuation(atom)
+            let text = atom.nucleus
+            let rules = text.count == 1 ? punctuationBreakRules(text[text.startIndex])
+                : (false, true, MTBreakPenalty.bad, MTBreakPenalty.good)
+            return textElement(atom, text: text, ascent: font.fontSize * 0.5, breaks: rules)
 
         case .fraction:
-            return tokenizeFraction(atom as! MTFraction)
+            let fraction = atom as! MTFraction
+            return tokenizeDisplay(fraction, penalty: MTBreakPenalty.moderate) { $0.makeFraction(fraction) }
 
         case .radical:
             return tokenizeRadical(atom as! MTRadical)
@@ -141,14 +147,6 @@ class MTAtomTokenizer {
     private func tokenizeTextAtom(_ atom: MTMathAtom, prevAtom: MTMathAtom?, atomIndex: Int, allAtoms: [MTMathAtom]) -> MTBreakableElement? {
         let text = atom.nucleus
         guard !text.isEmpty else { return nil }
-
-        // Calculate width
-        let width = widthCalculator.measureText(text)
-
-        // Calculate ascent/descent (approximate using font metrics)
-        let ascent = font.mathTable?.axisHeight ?? font.fontSize * 0.5
-        let descent = font.fontSize * 0.2
-        let height = ascent + descent
 
         // Determine break rules
         var isBreakBefore = true
@@ -201,16 +199,24 @@ class MTAtomTokenizer {
             }
         }
 
+        return textElement(atom, text: text, breaks: (isBreakBefore, isBreakAfter, penaltyBefore, penaltyAfter))
+    }
+
+    private typealias BreakRules = (isBreakBefore: Bool, isBreakAfter: Bool, penaltyBefore: Int, penaltyAfter: Int)
+
+    private func textElement(_ atom: MTMathAtom, text: String, ascent: CGFloat? = nil, breaks: BreakRules) -> MTBreakableElement {
+        let ascent = ascent ?? font.mathTable?.axisHeight ?? font.fontSize * 0.5
+        let descent = font.fontSize * 0.2
         return MTBreakableElement(
             content: .text(text),
-            width: width,
-            height: height,
+            width: widthCalculator.measureText(text),
+            height: ascent + descent,
             ascent: ascent,
             descent: descent,
-            isBreakBefore: isBreakBefore,
-            isBreakAfter: isBreakAfter,
-            penaltyBefore: penaltyBefore,
-            penaltyAfter: penaltyAfter,
+            isBreakBefore: breaks.isBreakBefore,
+            isBreakAfter: breaks.isBreakAfter,
+            penaltyBefore: breaks.penaltyBefore,
+            penaltyAfter: breaks.penaltyAfter,
             groupId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
@@ -228,18 +234,7 @@ class MTAtomTokenizer {
         let characters = Array(text)
 
         for (charIndex, char) in characters.enumerated() {
-            let charString = String(char)
-
-            // Calculate width for this character
-            let width = widthCalculator.measureText(charString)
-
-            // Calculate ascent/descent (approximate using font metrics)
-            let ascent = font.mathTable?.axisHeight ?? font.fontSize * 0.5
-            let descent = font.fontSize * 0.2
-            let height = ascent + descent
-
-            // Determine break rules for this character
-            let (isBreakBefore, isBreakAfter, penaltyBefore, penaltyAfter) = characterBreakRules(
+            let rules = characterBreakRules(
                 char: char,
                 prevChar: charIndex > 0 ? characters[charIndex - 1] : nil,
                 nextChar: charIndex < characters.count - 1 ? characters[charIndex + 1] : nil,
@@ -249,23 +244,7 @@ class MTAtomTokenizer {
                 nextAtom: atomIndex + 1 < allAtoms.count ? allAtoms[atomIndex + 1] : nil
             )
 
-            let element = MTBreakableElement(
-                content: .text(charString),
-                width: width,
-                height: height,
-                ascent: ascent,
-                descent: descent,
-                isBreakBefore: isBreakBefore,
-                isBreakAfter: isBreakAfter,
-                penaltyBefore: penaltyBefore,
-                penaltyAfter: penaltyAfter,
-                groupId: nil,
-                originalAtom: atom,
-                indexRange: atom.indexRange,
-                indivisible: false
-            )
-
-            charElements.append(element)
+            charElements.append(textElement(atom, text: String(char), breaks: rules))
         }
 
         return charElements
@@ -280,7 +259,7 @@ class MTAtomTokenizer {
         isLastInAtom: Bool,
         prevElements: [MTBreakableElement],
         nextAtom: MTMathAtom?
-    ) -> (isBreakBefore: Bool, isBreakAfter: Bool, penaltyBefore: Int, penaltyAfter: Int) {
+    ) -> BreakRules {
 
         let (punctBreakBefore, punctBreakAfter, punctPenaltyBefore, punctPenaltyAfter) = punctuationBreakRules(char)
 
@@ -418,7 +397,7 @@ class MTAtomTokenizer {
     }
 
     /// Determine break rules for punctuation based on its classification
-    private func punctuationBreakRules(_ char: Character) -> (isBreakBefore: Bool, isBreakAfter: Bool, penaltyBefore: Int, penaltyAfter: Int) {
+    private func punctuationBreakRules(_ char: Character) -> BreakRules {
         let classification = classifyPunctuation(char)
 
         switch classification {
@@ -478,91 +457,6 @@ class MTAtomTokenizer {
             originalAtom: atom,
             indexRange: atom.indexRange,
             indivisible: isInvisibleSeparator
-        )
-    }
-
-    // MARK: - Delimiter Tokenization
-
-    private func tokenizeOpenDelimiter(_ atom: MTMathAtom) -> MTBreakableElement? {
-        let delimiter = atom.nucleus
-        let width = widthCalculator.measureText(delimiter)
-        let ascent = font.fontSize * 0.6
-        let descent = font.fontSize * 0.2
-
-        return MTBreakableElement(
-            content: .text(delimiter),
-            width: width,
-            height: ascent + descent,
-            ascent: ascent,
-            descent: descent,
-            isBreakBefore: true,
-            isBreakAfter: false,  // NEVER break after open delimiter
-            penaltyBefore: MTBreakPenalty.acceptable,
-            penaltyAfter: MTBreakPenalty.bad,
-            groupId: nil,
-            originalAtom: atom,
-            indexRange: atom.indexRange,
-            indivisible: false
-        )
-    }
-
-    private func tokenizeCloseDelimiter(_ atom: MTMathAtom) -> MTBreakableElement? {
-        let delimiter = atom.nucleus
-        let width = widthCalculator.measureText(delimiter)
-        let ascent = font.fontSize * 0.6
-        let descent = font.fontSize * 0.2
-
-        return MTBreakableElement(
-            content: .text(delimiter),
-            width: width,
-            height: ascent + descent,
-            ascent: ascent,
-            descent: descent,
-            isBreakBefore: false,  // NEVER break before close delimiter
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.bad,
-            penaltyAfter: MTBreakPenalty.acceptable,
-            groupId: nil,
-            originalAtom: atom,
-            indexRange: atom.indexRange,
-            indivisible: false
-        )
-    }
-
-    // MARK: - Punctuation Tokenization
-
-    private func tokenizePunctuation(_ atom: MTMathAtom) -> MTBreakableElement? {
-        let punct = atom.nucleus
-        let width = widthCalculator.measureText(punct)
-        let ascent = font.fontSize * 0.5
-        let descent = font.fontSize * 0.2
-
-        // Apply proper punctuation breaking rules based on character classification
-        // Default rules for multi-character punctuation or empty
-        var isBreakBefore = false
-        var isBreakAfter = true
-        var penaltyBefore = MTBreakPenalty.bad
-        var penaltyAfter = MTBreakPenalty.good
-
-        // For single-character punctuation, use classification rules
-        if punct.count == 1, let char = punct.first {
-            (isBreakBefore, isBreakAfter, penaltyBefore, penaltyAfter) = punctuationBreakRules(char)
-        }
-
-        return MTBreakableElement(
-            content: .text(punct),
-            width: width,
-            height: ascent + descent,
-            ascent: ascent,
-            descent: descent,
-            isBreakBefore: isBreakBefore,
-            isBreakAfter: isBreakAfter,
-            penaltyBefore: penaltyBefore,
-            penaltyAfter: penaltyAfter,
-            groupId: nil,
-            originalAtom: atom,
-            indexRange: atom.indexRange,
-            indivisible: false
         )
     }
 
@@ -642,64 +536,20 @@ class MTAtomTokenizer {
 
     // MARK: - Complex Structure Tokenization
 
-    private func tokenizeFraction(_ fraction: MTFraction) -> MTBreakableElement? {
-        // Create a temporary typesetter to render the fraction
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeFraction(fraction) else { return nil }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.moderate,
-            penaltyAfter: MTBreakPenalty.moderate,
-            groupId: nil,
-            originalAtom: fraction,
-            indexRange: fraction.indexRange,
-            indivisible: true  // Fractions are atomic
-        )
-    }
-
     private func tokenizeRadical(_ radical: MTRadical) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeRadical(radical.radicand, range: radical.indexRange) else { return nil }
-
-        // Add degree if present
-        if let degree = MTTypesetter.createLineForMathList(radical.degree, font: font, style: .script) {
-            display.setDegree(degree, fontMetrics: font.mathTable)
+        tokenizeDisplay(radical) { typesetter in
+            guard let display = typesetter.makeRadical(radical.radicand, range: radical.indexRange) else { return nil }
+            if let degree = MTTypesetter.createLineForMathList(radical.degree, font: font, style: .script) {
+                display.setDegree(degree, fontMetrics: font.mathTable)
+            }
+            return display
         }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.good,
-            penaltyAfter: MTBreakPenalty.good,
-            groupId: nil,
-            originalAtom: radical,
-            indexRange: radical.indexRange,
-            indivisible: true  // Radicals are atomic
-        )
     }
 
     private func tokenizeLargeOperator(_ op: MTLargeOperator) -> MTBreakableElement? {
-        // CRITICAL DISTINCTION:
-        // - If op.limits=true (e.g., \sum, \prod, \lim in text mode): Scripts go ABOVE/BELOW
-        //   → makeLargeOp() creates MTLargeOpLimitsDisplay, which is self-contained
-        //   → We should NOT clear scripts, let makeLargeOp() handle everything
-        //
-        // - If op.limits=false (e.g., \int in text mode): Scripts go TO THE SIDE
-        //   → makeLargeOp() would create scripts via makeScripts(), causing duplication
-        //   → We MUST clear scripts and let tokenizeAtomWithScripts() handle them separately
-
+        // Centered limits are rendered by makeLargeOp. For side scripts, render the
+        // bare operator here and let tokenizeAtomWithScripts and the display generator
+        // place its restored superscript and subscript.
         let limits = op.placesLimits(in: style)
 
         let originalSuperScript = op.superScript
@@ -733,7 +583,6 @@ class MTAtomTokenizer {
 
         // CRITICAL: Handle italic correction (delta) for side-script operators
         // When scripts are present and limits is false, the operator width is reduced by delta
-        // (see MTTypesetter.makeLargeOp line 1046-1050)
         // Since we cleared scripts for side-script operators, makeLargeOp() didn't apply this reduction
         var finalWidth = operatorDisplay.width
 

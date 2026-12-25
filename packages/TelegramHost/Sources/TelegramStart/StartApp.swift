@@ -1,6 +1,7 @@
 import AppWiring
 import AuthUI
 import ChatListUI
+import ChatUI
 import FeatureScreensUI
 import Foundation
 import InputDataUI
@@ -24,23 +25,29 @@ import ThemeSettings
 import WindowChrome
 
 final class StartApp {
+    private static let savingTime: TimeInterval = 2
     let window: PortableWindow
     private(set) var unopened: String?
     private var waitingLink: String?
     private let folder: StartFolder
-    private let warn: (String) -> Void
+    let warn: (String) -> Void
     private let language: AppLanguage
-    private let shared: StartShared
+    let shared: StartShared
     private let navigation: LoomNavigationHost
-    private let libraries: StartLibraries
+    let libraries: StartLibraries
+    let chats = StartChatWindows.make()
     private let settings = UserDefaults.settings
     private let subscriptions = DisposableSet()
     private var memory: MemoryPressureMonitor?
     private var presence: AccountPresence?
     private var signIn: SignIn?
-    private var context: StartContext?
-    private var main: MainWindow?
+    private var isSaved = false
+    private(set) var context: StartContext?
+    private(set) var main: MainWindow?
     private var notifications: StartNotifications?
+    #if DEBUG
+    private var everyPage: StartPages?
+    #endif
     private var pages: LoomNavigationHost { main?.pages ?? navigation }
     private lazy var environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = AppTheme.loomTheme(theme) }) { [libraries] in libraries.context() }
 
@@ -64,16 +71,18 @@ final class StartApp {
         NavigationBarStyle.makeContext = { [unowned self] in environment.refreshTheme() }
         LoomModals.makeContext = NavigationBarStyle.makeContext
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] _ in environment }, globalLinkExecutor: { globalLinkExecutor }))
-        TelegramPeerAvatars.install()
+        AppHooks.installAvatars()
         installChatListActions()
         var openings = AppLinks(window: { [window] in window })
         openings.accounts = { [weak self] in self?.context.map { [$0] } ?? [] }
         openings.loginCode = { [weak self] in self?.signIn?.applyExternalLoginCode($0) }
+        openings.isClosed = { [chats] in $0.isExternal && !chats.isOpen($0) }
         installLinks(openings)
-        StartChat.install()
-        installCalls(shared: { [shared] in shared }, accountContext: { id in StartContext.current.flatMap { $0.account.id == id ? $0 : nil } }, activeWindow: { [window] in window })
+        chats.register()
+        StartChat.install(chats)
+        installCalls(shared: { [shared] in shared }, accountContext: StartContext.current(for:), activeWindow: { [window] in window })
         HiddenChatsCoordinator.shared.install(rootPath: folder.url.path, accountManager: shared.accountManager, isPasscodeLocked: shared.isPasscodeLocked, context: { [weak self] in self?.context },
-                                              showEmptyPage: { [weak self] in self?.main?.showEmptyPage(isPrivate: $0) })
+                                              showEmptyPage: { [weak self] in self?.main?.showEmptyPage(isPrivate: $0) }, closeWindows: { [chats] in chats.close(peerIds: $0, accountId: $1) })
         TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }))
         KeyboardShortcutsCatalog.install()
         window.rootController = navigation
@@ -82,17 +91,22 @@ final class StartApp {
         window.root.addSubview(navigation.view)
         window.makeKeyAndOrderFront(nil)
         navigation.viewDidAppear(false)
+        shared.showUpgrade = { [window] progress, running in
+            DatabaseUpgradeOverlay.update(progress, upgrading: running, in: window)
+        }
+        let termination = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in self?.saveBeforeExit() }
+        subscriptions.add(ActionDisposable { termination.cancel() })
         shared.observeSettings()
         subscriptions.add(language.follow(shared.accountManager))
         followAppearance(isDark, scale)
         folder.openLink = { [weak self] in self?.open(link: $0) }
     }
 
-    private func open(link: String) {
+    private func open(link: String, receivedWhileLocked: Bool = false) {
         guard TelegramStart.isLink(link) else { return }
         window.makeKeyAndOrderFront(nil)
-        guard !shared.lock.deferUntilUnlock({ [weak self] in self?.open(link: link) }) else { return }
-        if let context { return AppLinks.open(link, in: context) }
+        guard !shared.lock.deferUntilUnlock({ [weak self] in self?.open(link: link, receivedWhileLocked: true) }) else { return }
+        if let context { return AppLinks.open(link, startsInteractively: receivedWhileLocked, in: context) }
         waitingLink = signIn != nil && AppLinks.openSignedOut(link, accountManager: shared.accountManager) ? nil : link
     }
 
@@ -119,6 +133,7 @@ final class StartApp {
     func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil) {
         let accounts = shared.openAccounts!
         presence = AccountPresence(accounts, isLocked: { [shared] in shared.lock.state.isLocked })
+        subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { [window] _ in DatabaseUpgradeOverlay.existing(in: window)?.dismiss() }))
         subscriptions.add(accounts.signIns.start(next: { [weak self] request in
             self?.show(request)
             #if DEBUG || SAMPLE_ACCOUNT
@@ -128,7 +143,7 @@ final class StartApp {
         subscriptions.add((accounts.states |> map { $0.primary } |> distinctUntilChanged(isEqual: { $0 === $1 }) |> deliverOnMainQueue).start(next: { [weak self] in self?.show($0, first: screen, state: state) }))
         memory = MemoryPressureMonitor(accounts: { [weak shared] in shared })
         accounts.start()
-        var lock = AppLock.Host(windows: { [shared] in shared.openWindows }, hideContent: { [weak self] in self?.main?.hide($0) }, erase: folder.erase)
+        var lock = AppLock.Host(windows: { [chats, shared] in chats.contexts + shared.openWindows }, hideContent: { [weak self] in self?.main?.hide($0) }, erase: folder.erase)
         lock.relaunches = folder.relaunches
         lock.didChange = { [weak self] in
             self?.presence?.update()
@@ -139,6 +154,7 @@ final class StartApp {
     }
 
     private func show(_ account: Account?, first screen: String?, state: [String: Value]) {
+        main?.saveChat(until: .now() + Self.savingTime)
         main?.close()
         main = nil
         if let context {
@@ -169,7 +185,20 @@ final class StartApp {
         openWaitingLink()
     }
 
+    private func saveBeforeExit() {
+        isSaved = true
+        let deadline = DispatchTime.now() + Self.savingTime, written = DispatchGroup()
+        main?.saveChat(until: deadline)
+        chats.contexts.forEach { ChatController<StartContext>.binding($0.bindings.rootNavigation().controller)?.saveBeforeLeaving(until: deadline) }
+        for queue in [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue] {
+            written.enter()
+            queue.async { queue.justDispatch { written.leave() } }
+        }
+        _ = written.wait(timeout: deadline)
+    }
+
     func finish() {
+        if !isSaved { saveBeforeExit() }
         notifications = nil
         settings.synchronize()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
@@ -182,8 +211,21 @@ final class StartApp {
         navigation.empty = page
     }
 
-    func open(_ id: String, state: [String: Value] = [:]) -> Bool {
-        guard LoomScreenRegistry.entry(id) != nil, let screen = LoomScreens.controller(id, environment: environment, account: context, state: state) else { return false }
-        return LoomScreens.present(screen, presentation: .automatic, push: show, show: { LoomScreens.present($0, for: window) }) != nil
+    func open(_ id: String, state: [String: Value] = [:]) -> Bool { show(id, state: state) != nil }
+
+    func show(_ id: String, state: [String: Value], native: [String: Any] = [:]) -> LoomPresentable? {
+        guard LoomScreenRegistry.entry(id) != nil, let screen = LoomScreens.controller(id, environment: environment, account: context, state: state, native: native) else { return nil }
+        return LoomScreens.present(screen, presentation: .automatic, push: show, show: { LoomScreens.present($0, for: window) })
     }
+
+    #if DEBUG
+    func openEveryPage(of list: String) { everyPage = StartPages(list, start: self) }
+
+    func close() {
+        LoomPopovers.closeAll(in: window)
+        LoomMenuPresenter.closeAll()
+        for modal in LoomModals.controllers(in: window) where !shared.lock.isLockScreen(modal) { modal.modal?.close(animationType: .noneDelayed(duration: 0)) }
+        pages.close(animated: false)
+    }
+    #endif
 }

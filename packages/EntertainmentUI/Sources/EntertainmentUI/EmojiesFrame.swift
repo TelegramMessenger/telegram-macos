@@ -12,24 +12,6 @@ struct EmojiesInstalledView {
     let lists: EmojiesLoomSession.Lists
 }
 
-extension EmojiesFrame {
-    mutating func recentStatuses(_ values: [RecentMediaItem]?) -> Value {
-        .list((values ?? []).map { value in
-            let file = value.media._parse()
-            return ["item": add(EmojiesItem(file: file)), "fromDefaultPack": .bool(isDefaultStatusesPackId(file.emojiReference))]
-        })
-    }
-
-    mutating func collectibles(_ values: [RecentStarGiftItem]) -> Value {
-        .list(values.compactMap { value in
-            guard let file = value.starGift.file else { return nil }
-            let gift = gifts[file.fileId] ?? value.starGift
-            gifts[file.fileId] = gift
-            return add(EmojiesItem(file: file), giftColors: gift.backdrop?.map { .string($0.loomSRGBHex) })
-        })
-    }
-}
-
 typealias EmojiesFileResolver = LoomMediaBatch<ItemCollectionId, MediaId, TelegramMediaFile>
 
 extension LoomMediaBatch where Group == ItemCollectionId, Key == MediaId, Item == TelegramMediaFile {

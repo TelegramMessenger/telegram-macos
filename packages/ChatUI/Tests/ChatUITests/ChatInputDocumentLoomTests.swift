@@ -303,7 +303,7 @@ final class ChatInputDocumentLoomTests: XCTestCase {
             host.place(field(NSRect(x: 62, y: 0, width: 476, height: 40)), motion: .null); CATransaction.flush()
             XCTAssertNotNil(host.fieldView.layer?.presentation())
             let grown = NSRect(x: 62, y: 0, width: 526, height: 458)
-            host.place(field(grown.offsetBy(dx: 0, dy: -418)), motion: ["duration": .double(ChatInputSendModel.fieldMotionDuration), "curve": "easeOut"])
+            host.place(field(grown.offsetBy(dx: 0, dy: -418)), motion: ["duration": .double(ChatHeaderBubblesView.fieldMotionDuration), "curve": "easeOut"])
             host.composerFrame = NSRect(x: 0, y: 130, width: 600, height: 470)
             host.place(field(grown), motion: ["duration": 0.2, "curve": "easeOut"])
             let layer = try XCTUnwrap(host.fieldView.layer)

@@ -436,8 +436,10 @@ public struct PlatformRegularFiles {
     private static func openWhenReleased(_ path: [WCHAR]) -> HANDLE? {
         let attempts = 40, retryDelay = 0.05
         for attempt in 1 ... attempts {
-            if let file = open(path, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, followLinks: true) { return file.handle }
-            guard GetLastError() == DWORD(ERROR_SHARING_VIOLATION), attempt < attempts else { break }
+            let handle = CreateFileW(path, GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING), 0, nil)
+            if let handle, handle != INVALID_HANDLE_VALUE { return handle }
+            let error = GetLastError()
+            guard error == DWORD(ERROR_SHARING_VIOLATION), attempt < attempts else { break }
             Thread.sleep(forTimeInterval: retryDelay)
         }
         return nil
@@ -633,4 +635,24 @@ public struct PlatformRegularFiles {
         }
     }
     #endif
+}
+
+public extension PlatformRegularFiles {
+    static var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "" }
+
+    static func failureLedger(_ path: String) -> URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
+            .appendingPathComponent(path)
+    }
+
+    func resetFailureLedger(_ file: URL, build: String) {
+        guard !build.isEmpty else { return }
+        let marker = file.appendingPathExtension("build")
+        let stored = readFile(marker, maximumBytes: 256).flatMap { String(bytes: $0.bytes, encoding: .utf8) }
+        guard stored != build else { return }
+        removeFile(file.path)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(build.utf8).write(to: marker, options: .atomic)
+    }
 }

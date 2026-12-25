@@ -13,6 +13,7 @@ import account
 import navigate
 import peers
 import ui
+import publicNames from "telegram:usernames"
 
 state me = nil from account.me()
 state usernames = ["username": "", "items": nil] from peers.usernames(me != nil ? me.id : nil)
@@ -39,12 +40,9 @@ func activeCount(items) {
     let split = findIndex(items, u => !u.active)
     return split == -1 ? count(items) : split
 }
-func formatKey(f) = f == "underscoreStart" ? "Error.Username.UnderscopeStart" : f == "underscoreEnd" ? "Error.Username.UnderscopeEnd" : f == "digitStart" ? "Error.Username.NumberStart" : f == "tooShort" ? "Error.Username.MinimumLength" : "Error.Username.Invalid"
-func failText(st) = st.format != "" ? l10n(formatKey(st.format)) : st.availability == "taken" ? l10n("Error.Username.AlreadyTaken") : st.availability == "purchaseAvailable" ? l10n("Username.UsernamePurchaseAvailable") : st.availability == "available" ? l10n("UsernameSettings.available", st.username) : l10n("Error.Username.Invalid")
-func failColor(st) = st.availability == "available" ? "accent" : st.availability == "purchaseAvailable" ? "secondary" : "red"
+func failText(st) = st.availability == "purchaseAvailable" ? l10n("Username.UsernamePurchaseAvailable") : publicNames.refusal(st.format != "" ? st.format : st.availability)
+func failColor(st) = st.availability == "purchaseAvailable" ? "secondary" : "red"
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
-
-func cleanName(text) = regexExtract(text, "[\\p{L}\\p{M}\\p{N}_]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_])?") ?? ""
 
 on change(slot) {
     if slot == "usernames" {
@@ -61,9 +59,8 @@ on change(slot) {
 }
 
 on input(id, text) {
-    let filtered = cleanName(text)
-    if filtered != text { name = filtered }
-    query = filtered
+    query = publicNames.typed(text)
+    if query != text { name = query }
     canSave = saveable(current())
 }
 
@@ -154,7 +151,7 @@ SettingsPage(sections: [
                     HStack(spacing: 0) {
                         TextFieldFrame(focused: focusedField == "name", error: st.state == "fail" && st.username != "", placeholder: l10n("UsernameSettings.InputPlaceholder"), filled: name != "") {
                             slot input(fill, hint) {
-                                PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(32).id("name").fillWidth().onChange { emit("input", "name", newValue) }
+                                PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(128).id("name").fillWidth().onChange { emit("input", "name", newValue) }
                             }
                         }
                     }.padding(leading: rowInset, top: 12, bottom: 11, trailing: st.state == "progress" ? rowInset + 20 : rowInset).fillWidth()

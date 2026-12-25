@@ -1,4 +1,5 @@
 import Foundation; import PlatformServices
+import ChatModeTypes
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -37,7 +38,6 @@ struct WalletCollectibleDetailsState: Equatable {
 @available(macOS 10.15, *)
 public final class WalletCollectibleAssets: LoomScreenLibrary {
     let context: any AccountContextProtocol
-    let environment: WalletUIEnvironment
     public let walletContext: WalletContext
     let cardStage: WalletCollectablesStage?
 
@@ -64,9 +64,8 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let walletContext: WalletContext = arguments.native("wallet"),
-              let environment: WalletUIEnvironment = arguments.native("environment"), let collectible: WalletContext.Collectible = arguments.native("collectible") else { return nil }
+              let collectible: WalletContext.Collectible = arguments.native("collectible") else { return nil }
         self.context = context
-        self.environment = environment
         self.walletContext = walletContext
         cardStage = arguments.native("stage")
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
@@ -136,7 +135,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
                     "modelAddress": state.heroModelShown.map(Value.string) ?? .null, "departedAddress": state.heroDeparted.map(Value.string) ?? .null,
                     "hasPhoto": .bool(state.collectible.map { walletCollectibleWebFile($0.image) != nil } ?? false),
                     "style": ((try? LoomValueEncoder.encode(artwork.shades)) ?? .null), "contentFilter": ((try? LoomValueEncoder.encode(theme.contentFilter)) ?? .null),
-                    "tradingRestricted": .bool(environment.restrictsCollectibleTrading), "scale": .double(Double(scale)),
+                    "tradingRestricted": .bool(walletRestrictsTrading), "scale": .double(Double(scale)),
                     "card": state.card.map { ["hasSticker": .bool($0.hasSticker), "hasStyle": .bool($0.hasStyle),
                         "colorRestricted": .bool($0.colorRestricted), "canApplyColor": .bool($0.canApplyColor)] } ?? .null]
         }
@@ -185,7 +184,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
             }
         } |> deliverOnMainQueue).start(next: { [weak self] info, peer in
             guard let self, self.isActive, self.selected?.address == item.address else { return }
-            let title = peer.map { self.environment.peerTitle($0._asPeer(), compact: false) }
+            let title = peer.map { $0._asPeer().displayTitle }
             self.updateState { $0.usernameInfo = info; $0.assignedTitle = title }
         }))
     }
@@ -224,14 +223,14 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     }
 
     private func presentTransfer(_ current: WalletContext.Collectible, call: LoomCall, event: String) {
-        LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "environment": environment, "mode": WalletRecipientMode.collectible(current), "success": {
+        LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "mode": WalletRecipientMode.collectible(current), "success": {
             call.send(event, [.string(current.address)])
         } as () -> Void], source: (call.origin as? LoomView).map { .element("action_transfer", in: $0) } ?? .automatic, window: window)
     }
 
     public func transfer(call: LoomCall, event: String) {
         let state = stateValue.with { $0 }
-        guard isActive, !environment.restrictsCollectibleTrading, !state.listed, let current = state.collectible else { return }
+        guard isActive, !walletRestrictsTrading, !state.listed, let current = state.collectible else { return }
         if case .wallet = walletContext.stateValue.phase,
            let balance = walletContext.stateValue.balance.currentValue, balance < 100_000_000 {
             return
@@ -241,7 +240,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
             restoreAuthorization.end()
             presentTransfer(current, call: call, event: event)
         case .restoreSigningAccess:
-            restoreDisposable.set(walletRestoreSigningAccess(context: context, environment: environment, window: window, walletContext: walletContext, authorization: restoreAuthorization, retry: { [weak self] in
+            restoreDisposable.set(walletRestoreSigningAccess(context: context, window: window, walletContext: walletContext, authorization: restoreAuthorization, retry: { [weak self] in
                 self?.transfer(call: call, event: event)
             }, next: { [weak self] in
                 guard let self else { return }
@@ -258,12 +257,12 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
 
     public func openTopUp(walletAddress: String) {
         guard isActive, case let .wallet(info) = walletContext.stateValue.phase, info.address == walletAddress else { return }
-        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["environment": environment, "wallet": walletContext], window: window)
+        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["wallet": walletContext], window: window)
     }
 
     public func openOwnListing() {
-        guard isActive, !environment.restrictsCollectibleTrading, let gift = stateValue.with({ $0.ownListing }) else { return }
-        environment.openGiftListing(gift)
+        guard isActive, !walletRestrictsTrading, let gift = stateValue.with({ $0.ownListing }) else { return }
+        openWalletGift(.quickLook(nil, gift), gift, context: context)
     }
 
     public func openTrait(_ key: String) {
@@ -274,7 +273,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     public func openValue(call: LoomCall, event: String) {
         let shown = { call.send(event, []) }
         guard let gift = stateValue.with({ $0.uniqueGift }) else { return shown() }
-        valueDisposable.set(environment.openGiftValue(gift, shown: shown))
+        valueDisposable.set(openWalletGiftValue(gift, context: context, shown: shown))
     }
 
     public func performCardAction(color: Bool, delay: Double, call: LoomCall, event: String) {
@@ -295,7 +294,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
 
     public func openColorCollection(_ key: String) {
         guard let gift = colorCollectionGifts[key] else { return }
-        environment.openGiftStore(gift)
+        LoomScreens.present(LoomScreens.modal("stars.marketplace", context: context, native: ["gift": gift]), for: context.window)
     }
 
     func makeGiftModel(address: String) -> WalletCollectibleModelHost? {
@@ -320,7 +319,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let images = LoomImagePipeline()
         let item: (String) -> WalletContext.Collectible? = { [weak self] address in self?.selected.flatMap { $0.address == address ? $0 : nil } }
-        WalletCollectibleImages.register(images, context: context, environment: environment, item: item)
+        WalletCollectibleImages.register(images, context: context, item: item)
 
         let layers: LoomHostedLayerFactory = { [weak self] element in
             let prefix = "walletCollectible:model:"
@@ -340,9 +339,9 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     public func attach(_ screen: LoomScreenController) {
         _ = screen.hostObject("collectible") { self }
         modal = screen.hostModal
-        screen.onEvent = { [weak self, weak screen, context, environment, walletContext] event, args in
+        screen.onEvent = { [weak self, weak screen, context, walletContext] event, args in
             if event == "openUsernameRecipient", let item = self?.selected, item.kind == .username {
-                LoomScreens.present("wallet.recipient", context: context, native: ["environment": environment, "wallet": walletContext, "collectible": item], source: screen?.loomView.map { .element(args.first?.text ?? "action_assignUsername", in: $0) } ?? .automatic, onResult: { [weak screen] result in
+                LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "collectible": item], source: screen?.loomView.map { .element(args.first?.text ?? "action_assignUsername", in: $0) } ?? .automatic, onResult: { [weak screen] result in
                     if let values = result.asList { screen?.handle("refreshAssignment", values) }
                 })
             }
@@ -378,7 +377,7 @@ extension WalletCollectibleAssets {
     }
 
     public func usernameTargets(_ username: String, _ call: LoomCall) {
-        guard isActive, !environment.restrictsCollectibleTrading,
+        guard isActive, !walletRestrictsTrading,
               let item = self.selected, item.kind == .username, !username.isEmpty,
               [username.lowercased(), username.lowercased() + ".t.me"].contains(item.name.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@")).lowercased()) else { return call.reply(.null) }
         usernameSelection = nil
@@ -390,7 +389,7 @@ extension WalletCollectibleAssets {
             let bots = users.filter { ($0._asPeer() as? TelegramUser)?.botInfo != nil }
             let chats = channels.map(\.peer)
             self.usernameSelection = (item.address, username, info.assignedToPeerId, [profile] + (chats + bots).map(\.id), Set(bots.map(\.id)), info.isBotAllowed)
-            func title(_ peer: EnginePeer) -> String { self.environment.peerTitle(peer._asPeer(), compact: false) }
+            func title(_ peer: EnginePeer) -> String { peer._asPeer().displayTitle }
             func target(_ peer: EnginePeer, count: Int?) -> Target {
                 let id = String(peer.id.toInt64())
                 var group = false
@@ -484,14 +483,14 @@ extension WalletCollectibleAssets {
     }
 
     public func craftCollectible(_ address: String, _ call: LoomCall) {
-        guard isActive, !environment.restrictsCollectibleTrading else { return }
+        guard isActive, !walletRestrictsTrading else { return }
         let state = stateValue.with { $0 }
         guard let item = state.collectible, item.kind == .gift, item.address == address, !state.listed,
               let gift = state.uniqueGift ?? item.nft?.gift, gift.slug == item.giftSlug,
               let chance = gift.craftChancePermille ?? item.nft?.gift?.craftChancePermille,
               gift.giftAddress == nil || context.appConfiguration.getBoolValue("stargifts_craft_minted_first_source", orElse: false) else { return }
         let window = self.window, context = self.context
-        moveCraftGift(context: context, environment: environment, wallet: walletContext, collectible: item, gift: gift.withCraftChancePermille(chance), window: window) { updated in
+        moveCraftGift(context: context, wallet: walletContext, collectible: item, gift: gift.withCraftChancePermille(chance), window: window) { updated in
             call.send("craftReady", [])
             AppActions.perform(.walletOpenGiftCraft, context, (updated, window))
         }

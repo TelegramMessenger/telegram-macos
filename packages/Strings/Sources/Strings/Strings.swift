@@ -56,8 +56,9 @@ public extension String {
     }
 
     
-    var transformKeyboard: [String] {
-        [String(lowercased().map { Self.latinKeys[$0] ?? $0 })]
+    var typedSpellings: [String] {
+        let typed = lowercased(), latin = String(typed.map { Self.latinKeys[$0] ?? $0 })
+        return latin == typed ? [typed] : [typed, latin]
     }
 
     private static let latinKeys = Dictionary(uniqueKeysWithValues: zip("йцукенгшщзфывапролдячсмить", "qwertyuiopasdfghjklzxcvbnm"))

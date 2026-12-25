@@ -1,0 +1,42 @@
+test "a link names the same person however it is written" {
+    expect(linked("t.me/ada_news") == "ada_news" && linked("https://t.me/ada_news") == "ada_news" && linked("http://t.me/ada_news") == "ada_news")
+    expect(linked("https://t.me/ada_news/") == "ada_news" && linked(" https://t.me/ada_news\n") == "ada_news" && linked("https://www.t.me/ada_news") == "ada_news")
+    expect(linked("https://telegram.me/ada_news") == "ada_news" && linked("telegram.dog/ada_news") == "ada_news" && linked("https://t.me/@ada_news") == "ada_news")
+    expect(linked("HTTPS://T.ME/Ada_News") == "Ada_News" && linked("Telegram.Me/ADA") == "ADA")
+    expect(linked("https://t.me/ada_news?start=1&x=2") == "ada_news" && linked("t.me/ada_news#top") == "ada_news")
+    expect(linked("https://t.me/ada_news/15") == "ada_news" && linked("https://t.me/ada_news/15/16?single") == "ada_news" && linked("t.me/ada_news/s/3") == "ada_news")
+    expect(linked("tg://resolve?domain=ada_news") == "ada_news" && linked("tg:resolve?domain=ada_news&post=15") == "ada_news" && linked("TG://Resolve?post=15&Domain=Ada_News") == "Ada_News")
+    expect(linked("https://ada_news.t.me") == "ada_news" && linked("http://Ada_News.t.me/15") == "ada_news" && linked("//t.me/ada_news") == "ada_news")
+}
+
+test "a text without a link to a name stays what it is" {
+    expect(linked("ada_news") == nil && linked("@ada_news") == nil && linked("") == nil && linked(nil) == nil && linked("t.me/") == nil && linked("https://t.me") == nil)
+    expect(linked("https://t.me/+AbCdEf123") == nil && linked("t.me/joinchat/AbCdEf123") == nil && linked("https://t.me/c/123456/7") == nil && linked("t.me/s/ada_news") == nil)
+    expect(linked("https://t.me/addstickers/Animals") == nil && linked("t.me/AddEmoji/Animals") == nil && linked("t.me/addlist/AbC") == nil && linked("t.me/proxy?server=a.example") == nil)
+    expect(linked("https://example.com/ada_news") == nil && linked("https://t.me.example.com/ada_news") == nil && linked("https://start.me/ada_news") == nil && linked("https://example.com/t.me/ada_news") == nil)
+    expect(linked("t.me/ada news") == nil && linked("look at t.me/ada_news") == nil && linked("t.me/ada-news") == nil && linked("t.me/$AbC") == nil)
+    expect(linked("tg://join?invite=AbC") == nil && linked("tg://resolve?phone=100") == nil && linked("tg://resolve?subdomain=ada_news") == nil && linked("tg://settings?domain=ada_news") == nil && linked("ada_news.t.me") == nil)
+    expect(linked("https://web.t.me/k") == nil && linked("https://www.t.me") == nil && linked("https://k.t.me") == nil && linked("https://ada_news.example.com") == nil)
+}
+
+test "a name field keeps the name and nothing around it" {
+    expect(typed("ada_news") == "ada_news" && typed("@ada_news") == "ada_news" && typed(" @ada_news ") == "ada_news" && typed("https://t.me/ada_news/") == "ada_news")
+    expect(typed("https://t.me/1ada") == "1ada" && typed("t.me/ada_") == "ada_")
+    expect(typed("@Имя!") == "Имя" && typed("(اسم)") == "اسم" && typed("٣-") == "٣" && typed("_a b_") == "_a b_" && typed("@@@") == "" && typed("") == "" && typed("x") == "x")
+    expect(typed("https://t.me/+AbCdEf123") == "https://t.me/+AbCdEf123" && typed("https://example.com/ada") == "https://example.com/ada")
+    expect(typed("abcdefghijklmnopqrstuvwxyz_12345") == "abcdefghijklmnopqrstuvwxyz_12345" && typed("abcdefghijklmnopqrstuvwxyz_123456") == "abcdefghijklmnopqrstuvwxyz_12345")
+    expect(typed("https://telegram.dog/abcdefghijklmnopqrstuvwxyz_12345?start=1") == "abcdefghijklmnopqrstuvwxyz_12345")
+    expect(typed(padStart("ada", 128, "-")) == "ada" && typed(padStart("", 128, "a-")) == "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-")
+}
+
+test "a search asks for the name in a link and leaves other words alone" {
+    expect(searched("https://t.me/Ada_News?start=1") == "@Ada_News" && searched("tg://resolve?domain=ada") == "@ada")
+    expect(searched("@ada") == "@ada" && searched("Ada Lovelace ") == "Ada Lovelace " && searched("") == "" && searched("t.me/+AbC") == "t.me/+AbC" && searched("ada.t.me") == "ada.t.me")
+}
+
+test "a refused name has one sentence for each reason" {
+    expect(refusal("taken") == "This username is already taken." && refusal("tooShort") == "Usernames must have at least 5 characters." && refusal("digitStart") == "Usernames can't start with a number.")
+    expect(refusal("underscoreStart") == "A username can't start with an underscore." && refusal("underscoreEnd") == "A username can't end with an underscore.")
+    expect(refusal("invalidCharacters") == "This username is invalid." && refusal("") == "This username is invalid." && refusal(nil) == "This username is invalid.")
+    expect(refusal("taken") != refusal("tooShort") && refusal("digitStart") != refusal("underscoreStart") && refusal("underscoreEnd") != refusal("invalid"))
+}

@@ -27,6 +27,13 @@ test "peerAvatar fixtures 1" {
     expect(peerAvatar(["id": ""]) == "")
 }
 
+test "a community's name of more than 128 letters isn't sent" {
+    set(title: "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx")
+    handle("done")
+    expectCall("community.save", count: 0)
+    expectCall("ui.shake", args: ["title"], count: 1)
+}
+
 test "community edit renders avatars and titles from raw peer ids" {
     set(data: [
         "community": [

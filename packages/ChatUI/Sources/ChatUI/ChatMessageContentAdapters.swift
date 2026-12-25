@@ -5,11 +5,8 @@ import TelegramTheme
 import InputDataUI
 
 private let installChatMessageContentHooksOnce: Void = {
-    ChatMessageContentHooks.shared = ChatMessageContentHooks(
-        makeMediaView: { ChatLoomMediaView(frame: $0) },
-        clearChatTextSelection: { selectManager.removeAll() },
-        showSingleTimeMedia: showSingleTimeMedia
-    )
+    ChatMessageContentHooks.makeMediaView = { ChatLoomMediaView(frame: $0) }
+    ChatMessageContentHooks.clearChatTextSelection = { selectManager.removeAll() }
 }()
 
 func installChatMessageContentHooksIfNeeded() {

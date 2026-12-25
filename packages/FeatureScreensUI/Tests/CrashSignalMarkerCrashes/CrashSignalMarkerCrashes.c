@@ -40,6 +40,14 @@ static void installPrevious(void) {
 
 static void prepare(void) { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX); }
 
+static void removeSwiftCrashFilter(void) {
+    __try {
+        RaiseException(0x406d1388, 0, 0, NULL);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    SetUnhandledExceptionFilter(NULL);
+}
+
 static DWORD WINAPI holdHeap(void *held) {
     HeapLock(GetProcessHeap());
     SetEvent(held);
@@ -204,6 +212,7 @@ static void crashOnThreads(Crash *arguments, int count, size_t stack) {
 void crashThisProcess(const char *markerPath, const char *kind, const char *thread, const char *queue, int threads, const char *mode, const char *report, const char *beginning) {
     prepare();
 #if defined(_WIN32)
+    if (strcmp(kind, "heap") == 0) { removeSwiftCrashFilter(); }
     if (report[0] != 0) {
         sayPlace("crash", crash);
         sayPlace("runCrash", runCrash);

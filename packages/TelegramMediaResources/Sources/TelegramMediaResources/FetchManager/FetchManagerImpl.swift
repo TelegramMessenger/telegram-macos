@@ -350,18 +350,7 @@ private final class FetchManagerCategoryContext {
                     let entryFinished = self.entryFinished
                     activeContext.disposable?.dispose()
                     if isVideoPreload {
-                        if let preloadVideoResource = FetchManagerImpl.preloadVideoResource {
-                            
-                            activeContext.disposable = (preloadVideoResource(self.postbox, fetchUserLocation(entry.id.location), fetchUserContentType(entry.statsCategory), entry.resourceReference, 4.0)
-                            |> castError(FetchResourceError.self)
-                            |> map { _ -> FetchResourceSourceType in }
-                            |> then(.single(.local))
-                            |> deliverOnMainQueue).start(next: { _ in
-                                entryFinished(topEntryId, true)
-                            })
-                        } else {
-                            entryFinished(topEntryId, true)
-                        }
+                        entryFinished(topEntryId, true)
                     } else if ranges.isEmpty {
                     } else {
                         activeContext.disposable = (self.fetch(entry, ranges: parsedRanges)
@@ -563,8 +552,6 @@ public final class FetchManagerImpl: FetchManager {
     private let storeManager: DownloadedMediaStoreManager?
     private var nextEpisodeId: Int32 = 0
     private var nextUserInitiatedIndex: Int32 = 0
-    
-    public static var preloadVideoResource:((Postbox, MediaResourceUserLocation, MediaResourceUserContentType, MediaResourceReference, Double)->Signal<Never, NoError>)? = nil
     
     private var categoryContexts: [FetchManagerCategory: FetchManagerCategoryContext] = [:]
     

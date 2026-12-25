@@ -65,7 +65,7 @@ extension ChatController {
 
         chatInteraction.attachLocation = { [weak self] morphRegion in
             guard let `self` = self else {return}
-            ChatNavigationHooks.shared.showLocationPicker(self.chatInteraction, morphRegion)
+            self.chatInteraction.showLocationPicker(morphRegion: morphRegion)
         }
 
         chatInteraction.attachAudio = { [weak self] morphRegion in

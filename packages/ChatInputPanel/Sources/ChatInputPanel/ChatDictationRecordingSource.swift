@@ -4,7 +4,7 @@ import MediaRecorder
 import TelegramMedia; import OnDeviceSpeech
 
 final class ChatDictationRecordingSource: ChatDictationSource {
-    private static let sampleRate: Double = 48000
+    private static let recordedRate: Double = 48_000
     private static let readCapacity = 4800
 
     let sampleRate: Double
@@ -22,12 +22,9 @@ final class ChatDictationRecordingSource: ChatDictationSource {
     private var decimator = ChatDictationPCMDecimator()
     private var stopped = false
 
-    init(audio: ChatVoiceTranscription.Audio) {
+    init(audio: ChatVoiceTranscription.Audio, sampleRate: Double = 16_000) {
         self.audio = audio
-        switch audio {
-        case .recording: sampleRate = 16_000
-        case .clip: sampleRate = Self.sampleRate
-        }
+        self.sampleRate = sampleRate
     }
 
     deinit {
@@ -48,7 +45,7 @@ final class ChatDictationRecordingSource: ChatDictationSource {
                 self.feed(snapshot: snapshot, trimRange: nil)
             }))
         case let .clip(clip, trimRange):
-            let samples = trimRange.map { Int(($0.lowerBound * ChatDictationRecordingSource.sampleRate).rounded()) ..< Int(($0.upperBound * ChatDictationRecordingSource.sampleRate).rounded()) }
+            let samples = trimRange.map { Int(($0.lowerBound * Self.recordedRate).rounded()) ..< Int(($0.upperBound * Self.recordedRate).rounded()) }
             queue.async { [self] in
                 self.consume = consume
                 self.feed(snapshot: clip, trimRange: samples)
@@ -137,7 +134,7 @@ final class ChatDictationRecordingSource: ChatDictationSource {
 
     private func makeBuffer(_ samples: ArraySlice<Int16>) -> [Float]? {
         var buffer: [Float] = []
-        if sampleRate == Self.sampleRate {
+        if sampleRate == Self.recordedRate {
             buffer = samples.map { Float($0) / 32768 }
         } else {
             buffer.reserveCapacity((samples.count + decimator.remaining) / 3)

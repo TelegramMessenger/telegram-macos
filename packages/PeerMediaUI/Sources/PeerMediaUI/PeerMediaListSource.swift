@@ -1,4 +1,5 @@
 import AppAnalytics
+import ChatCore
 import TelegramMedia
 import ChatHistoryModel
 import ChatModeTypes
@@ -13,9 +14,18 @@ import SwiftSignalKit
 import FoundationUtils; import Colors
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
+
+typealias PeerMediaData = (
+    key: String,
+    close: () -> Void,
+    settings: Signal<AutomaticMediaDownloadSettings, NoError>,
+    observe: (MessageId, MediaResourceId, Bool, Signal<MediaResourceStatus, NoError>) -> Signal<(MediaResourceStatus, Bool, String), NoError>,
+    discard: (MessageId) -> Void
+)
 
 public final class PeerMediaListSearch: PeerMediaSearchBase {}
 
@@ -26,9 +36,15 @@ func listTab(_ context: any AccountContextProtocol, _ peerId: PeerId, _ threadIn
         guard let list else { return EmptyDisposable }
         return ActionDisposable(action: list.subscribe(profileTheme: profileTheme, analyticsContext: analyticsContext, update: subscriber.putNext))
     }
-    let input = PeerMediaInput(state: state, page: { [weak list] in list?.page($0) },
-        fetch: { [weak list] in list?.fetch($0, automatic: false) }, cancel: { [weak list] in list?.cancel($0, deleteUnsent: $1) }, save: nil)
-    guard let source = PeerMediaUIHooks.shared.sharedMedia?(context, input) else { return nil }
+    guard let appContext = context as? any LoomAppDataAccountProviding else { return nil }
+    let source = appContext.loomAppData.sharedMedia(
+        settings: appContext.mediaContentSettings.get(),
+        state: state,
+        page: { [weak list] in list?.page($0) },
+        fetch: { [weak list] in list?.fetch($0, automatic: false) },
+        cancel: { [weak list] in list?.cancel($0, deleteUnsent: $1) },
+        save: nil
+    )
     list.source = source
     return LoomScreenConfiguration(state: ["session": .string(source.key)], layers: list.videoLayer, images: list.presentation.images, onClose: source.close, configure: {
         guard let screen = $0 as? LoomScreenController else { return }
@@ -169,7 +185,8 @@ final class PeerMediaListSource {
                 if !state.request.isEmpty {
                     let context = self.context
                     let target: SearchMessagesLocation = .peer(peerId: peerId, fromId: nil, tags: tags, reactions: nil, threadId: threadInfo?.message.threadId, minDate: nil, maxDate: nil)
-                    return PeerMediaUIHooks.shared.searchMedia(context, target, state.request, searchMore.signal(), 0) |> deliverOnMainQueue |> map { messages in
+                    let results = (context as? any LoomAppDataAccountProviding)?.loomAppData.searchMedia(peerMediaSearchMessages, location: target, query: state.request, loadMore: searchMore.signal(), pageDelay: 0) ?? .single([])
+                    return results |> deliverOnMainQueue |> map { messages in
                         (PeerMediaUpdate(messages: messages ?? [], updateType: messages == nil ? .loading : .search, searchState: state, contentSettings: context.contentSettings), nil)
                     }
                 }
@@ -402,9 +419,9 @@ final class PeerMediaListSource {
         guard let message = rows[key] else { return }
         if !interaction.presentation.isSelecting {
             if SharedMediaRow.links(message).contains(where: { $0.url == url }) {
-                PeerMediaUIHooks.shared.executeLink(presentation.chatLink(url, interface: interaction).raw)
+                ChatHistoryLink.execute(inapp: presentation.chatLink(url, interface: interaction))
             } else if let link = presentation.previewLink(url, message: message, interface: interaction) {
-                PeerMediaUIHooks.shared.executeLink(link)
+                ChatHistoryLink.execute(inapp: link)
             }
         }
     }

@@ -6,17 +6,17 @@ test "media expansion, dependency toggles, disabled voice toast and normalize ma
     expect(element("right_128").exists)
 
     tap("right_128")
-    expect(state("editedFlags") == 41943168)
+    expect(state("editedFlags") == 8388736)
     expect(element("right_4").text == "Send Media 8/10")
 
     tap("right_8388608")
     expectCall("ui.toast", count: 1)
 
     handle("toggleRight", args: [4, false])
-    expect(state("editedFlags") == 200802708)
+    expect(state("editedFlags") == 167248272)
 
     handle("primary")
-    expectCall("ui.done", args: [["flags": 200802812, "until": 2147483647]])
+    expectCall("ui.done", args: [["flags": 167248376, "until": 2147483647]])
 }
 
 test "Tab goes from one right to the next and never stops on the switch of the same row" {
@@ -49,10 +49,39 @@ test "exception normalizes banReadMessages and gif flags with defaults and check
 
 test "stray stickers flag clears when gifs is not banned" {
     scenario("stickers")
-    tap("right_33554432")
-    tap("right_33554432")
+    tap("right_32768")
+    tap("right_32768")
     handle("primary")
     expectCall("ui.done", args: [["flags": 525312, "until": 2147483647]])
+}
+
+test "links go off alone and text takes the links with it" {
+    set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true])
+    handle("toggleRight", args: [128, false])
+    expect(allowed(33554432) && !allowed(128))
+    handle("toggleRight", args: [128, true])
+    handle("toggleRight", args: [33554432, false])
+    expect(!allowed(33554432) && !allowed(128))
+    expect(element("right_4").text == "Send Media 9/10")
+}
+
+test "allowing the kinds of media one by one leaves no exception" {
+    set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true])
+    handle("toggleRight", args: [4, false])
+    handle("toggleRight", args: [524288, true])
+    handle("toggleRight", args: [1048576, true])
+    handle("toggleRight", args: [2097152, true])
+    handle("toggleRight", args: [4194304, true])
+    handle("toggleRight", args: [8388608, true])
+    handle("toggleRight", args: [16777216, true])
+    handle("toggleRight", args: [134217728, true])
+    handle("toggleRight", args: [16, true])
+    handle("toggleRight", args: [256, true])
+    expect(element("right_4").text == "Send Media 9/10")
+    handle("toggleRight", args: [128, true])
+    expect(element("right_4").text == "Send Media 10/10")
+    handle("primary")
+    expectCall("ui.done", args: [], count: 1)
 }
 
 test "delete exception returns zero flags and zero until" {
@@ -185,4 +214,15 @@ test "media banned for the whole group stays locked and does not hold the switch
     tap("right_4")
     expectCall("ui.toast", count: 1)
     expect(state("editedFlags") == nil)
+}
+
+test "shared interval boundaries, bot presence exclusion and grouped sub-rights work" {
+    expect(intervalText(45) == "45 seconds" && intervalText(120) == "2 minutes" && intervalText(2419200) == "4 weeks" && contains(intervalText(2592000), "1 month") && contains(intervalText(31104000), "1 year") && intervalText(63072000) == "2 years")
+    expect(memberStatus(["kind": "bot", "presence": ["status": "online", "at": 4102444800]]) == "bot" && !memberOnline(["kind": "bot", "presence": ["status": "online", "at": 4102444800]]))
+    set(durationChoices: true)
+    tap("right_4")
+    tap("right_8388608")
+    expectCall("ui.toast", count: 1)
+    tap("right_128")
+    expect(element("right_4").text == "Send Media 8/10")
 }

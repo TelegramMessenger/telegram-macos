@@ -1,10 +1,11 @@
 import Foundation
 import Postbox
+import TelegramContext
 import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
 
-func chatListPreviewMedia(_ messages: [Message], size: CGSize, limit: Int = .max) -> [(message: Message, media: Media, size: CGSize)] {
+func chatListPreviewMedia(_ messages: [Message], context: any AccountContextProtocol, size: CGSize, limit: Int = .max) -> [(message: Message, media: Media, size: CGSize)] {
     var specs: [(message: Message, media: Media, size: CGSize)] = []
     var index: Int32 = 0
 
@@ -19,7 +20,7 @@ func chatListPreviewMedia(_ messages: [Message], size: CGSize, limit: Int = .max
         }
     }
 
-    for message in messages {
+    for message in messages where message.restrictedText(context.contentSettings) == nil {
         if specs.count >= limit { break }
         for media in message.media {
             if let paid = media as? TelegramMediaPaidContent {

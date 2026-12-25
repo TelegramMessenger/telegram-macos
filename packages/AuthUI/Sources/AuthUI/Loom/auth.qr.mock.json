@@ -19,6 +19,9 @@
     "matrixVisible": true
   },
   "scenarios": {
+    "short": {
+      "height": 360
+    },
     "nopasskey": {
       "state": {
         "data": {

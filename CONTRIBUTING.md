@@ -1,5 +1,7 @@
 # Contributing
 
+> **The first round ends on 25 December 2026 at 20:40 UTC.** What was sent by then is reviewed, and what lands counts. After that, new requests become drafts until the next round, which is announced in https://github.com/TelegramMessenger/telegram-macos/issues/1244.
+>
 > **From 25 December 2026, 14:00 UTC, until the full Telegram app runs on Linux and Windows, we take only work that brings that closer, refactoring that gives all platforms one implementation, and the removal of code we no longer need. Everything else becomes a draft until after the launch**: https://github.com/TelegramMessenger/telegram-macos/issues/1244
 >
 > **From 25 December 2026, 15:00 UTC, new code is written for the Mac, Linux and Windows at once.** One implementation holds the logic, and each system adds only the smallest step it needs. A request that adds something new for one system and leaves the others for later isn't taken, unless the thing exists only on that system, such as the Windows registry or a Linux desktop portal. Describe the architecture in the request: the shared part, the step for each system, and the existing code it extends or replaces.

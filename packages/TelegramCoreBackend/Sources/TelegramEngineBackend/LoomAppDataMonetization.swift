@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -263,20 +264,10 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    private static func monetizationPeerTitle(_ peer: EnginePeer) -> String {
-        switch peer {
-        case let .user(user): return [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-        case let .legacyGroup(group): return group.title
-        case let .channel(channel): return channel.title
-        case let .community(community): return community.title
-        case .secretChat: return ""
-        }
-    }
-
     private static func monetizationRow(id: String, native: StarsContext.State.Transaction, source: String, peer: EnginePeer?, image: String, paidMedia: Bool = false, includeAdsProceeds: Bool = false) -> Value {
         let amount = native.count.amount, preview = monetizationGift(native)
         var fields: [String: Value] = [
-            "id": .string(id), "source": .string(source), "title": .string(peer.map(monetizationPeerTitle) ?? ""),
+            "id": .string(id), "source": .string(source), "title": .string(peer.map { PeerDisplayRule.named($0._asPeer()) } ?? ""),
             "date": .int(Int(native.date)), "description": native.description.map(Value.string) ?? .null,
             "amountValue": .int(Int(amount.value)), "amountNanos": .int(Int(amount.nanos)),
             "isTon": .bool(native.count.currency == .ton), "image": .string(image), "paidMedia": .bool(paidMedia),

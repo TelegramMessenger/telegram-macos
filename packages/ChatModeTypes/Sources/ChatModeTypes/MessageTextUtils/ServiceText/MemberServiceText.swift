@@ -7,12 +7,8 @@ extension ServiceTextContext {
         var text: String = ""
         switch action {
         case let .communityChanged(communityId):
-            var communityName = ""
-            if let communityId = communityId, let community = message.peers[communityId] as? TelegramCommunity {
-                communityName = community.title
-            }
-            if !communityName.isEmpty {
-                text = L.textUtils.addedToCommunity(communityName)
+            if let communityId {
+                text = (message.peers[communityId] as? TelegramCommunity).map { L.textUtils.addedToCommunity($0.title) } ?? ""
             } else {
                 text = L.textUtils.removedFromCommunity
             }
@@ -24,12 +20,8 @@ extension ServiceTextContext {
             } else {
                 text = L.chat.serviceGroupAddedMembers1(authorName, peerDebugDisplayTitles(peerIds, message.peers))
             }
-        case let .joinedByLink(inviter: peerId):
-            if peerId == authorId {
-                text = L.chat.serviceGroupJoinedByLink(L.chat.serviceYou)
-            } else {
-                text = L.chat.serviceGroupJoinedByLink(authorName)
-            }
+        case .joinedByLink:
+            text = L.chat.serviceGroupJoinedByLink(authorName)
         case let .removedMembers(peerIds: peerIds):
             if peerIds.first == authorId {
                 text = L.chat.serviceGroupRemovedSelf(authorName)

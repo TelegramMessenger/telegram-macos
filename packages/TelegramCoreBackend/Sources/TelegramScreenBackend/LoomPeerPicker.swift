@@ -407,7 +407,7 @@ final class PeerPickerSession: LoomBoundLibrary {
         func chatPeers(_ query: String, settings: PeerPickerSettings = []) -> Signal<[Peer], NoError> {
             switch settings.chatSource(for: query) {
             case let .search(text):
-                return account.postbox.searchPeers(query: text) |> map { $0.compactMap(\.chatMainPeer) }
+                return engine.contacts.searchTypedPeers(text) |> map { $0.compactMap { $0.chatMainPeer?._asPeer() } }
             case let .localChannels(count):
                 return engine.messages.getAllLocalChannels(count: count) |> mapToSignal(engine.data.loomReadStoredPeers)
                     |> map { $0.map { $0._asPeer() } }
@@ -416,6 +416,9 @@ final class PeerPickerSession: LoomBoundLibrary {
                     value.0.entries.reversed().compactMap { if case let .MessageEntry(d) = $0 { return d.renderedPeer.chatMainPeer }; return nil }
                 }
             }
+        }
+        func contacts(_ query: String) -> Signal<[Peer], NoError> {
+            combineLatest(query.typedSpellings.map { account.postbox.searchContacts(query: $0) }) |> map { uniquePeers(from: $0.flatMap(\.0)) }
         }
         let prev = Atomic<String?>(value: nil)
         let emptyIcon: () -> LoomPixelImage = { [weak self] in TelegramThemeHooks.shared.image(.iconEmptySearchResults).precomposed((self?.activeTheme ?? theme).colors.grayText) }
@@ -447,7 +450,7 @@ final class PeerPickerSession: LoomBoundLibrary {
                         }
                 }
                 let lower = q.lowercased()
-                let local = account.postbox.searchContacts(query: lower) |> map { uniquePeers(from: $0.0) }
+                let local = contacts(q)
                 let remote: Signal<([Peer], Bool), NoError> = settings.contains(.remote)
                     ? .single(([], true)) |> then(Signal<Void, NoError>.single(()) |> delay(0.2, queue: Queue.concurrentDefaultQueue()) |> mapToSignal { _ in
                         context.engine.contacts.searchRemotePeers(query: lower) |> map { ($0.map { $0.peer._asPeer() } + $1.map { $0.peer._asPeer() }, false) }
@@ -523,7 +526,7 @@ final class PeerPickerSession: LoomBoundLibrary {
                 let remote: Signal<([(Peer, PeerPresence?)], [(Peer, PeerPresence?)], Bool), NoError>
                 if !q.isEmpty && settings.contains(.remote) {
                     let lower = q.lowercased()
-                    remote = combineLatest(account.postbox.searchContacts(query: lower) |> map(\.0), context.engine.contacts.searchRemotePeers(query: lower) |> map { ($0.map { $0.peer._asPeer() }, $1.map { $0.peer._asPeer() }) })
+                    remote = combineLatest(contacts(q), context.engine.contacts.searchRemotePeers(query: lower) |> map { ($0.map { $0.peer._asPeer() }, $1.map { $0.peer._asPeer() }) })
                         |> mapToSignal { loc, rem in
                             let allLocal = loc + rem.0
                             return account.postbox.multiplePeersView(allLocal.map(\.id)) |> take(1) |> map { view in
@@ -565,7 +568,7 @@ final class PeerPickerSession: LoomBoundLibrary {
         case let .botRequest(peerType, createGroup, createChannel, _, _):
             return query |> mapToSignal { q in
                 return chatPeers(q) |> deliverOn(prepareQueue) |> map { peers in
-                    let (req, hasHeader) = PeerPickerRules.botRequirements(peerType, rightTitle: { PeerPickerHooks.shared.stringForRight($0, true, nil) })
+                    let (req, hasHeader) = PeerPickerRules.botRequirements(peerType, rightTitle: { PeerPickerHooks.shared.stringForRight($0, $1, nil) })
                     var items: [PickerItem] = peers.filter { PeerPickerRules.matchesBotRequest($0, peerType) }.map { .peer(peer: $0, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil) }
                     if items.isEmpty && q.isEmpty {
                         let create: (() -> Void)? = switch peerType { case .channel: createChannel; case .group: createGroup; default: nil }

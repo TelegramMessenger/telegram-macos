@@ -28,3 +28,50 @@ package final class PlatformPromptQueue {
         if let next { begin(next) }
     }
 }
+
+package final class PlatformPromptTurn<Answer> {
+    private let lock = NSLock()
+    private let deliver: (@escaping () -> Void) -> Void
+    private var completion: ((Answer) -> Void)?
+    private var turn: PlatformObservation?
+    private var observations: [PlatformObservation] = []
+    private var isFinished = false
+
+    package init(deliver: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Answer) -> Void) {
+        (self.deliver, self.completion) = (deliver, completion)
+    }
+
+    package var isOpen: Bool { lock.withLock { !isFinished } }
+    package func close() { lock.withLock { turn }?.cancel() }
+    package func cancel(afterCancel: ((Bool) -> Void)? = nil, afterDeliver: ((Bool) -> Void)? = nil) {
+        withExtendedLifetime(takeCompletion()) { finish(nil, afterCancel: afterCancel, afterDeliver: afterDeliver) }
+    }
+
+    package func begin(_ turn: PlatformObservation) -> Bool {
+        let starts = lock.withLock { self.turn = turn; return !isFinished }
+        if !starts { close() }
+        return starts
+    }
+
+    @discardableResult
+    package func keep(_ observation: PlatformObservation) -> Bool {
+        let kept = lock.withLock { if !isFinished { observations.append(observation) }; return !isFinished }
+        if !kept { observation.cancel() }
+        return kept
+    }
+
+    package func finish(_ result: Answer?, afterCancel: ((Bool) -> Void)? = nil, afterDeliver: ((Bool) -> Void)? = nil) {
+        guard let ended = lock.withLock({ () -> [PlatformObservation]? in
+            guard !isFinished else { return nil }
+            isFinished = true
+            defer { observations = [] }
+            return observations
+        }) else { return }
+        ended.forEach { $0.cancel() }
+        afterCancel?(!ended.isEmpty)
+        if let result { deliver { [self] in takeCompletion()?(result) } }
+        afterDeliver?(!ended.isEmpty)
+    }
+
+    private func takeCompletion() -> ((Answer) -> Void)? { lock.withLock { defer { completion = nil }; return completion } }
+}

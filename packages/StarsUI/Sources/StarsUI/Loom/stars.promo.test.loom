@@ -1,6 +1,3 @@
-test "the mini app description splits into text and link parts" {
-    expect(str(promoAppParts("Use Stars in mini apps. [See Examples >](examples)")) == str([["text": "Use Stars in mini apps. "], ["text": "See Examples >", "target": "examples"]]))
-    expect(str(promoAppParts("[Open](a) and [more](b)!")) == str([["text": "Open", "target": "a"], ["text": " and "], ["text": "more", "target": "b"], ["text": "!"]]))
-    expect(str(promoAppParts("No links here")) == str([["text": "No links here"]]))
-    expect(count(promoAppParts("")) == 0)
+test "the mini app description shows its link as text without marks" {
+    expect(element("examples").text == "Buy additional content and services in Telegram mini apps. See Examples >")
 }

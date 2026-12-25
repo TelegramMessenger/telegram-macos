@@ -8,7 +8,6 @@ import ChatUI
 import EntertainmentUI
 import InAppSettings
 import InputDataUI
-import InstantPageRendering
 import LoomUI
 import MediaRecorder
 import Postbox
@@ -17,20 +16,21 @@ import TelegramCore
 import TelegramMedia
 
 enum StartChat {
-    static func install() {
+    static func install(_ windows: ChatWindows<StartShared, StartContext>) {
         ChatInputUIHooks.install(ChatInputUIHooks(bindEntertainment: { EntertainmentPanel.binding($0.context.bindings.entertainment())?.update(with: $0) }, wallet: ChatInputWalletHooks(), highlightRichTextSyntax: { $3(nil) },
-                                                  isEntertainmentSidebarAvailable: { _ in StartContext.current?.panes?.offersEmoji == true },
+                                                  isEntertainmentSidebarAvailable: { StartContext.panes(in: $0)?.offersEmoji == true },
                                                   updateEntertainmentSidebar: { StartContext.current?.panes?.focusEmoji(FastSettings.sidebarShown, animated: $0) },
-                                                  isEntertainmentSidebarVisible: { _ in StartContext.current?.panes?.showsEmoji == true }))
+                                                  isEntertainmentSidebarVisible: { StartContext.panes(in: $0)?.showsEmoji == true }))
         installEntertainment { _, _, _, _, _ in }
         ChatNavigationHooks.install(AppHooks.navigation)
         ChatHistoryModelHooks.installChat()
         MediaRecorderHooks.installChat()
         var chat = AppHooks.chat
-        chat.updateForumSidebarPane = { StartContext.current?.panes?.setTopics(owner: $1, page: $2, open: $3) }
+        chat.updateForumSidebarPane = { [weak windows] context, owner, page, open in
+            if context.isExternal { windows?.setForumSidebar(context: context, owner: owner, controller: page, open: open) } else { StartContext.current?.panes?.setTopics(owner: owner, page: page, open: open) }
+        }
         ChatUIHooks.install(chat)
         AppHooks.installProfile(StartContext.self)
-        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in nil }))
         ChatLoomScreens.register()
     }
 }

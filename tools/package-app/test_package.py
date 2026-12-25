@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -61,6 +62,59 @@ def png(width, height, colour, rows, chunk_size=9, padding=b""):
     chunks.extend((b"IDAT", compressed[i:i + chunk_size]) for i in range(0, len(compressed), chunk_size))
     chunks.append((b"IEND", b""))
     return b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data)) for kind, data in chunks)
+
+
+class CallEngineArchitectureTests(unittest.TestCase):
+    def setUp(self):
+        with patch.object(sys, "path", [str(HOST), *sys.path]):
+            self.build = package.load(HOST / "build.py")
+
+    def test_selects_or_builds_only_the_requested_architecture(self):
+        for system, filename in (("Windows", "call_engine.dll"), ("Linux", "libcall_engine.so")):
+            for machine, arch in (("AMD64", "x64"), ("x86_64", "x64"), ("ARM64", "arm64"), ("aarch64", "arm64")):
+                for cache in ("empty", "requested", "opposite", "both"):
+                    with self.subTest(system=system, machine=machine, cache=cache), tempfile.TemporaryDirectory() as scratch:
+                        root = Path(scratch)
+                        opposite = "arm64" if arch == "x64" else "x64"
+                        target = root / arch / "lib" / filename
+                        other = root / opposite / "lib" / filename
+
+                        def put(path):
+                            path.parent.mkdir(parents=True, exist_ok=True)
+                            path.touch()
+
+                        if cache in ("opposite", "both"):
+                            put(other)
+                        if cache in ("requested", "both"):
+                            put(target)
+
+                        def build_library(*command):
+                            flags = list(command)
+                            chosen = flags[flags.index("--arch") + 1] if "--arch" in flags else arch
+                            put(root / chosen / "lib" / filename)
+
+                        with patch.object(self.build, "CALL_ENGINE", root), patch.object(self.build.platform, "machine", return_value=machine), patch.object(self.build, "run", side_effect=build_library) as run:
+                            selected = self.build.call_engine(system, 3)
+                            self.assertEqual(selected, target.parent)
+                            if cache in ("requested", "both"):
+                                run.assert_not_called()
+                            else:
+                                script = self.build.CALLS.with_name("calls_windows.py") if system == "Windows" else self.build.CALLS
+                                run.assert_called_once_with(sys.executable, "-B", script, root, "--jobs", 3, "--arch", arch)
+                            if cache in ("opposite", "both"):
+                                self.assertTrue(other.is_file())
+
+    def test_unsupported_machine_does_not_run_a_builder(self):
+        with patch.object(self.build.platform, "machine", return_value="riscv64"), patch.object(self.build, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "Unsupported call engine architecture"):
+                self.build.call_engine("Linux", 3)
+            run.assert_not_called()
+
+    def test_reports_missing_requested_library_after_builder(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(self.build, "CALL_ENGINE", Path(scratch)), patch.object(self.build.platform, "machine", return_value="AMD64"), patch.object(self.build, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "Call engine library not found"):
+                self.build.call_engine("Windows", 3)
+            run.assert_called_once()
 
 
 class LinuxLibraryTests(unittest.TestCase):
@@ -213,7 +267,7 @@ class TelegramPackageTests(unittest.TestCase):
         for codec in package.load(build.CALLS).FFMPEG:
             self.assertTrue(any(source.is_relative_to(ffmpeg) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
         later = [ffmpeg]
-        for submodule in ("packages/Loom", "submodules/tg_owt", "submodules/tgcalls", "submodules/tlottie"):
+        for submodule in ("packages/Loom", "submodules/tg_owt", "submodules/tgcalls", "submodules/tinyasr", "submodules/tlottie"):
             if not (REPOSITORY / submodule / "LICENSE").is_file():
                 later.append(REPOSITORY / submodule)
         here = [source for source in sources if not any(source.is_relative_to(folder) for folder in later)]
@@ -354,7 +408,7 @@ class LinuxPackageTests(unittest.TestCase):
 
     def menu(self, folder):
         for name in ("app/telegram.desktop", "app/logo.png"):
-            self.put(name, "[Desktop Entry]\nName=Telegram\nExec=Telegram %u\nIcon=telegram\n")
+            self.put(name, "[Desktop Entry]\nType=Application\nName=Telegram\nExec=Telegram %u\nIcon=telegram\n")
         target = self.root / folder
         target.mkdir()
         package.add_menu_entry(self.root / "app", {"entry": "telegram.desktop", "icon": "logo.png"}, target)
@@ -365,13 +419,27 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
         folder = self.root / "Telegram for Linux"
         self.assertEqual((self.root / "data/applications/telegram.desktop").read_text(),
-                         f'[Desktop Entry]\nName=Telegram\nExec="{folder}/Telegram" %u\nIcon={folder}/telegram.png\n')
+                         f'[Desktop Entry]\nType=Application\nName=Telegram\nExec="{folder}/Telegram" %u\nIcon={folder}/telegram.png\n')
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("gio"), "requires GLib's desktop launcher")
+    def test_the_desktop_opens_the_launcher_in_a_folder_with_reserved_characters(self):
+        link = "tg://resolve?domain=telegram&post=42"
+        for folder in ("100% done", 'a "quote" and $5', "one\\two", "with`ticks`", "a=b", "a=b 50%", "one\ttwo", "one\\two\tthree"):
+            with self.subTest(folder=folder):
+                installed = self.menu(folder)
+                self.assertEqual(installed.returncode, 0, installed.stderr)
+                self.put(f"{folder}/Telegram", '#!/bin/sh\nprintf "%s\\n" "$0" "$#" "$@"\n').chmod(0o755)
+                entry = self.root / "data/applications/telegram.desktop"
+                icon = str(self.root / folder / "telegram.png").replace("\\", "\\\\").replace("\t", "\\t")
+                self.assertIn(f"Icon={icon}", entry.read_text().splitlines())
+                launched = subprocess.run(["gio", "launch", entry, link], capture_output=True, text=True, timeout=5)
+                self.assertEqual(launched.returncode, 0, launched.stderr)
+                self.assertEqual(launched.stdout.splitlines(), [str(self.root / folder / "Telegram"), "1", link])
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
-    def test_a_folder_the_menu_cannot_name_is_refused(self):
-        result = self.menu("price $5")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("Move the folder", result.stderr)
+    def test_a_folder_with_a_line_break_is_refused(self):
+        result = self.menu("two\nlines")
+        self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root / "data").exists())
 
 

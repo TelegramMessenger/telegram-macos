@@ -86,6 +86,8 @@ private final class SystemProxyLink: MTContextChangeListener {
             proxy = .direct
         case let .socks5(endpoint):
             proxy = .socks5(host: endpoint.host, port: endpoint.port)
+        case let .http(endpoint):
+            proxy = .http(host: endpoint.host, port: endpoint.port)
         }
         self.context?.updateApiEnvironment { [weak self] environment in
             guard let environment, self?.turn == turn, environment.systemProxy != proxy else { return nil }

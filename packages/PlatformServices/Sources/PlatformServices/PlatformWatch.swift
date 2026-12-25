@@ -40,6 +40,14 @@ public final class PlatformWatch<Value: Equatable>: PlatformObservation {
         }
     }
 
+    package static func observeOnQueue(on queue: DispatchQueue, read: @escaping () -> Value?, follow: (@escaping () -> Void) -> PlatformObservation,
+                                       _ handler: @escaping (Value) -> Void) -> PlatformObservation {
+        let watch = PlatformWatch(queue: queue, handler: handler)
+        let refresh: () -> Void = { [weak watch] in watch?.refreshOnQueue(read) }
+        watch.follow(follow(refresh)); refresh()
+        return watch
+    }
+
     package static func observeChanges(on queue: DispatchQueue, read: @escaping (@escaping (Value) -> Void) -> Void,
                                        readFirst: Bool = false, follow: (@escaping () -> Void) -> PlatformObservation,
                                        _ handler: @escaping () -> Void) -> PlatformObservation {

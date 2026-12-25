@@ -62,7 +62,7 @@ public struct WindowsRegistrationQuery: Equatable, Sendable {
         clientDataJSON = clientData.json
         hashAlgorithm = "SHA-256"
         userID = request.userID
-        let name = WindowsSearchIndex.sanitizeText(request.userName, maxUTF8Bytes: Self.maximumUserName)
+        let name = WindowsText.sanitize(request.userName, maxUTF8Bytes: Self.maximumUserName)
         userName = name.isEmpty ? clientData.relyingParty : name
         self.algorithms = algorithms
         requiresResidentKey = true
@@ -191,52 +191,27 @@ private final class WindowsPasskeyRequest<Answer> {
     private let cancelled: Answer
     private let onMain: (@escaping () -> Void) -> Void
     private let ask: (PlatformWindow, @escaping (Answer) -> Void) -> PlatformObservation
-    private let lock = NSLock()
+    private let prompt: PlatformPromptTurn<Answer>
     private weak var window: PlatformWindow?
-    private var completion: ((Answer) -> Void)?
-    private var prompt: PlatformObservation?
 
     init(window: PlatformWindow, cancelled: Answer, onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Answer) -> Void,
          ask: @escaping (PlatformWindow, @escaping (Answer) -> Void) -> PlatformObservation) {
-        self.window = window
-        self.cancelled = cancelled
-        self.onMain = onMain
-        self.completion = completion
-        self.ask = ask
+        (self.window, self.cancelled, self.onMain, self.ask) = (window, cancelled, onMain, ask)
+        prompt = PlatformPromptTurn(deliver: onMain, completion: completion)
     }
 
     func start(_ turn: PlatformObservation) {
         onMain { [self] in
-            guard let window = window else { return end(cancelled, turn) }
-            guard lock.withLock({ completion != nil }) else { return turn.cancel() }
-            keep(ask(window) { [self] in end($0, turn) })
+            guard let window else { return end(cancelled, turn) }
+            guard prompt.begin(turn) else { return }
+            prompt.keep(ask(window) { [self] in end($0, turn) })
         }
     }
 
-    func cancel() {
-        finish(cancelled)
-    }
+    func cancel() { prompt.finish(cancelled) }
 
     private func end(_ answer: Answer, _ turn: PlatformObservation) {
-        finish(answer)
+        prompt.finish(answer)
         turn.cancel()
-    }
-
-    private func finish(_ answer: Answer) {
-        lock.lock()
-        let completion = self.completion, prompt = self.prompt
-        self.completion = nil
-        self.prompt = nil
-        lock.unlock()
-        prompt?.cancel()
-        if let completion = completion { onMain { completion(answer) } }
-    }
-
-    private func keep(_ observation: PlatformObservation) {
-        let isOpen: Bool = lock.withLock {
-            if completion != nil { prompt = observation }
-            return completion != nil
-        }
-        if !isOpen { observation.cancel() }
     }
 }

@@ -11,8 +11,7 @@ import ApiCredentials
 import TelegramContextShare
 import TelegramThemeShare
 #else
-import LocalAgent
-import OnDeviceSpeech
+import AppWiring
 import ChatListUI
 import PrivateCallScreen
 import TelegramContext
@@ -109,18 +108,13 @@ final class SharedAccountContext: SharedAccountContextBase {
             #if !SHARE
             if let self, self.getAudioPlayer()?.account.id == id { self.endInlinePlayer(animated: false) }
             #endif
-        }, upgrading: displayUpgradeProgress, cleanup: {
+        }, upgrading: { progress, _ in displayUpgradeProgress(progress) }, cleanup: {
             managedCleanupAccounts(networkArguments: networkArguments, accountManager: accountManager, rootPath: rootPath, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryptionParameters)
         }, signsInToTest: ApiEnvironment.isolatedTestProfile != nil))
         openAccounts.start()
 
         #if !SHARE
-        SpeechModels.shared.bind(accounts: self.activeAccounts |> map { primary, accounts, _ in
-            if let primary, !primary.testingEnvironment {
-                return primary
-            }
-            return accounts.lazy.map { $0.1 }.first { !$0.testingEnvironment }
-        }, keyboardLanguages: LocalAgentLanguages.keyboardLanguages)
+        connectSpeech()
         #endif
 
         let signal = activeAccountsWithInfo |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [PeerId : CGImage]), NoError> in

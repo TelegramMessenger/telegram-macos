@@ -33,13 +33,7 @@ enum L {
     }
 
     enum chat {
-        static var confirmActionUndonable: String { Localization.translate(key: "Chat.Confirm.ActionUndonable", hash: 0x1360512684cf869b) }
-        static func confirmDeleteForEveryone(_ p1: Int) -> String { Localization.translate(key: "Chat.Confirm.DeleteForEveryone_other", pluralHashes: .init(zeroHolder: 0xa8e47343f27cc811, zero: 0x7d1a3e07ce4553e0, one: 0x4b698cc537827604, two: 0x75dd9a832ec2e2ae, few: 0xea3298222d5774f9, many: 0xc348b45ef6e8d381, other: 0x28846a02e84740b7), [p1]) }
         static func confirmDeleteMessages1(_ p1: Int) -> String { Localization.translate(key: "Chat.Confirm.DeleteMessages1_other", pluralHashes: .init(zeroHolder: 0x011951d0daf1b122, zero: 0x6a1c448527568b4c, one: 0xc3c4787ea9e246c1, two: 0x090cad0794ea4001, few: 0x0affa1b0f0413d29, many: 0x24a6237651fa9a45, other: 0xab52720fc3cbc063), [p1]) }
-        static var confirmDeleteMessagesForEveryone: String { Localization.translate(key: "Chat.Confirm.DeleteMessagesForEveryone", hash: 0x5ea76f7ad6fc0a8a) }
-        static var confirmDeleteScopeForEveryone: String { Localization.translate(key: "Chat.Confirm.DeleteScope.ForEveryone", hash: 0xd0704555fb66f9cc) }
-        static var confirmDeleteScopeForMe: String { Localization.translate(key: "Chat.Confirm.DeleteScope.ForMe", hash: 0x6395f13f24918e11) }
-        static func messageDeleteForMeAndPerson(_ p1: String) -> String { Localization.translate(key: "Chat.Message.DeleteForMeAndPerson", hash: 0x90c44c9fcff1f2ae, [p1]) }
         static func secretChatPremiumRequired(_ p1: String) -> String { Localization.translate(key: "Chat.SecretChat.PremiumRequired", hash: 0xf4b17afc61b597fd, [p1]) }
     }
 
@@ -170,8 +164,11 @@ enum L {
 
     enum supergroup {
         static var deleteRestrictionBanUser: String { Localization.translate(key: "Supergroup.DeleteRestriction.BanUser", hash: 0x7691f50721cef064) }
+        static var deleteRestrictionBanUserMulti: String { Localization.translate(key: "Supergroup.DeleteRestriction.BanUser.Multi", hash: 0xb493e8fe4faa7671) }
         static var deleteRestrictionDeleteAllMessages: String { Localization.translate(key: "Supergroup.DeleteRestriction.DeleteAllMessages", hash: 0xeff648c2a0b16818) }
+        static var deleteRestrictionDeleteAllMessagesMulti: String { Localization.translate(key: "Supergroup.DeleteRestriction.DeleteAllMessages.Multi", hash: 0x9bdf3ebe8eb9b00e) }
         static var deleteRestrictionDeleteMessage: String { Localization.translate(key: "Supergroup.DeleteRestriction.DeleteMessage", hash: 0xd2279f3437df8193) }
+        static var deleteRestrictionDeleteMessageMulti: String { Localization.translate(key: "Supergroup.DeleteRestriction.DeleteMessage.Multi", hash: 0x532b4dee9dbfb088) }
         static var deleteRestrictionReportSpam: String { Localization.translate(key: "Supergroup.DeleteRestriction.ReportSpam", hash: 0x8df4636fb1bc2b8b) }
         static var deleteRestrictionTitle: String { Localization.translate(key: "Supergroup.DeleteRestriction.Title", hash: 0xbccef01175f617fc) }
     }

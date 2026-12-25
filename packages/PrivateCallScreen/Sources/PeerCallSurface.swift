@@ -13,7 +13,7 @@ struct PeerCallSurfaceUpdate {
 
 enum PeerCallBackdropMedia {
     static var isAvailable: Bool {
-    #if arch(arm64)
+    #if arch(arm64) && canImport(Darwin)
         return true
     #else
         return false

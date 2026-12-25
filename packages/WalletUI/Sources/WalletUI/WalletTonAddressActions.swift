@@ -2,6 +2,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
+import TelegramUtils
 import WalletContext
 import InputDataUI
 
@@ -12,7 +13,7 @@ public struct WalletTonAddressActions {
 }
 
 @available(macOS 10.15, *)
-public func walletTonAddressActions(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, address: String) -> Signal<WalletTonAddressActions?, NoError> {
+public func walletTonAddressActions(context: any AccountContextProtocol, walletContext: WalletContext, address: String) -> Signal<WalletTonAddressActions?, NoError> {
     guard WalletContext.transferAddress(from: address) != nil else {
         return .single(nil)
     }
@@ -23,13 +24,13 @@ public func walletTonAddressActions(context: any AccountContextProtocol, environ
             let window = context.window
             switch walletContext.stateValue.phase {
             case .empty, .creating, .failed:
-                showWallet(context: context, environment: environment, walletContext: walletContext, for: window)
+                showWallet(context: context, walletContext: walletContext, for: window)
             case .restoring, .wallet:
-                var native: [String: Any] = ["wallet": walletContext, "environment": environment]
+                var native: [String: Any] = ["wallet": walletContext]
                 if let owner {
                     native["peer"] = owner.peer._asPeer()
                     native["publicKey"] = owner.publicKey
-                    native["completed"] = walletOpenRecipientChat(environment: environment, window: window, peerId: owner.peer.id)
+                    native["completed"] = walletOpenRecipientChat(context: context, window: window, peerId: owner.peer.id)
                 }
                 LoomScreens.present(owner == nil ? WalletLoomScreens.transferScreen(address) : "wallet.send", context: context, state: ["initialAddress": .string(address)], native: native, window: window)
             }
@@ -39,7 +40,7 @@ public func walletTonAddressActions(context: any AccountContextProtocol, environ
             guard let encodedAddress = address.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) else {
                 return
             }
-            environment.openExternalURL(baseUrl + encodedAddress)
+            LinkHooks.shared.openExternalLink(baseUrl + encodedAddress, false)
         })
     }
 }

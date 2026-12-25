@@ -8,7 +8,7 @@ private let rightToLeftInterfacePromise = ValuePromise<Bool>(FastSettings.rightT
 extension FastSettings {
     public static var rightToLeftInterfaceEnabled: Bool {
         get {
-            return UserDefaults.settings.object(forKey: rightToLeftInterfaceKey) as? Bool ?? true
+            return UserDefaults.settings.object(forKey: rightToLeftInterfaceKey) as? Bool ?? false
         }
         set {
             UserDefaults.settings.set(newValue, forKey: rightToLeftInterfaceKey)

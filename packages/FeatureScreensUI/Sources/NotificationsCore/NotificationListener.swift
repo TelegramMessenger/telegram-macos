@@ -163,7 +163,7 @@ public final class NotificationListener {
                             canSendMessage: { $0.canSendMessage($1, threadData: source.threadData) },
                             text: {
                                 if case .reaction = source { return pullText(from: message).string as String }
-                                return chatListPreviewText(account: account, for: message, applyUserName: true, notifications: true).text
+                                return chatListPreviewText(accountPeerId: account.peerId, for: message, applyUserName: true, notifications: true).text
                             },
                             reaction: { reactionText(source) }, repliesChatTitle: { message.chatPeer(account.peerId)?.displayTitle }
                         ))

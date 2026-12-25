@@ -662,7 +662,7 @@ public class ChatListRowItem: ChatListRow {
 
                 if draft == nil, !isSecret {
                     let size = ChatListLoomRows.previewMediaSize
-                    let count = chatListPreviewMedia(messages, size: size, limit: ChatListLoomRows.previewMediaLimit).count
+                    let count = chatListPreviewMedia(messages, context: context, size: size, limit: ChatListLoomRows.previewMediaLimit).count
                     if count > 0 {
                         textLeftCutout = CGFloat(count) * size.width + CGFloat(count - 1) * 2 + 5
                     }
@@ -675,7 +675,7 @@ public class ChatListRowItem: ChatListRow {
         }
 
         if forumTopicItems.isEmpty {
-            let messageText = ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium), message: message, draft: draft)
+            let messageText = ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium), message: message, draft: draft)
             let preview = messageText.previewPrefix(lines: 2).trimmed()
             if !preview.isEmpty {
                 searchCaptions?.preview = preview
@@ -1308,7 +1308,7 @@ extension ChatListRowItem {
 
     public static func dialogFields(peer: Peer?, peerId: PeerId, messages: [Message], renderedPeer: EngineRenderedPeer, pinned: Bool, muted: Bool, context: any AccountContextProtocol) -> LoomRecord {
         let message = messages.first
-        let content = chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, isPremium: context.isPremium)
+        let content = chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, isPremium: context.isPremium)
         let preview = ChatListLoomRows.previewText(ChatListLockdownPreview.text(content, message: message))
         let spans = ChatListLoomRows.previewSpans(preview, still: context.isLite(.emoji))
         var text = preview.text

@@ -5,6 +5,7 @@ import LoomCompiler
 import LoomCore
 import LoomUI
 import PlatformServices
+import SwiftSignalKit
 import TelegramUtils
 import XCTest
 @testable import TelegramStart

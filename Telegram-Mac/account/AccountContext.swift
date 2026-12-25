@@ -68,9 +68,6 @@ final class AccountContext: AccountContextBase {
     let dockControl: DockControl
     #endif
 
-    private let actualizeCloudTheme = MetaDisposable()
-    private let applyThemeDisposable = MetaDisposable()
-
     static func applicationIsVisible() -> Signal<Bool, NoError> {
         return Signal { subscriber in
             let center = NotificationCenter.default
@@ -169,20 +166,6 @@ final class AccountContext: AccountContextBase {
         observePremiumProducts(.single([]))
         #endif
         #endif
-
-        let passthrough: Atomic<Bool> = Atomic(value: false)
-        let cloudSignal = appearanceSignal |> distinctUntilChanged(isEqual: { lhs, rhs -> Bool in
-            return lhs.presentation.cloudTheme == rhs.presentation.cloudTheme
-        }) |> take(until: { _ in
-            return .init(passthrough: passthrough.swap(true), complete: false)
-        })
-        |> deliverOnMainQueue
-        subscriptions.add(cloudSignal.start(next: { [weak self] value in
-            self?.updateTheme(value.presentation.cloudTheme, palette: value.presentation.colors)
-        }))
-
-        #if !SHARE
-        #endif
     }
 
     #if !SHARE
@@ -198,23 +181,6 @@ final class AccountContext: AccountContextBase {
         #if !SHARE
         window.makeKeyAndOrderFront(nil)
         #endif
-    }
-    
-    private func updateTheme(_ cloudTheme: TelegramTheme?, palette: ColorPalette) {
-        if let cloudTheme {
-            _ = applyTheme(accountManager: self.sharedContext.accountManager, account: self.account, theme: cloudTheme).start()
-            let signal = actualizedTheme(account: self.account, accountManager: self.sharedContext.accountManager, theme: cloudTheme) |> deliverOnMainQueue
-            self.actualizeCloudTheme.set(signal.start(next: { [weak self] cloudTheme in
-                if let `self` = self {
-                    self.applyThemeDisposable.set(downloadAndApplyCloudTheme(context: self, theme: cloudTheme, install: theme.cloudTheme?.id != cloudTheme.id).start())
-                }
-            }))
-        } else {
-            actualizeCloudTheme.set(applyTheme(accountManager: self.sharedContext.accountManager, account: self.account, theme: nil).start())
-            applyThemeDisposable.set(updateThemeInteractivetly(accountManager: self.sharedContext.accountManager, f: {
-                return $0.withUpdatedPalette(palette).withUpdatedCloudTheme(nil)
-            }).start())
-        }
     }
     
     var debug: Bool {
@@ -233,109 +199,10 @@ final class AccountContext: AccountContextBase {
     }
 
     private func cleanupMac() {
-        actualizeCloudTheme.dispose()
-        applyThemeDisposable.dispose()
         #if !SHARE
         walletAvailabilityRefresh.dispose()
         skinTitlebar?.cleanup()
         dockControl.clear()
         #endif
     }
-}
-
-func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: TelegramTheme, palette: ColorPalette? = nil, install: Bool = false) -> Signal<Never, Void> {
-    let cloudSettings = cloudTheme.effectiveSettings(for: palette ?? theme.colors)
-    guard cloudSettings != nil || cloudTheme.file != nil else { return .complete() }
-    return Signal { subscriber in
-        let disposables = DisposableSet()
-        func apply(_ palette: ColorPalette, associated: AssociatedWallpaper? = nil, cached: Wallpaper? = nil) {
-            _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
-                var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloudTheme)
-                let updated = (palette.isDark ? settings.defaultDark : settings.defaultDay).updateCloud { current in
-                    let wallpaper = associated ?? current?.wallpaper ?? AssociatedWallpaper(cloud: nil, wallpaper: palette.wallpaper.wallpaper)
-                    return DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: wallpaper)
-                }
-                settings = palette.isDark ? settings.withUpdatedDefaultDark(updated) : settings.withUpdatedDefaultDay(updated)
-                if let associated {
-                    let active = cached.map { AssociatedWallpaper(cloud: associated.cloud, wallpaper: $0) } ?? associated
-                    settings = settings.withUpdatedDefaultIsDark(palette.isDark).updateWallpaper {
-                        $0.withUpdatedWallpaper(active.wallpaper).withUpdatedAssociated(active)
-                    }.saveDefaultWallpaper()
-                }
-                #if !SHARE
-                if let cloudSettings {
-                    settings = settings.withSavedAssociatedTheme().saveDefaultAccent(color: cloudSettings.accent)
-                }
-                #endif
-                return settings
-            }).start()
-            subscriber.putCompletion()
-        }
-
-        #if !SHARE
-        func cache(_ cloud: TelegramWallpaper, palette: ColorPalette, settings: WallpaperSettings? = nil) {
-            let wallpaper = settings.map { Wallpaper(cloud).withUpdatedSettings($0) } ?? Wallpaper(cloud)
-            disposables.add(moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper).start(next: { cached in
-                let associated = AssociatedWallpaper(cloud: cloud, wallpaper: cloudSettings == nil ? wallpaper : cached)
-                apply(palette, associated: associated, cached: cached)
-            }))
-        }
-
-        func shouldReplaceWallpaper() -> Bool {
-            install || theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper
-        }
-        #endif
-
-        if let cloudSettings {
-            #if !SHARE
-            let palette = cloudSettings.palette
-            if let wallpaper = cloudSettings.wallpaper, shouldReplaceWallpaper() {
-                cache(wallpaper, palette: palette)
-            } else if install, let wallpaper = palette.wallpaper.wallpaper.cloudWallpaper {
-                cache(wallpaper, palette: palette)
-            } else {
-                apply(palette)
-            }
-            #endif
-        } else if let file = cloudTheme.file {
-            let mediaBox = context.account.postbox.mediaBox
-            disposables.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .file, reference: .standalone(resource: file.resource)).start())
-            let resource = mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)
-            disposables.add(resource.start(next: { data in
-                guard let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) else { return }
-                #if !SHARE
-                guard shouldReplaceWallpaper() else { return apply(palette) }
-                switch palette.wallpaper {
-                case .none:
-                    apply(palette, associated: AssociatedWallpaper(cloud: nil, wallpaper: .none))
-                case .builtin:
-                    cache(.builtin(WallpaperSettings()), palette: palette, settings: WallpaperSettings())
-                case let .color(color):
-                    cache(.color(color.argb), palette: palette, settings: WallpaperSettings())
-                case let .url(string):
-                    guard case let .wallpaper(_, _, preview) = inApp(for: string as NSString, context: context) else { return apply(palette) }
-                    switch preview {
-                    case let .slug(slug, settings):
-                        if let cloud = theme.wallpaper.associated?.cloud, case let .file(values) = cloud, values.settings == settings {
-                            cache(cloud, palette: palette, settings: settings)
-                        } else {
-                            disposables.add(getWallpaper(network: context.account.network, slug: slug).start(next: {
-                                cache($0, palette: palette, settings: settings)
-                            }, error: { _ in subscriber.putCompletion() }))
-                        }
-                    case let .gradient(_, colors, settings):
-                        let values = colors.map { $0 & 0xffffff }
-                        let gradient = WallpaperSettings(colors: values, rotation: settings.rotation)
-                        cache(.gradient(.init(id: nil, colors: values, settings: gradient)), palette: palette, settings: gradient)
-                    }
-                }
-                #else
-                apply(palette)
-                #endif
-            }))
-        }
-        return disposables
-    }
-    |> runOn(.mainQueue())
-    |> deliverOnMainQueue
 }

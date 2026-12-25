@@ -54,13 +54,8 @@ public final class WindowsNetwork: PlatformNetwork {
     public init(source: WindowsNetworkSource, address: @escaping () -> Data? = { nil }) { (self.source, self.address) = (source, address) }
 
     public func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
-        let watch = PlatformWatch(queue: queue, handler: handler)
-        let read: () -> Void = { [weak watch, source, address] in
-            watch?.refreshOnQueue { source.currentNetworkState()?.path(from: address()) ?? .unknown }
-        }
-        watch.follow(source.observeNetworkChanges(read))
-        read()
-        return watch
+        PlatformWatch.observeOnQueue(on: queue, read: { [source, address] in source.currentNetworkState()?.path(from: address()) ?? .unknown },
+                                     follow: source.observeNetworkChanges, handler)
     }
 
     #if canImport(FoundationNetworking)

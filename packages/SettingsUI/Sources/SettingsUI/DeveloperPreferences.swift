@@ -268,7 +268,7 @@ private func windowContents() -> [LoomHost] {
 
 private func layerMemorySnapshot() -> Value {
     let footprint: Value = Platform.current.processUsage.memoryBytes.map(Value.int) ?? .null
-    #if canImport(AppKit)
+    #if canImport(AppKit) && !LOOM_PORTABLE
     struct LayerKind: Hashable {
         let owner: String
         let contents: String

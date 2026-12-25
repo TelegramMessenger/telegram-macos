@@ -431,7 +431,7 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
                         }
                         return .complete()
                     }
-                    return ChatLoomDrawnWebpageMedia.emojiImage(file, account: context.account, size: size, scale: scale, textColor: color)
+                    return customEmojiImage(file, account: context.account, size: size, scale: scale, textColor: color)
                 }
                 let load = (signal |> deliverOnMainQueue).start(next: { update($0, false) })
                 return LoomImageRequest { load.dispose() }

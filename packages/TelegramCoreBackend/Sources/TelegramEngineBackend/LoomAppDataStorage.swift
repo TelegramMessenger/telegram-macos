@@ -2,6 +2,7 @@ import Foundation
 import InAppSettings
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -233,7 +234,7 @@ final class LoomStorageUsageSession {
             let value: Value = [
                 "ready": .bool(s.allStats != nil), "headerAppearance": .int(s.appearanceHash),
                 "peer": .string(s.peerId.map { String($0.toInt64()) } ?? ""), "avatar": .string(peer.map { avatarName($0.id) } ?? ""),
-                "title": .string(peer.map(loomPeerDisplayName) ?? ""), "cleared": .bool(s.cleared), "hasStats": .bool(stats != nil),
+                "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "cleared": .bool(s.cleared), "hasStats": .bool(stats != nil),
                 "total": .int(Int(stats.map(Snapshot.totalCount) ?? 0)), "allTotal": .int(Int(s.allStats.map { Snapshot.totalCount($0.totalStats) } ?? 0)),
                 "device": .int(Int(clamping: s.totalDeviceBytes)), "categories": .list(categories),
                 "limit": .int(Int(s.cacheSettings.defaultCacheStorageLimitGigabytes)), "keep": .record(keep), "exceptions": .list(exceptions),
@@ -253,7 +254,7 @@ final class LoomStorageUsageSession {
             let records: [Value] = s.peers.values.map { row in
                 let peer = row.peer._asPeer(); peers.append(peer)
                 return .record(["id": .peerKey(peer.id), "namespace": .int(Int(peer.id.namespace._internalGetInt32Value())),
-                                "peerId": .int(Int(peer.id.id._internalGetInt64Value())), "title": .string(loomPeerDisplayName(peer)),
+                                "peerId": .int(Int(peer.id.id._internalGetInt64Value())), "title": .string(PeerDisplayRule.named(peer)),
                                 "isSelf": .bool(peer.id == accountPeerId), "avatar": .string(savedAvatar(peer.id)),
                                 "bytes": .int(Int(Snapshot.totalCount(row.stats))), "selected": .bool(s.selectedPeers.contains(peer.id))])
             }

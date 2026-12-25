@@ -20,7 +20,7 @@ final class DatabaseUpgradeFlowTests: XCTestCase {
     private func makeRuntime(reduceMotion: Bool = false) throws -> (LoomRuntime, Sink) {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/passcode.database-upgrade.loom"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("InputDataUI/Sources/InputDataUI/Loom/passcode.database-upgrade.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let environment = DefaultEnvironment(strings: [

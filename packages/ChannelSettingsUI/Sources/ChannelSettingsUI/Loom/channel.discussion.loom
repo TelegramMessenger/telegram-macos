@@ -9,6 +9,7 @@ meta priority = "medium"
 import navigate
 import peers
 import ui
+import names from "telegram:names"
 
 state titleKey = ""
 state isChannel = false
@@ -31,12 +32,7 @@ state retry = nil
 let compactDiscussion = accountInfoLayout == 1
 func canSearch() = isChannel && linked != nil && linked.id == "" && count(available) >= (compactDiscussion ? 10 : 5)
 func searchQuery() = searching ? query : ""
-func wordPrefix(title, query) {
-    let loweredTitle = lower(title)
-    let loweredQuery = lower(query)
-    return startsWith(loweredTitle, loweredQuery) || any(split(loweredTitle, " "), word => startsWith(word, loweredQuery))
-}
-func candidates() = searchQuery() == "" ? groups : filter(groups, group => wordPrefix(group.title, searchQuery()))
+func candidates() = names.matching(groups, "title", searchQuery())
 func canUnlink() = linked.channel ? linked.linkedCanPin : linked.mainCanPin
 func linkedPeer() = linkedPeers[0].id == linked.id ? linkedPeers[0] : nil
 func status(peer) = peer.username != "" ? "@\(peer.username)" : (peer.group ? l10n("DiscussionController.PrivateGroup") : l10n("DiscussionController.PrivateChannel"))

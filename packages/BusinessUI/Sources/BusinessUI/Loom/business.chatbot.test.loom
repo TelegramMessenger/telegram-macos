@@ -130,3 +130,11 @@ test "another chatbot starts with default rights and the saved bot gets its own 
     handle("addBot", args: [["id": "42", "title": "Helper", "username": "helperbot", "avatar": "", "business": true]])
     expect(rightMask(state("cfg").rights) == 6159)
 }
+
+test "a pasted link searches for the bot in it" {
+    set(cfg: [...cfg, "ready": true, "bot": nil], username: "https://t.me/helperbot?start=1")
+    expect(searchQuery() == "@helperbot")
+    expectCall("peers.searchBots", args: ["@helperbot"], count: 1)
+    set(username: "helper")
+    expect(searchQuery() == "helper")
+}

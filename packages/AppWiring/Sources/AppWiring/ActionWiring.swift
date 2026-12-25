@@ -10,12 +10,13 @@ import ChatUI
 import Colors
 import DataUsageUI
 import EntertainmentUI
+import InstantPageRendering
 import InstantPageUI
 import StatisticsUI
 import FeatureNavigation
+import GalleryUI
 import FeatureScreensUI
 import Foundation
-import HiddenChats
 import HTMLBubbles
 import ImageCanvasUI
 import InlineStickerLayer
@@ -25,6 +26,7 @@ import InputView
 import LockdownDialogs
 import LoomCore
 import LoomUI
+import LottiePlayer
 import MediaRecorder
 import NewsUI
 import PeerMediaUI
@@ -81,22 +83,7 @@ public enum AppHooks {
         hooks.startPhoneCall = { context, peerId, isVideo in
             (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult(context, $0) })
         }
-        hooks.onchainGiftOfferDetails = starGiftOnchainOfferDetails
-        hooks.showCalendar = { interaction, current, before, select in
-            let context = interaction.interactionContext, peerId = interaction.peerId, threadId = interaction.chatLocation.threadId
-            let hideHistory = threadId != nil || peerId.namespace == Namespaces.Peer.SecretChat || HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
-            var state: [String: LoomCore.Value] = ["peerId": .string(hideHistory ? "" : String(peerId.toInt64())), "initialDate": .int(Int(current.timeIntervalSince1970)), "canSelectInitially": .bool(!hideHistory && peerId.namespace == Namespaces.Peer.CloudUser)]
-            if LoomSkinHost.token("chatDateCalendar", screen: "calendar.modal") == 1 {
-                let range = interaction.calendarBounds()
-                if let first = range.first { state["earliest"] = .int(Int(Double(first) - context.timeDifference)) }
-                if let last = range.last { state["latest"] = .int(Int(Double(last) - context.timeDifference)) }
-            }
-            guard let calendar = LoomScreens.modal("calendar.modal", context: context, state: state, onResult: { if let seconds = $0.asInt { select(Date(timeIntervalSince1970: TimeInterval(seconds))) } }) else { return false }
-            before(); return LoomScreens.present(calendar, for: context.window)
-        }
-        hooks.chatExportMenuTitle = chatExportMenuTitle
         hooks.showChatExport = showChatExportModal(context:peer:)
-        hooks.canExportChat = { !chatExportIsRestricted(peer: $0, cachedData: $1) }
         hooks.showPaymentsReceipt = {
             let preview = LoomMediaImages.invoice(context: $0, invoice: $2)
             LoomScreens.open("payments.receipt", context: $0, state: preview.state.merging(["messageId": .int(Int($1.id))]) { $1 }, native: ["peerId": $1.peerId, "images": preview.images, "analyticsContext": $3 as Any], window: $0.window)
@@ -109,22 +96,19 @@ public enum AppHooks {
         hooks.showChatWallpaperSelector = { context, wallpaper, peer, complete in
             LoomScreens.present("wallpaper.picker", context: context, native: ["selected": wallpaper, "source": WallpaperSource.chat(peer, nil), "complete": { (_: TelegramWallpaper?) in complete() }], window: context.window)
         }
-        hooks.showLocationPicker = { LoomScreens.present(LoomScreens.modal("location.picker", context: $0.interactionContext, native: ["interaction": $0, "analyticsContext": $0.captureAnalyticsContext()]), for: $0.interactionContext.window, morphRegion: $1) }
-        hooks.showLocationSelector = { LoomScreens.present("location.picker", context: $0.interactionContext, state: ["destination": "select"], native: ["interaction": $0, "analyticsContext": $2, "select": $1], window: $0.interactionContext.window) }
         return hooks
     }
 
     public static func media(_ account: @escaping () -> (any AppAccountContext)?) -> MediaRenderHooks {
         MediaRenderHooks(interactiveSymbolData: { account()?.diceCache.interactiveSymbolData(baseSymbol: $0, synchronous: $1) ?? .complete() },
-                         savePanel: { FeatureFilePanelsHooks.savePanel(file: $0, ext: $1, for: $2, defaultName: $3) }, showSavedPathSuccess: { FeatureFilePanelsHooks.showSavedPathSuccess($0) },
-                         activeWindow: { InputDataUIHooks.shared.mainWindow() }, confirmLockdownCategory: {
-            confirmLockdownCategory(for: $0, category: $1, scope: $2, title: $3, information: $4, action: $5, blockedInformation: $6, useLoomCaption: $7, completion: $8)
-        }, alert: { LoomAppUI.info($1, for: $0) }, toast: { window, text, button, callback in
-            LoomAppUI.toast(text, button: button, for: window, callback: callback.map { action in { _ in action() } })
-        }, presentStickerPreview: { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) })
+                         presentStickerPreview: { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) }, makeLottieRendererFromData: { data, fitzModifier, maximumOutputSize in
+            LottieRemoteHooks.makeRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize).map { renderer in
+                MediaLottieRenderer(endFrame: { renderer.endFrame() }, renderFrameIfPossible: { renderer.renderFrameIfPossible(with: $0, pixels: &$1, width: $2, height: $3, bytesPerRow: $4) })
+            }
+        })
     }
 
-    public static func install(account: @escaping () -> (any AppAccountContext)?) {
+    public static func install(account: @escaping () -> (any AppAccountContext)?, appUpdateState: @escaping () -> Signal<Value?, NoError>? = { nil }) {
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
         ShareUIHooks.install(shareHooks())
@@ -132,12 +116,15 @@ public enum AppHooks {
         installModelPreviews()
         installMenus(account: account)
         AudioPlayerUIHooks.install(audioPlayer(account))
+        InstantPageRenderHooks.install(instantPageRenderHooks())
         StarsHooks.install(.init())
         installPaymentsHooks(.init(meUrlHost: { account()?.meUrlHost }))
         MediaRenderHooks.install(media(account))
         VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()
         ChatHistoryUIHooks.install(history)
         PeerModerationHooks.install(moderation)
+        AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, shouldBlur: false, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
+        LockdownChatNavigationHooks.isOpen = { context, peerId in context.bindings.rootNavigation().stack.contains { chatSession($0)?.chatLocation.peerId == peerId } }
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
         register(.linkPreview, or: nil) { context, preview in
             context.loomAppData.linkPreview(existing: preview.existingURL) { [weak preview] url, webpage in
@@ -150,6 +137,7 @@ public enum AppHooks {
             LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(draft.inputText)], native: ["entities": draft.messageTextEntities(), "draft": draft, "onUse": onUse, "analyticsContext": analyticsContext], window: window)
         }
         installNews()
+        installSettings(appUpdateState: appUpdateState)
         register(.articleData, or: nil) { context, article in
             context.loomAppData.article(InstantPageStoredState.self) { [weak article] source, widths, update in
                 article?.subscribe(source, widths: widths, update: update) ?? {}
@@ -185,6 +173,7 @@ public enum AppHooks {
         }
         AppActions.register(.featureOpenQrStudio) { showQrStudio(context: $0, peerId: $1.0, morphSource: $1.1, analyticsContext: $1.2) }
         AppActions.register(.dataUsageClearWidgetStorage) { HTMLWidgetStorage.shared.removeAll(basePath: $0.account.basePath, peerId: $1) }
+        installPortableActions()
     }
 
     static func register<Input, Output>(_ action: AppAction<Input, Output>, or unavailable: @autoclosure @escaping () -> Output, _ handler: @escaping (any AppAccountContext, Input) -> Output) {

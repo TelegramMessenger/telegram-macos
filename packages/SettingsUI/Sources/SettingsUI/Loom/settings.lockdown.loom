@@ -43,7 +43,7 @@ on toggle(id) {
 }
 
 SettingsPage(sections: [
-    ["footer": l10n("Lockdown.Settings.Footer"), "rows": [["kind": "switch", "id": "enabled", "title": l10n("Lockdown.SettingsController.IntroTitle"), "on": lockdown.enabled]]],
+    ["footer": l10n("Lockdown.Settings.Footer"), "rows": [["kind": "switch", "id": "enabled", "title": l10n("Lockdown.SettingsController.IntroTitle"), "on": lockdown.enabled, "controlled": true]]],
     ["id": "rules", "hidden": !lockdown.enabled, "header": l10n("Lockdown.Settings.Rules"), "footer": l10n("Lockdown.Settings.RulesFooter")],
     ["hidden": !lockdown.enabled, "footer": l10n("Lockdown.SettingsController.ContactsText"), "rows": [
         ["kind": "switch", "id": "contactsOnly", "hidden": privacy == nil, "title": l10n("Lockdown.SettingsController.ContactsTitle"), "on": shownContactsOnly ?? contactsOnly(), "pending": busy],

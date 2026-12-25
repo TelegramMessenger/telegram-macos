@@ -1221,7 +1221,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
 
     func revealRichTextSpoilers() {
         guard let id = message?.id, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(id) else { return }
-        chatInteraction.update({ $0.updatedInterfaceState({ $0.withRevealedSpoiler(id) }) })
+        chatInteraction.revealSpoiler(id)
         ChatLoomDrawnRichTextRefresh.invalidate(self)
     }
 

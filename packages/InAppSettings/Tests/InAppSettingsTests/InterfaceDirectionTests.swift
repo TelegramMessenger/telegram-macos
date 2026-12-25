@@ -13,22 +13,22 @@ final class InterfaceDirectionTests: XCTestCase {
         XCTAssertTrue(FastSettings.isRightToLeftLanguage(["custom-pack", "ar"]))
     }
 
-    func testThePreferenceIsOnByDefaultAndPublishesChanges() {
+    func testThePreferenceIsOffByDefaultAndPublishesChanges() {
         let defaults = UserDefaults.standard
         let stored = defaults.object(forKey: "kRightToLeftInterface")
         defer {
             if let stored { defaults.set(stored, forKey: "kRightToLeftInterface") } else { defaults.removeObject(forKey: "kRightToLeftInterface") }
-            FastSettings.rightToLeftInterfaceEnabled = stored as? Bool ?? true
+            FastSettings.rightToLeftInterfaceEnabled = stored as? Bool ?? false
         }
         defaults.removeObject(forKey: "kRightToLeftInterface")
-        XCTAssertTrue(FastSettings.rightToLeftInterfaceEnabled)
+        XCTAssertFalse(FastSettings.rightToLeftInterfaceEnabled)
         var seen: [Bool] = []
         let disposable = FastSettings.rightToLeftInterfaceEnabledSignal.start(next: { seen.append($0) })
-        FastSettings.rightToLeftInterfaceEnabled = false
-        XCTAssertFalse(FastSettings.rightToLeftInterfaceEnabled)
         FastSettings.rightToLeftInterfaceEnabled = true
+        XCTAssertTrue(FastSettings.rightToLeftInterfaceEnabled)
+        FastSettings.rightToLeftInterfaceEnabled = false
         disposable.dispose()
-        XCTAssertEqual(seen.last, true)
-        XCTAssertTrue(seen.contains(false))
+        XCTAssertEqual(seen.last, false)
+        XCTAssertTrue(seen.contains(true))
     }
 }

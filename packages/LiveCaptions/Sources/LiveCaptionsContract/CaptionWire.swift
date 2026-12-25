@@ -1,61 +1,5 @@
 import Foundation
-
-struct CaptionWireWriter {
-    private(set) var data = Data()
-
-    mutating func put<T: FixedWidthInteger>(_ value: T) {
-        for shift in stride(from: T.bitWidth - 8, through: 0, by: -8) {
-            data.append(UInt8(truncatingIfNeeded: value >> shift))
-        }
-    }
-
-    mutating func put(_ value: Float) { put(value.bitPattern) }
-
-    mutating func put(_ value: Data) {
-        put(UInt32(value.count))
-        data.append(value)
-    }
-
-    mutating func put(_ value: String) { put(Data(value.utf8)) }
-}
-
-struct CaptionWireReader {
-    private let data: Data
-    private var offset: Int
-
-    init(_ data: Data) {
-        self.data = data
-        offset = data.startIndex
-    }
-
-    var isAtEnd: Bool { offset == data.endIndex }
-
-    mutating func take<T: FixedWidthInteger>(_ type: T.Type = T.self) -> T? {
-        let end = offset + T.bitWidth / 8
-        guard end <= data.endIndex else { return nil }
-        defer { offset = end }
-        return T(truncatingIfNeeded: data[offset ..< end].reduce(UInt64(0)) { $0 << 8 | UInt64($1) })
-    }
-
-    mutating func takeFloat() -> Float? {
-        take(UInt32.self).map(Float.init(bitPattern:)).flatMap { $0.isFinite ? $0 : nil }
-    }
-
-    mutating func takeCount(limit: Int, minimumBytes: Int) -> Int? {
-        guard let count = take(UInt32.self), count <= limit, Int(count) * minimumBytes <= data.endIndex - offset else { return nil }
-        return Int(count)
-    }
-
-    mutating func takeData(limit: Int) -> Data? {
-        guard let count = takeCount(limit: limit, minimumBytes: 1) else { return nil }
-        defer { offset += count }
-        return Data(data[offset ..< offset + count])
-    }
-
-    mutating func takeString(limit: Int) -> String? {
-        takeData(limit: limit).flatMap { String(data: $0, encoding: .utf8) }
-    }
-}
+import PlatformServices
 
 public enum CaptionEventWire {
     public static let maximumBytes = 1024 * 1024
@@ -64,21 +8,17 @@ public enum CaptionEventWire {
     public static let maximumTextBytes = 4 * 1024
 
     public static func encode(_ events: [CaptionEvent]) -> Data? {
-        var writer = CaptionWireWriter()
-        put(events, to: &writer)
-        return decode(writer.data) == nil ? nil : writer.data
+        let data = IsolatedWriter.write { put(events, to: &$0) }
+        return decode(data) == nil ? nil : data
     }
 
     public static func decode(_ data: Data) -> [CaptionEvent]? {
         guard data.count <= maximumBytes else { return nil }
-        var reader = CaptionWireReader(data)
-        guard let events = take(from: &reader), reader.isAtEnd else { return nil }
-        return events
+        return IsolatedReader.read(data) { try read(from: &$0) }
     }
 
-    private static func put(_ events: [CaptionEvent], to writer: inout CaptionWireWriter) {
-        writer.put(UInt32(events.count))
-        for event in events {
+    private static func put(_ events: [CaptionEvent], to writer: inout IsolatedWriter) {
+        writer.put(events) { writer, event in
             switch event {
             case let .commit(words):
                 writer.put(UInt8(1))
@@ -98,50 +38,35 @@ public enum CaptionEventWire {
         }
     }
 
-    private static func put(_ words: [CaptionWord], to writer: inout CaptionWireWriter) {
-        writer.put(UInt32(words.count))
-        for word in words {
+    private static func put(_ words: [CaptionWord], to writer: inout IsolatedWriter) {
+        writer.put(words) { writer, word in
             writer.put(word.text)
             writer.put(word.start)
             writer.put(word.end)
-            writer.put(UInt8(word.join ? 1 : 0))
+            writer.put(word.join)
         }
     }
 
-    private static func take(from reader: inout CaptionWireReader) -> [CaptionEvent]? {
-        guard let count = reader.takeCount(limit: maximumEvents, minimumBytes: 5) else { return nil }
-        var events: [CaptionEvent] = []
+    private static func read(from reader: inout IsolatedReader) throws -> [CaptionEvent] {
         var words = 0
-        for _ in 0 ..< count {
-            switch reader.take(UInt8.self) {
-            case 1:
-                guard let committed = takeWords(from: &reader, total: &words) else { return nil }
-                events.append(.commit(committed))
+        return try reader.array(maximum: maximumEvents, minimumBytes: 5) { reader in
+            switch try reader.integer(UInt8.self) {
+            case 1: return .commit(try readWords(from: &reader, total: &words))
             case 2:
-                guard let open = takeWords(from: &reader, total: &words), let tail = takeWords(from: &reader, total: &words) else { return nil }
-                events.append(.partial(open: open, tail: tail))
-            case 3:
-                guard let code = reader.takeString(limit: LiveCaptionsXPCInterface.maximumLanguagesLength) else { return nil }
-                events.append(.language(code))
-            case 4:
-                guard let time = reader.takeFloat(), let probability = reader.takeFloat() else { return nil }
-                events.append(.endOfTurn(at: time, probability: probability))
-            default:
-                return nil
+                let open = try readWords(from: &reader, total: &words)
+                return .partial(open: open, tail: try readWords(from: &reader, total: &words))
+            case 3: return .language(try reader.string(maximum: LiveCaptionsXPCInterface.maximumLanguagesLength))
+            case 4: return .endOfTurn(at: try reader.float(), probability: try reader.float())
+            default: throw IsolatedFailureCode.malformedInput
             }
         }
-        return events
     }
 
-    private static func takeWords(from reader: inout CaptionWireReader, total: inout Int) -> [CaptionWord]? {
-        guard let count = reader.takeCount(limit: maximumWords - total, minimumBytes: 13) else { return nil }
-        total += count
-        var words: [CaptionWord] = []
-        for _ in 0 ..< count {
-            guard let text = reader.takeString(limit: maximumTextBytes), let start = reader.takeFloat(), let end = reader.takeFloat(),
-                  let join = reader.take(UInt8.self), join <= 1 else { return nil }
-            words.append(CaptionWord(text: text, start: start, end: end, join: join == 1))
+    private static func readWords(from reader: inout IsolatedReader, total: inout Int) throws -> [CaptionWord] {
+        let words = try reader.array(maximum: maximumWords - total, minimumBytes: 13) { reader in
+            CaptionWord(text: try reader.string(maximum: maximumTextBytes), start: try reader.float(), end: try reader.float(), join: try reader.bool())
         }
+        total += words.count
         return words
     }
 }

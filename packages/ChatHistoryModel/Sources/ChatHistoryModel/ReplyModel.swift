@@ -178,7 +178,10 @@ public class ReplyModel: ChatAccessoryModel {
     public override var quoteIcon: LoomPixelImage? { quote != nil && parent?.replyAttribute?.isQuote != false ? presentation.quoteIcon : super.quoteIcon }
     public override var modelType: ChatAccessoryModel.ModelType { (isPinned || forceClassic) ? .classic : super.modelType }
     public override var mediaInset: CGFloat { updatedMedia != nil ? plate.mediaInset : 0 }
-    public override var updatedMedia: Media? { supportedReplyThumbnailMedia(quote?.media ?? (replyMessage?.containsSecretMedia == false ? replyMessage?.anyMedia : nil)) }
+    public override var updatedMedia: Media? {
+        guard let replyMessage, replyMessage.restrictedText(context.contentSettings) == nil else { return supportedReplyThumbnailMedia(quote?.media) }
+        return supportedReplyThumbnailMedia(quote?.media ?? (replyMessage.containsSecretMedia ? nil : replyMessage.anyMedia))
+    }
 
     public func thumbnail(scale: CGFloat) -> ChatReplyThumbnail? {
         guard let message = replyMessage, let media = updatedMedia else { return nil }
@@ -212,20 +215,21 @@ public class ReplyModel: ChatAccessoryModel {
 
             let enabled = presentation.enabledText
             var text: ChatTextSpans?
-            if let translate, let translateText = message.translationAttribute(toLang: translate.toLang)?.text {
+            let isRestricted = message.restrictedText(context.contentSettings) != nil
+            if let translate, !isRestricted, let translateText = message.translationAttribute(toLang: translate.toLang)?.text {
                 text = ChatTextSpans(translateText, color: enabled, font: .normal(.text))
             } else if let quote {
                 let quoteText = messageReplyQuoteText(quote)
                 if quoteText.text.isEmpty, let media = quote.media {
-                    let preview = chatListPreviewText(account: context.account, for: Message(media, stableId: 0, messageId: replyMessageId), isPremium: context.isPremium, isReplied: true)
+                    let preview = chatListPreviewText(context: context, for: Message(media, stableId: 0, messageId: replyMessageId), isPremium: context.isPremium, isReplied: true)
                     text = ChatTextSpans(preview: preview, color: enabled, keepsFaces: false)
                 } else {
                     text = replyQuote(quoteText)
                 }
             } else {
                 let subject = innerSubject ?? parent?.replyAttribute?.innerSubject
-                var preview = chatListPreviewText(account: context.account, for: message, isPremium: context.isPremium, isReplied: true, innerSubject: subject)
-                if let poll = message.media.first as? TelegramMediaPoll {
+                var preview = chatListPreviewText(context: context, for: message, isPremium: context.isPremium, isReplied: true, innerSubject: subject)
+                if !isRestricted, let poll = message.media.first as? TelegramMediaPoll {
                     let isIncoming = parent?.isIncoming(context.account, presentation.app.bubbled) ?? true
                     if case .pollOption = subject {
                         let isMultiple: Bool

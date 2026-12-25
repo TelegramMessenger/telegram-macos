@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import os
 import re
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -476,6 +478,28 @@ class GeneratedTests(FolderTests):
                     generated.download("flatc", self.root / "cache")
                 self.assertIn("checksum", str(refused.exception))
                 self.assertEqual(files.listed(self.root / "cache"), set())
+
+    @unittest.skipIf(sys.platform == "win32", "starts a shell script")
+    def test_flatc_is_compiled_where_it_has_no_release(self):
+        names = ["src/flatc.cpp", "src/flathash.cpp", "grpc/src/compiler/swift_generator.cc", "include/codegen/python.cc"]
+        archive = self.root / "v.zip"
+        with zipfile.ZipFile(archive, "w") as contents:
+            for name in names:
+                contents.writestr(f"flatbuffers-{generated.FLATC}/{name}", "")
+        compiler = self.put("bin/clang++", b"""#!/bin/sh
+echo "$@" >> "$0.log"
+for last; do :; done
+printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
+""")
+        compiler.chmod(0o755)
+        host = {"Linux-aarch64": (archive.as_uri(), hashlib.sha256(archive.read_bytes()).hexdigest())}
+        with patch.dict(generated.DOWNLOADS["flatc"], host), patch("platform.system", return_value="Linux"), patch("platform.machine", return_value="aarch64"):
+            with patch.dict(os.environ, {"FLATC": generated.FLATC}), patch("shutil.which", side_effect=lambda name: str(compiler) if name == "clang++" else None), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(generated.tool("flatc", self.root / "cache").name, "flatc")
+        commands = (self.root / "bin/clang++.log").read_text().splitlines()
+        self.assertEqual(len(commands), len(names))
+        self.assertFalse([command for command in commands if "flathash" in command])
+        self.assertEqual(files.listed(self.root / "cache"), {f"flatc-{generated.FLATC}/flatc"})
 
     def test_missing_download_names_the_tool(self):
         with patch("platform.system", return_value="Darwin"), self.assertRaises(SystemExit) as refused:

@@ -1,7 +1,7 @@
 import XCTest
 import PlatformServices
 
-private final class ChosenFiles: PlatformFilePanels, PlatformPanel {
+private final class ChosenFiles: OpenPanelPhotoPicker, PlatformPanel {
     private let files: [URL]
 
     init(_ files: [URL]) { self.files = files }
@@ -117,7 +117,8 @@ final class PlatformImageTypesTests: XCTestCase {
         let files = ["film.3gp", "film.wmv", "photo.JPE", "notes.txt", "film.mpg4"].map { folder.appendingPathComponent($0) }
         for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
         var photos: [PlatformPhoto] = []
-        _ = ChosenFiles(files).choosePhotosFromOpenPanel(limit: 0, in: self) { photos = $0 }
+        let panels: PlatformFilePanels = ChosenFiles(files)
+        XCTAssertNotNil(panels.choosePhotos(limit: 0, in: self) { photos = $0 })
         var copies: [String?] = []
         for photo in photos {
             let copied = expectation(description: "copy")

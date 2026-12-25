@@ -24,7 +24,7 @@ final class StartNotifications {
             LoomModals.closeAll(in: window)
             if let context = StartContext.current, context.account.id == id { NotificationNavigation.perform(action, in: context) } else { shared.switchToAccount(id: id, action: action) }
         })
-        host.isLocked = { [lock = shared.lock] in lock.state.isPasscodeLocked }
+        host.isLocked = { [lock = shared.lock] in lock.refusesChanges }
         host.whenUnlocked = { [lock = shared.lock] in lock.deferUntilUnlock($0) ? Platform.current.application.activate(ignoringOtherApps: true) : $0() }
         let notifications = AppNotifications(host)
         NotificationListenerHooks.install(NotificationListenerHooks(isKeyWindow: { _ in isKeyWindow() }, deliver: { [weak notifications] in notifications?.deliver($0) }))

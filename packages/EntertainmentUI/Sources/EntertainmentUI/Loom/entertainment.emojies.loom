@@ -187,10 +187,7 @@ func searchShimmerCols() = animatedColumns(false)
 func appearScale() = appearAt > 0 ? [0.1, 1] : []
 func appearDelay(order) = 0.35 / 6 * (min(order, 5) + 1)
 func selectionKey(emoji) = replace(replace(emoji, base64Decode("77iP"), ""), base64Decode("77iO"), "")
-func itemFileId(id) {
-    let parts = split(id, "_")
-    return count(parts) == 2 && parseInt(parts[0]) != nil && parseInt(parts[1]) != nil ? parts[1] : ""
-}
+func itemFileId(id) = itemRules.fileIdOf(id)
 func unicodeOrderForKey(key, items) = reduce(items, nil, (acc, s) => s.kind == "builtin" && s.order != nil && selectionKey(s.key) == key ? s.order : acc)
 func unicodeOrder(emoji, items) = count(items) == 0 ? nil : unicodeOrderForKey(selectionKey(emoji), items)
 func animatedSelectionMatch(item, items) {

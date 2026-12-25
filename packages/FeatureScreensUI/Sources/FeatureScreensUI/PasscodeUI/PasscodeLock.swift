@@ -24,8 +24,8 @@ public final class PasscodeLock: PasscodeLockSession {
     private var started = false
     private var keyObserver: NSObjectProtocol?
     public init(_ accountManager: AccountManager<TelegramAccountManagerTypes>, useTouchId: Bool, logoutImpl:@escaping()->Signal<Bool, NoError>) {
-        (self.accountManager, self.useTouchId, self.logoutImpl) = (accountManager, useTouchId, logoutImpl)
-        lockModel.isTouchIdVisible = useTouchId
+        (self.accountManager, self.useTouchId, self.logoutImpl) = (accountManager, useTouchId && Platform.current.userVerification.isAvailable, logoutImpl)
+        lockModel.isTouchIdVisible = self.useTouchId
     }
     private func unlock() { lockModel.unlock() }
     private func checkDeviceKey(retrying: Bool = false, _ completion: @escaping (AppEncryptionStatus) -> Void) {
@@ -136,7 +136,7 @@ public final class PasscodeLock: PasscodeLockSession {
         verification = Platform.current.userVerification.verify(tryAnotherWay ? .deviceOwner : .biometrics, reason: L.passcode.unlockTouchIdReason) { [weak self] result in
             guard let self else { return }
             guard case .success = result else {
-                if !tryAnotherWay { self.callTouchId(tryAnotherWay: true) }
+                if !tryAnotherWay { self.callTouchId(tryAnotherWay: true) } else { self.lockModel.isTouchIdVisible = Platform.current.userVerification.isAvailable }
                 return
             }
             self.deviceKeyRecovery.cancel()

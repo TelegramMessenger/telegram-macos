@@ -9,6 +9,7 @@ import EntertainmentUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
+import GalleryUI
 import GroupCallScreenUI
 import InAppSettings
 import InlineStickerLayer
@@ -43,6 +44,7 @@ public extension AppHooks {
         SceneEffectsHooks.install(sceneEffects)
         FeatureNavigationHooks.install(featureNavigation)
         BrowserHooks.install(browserHooks())
+        GalleryHooks.install(galleryHooks())
         GroupCallScreenUIHooks.install(groupCallHooks())
         AppActions.register(.groupCallShowReactionsWindow) { context, input in
             ReactionsWindowController(context, peerId: input.0, selectedItems: [], react: input.1, onClose: input.2, presentation: input.3, name: input.4, moveTop: true, parentWindow: input.5 as? HandlerWindow).show(input.6)
@@ -57,7 +59,7 @@ public extension AppHooks {
             return context.diceCache.animatedEmojies(for: emojis)
         }))
         installStars()
-        installProfilePhotos()
+        installSelectColors()
         DateSelectorAppActions.install()
         InactiveChannelsAppActions.install()
         ReportAppActions.install()
@@ -66,7 +68,6 @@ public extension AppHooks {
         PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
         installPreviewSenderAppActions()
         installImageCanvasActions()
-        AppActions.register(.qrStudioShareImage) { shareQrCode($0, path: $1.0, link: $1.1, window: $1.2) }
         register(.qrStudioMakeEmojiPicker, or: nil) { context, input in
             guard let picker = AppEmojiPicker(context, mode: .emoji, presentation: input.0, glass: true, staticEmojiFilter: input.1, sendEmoji: { emoji, _ in input.2(nil, emoji) }, sendAnimatedEmoji: { sticker, _, _, _, _ in input.2(sticker.file._parse(), nil) }) else {
                 return nil
@@ -79,10 +80,6 @@ public extension AppHooks {
                 panel?.setSelectedItems(custom + builtin)
             })
         }
-    }
-
-    internal static func shareQrCode(_ context: any AccountContextProtocol, path: String, link: String, window: PlatformWindow) {
-        LoomScreens.present("share.modal", context: context, native: ["share": ShareImageObject(context, .qrCode(path: path, link: link))], window: window)
     }
 
     static var lockdownDialogs: LockdownDialogsHooks {

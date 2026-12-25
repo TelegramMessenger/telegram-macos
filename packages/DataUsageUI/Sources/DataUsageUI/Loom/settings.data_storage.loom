@@ -153,7 +153,7 @@ SettingsPage(ready: loaded, table: true, sections: [
     ["gap": 16, "header": l10n("PrivacySettings.ProxyHeader"), "rows": [
         ["kind": "value", "id": "proxy", "title": l10n("PrivacySettings.UseProxy"), "value": proxyTitle(data.proxy)]]],
     ["hidden": !data.canSensitive, "footer": l10n("DataAndStorage.SensitiveContent.Info"), "rows": [
-        ["kind": "switch", "id": "sensitive", "title": l10n("DataAndStorage.SensitiveContent"), "on": data.sensitive]]],
+        ["kind": "switch", "id": "sensitive", "title": l10n("DataAndStorage.SensitiveContent"), "on": data.sensitive, "controlled": true]]],
     ["footer": l10n("ExportData.MenuRowInfo"), "rows": [
         ["kind": "link", "id": "export", "title": l10n("ExportData.MenuRow")]]],
     ["hidden": !speech.available, "rows": [

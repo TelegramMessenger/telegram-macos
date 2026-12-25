@@ -27,20 +27,10 @@ extension Dictionary: WidgetWireValue where Key == String, Value == String {
 
 extension IsolatedWriter {
     package mutating func put(_ values: [WidgetWireValue]) { values.forEach { $0.write(to: &self) } }
-
-    package static func payload(_ values: [WidgetWireValue]) -> Data {
-        var writer = IsolatedWriter()
-        writer.put(values)
-        return writer.data
-    }
+    package static func payload(_ values: [WidgetWireValue]) -> Data { write { $0.put(values) } }
 }
 
 extension IsolatedReader {
-    mutating func tag<Tag: RawRepresentable>(_: Tag.Type = Tag.self) throws -> Tag where Tag.RawValue == UInt8 {
-        guard let tag = Tag(rawValue: try integer()) else { throw IsolatedFailureCode.malformedInput }
-        return tag
-    }
-
     mutating func name<Name: RawRepresentable>(_: Name.Type = Name.self) throws -> Name where Name.RawValue == String {
         guard let name = Name(rawValue: try string(maximum: WidgetEngineLimits.name)) else { throw IsolatedFailureCode.malformedInput }
         return name

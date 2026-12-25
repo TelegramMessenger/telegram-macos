@@ -48,14 +48,20 @@ final class LottieFrameBytesTests: XCTestCase {
     func testDirectFrameImagesKeepTheFrameBytesAndRejectShortSources() throws {
         let pixels = frame(width: 37, height: 23)
         let image = try XCTUnwrap(makeDirectFrameImage(source: pixels, width: 37, height: 23, bytesPerRow: 192))
-        XCTAssertEqual(image.width, 37)
-        XCTAssertEqual(image.height, 23)
-        XCTAssertEqual(image.bytesPerRow, 192)
+        let size = CGSize(width: 37, height: 23)
+        let key = LottieAnimationEntryKey(key: .bundle("bytes"), size: size, backingScale: 1)
+        let webm = RenderedWebmFrame(key: key, frame: 1, fps: 30, size: size, pixels: pixels, backingScale: 1)
+        let lottie = RenderedLottieFrame(key: key, fps: 30, frame: 1, size: size, pixels: pixels, backingScale: 1)
+        for image in [image, try XCTUnwrap(webm.image), try XCTUnwrap(lottie.image)] {
+            XCTAssertEqual(image.width, 37)
+            XCTAssertEqual(image.height, 23)
+            XCTAssertEqual(image.bytesPerRow, 192)
         #if canImport(CoreGraphics)
-        XCTAssertEqual(image.dataProvider?.data as Data?, Data(pixels))
+            XCTAssertEqual(image.dataProvider?.data as Data?, Data(pixels))
         #else
-        XCTAssertEqual(image.pixels, pixels)
+            XCTAssertEqual(image.pixels, pixels)
         #endif
+        }
         XCTAssertNil(makeDirectFrameImage(source: Array(pixels.prefix(pixels.count - 1)), width: 37, height: 23, bytesPerRow: 192))
         XCTAssertNil(makeDirectFrameImage(source: pixels, width: 37, height: 23, bytesPerRow: 100))
         XCTAssertNil(makeDirectFrameImage(source: [], width: 0, height: 0, bytesPerRow: 0))

@@ -140,21 +140,23 @@ public final class MTSocksProxySettings: NSObject {
     public let password: String?
     public let secret: Data?
     public let webProxy: Bool
+    public let httpProxy: Bool
 
-    public init(ip: String, port: UInt16, username: String?, password: String?, secret: Data?, webProxy: Bool = false) {
+    public init(ip: String, port: UInt16, username: String?, password: String?, secret: Data?, webProxy: Bool = false, httpProxy: Bool = false) {
         self.ip = ip
         self.port = port
         self.username = username.flatMap { $0.isEmpty ? nil : $0 }
         self.password = password.flatMap { $0.isEmpty ? nil : $0 }
         self.secret = secret
         self.webProxy = webProxy
+        self.httpProxy = httpProxy
     }
 
     public override func isEqual(_ object: Any?) -> Bool {
         guard let other = object as? MTSocksProxySettings else {
             return false
         }
-        return self.ip == other.ip && self.port == other.port && self.username == other.username && self.password == other.password && self.secret == other.secret && self.webProxy == other.webProxy
+        return self.ip == other.ip && self.port == other.port && self.username == other.username && self.password == other.password && self.secret == other.secret && self.webProxy == other.webProxy && self.httpProxy == other.httpProxy
     }
 
     public override var hash: Int {
@@ -165,7 +167,7 @@ public final class MTSocksProxySettings: NSObject {
     }
 
     public override var description: String {
-        return "\(self.ip):\(self.port)+\(self.webProxy ? "web" : self.secret == nil ? "socks5" : "mtp")"
+        return "\(self.ip):\(self.port)+\(self.webProxy ? "web" : self.httpProxy ? "http" : self.secret == nil ? "socks5" : "mtp")"
     }
 }
 
@@ -173,6 +175,7 @@ public enum MTSystemProxy: Equatable {
     case waiting
     case direct
     case socks5(host: String, port: UInt16)
+    case http(host: String, port: UInt16)
 
     fileprivate var settings: MTSocksProxySettings? {
         switch self {
@@ -182,6 +185,8 @@ public enum MTSystemProxy: Equatable {
             return nil
         case let .socks5(host, port):
             return MTSocksProxySettings(ip: host, port: port, username: nil, password: nil, secret: nil)
+        case let .http(host, port):
+            return MTSocksProxySettings(ip: host, port: port, username: nil, password: nil, secret: nil, httpProxy: true)
         }
     }
 }

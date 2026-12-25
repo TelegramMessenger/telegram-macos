@@ -18,6 +18,7 @@ Windows writes no `.ips` file, so the app writes one itself. `armCrashMarker` al
 - `usedImages[].uuid` and `age` are the ID of the image's PDB (`llvm-readobj --codeview` or `dumpbin /headers` shows it). An image that was linked without a PDB has only zeros there; `timestamp` and `size` from its header still tell builds apart.
 - There are no registers, no memory contents and no folder names of images. The user's folder in `procPath` is `/Users/USER`.
 - A fast fail leaves no report, just as it leaves no marker.
+- Swift has its own crash handler, which prints a backtrace when `swift-backtrace.exe` is installed. At its first exception it takes the place of the filter that is there, so `armCrashSignalMarker` raises and catches one harmless exception first. That way the marker and the report are written before Swift's handler runs.
 
 ## Where the dSYMs come from
 

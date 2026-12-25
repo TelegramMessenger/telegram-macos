@@ -56,6 +56,37 @@ test "connection state takes precedence over a background probe only while activ
     expect(proxyConnectionState(["active": false, "availability": nil]) == "untested")
 }
 
+test "a server that fails shows the reason with its address" {
+    expect(proxyConnectionStatus(["host": "proxy.example.com", "address": "", "active": false, "availability": "unavailable", "failure": "ProxySettings.Error.Login"], "unavailable") == "proxy.example.com rejected the username or password.")
+    expect(proxyConnectionStatus(["host": "relay.example.com", "address": "relay.example.com/office", "active": true, "network": "connecting", "failure": "ProxySettings.Error.Certificate"], "connecting") == "relay.example.com/office has no valid security certificate, so it isn't safe to connect.")
+    expect(proxyConnectionStatus(["host": "proxy.example.com", "address": "", "active": false, "availability": "unavailable", "failure": nil], "unavailable") == "not available")
+}
+
+test "a reason that fits on a line keeps the height of its row" {
+    scenario("failureShort")
+    expect(element("reason:p2").text == "mtproto: 1.2.3.4 doesn't respond.")
+    expect(element("p1").frame.height == (element("disable").exists ? 56 : 49) && element("p2").frame.height == (element("disable").exists ? 56 : 49) && element("p3").frame.height == (element("disable").exists ? 56 : 49))
+}
+
+test "a long reason wraps and its row grows to hold it" {
+    scenario("failureLong")
+    expect(element("reason:p2").text == "mtproto: Can't connect to relay.moscow-office.example.org/telegram/access-point-4. The server may be off, or the address is wrong.")
+    expect(element("reason:p2").frame.height > element("reason:p1").frame.height * 1.5)
+    expect(element("p1").frame.height == (element("disable").exists ? 56 : 49) && element("p3").frame.height == (element("disable").exists ? 56 : 49) && element("p2").frame.height > (element("disable").exists ? 56 : 49))
+    expect(element("reason:p2").frame.y >= element("p2").frame.y && element("reason:p2").frame.y + element("reason:p2").frame.height <= element("p2").frame.y + element("p2").frame.height)
+}
+
+test "from left to right the reason starts near the leading edge of its row" {
+    scenario("failureLong")
+    expect(element("reason:p2").frame.x - element("p2").frame.x > 0 && element("reason:p2").frame.x - element("p2").frame.x < element("p2").frame.width / 2)
+}
+
+test "from right to left the reason starts at the trailing edge and stays clear of the icons" {
+    scenario("failureLongRtl")
+    expect(element("reason:p2").frame.x >= element("p2").frame.x && element("reason:p2").frame.x + element("reason:p2").frame.width <= element("p2").frame.x + element("p2").frame.width - 10)
+    expect(element("reason:p2").frame.x + element("reason:p2").frame.width > element("p2").frame.x + element("p2").frame.width / 2)
+}
+
 test "three proxy rows reserve eight points at both edges" {
     expect(!element("disable").exists || element("serverList").frame.height == 184)
 }

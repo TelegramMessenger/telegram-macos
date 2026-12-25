@@ -5,6 +5,7 @@ import InputDataUI
 import NetworkPrimitives
 import PremiumUI
 import QrStudioUI
+import SettingsUI
 import StarsUI
 import SwiftSignalKit
 import TelegramTheme
@@ -155,7 +156,7 @@ extension LinkResolver {
                 guard let peerId else { return }
                 context.pushChat(peerId, in: navigation)
             })
-        case .faq: _ = pending(AppLinks.shared.faq(context)).start()
+        case .faq: _ = pending(resolveFaq(context: context)).start()
         case .privacy_policy: execute(inapp: .external(link: "https://telegram.org/privacy", true))
         case .search:
             guard let main = context.mainShell else { break }

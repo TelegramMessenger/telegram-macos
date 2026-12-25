@@ -1,9 +1,16 @@
-test "download search matches prefixes in source order and keeps unknown filenames" {
-    expect(matchingDownloads(["report.pdf", "Other report.pdf", "", nil, "REPORT.zip", "Répertoire"], "RePoR") == [0, 3, 4])
-    expect(matchingDownloads(["report.pdf", "Other report.pdf", "", nil, "REPORT.zip", "Répertoire"], "") == [0, 1, 2, 3, 4, 5])
-    expect(matchingDownloads(["İstanbul", "istanbul", "@İstanbul", nil], "İS") == [0, 3])
-    expect(matchingDownloads(["Ångström", "Ångström"], "å") == [0, 1])
-    expect(matchingDownloads(["تقرير.pdf", "ملف تقرير.pdf"], "تقرير") == [0])
+test "the search looks anywhere in a file name, keeps the order and keeps unknown names" {
+    set(data: [...data, "query": "RePoR"])
+    expect(matchingRows([["fileName": "report.pdf"], ["fileName": "Other report.pdf"], ["fileName": ""], ["fileName": nil], ["fileName": "REPORT.zip"], ["fileName": "Répertoire"]]) == [["fileName": "report.pdf"], ["fileName": "Other report.pdf"], ["fileName": nil], ["fileName": "REPORT.zip"]])
+    set(data: [...data, "query": ""])
+    expect(matchingRows([["fileName": "report.pdf"], ["fileName": ""], ["fileName": nil]]) == [["fileName": "report.pdf"], ["fileName": ""], ["fileName": nil]])
+    set(data: [...data, "query": nil])
+    expect(matchingRows([["fileName": "report.pdf"], ["fileName": ""], ["fileName": nil]]) == [["fileName": "report.pdf"], ["fileName": ""], ["fileName": nil]])
+    set(data: [...data, "query": "İS"])
+    expect(matchingRows([["fileName": "İstanbul"], ["fileName": "istanbul"], ["fileName": "@İstanbul"], ["fileName": nil]]) == [["fileName": "İstanbul"], ["fileName": "@İstanbul"], ["fileName": nil]])
+    set(data: [...data, "query": "å"])
+    expect(matchingRows([["fileName": "Ångström"], ["fileName": "Ångström"]]) == [["fileName": "Ångström"], ["fileName": "Ångström"]])
+    set(data: [...data, "query": "تقرير"])
+    expect(matchingRows([["fileName": "تقرير.pdf"], ["fileName": "ملف تقرير.pdf"]]) == [["fileName": "تقرير.pdf"], ["fileName": "ملف تقرير.pdf"]])
 }
 
 test "download controls dispatch by current status and allowed resume policy" {

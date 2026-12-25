@@ -1,0 +1,145 @@
+import ChatListUI
+import ChatUI
+import EntertainmentUI
+import FeatureNavigation
+import Foundation
+import GroupCallScreenUI
+import InputDataUI
+import LockdownDialogs
+import LoomSignalBridge
+import LoomUI
+import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
+import TelegramUtils
+
+public extension AccountContextProtocol {
+    var isUnavailable: Signal<Bool, NoError> {
+        combineLatest(Signal<Bool, NoError>.single(false) |> then(account.loggedOut), engine.accountData.simBindState())
+            |> map { loggedOut, state in loggedOut || state?.restricted == true } |> filter { $0 } |> take(1)
+    }
+}
+
+public final class ChatWindow<Context: AppAccountContext> {
+    public let context: Context
+    public let navigation: LoomNavigationHost
+    public let split: LoomSplit
+    public let subscriptions = DisposableSet()
+    fileprivate weak var sidebarOwner: LoomScreenHost?
+    fileprivate lazy var entertainment = EntertainmentPanel.screen(context: context)
+
+    fileprivate init(_ context: Context, page: LoomScreenHost) {
+        self.context = context
+        navigation = LoomNavigationHost(LoomScreenHost.self, page, context.window.native())
+        navigation.alwaysAnimate = true
+        navigation._frameRect = context.window.contentHost?.bounds ?? CGRect(origin: .zero, size: context.window.frame.size)
+        split = LoomSplit(frame: navigation._frameRect)
+        split.canChangeState = false
+    }
+
+    deinit { subscriptions.dispose() }
+}
+
+public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol, Context: AppContext<Shared> & AppAccountContext> {
+    private let content: (_ parent: Context, _ size: CGSize, _ minimum: CGSize) -> Context?, show: (ChatWindow<Context>) -> Void, account: (AccountRecordId) -> Context?
+    private struct Key: Hashable {
+        let peerId: PeerId, accountId: AccountRecordId
+    }
+
+    private var windows: [Key: ChatWindow<Context>] = [:]
+    var page: (Context, PeerId) -> LoomScreenController = { LoomScreens.controller("chat.screen", context: $0, state: ["peerId": .int(Int($1.toInt64()))]) as! LoomScreenController }
+
+    public init(open: @escaping (_ parent: Context, _ size: CGSize, _ minimum: CGSize) -> Context?, show: @escaping (ChatWindow<Context>) -> Void, account: @escaping (AccountRecordId) -> Context?) {
+        (content, self.show, self.account) = (open, show, account)
+    }
+
+    public func register() {
+        AppActions.register(.chatListOpenPeerInNewWindow) { [weak self] context, peerId in
+            confirmLockdownChat(context: context, peerId: peerId) { self?.open(peerId, from: context as! Context) }
+        }
+        AppActions.register(.featureExternalContext) { [weak self] in self?.context(peerId: $1, accountId: $0.account.id) }
+        AppActions.register(.groupCallIsExternalChatOpen) { [weak self] context, _ in self?.isOpen(context) == true }
+    }
+
+    public var contexts: [Context] { windows.values.map(\.context) }
+    public func context(peerId: PeerId, accountId: AccountRecordId) -> Context? { windows[Key(peerId: peerId, accountId: accountId)]?.context }
+    public func isOpen(_ context: any AccountContextProtocol) -> Bool { windows.values.contains { $0.context === context } }
+    public func close(peerIds: Set<PeerId>, accountId: AccountRecordId) { peerIds.forEach { close(Key(peerId: $0, accountId: accountId)) } }
+
+    public func open(_ peerId: PeerId, from parent: Context) {
+        let key = Key(peerId: peerId, accountId: parent.account.id)
+        guard !bringToFront(key) else { return }
+        confirmLockdownChatNavigation(context: parent, peerId: peerId) { [weak self] in
+            guard let self, !bringToFront(key) else { return }
+            make(key, from: parent)
+        }
+    }
+
+    private func bringToFront(_ key: Key) -> Bool {
+        guard let chat = windows[key] else { return false }
+        chat.context.window.makeKeyAndOrderFront(nil)
+        return true
+    }
+
+    private func make(_ key: Key, from parent: Context) {
+        guard let context = content(parent, CGSize(width: 500, height: 600), CGSize(width: 400, height: 550)) else { return }
+        let window = context.window, page = page(context, key.peerId), chat = ChatWindow(context, page: page)
+        let peers = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: key.peerId), TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
+        let isSavedMessages = key.peerId == context.peerId
+        chat.subscriptions.add(combineLatest(queue: .mainQueue(), peers, context.sharedContext.isPasscodeLocked).start(next: { [weak window] peers, isLocked in
+            window?.setTitle(chatWindowTitle(chat: peers.0, account: peers.1, isSavedMessages: isSavedMessages, isLocked: isLocked))
+        }))
+        bind(chat, key)
+        windows[key] = chat
+        show(chat)
+        chat.split.add(pane: chat.navigation, proportion: LoomSplitProportion(min: chat.split.bounds.width, max: .greatestFiniteMagnitude))
+        chat.split.needsLayout = true
+        chat.split.layoutSubtreeIfNeeded()
+        window.set(shortcut: "lock_passcode", with: chat.navigation, priority: .supreme) { [weak lock = context.sharedContext.lock] _ in
+            lock?.lock()
+            return .invoked
+        }
+        chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
+        window.closeInterceptor = { [weak self] in
+            self?.close(key)
+            return true
+        }
+        chat.subscriptions.add((context.isUnavailable |> deliverOnMainQueue).start(next: { [weak self] _ in self?.close(key) }))
+        let root = parent.bindings.rootNavigation()
+        if windows[key] === chat, let top = root.stack.last, ChatController<Context>.binding(top)?.chatLocation.peerId == key.peerId { root.removeImmediately(top) }
+    }
+
+    private func bind(_ chat: ChatWindow<Context>, _ key: Key) {
+        let closed = LoomNavigationHost(LoomScreenHost.self, LoomScreenHost(), chat.context.window.native())
+        chat.context.bindings = AccountContextBindings(rootNavigation: { [weak navigation = chat.navigation] in navigation ?? closed },
+                                                       mainController: { [account] in account(key.accountId)?.bindings.mainController() ?? LoomScreenHost() }, globalSearch: { _, _, _ in },
+                                                       entertainment: { [weak chat, weak context = chat.context] in
+                                                           guard let context else { fatalError("Account context no longer exists") }
+                                                           return chat?.entertainment ?? EntertainmentPanel.screen(context: context, size: .zero)
+                                                       }, switchSplitLayout: { _ in }, needFullsize: {})
+    }
+
+    public func setForumSidebar(context: any AccountContextProtocol, owner: LoomScreenHost, controller: LoomScreenHost?, open: Bool) {
+        guard let chat = windows.values.first(where: { $0.context === context }), chat.navigation.controller === owner || chat.sidebarOwner === owner else { return }
+        chat.sidebarOwner = controller == nil ? nil : owner
+        let selected = chat.navigation.controller === owner && open ? controller : nil
+        chat.split.setTrailing(pane: selected, width: selected == nil ? 0 : EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: selected == nil ? 0 : 380, animated: true, overlayWhenNarrow: true, owner: owner)
+    }
+
+    private func close(_ key: Key) {
+        guard let chat = windows.removeValue(forKey: key) else { return }
+        chat.subscriptions.dispose()
+        let window = chat.context.window
+        window.closeInterceptor = nil
+        window.removeAllHandlers(for: chat.navigation)
+        window.orderOut(nil)
+        chat.split.view.removeFromSuperview()
+    }
+}
+
+func chatWindowTitle(chat: EnginePeer?, account: EnginePeer?, isSavedMessages: Bool, isLocked: Bool) -> String {
+    let title = isLocked ? appName : isSavedMessages ? L.peer.savedMessages : chat?._asPeer().displayTitle ?? appName
+    return account.map { title + " @ " + $0._asPeer().compactDisplayTitle } ?? title
+}

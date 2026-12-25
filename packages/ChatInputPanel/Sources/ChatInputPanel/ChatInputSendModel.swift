@@ -9,8 +9,6 @@ import AppTooltips
 import ChatModeTypes
 
 public enum ChatInputSendModel {
-    public static let fieldMotionDuration: Double = 0.22
-
     static func animatesDictation(_ context: any AccountContextProtocol) -> Bool { !context.isLite(.animations) && !Platform.current.accessibility.reduceMotion }
 
     static func cancelInline(_ chatInteraction: ChatInteraction) {
