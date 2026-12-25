@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@markovvii](https://github.com/markovvii) | 3380 | Legend | 60 | 33 | 221 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2670 | Legend | 159 | 41 | 452 |
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2636 | Legend | 61 | 24 | 57 |
-| 13 | [@amrual](https://github.com/amrual) | 2452 | Legend | 38 | 11 | 976 |
+| 13 | [@amrual](https://github.com/amrual) | 2467 | Legend | 39 | 11 | 976 |
 | 14 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 15 | [@adirov](https://github.com/adirov) | 2256 | Legend | 34 | 21 | 228 |
 | 16 | [@scarexx](https://github.com/scarexx) | 2170 | Legend | 74 | 23 | 154 |
