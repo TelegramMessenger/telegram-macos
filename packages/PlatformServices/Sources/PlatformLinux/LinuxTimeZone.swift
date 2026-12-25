@@ -1,10 +1,6 @@
 import Foundation
 import PlatformServices
 
-public protocol LinuxFileChanges: AnyObject {
-    func watch(directory: String, _ handler: @escaping () -> Void) -> PlatformObservation?
-}
-
 public final class LinuxTimeZoneBus {
     public enum Change {
         case properties(changed: [String], invalidated: [String])
@@ -34,7 +30,12 @@ public final class LinuxTimeZone {
         let identity: [String]
     }
 
+    public typealias Watch = (_ directory: String, _ changed: @escaping () -> Void) -> PlatformObservation?
+
     public static let settleTime: TimeInterval = 0.25
+    public static let watch: Watch = { directory, changed in
+        Platform.current.regularFiles.observeDirectory(directory, queue: DispatchQueue(label: "org.telegram.LinuxTimeZone", qos: .utility)) { _ in changed() }
+    }
 
     private let lock = NSLock()
     private let zoneFile: String
@@ -47,18 +48,12 @@ public final class LinuxTimeZone {
     private var observations: [PlatformObservation] = []
     private var isStopped = false
 
-    public static func system(bus: LinuxTimeZoneBus? = nil, files: LinuxFileChanges? = nil,
+    public static func system(bus: LinuxTimeZoneBus? = nil, watch: Watch? = LinuxTimeZone.watch,
                               environment: [String: String] = ProcessInfo.processInfo.environment) -> LinuxTimeZone? {
-        guard environment["TZ"] == nil else { return nil }
-        #if os(Linux)
-        let files = files ?? LinuxInotify()
-        #else
-        guard let files else { return nil }
-        #endif
-        return LinuxTimeZone(bus: bus, files: files)
+        environment["TZ"] == nil ? LinuxTimeZone(bus: bus, watch: watch) : nil
     }
 
-    public init(zoneFile: String = "/etc/localtime", bus: LinuxTimeZoneBus?, files: LinuxFileChanges?,
+    public init(zoneFile: String = "/etc/localtime", bus: LinuxTimeZoneBus?, watch: Watch?,
                 apply: @escaping () -> Void = LinuxTimeZone.refreshSystem,
                 notify: @escaping () -> Void = { NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil) },
                 schedule: @escaping PortalLocation.Schedule = PortalLocation.scheduleOnBackgroundQueue,
@@ -71,7 +66,7 @@ public final class LinuxTimeZone {
         signature = Self.signature(of: zoneFile)
         if let observation = bus?.onZoneChange({ [weak self] in self?.changed() }) { observations.append(observation) }
         let directory = (zoneFile as NSString).deletingLastPathComponent
-        if let observation = files?.watch(directory: directory.isEmpty ? "/" : directory, { [weak self] in self?.changed() }) { observations.append(observation) }
+        if let observation = watch?(directory.isEmpty ? "/" : directory, { [weak self] in self?.changed() }) { observations.append(observation) }
     }
 
     deinit { stop() }
@@ -131,28 +126,3 @@ public final class LinuxTimeZone {
         return Signature(target: target, identity: [resolved, time.map { String($0) } ?? "", size ?? "", node ?? ""])
     }
 }
-
-#if os(Linux)
-public final class LinuxInotify: LinuxFileChanges {
-    public init() {}
-
-    public func watch(directory: String, _ handler: @escaping () -> Void) -> PlatformObservation? {
-        let descriptor = inotify_init1(Int32(IN_NONBLOCK | IN_CLOEXEC))
-        guard descriptor >= 0 else { return nil }
-        let events = UInt32(IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_ATTRIB | IN_CLOSE_WRITE)
-        guard inotify_add_watch(descriptor, directory, events) >= 0 else {
-            close(descriptor)
-            return nil
-        }
-        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: DispatchQueue(label: "org.telegram.LinuxInotify", qos: .utility))
-        source.setEventHandler {
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            while read(descriptor, &buffer, buffer.count) > 0 {}
-            handler()
-        }
-        source.setCancelHandler { close(descriptor) }
-        source.resume()
-        return PlatformBlockObservation { source.cancel() }
-    }
-}
-#endif

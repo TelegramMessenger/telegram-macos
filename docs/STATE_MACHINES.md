@@ -1307,7 +1307,7 @@ The D-Bus and Win32 hosts are not part of the app yet. Regression: `PlatformMemo
 
 ### Time zone while the app runs (`LinuxTimeZone`)
 
-On Linux, Foundation and the C library read the zone of the system once: without a refresh, `TimeZone.current`, `Calendar.current`, new `DateFormatter`s and `localtime_r` keep the zone of the launch, and nothing posts `NSSystemTimeZoneDidChange`, which `ChatDateId`, `FormatterCache` and `AppearanceGlobal` wait for. `LinuxTimeZone.system()` follows `/etc/localtime` (a link, as `timedatectl` writes it, or a file) through `LinuxInotify` on its folder, and through the `Timezone` property of `org.freedesktop.timedate1` when the host hands in a `LinuxTimeZoneBus`. It stays out when `TZ` is set, because Foundation and the C library follow `TZ` then.
+On Linux, Foundation and the C library read the zone of the system once: without a refresh, `TimeZone.current`, `Calendar.current`, new `DateFormatter`s and `localtime_r` keep the zone of the launch, and nothing posts `NSSystemTimeZoneDidChange`, which `ChatDateId`, `FormatterCache` and `AppearanceGlobal` wait for. `LinuxTimeZone.system()` follows `/etc/localtime` (a link, as `timedatectl` writes it, or a file) through `PlatformRegularFiles.observeDirectory` on its folder, and through the `Timezone` property of `org.freedesktop.timedate1` when the host hands in a `LinuxTimeZoneBus`. It stays out when `TZ` is set, because Foundation and the C library follow `TZ` then.
 
 | State | Event | Guard | Transition |
 |---|---|---|---|

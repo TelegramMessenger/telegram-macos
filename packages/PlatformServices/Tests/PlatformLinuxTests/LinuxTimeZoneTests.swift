@@ -26,11 +26,11 @@ final class LinuxTimeZoneTests: XCTestCase {
         XCTAssertEqual(rename(temporary.path, localtime), 0)
     }
 
-    private final class Files: LinuxFileChanges {
+    private final class Files {
         var handler: (() -> Void)?
         var directories: [String] = []
 
-        func watch(directory: String, _ handler: @escaping () -> Void) -> PlatformObservation? {
+        func watch(_ directory: String, _ handler: @escaping () -> Void) -> PlatformObservation? {
             directories.append(directory)
             self.handler = handler
             return PlatformBlockObservation { self.handler = nil }
@@ -53,8 +53,8 @@ final class LinuxTimeZoneTests: XCTestCase {
         var all: [String] { lock.withLock { events } }
     }
 
-    private func zone(bus: LinuxTimeZoneBus? = nil, files: LinuxFileChanges? = nil, recorder: Recorder) -> LinuxTimeZone {
-        LinuxTimeZone(zoneFile: localtime, bus: bus, files: files, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
+    private func zone(bus: LinuxTimeZoneBus? = nil, files: Files? = nil, recorder: Recorder) -> LinuxTimeZone {
+        LinuxTimeZone(zoneFile: localtime, bus: bus, watch: files.map { $0.watch }, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
                       schedule: { _, action in action(); return PlatformBlockObservation {} }, deliver: { $0() })
     }
 
@@ -114,7 +114,7 @@ final class LinuxTimeZoneTests: XCTestCase {
     func testAFlurryOfSignalsIsOneRefreshAfterTheSettleTime() throws {
         let recorder = Recorder(), files = Files()
         var scheduled: [() -> Void] = [], cancelled = 0
-        let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, files: files, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
+        let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, watch: files.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
                                     schedule: { delay, action in
                                         XCTAssertEqual(delay, LinuxTimeZone.settleTime)
                                         scheduled.append(action)
@@ -144,7 +144,7 @@ final class LinuxTimeZoneTests: XCTestCase {
     func testTheNotificationIsPostedOnTheDeliveryQueueAfterTheRefresh() throws {
         let recorder = Recorder(), files = Files()
         var delivered: [() -> Void] = []
-        let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, files: files, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
+        let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, watch: files.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
                                     schedule: { _, action in action(); return PlatformBlockObservation {} }, deliver: { delivered.append($0) })
         try link("Tokyo")
         files.handler?()
@@ -155,9 +155,9 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     func testAnEnvironmentThatNamesTheZoneIsLeftAlone() {
-        XCTAssertNil(LinuxTimeZone.system(files: Files(), environment: ["TZ": "Asia/Tokyo"]))
-        XCTAssertNil(LinuxTimeZone.system(files: Files(), environment: ["TZ": ""]))
-        XCTAssertNotNil(LinuxTimeZone.system(files: Files(), environment: [:]))
+        XCTAssertNil(LinuxTimeZone.system(watch: Files().watch, environment: ["TZ": "Asia/Tokyo"]))
+        XCTAssertNil(LinuxTimeZone.system(watch: Files().watch, environment: ["TZ": ""]))
+        XCTAssertNotNil(LinuxTimeZone.system(watch: Files().watch, environment: [:]))
     }
 
     func testTheBusIgnoresEverythingButTheZone() {
@@ -174,9 +174,9 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     #if os(Linux)
-    func testTheRealInotifyFollowsAZoneThatIsReplacedByRename() throws {
+    func testARealFolderIsFollowedWhenTheZoneIsReplacedByRename() throws {
         let recorder = Recorder(), done = expectation(description: "refreshed")
-        let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, files: LinuxInotify(), apply: { recorder.add("apply") }, notify: { recorder.add("notify"); done.fulfill() }, deliver: { $0() })
+        let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, watch: LinuxTimeZone.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify"); done.fulfill() }, deliver: { $0() })
         try link("Tokyo")
         wait(for: [done], timeout: 5)
         XCTAssertEqual(recorder.all, ["apply", "notify"])
@@ -185,10 +185,6 @@ final class LinuxTimeZoneTests: XCTestCase {
         wait(for: [quiet], timeout: 5)
         XCTAssertEqual(recorder.all, ["apply", "notify"])
         withExtendedLifetime(watcher) {}
-    }
-
-    func testTheRealInotifyOfAMissingFolderGivesNothing() {
-        XCTAssertNil(LinuxInotify().watch(directory: directory.appendingPathComponent("missing").path) {})
     }
     #endif
 }
