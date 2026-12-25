@@ -80,7 +80,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 42 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 43 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 880 | Legend | 21 | 10 | 9 |
+| 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 955 | Legend | 22 | 11 | 9 |
 | 45 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 46 | [@v0id-core](https://github.com/v0id-core) | 824 | Legend | 36 | 6 | 16 |
 | 47 | [@KLFzx](https://github.com/KLFzx) | 799 | Legend | 17 | 7 | 3 |
