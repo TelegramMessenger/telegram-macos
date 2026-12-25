@@ -10,7 +10,7 @@ import TelegramCore
 import TelegramEngineBackend
 
 final class StartPages {
-    private static let step = 0.05, calmSteps = 12, mostSteps = 120
+    private static let step = 0.05, calmSteps = 12, waitingSteps = 40, mostSteps = 120
 
     private struct Shown {
         let id: String
@@ -54,8 +54,10 @@ final class StartPages {
         page.steps += 1
         page.summary = summary
         shown = page
-        guard page.calm == Self.calmSteps || page.steps == Self.mostSteps else { return }
-        report("page-shown", functions(of: page.screen).merging(summary) { $1 })
+        guard page.calm >= Self.calmSteps || page.steps == Self.mostSteps else { return }
+        let functions = functions(of: page.screen)
+        guard functions["silent"]?.isEmpty == true || page.calm == Self.waitingSteps || page.steps == Self.mostSteps else { return }
+        report("page-shown", (functions as [String: Any]).merging(summary) { $1 })
         shown = nil
         start.close()
         start.warn("page-closed \(page.id)")
@@ -101,7 +103,7 @@ final class StartPages {
         return ["kinds": kinds, "texts": Array(texts.prefix(12)), "count": texts.count]
     }
 
-    private func functions(of screen: LoomPresentable) -> [String: Any] {
+    private func functions(of screen: LoomPresentable) -> [String: [String]] {
         var missing: Set<String> = [], answered: Set<String> = [], silent: Set<String> = []
         for view in Self.documents(in: screen) {
             let libraries = view.context.libraries, unimplemented = Set(libraries.unimplemented), document = view.runtime.document

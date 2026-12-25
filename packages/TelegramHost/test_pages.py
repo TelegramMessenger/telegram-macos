@@ -61,6 +61,11 @@ class PagesTests(unittest.TestCase):
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
 
+    def test_only_opened_pages_with_other_answers_are_opened_again(self):
+        day, night = (self.follow("page-opens a", shown("a", count), "page-closed a", "page-end")[0].results["a"] for count in (1, 2))
+        crashed = self.follow("page-opens a")[0].results["a"]
+        self.assertEqual([pages.differs(day, other) for other in (day, night, crashed)], [False, True, False])
+
     def test_a_page_gets_the_chat_of_the_account_that_fits(self):
         self.assertEqual(pages.request({"id": "channel.admins"}, "")["state"]["peerId"], pages.CHANNEL)
         self.assertEqual(pages.request({"id": "peer.members"}, "state userId = 0")["state"]["userId"], pages.USER)

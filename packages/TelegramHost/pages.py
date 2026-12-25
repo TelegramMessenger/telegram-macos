@@ -211,6 +211,10 @@ def shows(page):
     return f"**empty**, though {names(answered)} answered" if answered else "empty without its caller"
 
 
+def differs(day, night):
+    return day["end"] == night["end"] == "opened" and any(day.get(key) != night.get(key) for key in ("kinds", "count", "missing", "silent", "actions"))
+
+
 def row(page, header, source, code):
     errors = sorted({line for line in page["log"] if line and not NOISE.search(line) and "is bound to" not in line and not re.search(r"Fatal error|\*\*\* ", line)}) if page["end"] != "crashes" else []
     absent = [name for name in header.get("requires", []) if name != "account" and name not in PEERS]
@@ -283,12 +287,19 @@ def main():
     if not pages:
         sys.exit("There are no pages beside the program")
     wanted = [request(page, sources.get(name, "")) for name, page in pages.items()]
-    themes, jobs = ("day", "night"), min(options.jobs, len(wanted))
-    with ThreadPoolExecutor(jobs * len(themes)) as pool:
-        started = {theme: [pool.submit(Program(program, theme, wanted[part::jobs], options.limit).run) for part in range(jobs)] for theme in themes}
-        finished = {theme: [part.result() for part in parts] for theme, parts in started.items()}
-    runs = {theme: {name: result for part in parts for name, result in part.results.items()} for theme, parts in finished.items()}
-    text = table(pages, sources, runs, finished["day"][0].facts, Code())
+    runs, facts = {theme: {} for theme in ("day", "night")}, {}
+    for _ in range(3):
+        jobs = min(options.jobs, len(wanted))
+        with ThreadPoolExecutor(jobs * len(runs)) as pool:
+            started = {theme: [pool.submit(Program(program, theme, wanted[part::jobs], options.limit).run) for part in range(jobs)] for theme in runs}
+        for theme, parts in started.items():
+            for part in parts:
+                runs[theme].update(part.result().results)
+                facts = facts or part.result().facts
+        wanted = [page for page in wanted if differs(*(results[page["id"]] for results in runs.values()))]
+        if not wanted:
+            break
+    text = table(pages, sources, runs, facts, Code())
     if options.output:
         options.output.write_text(text, encoding="utf-8")
     else:
