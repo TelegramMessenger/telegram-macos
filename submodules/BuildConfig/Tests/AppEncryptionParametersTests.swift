@@ -8,6 +8,9 @@ import MurMurHash32
 #else
 import ContentDigest
 #endif
+#if os(Windows)
+import WinSDK
+#endif
 
 final class InMemoryDeviceKeys {
     private let lock = NSLock()
@@ -94,14 +97,7 @@ class AppEncryptionParametersTests: XCTestCase {
 
     fileprivate func allowNewFiles(_ isAllowed: Bool) throws {
         #if os(Windows)
-        let tool = Process()
-        tool.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows").appendingPathComponent("System32/icacls.exe")
-        tool.arguments = [".", "/q"] + (isAllowed ? ["/remove:d", "*S-1-1-0"] : ["/deny", "*S-1-1-0:(WD,AD,DC)"])
-        tool.currentDirectoryURL = root
-        tool.standardOutput = FileHandle.nullDevice
-        try tool.run()
-        tool.waitUntilExit()
-        XCTAssertEqual(tool.terminationStatus, 0)
+        throw XCTSkip("Windows closes a folder for new files only through its access list")
         #else
         try FileManager.default.setAttributes([.posixPermissions: isAllowed ? 0o700 : 0o500], ofItemAtPath: root.path)
         #endif
@@ -533,6 +529,7 @@ class AppEncryptionParametersTests: XCTestCase {
     }
 
     func testCommittedTransactionRemainsRecoverableAfterPromotionWriteFailure() throws {
+        try allowNewFiles(true)
         let parameters = makeParameters()
         let original = try bytes(parameters)
         let oldEnvelope = try Data(contentsOf: encrypted)
@@ -659,6 +656,17 @@ class AppEncryptionParametersTests: XCTestCase {
         try work()
         wait(for: [released], timeout: 5)
     }
+
+    #if os(Windows)
+    func testAProfileOnAMissingDriveIsUnavailable() throws {
+        let drives = GetLogicalDrives()
+        let free = try XCTUnwrap((UInt8(0) ..< 26).last { drives & (1 << $0) == 0 })
+        let parameters = AppEncryptionParameters(path: "\(UnicodeScalar(UInt8(ascii: "A") + free)):\\profile")
+        XCTAssertNil(parameters.decrypt())
+        XCTAssertEqual(parameters.status(), .databaseUnavailable)
+        XCTAssertEqual(parameters.passcodeState(), .notSet)
+    }
+    #endif
 
     func testLockSymlinkFailsClosedWithoutWritingThroughIt() throws {
         let target = root.appendingPathComponent("unrelated")

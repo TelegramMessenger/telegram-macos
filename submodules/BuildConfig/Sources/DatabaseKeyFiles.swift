@@ -72,7 +72,8 @@ extension DatabaseKeyFiles {
         let attributes = GetFileAttributesW(nativePath(url))
         guard attributes != INVALID_FILE_ATTRIBUTES else {
             let error = Int32(bitPattern: GetLastError())
-            if error == ERROR_PATH_NOT_FOUND { return kind(url.deletingLastPathComponent()) == .file ? .other : .missing }
+            let parent = url.deletingLastPathComponent()
+            if error == ERROR_PATH_NOT_FOUND { return parent.path != url.path && kind(parent) == .file ? .other : .missing }
             return error == ERROR_FILE_NOT_FOUND ? .missing : .other
         }
         if attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 { return .other }
