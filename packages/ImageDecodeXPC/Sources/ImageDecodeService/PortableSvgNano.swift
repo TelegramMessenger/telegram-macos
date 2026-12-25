@@ -1,4 +1,3 @@
-#if os(Linux)
 import Foundation
 import BoundedInflateNative
 import ImageDecodeCore
@@ -43,4 +42,3 @@ enum PortableSvgNano {
         return reply
     }
 }
-#endif
