@@ -20,6 +20,8 @@ struct HEIFWriter {
     var items: [Item] = []
     var properties: [(String, [UInt8])] = []
     var references: [(String, Int, [Int])] = []
+    var moreAssociations: [UInt8] = []
+    var moreBoxes: [UInt8] = []
 
     static func number(_ value: Int, _ width: Int) -> [UInt8] {
         (0 ..< width).map { UInt8(truncatingIfNeeded: value >> (8 * (width - 1 - $0))) }
@@ -93,10 +95,10 @@ struct HEIFWriter {
                 Self.box(kind, Self.number(from, 2) + Self.number(to.count, 2) + to.flatMap { Self.number($0, 2) })
             })
             let associations = Self.full("ipma", 0, 0, Self.number(items.count, 4) + links)
-            body += Self.box("iprp", Self.box("ipco", properties.flatMap { Self.box($0.0, $0.1) }) + associations)
+            body += Self.box("iprp", Self.box("ipco", properties.flatMap { Self.box($0.0, $0.1) }) + associations + moreAssociations)
             body += Self.box("idat", inside)
             body += Self.full("iloc", 1, 0, [0x44, 0x00] + Self.number(items.count, 2) + places)
-            return Self.full("meta", 0, 0, body)
+            return Self.full("meta", 0, 0, body + moreBoxes)
         }
         let start = brands.count + meta(0).count + 8
         return brands + meta(start) + Self.box("mdat", items.filter { !$0.isInData }.flatMap(\.data))

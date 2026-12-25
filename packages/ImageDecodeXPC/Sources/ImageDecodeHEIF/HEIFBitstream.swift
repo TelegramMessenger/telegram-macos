@@ -1,16 +1,21 @@
 public enum HEIFBitstream {
+    private static let maximumUnits = 1024
+    private static let maximumOtherBytes = 1 << 16
+
     public static func holdsOnePicture(isAV1: Bool, configuration: [UInt8], data: [UInt8]) -> Bool {
         isAV1 ? frames(data) == 1 : pictures(data, configuration: configuration) == 1
     }
 
     private static func pictures(_ data: [UInt8], configuration: [UInt8]) -> Int? {
         guard configuration.count >= 23, configuration[0] == 1 else { return nil }
-        var at = 23, sets = 0
+        var at = 23, sets = 0, listed = Int(configuration[22])
         for _ in 0 ..< Int(configuration[22]) {
             guard at + 3 <= configuration.count else { return nil }
-            let units = Int(configuration[at + 1]) << 8 | Int(configuration[at + 2])
+            let count = Int(configuration[at + 1]) << 8 | Int(configuration[at + 2])
             at += 3
-            for _ in 0 ..< units {
+            listed += count
+            guard listed <= maximumUnits else { return nil }
+            for _ in 0 ..< count {
                 guard at + 2 <= configuration.count else { return nil }
                 let length = Int(configuration[at]) << 8 | Int(configuration[at + 1])
                 at += 2
@@ -21,7 +26,7 @@ public enum HEIFBitstream {
         }
         guard sets <= 1 else { return nil }
         let width = Int(configuration[21] & 3) + 1
-        var found = 0
+        var found = 0, units = 0, other = 0
         at = 0
         while at < data.count {
             guard width <= data.count - at else { return nil }
@@ -29,7 +34,9 @@ public enum HEIFBitstream {
             at += width
             guard length >= 2, length <= data.count - at, !holdsStartCode(data[at ..< at + length]) else { return nil }
             let kind = data[at] >> 1 & 63
-            if kind == 33 { return nil }
+            units += 1
+            if kind >= 32 { other += length }
+            guard kind != 33, units <= maximumUnits, other <= maximumOtherBytes else { return nil }
             if kind < 32, length > 2, data[at + 2] & 0x80 != 0 { found += 1 }
             at += length
         }
@@ -46,7 +53,7 @@ public enum HEIFBitstream {
     }
 
     private static func frames(_ data: [UInt8]) -> Int? {
-        var at = 0, found = 0
+        var at = 0, found = 0, units = 0
         while at < data.count {
             let header = data[at]
             at += header & 4 == 0 ? 1 : 2
@@ -65,7 +72,8 @@ public enum HEIFBitstream {
             }
             guard length >= 0, length <= data.count - at else { return nil }
             let kind = header >> 3 & 15
-            guard (1 ... 6).contains(kind) || kind == 15 else { return nil }
+            units += 1
+            guard (1 ... 6).contains(kind) || kind == 15, units <= maximumUnits else { return nil }
             if kind == 3 || kind == 6 { found += 1 }
             at += length
         }

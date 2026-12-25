@@ -51,6 +51,16 @@ final class HEIFTilesTests: XCTestCase {
         XCTAssertFalse(decodes(grain + large.data, large.configuration, width: 1024, height: 768))
     }
 
+    func testATileOfManyUnitsIsRefusedByTheTileDecoder() throws {
+        let large = try tile("small-cell.heic")
+        func isDecoded(fillers: Int) -> Bool {
+            let data = large.data + [[UInt8]](repeating: [0, 0, 0, 2, 0x4c, 0x01], count: fillers).flatMap { $0 }
+            return HEIFTileDecoder().decode(HEIFTile(isAV1: false, width: 1024, height: 768, configuration: large.configuration, data: data)) != nil
+        }
+        XCTAssertTrue(isDecoded(fillers: 1023))
+        XCTAssertFalse(isDecoded(fillers: 1024))
+    }
+
     func testEverySampleGivesAWholePicture() throws {
         for name in ["mp12.heic", "mp48.heic", "p3-turned.heic", "odd.heic", "alpha.heic", "alpha-large.heic", "alpha.avif", "plain.avif"] {
             let picture = try XCTUnwrap(HEIFPicture(try sample(name)), name)

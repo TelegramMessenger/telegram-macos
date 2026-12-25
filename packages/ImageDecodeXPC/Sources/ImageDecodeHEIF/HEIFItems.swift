@@ -25,6 +25,7 @@ struct HEIFItems {
         var header = HEIFFields(bytes, meta)
         guard header.version()?.version == 0, let boxes = HEIFFields.boxes(bytes, header.rest, atMost: Self.most) else { return nil }
         let data = boxes.first { $0.kind == HEIFBox.code("idat") }?.body
+        guard ["pitm", "iinf", "iloc", "iprp", "iref"].allSatisfy({ name in boxes.filter { $0.kind == HEIFBox.code(name) }.count <= 1 }) else { return nil }
         for box in boxes {
             var fields = HEIFFields(bytes, box.body)
             let isRead: Bool
@@ -85,13 +86,15 @@ struct HEIFItems {
 
     private mutating func readProperties(_ bytes: [UInt8], _ range: Range<Int>) -> Bool {
         guard let boxes = HEIFFields.boxes(bytes, range, atMost: Self.most) else { return false }
+        var entries = 0
         for box in boxes {
             if box.kind == HEIFBox.code("ipco") {
                 guard let list = HEIFFields.boxes(bytes, box.body, atMost: Self.most) else { return false }
                 properties = list
             } else if box.kind == HEIFBox.code("ipma") {
                 var fields = HEIFFields(bytes, box.body)
-                guard let header = fields.version(), let count = fields.number(4), count <= Self.most else { return false }
+                guard let header = fields.version(), let count = fields.number(4), count <= Self.most - entries else { return false }
+                entries += count
                 let width = header.flags & 1 == 0 ? 1 : 2
                 for _ in 0 ..< count {
                     guard let id = fields.number(header.version == 0 ? 2 : 4), let links = fields.number(1) else { return false }

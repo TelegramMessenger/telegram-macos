@@ -159,6 +159,23 @@ final class HEIFPictureTests: XCTestCase {
         XCTAssertNil(shown(Array(writer.written().prefix(whole.count))))
     }
 
+    func testTheListsOfTheContainerDoNotGrowWithRepeatedBoxes() {
+        let repeats = [HEIFWriter.full("pitm", 0, 0, HEIFWriter.number(1, 2)), HEIFWriter.full("iinf", 0, 0, [0, 0]), HEIFWriter.full("iloc", 1, 0, [0x44, 0, 0, 0]),
+                       HEIFWriter.box("iprp", []), HEIFWriter.full("iref", 0, 0, [])]
+        for box in repeats {
+            var writer = HEIFWriter.single()
+            writer.moreBoxes = box
+            XCTAssertNil(HEIFPicture(writer.written()))
+        }
+        func associations(_ count: Int) -> [UInt8] {
+            var writer = HEIFWriter.single()
+            writer.moreAssociations = HEIFWriter.full("ipma", 1, 0, HEIFWriter.number(count, 4) + (0 ..< count).flatMap { HEIFWriter.number(100 + $0, 4) + [0] })
+            return writer.written()
+        }
+        XCTAssertNotNil(HEIFPicture(associations(4095)))
+        XCTAssertNil(HEIFPicture(associations(4096)))
+    }
+
     func testEveryCutAndTwentyThousandDamagedFilesEndWithoutHarm() throws {
         var built = HEIFWriter.tiles(columns: 4, rows: 3, width: 2000, height: 1500)
         built.properties.append(contentsOf: [turn(1), HEIFWriter.aperture(1400, 1900)])
