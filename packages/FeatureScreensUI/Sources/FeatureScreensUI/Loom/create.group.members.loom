@@ -1,5 +1,5 @@
 requires account
-meta host = "TelegramCoreBackend.PeerPickerSession"
+meta host = "TelegramScreenBackend.PeerPickerSession"
 title "Telegram.SelectPeersController"
 meta done = "Compose.Next"
 meta doneState = "bar"

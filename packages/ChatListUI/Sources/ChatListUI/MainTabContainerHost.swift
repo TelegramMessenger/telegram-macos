@@ -96,13 +96,6 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
     public var tabCount: Int { count }
     public var isEmpty: Bool { tabs.isEmpty }
 
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {
-        controller.updateLocalizationAndTheme(theme: theme)
-        for tab in tabs where tab.controller.isLoaded() {
-            tab.controller.updateLocalizationAndTheme(theme: theme)
-        }
-    }
-
     public func installChrome(context: any AccountContextProtocol, menus: MainTabBarMenus?) {
         surface.installChrome(context: context, menus: menus)
     }

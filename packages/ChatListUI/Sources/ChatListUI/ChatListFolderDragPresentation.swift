@@ -209,7 +209,7 @@ final class ChatListFolderDragPresentation {
         }
         finishIfReady()
         if !state.finished, !invalidated {
-            let timer = Foundation.Timer(timeInterval: 0.8, repeats: false, block: { [self] _ in
+            let timer = Foundation.Timer(fire: Date(timeIntervalSinceNow: 0.8), interval: 0.8, repeats: false, block: { [self] _ in
                 state.complete(added: false)
                 finishIfReady()
             })
@@ -325,7 +325,7 @@ final class ChatListFolderDragPresentation {
             animate(Playback(phase: .reappearing, from: initial, target: target, reducedMotion: reducedMotion))
         } else {
             restore()
-            let timer = Foundation.Timer(timeInterval: 1.0 / 60.0, repeats: false, block: { [self] _ in
+            let timer = Foundation.Timer(fire: Date(timeIntervalSinceNow: 1.0 / 60.0), interval: 1.0 / 60.0, repeats: false, block: { [self] _ in
                 guard !invalidated, animationId == id else { return }
                 let completed = self.completed
                 self.completed = nil

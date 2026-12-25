@@ -459,7 +459,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         #endif
         frameObserver = NotificationCenter.default.addObserver(forName: LoomView.frameDidChangeNotification, object: panel, queue: nil) { [weak self, weak panel] _ in
             guard let panel else { return }
-            self?.updateLayout(size: panel.frame.size, transition: .immediate)
+            self?.updateLayout(size: panel.frame.size)
         }
 
         let getWindow: () -> PlatformWindow = { parentWindow ?? context.window }
@@ -562,7 +562,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         return screen?.view.runtime.value(of: "panelWidth")?.asDouble.map { CGFloat($0) }
     }
 
-    public func updateLayout(size: NSSize, transition _: ContainedViewLayoutTransition) {
+    public func updateLayout(size: NSSize) {
         guard let screen else { return }
         let view = screen.view
         if !isAppearing, view.superview === panelView {

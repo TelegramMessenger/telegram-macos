@@ -1,5 +1,5 @@
 use crate::pictures::fit;
-use playback_vp9::{Decoder, Picture};
+use playback_vp9::{Decoder, Picture, PictureRef};
 use std::ops::Range;
 
 pub const MAX_FILE: u64 = 4 << 20;
@@ -172,15 +172,49 @@ struct Arena {
     frames: Vec<Range<usize>>,
 }
 
+enum Decoded<'a> {
+    Borrowed(PictureRef<'a>),
+    Owned(&'a Picture),
+}
+
+impl<'a> Decoded<'a> {
+    fn as_ref(self) -> PictureRef<'a> {
+        match self {
+            Self::Borrowed(picture) => picture,
+            Self::Owned(picture) => picture.as_ref(),
+        }
+    }
+}
+
 impl Arena {
-    fn decode_into(&self, decoder: &mut Decoder, range: Range<usize>, out: &mut Picture) -> Option<bool> {
-        let mut shown = false;
+    fn discard(&self, decoder: &mut Decoder, range: Range<usize>) -> Option<()> {
         for frame in &self.frames[range] {
-            if decoder.decode_frame_into(&self.data[frame.clone()], out).ok()? {
-                shown = true;
+            decoder.decode_frame_ref(&self.data[frame.clone()]).ok()?;
+        }
+        Some(())
+    }
+
+    fn decode_for_output<'a>(
+        &self,
+        decoder: &'a mut Decoder,
+        range: Range<usize>,
+        fallback: &'a mut Picture,
+    ) -> Option<Option<Decoded<'a>>> {
+        let Some((last, head)) = self.frames[range].split_last() else {
+            return Some(None);
+        };
+        let mut has_fallback = false;
+        for frame in head {
+            if let Some(shown) = decoder.decode_frame_ref(&self.data[frame.clone()]).ok()? {
+                fallback.copy_from(shown);
+                has_fallback = true;
             }
         }
-        Some(shown)
+        match decoder.decode_frame_ref(&self.data[last.clone()]).ok()? {
+            Some(shown) => Some(Some(Decoded::Borrowed(shown))),
+            None if has_fallback => Some(Some(Decoded::Owned(fallback))),
+            None => Some(None),
+        }
     }
 }
 
@@ -326,18 +360,29 @@ impl Webm {
             && let Some(packet) = self.packets.get(self.next)
         {
             self.next += 1;
-            let has_colour = self.arena.decode_into(&mut self.colour, packet.colour.clone(), &mut self.colour_frame)?;
-            let has_alpha = match &mut self.alpha {
-                Some(decoder) => self.arena.decode_into(decoder, packet.alpha.clone(), &mut self.alpha_frame)?,
-                None => false,
-            };
             let is_due = packet.start >= from && self.shown.is_none_or(|shown| packet.start + 2000 >= shown + self.interval);
-            if is_due
-                && has_colour
-                && (has_alpha || packet.alpha.is_empty())
+            if !is_due {
+                self.arena.discard(&mut self.colour, packet.colour.clone())?;
+                if let Some(decoder) = &mut self.alpha {
+                    self.arena.discard(decoder, packet.alpha.clone())?;
+                }
+                continue;
+            }
+            let colour = self.arena.decode_for_output(&mut self.colour, packet.colour.clone(), &mut self.colour_frame)?;
+            let alpha = match &mut self.alpha {
+                Some(decoder) => self.arena.decode_for_output(decoder, packet.alpha.clone(), &mut self.alpha_frame)?,
+                None => None,
+            };
+            if let Some(colour) = colour
+                && (alpha.is_some() || packet.alpha.is_empty())
             {
-                let alpha = has_alpha.then_some(&self.alpha_frame);
-                crate::video::convert_with_scratch(&self.colour_frame, alpha, self.size, batch.push(packet.start), &mut self.scratch)?;
+                crate::video::convert_ref_with_scratch(
+                    colour.as_ref(),
+                    alpha.map(Decoded::as_ref),
+                    self.size,
+                    batch.push(packet.start),
+                    &mut self.scratch,
+                )?;
                 self.shown = Some(packet.start);
             }
         }

@@ -17,6 +17,7 @@ const RESTORED: u8 = 3;
 const MAX_CODES: usize = 4096;
 const MAX_CODE_BITS: usize = 12;
 const STEP: usize = 16;
+const WIDE_STEP: usize = 32;
 
 struct Frame {
     start: u64,
@@ -128,45 +129,147 @@ impl Frame {
 }
 
 fn unpack(packed: &[u8], code_bits: usize, area: usize, out: &mut Vec<u8>) -> usize {
-    out.resize(out.len().max(area + MAX_CODES + STEP), 0);
+    let needed = area + MAX_CODES + WIDE_STEP;
+    if out.len() < needed {
+        out.resize(needed, 0);
+    }
+    let dst = &mut out[..needed];
     let clear = 1 << code_bits;
-    let mut strings = [(0, 0); MAX_CODES];
-    let (mut bits, mut next, mut last) = (code_bits + 1, clear + 2, None);
-    let (mut at, mut bit) = (0, 0);
-    while at < area && bit + bits <= packed.len() * 8 {
-        let rest = &packed[bit / 8..];
-        let word = rest.first_chunk().copied().unwrap_or_else(|| array::from_fn(|at| rest.get(at).copied().unwrap_or(0)));
-        let code = (u64::from_le_bytes(word) >> (bit % 8)) as usize & ((1 << bits) - 1);
+    let mut dict = [(0u32, 0u16); MAX_CODES];
+    let mut bits = code_bits + 1;
+    let mut mask = (1usize << bits) - 1;
+    let mut limit = 1usize << bits;
+    let mut next = clear + 2;
+    let mut last_start = 0usize;
+    let mut last_len = 0usize;
+    let mut at = 0usize;
+    let mut bit = 0usize;
+    if packed.len() >= 8 {
+        let fast_end = packed.len() - 8;
+        while at < area && (bit >> 3) <= fast_end {
+            if next == MAX_CODES {
+                while at < area && (bit >> 3) <= fast_end {
+                    let idx = bit >> 3;
+                    let word = u64::from_le_bytes(packed[idx..idx + 8].try_into().unwrap());
+                    let code = (word >> (bit & 7)) as usize & (MAX_CODES - 1);
+                    bit += MAX_CODE_BITS;
+                    if code < clear {
+                        dst[at] = code as u8;
+                        at += 1;
+                    } else if code > clear + 1 {
+                        let (start, length) = dict[code];
+                        let (start, length) = (start as usize, usize::from(length));
+                        if length <= STEP {
+                            dst.copy_within(start..start + STEP, at);
+                        } else {
+                            for done in (0..length).step_by(WIDE_STEP) {
+                                dst.copy_within(start + done..start + done + WIDE_STEP, at + done);
+                            }
+                        }
+                        at += length;
+                    } else if code == clear {
+                        bits = code_bits + 1;
+                        mask = (1usize << bits) - 1;
+                        limit = 1usize << bits;
+                        next = clear + 2;
+                        last_len = 0;
+                        break;
+                    } else {
+                        return at.min(area);
+                    }
+                }
+                continue;
+            }
+            let idx = bit >> 3;
+            let word = u64::from_le_bytes(packed[idx..idx + 8].try_into().unwrap());
+            let code = (word >> (bit & 7)) as usize & mask;
+            bit += bits;
+            if code == clear {
+                bits = code_bits + 1;
+                mask = (1usize << bits) - 1;
+                limit = 1usize << bits;
+                next = clear + 2;
+                last_len = 0;
+                continue;
+            }
+            if last_len != 0 {
+                dict[next] = (last_start as u32, (last_len + 1) as u16);
+                next += 1;
+                if next >= limit && bits < MAX_CODE_BITS {
+                    bits += 1;
+                    mask = (1usize << bits) - 1;
+                    limit = 1usize << bits;
+                }
+            }
+            if code < clear {
+                dst[at] = code as u8;
+                last_start = at;
+                last_len = 1;
+                at += 1;
+            } else if code > clear + 1 && code < next {
+                let (start, length) = dict[code];
+                let (start, length) = (start as usize, usize::from(length));
+                if length <= STEP {
+                    dst.copy_within(start..start + STEP, at);
+                } else {
+                    for done in (0..length).step_by(WIDE_STEP) {
+                        dst.copy_within(start + done..start + done + WIDE_STEP, at + done);
+                    }
+                }
+                if start + length > at {
+                    dst[at + length - 1] = dst[at];
+                }
+                last_start = at;
+                last_len = length;
+                at += length;
+            } else {
+                return at.min(area);
+            }
+        }
+    }
+    let total_bits = packed.len() * 8;
+    while at < area && bit + bits <= total_bits {
+        let rest = &packed[bit >> 3..];
+        let word = array::from_fn(|i| rest.get(i).copied().unwrap_or(0));
+        let code = (u64::from_le_bytes(word) >> (bit & 7)) as usize & mask;
         bit += bits;
         if code == clear {
-            (bits, next, last) = (code_bits + 1, clear + 2, None);
+            bits = code_bits + 1;
+            mask = (1usize << bits) - 1;
+            limit = 1usize << bits;
+            next = clear + 2;
+            last_len = 0;
             continue;
         }
-        if let Some((start, length)) = last
-            && next < MAX_CODES
-        {
-            strings[next] = (start, length + 1);
+        if last_len != 0 && next < MAX_CODES {
+            dict[next] = (last_start as u32, (last_len + 1) as u16);
             next += 1;
-            bits += usize::from(next >> bits != 0 && bits < MAX_CODE_BITS);
+            if next >= limit && bits < MAX_CODE_BITS {
+                bits += 1;
+                mask = (1usize << bits) - 1;
+                limit = 1usize << bits;
+            }
         }
-        let (start, length) = if code < clear {
-            out[at] = code as u8;
-            (at, 1)
+        if code < clear {
+            dst[at] = code as u8;
+            last_start = at;
+            last_len = 1;
+            at += 1;
         } else if code > clear + 1 && code < next {
-            strings[code]
-        } else {
-            break;
-        };
-        if start < at {
+            let (start, length) = dict[code];
+            let (start, length) = (start as usize, usize::from(length));
             for done in (0..length).step_by(STEP) {
-                out.copy_within(start + done..start + done + STEP, at + done);
+                dst.copy_within(start + done..start + done + STEP, at + done);
             }
             if start + length > at {
-                out[at + length - 1] = out[at];
+                dst[at + length - 1] = dst[at];
             }
+            last_start = at;
+            last_len = length;
+            at += length;
+        } else {
+            break;
         }
-        last = Some((at, length));
-        at += length;
     }
     at.min(area)
 }
@@ -230,13 +333,21 @@ impl Gif {
 
     fn clear_last(&mut self) {
         let Some(last) = self.drawn.checked_sub(1).map(|index| &self.frames[index]) else { return };
-        let mut covered = self.covered.iter();
-        for line in last.lines(&mut self.canvas, self.width) {
-            match last.disposal {
-                CLEARED => line.fill(0),
-                RESTORED => line.iter_mut().zip(&mut covered).for_each(|(pixel, before)| *pixel = *before),
-                _ => return,
+        match last.disposal {
+            CLEARED => {
+                for line in last.lines(&mut self.canvas, self.width) {
+                    line.fill(0);
+                }
             }
+            RESTORED => {
+                let mut rest = self.covered.as_slice();
+                for line in last.lines(&mut self.canvas, self.width) {
+                    let count = line.len().min(rest.len());
+                    line[..count].copy_from_slice(&rest[..count]);
+                    rest = &rest[count..];
+                }
+            }
+            _ => {}
         }
     }
 
@@ -255,23 +366,42 @@ impl Gif {
         self.clear_last();
         let frame = &self.frames[self.drawn];
         let colours = self.colours(frame);
+        let is_opaque = frame.transparent.is_none() && frame.colours.len() >= (1usize << frame.code_bits).min(256) * 3;
         self.drawn += 1;
         if frame.disposal == RESTORED {
             self.covered.clear();
             frame.lines(&mut self.canvas, self.width).for_each(|line| self.covered.extend_from_slice(line));
         }
-        self.packed.clear();
-        let mut blocks = &self.file[frame.blocks.clone()];
-        while let Some(length) = blocks.split_off_first() {
-            let block = blocks.split_off(..blocks.len().min((*length).into())).unwrap_or_default();
-            self.packed.extend_from_slice(block);
-        }
-        let count = unpack(&self.packed, frame.code_bits, frame.width * frame.height, &mut self.indices);
+        let blocks = &self.file[frame.blocks.clone()];
+        let packed = if let Some((&length, rest)) = blocks.split_first()
+            && let Some(block) = rest.get(..usize::from(length))
+            && rest.get(usize::from(length)).copied() == Some(0)
+        {
+            block
+        } else {
+            self.packed.clear();
+            self.packed.reserve(blocks.len());
+            let mut cursor = blocks;
+            while let Some(&length) = cursor.split_off_first() {
+                if length == 0 {
+                    break;
+                }
+                let block = cursor.split_off(..cursor.len().min(usize::from(length))).unwrap_or_default();
+                self.packed.extend_from_slice(block);
+            }
+            &self.packed
+        };
+        let count = unpack(packed, frame.code_bits, frame.width * frame.height, &mut self.indices);
         for (row, line) in frame.lines(&mut self.canvas, self.width).enumerate() {
             let stored = frame.stored(row);
-            for (pixel, &index) in line.iter_mut().zip(&self.indices[stored.start.min(count)..stored.end.min(count)]) {
-                let colour = colours[usize::from(index)];
-                *pixel = if colour == 0 { *pixel } else { colour };
+            let drawn = line.iter_mut().zip(&self.indices[stored.start.min(count)..stored.end.min(count)]);
+            if is_opaque {
+                drawn.for_each(|(pixel, &index)| *pixel = colours[usize::from(index)]);
+            } else {
+                drawn.for_each(|(pixel, &index)| {
+                    let colour = colours[usize::from(index)];
+                    *pixel = if colour == 0 { *pixel } else { colour };
+                });
             }
         }
         count
@@ -503,5 +633,167 @@ mod tests {
         for length in 0..data.len() - 4 {
             assert!(Gif::open(data[..length].to_vec(), 64).is_none(), "{length}");
         }
+    }
+
+    fn reference_unpack(packed: &[u8], code_bits: usize, area: usize) -> Vec<u8> {
+        let mut out = vec![0u8; area + MAX_CODES + STEP];
+        let clear = 1 << code_bits;
+        let mut strings = [(0usize, 0usize); MAX_CODES];
+        let (mut bits, mut next, mut last) = (code_bits + 1, clear + 2, None);
+        let (mut at, mut bit) = (0usize, 0usize);
+        while at < area && bit + bits <= packed.len() * 8 {
+            let rest = &packed[bit / 8..];
+            let word = rest.first_chunk().copied().unwrap_or_else(|| array::from_fn(|at| rest.get(at).copied().unwrap_or(0)));
+            let code = (u64::from_le_bytes(word) >> (bit % 8)) as usize & ((1 << bits) - 1);
+            bit += bits;
+            if code == clear {
+                (bits, next, last) = (code_bits + 1, clear + 2, None);
+                continue;
+            }
+            if let Some((start, length)) = last
+                && next < MAX_CODES
+            {
+                strings[next] = (start, length + 1);
+                next += 1;
+                bits += usize::from(next >> bits != 0 && bits < MAX_CODE_BITS);
+            }
+            let (start, length) = if code < clear {
+                out[at] = code as u8;
+                (at, 1)
+            } else if code > clear + 1 && code < next {
+                strings[code]
+            } else {
+                break;
+            };
+            if start < at {
+                for done in (0..length).step_by(STEP) {
+                    out.copy_within(start + done..start + done + STEP, at + done);
+                }
+                if start + length > at {
+                    out[at + length - 1] = out[at];
+                }
+            }
+            last = Some((at, length));
+            at += length;
+        }
+        out.truncate(at.min(area));
+        out
+    }
+
+    fn encode_bits(codes: &[(usize, usize)]) -> Vec<u8> {
+        let mut bits_out = Vec::new();
+        for &(code, width) in codes {
+            bits_out.extend((0..width).map(|b| (code >> b) & 1 == 1));
+        }
+        bits_out.chunks(8).map(|byte| byte.iter().rfold(0, |sum, &bit| sum << 1 | u8::from(bit))).collect()
+    }
+
+    #[test]
+    fn matches_reference_for_deferred_clear_and_all_code_widths() {
+        for code_bits in 1..=11 {
+            let clear = 1usize << code_bits;
+            let mut rng = noise(code_bits as u32 * 97 + 13);
+            let limit = clear.min(256);
+            let mut indices = vec![0u8; 20_000];
+            let mut cur = 0u8;
+            for slot in &mut indices {
+                if rng(3) == 0 {
+                    cur = rng(limit) as u8;
+                }
+                *slot = cur;
+            }
+            let mut table = HashMap::new();
+            let (mut bits, mut next) = (code_bits + 1, clear + 2);
+            let mut codes = vec![(clear, bits)];
+            let mut last = usize::from(indices[0]);
+            for &index in &indices[1..] {
+                if let Some(&code) = table.get(&(last, index)) {
+                    last = code;
+                    continue;
+                }
+                codes.push((last, bits));
+                if next < MAX_CODES {
+                    table.insert((last, index), next);
+                    next += 1;
+                    bits += usize::from((next - 1) >> bits != 0 && bits < MAX_CODE_BITS);
+                }
+                last = usize::from(index);
+            }
+            codes.push((last, bits));
+            codes.push((clear + 1, bits));
+            let packed = encode_bits(&codes);
+            let expected = reference_unpack(&packed, code_bits, indices.len());
+            let mut out = Vec::new();
+            let got = unpack(&packed, code_bits, indices.len(), &mut out);
+            assert_eq!(got, expected.len(), "code_bits={code_bits}");
+            assert_eq!(&out[..got], expected.as_slice(), "code_bits={code_bits}");
+            for cut in (0..packed.len()).step_by((packed.len() / 23).max(1)) {
+                let expected = reference_unpack(&packed[..cut], code_bits, indices.len());
+                let got = unpack(&packed[..cut], code_bits, indices.len(), &mut out);
+                assert_eq!(got, expected.len(), "code_bits={code_bits}, cut={cut}");
+                assert_eq!(&out[..got], expected.as_slice(), "code_bits={code_bits}, cut={cut}");
+            }
+        }
+    }
+
+    #[test]
+    fn matches_reference_for_kwkwk_runs_short_streams_and_corrupt_codes() {
+        for code_bits in [2, 4, 8] {
+            let clear = 1usize << code_bits;
+            let mut bits = code_bits + 1;
+            let mut next = clear + 2;
+            let mut codes = vec![(clear, bits), (clear, bits), (1, bits)];
+            for _ in 0..80 {
+                let kw = next;
+                codes.push((kw, bits));
+                next += 1;
+                bits += usize::from(next >> bits != 0 && bits < MAX_CODE_BITS);
+            }
+            codes.push((clear, bits));
+            bits = code_bits + 1;
+            next = clear + 2;
+            codes.push((2, bits));
+            codes.push((next + 1, bits));
+            let packed = encode_bits(&codes);
+            let mut out = Vec::new();
+            for cut in 0..=packed.len() {
+                let expected = reference_unpack(&packed[..cut], code_bits, 8_192);
+                let got = unpack(&packed[..cut], code_bits, 8_192, &mut out);
+                assert_eq!(got, expected.len(), "code_bits={code_bits}, cut={cut}");
+                assert_eq!(&out[..got], expected.as_slice(), "code_bits={code_bits}, cut={cut}");
+            }
+            let empty_expected = reference_unpack(&[], code_bits, 64);
+            let empty_got = unpack(&[], code_bits, 64, &mut out);
+            assert_eq!((empty_got, &out[..empty_got]), (empty_expected.len(), empty_expected.as_slice()));
+
+            let mut full_codes = vec![(clear, code_bits + 1), (1, code_bits + 1)];
+            let (mut b, mut n) = (code_bits + 1, clear + 2);
+            while n < MAX_CODES {
+                full_codes.push((1, b));
+                n += 1;
+                b += usize::from(n >> b != 0 && b < MAX_CODE_BITS);
+            }
+            full_codes.push((clear + 2, b));
+            full_codes.push((MAX_CODES - 1, b));
+            full_codes.push((clear, b));
+            full_codes.push((2, code_bits + 1));
+            full_codes.push((clear + 1, code_bits + 1));
+            let full_packed = encode_bits(&full_codes);
+            let expected = reference_unpack(&full_packed, code_bits, 16_384);
+            let got = unpack(&full_packed, code_bits, 16_384, &mut out);
+            assert_eq!(got, expected.len(), "full reset code_bits={code_bits}");
+            assert_eq!(&out[..got], expected.as_slice(), "full reset code_bits={code_bits}");
+        }
+    }
+
+    #[test]
+    fn opaque_frame_with_short_palette_preserves_missing_indices() {
+        let mut data = b"GIF89a".to_vec();
+        data.extend([2u16, 1u16].map(u16::to_le_bytes).as_flattened());
+        data.extend([0x80, 0, 0, 255, 0, 0, 0, 255, 0]);
+        add(&mut data, 0, [0, 0, 2, 1], 0, &pack(&[0, 1], 2));
+        add(&mut data, 0, [0, 0, 2, 1], 0, &pack(&[3, 1], 2));
+        let (_, frames) = play(&data, 2);
+        assert_eq!(frames, [[RED, GREEN], [RED, GREEN]]);
     }
 }

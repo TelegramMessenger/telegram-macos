@@ -31,6 +31,8 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     private let advances: [Int]
     private let boxes: [CGRect]
     private let outlines: GlyphOutlines
+    private let lock = NSLock()
+    private var drawn: [UInt16: (path: [FormulaOutlineElement], steps: Int)] = [:]
 
     init?(_ bytes: [UInt8]) {
         let file = FontBytes(bytes: bytes)
@@ -90,7 +92,12 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     func advance(of glyph: UInt16) -> Int? { advances.indices.contains(Int(glyph)) ? advances[Int(glyph)] : nil }
 
     func outline(of glyph: UInt16, steps: inout Int) -> [FormulaOutlineElement]? {
-        outlines.outline(of: glyph, steps: &steps)
+        let known = lock.withLock { drawn[glyph] }
+        var used = known?.steps ?? 0
+        guard let path = known?.path ?? outlines.outline(of: glyph, steps: &used), steps + used <= GlyphOutlines.maximumSteps else { return nil }
+        if known == nil { lock.withLock { drawn[glyph] = (path, used) } }
+        steps += used
+        return path
     }
 
     func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics {
@@ -172,7 +179,7 @@ struct FontBytes {
 }
 
 private struct GlyphOutlines {
-    private static let maximumSteps = 1 << 20
+    static let maximumSteps = 1 << 20
     private let file: FontBytes
     private let subroutines: [Range<Int>]
     let charstrings: [Range<Int>]
@@ -229,10 +236,11 @@ private struct GlyphOutlines {
             steps += 1
             let command = file.bytes[at]
             switch command {
-            case 28, 32...254:
+            case 28, 247...254:
                 guard pen.stack.count < 48, let value = file.operand(&at) else { return false }
                 pen.stack.append(value)
                 continue
+            case 32...246 where pen.stack.count < 48: pen.stack.append(Int(command) - 139)
             case 10:
                 let bias = subroutines.count < 1240 ? 107 : subroutines.count < 33900 ? 1131 : 32768
                 guard let number = pen.stack.popLast(), subroutines.indices.contains(number + bias),

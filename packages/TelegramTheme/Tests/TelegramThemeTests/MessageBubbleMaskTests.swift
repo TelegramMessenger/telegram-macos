@@ -5,6 +5,16 @@ import TelegramTheme
 import XCTest
 
 final class MessageBubbleMaskTests: XCTestCase {
+    #if !os(macOS)
+    override func setUp() {
+        LoomPictureBackends.current = ThemeInkBackend()
+    }
+
+    override func tearDown() {
+        LoomPictureBackends.current = nil
+    }
+    #endif
+
     func testTintedBubblesReuseTheDisplayMaskAtEachScale() {
         let previousScale = System.backingScale
         defer { System.updateScaleFactor(previousScale) }

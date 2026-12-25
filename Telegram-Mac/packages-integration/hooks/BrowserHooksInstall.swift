@@ -1,4 +1,5 @@
 import PlatformServices
+import FeatureNavigation
 import ChatHistoryModel
 import ChatUI
 import DocumentXPC
@@ -318,12 +319,6 @@ func installBrowserUIHooks() {
     }
     hooks.game = { context, id, present, recipients in
         (context as? AccountContext)?.loomAppData.game(messageId: id, present: present, recipients: recipients)
-    }
-    hooks.presentBotInvitePicker = { context, window, bot in
-        LoomPeerPicker.presentBotInvite(context: context, window: window, bot: bot)
-    }
-    hooks.saveFilePanel = { file, named, window, completion in
-        savePanel(file: file, named: named, for: window, completion: completion)
     }
     hooks.requestMediaPermission = { kind in
         switch kind {

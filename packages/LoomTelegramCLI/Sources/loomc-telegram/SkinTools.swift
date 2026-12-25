@@ -206,17 +206,17 @@ enum SkinTools {
         for package in try manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
             let sources = package.appendingPathComponent("Sources")
             guard manager.fileExists(atPath: sources.path), package.lastPathComponent != "Loom" else { continue }
-            for target in try manager.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil) {
-                let folder = target.appendingPathComponent("Loom")
+            for target in try manager.contentsOfDirectory(atPath: sources.path) {
+                let folder = sources.appendingPathComponent(target).appendingPathComponent("Loom")
                 guard manager.fileExists(atPath: folder.path), let files = manager.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { continue }
                 for case let file as URL in files where file.pathExtension == "loom" && !file.lastPathComponent.hasSuffix(".test.loom") && !file.lastPathComponent.hasSuffix(".mock.loom") {
+                    let id = file.deletingPathExtension().lastPathComponent
+                    guard !LoomSkinPolicy.isProtected(id) else { continue }
                     try autoreleasepool {
                         let compiled = try LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries)
                         guard let data = compiled.binary else { return }
                         let doc = try Document(data: data, limits: .bundled)
-                        let id = file.deletingPathExtension().lastPathComponent
-                        guard !LoomSkinPolicy.isProtected(id), doc.meta["sensitive"]?.isTruthy != true else { return }
-                        contracts[id] = LoomScreenContract(doc)
+                        if doc.meta["sensitive"]?.isTruthy != true { contracts[id] = LoomScreenContract(doc) }
                     }
                 }
             }

@@ -41,7 +41,7 @@ public enum ChatOpenWarmup {
         started = true
         let environment = (context as? LoomUIContextProviding)?.loomUI
         let sources = documents
-        RunLoop.main.add(Timer(timeInterval: launchDelay, repeats: false) { _ in
+        RunLoop.main.add(Timer(fire: Date(timeIntervalSinceNow: launchDelay), interval: launchDelay, repeats: false) { _ in
             decoding.async {
                 for source in sources {
                     _ = try? source.bundledDocument()
@@ -55,7 +55,7 @@ public enum ChatOpenWarmup {
     }
 
     private static func schedule() {
-        RunLoop.main.add(Timer(timeInterval: stepInterval, repeats: false) { _ in runNext() }, forMode: .default)
+        RunLoop.main.add(Timer(fire: Date(timeIntervalSinceNow: stepInterval), interval: stepInterval, repeats: false) { _ in runNext() }, forMode: .default)
     }
 
     private static func runNext() {
