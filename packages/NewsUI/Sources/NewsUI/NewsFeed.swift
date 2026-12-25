@@ -70,7 +70,7 @@ struct NewsPost: Equatable {
 
     static func ==(lhs: NewsPost, rhs: NewsPost) -> Bool {
         guard lhs.displayMode == rhs.displayMode, lhs.locksDisplayMode == rhs.locksDisplayMode, lhs.isTextExpanded == rhs.isTextExpanded,
-              lhs.translateTo == rhs.translateTo, lhs.translating == rhs.translating, lhs.recommendations == rhs.recommendations, lhs.surface == rhs.surface,
+              lhs.translateTo == rhs.translateTo, lhs.translating == rhs.translating, lhs.recommendations == rhs.recommendations, lhs.surface == rhs.surface, lhs.searchQuery == rhs.searchQuery,
               lhs.albumMessages.elementsEqual(rhs.albumMessages, by: isSameVersion),
               lhs.identity == rhs.identity, lhs.position == rhs.position, lhs.messageId == rhs.messageId,
               isSameVersion(lhs.message, rhs.message), isSameVersion(lhs.mediaMessage, rhs.mediaMessage) else { return false }
