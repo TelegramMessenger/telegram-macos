@@ -164,9 +164,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 125 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 126 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 127 | [@gistrec](https://github.com/gistrec) | 99 | Contributor | 5 | 1 | – |
-| 128 | [@maximlafe](https://github.com/maximlafe) | 94 | Contributor | 4 | 0 | 3 |
-| 129 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
-| 130 | [@IMBACOD](https://github.com/IMBACOD) | 88 | Contributor | 3 | 0 | – |
+| 128 | [@IMBACOD](https://github.com/IMBACOD) | 98 | Contributor | 4 | 0 | – |
+| 129 | [@maximlafe](https://github.com/maximlafe) | 94 | Contributor | 4 | 0 | 3 |
+| 130 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
 | 131 | [@brzvsk](https://github.com/brzvsk) | 88 | Contributor | 3 | 0 | – |
 | 132 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
 | 133 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 85 | Contributor | 9 | 0 | – |
