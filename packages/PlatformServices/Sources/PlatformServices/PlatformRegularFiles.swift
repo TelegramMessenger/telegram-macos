@@ -170,6 +170,15 @@ public struct PlatformRegularFiles {
         #endif
     }
 
+    public func moveFile(_ source: String, replacing destination: String) -> Bool {
+        guard !source.utf8.contains(0), !destination.utf8.contains(0) else { return false }
+        #if os(Windows)
+        return MoveFileExW(nativePath(source), nativePath(destination), DWORD(MOVEFILE_REPLACE_EXISTING))
+        #else
+        return rename(source, destination) == 0
+        #endif
+    }
+
     public func createPrivateDirectory(_ path: String) -> Bool {
         guard !path.utf8.contains(0) else { return false }
         #if os(Windows)
