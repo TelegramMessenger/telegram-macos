@@ -78,10 +78,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@le-sanzhar](https://github.com/le-sanzhar) | 948 | Legend | 16 | 10 | 84 |
 | 40 | [@amrual](https://github.com/amrual) | 941 | Legend | 21 | 4 | 191 |
 | 41 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
-| 42 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
-| 43 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 792 | Legend | 19 | 9 | 9 |
-| 45 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 790 | Legend | 20 | 5 | 314 |
+| 42 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 840 | Legend | 21 | 6 | 314 |
+| 43 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
+| 44 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
+| 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 792 | Legend | 19 | 9 | 9 |
 | 46 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 47 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
 | 48 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
