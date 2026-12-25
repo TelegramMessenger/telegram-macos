@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14569 | Legend | 201 | 120 | 2728 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14659 | Legend | 201 | 120 | 2818 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12496 | Legend | 747 | 114 | 1401 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
@@ -64,17 +64,17 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@shttrkk](https://github.com/shttrkk) | 1716 | Legend | 51 | 17 | 21 |
 | 26 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
 | 27 | [@prorok210](https://github.com/prorok210) | 1627 | Legend | 45 | 17 | – |
-| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1558 | Legend | 56 | 11 | 314 |
+| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1568 | Legend | 57 | 11 | 314 |
 | 29 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 30 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 31 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 32 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 33 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1328 | Legend | 30 | 12 | 31 |
-| 35 | [@vezmenov](https://github.com/vezmenov) | 1282 | Legend | 40 | 7 | – |
-| 36 | [@Pilot767](https://github.com/Pilot767) | 1272 | Legend | 21 | 13 | 100 |
-| 37 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
-| 38 | [@le-sanzhar](https://github.com/le-sanzhar) | 1224 | Legend | 19 | 10 | 259 |
+| 35 | [@le-sanzhar](https://github.com/le-sanzhar) | 1284 | Legend | 19 | 10 | 319 |
+| 36 | [@vezmenov](https://github.com/vezmenov) | 1282 | Legend | 40 | 7 | – |
+| 37 | [@Pilot767](https://github.com/Pilot767) | 1272 | Legend | 21 | 13 | 100 |
+| 38 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 39 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 40 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 41 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
