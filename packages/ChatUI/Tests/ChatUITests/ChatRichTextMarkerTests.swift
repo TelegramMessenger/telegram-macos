@@ -1,7 +1,12 @@
-import AppKit
+import Foundation
 import LoomCore
+import LoomSignalBridge
 import LoomUI
+import PlatformServices
 import XCTest
+#if canImport(AppKit)
+import LoomAppKit
+#endif
 import TelegramCore
 import TelegramTheme
 import Postbox
@@ -105,8 +110,9 @@ extension ChatHistoryMediaModeTests {
         mediaPreview.maxContentHeight = 700
         let mediaCanvas = try XCTUnwrap(mediaPreview.editorResponder as? LoomView)
         let mediaRoot = mediaPreview.screen.view
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
-        window.contentView?.addSubview(mediaRoot)
+        let window = UITestBootstrap.window(size: CGSize(width: 420, height: 700), deferred: false)
+        defer { window.close() }
+        window.mount(mediaRoot)
         let mediaPage = editableMediaPage()
         func layoutPreview(_ width: CGFloat, height: CGFloat) throws {
             mediaRoot.frame = NSRect(x: 0, y: 0, width: width, height: height)
@@ -124,8 +130,8 @@ extension ChatHistoryMediaModeTests {
         try layoutPreview(280, height: mediaPreview.relayout(width: 280)); try layoutPreview(280, height: mediaPreview.relayout(width: 280))
         XCTAssertTrue(editableTiles(in: mediaEditor).contains { $0 === single } && abs(single.frame.width - 272) < 0.5)
         try clickEditableTile(single, in: mediaEditor, window: window)
-        XCTAssertGreaterThan(mediaCanvas.selectedRange().length, 0)
-        XCTAssertTrue(window.firstResponder?.tryToPerform(NSSelectorFromString("deleteBackward:"), with: nil) == true)
+        XCTAssertGreaterThan(try XCTUnwrap(mediaCanvas.documentTextInput as? DocumentCanvasSession).selection.length, 0)
+        XCTAssertTrue(deletesBackward(in: window))
         try layoutPreview(280, height: mediaPreview.relayout(width: 280))
         XCTAssertNil(single.superview); XCTAssertEqual(single.runtime.value(of: "media")?.isTruthy, false); XCTAssertEqual(editableTiles(in: mediaEditor).count, 2)
 
@@ -134,8 +140,9 @@ extension ChatHistoryMediaModeTests {
             ChatLoomHistoryList.themeContext = { _ in startsBlank ? nil : .init(theme: .light, localize: { $0 }) }
             let session = EditorSession(context: context, initialDocument: nil, initialDraft: draft)
             let ev = session.editor.view
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
-            w.contentView?.addSubview(ev)
+            let w = UITestBootstrap.window(size: CGSize(width: 420, height: 700), deferred: false)
+            defer { w.close() }
+            w.mount(ev)
             func layout(_ width: CGFloat) { ev.frame = NSRect(x: 0, y: 0, width: width, height: 700); ev.needsLayout = true; ev.layoutSubtreeIfNeeded(); ev.layoutSubtreeIfNeeded() }
             layout(360); session.handleAppear(); layout(360)
             let tiles = editableTiles(in: ev)
@@ -152,11 +159,11 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertTrue(editableTiles(in: ev).contains { $0 === top } && top.frame.size == NSSize(width: 300, height: 150) && top.runtime.value(of: "media")?.isTruthy == true)
             }
             try clickEditableTile(top, in: ev, window: w)
-            XCTAssertTrue(session.editor.hasSelection && w.firstResponder?.tryToPerform(NSSelectorFromString("deleteBackward:"), with: nil) == true)
+            XCTAssertTrue(session.editor.hasSelection && deletesBackward(in: w))
             layout(280); XCTAssertNil(top.superview); XCTAssertEqual(top.runtime.value(of: "media")?.isTruthy, false)
             let last = try XCTUnwrap(editableTiles(in: ev).last)
             try clickEditableTile(last, in: ev, window: w)
-            XCTAssertTrue(w.firstResponder?.tryToPerform(NSSelectorFromString("deleteBackward:"), with: nil) == true)
+            XCTAssertTrue(deletesBackward(in: w))
             layout(280); XCTAssertNil(last.superview); XCTAssertEqual(editableTiles(in: ev).count, 1)
         }
     }
@@ -177,15 +184,29 @@ extension ChatHistoryMediaModeTests {
         return try XCTUnwrap(root.nativeView(for: try XCTUnwrap(root.element(id: "rich-draft-editor"))) as? LoomView)
     }
 
-    private func editableTiles(in view: NSView) -> [LoomView] {
-        (view as? LoomView).flatMap { $0.identifier?.rawValue == ChatLoomAttachmentPreview.identifier ? [$0] : nil } ?? view.subviews.flatMap { editableTiles(in: $0) }
+    private func editableTiles(in view: LoomPlatformView) -> [LoomView] {
+        (view as? LoomView).flatMap { $0.slotName == ChatLoomAttachmentPreview.identifier ? [$0] : nil } ?? view.subviews.flatMap { editableTiles(in: $0) }
+    }
+
+    private func deletesBackward(in window: TestWindow) -> Bool {
+        #if canImport(AppKit)
+        return window.firstResponder?.tryToPerform(NSSelectorFromString("deleteBackward:"), with: nil) == true
+        #else
+        return UITestBootstrap.key(51, [], characters: "\u{7F}", in: window).loomEvent.map(window.send) == true
+        #endif
     }
 
     @available(macOS 12, *)
-    private func clickEditableTile(_ tile: LoomView, in editorView: NSView, window: NSWindow) throws {
-        let editorPoint = tile.convert(NSPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: editorView)
+    private func clickEditableTile(_ tile: LoomView, in editorView: LoomPlatformView, window: TestWindow) throws {
+        let editorPoint = tile.convert(CGPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: editorView)
         let hit = try XCTUnwrap(editorView.hitTest(editorView.convert(editorPoint, to: editorView.superview)))
         XCTAssertFalse(hit === tile || hit.isDescendant(of: tile))
-        hit.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: editorView.convert(editorPoint, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        let place = editorView.convert(editorPoint, to: nil)
+        #if canImport(AppKit)
+        hit.mouseDown(with: window.mouseEvent(.mouseDown, at: place).native()!)
+        #else
+        window.mouse(.mouseDown, at: place)
+        window.mouse(.mouseUp, at: place)
+        #endif
     }
 }

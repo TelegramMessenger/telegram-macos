@@ -1,5 +1,5 @@
-import AppKit
 import ChatHistoryModel
+import Foundation
 import FoundationUtils
 import HostedRows
 import InputDataUI
@@ -11,10 +11,13 @@ import TelegramTheme
 import TelegramUtils
 import XCTest
 @testable import ChatUI
+#if canImport(AppKit)
+import AppKit
+#endif
 
 extension ChatHistoryMediaModeTests {
     private struct Headers {
-        let window: NSWindow
+        let window: TestWindow
         let host: ChatLoomHistoryListHost
         let overlay: LoomView
         let dates: [ChatLoomHistoryDateItem]
@@ -29,6 +32,7 @@ extension ChatHistoryMediaModeTests {
             view.scroll(scroll, by: offset - scroll.scrollOffset.y)
             view.updateNow()
             overlay.updateNow()
+            window.showChanges()
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         }
     }
@@ -36,8 +40,7 @@ extension ChatHistoryMediaModeTests {
     private func headers(size: NSSize = NSSize(width: 460, height: 300)) throws -> Headers {
         applyMacEnglishStrings()
         TelegramUtilsHooks.install(.init(isLite: { _ in false }))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(size: size, deferred: false)
         let group = try resizeConversation(id: 773, title: "Headers")
         let model = try ChatLoomHistoryModel(frame: XCTUnwrap(window.contentView).bounds)
         let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: group.interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
@@ -120,25 +123,30 @@ extension ChatHistoryMediaModeTests {
             }
             return result
         }
-        func fading(_ layer: CALayer) -> Bool {
-            layer.animation(forKey: "appear") != nil || layer.animation(forKey: "appearOpacity") != nil || layer.animation(forKey: "retire") != nil || (layer.sublayers ?? []).contains(where: fading)
+        func assertNothingFades() throws {
+            #if canImport(AppKit)
+            func fading(_ layer: CALayer) -> Bool {
+                layer.animation(forKey: "appear") != nil || layer.animation(forKey: "appearOpacity") != nil || layer.animation(forKey: "retire") != nil || (layer.sublayers ?? []).contains(where: fading)
+            }
+            XCTAssertFalse(fading(try XCTUnwrap(overlay.layer)))
+            #endif
         }
         let before = try shown()
         XCTAssertGreaterThan(before.count, 2)
-        XCTAssertFalse(fading(try XCTUnwrap(overlay.layer)))
+        try assertNothingFades()
 
         let count = headers.host.model.list.count
         let older = try (0 ..< 30).map { (count + $0, try headers.message(Int32(1000 + $0))) }
         headers.host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: older, updated: [], state: .none(liveUpdate: false)))
         XCTAssertEqual(headers.host.model.list.count, count + 30)
         let after = try shown()
-        XCTAssertFalse(fading(try XCTUnwrap(overlay.layer)))
+        try assertNothingFades()
         for (key, element) in before { XCTAssertTrue(after[key] === element, "the photo of row \(key) was built again") }
 
         let scroll = try XCTUnwrap(headers.host.list.scrollElement)
         for _ in 0 ..< 12 {
             try headers.scroll(to: max(0, scroll.scrollOffset.y - 60))
-            XCTAssertFalse(fading(try XCTUnwrap(overlay.layer)))
+            try assertNothingFades()
         }
     }
 
@@ -198,12 +206,18 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(lifted.values.contains { $0.rowBottom - $0.gap > 220.5 && abs($0.frame.maxY - 220) < 0.51 })
 
         let center = NSPoint(x: moved.frame.midX, y: moved.frame.midY)
-        func hit(_ point: NSPoint) -> NSView? { overlay.hitTest(overlay.convert(point, to: overlay.superview)) }
+        func hit(_ point: NSPoint) -> LoomPlatformView? { overlay.hitTest(overlay.convert(point, to: overlay.superview)) }
         XCTAssertTrue(hit(center) === overlay)
         XCTAssertNil(hit(NSPoint(x: 300, y: center.y)))
+        #if canImport(AppKit)
         let screen = headers.window.convertPoint(toScreen: overlay.convert(center, to: nil))
         let button = try XCTUnwrap(overlay.accessibilityHitTest(screen) as? NSAccessibilityProtocol)
         XCTAssertEqual(button.accessibilityLabel(), "Alice")
         XCTAssertEqual(button.accessibilityRole(), .button)
+        #else
+        var labels: [String] = []
+        moved.element.forEachDescendant { labels.append($0.style.accessibilityLabel) }
+        XCTAssertTrue(([moved.element.style.accessibilityLabel] + labels).contains("Alice"), "\(labels)")
+        #endif
     }
 }

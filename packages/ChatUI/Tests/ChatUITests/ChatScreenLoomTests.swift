@@ -1,12 +1,14 @@
 import ChatModeTypes
+import Foundation
 import InputDataUI
-import AppKit
 import XCTest
 import ChatCore
 import LoomCore
 import LoomCompiler
+import LoomSignalBridge
 import LoomUI
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices
+import Colors; import FoundationUtils
 @testable import ChatInputPanel
 @testable import ChatUI
 
@@ -55,14 +57,14 @@ final class ChatScreenLoomTests: XCTestCase {
     }
 
     func testSlotsMountOrderHitTestingAccessibilityAndViewportTracking() throws {
-        let owner = View(frame: NSMakeRect(0, 0, 470, 430))
+        let owner = LoomHostView(frame: NSMakeRect(0, 0, 470, 430))
         let tapDoc = try LoomCompiler.compile("Rect().frame(width: 90, height: 100).onTap { emit(\"tap\") }.accessibility(\"Item\", role: \"button\")")
         let slots = ChatScreenSlots(), root = try chatScreenSlotRoot(owner.bounds, slots: slots)
         owner.addSubview(root); slots.ensure(in: root)
 
         let historyFrame = NSMakeRect(0, 12, 470, 418), history = ChatLoomHistoryModel(); history.view.frame = historyFrame
-        let floating = FlippableView(frame: .zero); floating.isEventLess = true
-        let avatar = NSView(frame: NSMakeRect(12, 12, 32, 32)); floating.addSubview(avatar)
+        let floating = LoomHostView(frame: .zero); floating.isEventLess = true
+        let avatar = LoomPlatformView(frame: NSMakeRect(12, 12, 32, 32)); floating.addSubview(avatar)
         let inputFrame = NSMakeRect(15, 270, 90, 60), headerFrame = NSMakeRect(120, 8, 80, 60), popupFrame = NSMakeRect(220, 74, 90, 60)
         let input = LoomView(document: tapDoc, frame: inputFrame)
         let header = LoomView(document: tapDoc, frame: headerFrame), popup = LoomView(document: tapDoc, frame: popupFrame)
@@ -76,11 +78,12 @@ final class ChatScreenLoomTests: XCTestCase {
         slots.mount(LoomSplitSlot(history.view), slot: .history); slots.mount(LoomViewSlot(floating), slot: .history, placement: .fill)
         [root, input, header, popup, lower, upper].forEach { $0.updateNow() }
 
-        let expected: [NSView] = [history.view, floating, input, header, popup, lower, upper]
+        let expected: [LoomPlatformView] = [history.view, floating, input, header, popup, lower, upper]
         XCTAssertEqual(root.subviews.filter(expected.contains), expected)
-        let window = NSWindow(contentRect: owner.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = owner; defer { window.close() }
-        XCTAssertEqual((root.accessibilityChildren() ?? []).compactMap { $0 as? NSView }, [header, popup, history.view, floating, input, lower, upper])
+        let window = TestWindow.hosting(owner); defer { window.close() }
+        #if canImport(AppKit)
+        XCTAssertEqual((root.accessibilityChildren() ?? []).compactMap { $0 as? LoomPlatformView }, [header, popup, history.view, floating, input, lower, upper])
+        #endif
         XCTAssertEqual(expected.map { $0.layer?.zPosition ?? 0 }, [-1, -1] + Array(repeating: 0, count: expected.count - 2))
         XCTAssertTrue(expected.allSatisfy { $0.nextResponder === root })
         for slot: ChatScreenSlot in [.history, .input, .header, .overlay] { XCTAssertNil(slots.control(named: slot.media)) }
@@ -155,9 +158,7 @@ final class ChatScreenLoomTests: XCTestCase {
 }
 
 func chatScreenSlotRoot(_ frame: NSRect, slots: ChatScreenSlots) throws -> LoomView {
-    let resources = try XCTUnwrap(Bundle(for: ChatScreenLoomTests.self).resourceURL)
-    let bundle = try XCTUnwrap(Bundle(url: resources.appendingPathComponent("ChatUI_ChatUI.bundle")))
-    let root = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: bundle).bundledDocument(), frame: frame)
+    let root = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatUIResources.bundle).bundledDocument(), frame: frame)
     root.backgroundToken = "clear"; root.passesThroughUnpainted = true
     root.media = { [slots] element, _ in slots.control(named: element.style.image) }
     _ = root.handle("open", [.double(frame.width), .double(frame.height), .record(["colors": .list([])])])

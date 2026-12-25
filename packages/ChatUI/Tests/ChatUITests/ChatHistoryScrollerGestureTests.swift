@@ -16,24 +16,27 @@ final class ChatHistoryScrollerGestureTests: XCTestCase {
         XCTAssertFalse(ChatHistoryScrollerGesture.contains(gutter, frame: frame, contentHeight: 800, showsIndicator: false))
     }
 
-    func testScrollbarKeepsTheGestureWhenThePointerLeavesTheRail() throws {
+    func testTheListHearsItsGestureOnceAlthoughAWindowHandlerPassesItOn() throws {
         let (view, window) = try makeHistory()
         defer { window.close() }
-        let scroll = try XCTUnwrap(view.firstScroll())
-        let gesture = ChatHistoryScrollerGesture()
-        let startOffset = scroll.scrollOffset.y
-        var beginCount = 0
-        let down = try event(.mouseDown, point: CGPoint(x: 198, y: 190), in: view)
-        XCTAssertTrue(gesture.handle(down, scroller: view) { beginCount += 1 })
-        XCTAssertEqual(beginCount, 1)
-
-        let drag = try event(.mouseDragged, point: CGPoint(x: 130, y: 120), in: view)
-        XCTAssertTrue(gesture.handle(drag, scroller: nil) { XCTFail("A drag cannot start another gesture") })
-        XCTAssertLessThan(scroll.scrollOffset.y, startOffset)
-
-        let up = try event(.mouseUp, point: CGPoint(x: 130, y: 120), in: view)
-        XCTAssertTrue(gesture.handle(up, scroller: nil) { XCTFail("A release cannot start another gesture") })
-        XCTAssertFalse(gesture.handle(drag, scroller: view) { XCTFail("Mouse-up must release the scrollbar") })
+        let gesture = ChatHistoryScrollerGesture(), rail = CGPoint(x: 198, y: 190), content = CGPoint(x: 130, y: 120)
+        let kinds: [PlatformEventKind] = [.mouseDown, .mouseDragged, .mouseUp]
+        var heard: [CGPoint] = [], handled = 0
+        view.onHostPrimaryPointer = { _, point in
+            heard.append(point)
+            return true
+        }
+        for kind in kinds {
+            window.set(kind, with: self, priority: .supreme) { event in
+                handled += 1
+                guard handled <= kinds.count else { return .invoked }
+                return gesture.handle(event, scroller: view, willBegin: {}) ? .invoked : .rejected
+            }
+        }
+        defer { window.removeAllHandlers(for: self) }
+        for (kind, point) in zip(kinds, [rail, content, content]) { window.mouse(kind, at: view.convert(point, to: nil)) }
+        XCTAssertEqual(handled, 3, "the window got an event back that was meant for the list")
+        XCTAssertEqual(heard, [rail, content, content])
     }
 
     func testSelectionStartingInChatContentStaysInChatWhenItReachesTheRail() throws {
@@ -49,7 +52,7 @@ final class ChatHistoryScrollerGestureTests: XCTestCase {
         XCTAssertFalse(gesture.handle(up, scroller: view) { XCTFail("The content press owns its release") })
     }
 
-    private func makeHistory() throws -> (LoomView, TestWindow) {
+    func makeHistory() throws -> (LoomView, TestWindow) {
         UITestBootstrap.install()
         let document = try LoomCompiler.compile("""
         ScrollView(anchor: .bottom) {
@@ -64,7 +67,7 @@ final class ChatHistoryScrollerGestureTests: XCTestCase {
         return (view, window)
     }
 
-    private func event(_ kind: PlatformEventKind, point: CGPoint, in view: LoomView) throws -> PlatformInputEvent {
+    func event(_ kind: PlatformEventKind, point: CGPoint, in view: LoomView) throws -> PlatformInputEvent {
         try XCTUnwrap(view.window as? TestWindow).mouseEvent(kind, at: view.convert(point, to: nil))
     }
 }

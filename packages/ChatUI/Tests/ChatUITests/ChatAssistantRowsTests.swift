@@ -175,13 +175,17 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(list.view.rect(of: row).height, 86)
         XCTAssertTrue(first.canvas.isDescendant(of: list.view))
         XCTAssertEqual(first.canvas.convert(first.canvas.bounds, to: list.view), CGRect(x: 12, y: list.view.rect(of: row).minY + 3, width: 320, height: 80))
+        #if canImport(AppKit)
         XCTAssertFalse(first.canvas.layer?.sublayers?.contains { !$0.bounds.isEmpty } ?? false)
+        #endif
         _ = try show(second)
         XCTAssertTrue(first.canvas.superview == nil && second.canvas.isDescendant(of: list.view))
         list.set(newestFirst: [], animated: false)
         list.view.updateNow()
         XCTAssertNil(second.canvas.superview)
+        #if canImport(AppKit)
         XCTAssertEqual(second.canvas.layer?.sublayers?.isEmpty, false)
+        #endif
     }
 
     func testAssistantAudioSelectsTheDeliveredResourceWithSavedMessagesAsTheHost() throws {

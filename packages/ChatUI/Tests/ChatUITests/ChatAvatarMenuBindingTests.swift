@@ -1,7 +1,7 @@
+import Foundation
 import InputDataUI
 import XCTest
-import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomSignalBridge; import FoundationUtils; import Colors
 import Postbox
 import TelegramCore
 import ChatModeTypes
@@ -194,7 +194,7 @@ extension ChatHistoryMediaModeTests {
         let stickerControl = try XCTUnwrap(ChatLoomDrawnRowChrome.control(source: "chatchrome:avatar:2", owner: owner, size: side))
         let textView = try XCTUnwrap(textControl.view as? LoomView), stickerView = try XCTUnwrap(stickerControl.view as? LoomView)
         for view in [textView, stickerView] {
-            XCTAssertEqual(view.frame.size, side); XCTAssertTrue(view.subviews.isEmpty)
+            XCTAssertEqual(view.frame.size, side); XCTAssertTrue(view.nativeSubviews.isEmpty)
             let image = try XCTUnwrap(view.element(id: "preview-avatar-image"))
             XCTAssertNil(view.nativeView(for: image)); XCTAssertNil(view.element(id: "preview-avatar-video"))
         }
@@ -206,19 +206,14 @@ extension ChatHistoryMediaModeTests {
         interaction.openChatPeerStories = { message, peer, _ in XCTAssertEqual(peer, text.peer?.id); opened.append(message) }
         interaction.toggleUnderMouseMessage = { toggled += 1 }
         interaction.update(animated: false) { $0.withSelectionState() }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 36), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; defer { window.close() }
+        let window = UITestBootstrap.window(size: CGSize(width: 80, height: 36), deferred: false); defer { window.close() }
         stickerView.setFrameOrigin(CGPoint(x: 44, y: 0))
-        window.contentView?.addSubview(textView); window.contentView?.addSubview(stickerView)
-        func press(_ view: LoomView) throws {
-            let button = try XCTUnwrap(view.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first)
-            XCTAssertEqual(button.accessibilityRole(), .button); XCTAssertTrue(button.accessibilityPerformPress())
-        }
-        try press(textView); XCTAssertEqual(opened, [try XCTUnwrap(text.message?.id)]); XCTAssertEqual(toggled, 0)
-        try press(stickerView); XCTAssertEqual(toggled, 1)
+        window.mount(textView); window.mount(stickerView)
+        try textView.pressForScreenReader(isFirst: true); XCTAssertEqual(opened, [try XCTUnwrap(text.message?.id)]); XCTAssertEqual(toggled, 0)
+        try stickerView.pressForScreenReader(isFirst: true); XCTAssertEqual(toggled, 1)
         owner.rowItem = { _ in sticker }
         textControl.update(try XCTUnwrap(textView.element(id: "preview-avatar")), theme: textView.theme, animated: false)
         XCTAssertTrue(textControl.view === textView); XCTAssertNil(textView.element(id: "preview-avatar-ring"))
-        try press(textView); XCTAssertEqual(toggled, 2)
+        try textView.pressForScreenReader(isFirst: true); XCTAssertEqual(toggled, 2)
     }
 }

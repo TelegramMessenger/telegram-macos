@@ -1,5 +1,9 @@
-import LoomAppKit; import FoundationUtils; import Colors
+#if canImport(AppKit)
 import AppKit
+import LoomAppKit
+#endif
+import Foundation
+import PlatformServices
 import SwiftSignalKit
 import XCTest
 @testable import ChatUI
@@ -16,18 +20,26 @@ extension ChatHistoryMediaModeTests {
         try Data([1]).write(to: first)
         try Data([2]).write(to: second)
 
-        let pasteboard = NSPasteboard.withUniqueName()
-        defer { pasteboard.releaseGlobally() }
-        XCTAssertTrue(InputPasteboardParser.canProccessPasteboard(pasteboard.platformPasteboard, context: context))
-        let items = [first, missing, second, first].map { url in
-            let item = NSPasteboardItem()
-            item.setString(url.absoluteString, forType: .fileURL)
-            return item
+        let urls = [first, missing, second, first]
+        #if canImport(AppKit)
+        let native = NSPasteboard.withUniqueName(), pasteboard = native.platformPasteboard
+        defer { native.releaseGlobally() }
+        func write() -> Bool {
+            native.writeObjects(urls.map { url in
+                let item = NSPasteboardItem()
+                item.setString(url.absoluteString, forType: .fileURL)
+                return item
+            })
         }
-        XCTAssertTrue(pasteboard.writeObjects(items))
-        XCTAssertFalse(InputPasteboardParser.canProccessPasteboard(pasteboard.platformPasteboard, context: context))
+        #else
+        let pasteboard: PlatformPasteboard = MemoryPasteboard()
+        func write() -> Bool { pasteboard.writeFileURLs(urls) }
+        #endif
+        XCTAssertTrue(InputPasteboardParser.canProccessPasteboard(pasteboard, context: context))
+        XCTAssertTrue(write())
+        XCTAssertFalse(InputPasteboardParser.canProccessPasteboard(pasteboard, context: context))
         var received: [URL]?
-        _ = InputPasteboardParser.getPasteboardUrls(pasteboard.platformPasteboard, context: context).start(next: { received = $0 })
+        _ = InputPasteboardParser.getPasteboardUrls(pasteboard, context: context).start(next: { received = $0 })
         XCTAssertEqual(received, [first, second, first])
     }
 }
