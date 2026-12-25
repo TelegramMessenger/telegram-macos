@@ -86,7 +86,7 @@ public final class PortalWorkspace: DesktopWorkspace {
     }
 
     public override func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
-        processShell.map { LinuxRunningApplication(pid: processIdentifier, shell: $0) } ?? super.runningApplication(processIdentifier: processIdentifier)
+        processShell.map { LinuxRunningApplication.make(pid: processIdentifier, shell: $0) } ?? super.runningApplication(processIdentifier: processIdentifier)
     }
 
     public override var frontmostApplication: PlatformRunningApplication? {
