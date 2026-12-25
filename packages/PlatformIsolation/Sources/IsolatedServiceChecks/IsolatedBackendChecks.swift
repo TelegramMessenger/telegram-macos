@@ -288,9 +288,6 @@ public final class IsolatedBackendChecks {
         expect(ends.wait { $0.count == 3 } == [1, 2, 0] && channels.openCount == 0, "channels: close")
     }
 
-    /// Channels that end leave no worker of a global queue behind. libdispatch watches those once a second by opening
-    /// `/proc/<thread>/stat`, a locked-down helper can't, and libdispatch then ends the whole helper. Eight rounds of
-    /// opening and closing four channels take more than five of its ticks.
     public func channelsThatEnd() {
         let service = makeConcurrentService(), channels = IsolatedChannels(limits: IsolatedFixture.channelLimits) { service }
         let helper = value(service, IsolatedFixture.processID)
