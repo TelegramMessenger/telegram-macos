@@ -129,10 +129,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 90 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
 | 91 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 92 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 93 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 94 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
-| 95 | [@prorok210](https://github.com/prorok210) | 188 | Regular | 3 | 2 | – |
-| 96 | [@expl9dE](https://github.com/expl9dE) | 181 | Regular | 14 | 0 | 3 |
+| 93 | [@expl9dE](https://github.com/expl9dE) | 219 | Regular | 15 | 0 | 3 |
+| 94 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
+| 95 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
+| 96 | [@prorok210](https://github.com/prorok210) | 188 | Regular | 3 | 2 | – |
 | 97 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 98 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
 | 99 | [@howdeploy](https://github.com/howdeploy) | 166 | Regular | 4 | 1 | – |
