@@ -121,8 +121,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 82 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 83 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 84 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 85 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 86 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 315 | Core | 8 | 2 | 3 |
+| 85 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 353 | Core | 9 | 2 | 3 |
+| 86 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 87 | [@expl9dE](https://github.com/expl9dE) | 310 | Core | 21 | 0 | 3 |
 | 88 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
 | 89 | [@Kapuletti27](https://github.com/Kapuletti27) | 302 | Core | 11 | 1 | – |
