@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import TelegramCore
 @testable import TelegramUtils
 import XCTest
@@ -10,7 +11,7 @@ final class BirthdayFormattingTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
         let reference = DateFormatter()
-        reference.locale = .current
+        reference.locale = SystemLanguage.formats
         reference.calendar = calendar
         reference.timeZone = calendar.timeZone
         reference.dateStyle = .medium

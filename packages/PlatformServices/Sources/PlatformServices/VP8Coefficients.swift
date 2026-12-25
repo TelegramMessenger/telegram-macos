@@ -12,7 +12,7 @@ struct VP8Coefficients {
     ]
 
     private let entropy = WebPTables.entropyCosts
-    private let bands = Self.bands
+    private let sets: [Int] = (0 ..< 4).flatMap { kind in Self.bands.map { (band: Int) -> Int in (kind * 8 + band) * 3 } }
     private let fixedCosts = Self.fixedCosts
     private var probabilities = WebPTables.coefficients
     private var statistics = [UInt32](repeating: 0, count: WebPTables.coefficients.count)
@@ -72,7 +72,7 @@ struct VP8Coefficients {
     }
 
     @inline(__always) private func set(_ kind: Kind, _ position: Int, _ context: Int) -> Int {
-        (kind.rawValue * 8 + bands[position]) * 3 + context
+        sets[kind.rawValue * 17 + position] + context
     }
 
     @inline(__always) private func cost(_ bit: Bool, _ probability: UInt8) -> Int {
@@ -82,13 +82,13 @@ struct VP8Coefficients {
     @inline(__always) func cost(of levels: VP8Levels, _ kind: Kind, from start: Int = 0, context: Int) -> Int {
         var set = set(kind, start, context)
         let first = probabilities[set * 11]
-        guard levels.last >= 0 else { return cost(false, first) }
-        let values = levels.values
+        guard levels.hasValues else { return cost(false, first) }
+        let values = levels.values, last = levels.last
         var cost = context == 0 ? self.cost(true, first) : 0, position = start
         while true {
             let level = Int(values[position].magnitude)
             cost += Int(fixedCosts[level]) + Int(levelCosts[set * (Self.variableLevels + 1) + min(level, Self.variableLevels)])
-            guard position < levels.last else {
+            guard position < last else {
                 return position < 15 ? cost + self.cost(false, probabilities[self.set(kind, position + 1, level == 1 ? 1 : 2) * 11]) : cost
             }
             position += 1
@@ -116,7 +116,8 @@ struct VP8Coefficients {
 
     mutating func record(_ levels: VP8Levels, _ kind: Kind, from start: Int = 0, context: Int) -> Bool {
         var base = set(kind, start, context) * 11, position = start
-        guard add(levels.last >= 0, base) else { return false }
+        let last = levels.last
+        guard add(last >= 0, base) else { return false }
         while position < 16 {
             let value = levels.values[position], level = Int(value.magnitude)
             position += 1
@@ -131,7 +132,7 @@ struct VP8Coefficients {
                 base = set(kind, position, 1) * 11
             }
             add(value < 0, fixed: 128)
-            guard position < 16, add(position <= levels.last, base) else { return true }
+            guard position < 16, add(position <= last, base) else { return true }
         }
         return true
     }
