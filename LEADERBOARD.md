@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@adirov](https://github.com/adirov) | 2569 | Legend | 38 | 23 | 328 |
 | 15 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 16 | [@scarexx](https://github.com/scarexx) | 2271 | Legend | 79 | 23 | 154 |
-| 17 | [@korolevpavel](https://github.com/korolevpavel) | 2167 | Legend | 112 | 6 | 106 |
+| 17 | [@korolevpavel](https://github.com/korolevpavel) | 2182 | Legend | 113 | 6 | 106 |
 | 18 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
 | 20 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
@@ -140,8 +140,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 101 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 102 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 103 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
-| 104 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
-| 105 | [@egorprh](https://github.com/egorprh) | 178 | Regular | 16 | 0 | – |
+| 104 | [@egorprh](https://github.com/egorprh) | 188 | Regular | 17 | 0 | – |
+| 105 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
 | 106 | [@07MAXQ](https://github.com/07MAXQ) | 177 | Regular | 11 | 0 | – |
 | 107 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 108 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
