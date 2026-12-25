@@ -47,21 +47,21 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 16699 | Legend | 213 | 126 | 4253 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 14461 | Legend | 765 | 121 | 2607 |
-| 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
-| 4 | [@lincoln-study](https://github.com/lincoln-study) | 7876 | Legend | 121 | 71 | 1610 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 16889 | Legend | 213 | 126 | 4443 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 14611 | Legend | 765 | 121 | 2757 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8139 | Legend | 121 | 71 | 1873 |
+| 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
-| 6 | [@vedma1337](https://github.com/vedma1337) | 6838 | Legend | 171 | 45 | 1631 |
+| 6 | [@vedma1337](https://github.com/vedma1337) | 6999 | Legend | 171 | 45 | 1792 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
 | 8 | [@markovvii](https://github.com/markovvii) | 3906 | Legend | 70 | 38 | 221 |
 | 9 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 10 | [@amrual](https://github.com/amrual) | 3735 | Legend | 49 | 13 | 2001 |
 | 11 | [@savvax](https://github.com/savvax) | 3528 | Legend | 71 | 33 | 146 |
-| 12 | [@prorok210](https://github.com/prorok210) | 2819 | Legend | 64 | 25 | 439 |
+| 12 | [@prorok210](https://github.com/prorok210) | 2894 | Legend | 64 | 25 | 514 |
 | 13 | [@Jevga22](https://github.com/Jevga22) | 2804 | Legend | 66 | 25 | 57 |
 | 14 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
-| 15 | [@adirov](https://github.com/adirov) | 2645 | Legend | 40 | 23 | 328 |
+| 15 | [@adirov](https://github.com/adirov) | 2720 | Legend | 40 | 23 | 403 |
 | 16 | [@scarexx](https://github.com/scarexx) | 2582 | Legend | 87 | 25 | 154 |
 | 17 | [@korolevpavel](https://github.com/korolevpavel) | 2406 | Legend | 121 | 6 | 214 |
 | 18 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
@@ -72,7 +72,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 24 | [@Breakdownx](https://github.com/Breakdownx) | 1956 | Legend | 56 | 20 | 18 |
 | 25 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1826 | Legend | 70 | 11 | 329 |
+| 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1829 | Legend | 71 | 11 | 329 |
 | 27 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 28 | [@null00x](https://github.com/null00x) | 1746 | Legend | 33 | 17 | 391 |
 | 29 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
@@ -107,8 +107,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 58 | [@lickovan2](https://github.com/lickovan2) | 733 | Legend | 16 | 9 | – |
 | 59 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 60 | [@govbss-spec](https://github.com/govbss-spec) | 705 | Legend | 18 | 7 | 6 |
-| 61 | [@VolokhMike](https://github.com/VolokhMike) | 667 | Legend | 8 | 5 | 231 |
-| 62 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 652 | Legend | 17 | 3 | 53 |
+| 61 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 690 | Legend | 17 | 3 | 91 |
+| 62 | [@VolokhMike](https://github.com/VolokhMike) | 667 | Legend | 8 | 5 | 231 |
 | 63 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 64 | [@Zebatuq](https://github.com/Zebatuq) | 646 | Legend | 22 | 1 | 20 |
 | 65 | [@zetgame123](https://github.com/zetgame123) | 626 | Legend | 33 | 2 | 143 |
