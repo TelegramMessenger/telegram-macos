@@ -22,6 +22,7 @@ final class PortableTextLayout: PlatformTextLayout {
     private var height: CGFloat
     var lineLimit = 0
     var truncatesTail = false
+    var onInvalidate: (() -> Void)?
 
     init(_ lines: LoomEditorText, size: CGSize, rules: PlatformTextLineRules) {
         (self.lines, height) = (lines, size.height)
@@ -42,7 +43,11 @@ final class PortableTextLayout: PlatformTextLayout {
     var text: NSMutableAttributedString { lines.text }
     var size: CGSize {
         get { CGSize(width: lines.width, height: height) }
-        set { (lines.width, height) = (newValue.width, newValue.height) }
+        set {
+            let wraps = lines.width != newValue.width
+            (lines.width, height) = (newValue.width, newValue.height)
+            if wraps { onInvalidate?() }
+        }
     }
     var linePadding: CGFloat {
         get { lines.padding }
@@ -57,7 +62,10 @@ final class PortableTextLayout: PlatformTextLayout {
     var lineCount: Int { lines.lines.count }
     var isComplete: Bool { true }
     var endsWithEmptyLine: Bool { lines.endsWithEmptyLine }
-    func invalidate() { lines.invalidate() }
+    func invalidate() {
+        lines.invalidate()
+        onInvalidate?()
+    }
     func complete() {}
     func covers(_ range: NSRange) -> Bool { range.length > 0 && NSMaxRange(range) <= text.length }
     func rect(of range: NSRange) -> CGRect { lines.segments(of: range).reduce(CGRect?.none) { $0?.union($1.bounds) ?? $1.bounds } ?? .zero }
@@ -101,6 +109,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         }
         view.onHostSecondaryPointer = { [weak self] event, point in self?.showMenu(event, at: point) ?? false }
         editor.pasteHandler = { [weak self] native in self?.paste(native) }
+        textLayout.onInvalidate = { [weak self] in self?.host?.editorLayoutInvalidated() }
         editor.onProcessEditing = { [weak self] in
             self?.host?.editorDidProcessEditing($0)
             self?.host?.editorLayoutInvalidated()
