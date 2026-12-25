@@ -37,12 +37,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10881 | Legend | 156 | 108 | 779 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10896 | Legend | 156 | 108 | 794 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10132 | Legend | 720 | 104 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7345 | Legend | 339 | 60 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 6 | [@vedma1337](https://github.com/vedma1337) | 4983 | Legend | 147 | 37 | 805 |
+| 6 | [@vedma1337](https://github.com/vedma1337) | 5008 | Legend | 147 | 37 | 830 |
 | 7 | [@lincoln-study](https://github.com/lincoln-study) | 4675 | Legend | 83 | 57 | 50 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
@@ -74,15 +74,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 35 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 36 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 37 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 38 | [@Pilot767](https://github.com/Pilot767) | 947 | Legend | 18 | 10 | – |
+| 38 | [@Pilot767](https://github.com/Pilot767) | 1022 | Legend | 19 | 11 | – |
 | 39 | [@le-sanzhar](https://github.com/le-sanzhar) | 898 | Legend | 15 | 9 | 84 |
 | 40 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
-| 41 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
-| 42 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 43 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 792 | Legend | 19 | 9 | 9 |
-| 44 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 45 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
-| 46 | [@amrual](https://github.com/amrual) | 787 | Legend | 18 | 4 | 115 |
+| 41 | [@amrual](https://github.com/amrual) | 863 | Legend | 18 | 4 | 191 |
+| 42 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
+| 43 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
+| 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 792 | Legend | 19 | 9 | 9 |
+| 45 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
+| 46 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
 | 47 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 765 | Legend | 19 | 5 | 314 |
 | 48 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 49 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
