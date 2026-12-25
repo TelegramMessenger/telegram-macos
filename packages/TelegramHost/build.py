@@ -112,15 +112,13 @@ def main():
     flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs, "--scratch-path", options.scratch.resolve()]
     if system != "Darwin":
         calls = call_engine(system, options.jobs)
-        folders["CLIENT_CALLS_LIBRARY"] = calls.as_posix()
+        folders |= {"CLIENT_CALLS_LIBRARY": calls.as_posix(), "VOICE_OPUS_LIBRARY": calls.parent.as_posix()}
         if "MediaDecodeXPC" in helper_packages():
             bash("speech-native/speech-native/build.sh", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
     if system == "Windows":
         shutil.copyfile(library / "loom_gpui.dll.lib", library / "loom_gpui.lib")
         flags += NEWER_VISUAL_STUDIO
     else:
-        if system == "Linux":
-            folders["VOICE_OPUS_LIBRARY"] = calls.parent.as_posix()
         flags += mac.FLAGS if system == "Darwin" else ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     if options.sample_account:
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]

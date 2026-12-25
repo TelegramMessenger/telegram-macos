@@ -292,6 +292,23 @@ class TelegramPackageTests(unittest.TestCase):
             self.assertEqual(package.load(HOST / "build.py").mac.__file__, str(HOST / "mac.py"))
             os.chdir(REPOSITORY)
 
+    def test_linux_and_windows_build_the_app_with_the_voice_codec_of_the_call_engine(self):
+        with patch.object(sys, "path", [str(HOST), *sys.path]):
+            build = package.load(HOST / "build.py")
+        for system in ("Linux", "Windows"):
+            with self.subTest(system), tempfile.TemporaryDirectory() as scratch:
+                engine, output, calls = (Path(scratch) / name for name in ("engine", "output", "calls/x64"))
+                for folder in (engine, output):
+                    folder.mkdir()
+                (engine / "Package.swift").touch()
+                with (patch.object(sys, "argv", ["build.py", "--engine", str(engine)]), patch.object(build.platform, "system", return_value=system),
+                      patch.object(build, "call_engine", return_value=calls / "lib"), patch.object(build, "run", return_value=str(output)) as run,
+                      patch.object(build, "build_helpers"), patch.object(build, "bash"), patch.object(build, "shutil"), patch.object(Path, "symlink_to"), patch("builtins.print")):
+                    build.main()
+                app = next(call for call in run.call_args_list if call.args[:2] == ("swift", "build"))
+                self.assertEqual(app.kwargs["VOICE_OPUS_LIBRARY"], calls.as_posix())
+                self.assertEqual(app.kwargs["CLIENT_CALLS_LIBRARY"], (calls / "lib").as_posix())
+
     def test_the_engine_is_staged_and_the_build_script_runs(self):
         app = package.App(HOST)
         with patch.object(package, "run") as run, patch.dict(os.environ, {"TELEGRAM_ENGINE": ""}):
