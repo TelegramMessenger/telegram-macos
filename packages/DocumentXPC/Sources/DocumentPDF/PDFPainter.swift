@@ -543,7 +543,7 @@ final class PDFPainter {
         }
         lexer.at = min(lexer.end, end + 2)
         guard hidden == 0, !isTextOnly, let plate = PDFPlate(lexer.bytes[start ..< min(end, lexer.end)], values, resources, file) else { return }
-        draw(plate, nil, nil, resources)
+        draw(plate, nil, nil, nil, resources)
     }
 
     private func image(_ stream: PDFStream, _ reference: PDFReference?, _ resources: [String: PDFObject]) {
@@ -551,14 +551,15 @@ final class PDFPainter {
         let factors = steps(file.integer(stream.dictionary["Width"]) ?? 1, file.integer(stream.dictionary["Height"]) ?? 1)
         if let reference, let known = pictures[reference], known.key == [factors.0, factors.1] { return draw(known.picture) }
         guard let plate = PDFPlate(file.plain(stream), stream.dictionary, resources, file), canvas.spend(plate.width * plate.height) else { return }
-        var veil: (width: Int, height: Int, values: [Float])?
+        var veil: (width: Int, height: Int, values: [Float])?, matte: PDFColor?
         if let mask = file.stream(stream.dictionary["SMask"]) ?? file.stream(stream.dictionary["Mask"]), !plate.isStencil, let other = PDFPlate(file.plain(mask), mask.dictionary, resources, file, isGray: true) {
             let factors = steps(other.width, other.height)
             var shares = other.shares(across: factors.0, down: factors.1)
             if other.isStencil { shares.values = shares.values.map { 1 - $0 } }
             veil = shares
+            if !other.isStencil, other.width == plate.width, other.height == plate.height, let values = file.numbers(mask.dictionary["Matte"]), values.count == plate.components { matte = plate.space.color(values) * 255 }
         }
-        draw(plate, reference, veil, resources)
+        draw(plate, reference, veil, matte, resources)
     }
 
     private func steps(_ width: Int, _ height: Int) -> (Int, Int) {
@@ -574,7 +575,7 @@ final class PDFPainter {
         return PDFBox(left: ((xs.min() ?? 0) + 0.01).rounded(.down), bottom: ((ys.min() ?? 0) + 0.01).rounded(.down), right: ((xs.max() ?? 0) - 0.01).rounded(.up), top: ((ys.max() ?? 0) - 0.01).rounded(.up)).corners
     }
 
-    private func draw(_ plate: PDFPlate, _ reference: PDFReference?, _ veil: (width: Int, height: Int, values: [Float])?, _ resources: [String: PDFObject]) {
+    private func draw(_ plate: PDFPlate, _ reference: PDFReference?, _ veil: (width: Int, height: Int, values: [Float])?, _ matte: PDFColor?, _ resources: [String: PDFObject]) {
         let factors = steps(plate.width, plate.height)
         if plate.isStencil {
             guard let back = state.matrix.inverse, let paint = paint(state.fill, resources) else { return }
@@ -592,7 +593,7 @@ final class PDFPainter {
             return
         }
         let matrix = state.matrix, across = (matrix.a * matrix.a + matrix.b * matrix.b).squareRoot(), down = (matrix.c * matrix.c + matrix.d * matrix.d).squareRoot()
-        let picture = plate.picture(across: factors.0, down: factors.1, mask: veil, isSmooth: plate.isSmooth || across < Double(plate.width) * 2 && down < Double(plate.height) * 2)
+        let picture = plate.picture(across: factors.0, down: factors.1, mask: veil, matte: matte, isSmooth: plate.isSmooth || across < Double(plate.width) * 2 && down < Double(plate.height) * 2)
         if let reference, picture.pixels.count < 16 << 20 {
             if pictures.count > 16 { pictures = [:] }
             pictures[reference] = ([factors.0, factors.1], picture)

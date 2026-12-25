@@ -101,7 +101,7 @@ struct PDFPlate {
         return (columns, rows, sums)
     }
 
-    func picture(across: Int, down: Int, mask: (width: Int, height: Int, values: [Float])?, isSmooth: Bool) -> PDFPicture {
+    func picture(across: Int, down: Int, mask: (width: Int, height: Int, values: [Float])?, matte: PDFColor?, isSmooth: Bool) -> PDFPicture {
         let columns = (width + across - 1) / across, rows = (height + down - 1) / down, isSmall = components == 1 && bits <= 8
         let highest = Double(1 << bits - 1)
         let steps = (0 ..< components).map { part -> (low: Double, step: Double) in (decode[part * 2], (decode[part * 2 + 1] - decode[part * 2]) / highest) }
@@ -160,8 +160,13 @@ struct PDFPlate {
             let source = row * rows / tall * columns, veil = row * mask.height / tall * mask.width
             for column in 0 ..< wide {
                 let place = (row * wide + column) * 4, from = (source + column * columns / wide) * 4
-                for channel in 0 ..< 3 { result[place + channel] = pixels[from + channel] }
-                result[place + 3] = UInt8(max(0, min(255, Float(pixels[from + 3]) * mask.values[veil + column * mask.width / wide] + 0.5)))
+                let share = mask.values[veil + column * mask.width / wide]
+                for channel in 0 ..< 3 {
+                    var level = Float(pixels[from + channel])
+                    if let matte, share > 0 { level = matte[channel] + (level - matte[channel]) / share }
+                    result[place + channel] = UInt8(max(0, min(255, level + 0.5)))
+                }
+                result[place + 3] = UInt8(max(0, min(255, Float(pixels[from + 3]) * share + 0.5)))
             }
         }
         return PDFPicture(width: wide, height: tall, pixels: result, hasAlpha: true, isSmooth: isSmooth)

@@ -5,7 +5,7 @@ final class PDFFile {
         let dictionary: [String: PDFObject]
         let resources: [String: PDFObject]
         let box: PDFBox
-        let turns: Int
+        let turns: Int, unit: Double
     }
 
     private enum Entry { case place(Int, generation: Int), packed(stream: Int, index: Int), free }
@@ -78,7 +78,7 @@ final class PDFFile {
         let media = box(attributes["MediaBox"]).flatMap { $0.isEmpty ? nil : $0 } ?? letter
         let crop = box(attributes["CropBox"]).map { $0.meeting(media) }.flatMap { $0.isEmpty ? nil : $0 } ?? media
         let turns = ((resolve(attributes["Rotate"]).integer ?? 0) % 360 + 360) % 360 / 90
-        pages.append(Page(dictionary: page, resources: dictionary(attributes["Resources"]) ?? [:], box: crop, turns: turns))
+        pages.append(Page(dictionary: page, resources: dictionary(attributes["Resources"]) ?? [:], box: crop, turns: turns, unit: max(0.01, min(1000, number(page["UserUnit"]) ?? 1))))
     }
 
     func resolve(_ object: PDFObject?) -> PDFObject {

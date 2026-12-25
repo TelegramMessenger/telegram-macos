@@ -59,6 +59,9 @@ final class PDFDocumentTests: XCTestCase {
         try check(file(content, page: "/Rotate 180"), [(35, 2, Self.red), (5, 17, Self.white)])
         try check(file(content, page: "/Rotate -90"), [(17, 35, Self.red), (2, 5, Self.white)])
         try check(file(content, page: "/CropBox[5 0 40 20]"), [(2, 17, Self.red), (7, 17, Self.white)])
+        let large = file(content, page: "/UserUnit 2")
+        XCTAssertEqual(open(large)?.size(ofPage: 0), CGSize(width: 80, height: 40))
+        try check(large, [(18, 32, Self.red), (18, 28, Self.white), (22, 32, Self.white)])
     }
 
     func testPathsAreFilledStrokedDashedAndClipped() throws {
@@ -76,6 +79,7 @@ final class PDFDocumentTests: XCTestCase {
         try check(file(draw, resources: image, [("<</Subtype/Image/Width 4/Height 1/ColorSpace[/Indexed/DeviceRGB 1<FF00000000FF>]/BitsPerComponent 1>>", [0x50])]), [(5, 10, Self.red), (15, 10, Self.blue), (25, 10, Self.red), (35, 10, Self.blue)])
         try check(file(draw, resources: image, [("<</Subtype/Image/ImageMask true/Width 4/Height 1/BitsPerComponent 1>>", [0x50])]), [(5, 10, Self.red), (15, 10, Self.white)])
         try check(file(draw, resources: image, [("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/SMask 6 0 R>>", [0]), ("<</Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8>>", [255, 0])]), [(5, 10, Self.black), (35, 10, Self.white)])
+        try check(file(draw, resources: image, [("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8/SMask 6 0 R>>", [128, 0, 0]), ("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Matte[0 0 0]>>", [128])]), [(20, 10, [255, 127, 127, 255])])
         try check(file(draw, resources: image, [("<</Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Mask[0 10]>>", [0, 128])]), [(5, 10, Self.white), (35, 10, [128, 128, 128, 255])])
         try check(file(draw, resources: image, [("<</Subtype/Image/Width 2/Height 2/ColorSpace/DeviceGray/BitsPerComponent 8/Filter[/ASCIIHexDecode/RunLengthDecode]>>", Array("FF00 FFFF 80>".utf8))]), [(5, 5, Self.black), (35, 15, Self.white)])
         let fax: [UInt8] = [0x26, 0xA2, 0xFF, 0xE0, 0x02, 0x00, 0x20]

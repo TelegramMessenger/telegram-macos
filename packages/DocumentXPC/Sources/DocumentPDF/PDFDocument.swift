@@ -16,7 +16,7 @@ public final class PDFDocument {
     public func size(ofPage index: Int) -> CGSize? {
         guard file.pages.indices.contains(index) else { return nil }
         let page = file.pages[index], isTurned = page.turns % 2 == 1
-        return CGSize(width: isTurned ? page.box.height : page.box.width, height: isTurned ? page.box.width : page.box.height)
+        return CGSize(width: (isTurned ? page.box.height : page.box.width) * page.unit, height: (isTurned ? page.box.width : page.box.height) * page.unit)
     }
 
     public func pixels(ofPage index: Int, width: Int, height: Int) -> [UInt8]? {
