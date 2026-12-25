@@ -1,4 +1,5 @@
 import Foundation; import PlatformServices
+import GalleryRecognition
 import InputDataUI
 import LoomCore
 import LoomUI

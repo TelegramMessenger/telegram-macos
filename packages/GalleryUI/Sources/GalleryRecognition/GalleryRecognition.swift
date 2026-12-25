@@ -7,18 +7,17 @@ import SwiftSignalKit
 import TelegramCore
 import PlatformServices; import LoomSignalBridge; import FoundationUtils
 import LoomUI
+import Postbox
 import TelegramTheme
-import TelegramContext
 import ColorPalette
 
-func galleryTranslationAvailability(for text: String, context: any AccountContextProtocol) -> (language: String?, isAllowed: Bool) {
-    let language = Translate.detectLanguage(for: text)
-    let excluded = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode]).map(Translate.canonicalLanguageCode)
-    return (language, language.map { !excluded.contains(Translate.canonicalLanguageCode($0)) } ?? true)
-}
-
 public final class GalleryRecognition {
-    private let item: MGalleryPhotoItem
+    public typealias Photo = (image: LoomImage?, cacheId: MediaId?)
+    public typealias Translation = (String, [MessageTextEntity])
+
+    private let photo: Signal<Photo, NoError>
+    private let allowsTranslation: (String) -> Bool
+    private let requestTranslation: (String, String, [MessageTextEntity]) -> Signal<Translation?, TranslationError>
     private let disposable = MetaDisposable()
     private let translateDisposable = MetaDisposable()
     private let subjectDisposable = MetaDisposable()
@@ -37,29 +36,24 @@ public final class GalleryRecognition {
 
     public var view: LoomView { screen.view }
 
-    public init?(_ item: MGalleryItem) {
-        guard #available(macOS 10.15, *), let item = item as? MGalleryPhotoItem else {
-            return nil
-        }
-        if let message = item.entry.message, message.isCopyProtected() {
-            return nil
-        }
-        guard let environment = (item.context as? LoomUIContextProviding)?.loomUI,
+    public init?(environment: LoomUIEnvironment, postbox: Postbox?, photo: Signal<Photo, NoError>, magnify: Signal<CGFloat, NoError>, isVisible: Signal<Bool, NoError>, loaded: Signal<Void, NoError>,
+                 allowsTranslation: @escaping (String) -> Bool, translate: @escaping (String, String, [MessageTextEntity]) -> Signal<Translation?, TranslationError>) {
+        guard #available(macOS 10.15, *),
               let screen = LoomEmbeddedScreen(.bundled(id: "gallery.recognition", bundle: .module), environment: environment, account: nil,
                                               frame: .zero, images: images, prefetchImages: false, rendersInitially: false) else {
             return nil
         }
-        self.item = item
+        self.photo = photo
+        self.allowsTranslation = allowsTranslation
+        self.requestTranslation = translate
         self.screen = screen
         screen.onEvent = { [weak self] name, arguments in
             self?.handle(name, arguments)
         }
-        let postbox = item.context.account.postbox
-        let mediaId = item.entry.mediaId
-        let fullImageLoaded = item.path.get() |> take(1) |> map { _ in Void() }
-        let image: Signal<TextRecognizing.Result?, TextRecognizing.Error> = combineLatest(item.image.get(), item.magnify.get(), item.appearValue, fullImageLoaded) |> castError(TextRecognizing.Error.self) |> mapToSignal { image, magnify, visible, _ in
-            guard magnify == 1, visible, let renderedImage = image.image else { return .single(nil) }
-            return TextRecognizing.recognize(renderedImage.nsImage._cgImage!, postbox: postbox, stableId: image.recognitionCacheId(for: mediaId)) |> map(Optional.init)
+        let fullImageLoaded = loaded |> take(1)
+        let image: Signal<TextRecognizing.Result?, TextRecognizing.Error> = combineLatest(photo, magnify, isVisible, fullImageLoaded) |> castError(TextRecognizing.Error.self) |> mapToSignal { photo, magnify, visible, _ in
+            guard magnify == 1, visible, let image = photo.image?.cgImage else { return .single(nil) }
+            return TextRecognizing.recognize(image, postbox: postbox, stableId: photo.cacheId) |> map(Optional.init)
         } |> deliverOnMainQueue
         
         disposable.set(image.start(next: { [weak self] result in
@@ -81,7 +75,7 @@ public final class GalleryRecognition {
                 open(barcode)
             }
         case "barcodeMenu":
-            if let barcode = barcode(arguments.first), let event = Platform.current.input.nativeEvent, let menu = barcodeMenu(barcode) {
+            if let barcode = barcode(arguments.first), let event = Platform.current.input.currentEvent, let menu = barcodeMenu(barcode) {
                 LoomMenuHost.present(menu, event: event, for: screen.view)
             }
         case "subjectShown":
@@ -158,10 +152,10 @@ public final class GalleryRecognition {
     @available(macOS 14.0, *)
     private func liftSubject(at windowPoint: CGPoint?, completion: @escaping (TextRecognizing.Subject) -> Void) {
         let point = windowPoint.flatMap { normalizedPoint(fromWindow: $0) }
-        let signal = item.image.get()
+        let signal = photo
         |> take(1)
         |> mapToSignal { value -> Signal<TextRecognizing.Subject?, NoError> in
-            guard let image = value.image?.nsImage._cgImage else { return .single(nil) }
+            guard let image = value.image?.cgImage else { return .single(nil) }
             return TextRecognizing.liftSubject(image, at: point)
         }
         |> deliverOnMainQueue
@@ -230,11 +224,11 @@ public final class GalleryRecognition {
     @available(macOS 10.15, *)
     public func canTranslate() -> Bool {
         guard let result = result as? TextRecognizing.Result, case let .finish(_, text, _) = result else { return false }
-        return galleryTranslationAvailability(for: text.map(\.text).joined(separator: "\n"), context: item.context).isAllowed
+        return allowsTranslation(text.map(\.text).joined(separator: "\n"))
     }
 
     @available(macOS 10.15, *)
-    func toggleTranslate() {
+    public func toggleTranslate() {
         guard let result = result as? TextRecognizing.Result else { return }
         guard translation == nil else {
             applyResult(result)
@@ -247,7 +241,7 @@ public final class GalleryRecognition {
             let request = RecognitionOverlay.request(blocks)
             let entities = request.ranges.map { MessageTextEntity(range: $0, type: .BlockQuote(isCollapsed: false)) }
             let signal: Signal<(result: String, entities: [MessageTextEntity])?, TranslationError>
-            signal = item.context.engine.messages.translate(text: request.text, toLang: toLang, entities: entities) |> mapToSignal { value in
+            signal = requestTranslation(request.text, toLang, entities) |> mapToSignal { value in
                 .single(value.map { result in
                     (result.0, result.1.filter { entity in
                         if case .BlockQuote = entity.type { return true }
