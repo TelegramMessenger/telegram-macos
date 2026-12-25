@@ -139,7 +139,7 @@ public enum ChatMessageEntities {
                     if let message {
                         _ = Sender.forwardMessages(messageIds: [message.id], context: context, peerId: context.peerId, replyId: nil, threadId: nil, atDate: date, repeatPeriod: repeatPeriod).start()
                     }
-                    ChatHistoryUIHooks.shared.navigateToScheduledChat(context, .peer(context.peerId))
+                    context.openChat(.peer(context.peerId), mode: .scheduled)
                 })
             case "calendar":
                 openCalendarWithEvent(date: Date(timeIntervalSince1970: TimeInterval(date)), title: formatDateTimeEntity(format: effectiveFormat, date: date))

@@ -56,9 +56,7 @@ final class EditableEmojiOverlay {
         documentView.acceptsFocus = false
         documentView.passesThroughUnpainted = true
         documentView.backgroundToken = "clear"
-        #if canImport(AppKit)
         documentView.contentLayer.zPosition = 1
-        #endif
         documentView.clipsEditor(true)
         viewport = mediaMount.viewport
         presentation = EditableInputEmojiPresentation(runtime: documentView.runtime)

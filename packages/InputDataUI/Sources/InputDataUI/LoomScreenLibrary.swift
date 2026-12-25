@@ -3,7 +3,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramCore
-import TelegramTheme
 
 public protocol LoomScreenLibrary: AnyObject {
     func bind(_ screen: inout LoomScreenConfiguration)
@@ -34,6 +33,7 @@ private extension Mirror {
 extension LoomScreenConfiguration {
     public static var layerSources: [String: LoomHostedLayerFactory] = [:]
     public static var missingLibrary: (String) -> Void = { assertionFailure($0) }
+    public static var missingScreen: (String) -> Void = { _ in }
 
     public mutating func adopt(_ other: LoomScreenConfiguration) {
         let opened = self

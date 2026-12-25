@@ -204,14 +204,19 @@ public struct ChatHistoryUIHooks {
     public let copyContextText: (LinkType) -> String
     public let codeSyntax: (String, NSRange, String?, Message?, Bool, Bool, Bool, PlatformColor, CGFloat, [CodeSyntaxKey : CodeSyntaxResult], @escaping (CodeSyntaxKey, SyntaxterTheme) -> Void) -> [(range: NSRange, color: PlatformColor)]
     public let generateSyntaxThemeParams: (TelegramPresentationTheme, Bool, Bool) -> [String: PlatformColor]
-    public let showShareMessages: (any AccountContextProtocol, Message, [Message]?, AnalyticsContext) -> Void
 
     public func showShareMessagesObserved(_ context: any AccountContextProtocol, _ message: Message, groupedMessages: [Message]? = nil, analyticsContext: AnalyticsContext) {
         var origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(peerId: message.id.peerId)
         for groupedMessage in groupedMessages ?? [] {
             origin = origin.restricting(peerId: groupedMessage.id.peerId)
         }
-        origin.withChatPresentation { showShareMessages(context, message, groupedMessages, origin) }
+        origin.withChatPresentation {
+            let journey = AnalyticsShareJourney(context: origin, entry: groupedMessages == nil ? .messageAction : .albumAction)
+            let request: [String: Any] = ["request": ShareRequest.messages(message, group: groupedMessages ?? [], copied: nil), "analyticsContext": origin, "shareJourney": journey]
+            guard let modal = LoomScreens.modal("share.modal", context: context, native: request) else { return journey.discard() }
+            modal.analyticsContext = origin
+            LoomScreens.present(modal, for: context.window)
+        }
     }
     public let pushReactionPeerInfo: (any AccountContextProtocol, PeerId, MessageId, AnalyticsContext) -> Void
     public func pushReactionPeerInfoObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ messageId: MessageId, analyticsContext: AnalyticsContext) {
@@ -259,7 +264,6 @@ public struct ChatHistoryUIHooks {
 
     public let antiSpamBotConfiguration: (AppConfiguration) -> ChatHistoryAntiSpamBotConfiguration
     public let checkForUpdates: () -> Void
-    public let navigateToScheduledChat: (any AccountContextProtocol, ChatLocation) -> Void
     public let messageNewReactions: (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction]
     public let makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void
     public let currentCountriesConfiguration: (any AccountContextProtocol) -> Atomic<CountriesConfiguration>
@@ -278,7 +282,6 @@ public struct ChatHistoryUIHooks {
                 copyContextText: @escaping (LinkType) -> String,
                 codeSyntax: @escaping (String, NSRange, String?, Message?, Bool, Bool, Bool, PlatformColor, CGFloat, [CodeSyntaxKey : CodeSyntaxResult], @escaping (CodeSyntaxKey, SyntaxterTheme) -> Void) -> [(range: NSRange, color: PlatformColor)],
                 generateSyntaxThemeParams: @escaping (TelegramPresentationTheme, Bool, Bool) -> [String: PlatformColor],
-                showShareMessages: @escaping (any AccountContextProtocol, Message, [Message]?, AnalyticsContext) -> Void,
                 pushReactionPeerInfo: @escaping (any AccountContextProtocol, PeerId, MessageId, AnalyticsContext) -> Void,
                 pushEditPeerInfo: @escaping (any AccountContextProtocol, PeerId) -> Void,
                 showChannelParticipant: @escaping (any AccountContextProtocol, PeerId, RenderedChannelParticipant, AnalyticsContext?, LoomModalSource) -> Void,
@@ -289,7 +292,6 @@ public struct ChatHistoryUIHooks {
                 makeForwardMessagesObject: @escaping (any AccountContextProtocol, [Message], Bool, (([MessageId], Bool) -> Signal<[Message], NoError>)?, AnalyticsContext) -> ChatHistoryForwardMessagesObject,
                 antiSpamBotConfiguration: @escaping (AppConfiguration) -> ChatHistoryAntiSpamBotConfiguration,
                 checkForUpdates: @escaping () -> Void,
-                navigateToScheduledChat: @escaping (any AccountContextProtocol, ChatLocation) -> Void,
                 messageNewReactions: @escaping (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction],
                 makeReactionsWindow: @escaping (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void,
                 currentCountriesConfiguration: @escaping (any AccountContextProtocol) -> Atomic<CountriesConfiguration>,
@@ -307,7 +309,6 @@ public struct ChatHistoryUIHooks {
         self.copyContextText = copyContextText
         self.codeSyntax = codeSyntax
         self.generateSyntaxThemeParams = generateSyntaxThemeParams
-        self.showShareMessages = showShareMessages
         self.pushReactionPeerInfo = pushReactionPeerInfo
         self.pushEditPeerInfo = pushEditPeerInfo
         self.showChannelParticipant = showChannelParticipant
@@ -318,7 +319,6 @@ public struct ChatHistoryUIHooks {
         self.makeForwardMessagesObject = makeForwardMessagesObject
         self.antiSpamBotConfiguration = antiSpamBotConfiguration
         self.checkForUpdates = checkForUpdates
-        self.navigateToScheduledChat = navigateToScheduledChat
         self.messageNewReactions = messageNewReactions
         self.makeReactionsWindow = makeReactionsWindow
         self.currentCountriesConfiguration = currentCountriesConfiguration

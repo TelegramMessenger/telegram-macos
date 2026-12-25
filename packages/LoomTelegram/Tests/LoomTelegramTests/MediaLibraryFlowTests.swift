@@ -39,7 +39,7 @@ final class MediaLibraryFlowTests: XCTestCase {
         _ = runtime.flush()
         runtime.realizeFixtureRows()
         XCTAssertEqual(runtime.fixtureElement("finder_local")?.style.text, "Context.ShowInFinder")
-        for (id, label, value) in [("doc", "Plan", "1,5 KB • 31 dic 2023"), ("local", "Notes", "2 KB • 1 gen 2024"),
+        for (id, label, value) in [("doc", "Plan", "1,5 KB • dic 31, 2023"), ("local", "Notes", "2 KB • gen 1, 2024"),
                                    ("song", "Track", "01:05 • Artist"), ("clip", "1 gen 2024", "Radio")] {
             let style = try XCTUnwrap(runtime.fixtureElement(id), id).style
             XCTAssertEqual(style.accessibilityLabel, label, id)

@@ -10,33 +10,7 @@ import TelegramContext
 import MediaPlayerCore
 import ChatModeTypes
 import LoomUI
-
-public struct GalleryInstantMedia: ValueEquatable {
-    public let index: Int
-    public let media: Media
-    public let webpage: TelegramMediaWebpage
-    public let url: AnyHashable?
-    public let caption: RichText?
-    public let credit: RichText?
-    var pageId: AnyHashable?
-
-    public init(index: Int, media: Media, webpage: TelegramMediaWebpage, url: AnyHashable?, caption: RichText?, credit: RichText?) {
-        self.index = index
-        self.media = media
-        self.webpage = webpage
-        self.url = url
-        self.caption = caption
-        self.credit = credit
-    }
-
-    public var stableId: Int {
-        return index
-    }
-
-    public func isValueEqual(to rhs: GalleryInstantMedia) -> Bool {
-        return self.index == rhs.index && self.media.isEqual(to: rhs.media) && self.url == rhs.url && self.caption == rhs.caption && self.credit == rhs.credit
-    }
-}
+import InputDataUI
 
 public protocol GalleryMediaPlaybackControl: AnyObject {
     var play: () -> Bool { get set }
@@ -46,24 +20,6 @@ public protocol GalleryMediaPlaybackControl: AnyObject {
     func updateControlsAvaiability(nextEnabled: Bool, prevEnabled: Bool, seekEnabled: Bool)
     func setupNowPlaying(videoTitle: String, status: MediaPlayerStatus)
     func clearNowPlaying()
-}
-
-public protocol GalleryContentInteractions: AnyObject {
-    var timeCodeInitializer: Double? { get }
-    var showMessage: (Message) -> Void { get }
-    func remove_timeCodeInitializer()
-}
-
-public extension AppAction where Input == (String, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Output == Void {
-    static var galleryOpenAdUrl: Self { .init("gallery.openAdUrl") }
-}
-
-public extension AppAction where Input == (PeerId, Bool, MessageId?, ChatInitialAction?), Output == Void {
-    static var galleryOpenInfo: Self { .init("gallery.openInfo") }
-}
-
-public extension AppAction where Input == (Message, [Message]?, PlatformWindow, AnalyticsContext), Output == Void {
-    static var galleryShowShare: Self { .init("gallery.showShare") }
 }
 
 public extension AppAction where Input == (Message, MessageTextEntityType, String, () -> Void), Output == Any? {
@@ -82,10 +38,6 @@ public extension AppAction where Input == Void, Output == Void {
     static var galleryOpenDownloadSearch: Self { .init("gallery.openDownloadSearch") }
 }
 
-public extension AppAction where Input == (String, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, (Bool) -> Void), Output == Void {
-    static var galleryOpenRecognizedLink: Self { .init("gallery.openRecognizedLink") }
-}
-
 public extension AppAction where Input == Message, Output == ((String) -> Void)? {
     static var galleryStickerSender: Self { .init("gallery.stickerSender") }
 }
@@ -96,7 +48,9 @@ enum GalleryAppActions {
         origin.restrict(messages: [message] + (messages ?? []))
         let presentation = origin.context.beginPresentation()
         defer { presentation.end() }
-        AppActions.perform(.galleryShowShare, context, (message, messages, window, origin.context))
+        let journey = AnalyticsShareJourney(context: origin.context, entry: messages == nil ? .gallerySelection : .galleryGroup, source: .mediaViewer)
+        let request: [String: Any] = ["request": ShareRequest.messages(message, group: messages ?? [], copied: nil), "analyticsContext": origin.context, "shareJourney": journey]
+        if LoomScreens.present("share.modal", context: context, native: request, window: window) == nil { journey.discard() }
     }
 }
 
@@ -111,6 +65,7 @@ public struct GalleryHooks {
         return {}
     }
     public var instantPageMedias: (TelegramMediaWebpage) -> [GalleryInstantMedia] = { _ in [] }
+    public var previewLoomFile: (any AccountContextProtocol, Media) -> Bool = { _, _ in false }
     public var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> (() -> Void)? = { _, _, _ in nil }
     public var reapplyCaptureExclusion: (any AccountContextProtocol, PlatformWindow) -> Void = { _, _ in }
 
@@ -135,6 +90,8 @@ public struct GalleryHooks {
     public static func install(_ hooks: GalleryHooks) {
         assert(Thread.isMainThread, "GalleryHooks.install must be called on the main thread")
         _shared = hooks
+        AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, shouldBlur: false, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
+        AppActions.register(.galleryOpen) { openGallery(context: $0, $1.0, from: $1.1, $1.2) }
     }
 
     public static let placeholder = GalleryHooks(

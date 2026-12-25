@@ -45,7 +45,6 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        ChatMediaUIHooks.install(.placeholder)
         if !ChatInputUIHooks.isInstalled { ChatInputUIHooks.install(.placeholder) }
         LinkHooks.install(.init(callbackLink: { text, _ in text }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         installChatHistoryTestHooks(mentionLink: { MentionLink(username: $0) }, inAppLink: { PreviewInAppLink() })
@@ -363,7 +362,10 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var hasActiveCall: Bool { false }
     var callStatusBarMenuItems: (() -> [ContextMenuItem])?
 
-    init(account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>) { self.account = account; self.accountManager = accountManager }
+    init(account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>) {
+        UITestBootstrap.install()
+        (self.account, self.accountManager) = (account, accountManager)
+    }
 
     func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { .peer(peerId: location.peerId, threadId: location.threadId) }
     func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { .single(nil) }

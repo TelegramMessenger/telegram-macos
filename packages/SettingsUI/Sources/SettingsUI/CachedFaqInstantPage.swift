@@ -15,7 +15,7 @@ private let refreshTimeout: Int32 = 60 * 60 * 12
 func cachedFaqInstantPage(context: any AccountContextProtocol) -> Signal<SettingsSearchInAppLinkValue, NoError> {
     let faqUrl = localizedFaqUrl()
     let (cachedUrl, anchor) = extractAnchor(string: faqUrl)
-    return (AppActions.perform(.settingsCachedInstantPage, context, cachedUrl) ?? .single(nil))
+    return cachedInstantPage(postbox: context.account.postbox, url: cachedUrl)
         |> mapToSignal { cachedInstantPage -> Signal<SettingsSearchInAppLinkValue, NoError> in
             let updated = SettingsHooks.shared.resolveInstantViewUrl(context.account, faqUrl)
                 |> afterNext { result in
@@ -23,7 +23,7 @@ func cachedFaqInstantPage(context: any AccountContextProtocol) -> Signal<Setting
                     let complete: Signal<TelegramMediaWebpage, NoError> = instantPage.isComplete ? .single(webPage) : actualizedWebpage(account: context.account, webpage: webPage)
                     let _ = (complete |> mapToSignal { webPage -> Signal<Void, NoError> in
                         guard case let .Loaded(content) = webPage.content, content.instantPage?.isComplete == true else { return .complete() }
-                        return AppActions.perform(.settingsUpdateCachedInstantPage, context, (cachedUrl, webPage)) ?? .complete()
+                        return updateCachedInstantPage(postbox: context.account.postbox, url: cachedUrl, webPage: webPage)
                     }).start()
                 }
             let now = Int32(Date.timeIntervalSinceReferenceDate)
@@ -68,7 +68,7 @@ func faqSearchableItems<Context: AccountContextProtocol>(context: Context) -> Si
             }
             return settingsSearchQuestions(questions) { context, index in
                 guard links.indices.contains(index) else { return }
-                AppActions.perform(.settingsOpenInstantView, context, (links[index].url, webPage, links[index].anchor))
+                AppActions.perform(.featureOpenInstantView, context, (links[index].url, webPage, links[index].anchor))
             }
     }
 }

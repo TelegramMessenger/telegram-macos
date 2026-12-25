@@ -1,6 +1,7 @@
 import PlatformServices
 import Foundation
 import AppAnalytics
+import ChatModeTypes
 import InputDataUI
 import LoomSignalBridge
 import LoomCore
@@ -60,24 +61,12 @@ public extension AppAction where Input == (PlatformWindow, ([PeerId]) -> Void), 
     static var browserShareViaCallback: Self { .init("browser.shareViaCallback") }
 }
 
-public extension AppAction where Input == PeerId, Output == Void {
-    static var browserOpenPeerInfo: Self { .init("browser.openPeerInfo") }
-}
-
-public extension AppAction where Input == (PeerId, AnalyticsContext), Output == Void {
-    static var browserOpenChat: Self { .init("browser.openChat") }
-}
-
 public extension AppAction where Input == (TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Output == Void {
     static var browserOpenInvoice: Self { .init("browser.openInvoice") }
 }
 
 public extension AppAction where Input == (String, Peer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, [String]?, EnginePeer.Id?, String, String?, (BrowserLoginWidgetResult) -> Void), Output == Void {
     static var browserShowLoginWidget: Self { .init("browser.showLoginWidget") }
-}
-
-public extension AppAction where Input == (PlatformWindow, String, () -> Void), Output == Void {
-    static var browserShowSavedToDownloads: Self { .init("browser.showSavedToDownloads") }
 }
 
 public extension AppAction where Input == (String, Peer, String?, PlatformWindow), Output == Void {
@@ -90,7 +79,7 @@ enum BrowserAppActions {
         let origin = analyticsContext.restricting(peerId: peerId)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        AppActions.perform(.browserOpenChat, context, (peerId, origin))
+        context.openChat(.peer(peerId), analyticsContext: origin)
     }
 
     static func openInvoiceObserved(_ context: any AccountContextProtocol, _ invoice: TelegramMediaInvoice, _ slug: String, _ window: PlatformWindow, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {

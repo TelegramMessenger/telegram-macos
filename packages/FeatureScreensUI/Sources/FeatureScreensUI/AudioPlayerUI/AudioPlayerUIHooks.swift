@@ -3,7 +3,6 @@ import TelegramContext
 import TelegramMedia
 
 public struct AudioPlayerUIHooks {
-    public var gotoMessage: (any AccountContextProtocol, Message) -> Void = { _, _ in }
     public var endInlinePlayer: ((any AccountContextProtocol)?, Bool) -> Void = { _, _ in }
     public var getAudioPlayer: (any AccountContextProtocol) -> APController? = { _ in nil }
     public var showInlinePlayer: (APController, any AccountContextProtocol) -> Void = { _, _ in }

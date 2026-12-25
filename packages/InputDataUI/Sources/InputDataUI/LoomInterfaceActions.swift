@@ -5,7 +5,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
-import SharedCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils

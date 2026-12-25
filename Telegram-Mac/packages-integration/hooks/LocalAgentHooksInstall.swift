@@ -1,5 +1,4 @@
 import ImageDecodeXPC
-import ImageCanvasUI
 import Cocoa
 import LoomAppKit; import Colors
 import TelegramCallsCore
@@ -33,7 +32,6 @@ import TelegramUtils
 import ChatHistoryModel
 import TelegramMedia
 import CallsUI
-import TelegramHelpers
 import TelegramLinks
 import ThemeSettings
 import TelegramTheme
@@ -88,7 +86,8 @@ private func withAgentHistoryChat(_ context: AccountContext, peerId: PeerId, foc
     if focusesWindowFirst { focusAgentWindow(context) }
     let navigation = context.bindings.rootNavigation()
     if let chat = ChatController.binding(navigation.controller), chat.chatLocation.peerId == peerId, chat.mode == .history { apply(chat) } else {
-        navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId), focusTarget: focus, callback: { chat in
+        context.openChat(.peer(peerId), in: navigation, focus: focus, opened: { page in
+            guard let chat = ChatController.binding(page) else { return }
             DispatchQueue.main.async { apply(chat) }
         })
     }
@@ -101,7 +100,7 @@ private func focusAgentMessage(_ context: AccountContext, messageId: MessageId, 
     if let chat = ChatController.binding(navigation.controller), chat.chatLocation.peerId == messageId.peerId, historyOnly ? chat.mode == .history : chat.mode.customChatContents == nil {
         chat.chatInteraction.focusMessageId(nil, focus, .CenterEmpty)
     } else {
-        navigateToChat(navigation: navigation, context: context, chatLocation: .peer(messageId.peerId), focusTarget: focus)
+        context.openChat(.peer(messageId.peerId), in: navigation, focus: focus)
     }
     if focusWindow { focusAgentWindow(context) }
 }
@@ -262,14 +261,14 @@ private func localAgentOpenChat(_ context: AccountContext, _ input: (PeerId, Str
     if let current = ChatController.binding(navigation.controller), current.chatLocation.peerId == peerId {
         if let initialAction { current.chatInteraction.invokeInitialAction(action: initialAction) }
     } else {
-        navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId), initialAction: initialAction)
+        context.openChat(.peer(peerId), in: navigation, action: initialAction)
     }
     focusAgentWindow(context)
 }
 
 private func localAgentOpenLink(_ context: AccountContext, _ link: String) {
     execute(inapp: inApp(for: link as NSString, context: context, openInfo: { peerId, _, postId, action in
-        openChatWithLockdown(context, peerId: peerId, focusTarget: .init(messageId: postId), initialAction: action)
+        context.pushChat(peerId, focus: .init(messageId: postId), action: action)
     }))
     focusAgentWindow(context)
 }
@@ -408,7 +407,7 @@ private func localAgentOpenMedia(_ context: AccountContext, _ messageId: Message
     (agentLoadMessage(context, messageId) |> deliverOnMainQueue) |> map { message -> Bool in
         guard let message, message.effectiveMedia.contains(where: { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.isVideo == true }) else { return false }
         focusAgentWindow(context)
-        showChatGallery(context: context, message: message, nil, nil, type: .alone, chatMode: nil, chatLocation: nil)
+        context.openGallery(.message(message))
         return true
     }
 }
@@ -1823,7 +1822,7 @@ func installAIAssistantHooks() {
         guard let context = context as? AccountContext else { return }
         execute(inapp: inApp(for: link.nsstring, context: context, openInfo: { peerId, toChat, messageId, initialAction in
             if toChat || messageId != nil || initialAction != nil {
-                navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: initialAction)
+                context.openChat(.peer(peerId), focus: .init(messageId: messageId), action: initialAction)
             } else {
                 PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId)
             }
@@ -2212,7 +2211,7 @@ enum LocalAgentWidgetHooks {
             if let chat = ChatController.binding(navigation.controller), chat.chatLocation.peerId == peerId {
                 chat.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
             } else {
-                navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId, string: nil))
+                context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId, string: nil))
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {

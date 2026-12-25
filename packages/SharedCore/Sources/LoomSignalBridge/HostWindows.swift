@@ -26,7 +26,6 @@ public protocol HandlerWindow: PlatformWindow, LoomRoutedWindow {
     func hideSheets()
     func place(_ frame: CGRect, below window: LoomHostWindow?)
     func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool
-    func fly(_ layer: LoomHostLayer, from: CGPoint, to: CGPoint, completion: ((Bool) -> Void)?) -> PlatformHost?
     func orderFront(_ sender: Any?)
     func performClose(_ sender: Any?)
     func orderOut(_ sender: Any?)
@@ -34,15 +33,15 @@ public protocol HandlerWindow: PlatformWindow, LoomRoutedWindow {
     func setTyping(_ typing: Bool, over main: PlatformWindow)
     func raise(by offset: CGFloat, display: Bool)
     func sendEvent(_ event: PlatformInputEvent)
-    func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint
-    func point(of event: PlatformInputEvent) -> CGPoint?
 }
 
 public protocol OverlayWindow: HandlerWindow {
     var isAttached: Bool { get }
     func attach()
     func detach()
-    func followHost()
+    var host: HandlerWindow? { get }
+    var margin: CGFloat { get }
+    func setFrame(_ frame: CGRect, display: Bool, animate: Bool)
     func show(_ view: LoomView)
 }
 
@@ -66,7 +65,6 @@ public protocol DocumentWindow: HandlerWindow {
 
 public protocol DialogWindow: HandlerWindow {
     func presentDialog(size: CGSize)
-    func hideDialog()
 }
 
 public protocol CallWindow: HandlerWindow, DesktopWindow {
@@ -170,7 +168,24 @@ public protocol PopoverPanel: AnyObject {
 
 public extension HandlerWindow {
     func native<Native>() -> Native { self as! Native }
-    func fly(_ layer: LoomHostLayer, from: CGPoint, to: CGPoint) -> PlatformHost? { fly(layer, from: from, to: to, completion: nil) }
+    func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint { source === self ? point : convertFromScreen(source.convertToScreen(CGRect(origin: point, size: .zero))).origin }
+    func point(of event: PlatformInputEvent) -> CGPoint? { event.hostWindow.map { point(event.locationInWindow, from: $0) } }
+
+    func fly(_ layer: LoomHostLayer, from: CGPoint, to: CGPoint, completion: ((Bool) -> Void)? = nil) -> PlatformHost? {
+        guard let layer = layer.drawn, let window = self as? LoomPlatformWindow else {
+            completion?(true)
+            return nil
+        }
+        let overlay: LoomHost = LoomParabola.animate(layer, fromPoint: from, toPoint: to, in: window, completion: completion)
+        return overlay as? PlatformHost
+    }
+}
+
+public extension OverlayWindow {
+    func followHost() {
+        guard let frame = host?.frame.insetBy(dx: -margin, dy: -margin), frame != self.frame else { return }
+        setFrame(frame, display: false, animate: false)
+    }
 }
 
 public extension LoomView {

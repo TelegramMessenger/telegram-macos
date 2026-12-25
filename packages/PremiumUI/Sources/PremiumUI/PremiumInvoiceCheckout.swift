@@ -1,5 +1,4 @@
 import AppAnalytics
-import FeatureNavigation
 import InputDataUI
 import LoomCore
 import SceneEffects

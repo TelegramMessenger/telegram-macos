@@ -1,9 +1,12 @@
+import scroll
+
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 meta pixelSnap = false
 
 state viewport = nil
+state offset = 0
 
 on layoutViewport(width, height, intrinsic, scrolls, showsScroller, topClip) {
     viewport = [
@@ -17,10 +20,19 @@ on layoutViewport(width, height, intrinsic, scrolls, showsScroller, topClip) {
     ]
 }
 
+on reveal(top, bottom) {
+    if viewport && viewport.scrolls {
+        let past = top < offset ? top - offset : max(0, bottom - offset - viewport.height)
+        if past != 0 { scroll.toOffset("editor-scroll", offset + past, false) }
+    }
+}
+
 if viewport {
     ZStack(alignment: .topLeading) {
         if viewport.scrolls {
-            Media("rich.editor.scroll").frame(width: viewport.width, height: viewport.height).pixelSnap(false).id("editor-scroll")
+            ScrollView(offset: $offset) {
+                Media("rich.editor.canvas").frame(width: viewport.width, height: viewport.canvasHeight).pixelSnap(false).id("editor-canvas")
+            }.scrollIndicators(viewport.scroller).frame(width: viewport.width, height: viewport.height).pixelSnap(false).id("editor-scroll")
         } else {
             Media("rich.editor.canvas").frame(width: viewport.width, height: viewport.canvasHeight)
                 .offset(y: viewport.canvasTop).pixelSnap(false).id("editor-canvas")

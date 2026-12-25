@@ -205,7 +205,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 LoomScreens.present("folder.sharing", context: context, native: ["content": JoinCloudFolderMode.joinChats(updates: updates, content: updates.chatFolderLinkContents, filter: filter)])
             }
         }, openStory: { initialId, singlePeer, isHidden in
-            AppActions.perform(.chatShowStories, context, (isHidden, initialId, singlePeer))
+            context.showStories(initialId, isHidden: isHidden, singlePeer: singlePeer)
         })
     }
 
@@ -432,7 +432,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let board = Platform.current.pasteboard(named: pasteboard)
         if let tiff = board.data(forType: .tiff) {
             _ = (putToTemp(imageData: tiff) |> deliverOnMainQueue).start(next: { path in
-                AppActions.perform(.chatNavigateToChatWithFocus, context, (chatLocation, nil, .files(list: [path], behavior: .automatic)))
+                context.openChat(chatLocation, action: .files(list: [path], behavior: .automatic))
             })
         } else {
             let list = files.filter { path in
@@ -442,7 +442,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 return false
             }
             if !list.isEmpty {
-                AppActions.perform(.chatNavigateToChatWithFocus, context, (chatLocation, nil, .files(list: list, behavior: .automatic)))
+                context.openChat(chatLocation, action: .files(list: list, behavior: .automatic))
             }
         }
     }
@@ -875,7 +875,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             open(with: item.entryId, openAsTopics: item.displayAsTopics)
             return false
         }
-        if let peerId = item.peerId, ChatListUIHooks.shared.externalContext(peerId, context.account.id) != nil {
+        if let peerId = item.peerId, (AppActions.perform(.featureExternalContext, context, peerId) ?? nil) != nil {
             open(with: item.entryId, openAsTopics: item.displayAsTopics)
             return false
         }

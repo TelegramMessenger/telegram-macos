@@ -1,11 +1,8 @@
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import LoomCore
 @testable import RichTextEditorViews
+import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -257,19 +254,16 @@ final class CanvasTableCommandTests: AppKitTestCase {
             "bordered": .bool(true), "compact": .bool(false),
         ]))
 
-        #if os(macOS)
         let cp = try menuCanvas(.rows(0...0))
         var requests: [RichTextEditorMenuRequest] = []
         cp.menuPresenter = { requests.append($0) }
-        let ev = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [.control], timestamp: 0,
-                                                  windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let ev = pointerEvent(.mouseDown, in: nil)
         cp.presentContextMenu(for: ev)
         let req = try XCTUnwrap(requests.first)
         XCTAssertEqual(req.facts, cp.tableMenuFacts())
         req.pick("compact")
         XCTAssertNil(cp.tableSelection)
         XCTAssertEqual(cp.activeTable()?.box.compact, true)
-        #endif
 
         for (sel, id) in [
             (TableStructuralSelection.columns(1...2), "alignRight"),

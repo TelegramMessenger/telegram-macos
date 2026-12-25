@@ -139,7 +139,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
                                                                   useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
         let opened = expectation(description: "Account manager opened")
-        let request = manager.transaction { _ in () }.start(completed: { opened.fulfill() })
+        let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
         wait(for: [opened], timeout: 10)
         request.dispose()
         return LoomAppDataAppBackend(accountManager: manager, hooks: LoomAppDataAppHooks(

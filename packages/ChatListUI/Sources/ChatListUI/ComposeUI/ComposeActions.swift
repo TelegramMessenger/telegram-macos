@@ -11,10 +11,6 @@ import TelegramUtils
 import InputDataUI
 
 
-public extension AppAction where Input == (LoomNavigationHost?, ChatLocation), Output == Void {
-    static var composeNavigateToChat: Self { .init("compose.navigateToChat") }
-}
-
 public func createGroup<Context: AccountContextProtocol>(with context: Context, selectedPeers:Set<PeerId> = Set()) {
     let selectedPromise: Promise<[PeerId]> = Promise()
     guard let selectController = LoomScreens.controller("create.group.members", context: context,
@@ -70,7 +66,7 @@ private func startGroupCreation<Context: AccountContextProtocol>(with context: C
     _ = pushGroupCreation(context: context, navigation: navigation, members: selectedPeers, requires: requires, reportErrors: reportErrors, created: { [weak navigation] peerId in
         guard let peerId else { return }
         presentedModally(navigation, context: context)?.modal?.close()
-        AppActions.perform(.composeNavigateToChat, context, (context.bindings.rootNavigation(), .peer(peerId)))
+        context.openChat(.peer(peerId))
         onCreate(peerId)
     })
 }
@@ -167,7 +163,7 @@ public func createChannel<Context: AccountContextProtocol>(with context: Context
         let modal = presentedModally(navigation, context: context)
         modal?.modal?.close()
         if let peerId = peerId {
-            AppActions.perform(.composeNavigateToChat, context, (context.bindings.rootNavigation(), .peer(peerId)))
+            context.openChat(.peer(peerId))
         } else if modal == nil {
             context.bindings.rootNavigation().close()
         }

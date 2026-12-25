@@ -302,7 +302,7 @@ def test_contracts(folder=None, *, environment=None):
         return [f"{skin}: contract check failed {str(report.get('failures') or report)[:2000]}"]
     limits = json.loads((root.parent / "tools/skins/contract-coverage.json").read_text())
     expected = limits.get(skin, limits["builtin"])
-    gaps = {name: sorted(set(messages) - set(expected.get(name, []))) for name, messages in report.get("conditional", {}).items()}
+    gaps = {name: sorted(set(messages) - set(expected.get(name, []))) for name, messages in report["conditional"].items()}
     failures = [f"{skin}: {name}: {issue}" for name, issues in gaps.items() for issue in issues]
     if report["checked"] != len(contract_versions()):
         failures.append(f"{skin}: incomplete sample catalog")

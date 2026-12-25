@@ -1,5 +1,5 @@
 import LoomUI
-import InputDataUI
+import InputDataUI; import FeatureNavigation
 import LoomCore
 import ChatCore
 import AppAnalytics
@@ -260,7 +260,7 @@ public final class ChatReactionsLayout {
                 guard let reference else { return }
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
-                ChatMediaUIHooks.shared.showStickerPack(context, message.id.peerId, [.emoji(reference)], analyticsContext: origin)
+                context.showStickerPacks([.emoji(reference)], peerId: message.id.peerId, analyticsContext: origin)
             })
             menu?.items = items
         }

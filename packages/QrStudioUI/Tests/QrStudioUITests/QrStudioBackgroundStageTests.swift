@@ -5,7 +5,7 @@ import XCTest
 @testable import QrStudioUI
 
 final class QrStudioBackgroundStageTests: XCTestCase {
-    private final class Compositor: PlatformCompositor {
+    final class Compositor: PlatformCompositor {
         enum Delivery { case registration, commit, deferred }
         let delivery: Delivery
         private(set) var callbacks: [() -> Void] = []
@@ -37,7 +37,7 @@ final class QrStudioBackgroundStageTests: XCTestCase {
         func beforeCommit(_ body: @escaping () -> Void) {}
     }
 
-    private final class Content: QrStudioBackgroundContent {
+    final class Content: QrStudioBackgroundContent {
         let layer = qrStudioMakeRootLayer(masksToBounds: false)
         let wantsFullFrameRate = false
         private(set) var visibility: [Bool] = []
@@ -51,7 +51,7 @@ final class QrStudioBackgroundStageTests: XCTestCase {
         }
     }
 
-    private final class Factory {
+    final class Factory {
         var items: [Content] = []
         func make(_ backdrop: QrStudioBackdrop) -> QrStudioBackgroundContent {
             let content = Content()
@@ -60,19 +60,19 @@ final class QrStudioBackgroundStageTests: XCTestCase {
         }
     }
 
-    private func fixture(_ delivery: Compositor.Delivery = .deferred) -> (QrStudioBackgroundStage, Compositor, Factory) {
+    func fixture(_ delivery: Compositor.Delivery = .deferred) -> (QrStudioBackgroundStage, Compositor, Factory) {
         let compositor = Compositor(delivery), factory = Factory()
         let stage = QrStudioBackgroundStage(compositor: { compositor })
         stage.makeContent = factory.make
         return (stage, compositor, factory)
     }
 
-    private let size = CGSize(width: 100, height: 100)
-    private func update(_ stage: QrStudioBackgroundStage, _ id: Int32, size: CGSize? = nil, animated: Bool = true) {
+    let size = CGSize(width: 100, height: 100)
+    func update(_ stage: QrStudioBackgroundStage, _ id: Int32, size: CGSize? = nil, animated: Bool = true) {
         stage.update(backdrop: .color(.profile(id: id, center: 0x112233, edge: 0x445566)), size: size ?? self.size, revealCenter: CGPoint(x: 0, y: 0), animated: animated)
     }
 
-    private func assertSettled(_ stage: QrStudioBackgroundStage, on content: Content, file: StaticString = #filePath, line: UInt = #line) {
+    func assertSettled(_ stage: QrStudioBackgroundStage, on content: Content, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(stage.activeReveals, 0, file: file, line: line)
         XCTAssertFalse(stage.isRevealing, file: file, line: line)
         XCTAssertEqual(stage.layer.sublayers?.count, 1, file: file, line: line)
@@ -210,29 +210,6 @@ final class QrStudioBackgroundStageTests: XCTestCase {
         assertRetired(factory.items[1])
     }
 
-    func testStageUsesOneAbsoluteStartTime() throws {
-        let (stage, compositor, factory) = fixture()
-        update(stage, 1)
-        let before = LoomTraceClock.uptime()
-        XCTAssertGreaterThan(before, 1)
-        update(stage, 2)
-        let after = LoomTraceClock.uptime()
-        let mask = try XCTUnwrap(factory.items[1].layer.mask)
-        let key: String
-        if #available(macOS 10.14, *) { key = "reveal.endPoint" }
-        else { key = "reveal.bounds" }
-        let animation = try XCTUnwrap(mask.animation(forKey: key))
-        XCTAssertGreaterThanOrEqual(animation.beginTime, mask.convertTime(before, from: nil) - 0.0001)
-        XCTAssertLessThanOrEqual(animation.beginTime, mask.convertTime(after, from: nil) + 0.0001)
-        if #available(macOS 10.14, *) {
-            let ring = try XCTUnwrap(stage.layer.sublayers?.first { $0 !== factory.items[0].layer && $0 !== factory.items[1].layer })
-            let ringAnimation = try XCTUnwrap(ring.animation(forKey: key))
-            XCTAssertEqual(ringAnimation.beginTime, animation.beginTime, accuracy: 0.0001)
-        }
-        compositor.callbacks[0]()
-        assertSettled(stage, on: factory.items[1])
-    }
-
     func testStageResolvesTheCompositorWhileARevealIsPending() {
         let first = Compositor(.deferred), second = Compositor(.registration), factory = Factory()
         var current = first
@@ -279,23 +256,5 @@ final class QrStudioBackgroundStageTests: XCTestCase {
         XCTAssertNil(reference)
         compositor.callbacks[0]()
         XCTAssertNil(factory.items[1].layer.mask)
-    }
-
-    func testCachedRevealDiscKeepsTheOriginalAlphaProfile() throws {
-        let image = try XCTUnwrap(qrStudioRevealDiscImage)
-        XCTAssertTrue(qrStudioRevealDiscImage === image)
-        guard image.width == 128, image.height == 128, image.bitsPerPixel == 32, image.bitsPerComponent == 8,
-              image.alphaInfo == .premultipliedFirst, image.bitmapInfo.intersection(.byteOrderMask) == .byteOrder32Little else {
-            XCTFail("Unexpected reveal disc bitmap format")
-            return
-        }
-        let pixels = try XCTUnwrap(image.dataProvider?.data) as Data
-        guard image.bytesPerRow >= 512, pixels.count >= image.bytesPerRow * 128 else { XCTFail("Incomplete bitmap"); return }
-        for (x, y) in [(64, 64), (109, 64), (119, 64), (64, 119), (8, 64), (127, 64), (0, 0)] {
-            let radius = hypot(Double(x) + 0.5 - 64, Double(y) + 0.5 - 64) / 64
-            let alpha = 1 - min(1, max(0, (radius - 0.72) / 0.28))
-            let actual = Int(pixels[y * image.bytesPerRow + x * 4 + 3])
-            XCTAssertLessThanOrEqual(abs(actual - Int((alpha * 255).rounded())), 3, "\(x),\(y)")
-        }
     }
 }

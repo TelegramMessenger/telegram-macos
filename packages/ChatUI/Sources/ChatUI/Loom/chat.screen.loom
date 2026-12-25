@@ -480,7 +480,6 @@ func initialPlacement(w, h, bar, preview, m) {
         "history": [0, 0, w, y],
         "bar": [0, 0, w, bar],
         "input": [0, y, w, initialHeight],
-        "duration": panelDuration(),
         "bottom": composerInset(preview, 0, 0, m)
     ]
 }
@@ -683,7 +682,9 @@ on resolve(f, bar) {
     emit("screenResult", screenPlacement(resolved(facts)))
 }
 
-on chrome(f, bar, d, c) {
+on chrome(f, bar, move) {
+    let d = moveDuration(move)
+    let c = move.curve ?? "easeOut"
     let facts = panelFacts(f)
     laidOut = facts
     measureBar(facts, bar)
@@ -700,7 +701,9 @@ state headerArea = [0, 0, 0, 0]
 
 func wallpaperTop(rect) = min(0, rect[1])
 func headerFrame(plan) = [plan.bar[0], plan.bar[1], plan.bar[2], plan.bar[3] + plan.panelsH]
+func slideCurve(c) = c == "spring" ? "easeOut" : c
 func nativeCurve(c) = c == "spring" ? "cubic-bezier(0.5, 1.133333, 1, 1)" : c
+func moveDuration(move) = move == "panels" ? panelDuration() : move == "header" ? 0.22 : move.duration ?? 0
 func placeMotion(d, c) = d > 0 ? ["duration": d, "curve": nativeCurve(c)] : nil
 
 func slotFacts(p) = ["key": p.key, "kind": p.kind, "tags": p.tags ?? ""]
@@ -727,7 +730,9 @@ func panelWidths(g, plan) = map(g.panels ?? [], p => plan.pinned != nil && p.key
 func leavesStack(next) = next.inline.shown && next.inline.slot.key != inline.slot.key && stack.shown && headerContains(stack, next.inline.slot.key) && (stack.animated != false || stack.immediateSlot != nil)
 func leavesInline(next) = inline.shown && next.inline.slot.key != inline.slot.key && headerContains(next.stack, inline.slot.key) && inline.animated != false
 
-on place(f, bar, d, c) {
+on place(f, bar, move) {
+    let d = moveDuration(move)
+    let c = move.curve ?? "easeOut"
     let facts = panelFacts(f)
     measureBar(facts, bar)
     let g = resolved(facts)
@@ -748,7 +753,7 @@ func placeScreen(facts, g, plan, next, d, c) {
     laidOut = facts
     let shift = wallpaperTop(wall) - wallpaperTop(plan.wallpaper)
     if d > 0 && shift != 0 {
-        slide = ["y": shift, "d": d, "c": c == "spring" ? "easeOut" : c, "n": slide.n + 1]
+        slide = ["y": shift, "d": d, "c": slideCurve(c), "n": slide.n + 1]
     }
     s = ["w": facts.w, "h": facts.h]
     wall = plan.wallpaper
@@ -765,7 +770,7 @@ func placeScreen(facts, g, plan, next, d, c) {
         groupCallMotionState.tickAnimation = nil
     }
     emit("anchor", plan.anchor, d, c)
-    emit("screenResult", [...plan, "head": barPlaced.plan, "widths": panelWidths(g, plan), "motion": placeMotion(d, c)])
+    emit("screenResult", [...plan, "head": barPlaced.plan, "widths": panelWidths(g, plan), "motion": placeMotion(d, c), "slide": placeMotion(d, slideCurve(c))])
 }
 
 on open(w, h, wallpaper) {

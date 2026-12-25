@@ -10,6 +10,7 @@ import PlatformServices
 import LoomCore
 import LoomUI
 import TelegramCore
+import TelegramEngineBackend
 
 import SwiftSignalKit
 import Postbox
@@ -242,7 +243,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         }
     }
 
-    func openStory(_ initialId: StoryInitialIndex?) { PeerInfoUIHooks.shared.showStories(context, initialId, captureAnalyticsContext()) }
+    func openStory(_ initialId: StoryInitialIndex?) { context.showStories(initialId, analyticsContext: captureAnalyticsContext()) }
 
     func openFragment(_ subject: PeerInfoFragmentSubject) {
         AppActions.perform(.peerInfoOpenFragment, context, (peerId, subject, { [weak self] in self?.copy($0) }))
@@ -1036,7 +1037,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
 
     private func viewWillAppear() {
         _userArguments?.setEmojiPermissionRequestsActive(true)
-        AppActions.perform(.peerInfoPrefetchQrStudio, context, peer)
+        LoomShareArtwork.preload(context.engine, peer: peer)
         if !pushedManagement && initialState == .Edit && state != .Edit { update(with: initialState) }
     }
 

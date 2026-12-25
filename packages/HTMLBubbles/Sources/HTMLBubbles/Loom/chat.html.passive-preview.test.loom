@@ -1,3 +1,9 @@
+test "a system without a widget engine shows the label" {
+    expect(!element("unavailable").exists)
+    set(runs: false)
+    expect(element("unavailable").visible)
+}
+
 test "A snapshot stays visible until the passive renderer is ready" {
     set(snapshot: true)
     expect(element("snapshot").exists)

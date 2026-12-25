@@ -331,12 +331,10 @@ final class GlassGroupTests: XCTestCase {
         ZStack { ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("blending") }.glassGroup(spacing: 5).id("group"); ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("pooled") }.glassGroup() }
         """)
         comp.renderer.composer = LoomTransformComposer(host: comp, transformers: [], hitters: [])
-        comp.renderer.pluginsMoveGlass = true
         comp.renderer.render(comp.runtime.root, removed: [], animation: 0)
         XCTAssertNil(try glass(comp, "blending").group)
         XCTAssertNotNil(try glass(comp, "pooled").group)
         comp.renderer.composer = nil
-        comp.renderer.pluginsMoveGlass = false
         comp.renderer.render(comp.runtime.root, removed: [], animation: 0)
         try assertOrder(["blending"], in: comp)
 

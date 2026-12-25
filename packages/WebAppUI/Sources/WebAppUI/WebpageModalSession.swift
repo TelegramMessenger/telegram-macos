@@ -1068,7 +1068,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private func openLocationSettings() {
         guard acceptsLocationRequests, let botId = bot?.id, hasRecentUserTouch else { return }
         lastTouchTimestamp = nil
-        AppActions.perform(.browserOpenPeerInfo, context, botId)
+        context.openProfile(botId)
         (context.hostWindow as? PageWindow)?.makeKeyAndOrderFront(nil)
     }
 
@@ -1149,7 +1149,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 try? data.write(to: fileURL, options: .atomic)
                 FeatureFilePanelsHooks.savePanel(file: tempFile.path, named: fileName, for: window, completion: { [weak window] path in
                     guard let window else { return }
-                    AppActions.perform(.browserShowSavedToDownloads, context, (window, downloadKind, {
+                    AppActions.perform(.featureShowSavedToDownloads, context, (window, downloadKind, {
                         Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                     }))
                 })

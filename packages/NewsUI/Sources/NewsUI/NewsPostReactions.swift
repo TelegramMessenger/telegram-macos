@@ -53,12 +53,12 @@ enum NewsPostStars {
             })
         } else {
             Platform.current.haptics.perform(.alignment, performanceTime: .default)
-            AppActions.perform(.newsSendStarsReaction, context, (messageId, sent))
+            sendNewsStarsReaction(context: context, messageId: messageId, sent: sent)
         }
     }
 }
 
-public func sendNewsStarsReaction(context: any AccountContextProtocol, messageId: MessageId, sent: @escaping () -> Void) {
+private func sendNewsStarsReaction(context: any AccountContextProtocol, messageId: MessageId, sent: @escaping () -> Void) {
     let stars: (EngineMessage?) -> Int32 = { message in
         message?._asMessage().effectiveReactions(isTags: false)?.first(where: { $0.value == .stars })?.count ?? 0
     }

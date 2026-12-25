@@ -65,8 +65,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 27 | [@roxyash](https://github.com/roxyash) | 1352 | Legend | 24 | 12 | 6 |
 | 28 | [@TinyFrontier](https://github.com/TinyFrontier) | 1331 | Legend | 20 | 13 | – |
-| 29 | [@shttrkk](https://github.com/shttrkk) | 1312 | Legend | 40 | 13 | 21 |
-| 30 | [@korolevpavel](https://github.com/korolevpavel) | 1280 | Legend | 58 | 4 | 106 |
+| 29 | [@korolevpavel](https://github.com/korolevpavel) | 1328 | Legend | 60 | 4 | 106 |
+| 30 | [@shttrkk](https://github.com/shttrkk) | 1312 | Legend | 40 | 13 | 21 |
 | 31 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 32 | [@bozzhik](https://github.com/bozzhik) | 1167 | Legend | 22 | 11 | 103 |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1072 | Legend | 22 | 11 | 31 |
@@ -91,8 +91,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 53 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 54 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
-| 55 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
-| 56 | [@amrual](https://github.com/amrual) | 606 | Legend | 15 | 3 | 50 |
+| 55 | [@amrual](https://github.com/amrual) | 609 | Legend | 16 | 3 | 50 |
+| 56 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 57 | [@govbss-spec](https://github.com/govbss-spec) | 605 | Legend | 13 | 7 | 6 |
 | 58 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 59 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
@@ -117,10 +117,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 78 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
 | 79 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
 | 80 | [@prorok210](https://github.com/prorok210) | 338 | Core | 6 | 5 | – |
-| 81 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 82 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 83 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 84 | [@jettsba](https://github.com/jettsba) | 289 | Regular | 10 | 1 | – |
+| 81 | [@jettsba](https://github.com/jettsba) | 327 | Core | 11 | 1 | – |
+| 82 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 83 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
+| 84 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 85 | [@expl9dE](https://github.com/expl9dE) | 272 | Regular | 17 | 0 | 3 |
 | 86 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 87 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |

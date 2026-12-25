@@ -14,7 +14,7 @@ import LockdownDialogs
 import LockdownMode
 import ChatHistoryModel
 import InAppSettings
-import InputDataUI; import FeatureNavigation
+import InputDataUI; import FeatureNavigation; import TelegramHelpers
 import LocalAnimations
 import LoomCore
 import LoomTelegram
@@ -631,7 +631,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 notice("floodWait", [])
             case let .premiumRequired(peer):
                 LoomAppUI.toast(L.chat.secretChatPremiumRequired(peer._asPeer().compactDisplayTitle), button: L.alert.learnMore, for: context.window, callback: { _ in
-                    PeerInfoUIHooks.shared.showPremiumBoarding(context, .settings, false, nil)
+                    context.showPremium()
                 })
             }
         }))
@@ -1149,7 +1149,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
                     LinkHooks.shared.openExternalLink("https://fragment.com", false)
                 }, itemImage: MenuAnimation.menu_show_info.rawValue, removeTail: false, overrideWidth: 200))
             }
-            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: value.label, copyMenuText: L.text.copyLabelPhoneNumber, text: AppActions.perform(.peerInfoFormatPhoneNumber, arguments.context, value.number) ?? value.number, context: arguments.context, viewType: viewType, profileStyle: true, canCopy: canCopy, _copyToClipboard: {
+            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: value.label, copyMenuText: L.text.copyLabelPhoneNumber, text: formatPhoneNumber(context: arguments.context, number: value.number), context: arguments.context, viewType: viewType, profileStyle: true, canCopy: canCopy, _copyToClipboard: {
                 if plan["fragment"] == .bool(true) {
                     arguments.openFragment(.phoneNumber(value.number))
                 } else if let number = plan["copy"]?.asString {

@@ -45,7 +45,7 @@ public enum ChatCompactReactions {
                 let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: origin)
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
-                AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .savedTags, true, nil, origin))
+                context.showPremium(.saved_tags, features: true, analyticsContext: origin)
             } else {
                 chatInteraction?.setLocationTag(.customTag(ReactionsMessageAttribute.messageTag(reaction: reaction), nil))
             }

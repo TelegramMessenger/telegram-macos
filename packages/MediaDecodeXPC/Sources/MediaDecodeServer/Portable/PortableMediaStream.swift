@@ -4,30 +4,12 @@ import MediaDecodeSession
 import MediaDecodeValidation
 import MediaDecodeXPC
 
-struct MediaDecodeAnswer {
-    let reply: MediaDecodeReply
-    let surface: MediaPlaneBuffer?
-
-    init(_ reply: MediaDecodeReply, surface: MediaPlaneBuffer? = nil) { (self.reply, self.surface) = (reply, surface) }
-    init(_ status: MediaDecodeReply.Status) { self.init(MediaDecodeReply(status)) }
-}
-
 final class PortableMediaStream {
     private static let contexts = CallbackContexts<PortableMediaStream>()
     private let lane = MediaDecodeParkingLane<MediaDecodeAnswer>()
     private let budget: MediaDecodeSurfaceBudget
     private let size: Int64
-    enum Kind {
-        case playback(audio: Bool)
-        case picture(Int, Int)
-        case probe(MediaDecodeCommand)
-    }
-
-    let kind: Kind
-    private var audio: Bool {
-        if case .playback(audio: true) = kind { return true }
-        return false
-    }
+    let kind: MediaDecodeStreamKind
     private var picture: (width: Int, height: Int)? {
         if case let .picture(width, height) = kind { return (width, height) }
         return nil
@@ -47,7 +29,7 @@ final class PortableMediaStream {
     private var lastFrame: Int64 = 0
     private var pixels: [UInt8] = []
 
-    init(size: Int64, kind: Kind, budget: MediaDecodeSurfaceBudget) {
+    init(size: Int64, kind: MediaDecodeStreamKind, budget: MediaDecodeSurfaceBudget) {
         self.size = size
         self.kind = kind
         self.budget = budget
@@ -62,19 +44,19 @@ final class PortableMediaStream {
         budget.releaseWorking(owner: owner)
     }
 
-    func open(ignoreEditList: Bool) -> MediaDecodeAnswer {
+    func open(hardware _: Bool = false, ignoreEditList: Bool) -> MediaDecodeAnswer {
         token = Self.contexts.register(self)
         guard budget.reserveWorking(owner: owner, bytes: 4 << 20) else { return .init(.busy) }
-        return answer(lane.start { self.start(ignoreEditList) })
+        return MediaDecodeAnswer(lane.start { self.start(ignoreEditList) })
     }
 
     func read() -> MediaDecodeAnswer {
         guard framesLock.withLock({ frames.count }) < MediaDecodeCommand.maximumReleasedFrames else { return .init(.busy) }
-        return answer(lane.start(next))
+        return MediaDecodeAnswer(lane.start(next))
     }
 
     func seek(_ value: Int64, timescale: Int32) -> MediaDecodeAnswer {
-        answer(lane.start {
+        MediaDecodeAnswer(lane.start {
             guard let session = self.session, MDSessionSeek(session, value, timescale) else { return .init(.rejected) }
             return .init(.sought)
         })
@@ -82,15 +64,7 @@ final class PortableMediaStream {
 
     func release(_ released: [Int64]) { framesLock.withLock { frames.subtract(released) } }
 
-    func supply(offset: Int64, bytes: Data?) -> MediaDecodeAnswer { answer(lane.supply(offset: offset, bytes: bytes)) }
-
-    private func answer(_ step: MediaDecodeParkingLane<MediaDecodeAnswer>.Step?) -> MediaDecodeAnswer {
-        switch step {
-        case let .finished(answer): return answer
-        case let .parked(need, _): return .init(MediaDecodeReply(.waiting, need: need))
-        case nil: return .init(.rejected)
-        }
-    }
+    func supply(offset: Int64, bytes: Data?) -> MediaDecodeAnswer { MediaDecodeAnswer(lane.supply(offset: offset, bytes: bytes)) }
 
     private func input(_ offset: Int64, _ count: Int32) -> Data? {
         let range = MediaDecodeNeed(offset: offset, count: Int(count))
@@ -101,7 +75,13 @@ final class PortableMediaStream {
     }
 
     private func reserve(_ bytes: Int64) -> Bool {
-        guard bytes > 0, bytes <= 432 << 20, budget.resizeWorking(owner: owner, bytes: Int(max(minimumWorking, bytes)), outputHeadroom: Int(MDDecoderReservingOutputBytes())) else {
+        guard bytes > 0 else {
+            pixels = []
+            budget.releaseWorking(owner: owner)
+            return true
+        }
+        let working = Int(max(minimumWorking, bytes)), headroom = Int(MDDecoderReservingOutputBytes())
+        guard bytes <= 432 << 20, budget.resizeWorking(owner: owner, bytes: working, outputHeadroom: headroom) || budget.reserveWorking(owner: owner, bytes: working, outputHeadroom: headroom) else {
             (refused, mayFitLater) = (true, bytes + MDDecoderReservingOutputBytes() <= 432 << 20)
             return false
         }
@@ -111,7 +91,7 @@ final class PortableMediaStream {
 
     private func start(_ ignoreEditList: Bool) -> MediaDecodeAnswer {
         var options = MDSessionOptions()
-        options.video = !audio
+        options.video = !kind.isAudio
         options.ignoreEditList = ignoreEditList
         options.workingContext = MDSessionContext(token)
         options.reserveWorking = { context, bytes in
@@ -163,18 +143,10 @@ final class PortableMediaStream {
         }
         budget.materializeWorking(owner: owner)
         if picture != nil { return next() }
-        let words = metadata(session)
+        let words = MDSessionGetInfo(session).words
         guard MediaDecodeInfo(wire: MediaDecodeWire.encode(words)) != nil else { return .init(.rejected) }
         isOpen = true
         return .init(MediaDecodeReply(.opened, info: words))
-    }
-
-    private func metadata(_ session: OpaquePointer) -> [Int64] {
-        let info = MDSessionGetInfo(session)
-        let words = [Int64(info.width), Int64(info.height), Int64(info.sampleRate), Int64(info.channels), info.duration, Int64(info.durationTimescale)]
-            + [info.rotationRadians, info.sampleAspectRatio, info.transformA, info.transformB, info.transformC, info.transformD, info.transformTX, info.transformTY].map(MediaDecodeWire.word)
-            + [1, MediaDecodeWire.word(info.frameRate)]
-        return words
     }
 
     private func next() -> MediaDecodeAnswer {
@@ -185,10 +157,10 @@ final class PortableMediaStream {
         guard Int(status) == MDDecodeFrame else { return .init(Int(status) == MDDecodeBackpressure && mayFitLater ? .busy : Int(status) == MDDecodeEnd && picture == nil ? .ended : .rejected) }
         guard MediaDecodeLimits.acceptsTime(value: frame.pts, timescale: Int64(frame.timescale)),
               frame.duration >= 0, MediaDecodeLimits.acceptsTime(value: frame.duration, timescale: Int64(frame.timescale)) else { return .init(.rejected) }
-        if audio { return sound(session, frame) }
+        if kind.isAudio { return sound(session, frame) }
         guard let surface = surface(session, frame) else { return .init(.rejected) }
         if let picture {
-            guard let info = MediaDecodeInfo(wire: MediaDecodeWire.encode(metadata(session))) else { return .init(.rejected) }
+            guard let info = MediaDecodeInfo(wire: MediaDecodeWire.encode(MDSessionGetInfo(session).words)) else { return .init(.rejected) }
             return surface.thumbnail(info, maximum: CGSize(width: picture.width, height: picture.height)) ?? .init(.rejected)
         }
         lastFrame += 1

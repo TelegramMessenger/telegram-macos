@@ -77,7 +77,7 @@ final class BrowserEmojiStatusAction {
         private func finish(_ error: Failure?, openPremium: Bool = false) {
             finish { window in
                 if openPremium {
-                    AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, nil, nil))
+                    context.showPremium(in: window)
                 } else if error == nil {
                     LoomAppUI.toast(L.emoji.contextSetStatusSuccess, for: window)
                 }

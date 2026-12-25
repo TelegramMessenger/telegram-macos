@@ -52,6 +52,29 @@ final class PortableMovieWriterTests: XCTestCase {
         }
     }
 
+    private final class Sounds: PlatformAACEncoder {
+        let primingFrames: Int64 = 1024
+        private let rate: Double
+        private var frames = 0.0
+        private var packets: Int64 = 0
+
+        init(_ configuration: PlatformAACEncoderConfiguration) { rate = Double(configuration.outputSampleRate) }
+
+        func prepareBuffer(from sampleBuffer: AnyObject) -> PlatformAudioBuffer? { PlatformAudioSampleBuffer(sampleBuffer) }
+
+        func encode(_ buffer: PlatformAudioBuffer) -> [Data]? {
+            frames += Double(buffer.frameCount) * rate / buffer.sampleRate
+            return take(Int64(frames / 1024))
+        }
+
+        func finish() -> [Data]? { frames > 0 ? take(Int64((frames / 1024).rounded(.up)) + 1) : [] }
+
+        private func take(_ count: Int64) -> [Data] {
+            defer { packets = max(packets, count) }
+            return (packets ..< max(packets, count)).map { Data(repeating: 0x21, count: 2 + Int($0 % 3)) }
+        }
+    }
+
     private static let configuration = Data([1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 4, 0x67, 0x64, 0, 1, 0xac, 0xb2, 1, 0, 4, 0x68, 0xeb, 0xec, 0xb2])
     private var url = URL(fileURLWithPath: "")
     private var encoder: Encoder?
@@ -71,7 +94,7 @@ final class PortableMovieWriterTests: XCTestCase {
             },
             sound: {
                 self.asked = $0
-                return PortableAACEncoder(configuration: $0)
+                return Sounds($0)
             },
             sample: { Shot($0, $1) }))
     }
@@ -296,7 +319,7 @@ final class PortableMovieWriterTests: XCTestCase {
 
     func testAnEditedFilmIsExportedToAFile() throws {
         let movies = FixtureMovies(), done = expectation(description: "exported")
-        let encoders = PlatformMovieEncoders(picture: { Encoder($0) }, sound: { PortableAACEncoder(configuration: $0) }, sample: { Shot($0, $1) })
+        let encoders = PlatformMovieEncoders(picture: { Encoder($0) }, sound: { Sounds($0) }, sample: { Shot($0, $1) })
         let editing = PortableMediaEditing.fixture(movies) { PortableMovieWriter($0, $1, encoders) }
         movies.movies["clip"] = FixtureMovies.Movie(frames: 10, size: (64, 48), sounds: [(48_000, 2, 1, { index, channel in Float(sin(Double(index) * 0.05)) * (channel == 0 ? 0.5 : 0.25) })])
         let clip = try XCTUnwrap(editing.trimmedVideo(url: FixtureMovies.url("clip"), start: 0.2, end: 0.7, includeAudio: true))

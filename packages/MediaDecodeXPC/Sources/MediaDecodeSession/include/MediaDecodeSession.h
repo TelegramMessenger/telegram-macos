@@ -140,6 +140,39 @@ void MDSessionReleaseOutput(MDSession *session);
 bool MDSessionSeek(MDSession *session, int64_t value, int32_t timescale);
 void MDSessionClose(MDSession *session);
 
+typedef struct MDEncoder MDEncoder;
+
+typedef struct {
+    int32_t width;
+    int32_t height;
+    int32_t frameRate;
+    int32_t frameRateBase;
+    int32_t keyFrameInterval;
+    int32_t timescale;
+    int32_t bitRate;
+    bool isBT601;
+    bool isFullRange;
+} MDPictureEncoding;
+
+typedef struct {
+    int32_t inputRate;
+    int32_t inputChannels;
+    int32_t rate;
+    int32_t channels;
+    int32_t bitRate;
+} MDSoundEncoding;
+
+MDEncoder *MDEncoderOpenPictures(const MDPictureEncoding *settings);
+MDEncoder *MDEncoderOpenSounds(const MDSoundEncoding *settings);
+int32_t MDEncoderHeaderSize(const MDEncoder *encoder);
+bool MDEncoderCopyHeader(const MDEncoder *encoder, uint8_t *destination, size_t capacity);
+bool MDEncoderWritePicture(MDEncoder *encoder, const uint8_t *planes, int64_t count, int64_t time);
+bool MDEncoderWriteSound(MDEncoder *encoder, const uint8_t *samples, int32_t frames);
+bool MDEncoderFinish(MDEncoder *encoder);
+int32_t MDEncoderRead(MDEncoder *encoder, int64_t *time, bool *isKeyFrame);
+bool MDEncoderCopyPacket(const MDEncoder *encoder, uint8_t *destination, size_t capacity);
+void MDEncoderClose(MDEncoder *encoder);
+
 #ifdef __cplusplus
 }
 #endif

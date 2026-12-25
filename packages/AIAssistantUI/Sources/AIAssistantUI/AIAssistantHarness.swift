@@ -1,7 +1,6 @@
 import InputDataUI
 import Foundation
 import PlatformServices
-import TelegramUtils
 import LocalAgent
 
 extension AIAssistantService {

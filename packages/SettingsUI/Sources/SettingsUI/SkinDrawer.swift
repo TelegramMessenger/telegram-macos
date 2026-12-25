@@ -118,7 +118,7 @@ final class SkinDrawer {
                 if picker.requiresPremium { AppActions.perform(.featureShowPremiumLimit, context, (.accounts(picker.accounts.count), nil)) }
                 else { context.sharedContext.beginNewAuth(testingEnvironment: false) }
             case "profile":
-                AppActions.perform(.settingsPushPeerInfo, context, (context.bindings.rootNavigation(), context.peerId, false))
+                context.openProfile(context.peerId, animated: false)
             case "wallet":
                 if #available(macOS 10.15, *) {
                     AppActions.perform(.settingsWithWalletAvailability, context, { [weak context] available in

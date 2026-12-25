@@ -2,7 +2,7 @@ import Foundation; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
-import PlatformServices; import FoundationUtils; import Colors
+import PlatformServices; import Colors
 
 public final class LoomEmbeddedScreen {
     public let view: LoomView

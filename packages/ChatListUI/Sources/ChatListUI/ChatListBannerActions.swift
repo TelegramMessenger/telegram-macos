@@ -1,3 +1,4 @@
+import FeatureNavigation
 import TelegramCore; import Foundation; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramTheme
@@ -60,7 +61,7 @@ struct ChatListBannerAction: UIChatListTextAction {
 
     static func balance(_ context: any AccountContextProtocol, _ labels: ChatListSlots) -> Self {
         Self(kind: .balance, text: labels.text("title"), info: labels.text("info"), open: {
-            AppActions.perform(.featureShowStarsProlongSubscriptionTopup, context, (context.window, .init(context.myPeer!), 500))
+            context.showStars(.prolongSubscription(.init(context.myPeer!), 500))
         })
     }
 
@@ -71,13 +72,7 @@ struct ChatListBannerAction: UIChatListTextAction {
 
     static func suggestion(_ context: any AccountContextProtocol, id: String, url: String, title: ServerSuggestionInfo.Item.Text, subtitle: ServerSuggestionInfo.Item.Text) -> Self {
         Self(kind: .suggestion, text: title.string, info: subtitle.string, titleEntities: title.entities, infoEntities: subtitle.entities, open: {
-            AppActions.perform(.chatExecuteInAppLink, context, (url.nsstring, { peerId, _, messageId, action in
-                confirmLockdownChatNavigation(context: context, peerId: peerId) {
-                    if let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: messageId) as Any, "action": action as Any]) as? LoomScreenController {
-                        context.bindings.rootNavigation().push(chat)
-                    }
-                }
-            }))
+            context.openLink(url) { peerId, _, messageId, action in context.pushChat(peerId, focus: .init(messageId: messageId), action: action, additional: true) }
         }, close: { _ = context.engine.notices.dismissServerProvidedSuggestion(suggestion: id).start() })
     }
 }

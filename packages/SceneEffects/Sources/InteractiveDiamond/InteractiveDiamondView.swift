@@ -120,7 +120,7 @@ public final class InteractiveDiamondView {
     }
 
     public init(frame frameRect: CGRect) {
-        mount = Hosts.current.layerMount(diamondLayer, frame: frameRect)
+        mount = LayerMount(layer: diamondLayer, frame: frameRect)
         slot.onMove = { [weak self] changed in
             if changed { self?.viewDidMoveToWindow() }
         }

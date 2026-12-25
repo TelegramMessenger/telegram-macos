@@ -142,7 +142,7 @@ public final class ImageDecodeClient {
             #if canImport(CoreGraphics)
             return ImageDecodeDataStorageIdentity(data)
             #else
-            return UInt(truncatingIfNeeded: ImageDecodeSessionState.key(data))
+            return 0
             #endif
         }
 
@@ -154,28 +154,6 @@ public final class ImageDecodeClient {
             return (UInt64(bitPattern: Int64(first.finalize())) | 1, UInt64(bitPattern: Int64(second.finalize())) | 1)
         }()
 
-        private static func fold(_ data: NSData, _ range: Range<Int>, _ words: inout [UInt64], _ state: inout (UInt64, UInt64, UInt64, UInt64)) {
-            let blocks = range.count / 32
-            if words.count < blocks * 4 { words = [UInt64](repeating: 0, count: blocks * 4) }
-            if blocks > 0 { data.getBytes(&words, range: NSRange(location: range.lowerBound, length: blocks * 32)) }
-            for block in 0 ..< blocks {
-                let index = block * 4
-                state.0 = (state.0 ^ words[index]) &* 0x9E3779B97F4A7C15
-                state.1 = (state.1 ^ words[index + 1]) &* 0xC2B2AE3D27D4EB4F
-                state.2 = (state.2 ^ words[index + 2]) &* 0x165667B19E3779F9
-                state.3 = (state.3 ^ words[index + 3]) &* 0x27D4EB2F165667C5
-                state.0 = (state.0 << 31) | (state.0 >> 33)
-                state.1 = (state.1 << 29) | (state.1 >> 35)
-                state.2 = (state.2 << 27) | (state.2 >> 37)
-                state.3 = (state.3 << 33) | (state.3 >> 31)
-            }
-            var tail = [UInt8](repeating: 0, count: range.count - blocks * 32)
-            if !tail.isEmpty { data.getBytes(&tail, range: NSRange(location: range.lowerBound + blocks * 32, length: tail.count)) }
-            var value: UInt64 = 0
-            for byte in tail { value = (value << 8) | UInt64(byte) }
-            state.0 = (state.0 ^ value) &* 0x9E3779B97F4A7C15
-        }
-
         static func digest(_ data: Data) -> Int {
             let edge = 4096
             let window = 64
@@ -186,15 +164,23 @@ public final class ImageDecodeClient {
                 ImageDecodeWords.combine(data, into: &hasher)
                 return hasher.finalize()
             }
-            let bytes = data as NSData
-            var words = [UInt64](repeating: 0, count: edge / 8)
-            var state = (seed.0, seed.1, seed.0 ^ 0x9E3779B97F4A7C15, seed.1 ^ 0xC2B2AE3D27D4EB4F)
-            fold(bytes, 0 ..< edge, &words, &state)
-            fold(bytes, data.count - edge ..< data.count, &words, &state)
             let span = data.count - edge * 2 - window
-            for index in 0 ..< windows {
-                let start = edge + span * index / (windows - 1)
-                fold(bytes, start ..< start + window, &words, &state)
+            var sample = Data(capacity: edge * 2 + window * windows)
+            sample.append(data.prefix(edge))
+            for index in 0 ..< windows { sample.append(data.dropFirst(edge + span * index / (windows - 1)).prefix(window)) }
+            sample.append(data.suffix(edge))
+            var words = [UInt64](repeating: 0, count: sample.count / 8)
+            (sample as NSData).getBytes(&words, length: sample.count)
+            var state = (seed.0, seed.1, seed.0 ^ 0x9E3779B97F4A7C15, seed.1 ^ 0xC2B2AE3D27D4EB4F)
+            for index in stride(from: 0, to: words.count, by: 4) {
+                state.0 = (state.0 ^ words[index]) &* 0x9E3779B97F4A7C15
+                state.1 = (state.1 ^ words[index + 1]) &* 0xC2B2AE3D27D4EB4F
+                state.2 = (state.2 ^ words[index + 2]) &* 0x165667B19E3779F9
+                state.3 = (state.3 ^ words[index + 3]) &* 0x27D4EB2F165667C5
+                state.0 = (state.0 << 31) | (state.0 >> 33)
+                state.1 = (state.1 << 29) | (state.1 >> 35)
+                state.2 = (state.2 << 27) | (state.2 >> 37)
+                state.3 = (state.3 << 33) | (state.3 >> 31)
             }
             hasher.combine(state.0)
             hasher.combine(state.1)
@@ -425,6 +411,7 @@ public final class ImageDecodeClient {
         let client = ImageDecodeClient(cachesResults: false, service: service)
         client.instanceLog = instanceLog
         client.session = session
+        client.payloadKeyForData = payloadKeyForData
         return client
     }
 
@@ -674,7 +661,7 @@ public final class ImageDecodeClient {
         return decodeSynchronouslyWithStatus(data, options: options, payloadKey: &payloadKey, isCancelled: isCancelled, timeout: timeout, retryWhenBusy: retryWhenBusy)
     }
 
-    func decodeSynchronouslyWithStatus(_ data: Data, options: ImageDecodeOptions, payloadKey: inout UInt64?, isCancelled: (() -> Bool)? = nil, timeout: TimeInterval? = nil, retryWhenBusy: Bool = true) -> ImageDecodeOutcome {
+    public func decodeSynchronouslyWithStatus(_ data: Data, options: ImageDecodeOptions, payloadKey: inout UInt64?, isCancelled: (() -> Bool)? = nil, timeout: TimeInterval? = nil, retryWhenBusy: Bool = true) -> ImageDecodeOutcome {
         guard isCancelled?() != true else { return .unavailable }
         guard Self.requestCost(data: data, options: options) != nil else {
             ImageDecodeCacheLookup.recordMiss()
@@ -851,7 +838,7 @@ public final class ImageDecodeClient {
         if Thread.isMainThread, (options.displayColorSpace?.profile.count ?? 0) > ImageDecodeLimits.maximumMainThreadLookupBytes { return nil }
         let optionsKey = OptionsKey(options)
         let indexed = options.sourceIdentity == nil && data.count > ImageDecodeLimits.maximumMainThreadLookupBytes && options.svgSlots.isEmpty
-        if indexed, let key = identityIndex.cacheKey(for: IdentityKey(data: data, options: optionsKey)),
+        if indexed, let key = identityIndex.cacheKey(for: IdentityKey(data: data, options: optionsKey)), key.data == data,
            let result = cache.value(forKey: key) { return result }
         if Thread.isMainThread, options.sourceIdentity == nil || !options.svgSlots.isEmpty {
             guard let cost = Self.requestCost(data: data, options: options), cost <= ImageDecodeLimits.maximumMainThreadLookupBytes else { return nil }

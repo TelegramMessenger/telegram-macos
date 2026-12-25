@@ -1,18 +1,18 @@
 import XCTest
 import AppKit
-import Foundation
-import LoomCore
 import LoomUI
-import PlatformServices; import Colors
 @testable import InlineStickerLayer
 
 final class PeerInfoSpawnEmojiPatternMacTests: XCTestCase {
     func testPatternSpawnsFromTheAvatarCentreOnTheDocumentSpring() throws {
         let pattern = PeerInfoSpawnEmojiPattern(size: CGSize(width: 180, height: 180))
-        pattern.updateLayout(size: pattern.size, transition: .immediate)
-        pattern.animateIn(delay: 0.3)
+        pattern.updateLayout(size: pattern.size)
         let glyphs = try XCTUnwrap(pattern.patternLayer.sublayers)
         XCTAssertEqual(glyphs.count, 32)
+        pattern.alphaOverride = 0.25
+        pattern.updateLayout(size: pattern.size, animated: true)
+        XCTAssertEqual((glyphs.first?.animation(forKey: "loom.mirror.opacity") as? CAKeyframeAnimation)?.values as? [Double], [1, 0.25])
+        pattern.animateIn(delay: 0.3)
         for glyph in glyphs {
             let flight = try XCTUnwrap(glyph.animation(forKey: "loom.mirror.transform") as? CAKeyframeAnimation)
             let start = try XCTUnwrap(flight.values?.first as? NSValue).caTransform3DValue

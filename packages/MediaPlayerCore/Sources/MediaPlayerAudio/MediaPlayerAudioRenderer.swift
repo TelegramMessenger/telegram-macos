@@ -39,6 +39,9 @@ private final class AudioPlayerRendererContext {
     var isOutputStarted: Bool = false
     var idleStopTimer: DispatchWorkItem?
     static let idleStopDelay: Double = 3.0
+    private var silence: SilentPlayback?
+    private var attempt: OutputAttempt?
+    private var retry = OutputRetry()
     
     let bufferContext: AudioPlayerRendererBufferContext
     
@@ -115,7 +118,7 @@ private final class AudioPlayerRendererContext {
             self.cancelIdleStop()
             if self.paused {
                 self.start()
-            } else if self.output == nil {
+            } else if self.output == nil, self.silence == nil {
                 self.openOutput()
             } else if let output = self.output, !self.isOutputStarted {
                 if output.start() {
@@ -139,11 +142,54 @@ private final class AudioPlayerRendererContext {
             }
         }
         self.resumeClockAfterAudioEnd()
+        self.updateSilence()
     }
-    
 
+    private func updateSilence() {
+        guard self.output == nil, self.bufferContext.with({ $0.isPlaying }) else {
+            self.silence = nil
+            self.attempt = nil
+            if self.output == nil { self.retry = OutputRetry() }
+            return
+        }
+        guard self.silence == nil else { return }
+        self.silence = SilentPlayback(queue: audioPlayerRendererQueue.queue) { [weak self] in
+            guard let self else { return }
+            if self.attempt == nil, self.retry.isDue(at: PlatformClock.now) {
+                self.attemptOutput()
+            }
+            self.bufferContext.renderSilence()
+        }
+    }
 
-    
+    private func attemptOutput() {
+        guard self.attempt == nil else { return }
+        let attempt = OutputAttempt()
+        self.attempt = attempt
+        let (audio, format, speed, gain) = (self.audio, self.format, self.baseRate, perceptualAudioGain(for: self.volume))
+        DispatchQueue.global().async { [weak self] in
+            let output = audio.makeOutput(format, speed: speed, gain: gain, source: attempt)
+            let isStarted = output?.start() ?? false
+            if !isStarted { output?.close() }
+            audioPlayerRendererQueue.queue.async {
+                guard let self, self.attempt === attempt else {
+                    DispatchQueue.global().async { output?.close() }
+                    return
+                }
+                self.attempt = nil
+                self.retry.hasOpened(at: PlatformClock.now)
+                if isStarted, let output {
+                    (self.output, self.isOutputStarted) = (output, true)
+                    output.setSpeed(self.baseRate)
+                    output.setVolume(perceptualAudioGain(for: self.volume))
+                    attempt.play(self.bufferContext)
+                    self.updateSilence()
+                }
+                if attempt.missedChange { self.outputChanged() }
+            }
+        }
+    }
+
     private func scheduleIdleStop() {
         guard self.idleStopTimer == nil, self.output != nil, self.isOutputStarted else { return }
         let timer = DispatchWorkItem { [weak self] in
@@ -188,6 +234,7 @@ private final class AudioPlayerRendererContext {
                 context.notifiedLowWater = false
                 context.overflowData = Data()
                 context.overflowDataMaxChannelSampleIndex = 0
+                context.playedInSilence = false
                 if self.isOutputStarted, case .paused = context.state, context.clock.rate != 0 {
                     context.clock.setRate(0)
                 }
@@ -232,6 +279,8 @@ private final class AudioPlayerRendererContext {
     private func openOutput() {
         assert(audioPlayerRendererQueue.isCurrent)
         
+        guard SilentPlayback.count == 0 else { return self.attemptOutput() }
+        defer { self.retry.hasOpened(at: PlatformClock.now) }
         if self.output == nil {
             self.output = self.audio.makeOutput(format, speed: self.baseRate, gain: perceptualAudioGain(for: self.volume), source: self.bufferContext)
         }
@@ -253,6 +302,12 @@ private final class AudioPlayerRendererContext {
     func outputChanged() {
         assert(audioPlayerRendererQueue.isCurrent)
         guard !self.paused else { return }
+        self.retry.hurry()
+        guard self.silence == nil else {
+            self.attempt?.missedChange = true
+            return
+        }
+        let waits = self.isOutputStarted && !self.isOutputRunning && !self.retry.isDue(at: PlatformClock.now)
         self.closeOutput(clearBuffer: false)
         self.paused = true
         let resume = self.bufferContext.with { context -> Bool in
@@ -264,8 +319,13 @@ private final class AudioPlayerRendererContext {
             return true
         }
         if resume {
-            self.start()
+            if waits {
+                self.paused = false
+            } else {
+                self.start()
+            }
         }
+        self.updateSilence()
     }
 
     private func closeOutput(clearBuffer: Bool = true) {
@@ -450,7 +510,7 @@ public final class MediaPlayerAudioRenderer {
 
         outputObservers = [AudioNotification.audioOutputDeviceDidChange, .mixStereo].map { change in
             NotificationCenter.default.addObserver(forName: change.notificationName, object: nil, queue: nil) { [weak self] _ in
-                self?.withContext { $0.outputChanged() }
+                audioPlayerRendererQueue.queue.async { self?.context?.outputChanged() }
             }
         }
     }

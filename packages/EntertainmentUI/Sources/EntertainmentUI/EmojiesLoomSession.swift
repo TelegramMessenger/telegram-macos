@@ -454,7 +454,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
 
     func viewSet(packId: String) {
         guard let section = pack(packId) else { return }
-        LoomScreens.present(stickerSetScreen(context: context, [.emoji(.name(section.info.shortName))]), for: context.window)
+        context.showStickerPacks([.emoji(.name(section.info.shortName))])
     }
 
     private func prepareInstall(_ key: String) -> (StickerPackCollectionInfo, [StickerPackItem]?, Int)? {

@@ -25,7 +25,7 @@ let portableOnly = true
 #endif
 
 let package: Package
-if !portableOnly {
+if !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
 package = Package(
     name: "ChatDrawnRows", platforms: [.macOS(.v10_13)], products: [
         .library(name: "ChatDrawnRows", targets: ["ChatDrawnRows"]),
@@ -35,7 +35,7 @@ package = Package(
         loom,
         .package(path: "../LoomTelegram"), .package(path: "../SharedCore"), .package(path: "../ChatCore"), .package(path: "../TelegramHelpers"),
         .package(path: "../TelegramMedia"), .package(path: "../OnDeviceSpeech"), .package(path: "../ChatHistoryModel"), .package(path: "../ChatModeTypes"),
-        .package(path: "../DocumentXPC"), .package(path: "../HostedRows"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
+        .package(path: "../DocumentXPC"), .package(path: "../FeatureNavigation"), .package(path: "../HostedRows"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
         .package(path: "../InputTextView"), .package(path: "../InstantPageRendering"), .package(path: "../LocalAnimations"),
         .package(path: "../TelegramContext"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
         .package(path: "../UniqueGiftBackground"),
@@ -44,7 +44,7 @@ package = Package(
     targets: drawnTargets + [
         .target(name: "ChatDrawnRows", dependencies: [
             "BubbleText", "ChatDrawnRules", "LinkProgressHit", "RichMessageLayout", "LoomTelegram", "SharedCore", "ChatCore", "TelegramHelpers", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatModeTypes",
-            "DocumentXPC", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "LocalAnimations",
+            "DocumentXPC", "FeatureNavigation", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "LocalAnimations",
             "TelegramContext", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground", .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
         ]),

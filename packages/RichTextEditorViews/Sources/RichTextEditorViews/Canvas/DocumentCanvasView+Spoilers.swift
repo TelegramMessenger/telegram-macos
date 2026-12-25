@@ -122,6 +122,7 @@ extension DocumentCanvasSession {
             else {
                 let effect = spoilerEffectProvider?(bounding.size) ?? DefaultSpoilerEffect(frame: CGRect(origin: .zero, size: bounding.size))
                 let h = HostedSpoilerDust(effect: effect)
+                effect.surface.allowsHitTest = { _ in false }
                 spoilerDustViews[run.key] = h; spoilerOverlay.addSubview(effect.surface); hosted = h
             }
             let localLine = run.canvasLineRects.map { $0.offsetBy(dx: -bounding.minX, dy: -bounding.minY) }

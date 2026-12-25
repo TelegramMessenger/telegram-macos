@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Colors; import Foundation; import LoomCore; import LoomSignalBridge; import LoomUI; import PlatformServices
 import struct RichTextEditorCore.Document
 import RichTextEditorCore
 
@@ -131,8 +131,7 @@ final class DocumentCanvasSession: DocumentEditor {
         return boxes.compactMap { $0 as? TableBlockBox }.first { $0.frame.contains(point) && $0.maxScrollX > 0 }
     }
 
-    @_implements(LoomDocumentTextInput, handleKey(_:))
-    func handleDocumentKey(_ event: some LoomInputEvent) -> Bool {
+    func handleKey(_ event: LoomPlatformEvent) -> Bool {
         guard LoomView.keyName(event) == "return" else { return false }
         insertReturn(leavingBlock: event.eventModifiers.contains(.shift))
         return true
@@ -169,8 +168,16 @@ final class DocumentCanvasSession: DocumentEditor {
     var onCodeCopied: (() -> Void)?
     var onCodeHeaderClicked: (() -> Void)?
 
-    private var clipViewBoundsObserver: NSObjectProtocol?
-    private weak var observedClipView: AnyObject?
+    private(set) var scrolledRect: CGRect? {
+        didSet {
+            guard scrolledRect != oldValue else { return }
+            cullEmojiLayers()
+            cullMediaBlockViews()
+            if !projectedViewport.contains(visibleRect) { refreshContextualPaint() }
+        }
+    }
+
+    private var visibleRect: CGRect { scrolledRect ?? (view.visibleRect.isEmpty ? bounds : view.visibleRect) }
 
     override init(mapper: AttributedStringMapper = AttributedStringMapper()) {
         view = LoomView(document: LoomCore.Document(nodes: [Node(kind: .spacer)]), trust: .app, usesContextInk: true)
@@ -180,11 +187,11 @@ final class DocumentCanvasSession: DocumentEditor {
         view.documentTextInput = self
         view.onKeyboardFocus = { [weak self] focused in self?.focusChanged(focused) }
         view.onHostLayout = { [weak self] in self?.layout() }
-        view.onHostPrimaryPointer = { [weak self] event, _ in (event as? PlatformInputEvent).map { self?.handlePointer($0) == true } ?? false }
-        view.onHostScrollWheel = { [weak self] event in (event as? PlatformInputEvent).map { self?.handleScroll($0) == true } ?? false }
+        view.onHostPrimaryPointer = { [weak self] event, _ in event.platformEvent.map { self?.handlePointer($0) == true } ?? false }
+        view.onHostScrollWheel = { [weak self] event in event.platformEvent.map { self?.handleScroll($0) == true } ?? false }
+        view.onVisibleRectChange = { [weak self] in self?.scrolledRect = $0.isEmpty ? nil : $0 }
         view.onWindowChange = { [weak self] change in
             guard case .attachment = change else { return }
-            self?.updateScrollBoundsObserver()
             self?.updateEmojiWindowObservers()
             self?.refreshContextualPaint()
         }
@@ -194,30 +201,6 @@ final class DocumentCanvasSession: DocumentEditor {
             self?.refreshContextualPaint()
         }
         view.onHostAppearanceChange = { [weak self] in self?.refreshContextualPaint() }
-    }
-
-    private func updateScrollBoundsObserver() {
-        let clipView = view.enclosingScrollView?.contentView
-        if clipView === observedClipView {
-            return
-        }
-        if let observer = clipViewBoundsObserver {
-            NotificationCenter.default.removeObserver(observer)
-            clipViewBoundsObserver = nil
-        }
-        observedClipView = clipView
-        guard let clipView else { return }
-        clipView.postsBoundsChangedNotifications = true
-        clipViewBoundsObserver = NotificationCenter.default.addObserver(
-            forName: Notification.Name("NSViewBoundsDidChangeNotification"),
-            object: clipView,
-            queue: nil
-        ) { [weak self] _ in
-            guard let self else { return }
-            self.cullEmojiLayers()
-            self.cullMediaBlockViews()
-            if !self.projectedViewport.contains(self.view.visibleRect) { self.refreshContextualPaint() }
-        }
     }
 
     private var emojiWindowObservers: [NSObjectProtocol] = []
@@ -241,9 +224,6 @@ final class DocumentCanvasSession: DocumentEditor {
 
     deinit {
         emojiWindowObservers.forEach { NotificationCenter.default.removeObserver($0) }
-        if let observer = clipViewBoundsObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
         for hosted in mediaBlockViews.values { mediaBlockViewWillRemove?(hosted) }
         for hosted in mediaGroupTileViews.values { mediaBlockViewWillRemove?(hosted) }
         for hosted in mediaControlsViews.values { hosted.view.removeFromSuperview() }
@@ -251,7 +231,6 @@ final class DocumentCanvasSession: DocumentEditor {
     }
 
     func layout() {
-        updateScrollBoundsObserver()
         let contentHeight = layoutBlocks()
         if let overlay = _emojiOverlay, overlay.frame != bounds { overlay.frame = bounds }
         syncEmojiViews()
@@ -303,7 +282,7 @@ final class DocumentCanvasSession: DocumentEditor {
 
     private func refreshContextualPaint() {
         guard !bounds.isEmpty else { return }
-        let visible = view.visibleRect.isEmpty ? bounds : view.visibleRect
+        let visible = visibleRect
         let viewport = CGRect(x: bounds.minX, y: visible.minY - 80, width: bounds.width, height: visible.height + 160)
         projectedViewport = viewport
         view.effectiveAppearance.performAsCurrentDrawingAppearance {

@@ -24,16 +24,8 @@ extension HTMLBubbleRenderMount {
 
 extension LoomView {
     var isWidgetExposed: Bool {
-        guard let window, Platform.current.application.windowState(window).isVisible else { return false }
-        if let clip = enclosingScrollView?.contentView { return bounds.intersects(convert(clip.bounds, from: clip)) }
+        guard let window = hostWindow, Platform.current.application.windowState(window).isVisible else { return false }
         return !exposedBounds.isEmpty
-    }
-
-    func observeWidgetScroll(_ changed: @escaping () -> Void) -> [NSObjectProtocol] {
-        guard let clip = enclosingScrollView?.contentView else { return [] }
-        let center = NotificationCenter.default
-        return [center.addObserver(forName: Self.boundsDidChangeNotification, object: clip, queue: nil) { _ in changed() }]
-            + (clip.documentView.map { [center.addObserver(forName: Self.frameDidChangeNotification, object: $0, queue: nil) { _ in changed() }] } ?? [])
     }
 }
 
@@ -55,7 +47,7 @@ public enum HTMLBubbleView {
 
     static func makeScreen(frame: CGRect, placeholder: Bool, directRenderer: Bool = false, media: LoomNativeControlFactory? = nil) -> LoomEmbeddedScreen? {
         LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame,
-                           state: ["placeholder": .bool(placeholder), "directRenderer": .bool(directRenderer)], media: media, rendersInitially: placeholder)
+                           state: ["placeholder": .bool(placeholder), "directRenderer": .bool(directRenderer), "runs": .bool(HTMLWidgetSystem.runsWidgets)], media: media, rendersInitially: placeholder)
     }
 }
 
@@ -64,7 +56,7 @@ final class HTMLSnapshotLayer: LoomLayerProvider {
     var image: HTMLTwidgetSnapshot? {
         didSet {
             guard image !== oldValue else { return }
-            if let image { image.install(in: layer) } else { layer.sublayers = nil }
+            HTMLWidgetSystem.show(image, in: self)
         }
     }
 

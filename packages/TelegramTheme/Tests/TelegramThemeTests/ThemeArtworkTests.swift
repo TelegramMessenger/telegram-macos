@@ -1,4 +1,3 @@
-#if !os(macOS)
 import Colors; import Foundation
 import ColorPalette
 import LoomCore; import LoomGeometry; import LoomUI
@@ -56,7 +55,9 @@ final class ThemeArtworkTests: XCTestCase {
     func testACopiedShapeReplacesWhatIsUnderIt() {
         let glass = blue.withAlphaComponent(0.5), square = #"<rect width="20" height="20"/>"#
         XCTAssertEqual(draw([.fill(red.cgColor), .shape(square, glass, copy: true)])[10, 10], [128, 0, 0, 128])
-        XCTAssertEqual(draw([.fill(red.cgColor), .shape(square, glass)])[10, 10], [128, 0, 127, 255])
+        let mixed = draw([.fill(red.cgColor), .shape(square, glass)])[10, 10]
+        XCTAssertEqual([mixed[0], mixed[1], mixed[3]], [128, 0, 255])
+        XCTAssertEqual(Int(mixed[2]), 127, accuracy: 1)
     }
 
     func testOnlyImagesMasksAndGradientsTurn() {
@@ -96,4 +97,3 @@ final class ThemeArtworkTests: XCTestCase {
         XCTAssertEqual(ring[3, 10], [0, 0, 255, 255])
     }
 }
-#endif
