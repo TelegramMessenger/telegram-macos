@@ -71,13 +71,20 @@ final class StartFolder {
 enum StartAccounts {
     struct AlreadyRunning: Error, CustomStringConvertible { let description = "Telegram is already running with this folder" }
 
+    static func accessChallenge(_ key: AppEncryptionParameters) -> AccountManagerAccessChallenge {
+        AccountManagerAccessChallenge(prepare: { _ in }, resolve: { _, _ in
+            let challenge: PostboxAccessChallengeData = key.hasPasscode() ? .plaintextPassword(value: "") : .none
+            return challenge
+        }, finishInitialization: {})
+    }
+
     static func open(_ folder: StartFolder, encryption: ValueBoxEncryptionParameters, usesTestServers: Bool) -> StartShared {
         let root = folder.url.path, key = folder.key
         initializeAccountManagement()
         MediaRenderHooks.install(MediaRenderHooks())
         prepareAccountMedia()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { _, _ in key.hasPasscode() ? .plaintextPassword(value: "") : .none }, finishInitialization: {}), encryptionParameters: encryption)
+                                                                  accessChallenge: accessChallenge(key), encryptionParameters: encryption)
         let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
         ApiEnvironment.systemDeviceModel = Platform.current.application.deviceModelName
         let network = NetworkInitializationArguments(
