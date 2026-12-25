@@ -7,7 +7,7 @@ python3 -B tools/package-app/package.py --tree <package> <new folder>
 ```
 
 - **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. It checks that every program and library is built for the machine's processor and that each DLL they import is in the package or part of Windows, and names the one that is missing.
-- **Linux** makes `<new folder>.tar.gz`, started with `Telegram`. The third-party libraries are in `lib`; the machine provides glibc and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none. The programs and libraries look for libraries only in the package: `package.py` rewrites the folders that the linker wrote into them. A link, or a library that would come from outside, stops the packaging.
+- **Linux** makes `<new folder>.tar.gz`, started with `Telegram`. The third-party libraries are in `lib`; the machine provides glibc and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none. The programs and libraries look for libraries only in the package: `package.py` rewrites the folders that the linker wrote into them. A link, or a library that would come from outside, stops the packaging. With `--oldest-system` it also stops when a program or library of the package needs a newer glibc or libstdc++ than the app promises in `package.json`, and names the file and the version. A package needs what its build machine has, so build one for older systems on an older system, as [the app of TelegramHost](../../packages/TelegramHost/README.md#for-older-systems) does with [ubuntu-22.04.Dockerfile](ubuntu-22.04.Dockerfile).
 
 The package holds an `Info.plist` next to the program, where `Bundle.main` finds it on Linux, so that the app knows its version. `app_information` reads the values where the Mac app keeps them: `CFBundleVersion` in `Telegram-Mac/Info.plist`, `CFBundleShortVersionString` as `MARKETING_VERSION` of the Telegram target in `Telegram.xcodeproj` and `SOURCE` in `Telegram-Mac/Release.xcconfig`, or `Debug.xcconfig` for a debug build. The files are looked for in the nearest folder at or above `--tree`. A value that is missing, or that differs between two configurations, stops the packaging. `packages/TelegramHost/build.py` uses the same function.
 
@@ -34,6 +34,7 @@ A `package.json` in `--tree` names what goes in:
 | `licenses` | Files to add: the name in the package and the source, which may hold `*` |
 | `prebuilt` | Libraries that come along when their variable names a folder, and under `linux` the ones and the programs only Linux has |
 | `smoke` | The arguments for `--smoke` |
+| `oldest` | The oldest `GLIBC` and `GLIBCXX` the package starts with, for `--oldest-system`. Linux only |
 
 The app has to understand `--compile <folder>`, `--root <folder>` and `--shot <file>`.
 

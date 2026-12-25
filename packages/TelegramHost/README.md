@@ -62,7 +62,22 @@ The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md
 python3 -B tools/package-app/package.py --tree packages/TelegramHost Telegram-linux-x86_64
 ```
 
-This makes the folder `Telegram-linux-x86_64` and `Telegram-linux-x86_64.tar.gz` beside it: the program with the helpers that `build.py` builds, the strings of every language, the animations, the data and the libraries, all as real files. Unpack it anywhere and start `Telegram`; the machine needs a glibc at least as new as that of the build machine, a Vulkan driver and fonts. `./add-to-menu` puts it into the menu of the desktop, for the place where the folder lies. [`package.py`](../../tools/package-app/README.md) stages the engine in `.build/engine`, or in the folder that `TELEGRAM_ENGINE` names, and runs `build.py`. `package.json` here names what else goes in.
+This makes the folder `Telegram-linux-x86_64` and `Telegram-linux-x86_64.tar.gz` beside it: the program with the helpers that `build.py` builds, the strings of every language, the animations, the data and the libraries, all as real files. Unpack it anywhere and start `Telegram`; the machine needs a glibc and a libstdc++ at least as new as those of the build machine, a Vulkan driver and fonts. `./add-to-menu` puts it into the menu of the desktop, for the place where the folder lies. [`package.py`](../../tools/package-app/README.md) stages the engine in `.build/engine`, or in the folder that `TELEGRAM_ENGINE` names, and runs `build.py`. `package.json` here names what else goes in.
+
+### For older systems
+
+A package built on Ubuntu 24.04 needs glibc 2.39, which Debian 12 and Ubuntu 22.04 don't have. Build the package that you give to others on Ubuntu 22.04, with the image of [ubuntu-22.04.Dockerfile](../../tools/package-app/ubuntu-22.04.Dockerfile). It has Swift for Ubuntu 22.04, clang 18 from apt.llvm.org, newer CMake and Meson than the system's, and Rust. The package needs glibc 2.35 and `GLIBCXX_3.4.30`, which Ubuntu 22.04 and Debian 12 have.
+
+The PipeWire headers in the image come from Ubuntu 24.04: the call library doesn't compile against those of PipeWire 0.3.48 in 22.04. No PipeWire library goes into the package; the calls load the one of the system when they need it, and every function they ask it for is in 0.3.48.
+
+After the submodule steps above, in a checkout without build folders of another system:
+
+```sh
+docker build -t telegram-linux - < tools/package-app/ubuntu-22.04.Dockerfile
+docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v "$PWD:$PWD" -w "$PWD" telegram-linux python3 -B tools/package-app/package.py --tree packages/TelegramHost --oldest-system Telegram-linux-x86_64
+```
+
+`--oldest-system` stops the packaging and names each file that needs a newer glibc or libstdc++ than `oldest` in `package.json`.
 
 ## On macOS
 

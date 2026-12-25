@@ -21,5 +21,6 @@
     "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE"
   },
   "desktop": {"entry": "telegram.desktop", "icon": "../../Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png"},
-  "smoke": ["--open", "settings.general"]
+  "smoke": ["--open", "settings.general"],
+  "oldest": {"GLIBC": "2.35", "GLIBCXX": "3.4.30"}
 }

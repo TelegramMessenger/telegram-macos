@@ -31,6 +31,27 @@ def linux_program(folders, tag=package.DT_RUNPATH, base=0x400000):
     return header + segments + entries + strings
 
 
+def linux_needing(*libraries, weak=(), base=0x400000):
+    strings, names = bytearray(b"\0"), {}
+    for name in (*(name for _, versions in libraries for name in versions), *(library for library, _ in libraries)):
+        names[name] = len(strings)
+        strings += name.encode() + b"\0"
+    records = bytearray()
+    for index, (library, versions) in enumerate(libraries):
+        following = 0 if index == len(libraries) - 1 else 16 * (len(versions) + 1)
+        records += struct.pack("<HHIII", 1, len(versions), names[library], 16, following)
+        for place, name in enumerate(versions):
+            records += struct.pack("<IHHII", 0, 2 if name in weak else 0, 2, names[name], 0 if place == len(versions) - 1 else 16)
+    header = b"\x7fELF\x02\x01\x01".ljust(32, b"\0") + struct.pack("<Q", 64) + bytes(14) + struct.pack("<HH", 56, 2) + bytes(6)
+    dynamic, table = 64 + 2 * 56, 64 + 2 * 56 + 4 * 16
+    needed = table + len(strings)
+    size = needed + len(records)
+    segments = struct.pack("<IIQQQQQQ", package.PT_LOAD, 0, 0, base, base, size, size, 1)
+    segments += struct.pack("<IIQQQQQQ", package.PT_DYNAMIC, 0, dynamic, base + dynamic, base + dynamic, 64, 64, 8)
+    entries = struct.pack("<qQqQqQqQ", package.DT_STRTAB, base + table, package.DT_VERNEED, base + needed, package.DT_VERNEEDNUM, len(libraries), 0, 0)
+    return header + segments + entries + bytes(strings) + bytes(records)
+
+
 def ldd(*lines):
     return "".join(f"\t{line} (0x00007f0000000000)\n" for line in lines)
 
@@ -85,6 +106,54 @@ class LinuxLibraryTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as stopped:
                 package.collect_libraries(Path(scratch), ["App"], [])
             self.assertEqual(str(stopped.exception), "App needs libmissing.so.1")
+
+
+class OldestSystemTests(unittest.TestCase):
+    OLDEST = {"GLIBC": "2.35", "GLIBCXX": "3.4.30"}
+
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.output = Path(scratch.name)
+        (self.output / "lib").mkdir()
+
+    def put(self, name, *libraries, **options):
+        (self.output / name).write_bytes(linux_needing(*libraries, **options))
+
+    def refused(self):
+        with self.assertRaises(SystemExit) as stopped:
+            package.check_versions(self.output, self.OLDEST)
+        return str(stopped.exception).splitlines()
+
+    def test_versions_of_every_needed_library_are_read(self):
+        data = linux_needing(("libc.so.6", ["GLIBC_2.2.5", "GLIBC_2.34"]), ("libstdc++.so.6", ["GLIBCXX_3.4.30"]))
+        self.assertEqual(list(package.needed_versions(data)), ["GLIBC_2.2.5", "GLIBC_2.34", "GLIBCXX_3.4.30"])
+        self.assertEqual(list(package.needed_versions(linux_program("$ORIGIN"))), [])
+
+    def test_the_promised_versions_and_older_ones_pass(self):
+        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.35", "GLIBC_2.2.5", "GLIBC_PRIVATE"]), ("libstdc++.so.6", ["GLIBCXX_3.4.30", "CXXABI_1.3.15"]))
+        self.put("lib/libold.so", ("libc.so.6", ["GLIBC_2.4"]))
+        (self.output / "Info.plist").write_text("not a program")
+        package.check_versions(self.output, self.OLDEST)
+
+    def test_each_file_that_needs_more_is_named_with_its_newest_version(self):
+        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.38", "GLIBC_2.39", "GLIBC_2.4"]))
+        self.put("lib/libnew.so", ("libstdc++.so.6", ["GLIBCXX_3.4.31", "GLIBCXX_3.4.9"]))
+        self.assertEqual(self.refused(), [
+            "Telegram.bin asks for GLIBC_2.39, and the package promises to start with GLIBC_2.35",
+            "lib/libnew.so asks for GLIBCXX_3.4.31, and the package promises to start with GLIBCXX_3.4.30",
+        ])
+
+    def test_compact_relocations_need_glibc_2_36(self):
+        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_ABI_DT_RELR", "GLIBC_2.4"]))
+        self.assertEqual(self.refused(), ["Telegram.bin asks for GLIBC_ABI_DT_RELR, and the package promises to start with GLIBC_2.35"])
+
+    def test_a_weak_version_does_not_stop_the_loader(self):
+        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.39", "GLIBC_2.34"]), weak=("GLIBC_2.39",))
+        package.check_versions(self.output, self.OLDEST)
+
+    def test_the_app_promises_debian_12_and_ubuntu_22_04(self):
+        self.assertEqual(json.loads((HOST / "package.json").read_text("utf-8"))["oldest"], self.OLDEST)
 
 
 class RuntimeTests(unittest.TestCase):

@@ -33,6 +33,7 @@ WINDOWS_SET = re.compile(r"(?:api|ext)-ms-.*\.dll")
 SYSTEM_LIBRARIES = ("ld-linux", "libc.", "libm.", "libdl.", "libpthread.", "librt.", "libresolv.", "libgcc_s.", "libstdc++.", "libasound.")
 INFORMATION = ("Telegram-Mac/Info.plist", "Telegram-Mac/{}.xcconfig", "Telegram.xcodeproj/project.pbxproj")
 PT_LOAD, PT_DYNAMIC, DT_STRTAB, DT_RPATH, DT_RUNPATH = 1, 2, 5, 15, 29
+DT_VERNEED, DT_VERNEEDNUM, VER_FLG_WEAK = 0x6FFFFFFE, 0x6FFFFFFF, 2
 BESIDE, AMONG = "$ORIGIN:$ORIGIN/lib", "$ORIGIN"
 LAUNCHER = """#!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
@@ -65,9 +66,9 @@ def packed(program):
     return f"{program}.bin" if SYSTEM == "Linux" and program == "Telegram" else program
 
 
-def search_paths(data):
+def dynamic_section(data):
     if data[:6] != b"\x7fELF\x02\x01":
-        return []
+        return [], None
     table, = struct.unpack_from("<Q", data, 32)
     size, count = struct.unpack_from("<HH", data, 54)
     segments = [struct.unpack_from("<I4xQQ8xQ", data, table + size * index) for index in range(count)]
@@ -78,12 +79,59 @@ def search_paths(data):
         if not tag:
             break
         entries.append((at, tag, value))
+
+    def offset(address):
+        return next(place + address - loaded for kind, place, loaded, length in segments if kind == PT_LOAD and loaded <= address < loaded + length)
+
+    return entries, offset
+
+
+def search_paths(data):
+    entries, offset = dynamic_section(data)
     listed = [(at, value) for at, tag, value in entries if tag in (DT_RPATH, DT_RUNPATH)]
     if not listed:
         return []
-    strings = next(value for _, tag, value in entries if tag == DT_STRTAB)
-    strings += next(place - address for kind, place, address, length in segments if kind == PT_LOAD and address <= strings < address + length)
+    strings = offset(next(value for _, tag, value in entries if tag == DT_STRTAB))
     return [(at, strings + value) for at, value in listed]
+
+
+def needed_versions(data):
+    entries, offset = dynamic_section(data)
+    values = {tag: value for _, tag, value in entries}
+    if DT_VERNEED not in values:
+        return
+    strings, record = offset(values[DT_STRTAB]), offset(values[DT_VERNEED])
+    for _ in range(values[DT_VERNEEDNUM]):
+        _, count, _, first, following = struct.unpack_from("<HHIII", data, record)
+        place = record + first
+        for _ in range(count):
+            _, flags, _, name, step = struct.unpack_from("<IHHII", data, place)
+            if not flags & VER_FLG_WEAK:
+                yield data[strings + name:data.index(0, strings + name)].decode()
+            place += step
+        record += following
+
+
+def check_versions(output, oldest):
+    refused = []
+    for path in sorted(output.rglob("*")):
+        if not path.is_file():
+            continue
+        with path.open("rb") as file:
+            if file.read(4) != b"\x7fELF":
+                continue
+        newest = {}
+        for name in needed_versions(path.read_bytes()):
+            family, _, number = name.partition("_")
+            if name == "GLIBC_ABI_DT_RELR":
+                number = "2.36"
+            if family in oldest and re.fullmatch(r"[\d.]+", number):
+                newest[family] = max(newest.get(family, (numbers(number), name)), (numbers(number), name))
+        for family, (number, name) in sorted(newest.items()):
+            if number > numbers(oldest[family]):
+                refused.append(f"{path.relative_to(output).as_posix()} asks for {name}, and the package promises to start with {family}_{oldest[family]}")
+    if refused:
+        sys.exit("\n".join(refused))
 
 
 def library_folders(path):
@@ -448,6 +496,7 @@ class App:
         self.smoke = description["smoke"]
         self.data = description.get("data", [])
         self.desktop = description.get("desktop")
+        self.oldest = description.get("oldest")
         self.programs = [PROGRAM(name) for name in description["programs"]]
         self.prebuilt = []
         self.helpers = []
@@ -538,6 +587,7 @@ def main():
     parser.add_argument("--tree", type=Path, default=Path.cwd(), help="the Swift package to build, with a package.json that names its parts (the current folder)")
     parser.add_argument("--configuration", choices=("debug", "release"), default="release", help="how the programs are built (release)")
     parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it with an empty data folder and check its screenshot; it never signs in, and on Linux it has no network where unshare allows that")
+    parser.add_argument("--oldest-system", action="store_true", help="Linux: stop when a file of the package needs a newer glibc or libstdc++ than \"oldest\" in package.json names")
     options = parser.parse_args()
     for tool, hint in TOOLS.items():
         if shutil.which(tool) is None:
@@ -545,6 +595,8 @@ def main():
     app = App(options.tree.resolve())
     if app.script and SYSTEM != "Linux":
         sys.exit(f"{app.script.name} builds no package for {SYSTEM} yet: only Linux is packed this way")
+    if options.oldest_system and (SYSTEM != "Linux" or not app.oldest):
+        sys.exit('--oldest-system is for Linux and an app whose package.json names "oldest"')
     if not app.script:
         check_assembler(app.assembled)
     check_paths(app.tree, tempfile.gettempdir())
@@ -566,6 +618,8 @@ def main():
         collect_libraries(output, programs, app.libraries())
         relocate(output, programs)
         check_package(output, programs)
+        if options.oldest_system:
+            check_versions(output, app.oldest)
     if app.resources:
         run(output / launched(app.programs), "--compile", output / app.resources)
     kind = {"Windows": "zip", "Linux": "gztar"}.get(SYSTEM)
