@@ -72,9 +72,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1197 | Legend | 25 | 12 | 31 |
 | 34 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 35 | [@le-sanzhar](https://github.com/le-sanzhar) | 1123 | Legend | 16 | 10 | 259 |
-| 36 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 37 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 38 | [@amrual](https://github.com/amrual) | 1029 | Legend | 23 | 5 | 191 |
+| 36 | [@amrual](https://github.com/amrual) | 1067 | Legend | 24 | 5 | 191 |
+| 37 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 38 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 39 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 40 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 41 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 947 | Legend | 25 | 7 | 314 |
