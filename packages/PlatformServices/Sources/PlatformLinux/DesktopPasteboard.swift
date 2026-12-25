@@ -28,7 +28,7 @@ public final class DesktopPasteboard: PlatformPasteboard {
         }
         var contents: [DesktopClipboardContent] {
             links.contents + declared.filter { $0 != .url }.flatMap { type in
-                data[type].map { DesktopClipboardFormat.contents($0, for: type) } ?? []
+                DesktopClipboardFormat.contents(data[type], for: type)
             }
         }
 
