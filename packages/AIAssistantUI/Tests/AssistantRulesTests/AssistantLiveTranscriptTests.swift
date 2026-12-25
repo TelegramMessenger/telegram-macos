@@ -66,6 +66,57 @@ final class AssistantLiveTranscriptTests: XCTestCase {
         XCTAssertTrue(live.endedContext.hasSuffix("a b"))
     }
 
+    func testStopDrainsQueuedAndFinalChunksAfterUnlock() {
+        let chunks = AssistantLiveTranscript.Chunks<String>()
+        var locked = true
+        var released = 0
+        var chat: [String] = []
+        func recognize(_ text: String) -> Bool {
+            guard !locked else { return false }
+            chat.append(say(text, at: Double(chat.count * 7)))
+            return true
+        }
+        chunks.add("First.", process: recognize)
+        var queued = ["Second."]
+        func stop() { queued.append("Last.") }
+        stop()
+        live.card.ended = Date()
+        let attachment = { [live] in live.endedContext }
+        for chunk in queued { chunks.add(chunk, process: recognize) }
+        chunks.finish(process: recognize) { released += 1 }
+        XCTAssertEqual(attachment(), "")
+        XCTAssertEqual(released, 0)
+        locked = false
+        chunks.resume(process: recognize)
+        chunks.resume(process: recognize)
+        XCTAssertEqual(chat, ["1 First.", "1 First. Second.", "1 First. Second. Last."])
+        XCTAssertEqual(attachment(), "[00:00] Anna: First. Second. Last.")
+        XCTAssertEqual(released, 1)
+    }
+
+    func testFinishRetriesDeferredAudioWhenAccessHasReturned() {
+        let chunks = AssistantLiveTranscript.Chunks<String>()
+        chunks.add("Goodbye.", process: { _ in false })
+        var released = false
+        chunks.finish(process: { text in
+            self.say(text, at: 55)
+            return true
+        }) { released = true }
+        XCTAssertEqual(live.endedContext, "[00:55] Anna: Goodbye.")
+        XCTAssertTrue(released)
+    }
+
+    func testDetachingWhileLockedReleasesPendingAudio() {
+        var released = false
+        do {
+            let chunks = AssistantLiveTranscript.Chunks<String>()
+            chunks.add("Last.", process: { _ in false })
+            chunks.finish(process: { _ in false }) { released = true }
+            withExtendedLifetime(chunks) { XCTAssertFalse(released) }
+        }
+        XCTAssertTrue(released)
+    }
+
     func testTheLastWordsReachTheAssistantAfterTheCall() {
         live.card.ended = Date(timeIntervalSince1970: 60)
         XCTAssertEqual(live.endedContext, "")
