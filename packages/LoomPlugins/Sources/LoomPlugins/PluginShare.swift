@@ -174,7 +174,7 @@ enum LoomPluginSnapshotCapture {
 
 public extension LoomView {
     func withSceneStill<T>(_ capture: () -> T) -> T? {
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         if let scene = plugin(LoomScenePlugin.self), scene.stats.metal { return scene.withSnapshot(capture) }
         #endif
         return capture()

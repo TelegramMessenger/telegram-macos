@@ -1,61 +1,13 @@
 import Foundation; import PlatformServices
 import FoundationUtils
 import TelegramTheme
-import InteractiveDiamond; import SceneEffects
+import SceneEffects
 import LoomUI
 import LoomCore
 import InputDataUI
 
 @available(macOS 10.15, *)
-public final class WalletSendTransferAnimationSource {
-    public let diamond: InteractiveDiamondView?
-    public let scene: PremiumScene?
-    public weak var window: PlatformWindow?
-    public let center: CGPoint
-    public let width: CGFloat
-
-    init(diamond: InteractiveDiamondView?, scene: PremiumScene?, window: PlatformWindow, center: CGPoint, width: CGFloat) {
-        self.diamond = diamond
-        self.scene = scene
-        self.window = window
-        self.center = center
-        self.width = width
-    }
-
-    public private(set) lazy var flightDiamond: InteractiveDiamondView? = diamond ?? scene.map { scene in
-        let view = InteractiveDiamondView(frame: (scene.nativeHost as? PlatformHost)?.frame ?? .zero)
-        view.update(size: view.mount.frame.size, diamondWidth: width, isVisible: true, lightBackground: true)
-        view.prepareForWalletTransfer()
-        (scene.nativeHost as? PlatformHost)?.removeFromSuperview()
-        return view
-    }
-
-    public func discard() {
-        diamond?.isRenderingEnabled = false
-        diamond?.slot.view.removeFromSuperview()
-        (scene?.nativeHost as? PlatformHost)?.removeFromSuperview()
-    }
-
-    static func capture(diamond: InteractiveDiamondView, width: CGFloat) -> WalletSendTransferAnimationSource? {
-        (diamond.slot.view as? PlatformHost).flatMap { capture($0, diamond: diamond, scene: nil, width: width) }
-    }
-
-    static func capture(scene: PremiumScene, width: CGFloat) -> WalletSendTransferAnimationSource? {
-        (scene.nativeHost as? PlatformHost).flatMap { capture($0, diamond: nil, scene: scene, width: width) }
-    }
-
-    private static func capture(_ view: PlatformHost, diamond: InteractiveDiamondView?, scene: PremiumScene?, width: CGFloat) -> WalletSendTransferAnimationSource? {
-        guard let window = view.hostWindow else { return nil }
-        let bounds = view.bounds
-        let center = view.point(CGPoint(x: bounds.midX, y: bounds.midY), toHost: nil)
-        let left = view.point(CGPoint(x: bounds.midX - width * 0.5, y: bounds.midY), toHost: nil)
-        let right = view.point(CGPoint(x: bounds.midX + width * 0.5, y: bounds.midY), toHost: nil)
-        return WalletSendTransferAnimationSource(diamond: diamond, scene: scene, window: window, center: center, width: hypot(right.x - left.x, right.y - left.y))
-    }
-}
-
-@available(macOS 10.15, *)
-public typealias WalletSendTransferAnimation = (String, WalletSendTransferAnimationSource?) -> Bool
+public typealias WalletSendTransferAnimation = (String, DiamondFlight?) -> Bool
 
 @available(macOS 10.15, *)
 final class WalletPendingTransferAnimation {
@@ -87,11 +39,10 @@ final class WalletPendingTransferAnimation {
         return control
     }
 
-    func launch(_ id: String, _ source: WalletSendTransferAnimationSource, at now: TimeInterval) -> Bool {
+    func launch(_ id: String, _ source: DiamondFlight, at now: TimeInterval) -> Bool {
         guard let home, let window = source.window, window === home.window, let document = Self.document else { return false }
-        let carried = source.scene
-        let media: LoomNativeControlFactory = { [weak self] element, _ in
-            guard let control = carried ?? self?.scene(element) else { return nil }
+        let control = source.scene
+        let media: LoomNativeControlFactory = { [weak self] _, _ in
             control.onEvent = { [weak self] event in
                 if event == "landed" { self?.land(id) }
             }
@@ -109,7 +60,6 @@ final class WalletPendingTransferAnimation {
         overlay.view.runtime.set("flight", .record(["x": .double(Double(origin.x)), "y": .double(Double(origin.y)), "width": .double(Double(source.width)), "since": .double(now)]))
         track()
         overlay.view.updateNow()
-        if carried == nil { source.discard() }
         return true
     }
 

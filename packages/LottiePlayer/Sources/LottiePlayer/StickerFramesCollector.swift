@@ -7,7 +7,7 @@ public struct StickerFrame {
     public let layer: SimpleLayer
     public let playback: (any LottieFramePlayback)?
 
-    #if canImport(QuartzCore)
+    #if canImport(QuartzCore) && !LOOM_PORTABLE
     public init(fileId: MediaId, layer: SimpleLayer, player: LottiePlayerView? = nil) {
         self.fileId = fileId
         self.layer = layer

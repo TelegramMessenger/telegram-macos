@@ -508,5 +508,4 @@ public final class LoomBaselineSources {
         if name.hasSuffix(".mock.json") { return .companion }
         return nil
     }
-
 }

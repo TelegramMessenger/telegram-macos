@@ -9,6 +9,14 @@ import TelegramCore
 import InAppSettings
 #endif
 
+#if !SHARE
+public struct AppLockState: Equatable {
+    public var isScreenLocked = false, isPasscodeLocked = false
+    public var isLocked: Bool { isScreenLocked || isPasscodeLocked }
+    public init() {}
+}
+#endif
+
 public protocol SharedAccountContextProtocol: AnyObject {
     var accountManager: AccountManager<TelegramAccountManagerTypes> { get }
     var appEncryptionValue: AppEncryptionParameters { get }
@@ -16,6 +24,8 @@ public protocol SharedAccountContextProtocol: AnyObject {
     var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { get }
 
     #if !SHARE
+    var lockState: AppLockState { get }
+    var lockStates: Signal<AppLockState, NoError> { get }
     var baseSettings: BaseApplicationSettings { get }
     var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> { get }
     func isLite(_ key: LiteModeKey) -> Bool
@@ -32,6 +42,9 @@ public protocol SharedAccountContextProtocol: AnyObject {
 
 #if !SHARE
 public extension SharedAccountContextProtocol {
+    var lockState: AppLockState { AppLockState() }
+    var lockStates: Signal<AppLockState, NoError> { .single(lockState) }
+    var isPasscodeLocked: Signal<Bool, NoError> { lockStates |> map(\.isPasscodeLocked) |> distinctUntilChanged }
     func openAccount(id: AccountRecordId) { switchToAccount(id: id, action: nil) }
 }
 #endif

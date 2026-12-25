@@ -93,10 +93,8 @@ final class TextureEffectTests: XCTestCase {
         let layer = try XCTUnwrap(effect("matrixVertex", "matrixFragment", names))
         XCTAssertEqual((layer.mountLayer as? SimpleLayer)?.opacity, 0.6)
         XCTAssertTrue(layer.playsMedia)
-        XCTAssertNil(effect("matrixVertex", "other", names))
-        XCTAssertNil(effect("other", "matrixFragment", names))
-        XCTAssertNil(effect("matrixVertex", "matrixFragment", [names[0]]))
-        XCTAssertNil(effect("matrixVertex", "matrixFragment", names + ["missing"]))
+        for (vertex, fragment) in [("matrixVertex", "other"), ("other", "matrixFragment")] { XCTAssertNil(effect(vertex, fragment, names)) }
+        for images in [[names[0]], names + ["missing"]] { XCTAssertNil(effect("matrixVertex", "matrixFragment", images)) }
         try Data("damaged".utf8).write(to: folder.appendingPathComponent(names[1]))
         XCTAssertNil(effect("matrixVertex", "matrixFragment", names))
     }
@@ -186,8 +184,7 @@ final class TextureEffectTests: XCTestCase {
         XCTAssertTrue(layer.picture === first)
         update(CGSize(width: 6, height: 4), 2)
         XCTAssertTrue(wait { layer.picture !== first })
-        XCTAssertEqual(layer.picture?.width, 12)
-        XCTAssertEqual(layer.picture?.height, 8)
+        XCTAssertEqual([layer.picture?.width, layer.picture?.height], [12, 8])
         effect.setPlayable(false)
         update(CGSize(width: CGFloat.infinity, height: 8), 0)
         XCTAssertEqual(layer.bounds.size, CGSize(width: 6, height: 4))

@@ -92,6 +92,7 @@ extension ChatHistoryMediaModeTests {
             return nil
         }
         addTeardownBlock {
+            chat.settle()
             OfflineRequests.received = nil
             (AlertsLoomScreens.environment, LoomToast.presentProvider) = (environment, toast)
             for id in 1 ... 60 { RefusedEdits.shared.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), account: chat.context.peerId) }

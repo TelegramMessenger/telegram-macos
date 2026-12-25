@@ -39,24 +39,33 @@ final class CopyToDownloadsTests: XCTestCase {
         let home = root.appendingPathComponent("home").path, disk = root.appendingPathComponent("disk").path
         for folder in [home + "/kept", disk] { try manager.createDirectory(atPath: folder, withIntermediateDirectories: true) }
         for (link, target) in [("disk", disk), ("inside", home + "/kept"), ("gone", root.path + "/gone"), ("ejected", root.path + "/ejected/Files")] {
-            try manager.createSymbolicLink(atPath: home + "/" + link, withDestinationPath: target)
+            try createDirectoryLink(atPath: home + "/" + link, to: target)
         }
-        try manager.createSymbolicLink(atPath: root.path + "/alias", withDestinationPath: home)
-        func isCreated(_ folder: String, isStandard: Bool = false, home: String) -> Bool {
+        try createDirectoryLink(atPath: root.path + "/alias", to: home)
+        func isCreated(_ folder: String, standard: String? = nil, isStandard: Bool = false, home: String) -> Bool {
             XCTAssertFalse(manager.fileExists(atPath: folder), folder)
-            restoreDownloadFolder(folder, standard: isStandard ? folder : home + "/Downloads", home: home)
+            restoreDownloadFolder(folder, standard: standard ?? (isStandard ? folder : home + "/Downloads"), home: home)
             return manager.fileExists(atPath: folder)
         }
         for folder in ["/a", "/kept/Файлы 1", "/inside/b"] { XCTAssertTrue(isCreated(home + folder, home: home), folder) }
         XCTAssertTrue(isCreated(home + "/c", home: root.path + "/alias"))
         XCTAssertTrue(isCreated(home + "/new/Downloads", isStandard: true, home: home))
-        for folder in [home + "/no/parent", home + "/disk/a", home + "/gone", home + "/gone/a", home + "/ejected", home + "/../a", home + "2", disk + "/a", root.path + "/missing/a", ""] {
+        XCTAssertTrue(isCreated(home + "/slash/Downloads/", standard: home + "/slash/Downloads", home: home))
+        #if os(Windows)
+        let backslashStandard = (home + "/win/Downloads").replacingOccurrences(of: "/", with: "\\")
+        XCTAssertTrue(isCreated(backslashStandard, standard: home + "/win/Downloads", home: home.replacingOccurrences(of: "/", with: "\\")))
+        let lowerStandard = (home + "/case/Downloads").lowercased().replacingOccurrences(of: "/", with: "\\") + "\\"
+        XCTAssertTrue(isCreated(lowerStandard, standard: home + "/case/Downloads", home: home))
+        XCTAssertFalse(isCreated(home + "\\missing\\..\\escape", home: home))
+        #endif
+        for folder in [home + "/no/parent", home + "/disk/a", home + "/gone", home + "/gone/a", home + "/ejected", home + "/../a", home + "/missing/../d", home + "2", disk + "/a", root.path + "/missing/a", ""] {
             XCTAssertFalse(isCreated(folder, home: home), folder)
         }
         for folder in [home + "/disk/new/a", home + "/gone/new/a", disk + "/new/a", root.path + "/missing/new/a", ""] {
             XCTAssertFalse(isCreated(folder, isStandard: true, home: home), folder)
         }
         XCTAssertFalse(isCreated(root.path + "/away/Downloads", isStandard: true, home: root.path + "/away"))
+        XCTAssertFalse(isCreated(home + "/emptyHome", home: ""))
         XCTAssertEqual(try manager.contentsOfDirectory(atPath: root.path).sorted(), ["alias", "disk", "home"])
         XCTAssertEqual(try manager.contentsOfDirectory(atPath: disk), [])
     }
@@ -78,9 +87,27 @@ final class CopyToDownloadsTests: XCTestCase {
     func testDownloadIsNotSavedWhereItCanNotBe() throws {
         try withPostbox { postbox, root in
             let missing = root.appendingPathComponent("missing/Files"), locked = root.appendingPathComponent("locked")
+            #if os(Windows)
+            try manager.createDirectory(at: locked, withIntermediateDirectories: false)
+            let lockedPath = locked.path.replacingOccurrences(of: "/", with: "\\")
+            let unlock = try denyDirectoryWrites(at: lockedPath)
+            defer { unlock() }
+            #else
             try manager.createDirectory(at: locked, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o500])
+            defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path) }
+            #endif
             for (index, folder) in [missing, locked].enumerated() {
-                if folder == locked, manager.isWritableFile(atPath: locked.path) { throw XCTSkip("root may write everywhere") }
+                if folder == locked {
+                    #if os(Windows)
+                    let probe = locked.appendingPathComponent(".write-probe")
+                    if (try? Data().write(to: probe)) != nil {
+                        try? manager.removeItem(at: probe)
+                        throw XCTSkip("host allows writes into denied directory")
+                    }
+                    #else
+                    if manager.isWritableFile(atPath: locked.path) { throw XCTSkip("root may write everywhere") }
+                    #endif
+                }
                 try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
                 let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: "report.pdf")])
                 postbox.mediaBox.storeResourceData(file.resource.id, data: Data("report".utf8), synchronous: true)
@@ -90,6 +117,43 @@ final class CopyToDownloadsTests: XCTestCase {
             XCTAssertEqual(try manager.contentsOfDirectory(atPath: locked.path), [])
         }
     }
+
+    #if os(Windows)
+    func testDownloadWithWindowsBackslashFolderAndReservedNamesIsSaved() throws {
+        try withPostbox { postbox, root in
+            let folder = root.appendingPathComponent("Files")
+            let backslashFolder = folder.path.replacingOccurrences(of: "/", with: "\\")
+            let backslashHome = root.path.replacingOccurrences(of: "/", with: "\\")
+            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(backslashFolder) })
+            for (index, (name, expected)) in [("CON.pdf", "_CON.pdf"), ("a:b*?.pdf", "a_b__.pdf"), ("report.pdf. ", "report.pdf")].enumerated() {
+                let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: name)])
+                postbox.mediaBox.storeResourceData(file.resource.id, data: Data(name.utf8), synchronous: true)
+                let saved = try XCTUnwrap(try read(copyToDownloads(file, postbox: postbox, automatic: index == 0, home: backslashHome)))
+                XCTAssertEqual(URL(fileURLWithPath: saved).standardizedFileURL, folder.appendingPathComponent(expected).standardizedFileURL)
+                XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(expected), encoding: .utf8), name)
+            }
+        }
+    }
+
+    private func denyDirectoryWrites(at path: String) throws -> () -> Void {
+        let systemRoot = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
+        let icacls = URL(fileURLWithPath: systemRoot + "\\System32\\icacls.exe")
+        func run(_ arguments: [String]) throws -> Int32 {
+            let process = Process()
+            process.executableURL = icacls
+            process.arguments = arguments
+            process.standardOutput = Pipe()
+            process.standardError = Pipe()
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus
+        }
+        guard try run([path, "/deny", "*S-1-1-0:(OI)(CI)(WD,AD)"]) == 0 else {
+            throw XCTSkip("icacls could not deny writes on test directory")
+        }
+        return { _ = try? run([path, "/remove:d", "*S-1-1-0"]) }
+    }
+    #endif
 
     #if os(macOS)
     func testDownloadWithARefusedNameIsSaved() throws {

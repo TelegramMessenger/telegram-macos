@@ -7,7 +7,8 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 
-packer = runpy.run_path(str(Path(__file__).resolve().parents[2] / "skins/pack.py"))
+REPO_ROOT = Path(__file__).resolve().parents[2]
+packer = runpy.run_path(str(REPO_ROOT / "skins/pack.py"))
 
 
 class WatchTests(unittest.TestCase):
@@ -306,72 +307,66 @@ class CompiledTests(unittest.TestCase):
             self.assertTrue(any("out of date" in line for line in lines), lines)
 
 
-class DesktopContractTests(unittest.TestCase):
-    def make_runner(self, folder, report, exit_code=0):
-        runner = folder / "LoomDesktop"
+class LoomCommandTests(unittest.TestCase):
+    def make_cli(self, folder, report, exit_code=0):
+        cli = folder / "loom"
         args_log = folder / "args.txt"
-        runner.write_text(
+        env_log = folder / "skin.txt"
+        cli.write_text(
             "#!/bin/sh\n"
             f'printf "%s\\n" "$@" > "{args_log}"\n'
+            f'printf "%s\\n" "${{LOOM_SKIN_SOURCE:-}}" > "{env_log}"\n'
             f"printf '%s\\n' '{json.dumps(report)}'\n"
             f"exit {exit_code}\n"
         )
-        runner.chmod(0o755)
-        return runner, args_log
+        cli.chmod(0o755)
+        return cli, args_log, env_log
 
-    def test_builtin_contract_test_uses_loomdesktop_on_linux(self):
+    def test_loom_command_uses_bash_only_on_windows(self):
+        with patch("sys.platform", "linux"):
+            self.assertEqual(packer["loom_command"]("contract-test", "--json"), [str(packer["loom"]), "contract-test", "--json"])
+        with patch("sys.platform", "win32"):
+            self.assertEqual(packer["loom_command"]("contract-test", "--json"), ["bash", str(packer["loom"]), "contract-test", "--json"])
+
+    def test_contract_test_runs_loom_cli_for_builtin_and_named_skins(self):
         total = len(packer["contract_versions"]())
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
-            runner, args_log = self.make_runner(
+            cli, args_log, env_log = self.make_cli(
                 folder,
                 {"passed": True, "checked": total, "events": 5, "failures": {}, "conditional": {}},
             )
-            env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
-            env["LOOM_DESKTOP_BIN"] = str(runner)
-            with patch("platform.mac_ver", return_value=("", ("", "", ""), "")):
-                problems = packer["test_contracts"](environment=env)
-            self.assertEqual(problems, [])
-            args = args_log.read_text().splitlines()
-            self.assertEqual(
-                args,
-                ["--contract-test", str(packer["contracts_file"]), "--prelude", str(packer["prelude_file"])],
-            )
+            scope = packer["test_contracts"].__globals__
+            with patch.dict(scope, {"loom": cli}), patch("sys.platform", "linux"):
+                self.assertEqual(packer["test_contracts"](environment={}), [])
+                self.assertEqual(args_log.read_text().splitlines(), ["contract-test", "--json"])
+                self.assertEqual(env_log.read_text().strip(), "")
 
-    def test_loomdesktop_contract_failures_and_coverage_gaps_are_reported(self):
+                self.assertEqual(packer["test_contracts"](REPO_ROOT / "skins/tdesktop", environment={}), [])
+                self.assertEqual(args_log.read_text().splitlines(), ["contract-test", "--json"])
+                self.assertEqual(env_log.read_text().strip(), str((REPO_ROOT / "skins/tdesktop").resolve()))
+
+    def test_contract_failures_and_coverage_gaps_are_reported(self):
         total = len(packer["contract_versions"]())
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
-            failing, _ = self.make_runner(
+            failing, _, _ = self.make_cli(
                 folder,
                 {"passed": False, "checked": total, "events": 0, "failures": {"Button": ["missing role"]}, "conditional": {}},
                 exit_code=1,
             )
-            env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
-            env["LOOM_DESKTOP_BIN"] = str(failing)
-            with patch("platform.mac_ver", return_value=("", ("", "", ""), "")):
-                problems = packer["test_contracts"](environment=env)
+            scope = packer["test_contracts"].__globals__
+            with patch.dict(scope, {"loom": failing}), patch("sys.platform", "linux"):
+                problems = packer["test_contracts"](environment={})
             self.assertEqual(len(problems), 1)
             self.assertIn("contract check failed", problems[0])
             self.assertIn("missing role", problems[0])
 
-            gap_runner, _ = self.make_runner(
+            gap_cli, _, _ = self.make_cli(
                 folder,
                 {"passed": True, "checked": total - 1, "events": 1, "failures": {}, "conditional": {"Button": ["untested branch"]}},
             )
-            env["LOOM_DESKTOP_BIN"] = str(gap_runner)
-            with patch("platform.mac_ver", return_value=("", ("", "", ""), "")):
-                gap_problems = packer["test_contracts"](environment=env)
+            with patch.dict(scope, {"loom": gap_cli}), patch("sys.platform", "linux"):
+                gap_problems = packer["test_contracts"](environment={})
             self.assertIn("builtin: Button: untested branch", gap_problems)
             self.assertIn("builtin: incomplete sample catalog", gap_problems)
-
-    def test_missing_loomdesktop_and_named_skins_fail_cleanly_on_linux(self):
-        with tempfile.TemporaryDirectory() as temp:
-            folder = Path(temp)
-            env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
-            env["LOOM_DESKTOP_BIN"] = str(folder / "missing-LoomDesktop")
-            with patch("platform.mac_ver", return_value=("", ("", "", ""), "")):
-                missing_problems = packer["test_contracts"](environment=env)
-                named_problems = packer["test_contracts"](folder / "tdesktop", environment=env)
-            self.assertTrue(any("LoomDesktop runner is unavailable" in p for p in missing_problems), missing_problems)
-            self.assertTrue(any("named skin contract checks require LOOM_BIN" in p for p in named_problems), named_problems)

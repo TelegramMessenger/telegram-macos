@@ -11,10 +11,6 @@ public enum NotificationAuthorizationStatus: Int {
     case provisional = 3
 }
 
-public extension AppAction where Input == Void, Output == Void {
-    static var hiddenChatsLeave: Self { .init("hiddenChats.leave") }
-}
-
 public extension AppAction where Input == Void, Output == Signal<NotificationAuthorizationStatus, NoError> {
     static var notificationAuthorizationStatus: Self { .init("notifications.authorizationStatus") }
 }

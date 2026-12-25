@@ -220,12 +220,13 @@ public final class WalletSendSession: LoomBoundLibrary {
     weak var modal: LoomScreenModal?
     weak var screen: LoomScreenController?
     let avatars: any FeaturePeerAvatarSource
-    let visuals = WalletSendVisuals()
+    let hero: WalletAmountHeroLoom
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let (context, environment, walletContext) = arguments.walletServices else { return nil }
         let peer: Peer? = arguments.native("peer"), initialRecipientPublicKey: Data? = arguments.native("publicKey")
         parent = arguments.native("parent")
+        hero = WalletAmountHeroLoom(arguments)
         self.context = context
         self.environment = environment
         self.walletContext = walletContext
@@ -457,7 +458,6 @@ public final class WalletSendSession: LoomBoundLibrary {
     }
 
     public func dismiss() { closeWithoutConfirmation(animationType: .common) }
-    public func refract(_ value: Value) { visuals.refractDiamond(value) }
 
     public func setAmount(_ amount: Int64, refresh: Bool) {
         guard signing?.busy != true, amount >= 0 else { return }
@@ -553,9 +553,9 @@ public final class WalletSendSession: LoomBoundLibrary {
             let walletState = self.walletContext.stateValue
             if walletState.transactions.items.contains(where: { $0.presentationId == presentationId && $0.status != .failed }) {
                 #if arch(arm64)
-                let source = fly ? self.visuals.takeTransferDiamond() : nil
+                let source = fly ? self.hero.takeTransferDiamond() : nil
                 #else
-                let source: WalletSendTransferAnimationSource? = nil
+                let source: DiamondFlight? = nil
                 #endif
                 if !transferAnimation(presentationId, source) {
                     source?.discard()
@@ -714,11 +714,9 @@ public final class WalletSendSession: LoomBoundLibrary {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries([LoomTelegramLibraries.walletAmount])
-        libraries.bindAction("walletAmount.spinDiamond") { [visuals] (velocity: Double, decay: Double, _: LoomCall) in
-            visuals.spinDiamond(velocity, decay: decay)
-        }
+        hero.implement(libraries)
         (screen.libraries, screen.images) = (libraries, avatars)
-        screen.media = { [visuals] element, _ in visuals.makeControl(element) }
+        screen.media = hero.media
         screen.state["drawsFooter"] = .bool(parent == nil)
         if parent != nil { screen.meta["presentation"] = "page" }
         if let mode = screen.state["stakingMode"]?.asString { screen.meta["analytics"] = .string("wallet." + mode) }
@@ -729,7 +727,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         _ = screen.hostObject("transferDraft") { self }
         self.modal = modal
         self.screen = screen
-        visuals.bind(screen)
+        hero.onHold = { [weak screen] in _ = screen?.handle("openingInterrupted") }
         if staking {
             signing = screen.hostObject("walletSigning") {
                 WalletSigning(context: context, environment: environment, wallet: walletContext, window: { [weak self, context] in self?.window ?? context.window },

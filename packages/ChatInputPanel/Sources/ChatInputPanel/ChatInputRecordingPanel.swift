@@ -281,9 +281,14 @@ final class ChatInputRecordingPanel {
         return rect.contains(point)
     }
 
+    private func distanceFromTop(_ point: NSPoint, of content: PlatformHost) -> CGFloat {
+        let y = content.point(point, fromHost: nil).y
+        return content.isFlipped ? y : content.bounds.height - y
+    }
+
     private var overlayPointer: [Value] {
-        guard let overlayWindow, overlayWindow.isAttached, let height = overlayWindow.contentHost?.bounds.height else { return [.null, .null] }
-        return [loomD(overlayWindow.pointerLocation.x), loomD(height - overlayWindow.pointerLocation.y)]
+        guard let overlayWindow, overlayWindow.isAttached, let content = overlayWindow.contentHost else { return [.null, .null] }
+        return [loomD(overlayWindow.pointerLocation.x), loomD(distanceFromTop(overlayWindow.pointerLocation, of: content))]
     }
 
     @discardableResult
@@ -311,15 +316,14 @@ final class ChatInputRecordingPanel {
 
     func pushOverlay(_ motion: Value = .null) {
         guard let overlayScreen, let content = overlayWindow?.contentHost else { return }
-        let height = content.bounds.height
         let center = sendButtonCenterInOverlaySpace
         var anchor: CGFloat?
         if let columnAnchor, let overlayWindow, let window = attachedWindow {
-            anchor = height - overlayWindow.point(columnAnchor, from: window).y
+            anchor = distanceFromTop(overlayWindow.point(columnAnchor, from: window), of: content)
         }
         let pointer = overlayPointer
         let value = OverlayFacts(
-            w: content.bounds.width, h: height, scale: System.backingScale, cx: center.x, cy: height - center.y, anchor: anchor, fade: controlsFade,
+            w: content.bounds.width, h: content.bounds.height, scale: System.backingScale, cx: center.x, cy: distanceFromTop(center, of: content), anchor: anchor, fade: controlsFade,
             mx: pointer[0], my: pointer[1], m: motion,
             state: state.rawValue, more: FastSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
             flat: chatInteraction.context.isLite(.blur), ready: didUpdateSendButtonCenter, paused: isPaused, transcribing: isTranscribing, handedOff: overlayHandedOff,
@@ -466,9 +470,9 @@ final class ChatInputRecordingPanel {
     }
 
     private func handleDrag() {
-        guard let parent else { return }
+        guard let parent, let content = parent.contentHost else { return }
         let location = parent.pointerLocation
-        dragged(dx: startMouseLocation.x - location.x, dy: location.y - startMouseLocation.y)
+        dragged(dx: startMouseLocation.x - location.x, dy: distanceFromTop(startMouseLocation, of: content) - distanceFromTop(location, of: content))
     }
 
     func dragged(dx: CGFloat, dy: CGFloat) {

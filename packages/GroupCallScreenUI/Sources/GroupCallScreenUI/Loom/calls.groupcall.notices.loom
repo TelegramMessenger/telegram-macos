@@ -1,14 +1,34 @@
 import ui
 
+func inform(text) = ["title": nil, "text": text, "ok": l10n("Modal.OK"), "single": true]
+
 func createErrorText(code) = l10n(code == "anonymousNotAllowed" ? "VoiceChat.AnonymousDisabledAlertText" : "Error.AnError")
 
+func refusedText(code) = code == "notAllowed" ? l10n("Channel.Error.DontHavePermissions")
+    : code == "restricted" ? l10n("Group.ErrorAddBlocked")
+    : code == "notMutualContact" ? l10n("GroupInfo.AddUserLeftError")
+    : code == "limitExceeded" ? l10n("Group.UsersTooMuchError")
+    : code == "tooMuchJoined" ? l10n("Invite.ChannelsTooMuch")
+    : code == "kicked" ? l10n("Channel.AddUserKickedError")
+    : l10n("Error.AnError")
+
 on createFailed(code) {
-    await ui.ask(["title": nil, "text": createErrorText(code), "ok": l10n("Modal.OK"), "single": true])
+    await ui.ask(inform(createErrorText(code)))
     ui.done()
 }
 
 on conferenceFull() {
-    await ui.ask(["title": nil, "text": l10n("VoiceChat.ChatFullAlertText"), "ok": l10n("Modal.OK"), "single": true])
+    await ui.ask(inform(l10n("VoiceChat.ChatFullAlertText")))
+    ui.done()
+}
+
+on refused(code) {
+    await ui.ask(inform(refusedText(code)))
+    ui.done()
+}
+
+on linkFailed() {
+    await ui.ask(inform(l10n("Error.AnError")))
     ui.done()
 }
 
@@ -18,21 +38,19 @@ on addToGroup(name, group) {
     ui.done(answer.ok)
 }
 
-func offersSpeakerLinks(chat) = chat == nil || (chat.canManage && chat.public && !(chat.supergroup && chat.unmutedForAll))
-
-on sendLinks(chat) {
-    if !offersSpeakerLinks(chat) {
-        ui.done("listener")
-        return
-    }
+on sendLinks() {
     let answer = await ui.ask(["title": l10n("VoiceChat.Invite.Confirm.Header"), "text": l10n("VoiceChat.Invite.Confirm.Text"),
         "ok": l10n("VoiceChat.Invite.Confirm.OK"), "cancel": l10n("Modal.Cancel"),
         "option": l10n("VoiceChat.Invite.Confirm.Third"), "checked": true, "palette": "call"])
     ui.done(answer.ok ? (answer.checked ? "speaker" : "listener") : nil)
 }
 
-on linkCopied() {
-    ui.toast(l10n("Share.Link.Copied"))
+on linkCopied(ok) {
+    if ok {
+        ui.toast(l10n("Share.Link.Copied"))
+    } else {
+        await ui.ask(inform(l10n("Error.AnError")))
+    }
     ui.done()
 }
 

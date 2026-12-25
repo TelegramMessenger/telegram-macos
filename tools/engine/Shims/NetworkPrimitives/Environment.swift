@@ -283,6 +283,13 @@ public final class MTApiEnvironment: NSObject {
         return self.updated { $0.langPackCode = langPackCode }
     }
 
+    public func withUpdatedDeviceModelName(_ name: String) -> MTApiEnvironment {
+        return self.updated {
+            $0.deviceModelName = name
+            $0.deviceModel = name
+        }
+    }
+
     public func withUpdatedSocksProxySettings(_ settings: MTSocksProxySettings?) -> MTApiEnvironment {
         return self.updated {
             $0.chosenProxySettings = settings

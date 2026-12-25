@@ -18,7 +18,7 @@ import format
 import navigate
 import gifts
 import ui
-import perks from "./premium-gifting-perks.loom"
+import perks from "telegram:perks"
 
 state order = nil
 state catalog = ["ready": false, "recipients": [], "products": [], "perks": [], "boostsPerGift": 4] from gifts.premiumOptions()

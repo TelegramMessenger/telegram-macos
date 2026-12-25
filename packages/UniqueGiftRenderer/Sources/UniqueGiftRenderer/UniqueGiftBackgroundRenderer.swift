@@ -489,7 +489,6 @@ private struct RasterPaint {
             sampleGradient(range, square: square, color: color, write: write)
             return
         }
-        // Mirror only pairs inside the clipped range. Sample the unmatched ends and center once.
         let lo = max(range.lowerBound, sumX + 1 - range.upperBound)
         let hi = min(range.upperBound, (sumX + 1) >> 1)
         guard lo < hi else {
@@ -735,71 +734,55 @@ private struct PlacedGlyph {
     #if compiler(>=6.4) && _endian(little)
     @available(macOS 26.0, *)
     func blendDirectGradient(into words: inout MutableSpan<UInt32>, rowStart: Int, row: Int, centerX: Float, slopeX: Float, square: Float, rampSpan: Span<SIMD4<Float>>) {
-        let tap = rows.taps[row - rows.pixels.lowerBound]
-        guard tap.count > 0 else { return }
-        let columnCount = columns.count, blocks = colBlocks, fullBlocks = columnCount >> 2, tail = columnCount & 3
-        let baseOffset = (tap.start - firstRow) * blocks, wStart = tap.offset, dstBase = columns.lowerBound
         let sSpan = samples4.span, wSpan = rows.weights.span
-        let alpha4 = SIMD4<Float>(repeating: alpha), cx = SIMD4<Float>(repeating: centerX), sx = SIMD4<Float>(repeating: slopeX), sq = SIMD4<Float>(repeating: square)
-        var xf = SIMD4<Float>(repeating: Float(dstBase)) + Self.offsets4
-        for cb in 0 ..< fullBlocks {
-            var sum4 = SIMD4<Float>.zero, rowOff = baseOffset + cb
-            for k in 0 ..< tap.count { sum4 += sSpan[rowOff] * wSpan[wStart + k]; rowOff += blocks }
-            let m = sum4 * alpha4
-            if m[0] > 0 || m[1] > 0 || m[2] > 0 || m[3] > 0 {
-                let t = RasterPaint.stepsFor4(xf, centerX: cx, slopeX: sx, sq: sq)
-                let d = rowStart + dstBase + (cb << 2)
-                if m[0] > 0 { words[d] = RasterPaint.blendSample(words[d], sample: rampSpan[Int(t[0])], coverage: m[0]) }
-                if m[1] > 0 { words[d + 1] = RasterPaint.blendSample(words[d + 1], sample: rampSpan[Int(t[1])], coverage: m[1]) }
-                if m[2] > 0 { words[d + 2] = RasterPaint.blendSample(words[d + 2], sample: rampSpan[Int(t[2])], coverage: m[2]) }
-                if m[3] > 0 { words[d + 3] = RasterPaint.blendSample(words[d + 3], sample: rampSpan[Int(t[3])], coverage: m[3]) }
-            }
-            xf += Self.step4
-        }
-        if tail > 0 {
-            var sum4 = SIMD4<Float>.zero, rowOff = baseOffset + fullBlocks
-            for k in 0 ..< tap.count { sum4 += sSpan[rowOff] * wSpan[wStart + k]; rowOff += blocks }
-            let m = sum4 * alpha4, xBase = dstBase + (fullBlocks << 2)
-            for i in 0 ..< tail where m[i] > 0 {
-                let dx = (Float(xBase + i) + 0.5 - centerX) * slopeX
-                let step = Int(min(1, (dx * dx + square).squareRoot()) * Self.gradientSteps + 0.5)
-                let d = rowStart + xBase + i
-                words[d] = RasterPaint.blendSample(words[d], sample: rampSpan[step], coverage: m[i])
-            }
+        forEachGradientSample(row: row, centerX: centerX, slopeX: slopeX, square: square,
+                              sample: { sSpan[$0] }, weight: { wSpan[$0] }) { x, step, coverage in
+            let d = rowStart + x
+            words[d] = RasterPaint.blendSample(words[d], sample: rampSpan[step], coverage: coverage)
         }
     }
     #endif
 
     func blendDirectGradientLine(into line: inout [UInt32], row: Int, centerX: Float, slopeX: Float, square: Float, ramp: [SIMD4<Float>]) {
+        let vWeights = rows.weights
+        forEachGradientSample(row: row, centerX: centerX, slopeX: slopeX, square: square,
+                              sample: { samples4[$0] }, weight: { vWeights[$0] }) { x, step, coverage in
+            line[x] = RasterPaint.blendSample(line[x], sample: ramp[step], coverage: coverage)
+        }
+    }
+
+    @inline(__always)
+    private func forEachGradientSample(row: Int, centerX: Float, slopeX: Float, square: Float,
+                                       sample: (Int) -> SIMD4<Float>, weight: (Int) -> Float,
+                                       _ blend: (Int, Int, Float) -> Void) {
         let tap = rows.taps[row - rows.pixels.lowerBound]
         guard tap.count > 0 else { return }
         let columnCount = columns.count, blocks = colBlocks, fullBlocks = columnCount >> 2, tail = columnCount & 3
         let baseOffset = (tap.start - firstRow) * blocks, wStart = tap.offset, dstBase = columns.lowerBound
-        let vWeights = rows.weights
         let alpha4 = SIMD4<Float>(repeating: alpha), cx = SIMD4<Float>(repeating: centerX), sx = SIMD4<Float>(repeating: slopeX), sq = SIMD4<Float>(repeating: square)
         var xf = SIMD4<Float>(repeating: Float(dstBase)) + Self.offsets4
         for cb in 0 ..< fullBlocks {
             var sum4 = SIMD4<Float>.zero, rowOff = baseOffset + cb
-            for k in 0 ..< tap.count { sum4 += samples4[rowOff] * vWeights[wStart + k]; rowOff += blocks }
+            for k in 0 ..< tap.count { sum4 += sample(rowOff) * weight(wStart + k); rowOff += blocks }
             let m = sum4 * alpha4
             if m[0] > 0 || m[1] > 0 || m[2] > 0 || m[3] > 0 {
                 let t = RasterPaint.stepsFor4(xf, centerX: cx, slopeX: sx, sq: sq)
                 let x = dstBase + (cb << 2)
-                if m[0] > 0 { line[x] = RasterPaint.blendSample(line[x], sample: ramp[Int(t[0])], coverage: m[0]) }
-                if m[1] > 0 { line[x + 1] = RasterPaint.blendSample(line[x + 1], sample: ramp[Int(t[1])], coverage: m[1]) }
-                if m[2] > 0 { line[x + 2] = RasterPaint.blendSample(line[x + 2], sample: ramp[Int(t[2])], coverage: m[2]) }
-                if m[3] > 0 { line[x + 3] = RasterPaint.blendSample(line[x + 3], sample: ramp[Int(t[3])], coverage: m[3]) }
+                if m[0] > 0 { blend(x, Int(t[0]), m[0]) }
+                if m[1] > 0 { blend(x + 1, Int(t[1]), m[1]) }
+                if m[2] > 0 { blend(x + 2, Int(t[2]), m[2]) }
+                if m[3] > 0 { blend(x + 3, Int(t[3]), m[3]) }
             }
             xf += Self.step4
         }
         if tail > 0 {
             var sum4 = SIMD4<Float>.zero, rowOff = baseOffset + fullBlocks
-            for k in 0 ..< tap.count { sum4 += samples4[rowOff] * vWeights[wStart + k]; rowOff += blocks }
+            for k in 0 ..< tap.count { sum4 += sample(rowOff) * weight(wStart + k); rowOff += blocks }
             let m = sum4 * alpha4, xBase = dstBase + (fullBlocks << 2)
             for i in 0 ..< tail where m[i] > 0 {
                 let dx = (Float(xBase + i) + 0.5 - centerX) * slopeX
                 let step = Int(min(1, (dx * dx + square).squareRoot()) * Self.gradientSteps + 0.5)
-                line[xBase + i] = RasterPaint.blendSample(line[xBase + i], sample: ramp[step], coverage: m[i])
+                blend(xBase + i, step, m[i])
             }
         }
     }

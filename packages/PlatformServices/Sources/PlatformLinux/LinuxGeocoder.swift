@@ -50,10 +50,10 @@ public final class LinuxGeocoder: PlatformGeocoder {
     }
 
     public func coordinate(of address: String, completion: @escaping (PlatformCoordinate?) -> Void) -> PlatformObservation {
-        guard address.utf8.count <= 1024 else { return GeocoderRequest.rejected(completion) }
+        guard address.utf8.count <= 1024 else { return rejected(completion) }
         let query = address.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: ", ")
-        guard !query.isEmpty, query.rangeOfCharacter(from: .controlCharacters) == nil else { return GeocoderRequest.rejected(completion) }
+        guard !query.isEmpty, query.rangeOfCharacter(from: .controlCharacters) == nil else { return rejected(completion) }
         return lookup(search, [("q", query), ("limit", "1")], completion)
     }
 
@@ -73,18 +73,18 @@ public final class LinuxGeocoder: PlatformGeocoder {
     }
 
     private func lookup<T>(_ action: GeocoderOperation<T>, _ items: [(String, String)], _ completion: @escaping (T?) -> Void) -> PlatformObservation {
-        guard let url = url(action.path, items) else { return GeocoderRequest.rejected(completion) }
+        guard let url = url(action.path, items) else { return rejected(completion) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.timeout)
         request.httpShouldHandleCookies = false
         request.setValue("Telegram-PlatformLinux", forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         if let languages { request.setValue(languages, forHTTPHeaderField: "Accept-Language") }
-        let pending = GeocoderRequest(completion)
+        let pending = PendingLocationRequest(completion: completion)
         guard pending.keep(schedule(Self.timeout) { [weak pending] in pending?.finish(nil) }) else { return pending }
         let service = decoder ?? Platform.current.isolatedService(LinuxGeocoderHelper.descriptor)
         pending.keep(transport(request) { [weak pending] data in
-            guard let pending, pending.beginDecoding() else { return }
+            guard let pending, pending.beginNextStage() else { return }
             guard let data, !data.isEmpty, data.count <= action.operation.maximumRequestBytes else { return pending.finish(nil) }
             let handle = service.submit(action.operation.id, payload: data, timeout: Self.timeout) { [weak pending] result in
                 pending?.finish((try? result.get()).flatMap(action.read))
@@ -95,65 +95,10 @@ public final class LinuxGeocoder: PlatformGeocoder {
     }
 }
 
-private final class GeocoderRequest<T>: PlatformObservation {
-    private let lock = NSLock()
-    private var completion: ((T?) -> Void)?
-    private var observations: [PlatformObservation]? = []
-    private var decoding = false
-
-    init(_ completion: @escaping (T?) -> Void) { self.completion = completion }
-    deinit { cancel() }
-
-    static func rejected(_ completion: @escaping (T?) -> Void) -> GeocoderRequest {
-        let request = GeocoderRequest(completion)
-        request.finish(nil)
-        return request
-    }
-
-    @discardableResult
-    func keep(_ observation: PlatformObservation) -> Bool {
-        let active = lock.withLock {
-            observations?.append(observation)
-            return observations != nil
-        }
-        if !active { observation.cancel() }
-        return active
-    }
-
-    func beginDecoding() -> Bool {
-        lock.withLock {
-            guard observations != nil, !decoding else { return false }
-            decoding = true
-            return true
-        }
-    }
-
-    func cancel() {
-        _ = takeCompletion()
-        _ = stop()
-    }
-
-    func finish(_ result: T?) {
-        guard stop() else { return }
-        DispatchQueue.main.async { [weak self] in self?.takeCompletion()?(result) }
-    }
-
-    private func takeCompletion() -> ((T?) -> Void)? {
-        lock.withLock {
-            defer { completion = nil }
-            return completion
-        }
-    }
-
-    private func stop() -> Bool {
-        let ended = lock.withLock {
-            defer { observations = nil }
-            return observations
-        }
-        guard let ended else { return false }
-        ended.forEach { $0.cancel() }
-        return true
-    }
+private func rejected<T>(_ completion: @escaping (T?) -> Void) -> PlatformObservation {
+    let request = PendingLocationRequest(completion: completion)
+    request.finish(nil)
+    return request
 }
 
 private let maximumResponseBytes = 64 * 1024

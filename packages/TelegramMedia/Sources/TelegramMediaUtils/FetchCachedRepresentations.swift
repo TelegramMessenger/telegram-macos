@@ -171,7 +171,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
 
 private func drawnImage(_ images: [LoomPixelImage], size: CGSize, scale: CGFloat) -> LoomPixelImage? {
     let bounds = CGRect(origin: .zero, size: size)
-    #if canImport(CoreGraphics)
+    #if canImport(CoreGraphics) && !LOOM_PORTABLE
     return LoomRaster.image(in: bounds, scale: scale, flipped: false, space: deviceColorSpace) { context in
         for image in images { context.draw(image, in: bounds) }
     }
@@ -245,7 +245,7 @@ private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: S
 
 private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
     let size = CGSize(width: 800, height: 800)
-    #if canImport(AVFoundation)
+    #if canImport(AVFoundation) && !LOOM_PORTABLE
     if requiresIsolatedVideoThumbnail(resource) {
         return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: "public.jpeg", quality: 0.6, identity: resource.id.stringRepresentation)
     }

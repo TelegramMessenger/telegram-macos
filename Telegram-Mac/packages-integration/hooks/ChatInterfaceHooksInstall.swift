@@ -3,7 +3,6 @@ import SwiftSignalKit
 import ChatUI
 import TelegramContext
 import TelegramMedia
-import AuthUI
 import FeatureScreensUI
 import TelegramCallsCore
 import InputDataUI

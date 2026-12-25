@@ -1,10 +1,11 @@
 import FeatureNavigation
 import AppAnalytics
-import AppKit
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import PlatformServices
 import TelegramContext
 import XCTest
 @testable import FeatureScreensUI
@@ -13,7 +14,7 @@ final class AboutFeatureScreenTests: XCTestCase {
     private let environment = LoomUIEnvironment {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
-        let owner: (LoomCall) -> LoomScreenController? = { ($0.origin as? NSView).flatMap(LoomScreenController.owner(of:)) }
+        let owner: (LoomCall) -> LoomScreenController? = { ($0.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:)) }
         libraries.implementAction("ui.done") { args, call in owner(call)?.finish(args.first ?? .null) }
         libraries.implementAction("ui.publish") { args, call in owner(call)?.onPublish?(args.first ?? .null) }
         context.libraries = libraries

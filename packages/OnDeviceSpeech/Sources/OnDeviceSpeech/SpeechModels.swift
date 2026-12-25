@@ -169,7 +169,7 @@ public final class SpeechModels: @unchecked Sendable {
     public static let shared = SpeechModels(directory: folder)
 
     static func storageDirectory(profile: String?) -> URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let support = ApiEnvironment.ownFolder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Telegram", isDirectory: true)
         let profileSupport = profile.map { support.appendingPathComponent("debug-\($0)", isDirectory: true) } ?? support
         return profileSupport.appendingPathComponent("OnDeviceSpeech", isDirectory: true)

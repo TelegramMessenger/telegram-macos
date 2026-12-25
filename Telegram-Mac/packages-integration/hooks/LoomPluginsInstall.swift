@@ -1,3 +1,4 @@
+import AppWiring
 import AIAssistantUI
 import AssistantStudio
 import AudioDecodeXPC

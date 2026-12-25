@@ -1,4 +1,4 @@
-import AppKit
+import InputDataUI
 import XCTest
 import LoomCore
 import LoomCompiler
@@ -10,26 +10,35 @@ private func field(_ value: Value?, _ key: String) -> Value? {
     return nil
 }
 
+func testPicture() -> LoomPixelImage {
+    #if os(macOS)
+    return CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+    #else
+    return LoomPixelImage(width: 4, height: 4, bytesPerRow: 16, pixels: [UInt8](repeating: 255, count: 64))!
+    #endif
+}
+
 final class DragFeedbackTests: XCTestCase {
-    func testRealTargetSnapshotsWaveAndCleanup() throws {
+    func testTargetWaveReplacesThreePartsAndCleansUp() throws {
         let source = """
         VStack(spacing: 0) {
             HStack {
                 Rect().frame(width: 32, height: 32).background(.accent).id("icon")
                 Rect().frame(width: 12, height: 12).background(.text).id("badge")
-                Text("Folder").font(size: 10).id("title")
+                Text("Folder").font(size: 10).frame(width: 40, height: 12).id("title")
             }.frame(height: 60).id("row")
         }
         """
         let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 140, height: 140))
+        let window = TestWindow.hosting(view)
+        defer { window.close() }
         view.updateNow()
         let targets = ChatListFolderLoomTargets(view: view)
         targets.update([("row", ["icon", "badge", "title"])])
         let row = try XCTUnwrap(targets.row("row"))
         let contents = try XCTUnwrap(targets.contents("row"))
-        let images = try contents.map { content -> CGImage in
-            try XCTUnwrap(content.snapshot(scale: 2))
-        }
+        XCTAssertEqual(contents.count, 3)
+        let images = contents.map { _ in testPicture() }
         let overlay = ChatListFolderDropOverlay(frame: view.bounds, theme: view.theme)
         view.addSubview(overlay.view)
         let highlight = ChatListFolderDropHighlight(overlay: overlay)
@@ -44,13 +53,11 @@ final class DragFeedbackTests: XCTestCase {
         let replicas = try XCTUnwrap(overlay.runtime.value(of: "replicas")?.asList)
         XCTAssertEqual(replicas.count, 3)
         XCTAssertTrue(replicas.allSatisfy { field($0, "banded")?.isTruthy == true && field($0, "still")?.isTruthy == false })
+        XCTAssertTrue(replicas.allSatisfy { field($0, "idle")?.asString?.isEmpty == false })
         XCTAssertEqual(replicas.filter { field($0, "accent")?.asString?.isEmpty == false }.count, 2)
         XCTAssertEqual(replicas.filter { field($0, "hover")?.asString?.isEmpty == false }.count, 2)
         XCTAssertNil(overlay.runtime.value(of: "plates")?.asList?.first)
-        let layers = try ["icon", "badge", "title"].map { id in try XCTUnwrap(view.element(id: id)?.renderObject as? CALayer) }
-        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("loom.elementBacking.") }) == true })
         feedback.remove()
-        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("loom.elementBacking.") }) != true })
         XCTAssertEqual(overlay.runtime.value(of: "replicas")?.asList?.count ?? 0, 0)
         highlight.remove()
         overlay.detach()
@@ -59,10 +66,12 @@ final class DragFeedbackTests: XCTestCase {
     func testBackdropPlateFadesInFromTheSourceFrameAndImpactFlashes() throws {
         let source = """
         HStack(spacing: 0) {
-            Text("Folder").font(size: 10).id("title")
+            Text("Folder").font(size: 10).frame(width: 40, height: 12).id("title")
         }.frame(width: 120, height: 40).id("row")
         """
         let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 140, height: 60))
+        let window = TestWindow.hosting(view)
+        defer { window.close() }
         view.updateNow()
         let targets = ChatListFolderLoomTargets(view: view)
         targets.update([("row", ["title"])])

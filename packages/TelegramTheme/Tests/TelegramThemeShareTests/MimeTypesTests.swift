@@ -76,7 +76,7 @@ final class MimeTypesTests: XCTestCase {
 
     func testSeparatorsEmptyFieldsDuplicatesAndCacheReplacement() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let input = "a:x\r\nb:x\u{0B}a:y\u{0C}:z\nempty:\rbroken\na:bad:row\n\nu:O\u{308}\nü:Ö"
+        let input = "a:x\r\nb:x\u{0B}a:y\u{0C}:z\nempty:\rbroken\na:bad:row\n\nu:o\u{308}\nü:ö"
         try Data(input.utf8).write(to: file)
         setMimeTypesFileURL(file)
         defer {
@@ -90,8 +90,8 @@ final class MimeTypesTests: XCTestCase {
         XCTAssertEqual(fileExt("z"), "")
         XCTAssertEqual(fileExt(""), "empty")
         XCTAssertEqual(fileExt("Ö"), "ü")
-        XCTAssertEqual(Array(MIMEType("u", isExt: true).utf8), Array("O\u{308}".utf8))
-        XCTAssertEqual(Array(MIMEType("ü", isExt: true).utf8), Array("Ö".utf8))
+        XCTAssertEqual(Array(MIMEType("u", isExt: true).utf8), Array("o\u{308}".utf8))
+        XCTAssertEqual(Array(MIMEType("ü", isExt: true).utf8), Array("ö".utf8))
         XCTAssertNil(fileExt("bad"))
         XCTAssertNil(fileExt("bad:row"))
         #if os(macOS)

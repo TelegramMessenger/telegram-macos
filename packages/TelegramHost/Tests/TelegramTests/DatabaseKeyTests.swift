@@ -1,4 +1,5 @@
 import BuildConfig
+import FeatureScreensUI
 import Foundation
 import PlatformServices
 @testable import TelegramStart
@@ -11,6 +12,7 @@ final class DatabaseKeyTests: XCTestCase {
     private final class Keyring: PlatformSecrets {
         var kept: [String: Data] = [:], failure: PlatformSecretsError?
 
+        func services(prefix: String) throws -> [String] { try check(kept.isEmpty || !DatabaseKey.service.hasPrefix(prefix) ? [] : [DatabaseKey.service]) }
         func accounts(service: String) throws -> [String] { try check(kept.keys.sorted()) }
         func read(service: String, account: String) throws -> Data? { try check(kept[account]) }
         func add(_ secret: Data, service: String, account: String) throws { kept[account] = try check(secret) }
@@ -79,9 +81,33 @@ final class DatabaseKeyTests: XCTestCase {
         XCTAssertEqual(try key().count, 32)
     }
 
-    func testAPasscodeAndAnUnknownAccountFileAreNotOverwritten() throws {
-        XCTAssertTrue(try DatabaseKey.open(in: folder, secrets: keyring) { XCTFail($0) }.key.change("1234"))
-        assertFails(.passcode)
+    func testAPasscodeKeepsTheDatabasesClosedUntilItIsEntered() throws {
+        let made = try key()
+        try updateDatabasePasscode(rootPath: folder.path, current: nil, code: "1234")
+        let (locked, encryption) = try DatabaseKey.open(in: folder, secrets: keyring) { XCTFail($0) }
+        XCTAssertNil(encryption)
+        var opened: [Data] = []
+        let flow = ColdStartLaunchFlow(encryption: locked, openAccountsMetadata: { .ok }, launch: { opened.append($0.key); return .ok }, passcodeAccepted: { _ in })
+        XCTAssertNotEqual(flow.check("4321"), .ok)
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertEqual(flow.check("1234"), .ok)
+        XCTAssertEqual(opened, [made])
+        XCTAssertThrowsError(try updateDatabasePasscode(rootPath: folder.path, current: "4321", code: "5"))
+        try updateDatabasePasscode(rootPath: folder.path, current: "1234", code: AppEncryptionParameters.defaultKey())
+        XCTAssertNotNil(try DatabaseKey.open(in: folder, secrets: keyring) { XCTFail($0) }.encryption)
+    }
+
+    func testAnErasedKeyIsGoneFromTheKeyring() throws {
+        let made = try key()
+        XCTAssertTrue(writeLocalWipeMarker(rootPath: folder.path))
+        XCTAssertTrue(shredLocalDatabaseKey(rootPath: folder.path) { _ in DatabaseKey.forget(in: folder, secrets: keyring) })
+        XCTAssertTrue(keyring.kept.isEmpty)
+        XCTAssertEqual(performPendingLocalWipe(rootPath: folder.path) { _ in DatabaseKey.forget(in: folder, secrets: keyring) }, .wiped(deviceKeyDeleted: true))
+        XCTAssertNotEqual(try key(), made)
+    }
+
+    func testAnUnknownAccountFileIsNotOverwritten() throws {
+        XCTAssertEqual(try key().count, 32)
         try Data("{".utf8).write(to: nameFile)
         assertFails(.damaged)
         XCTAssertEqual(try Data(contentsOf: nameFile), Data("{".utf8))
@@ -131,6 +157,8 @@ final class DatabaseKeyTests: XCTestCase {
         let made = try key()
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: nameFile.path)
         assertFails(.unreadable)
+        XCTAssertFalse(DatabaseKey.forget(in: folder, secrets: keyring))
+        XCTAssertEqual(keyring.kept.count, 1)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: nameFile.path)
         XCTAssertEqual(try key(), made)
     }

@@ -151,10 +151,10 @@ public enum TelegramLoomImages {
         ("icon.proxyConnectedListItem", .proxyConnectedListItem), ("icon.proxyNextWaitingListItem", .proxyNextWaitingListItem), ("icon.proxyInfoListItem", .proxyInfoListItem), ("icon.proxyDeleteListItem", .proxyDeleteListItem),
         ("icon.pollAddOption", .pollAddOption), ("icon.pollSelected", .poll_selected), ("icon.sendMessageLarge", .send_message_large),
         ("icon.chatOverlayVoiceRecording", .chatOverlayVoiceRecording), ("icon.chatOverlayVideoRecording", .chatOverlayVideoRecording), ("icon.chatInputRecordVoice", .chat_input_record_voice), ("icon.chatInputRecordVideo", .chat_input_record_video),
-        ("icon.chatEntertainment", .chatEntertainment), ("icon.chatInlineDismiss", .chatInlineDismiss), ("icon.chatInputStar", .chat_input_star), ("icon.twoStepVerificationCreateIntro", .twoStepVerificationCreateIntro),
+        ("icon.chatEntertainment", .chatEntertainment), ("icon.chatInlineDismiss", .chatInlineDismiss), ("icon.chatInputStar", .chat_input_star),
         ("icon.chatEntertainmentSticker", .chatEntertainmentSticker), ("icon.chatActiveReplyMarkup", .chatActiveReplyMarkup), ("icon.chatDisabledReplyMarkup", .chatDisabledReplyMarkup), ("icon.inputChannelMute", .inputChannelMute),
         ("icon.inputChannelUnmute", .inputChannelUnmute), ("icon.chatInputSendGift", .chat_input_send_gift), ("icon.chatInputSuggestPost", .chat_input_suggest_post), ("icon.chatInputScheduled", .chatInputScheduled), ("icon.chatSecretTimer", .chatSecretTimer),
-        ("icon.chatInputAttach", .chat_input_attach), ("icon.chatInputAi", .chat_input_ai), ("icon.disableEmojiPrediction", .disableEmojiPrediction),
+        ("icon.chatInputAttach", .chat_input_attach), ("icon.chatInputAi", .chat_input_ai),
         ("icon.chatHeaderDone", .chat_header_done),
         ("icon.profile_message", .profile_message), ("icon.profile_call", .profile_call), ("icon.profile_video_call", .profile_video_call), ("icon.profile_mute", .profile_mute), ("icon.profile_unmute", .profile_unmute),
         ("icon.profile_report", .profile_report), ("icon.profile_secret_chat", .profile_secret_chat), ("icon.profile_share", .profile_share), ("icon.profile_unblock", .profile_unblock), ("icon.profile_block", .profile_block),
@@ -179,7 +179,7 @@ public enum TelegramLoomImages {
         ("icon.settingsNotificationsActive", .settingsNotificationsActive), ("icon.settingsLanguageActive", .settingsLanguageActive), ("icon.settingsAppearanceActive", .settingsAppearanceActive), ("icon.settingsPrivacyActive", .settingsSecurityActive),
         ("icon.settingsStorageActive", .settingsStorageActive), ("icon.settingsSessionsActive", .settingsSessionsActive), ("icon.settingsPassportActive", .settingsPassportActive), ("icon.settingsBusinessActive", .settingsBusinessActive),
         ("icon.settingsWalletActive", .settingsWalletActive), ("icon.settingsFaqActive", .settingsFaqActive), ("icon.settingsAskQuestionActive", .settingsAskQuestionActive), ("icon.settingsFiltersActive", .settingsFiltersActive),
-        ("icon.settingsUpdateActive", .settingsUpdateActive), ("icon.settingsPremium", .settingsPremium), ("icon.settingsGiftPremium", .settingsGiftPremium), ("icon.settingsStars", .settingsStars),
+        ("icon.settingsUpdateActive", .settingsUpdateActive), ("icon.settingsPremium", .settingsPremium), ("icon.settingsStars", .settingsStars),
         ("icon.account_set_status", .account_set_status), ("icon.account_change_status", .account_change_status), ("icon.account_settings_set_password", .account_settings_set_password), ("icon.account_add_account", .account_add_account),
         ("icon.headerNext", .generalNext),
     ]
@@ -202,7 +202,7 @@ public enum TelegramLoomImages {
             ("icon.videoPlayerRewind15Forward", .videoPlayerRewind15Forward), ("icon.videoPlayerRewind15Backward", .videoPlayerRewind15Backward), ("icon.videoPlayerVolume", .videoPlayerVolume), ("icon.videoPlayerVolumeOff", .videoPlayerVolumeOff),
             ("icon.videoPlayerPIPIn", .videoPlayerPIPIn), ("icon.videoPlayerPIPOut", .videoPlayerPIPOut), ("icon.videoPlayerEnterFullScreen", .videoPlayerEnterFullScreen), ("icon.videoPlayerExitFullScreen", .videoPlayerExitFullScreen),
             ("icon.videoPlayerClose", .videoPlayerClose), ("icon.galleryPipPlay", .gallery_pip_play), ("icon.galleryPipPause", .gallery_pip_pause), ("icon.galleryPipMuted", .gallery_pip_muted),
-            ("icon.galleryPipUnmuted", .gallery_pip_unmuted), ("icon.galleryPipOut", .gallery_pip_out), ("icon.galleryPipClose", .gallery_pip_close), ("icon.storyMediaPin", .chatSwiping_pin),
+            ("icon.galleryPipUnmuted", .gallery_pip_unmuted), ("icon.galleryPipOut", .gallery_pip_out), ("icon.galleryPipClose", .gallery_pip_close),
             ("icon.avatarStarBadgeLarge", .avatar_star_badge_large_gray), ("icon.peerVerified", .verifyDialog), ("icon.premiumRequiredForward", .premium_required_forward), ("icon.peerVerifiedActive", .verifyDialogActive),
             ("icon.peerScam", .scam), ("icon.peerScamActive", .scamActive), ("icon.peerFake", .fake), ("icon.peerFakeActive", .fakeActive),
             ("icon.sentFailed", .sentFailed), ("icon.storyViewers.view", .story_view_read), ("icon.audioPlaceholder", .playerMusicPlaceholder), ("icon.playlist.previous", .playlist_prev),
@@ -241,11 +241,10 @@ public enum TelegramLoomImages {
         for (tint, entries) in themeGroups { for (name, image) in entries { table[name] = .themeImage(image, tint) } }
         table["icon.optionLock"] = .themeImage(.iconOptionLock, .none)
         let namedGroups: [(Tint, [(String, String)])] = [
-            (.none, [("icon.walletQrGram", "Wallet_QrGram"), ("icon.walletTopGram", "Wallet_TopGram"), ("icon.walletSwap", "Wallet_Swap"), ("icon.walletTon", "Wallet_Ton"), ("icon.quote", "Icon_Quote"), ("icon.copyCode", "Icon_CopyCode"), ("icon.walletTransactionGram", "Wallet_TransactionGram"), ("icon.walletPathGram", "Wallet_PathGram"), ("icon.statusStarParticle", "particle")]),
+            (.none, [("icon.walletQrGram", "Wallet_QrGram"), ("icon.walletTopGram", "Wallet_TopGram"), ("icon.walletSwap", "Wallet_Swap"), ("icon.walletTon", "Wallet_Ton"), ("icon.quote", "Icon_Quote"), ("icon.copyCode", "Icon_CopyCode"), ("icon.walletTransactionGram", "Wallet_TransactionGram"), ("icon.statusStarParticle", "particle")]),
             (.palette(\.text), [("icon.modalClose", "Icon_Pip_Close"), ("icon.navigationBack", "Icon_NavigationBack"), ("icon.menuMore", "Icon_Menu_More"), ("icon.menuSelected", "Icon_Menu_Selected"), ("icon.videoCaptions", "menu_captions")]),
-            (.fixed(.white), [("icon.videoSettings", "Icon_VideoSettings"), ("icon.secretTimer", "Icon_SecretTimer")]),
+            (.fixed(.white), [("icon.secretTimer", "Icon_SecretTimer")]),
             (.palette(\.revealAction_accent_foreground), [("icon.newsInteresting", "NewsInteresting"), ("icon.newsExpanded", "NewsExpanded"), ("icon.newsCompact", "NewsCompact")]),
-            (.alpha(\.text, 0.5), [("icon.walletPathUser", "Wallet_PathUser"), ("icon.walletPathGift", "Wallet_PathGift"), ("icon.walletPathSettings", "Wallet_PathSettings")]),
             (.fixed(PlatformColor(rgb: 0x087cff)), [("icon.walletReceiveCopy", "Wallet_ReceiveCopy"), ("icon.walletReceiveBuy", "Wallet_ButtonBuy")]),
         ]
         for (tint, entries) in namedGroups { for (name, asset) in entries { table[name] = .namedAsset(asset, tint) } }

@@ -26,9 +26,8 @@ public enum ChatOpenWarmup {
     ]
 
     private static var documents: [LoomScreenSource] {
-        let input = ChatInputPanelBundle.bundle
         let core = ChatCoreBundle.bundle
-        return inputParts.map { .bundled(id: $0, bundle: input) } + [
+        return inputParts.map { .bundled(id: $0, bundle: core) } + [
             .bundled(id: "chat.history.metrics", bundle: core),
             .bundled(id: "chat.history.list.drawn", bundle: .module),
             .bundled(id: "chat.history.separator.layout", bundle: .module),

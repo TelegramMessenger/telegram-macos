@@ -56,24 +56,12 @@ public extension String {
     }
 
     
-    var transformKeyboard:[String] {
-        let russianQwerty = "йцукенгшщзфывапролдячсмить".map { String($0) }
-        let englishQwerty = "qwertyuiopasdfghjklzxcvbnm".map { String($0) }
-
-        
-        let value = self.lowercased()
-        
-        var _: [String] = value.map { String($0) }
-        var english: [String] = value.map { String($0) }
-        
-        for (i, char) in value.enumerated() {
-            if let index = russianQwerty.firstIndex(of: String(char)) {
-                english[i] = englishQwerty[index]
-            }
-        }
-        return [english.joined()]
+    var transformKeyboard: [String] {
+        [String(lowercased().map { Self.latinKeys[$0] ?? $0 })]
     }
-    
+
+    private static let latinKeys = Dictionary(uniqueKeysWithValues: zip("йцукенгшщзфывапролдячсмить", "qwertyuiopasdfghjklzxcvbnm"))
+
     static func durationTransformed(elapsed:Int) -> String {
         let h = elapsed / 3600
         let m = (elapsed / 60) % 60

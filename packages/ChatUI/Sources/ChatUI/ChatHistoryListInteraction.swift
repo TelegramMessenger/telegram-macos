@@ -291,7 +291,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
         guard let list = root.runtime.lazyForEaches.first, let rows = list.lazyRows, let position = positions[key] else { return nil }
         let index = order.count - 1 - position
         let row = rows.count == order.count ? rows[index] : list.children.first { root.runtime.rowKey(of: $0) == .int(key) }
-        guard let row, let element = Self.tagged(row, key: key), element.rendered else { return nil }
+        guard let row, let element = Self.tagged(row, key: key), root.isRendered(element) else { return nil }
         return element
     }
 
@@ -313,7 +313,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
     func drawnPressable(key: Int, atRoot point: CGPoint) -> Element? {
         guard let element = realizedRowElement(key: key) else { return nil }
         var found: Element?
-        element.forEachDescendant { if $0.style.pressScale != 1, $0.rendered, root.rect(of: $0).contains(point) { found = $0 } }
+        element.forEachDescendant { if $0.style.pressScale != 1, root.isRendered($0), root.rect(of: $0).contains(point) { found = $0 } }
         return found
     }
 

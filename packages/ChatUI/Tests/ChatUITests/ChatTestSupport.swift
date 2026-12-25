@@ -52,6 +52,8 @@ final class AssistantContents: ChatCustomContentsProtocol {
     let kind: ChatCustomContentsKind
     let messageLimit: Int? = nil
     var streaming = false
+    var tokenize: ((String) -> String?)?
+    func pasteToken(for text: String) -> String? { tokenize?(text) }
     init(_ kind: ChatCustomContentsKind) { self.kind = kind }
     var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { .never() }
     func isStreaming(_ message: Message) -> Bool { streaming }

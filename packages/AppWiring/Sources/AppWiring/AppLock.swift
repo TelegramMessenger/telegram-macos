@@ -1,0 +1,199 @@
+import AppAnalytics
+import FeatureScreensUI
+import Foundation
+import GalleryUI
+import HiddenChats
+import InAppSettings
+import InputDataUI
+import LoomSignalBridge
+import LoomUI
+import PasscodeCore
+import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
+import TelegramMedia
+import TelegramTheme
+
+public final class AppLock {
+    public struct Host {
+        let windows: () -> [any AppAccountContext], hideContent: (Bool) -> Void, erase: () -> Bool
+        public var relaunches = true
+        public var willLock: () -> Void = {}
+        public var willChange: (AppLockState) -> Void = { _ in }
+        public var didChange: () -> Void = {}
+        public var erased: () -> Void = {}
+
+        public init(windows: @escaping () -> [any AppAccountContext], hideContent: @escaping (Bool) -> Void, erase: @escaping () -> Bool) {
+            (self.windows, self.hideContent, self.erase) = (windows, hideContent, erase)
+        }
+    }
+
+    public private(set) var state = AppLockState(), isResolved = false
+    public var states: Signal<AppLockState, NoError> { changes.get() }
+
+    private unowned let shared: AppShared
+    private let changes = ValuePromise(AppLockState(), ignoreRepeated: true), idleLimit = Promise<Int32?>()
+    private let trigger = PasscodeLockTrigger(), deferral = PasscodeLockDeferral(), subscriptions = DisposableSet()
+    private var host: Host?
+    private var observations: [PlatformObservation] = [], screens: [ModalPresentable] = []
+    private var absences: Set<PlatformWorkspaceEvent> = []
+    private var erasing: Signal<Bool, NoError>?
+
+    init(_ shared: AppShared) { self.shared = shared }
+
+    deinit {
+        subscriptions.dispose()
+        observations.forEach { $0.cancel() }
+    }
+
+    public func start(_ host: Host) {
+        self.host = host
+        if #available(macOS 10.15, *) { PasscodeSession.setApplicationAvailable(true) }
+        let workspace = Platform.current.workspace, accountManager = shared.accountManager
+        observations = [
+            workspace.observe(.screenDidLock) { [weak self] in self?.leave(.screenDidLock) }, workspace.observe(.screenDidUnlock) { [weak self] in self?.comeBack(from: .screenDidLock) },
+            workspace.observe(.sessionDidResignActive) { [weak self] in self?.leave(.sessionDidResignActive) },
+            workspace.observe(.sessionDidBecomeActive) { [weak self] in
+                self?.comeBack(from: .sessionDidResignActive)
+                self?.awaitUnlock()
+            },
+        ]
+        if workspace.isScreenLocked == true {
+            absences = [.screenDidLock]
+            update { $0.isScreenLocked = true }
+        }
+        let windows = trigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0.useTouchId) } } |> deliverOnMainQueue
+            |> mapToSignal { [weak self] show, useTouchId -> Signal<Bool, NoError> in
+                guard let self else { return .never() }
+                return show ? lockWindows(useTouchId: useTouchId) : isResolved ? .never() : .single(false)
+            }
+        subscriptions.add((windows |> deliverOnMainQueue).start(next: { [weak self] isLocked in
+            guard let self else { return }
+            host.hideContent(isLocked)
+            if !isLocked {
+                let closing = screens
+                screens = []
+                closing.reversed().forEach { $0.close() }
+            }
+            isResolved = true
+            update { $0.isPasscodeLocked = isLocked }
+        }))
+        idleLimit.set(combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager)) |> map { $0.data.isLockable ? $1.timeout : nil })
+        trigger.installIdleTrigger(idleCheck(.single(()) |> delay(10, queue: .concurrentDefaultQueue()) |> restart))
+        trigger.trigger(idleCheck(.single(())))
+    }
+
+    private func leave(_ absence: PlatformWorkspaceEvent) {
+        absences.insert(absence)
+        lock()
+        update { $0.isScreenLocked = true }
+    }
+
+    private func comeBack(from absence: PlatformWorkspaceEvent) {
+        guard absences.remove(absence) != nil, absences.isEmpty else { return }
+        update { $0.isScreenLocked = false }
+    }
+
+    private func awaitUnlock(attempts: Int = 30) {
+        guard absences.contains(.screenDidLock) else { return }
+        guard Platform.current.workspace.isScreenLocked == true else { return comeBack(from: .screenDidLock) }
+        if attempts > 1 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.awaitUnlock(attempts: attempts - 1) } }
+    }
+
+    private func idleCheck(_ ticks: Signal<Void, NoError>) -> Signal<Bool, NoError> {
+        ticks |> mapToSignal { [idleLimit] in idleLimit.get() |> take(1) } |> deliverOnMainQueue
+            |> filter { [weak self] _ in self?.state.isPasscodeLocked == false }
+            |> map { $0.map { Int64($0) < Int64(Platform.current.input.idleTime) } ?? false }
+    }
+
+    private func update(_ change: (inout AppLockState) -> Void) {
+        var value = state
+        change(&value)
+        if value.isLocked, !state.isLocked { MediaBoxPlaintextLeaseStore.shared.purgeAll() }
+        host?.willChange(value)
+        state = value
+        host?.didChange()
+        if #available(macOS 10.15, *) { PasscodeSession.setApplicationAvailable(!value.isPasscodeLocked) }
+        changes.set(value)
+        deferral.updateLocked(value.isPasscodeLocked)
+    }
+
+    private func lockWindows(useTouchId: Bool) -> Signal<Bool, NoError> {
+        host?.willLock()
+        closeGalleryViewer(false)
+        closePipVideo()
+        QuickLookPreview.current.hide()
+        shared.closeCallWindowModals()
+        _ = shared.getAudioPlayer()?.pause()
+        let unlocks = (host?.windows() ?? []).map { context -> Signal<Bool, NoError> in
+            LoomModals.closeAll(in: context.window)
+            let unlocked = ValuePromise(false)
+            let session = PasscodeLock(shared.accountManager, useTouchId: useTouchId, logoutImpl: { [weak self] in self?.logOutAndErase() ?? .single(false) })
+            guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+                  let screen = LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session], onResult: { if $0 == .bool(true) { unlocked.set(true) } }) else {
+                Logger.shared.log("PasscodeLock", "the lock screen could not be loaded")
+                return .single(false)
+            }
+            screens.append(screen)
+            LoomScreens.present(screen, for: context.window, style: .overlay)
+            return unlocked.get()
+        }
+        return .single(!unlocks.isEmpty) |> then(combineLatest(unlocks) |> map { passcodeLockIsActive(unlockedByWindow: $0, loggedOut: false) })
+    }
+
+    public func isLockScreen(_ modal: ModalPresentable?) -> Bool { screens.contains { $0 === modal } }
+
+    public func lock() { if !state.isPasscodeLocked { trigger.trigger(shared.accountManager.transaction { $0.getAccessChallengeData() != .none }) } }
+
+    public func deferUntilUnlock(_ action: @escaping () -> Void) -> Bool { deferral.deferWhileLocked(action) }
+
+    public func installShortcut(in context: any AppAccountContext, for owner: AnyObject) {
+        context.window.set(shortcut: "lock_passcode", with: owner, priority: .supreme) { [weak self, weak context] _ in
+            guard let self, let context else { return .rejected }
+            if HiddenChatsContext.context(for: context.account).isPrivate {
+                HiddenChatsCoordinator.shared.leaveAll(animated: true)
+                return .invoked
+            }
+            Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .lock))
+            lock()
+            _ = (shared.accountManager.transaction { $0.getAccessChallengeData() != .none } |> deliverOnMainQueue).startStandalone(next: { [weak context] in
+                if !$0, let context { LoomScreens.open("settings.passcode_settings", context: context, presentation: .push) }
+            })
+            return .invoked
+        }
+    }
+
+    private func logOutAndErase() -> Signal<Bool, NoError> {
+        if let erasing { return erasing }
+        guard let host else { return .single(false) }
+        let accountManager = shared.accountManager, outcome = Promise<Bool>(), result = outcome.get() |> take(1)
+        erasing = result
+        let erased = Signal<Bool, NoError> { subscriber in
+            subscriber.putNext(host.erase())
+            subscriber.putCompletion()
+            return EmptyDisposable
+        } |> runOn(.concurrentDefaultQueue())
+        _ = (combineLatest(erased, shared.activeAccounts |> take(1)) |> deliverOnMainQueue).start(next: { [weak self] erased, active in
+            guard erased else {
+                self?.erasing = nil
+                outcome.set(.single(false))
+                return
+            }
+            host.erased()
+            self?.deferral.discardPendingAction()
+            let ids = active.accounts.map { $0.0 }
+            let removed = accountManager.accountRecords() |> filter { !$0.records.contains { ids.contains($0.id) } } |> take(1) |> ignoreValues
+            let logout = combineLatest(ids.map { logoutFromAccount(id: $0, accountManager: accountManager, alreadyLoggedOutRemotely: false) }) |> ignoreValues |> then(removed)
+            _ = (logout |> timeout(5, queue: .mainQueue(), alternate: .complete()) |> deliverOnMainQueue).start(completed: { Self.startOver(relaunches: host.relaunches) })
+        })
+        return result
+    }
+
+    public static func startOver(relaunches: Bool = true) {
+        let application = Platform.current.application
+        do { if relaunches { try application.relaunchAfterExit() } } catch { Logger.shared.log("LocalWipe", "relaunch failed: \(error)") }
+        application.terminate()
+    }
+}
