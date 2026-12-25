@@ -64,7 +64,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "TGUIKit", dependencies: [.product(name: "LoomUIShared", package: "Loom")]),
-        .target(name: "LoomSignalBridge", dependencies: [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")]),
+        .target(name: "LoomSignalBridge", dependencies: [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")], exclude: ["Portable"]),
         .target(
             name: "SharedCoreExports",
             path: "Sources/SharedCoreExports",

@@ -1,4 +1,3 @@
-#if !canImport(CoreGraphics)
 import Foundation
 import PlatformServices
 import XCTest
@@ -29,4 +28,3 @@ final class ImageDecodePortableColorSpaceTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(ImageDecodeColorSpace(iccData: srgb)).space, PlatformColorSpace.sRGB)
     }
 }
-#endif

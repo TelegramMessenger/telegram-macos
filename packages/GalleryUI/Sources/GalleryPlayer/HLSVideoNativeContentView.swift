@@ -3,9 +3,6 @@ import TelegramMedia
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-#if canImport(AVFoundation)
-import TelegramMediaPlayer
-#endif
 import RangeSet
 import LoomUI
 import HLSPlayback

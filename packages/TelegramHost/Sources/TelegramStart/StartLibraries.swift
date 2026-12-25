@@ -44,7 +44,7 @@ final class StartLibraries {
         LoomAppData.install(libraries, qrMatrix: { QRCode.matrix($0, level: "Q", scale: 2) }, formatPhone: formatPhoneNumber,
                             fullDate: stringForFullDate(timestamp:), listDate: { DateUtils.string(forMessageListDate: $0) },
                             formatDay: DateSelectorUtil.formatDay, shortTime: DateSelectorUtil.shortFormatTime,
-                            formatDistance: stringForDistance(distance:), detectExternalURL: { candidate in
+                            formatDistance: stringForDistance(distance:), compareNames: SystemLanguage.compare, detectExternalURL: { candidate in
                                 detectedTextLinks(in: candidate).first { $0.range == NSRange(location: 0, length: candidate.utf16.count) }?.text
                             }, backend: backend)
         return libraries

@@ -2,22 +2,29 @@ import DocumentImportCore
 import DocumentMessages
 import DocumentRecords
 import Foundation
+import LoomWireBytes
 import PlatformServices
 import Svg
 
 struct PortableDocumentPicture: DocumentPicture {
     private static let mostPixels = CGFloat(IsolatedMessage.maximumInlineBytes / 4 - 1 << 15)
-    private static let maximumPreparedBytes = 8 * 1024 * 1024
-    static let maximumPreviewPixels = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes) / 4
 
-    private let picture: SvgColorPicture
-    var size: CGSize { picture.size }
+    private enum Content { case drawing(SvgColorPicture), image(SvgImage) }
+
+    private let content: Content
+    private(set) var size: CGSize
+    private let density: CGFloat
+    private var usualScale: CGFloat
     var isBitmap: Bool { false }
     var pageCount: Int? { nil }
 
-    private init?(_ data: Data) {
+    private init(content: Content, size: CGSize, density: CGFloat, usualScale: CGFloat) {
+        (self.content, self.size, self.density, self.usualScale) = (content, size, density, usualScale)
+    }
+
+    private init?(_ data: Data, density: CGFloat? = nil) {
         guard DocumentSVGPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data) else { return nil }
-        self.picture = picture
+        self.init(content: .drawing(picture), size: picture.size, density: density ?? 1, usualScale: density == nil ? 2 : 1)
     }
 
     static func answer(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
@@ -37,82 +44,46 @@ struct PortableDocumentPicture: DocumentPicture {
     static func preparedSVG(_ data: Data) -> Result<Data, IsolatedFailureCode> {
         var failure = IsolatedFailureCode.malformedInput
         var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
-        previews.preparedSVG = (validate: { bytes in
-            validatePreparedSvg(bytes) { $0 <= 4096 && $1 <= 4096 }
-        }, render: { input in
-            guard input.data.count >= 8, input.data.count <= Self.maximumPreparedBytes else { return nil }
-            let rawWidth = Self.littleEndian32(input.data, at: 0), rawHeight = Self.littleEndian32(input.data, at: 4)
-            let target = input.size == .zero ? CGSize(width: CGFloat(rawWidth), height: CGFloat(rawHeight)) : input.size
-            let width = Int((target.width * input.scale).rounded(.up)), height = Int((target.height * input.scale).rounded(.up))
-            guard width >= 1, height >= 1, width <= 8192, height <= 8192 else { return nil }
-            guard width <= Self.maximumPreviewPixels / height else {
-                failure = .resourceLimit
-                return nil
+        previews.preparedSVG = (validate: { validatePreparedSvg($0) { $0 <= 4096 && $1 <= 4096 } }, render: { input in
+            func side(_ offset: Int) -> CGFloat { CGFloat(LoomWireBytes.word(input.data, at: input.data.startIndex + offset, as: UInt32.self)) }
+            let size = input.size == .zero ? CGSize(width: side(0), height: side(4)) : input.size
+            let isTooLarge = (size.width * input.scale).rounded(.up) * (size.height * input.scale).rounded(.up) > mostPixels
+            switch limited(input.data, { isTooLarge ? nil : createPreparedSvgImage(input.data, input.size, nil, input.scale) }) {
+            case let .success(image): return preview(image, size: CGSize(width: image.width, height: image.height))
+            case let .failure(code): failure = isTooLarge ? .resourceLimit : code
             }
-            let parserBytes = max(1 << 20, min(128 << 20, input.data.count * 64))
-            SvgSetWorkingMemoryLimit(UInt(parserBytes))
-            defer { SvgSetWorkingMemoryLimit(0) }
-            let raster = createPreparedSvgImage(input.data, input.size, SvgColor(red: 0, green: 0, blue: 0, alpha: 0), input.scale)
-            guard !SvgWorkingMemoryLimitExceeded() else {
-                failure = .resourceLimit
-                return nil
-            }
-            guard let raster, raster.width == width, raster.height == height, raster.bytesPerRow == width * 4, raster.pixels.count == width * height * 4 else { return nil }
-            return DocumentImagePreview(data: Data(Self.swapRedBlue(raster.pixels)), width: width, height: height, size: CGSize(width: width, height: height))
+            return nil
         })
         guard case let .bytes(reply) = previews.reply(to: .native(.preparedSVG), data: data) else { return .failure(failure) }
-        guard reply.count <= IsolatedMessage.maximumInlineBytes else { return .failure(.resourceLimit) }
         return .success(reply)
     }
 
-    static func iconSVG(_ input: DocumentFaviconInput, fitting target: CGSize?, pixelLimit: Int) -> Result<DocumentImagePreview, IsolatedFailureCode> {
-        guard input.isValid, pixelLimit >= 1 else { return .failure(.malformedInput) }
-        let parserBytes = max(1 << 20, min(128 << 20, input.data.count * 64))
-        SvgSetWorkingMemoryLimit(UInt(parserBytes))
+    static func icon(_ input: DocumentFaviconInput, fitting target: CGSize?) -> Result<DocumentImagePreview, IsolatedFailureCode> {
+        let renderer = DocumentPictureRenderer { Self($0, density: input.scale) }
+        return limited(input.data) { renderer.icon(input, fitting: target, vector: prepared) }.map { preview($0.image, size: $0.size) }
+    }
+
+    private static func prepared(_ input: DocumentFaviconInput) -> Self? {
+        guard DocumentSVGPreflight.isAcceptable(input.data), let prepared = prepareSvgImage(input.data) else { return nil }
+        return createPreparedSvgImage(prepared, input.size, nil, input.scale).map { Self(content: .image($0), size: input.size, density: input.scale, usualScale: 1) }
+    }
+
+    private static func limited<Value>(_ data: Data, _ draw: () -> Value?) -> Result<Value, IsolatedFailureCode> {
+        SvgSetWorkingMemoryLimit(UInt(max(1 << 20, min(128 << 20, data.count * 64))))
         defer { SvgSetWorkingMemoryLimit(0) }
-        if DocumentSVGPreflight.isAcceptable(input.data, allowsDoctype: true), let picture = SvgColorPicture(input.data) {
-            guard !SvgWorkingMemoryLimitExceeded() else { return .failure(.resourceLimit) }
-            let natural = picture.size
-            guard natural.width.isFinite, natural.height.isFinite, natural.width >= 1, natural.height >= 1, natural.width <= 8192, natural.height <= 8192 else { return .failure(.malformedInput) }
-            let logical: CGSize
-            var scale: CGFloat
-            let cap = (CGFloat(pixelLimit) / (natural.width * natural.height)).squareRoot()
-            if let target {
-                guard target.width.isFinite, target.height.isFinite, target.width >= 1, target.height >= 1, target.width <= 8192, target.height <= 8192 else { return .failure(.malformedInput) }
-                logical = target
-                scale = min(min(target.width / natural.width, target.height / natural.height) * input.scale, cap)
-            } else {
-                logical = natural
-                scale = min(1, cap)
-            }
-            for _ in 0 ..< 16 {
-                let w = Int((natural.width * scale).rounded(.up)), h = Int((natural.height * scale).rounded(.up))
-                if w >= 1, h >= 1, w <= 8192, h <= 8192, w <= pixelLimit / h { break }
-                scale *= 0.99
-            }
-            guard scale.isFinite, scale > 0, let raster = picture.image(scale: scale) else { return .failure(SvgWorkingMemoryLimitExceeded() ? .resourceLimit : .malformedInput) }
-            guard !SvgWorkingMemoryLimitExceeded() else { return .failure(.resourceLimit) }
-            guard raster.width >= 1, raster.height >= 1, raster.width <= pixelLimit / raster.height, raster.bytesPerRow == raster.width * 4, raster.pixels.count == raster.width * raster.height * 4 else { return .failure(.malformedInput) }
-            return .success(DocumentImagePreview(data: Data(Self.swapRedBlue(raster.pixels)), width: raster.width, height: raster.height, size: logical))
-        }
-        guard !SvgWorkingMemoryLimitExceeded() else { return .failure(.resourceLimit) }
-        guard input.allowSVG, DocumentSVGPreflight.isAcceptable(input.data), let prepared = prepareSvgImage(input.data), prepared.count >= 8 else {
-            return .failure(SvgWorkingMemoryLimitExceeded() ? .resourceLimit : .malformedInput)
-        }
-        guard !SvgWorkingMemoryLimitExceeded() else { return .failure(.resourceLimit) }
-        let preparedWidth = Self.littleEndian32(prepared, at: 0), preparedHeight = Self.littleEndian32(prepared, at: 4)
-        guard preparedWidth >= 1, preparedWidth <= 8192, preparedHeight >= 1, preparedHeight <= 8192 else { return .failure(.malformedInput) }
-        let renderSize = target ?? (input.size == .zero ? CGSize(width: preparedWidth, height: preparedHeight) : input.size)
-        guard renderSize.width >= 1, renderSize.height >= 1, renderSize.width <= 8192, renderSize.height <= 8192 else { return .failure(.malformedInput) }
-        let width = Int((renderSize.width * input.scale).rounded(.up)), height = Int((renderSize.height * input.scale).rounded(.up))
-        guard width >= 1, height >= 1, width <= 8192, height <= 8192 else { return .failure(.malformedInput) }
-        guard width <= pixelLimit / height else { return .failure(.resourceLimit) }
-        guard let raster = createPreparedSvgImage(prepared, renderSize, SvgColor(red: 0, green: 0, blue: 0, alpha: 0), input.scale) else {
-            return .failure(SvgWorkingMemoryLimitExceeded() ? .resourceLimit : .malformedInput)
-        }
-        guard !SvgWorkingMemoryLimitExceeded() else { return .failure(.resourceLimit) }
-        guard raster.width == width, raster.height == height, raster.bytesPerRow == width * 4, raster.pixels.count == width * height * 4 else { return .failure(.malformedInput) }
-        return .success(DocumentImagePreview(data: Data(Self.swapRedBlue(raster.pixels)), width: width, height: height, size: renderSize))
+        let value = draw()
+        if SvgWorkingMemoryLimitExceeded() { return .failure(.resourceLimit) }
+        return value.map(Result.success) ?? .failure(.malformedInput)
+    }
+
+    private static func preview(_ image: SvgImage, size: CGSize) -> DocumentImagePreview {
+        DocumentImagePreview(data: Data(swapRedBlue(image.pixels)), width: image.width, height: image.height, size: size)
+    }
+
+    static func swapRedBlue(_ pixels: [UInt8]) -> [UInt8] {
+        var pixels = pixels
+        for i in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(i, i + 2) }
+        return pixels
     }
 
     static func isMarkup(_ data: Data) -> Bool {
@@ -120,25 +91,30 @@ struct PortableDocumentPicture: DocumentPicture {
         return start.first { !($0 == 32 || (9 ... 13).contains($0)) } == UInt8(ascii: "<")
     }
 
-    private static func littleEndian32(_ data: Data, at offset: Int) -> Int {
-        let base = data.startIndex + offset
-        return Int(data[base]) | (Int(data[base + 1]) << 8) | (Int(data[base + 2]) << 16) | (Int(data[base + 3]) << 24)
-    }
-
-    private static func swapRedBlue(_ pixels: [UInt8]) -> [UInt8] {
-        var pixels = pixels
-        for i in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(i, i + 2) }
-        return pixels
-    }
-
-    private static func encoded(_ page: DocumentPictureRenderer<Self>.Page) -> Data? { DocumentNaturalFrame.encode(page.metadata).map { $0 + page.image } }
+    private static func encoded(_ page: DocumentPictureRenderer<Self>.Page) -> Data? { DocumentNaturalFrame.encode(page.metadata).map { $0 + Data(page.image.pixels) } }
 
     func select(page _: Int) {}
-    func fitted(to _: CGSize) -> Self? { nil }
+
+    func fitted(to target: CGSize) -> Self? {
+        var fitted = self
+        fitted.size = target
+        guard case let .drawing(drawing) = content else { return fitted }
+        let bounds = CGSize(width: target.width * density, height: target.height * density)
+        guard let scale = DocumentPictureRenderer<Self>.scale(of: drawing.size, bounds: bounds, scale: .greatestFiniteMagnitude, isVector: true) else { return nil }
+        fitted.usualScale = scale
+        return fitted
+    }
+
     func contents(ofPage _: Int, includeText _: Bool) -> (text: String, pageCount: Int, size: CGSize)? { nil }
 
-    func raster(scale: CGFloat?) -> (image: Data, width: Int, height: Int)? {
-        let scale = scale ?? 2, pixels = size.width * size.height * scale * scale
-        return picture.image(scale: scale * min(1, (Self.mostPixels / pixels).squareRoot())).map { (Data($0.pixels), $0.width, $0.height) }
+    func raster(scale: CGFloat?) -> (image: SvgImage, width: Int, height: Int)? {
+        let picture: SvgImage?
+        switch content {
+        case let .image(image): picture = image
+        case let .drawing(drawing):
+            let scale = scale ?? usualScale, pixels = drawing.size.width * drawing.size.height * scale * scale
+            picture = drawing.image(scale: scale * min(1, (Self.mostPixels / pixels).squareRoot()))
+        }
+        return picture.map { ($0, $0.width, $0.height) }
     }
 }

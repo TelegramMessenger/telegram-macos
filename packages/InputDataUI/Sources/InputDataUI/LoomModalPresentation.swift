@@ -188,7 +188,7 @@ struct ModalHeaderBadge: Equatable {
 
 public struct ModalHeaderData {
     public let title, subtitle: String?
-    public let image: LoomPixelImage?
+    public internal(set) var image: LoomPixelImage?
     public let handler: (() -> Void)?
     public let isCloseButton: Bool
     public let accessibilityLabel: String?

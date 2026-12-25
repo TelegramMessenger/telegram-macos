@@ -44,8 +44,6 @@ open class LoomScreenModal: ModalPresentable {
     private var acceptsPages = true
     private var isDismissing = false
     private let appearanceDisposable = MetaDisposable()
-    private weak var appliedTheme: PresentationTheme?
-    private weak var appliedLanguage: AnyObject?
     private var appliedAppearance: Appearance?
     private var installsDefaultCloseButton = false
     public var presentation: TelegramPresentationTheme?
@@ -328,7 +326,7 @@ open class LoomScreenModal: ModalPresentable {
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
             guard let self, self.appliedAppearance != appearance else { return }
             self.appliedAppearance = appearance
-            self.updateLocalizationAndTheme(theme: appearance.presentation)
+            self.applyAppearance(appearance.presentation)
         }))
     }
     deinit {
@@ -768,23 +766,13 @@ open class LoomScreenModal: ModalPresentable {
         let colors = activeTheme.colors
         return .init(text: colors.text, grayText: colors.grayText, background: .clear, border: .clear, accent: colors.accent, listBackground: list ?? colors.listBackground, hideUnactiveText: hidesInactiveHeaderTitle)
     }
-    open func updateLocalizationAndTheme(theme: PresentationTheme) {
-        let theme = presentation ?? theme
-        let language = appAppearance.language
-        if appliedTheme === theme, appliedLanguage === language { return }
-        appliedTheme = theme
-        appliedLanguage = language
+    private func applyAppearance(_ theme: TelegramPresentationTheme) {
         screen.applyAppearance(theme)
-        let telegramTheme = theme as? TelegramPresentationTheme
         for page in pages {
-            if page.usesDefaultBackModalHeader, let existing = page.leftModalHeader, let telegramTheme {
-                page.leftModalHeader = ModalHeaderData(title: existing.title, image: telegramTheme.icons[.chatNavigationBack], handler: existing.handler, isCloseButton: existing.isCloseButton, accessibilityLabel: existing.accessibilityLabel)
-            }
+            if page.usesDefaultBackModalHeader { page.leftModalHeader?.image = theme.icons[.chatNavigationBack] }
             page.applyAppearance(theme)
         }
-        if installsDefaultCloseButton, let existing = leftModalHeader, let telegramTheme {
-            leftModalHeader = ModalHeaderData(title: existing.title, image: telegramTheme.icons[.modalClose], handler: existing.handler, isCloseButton: existing.isCloseButton, accessibilityLabel: existing.accessibilityLabel)
-        }
+        if installsDefaultCloseButton { leftModalHeader?.image = theme.icons[.modalClose] }
         appliedHeader = nil
         appliedRight = nil
         modal?.updateChrome(refreshTheme: true)

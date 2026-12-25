@@ -101,7 +101,7 @@ public final class ChatControllerView: ChatInputDelegate {
         didSet {
             guard chatTheme != oldValue else { return }
             if appliedChatTheme != chatTheme ?? theme {
-                updateLocalizationAndTheme(theme: chatTheme ?? theme)
+                applyChatTheme()
             } else {
                 bubblesView.updatePresentation(chatInteraction.presentation, force: true)
             }
@@ -240,15 +240,10 @@ public final class ChatControllerView: ChatInputDelegate {
         return inputView.responder
     }
 
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {
-        for child in view.subviews where !screenHost.slots.contains(ObjectIdentifier(child)) {
-            (child as? AppearanceViewProtocol)?.updateLocalizationAndTheme(theme: theme)
-        }
-        inputView.applyAppearance(theme as! TelegramPresentationTheme)
-
-        let chatTheme = self.chatTheme ?? theme as! TelegramPresentationTheme
+    func applyChatTheme() {
+        let chatTheme = self.chatTheme ?? theme
         appliedChatTheme = chatTheme
-
+        inputView.applyAppearance(chatTheme)
         header.updateLocalizationAndTheme(theme: chatTheme)
         if let topicTabs { showTopics(topicTabs, animated: false) }
         loomHistoryList.list.updateTheme(chatTheme)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import functools
 import importlib.machinery
 import importlib.util
 import json
@@ -13,8 +14,9 @@ sys.dont_write_bytecode = True
 TOOL = "tools/lint-platform-gates"
 BASELINE = "tools/lint-platform-gates.baseline.json"
 ALLOWLIST = "tools/lint-platform-gates.allow.json"
-PLATFORM_PACKAGES = ("PlatformServices", "PlatformMac", "PlatformIsolation")
+PLATFORM_PACKAGES = ("PlatformServices", "PlatformMac", "PlatformIsolation", "LinuxServices")
 SKIPPED = ("packages/Loom/", *(f"packages/{name}/" for name in PLATFORM_PACKAGES))
+KINDS = ("files", "types", "portables")
 POLICY = ("Owner rule (2026-12-25): no whole class and no whole file of a package stands behind #if canImport(<Apple framework>) or #if os(...). "
           "A gate may hide a function. Whole platform classes belong to PlatformMac, PlatformLinux and PlatformWindows.")
 HINT = ("Write one type for every platform and gate the function that differs, or move the class behind PlatformServices. "
@@ -37,6 +39,12 @@ IMPORT = re.compile(portable.PREFIX + r"\S+")
 
 def package_of(path):
     return path.split("/")[1]
+
+
+@functools.lru_cache(maxsize=None)
+def leaves_out_portable(root, package):
+    with open(os.path.join(root, "packages", package, "Package.swift"), encoding="utf-8") as handle:
+        return '"Portable"' in handle.read()
 
 
 def inspect(masked):
@@ -64,18 +72,20 @@ def scan(root):
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if listed.returncode:
         raise RuntimeError("git ls-files failed: " + listed.stderr.decode("utf-8", "replace").strip())
-    files, defined = [], {}
+    files, portables, defined = [], [], {}
     for path in sorted(set(listed.stdout.decode("utf-8", "replace").split("\0"))):
         full = os.path.join(root, path)
-        if "/Sources/" not in path or path.startswith(SKIPPED) or not os.path.isfile(full):
+        if "/Sources/" not in path or path.startswith(SKIPPED) or os.path.islink(full) or not os.path.isfile(full):
             continue
         with open(full, encoding="utf-8-sig", errors="replace") as handle:
             whole, types = inspect(portable.shared.masked_source(handle.read()))
         if whole:
             files.append(path)
+        if "/Portable/" in path and leaves_out_portable(root, package_of(path)):
+            portables.append(path)
         for name, gated in types:
             defined.setdefault(f"{package_of(path)}/{name}", []).append(gated)
-    return files, sorted(name for name, gates in defined.items() if len(gates) > 1 and any(gates))
+    return files, sorted(name for name, gates in defined.items() if len(gates) > 1 and any(gates)), portables
 
 
 def load_json(root, path):
@@ -107,15 +117,15 @@ def load_baseline(root):
     data = load_json(root, BASELINE)
     if data is None:
         return None
-    files, types = data.get("files"), data.get("types")
-    if not isinstance(files, list) or not isinstance(types, list) or [data.get("files_total"), data.get("types_total")] != [len(files), len(types)]:
+    lists = [data.get(kind) for kind in KINDS]
+    if not all(isinstance(names, list) for names in lists) or [data.get(f"{kind}_total") for kind in KINDS] != [len(names) for names in lists]:
         raise ValueError(f"{BASELINE}: the totals don't add up; change it only with --update-baseline")
-    return files, types
+    return lists
 
 
-def write_baseline(root, files, types):
+def write_baseline(root, lists):
     with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
-        json.dump({"files_total": len(files), "types_total": len(types), "files": files, "types": types}, handle, indent=2)
+        json.dump({**{f"{kind}_total": len(names) for kind, names in zip(KINDS, lists)}, **dict(zip(KINDS, lists))}, handle, indent=2)
         handle.write("\n")
 
 
@@ -129,10 +139,10 @@ def main(argv):
     root = os.path.abspath(args.root)
     try:
         found, allowed, recorded = scan(root), load_allowlist(root), load_baseline(root)
-        files, types = ([name for name in names if name not in allowed] for names in found)
+        current = [[name for name in names if name not in allowed] for names in found]
+        files, types, portables = current
         if args.update_baseline:
-            keep = recorded or (files, types)
-            write_baseline(root, *([name for name in now if name in before] for now, before in zip((files, types), keep)))
+            write_baseline(root, [[name for name in now if name in before] for now, before in zip(current, recorded or current)])
             recorded = load_baseline(root)
         if recorded is None:
             raise ValueError(f"{BASELINE} is missing; run python3 -B {TOOL} --update-baseline to create it")
@@ -151,12 +161,13 @@ def main(argv):
     if args.allowed:
         for name, reason in sorted(allowed.items()):
             print(f"  {name}  ({reason})")
-    stale = sorted(name for name in allowed if name not in found[0] + found[1])
+    stale = sorted(name for name in allowed if not any(name in names for names in found))
     if stale:
         print(f"allowlist entries that match nothing; delete them from {ALLOWLIST}: " + ", ".join(stale))
-    print(f"platform gates: {len(files)} whole files (ceiling {len(recorded[0])}), {len(types)} types defined twice (ceiling {len(recorded[1])}), {len(allowed)} allowed with a reason")
+    print(f"platform gates: {len(files)} whole files (ceiling {len(recorded[0])}), {len(types)} types defined twice (ceiling {len(recorded[1])}), {len(portables)} files only for other platforms (ceiling {len(recorded[2])}), {len(allowed)} allowed with a reason")
     new = [f"{path} stands whole behind a platform gate" for path in files if path not in recorded[0]]
     new += [f"{name} is defined twice behind a platform gate" for name in types if name not in recorded[1]]
+    new += [f"{path} is new in a Portable folder that the Mac build leaves out, which holds only the last step to the platform" for path in portables if path not in recorded[2]]
     if not new:
         return 0
     print("\n".join(["", *(f"  new: {line}" for line in new), "", POLICY, HINT]))

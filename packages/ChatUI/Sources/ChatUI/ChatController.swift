@@ -1186,8 +1186,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public var pageTheme: PresentationTheme? { chatView?.chatTheme }
 
-    public func pageThemeChanged(_ theme: PresentationTheme) {
-        chatView?.updateLocalizationAndTheme(theme: theme)
+    public func pageThemeChanged() {
+        chatView?.applyChatTheme()
         page?.navigationBarContentDidChange()
     }
 

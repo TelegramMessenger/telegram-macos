@@ -12,10 +12,6 @@ import XCTest
 @testable import ChatHeaderPanels
 @testable import ChatUI
 
-final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding {
-    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-}
-
 extension ChatHistoryMediaModeTests {
     private func makeLoomContext() throws -> LoomMediaTestContext {
         let account = try sharedCardAccount()
