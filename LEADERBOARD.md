@@ -55,13 +55,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@fizicore](https://github.com/fizicore) | 2035 | Legend | 39 | 22 | 51 |
 | 17 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 18 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 19 | [@korolevpavel](https://github.com/korolevpavel) | 1799 | Legend | 79 | 6 | 106 |
+| 19 | [@korolevpavel](https://github.com/korolevpavel) | 1809 | Legend | 80 | 6 | 106 |
 | 20 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 21 | [@Breakdownx](https://github.com/Breakdownx) | 1675 | Legend | 44 | 19 | 18 |
 | 22 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
 | 23 | [@shttrkk](https://github.com/shttrkk) | 1588 | Legend | 45 | 16 | 21 |
-| 24 | [@scarexx](https://github.com/scarexx) | 1555 | Legend | 57 | 18 | 154 |
-| 25 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
+| 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 1583 | Legend | 29 | 17 | – |
+| 25 | [@scarexx](https://github.com/scarexx) | 1555 | Legend | 57 | 18 | 154 |
 | 26 | [@TinyFrontier](https://github.com/TinyFrontier) | 1481 | Legend | 22 | 15 | – |
 | 27 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 28 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
