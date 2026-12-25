@@ -52,6 +52,7 @@ final class MapSurface: DesktopMapSurface {
         for part in [slot.view, pinView] { view.addSubview(part) }
         pinView.isHidden = true
         pinView.allowsHitTest = { _ in false }
+        pinView.hostAccessibilityIsElement = { true }
         Hosts.current.setAccessibility(pinView, role: .button, actions: nil)
         Hosts.current.onAccessibility(pinView, press: { [weak self] in
             self?.onPressPin?()

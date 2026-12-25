@@ -76,7 +76,7 @@ final class MapSurfaceTests: XCTestCase {
         let (map, view) = try open()
         for span in [0.05, 0.013, 0.0021] {
             map.focus(place, span: span, animated: false)
-            try wait { try abs(covered(view) - 300 * 200) < 1e-6 }
+            try wait { try abs(covered(view) - 300 * 200) < 1e-6 && tiles(view).allSatisfy { $0.frame.width < 400 } }
             let corners = try tiles(view).map(\.frame).flatMap { [$0.minX, $0.maxX, $0.minY, $0.maxY] }
             XCTAssertTrue(corners.allSatisfy { abs($0 * 2 - ($0 * 2).rounded()) < 1e-6 }, "\(span)")
             XCTAssertEqual(try covered(view), 300 * 200, accuracy: 1e-6, "\(span)")
@@ -86,6 +86,8 @@ final class MapSurfaceTests: XCTestCase {
                 XCTAssertEqual(tile.picture?.pixels.first.map(Int.init), column % 200, "\(span)")
             }
         }
+        window.backingScaleFactor = 1.25
+        XCTAssertTrue(try tiles(view).allSatisfy { abs($0.frame.minX * 1.25 - ($0.frame.minX * 1.25).rounded()) < 1e-6 && abs($0.frame.maxY * 1.25 - ($0.frame.maxY * 1.25).rounded()) < 1e-6 })
     }
 
     func testAMapWithoutTilesIsAnEmptyGround() throws {
@@ -134,6 +136,7 @@ final class MapSurfaceTests: XCTestCase {
         XCTAssertEqual(pin.shownColor.alpha, 0)
         XCTAssertEqual(pin.accessibility.label, "Location")
         XCTAssertEqual(pin.accessibility.role, "button")
+        XCTAssertEqual(pin.hostAccessibilityIsElement?(), true)
         XCTAssertEqual(pin.accessibility.press?(), true)
         send(.mouseDown, 150, 80)
         send(.mouseUp, 150, 80)
