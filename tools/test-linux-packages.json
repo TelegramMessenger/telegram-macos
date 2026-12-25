@@ -28,6 +28,7 @@
     "WidgetRenderXPC"
   ],
   "engine": [
+    "AppAnalytics",
     "AuthUI",
     "ChatExportUI",
     "ChatHistoryModel",
@@ -40,7 +41,9 @@
     "LocalAnimations",
     "Localization",
     "LoomAppKit",
+    "LottiePlayer",
     "MediaRecorder",
+    "OnDeviceSpeech",
     "PeerMediaUI",
     "PeerModerationUI",
     "PollResultsUI",
@@ -50,6 +53,7 @@
     "TelegramContext",
     "TelegramHelpers",
     "TelegramLinks",
+    "TelegramMediaImages",
     "TelegramMediaResources",
     "TelegramTheme",
     "TelegramUtils",
