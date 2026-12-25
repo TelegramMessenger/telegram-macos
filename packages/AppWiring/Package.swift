@@ -3,7 +3,7 @@
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("BusinessUI", "../BusinessUI"), ("ChatCore", "../ChatCore"), ("ChatExportUI", "../ChatExportUI"), ("ChatListUI", "../ChatListUI"), ("ChatMessageContent", "../ChatMessageContent"), ("ChatModeTypes", "../ChatModeTypes"), ("DataUsageUI", "../DataUsageUI"),
+    ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("BusinessUI", "../BusinessUI"), ("ChatCore", "../ChatCore"), ("ChatExportUI", "../ChatExportUI"), ("ChatHistoryModel", "../ChatHistoryModel"), ("ChatListUI", "../ChatListUI"), ("ChatMessageContent", "../ChatMessageContent"), ("ChatModeTypes", "../ChatModeTypes"), ("DataUsageUI", "../DataUsageUI"),
     ("EntertainmentUI", "../EntertainmentUI"), ("FeatureNavigation", "../FeatureNavigation"), ("HiddenChats", "../HiddenChats"), ("InlineStickerLayer", "../InlineStickerLayer"), ("InputDataUI", "../InputDataUI"), ("PollResultsUI", "../PollResultsUI"),
     ("LoomTelegram", "../LoomTelegram"), ("LoomTelegramAPI", "../LoomTelegramAPI"), ("MediaRecorder", "../MediaRecorder"), ("NewsUI", "../NewsUI"), ("PeerMediaUI", "../PeerMediaUI"), ("PeerModerationUI", "../PeerModerationUI"), ("PlatformServices", "../PlatformServices"),
     ("PremiumUI", "../PremiumUI"), ("QrStudioUI", "../QrStudioUI"), ("SceneEffects", "../SceneEffects"), ("SharedCore", "../SharedCore"), ("StarsUI", "../StarsUI"), ("StatisticsUI", "../StatisticsUI"), ("TelegramContext", "../TelegramContext"), ("TelegramHelpers", "../TelegramHelpers"), ("TelegramMedia", "../TelegramMedia"), ("TelegramMediaImages", "../TelegramMediaImages"),
@@ -21,5 +21,6 @@ let package = Package(
             .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "LockdownDialogs", package: "LockdownMode"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PeerMediaPaging", package: "PeerMediaUI"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"), .product(name: "TranslationLanguages", package: "OnDeviceSpeech"),
         ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
+        .testTarget(name: "AppWiringTests", dependencies: ["AppWiring", .product(name: "PollResultsUI", package: "PollResultsUI")]),
     ]
 )

@@ -29,6 +29,7 @@
   ],
   "engine": [
     "AppAnalytics",
+    "AppWiring",
     "AssistantStudio",
     "AuthUI",
     "BusinessUI",
