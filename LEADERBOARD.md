@@ -66,10 +66,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@TinyFrontier](https://github.com/TinyFrontier) | 1331 | Legend | 20 | 13 | – |
 | 28 | [@adirov](https://github.com/adirov) | 1230 | Legend | 18 | 12 | 3 |
 | 29 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
-| 30 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 31 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 32 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 33 | [@bozzhik](https://github.com/bozzhik) | 1017 | Legend | 21 | 10 | 3 |
+| 30 | [@bozzhik](https://github.com/bozzhik) | 1067 | Legend | 22 | 11 | 3 |
+| 31 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 32 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 33 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 34 | [@shttrkk](https://github.com/shttrkk) | 1009 | Legend | 33 | 10 | 21 |
 | 35 | [@ZHURIk29](https://github.com/ZHURIk29) | 997 | Legend | 21 | 10 | 31 |
 | 36 | [@egoritak](https://github.com/egoritak) | 987 | Legend | 21 | 10 | – |
