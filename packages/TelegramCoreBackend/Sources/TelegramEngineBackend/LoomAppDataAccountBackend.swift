@@ -1306,7 +1306,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let walletAvailable = engine.data.subscribe(EngineItem.Configuration.App()) |> map { $0.data?["wallet_available"] as? Bool ?? false } |> distinctUntilChanged
             return combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager), additionalSettings(accountManager: accountManager), hooks.walletProtection, walletAvailable)
             |> map { passcode, settings, additional, wallet, walletAvailable in
-                LoomAppDataUpdate(["ready": true, "biometric": true, "useTouchId": .bool(additional.useTouchId), "walletAvailable": .bool(walletAvailable),
+                LoomAppDataUpdate(["ready": true, "biometric": .bool(Platform.current.userVerification.isAvailable), "useTouchId": .bool(additional.useTouchId), "walletAvailable": .bool(walletAvailable),
                     "hasPasscode": .bool(passcode.data != .none), "timeout": .optionalInt(settings.timeout),
                     "walletProtection": wallet.map { ["enabled": .bool($0.enabled), "biometricsEnabled": .bool($0.biometricsEnabled)] } ?? .null,
                     "walletBiometricsAvailable": .bool(Platform.current.biometricsAvailable)])

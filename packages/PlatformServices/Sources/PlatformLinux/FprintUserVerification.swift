@@ -21,16 +21,16 @@ public final class FprintUserVerification: PlatformUserVerification {
     private let bus: FprintBus
     private let schedule: Schedule
     private let deliver: (@escaping () -> Void) -> Void
-    private let state: PlatformBiometryState
+    private let state: PlatformVerificationState<PlatformBiometry?>
     private let prompts = PlatformPromptQueue()
 
     public init(bus: FprintBus, schedule: @escaping Schedule = FprintUserVerification.scheduleOnBackgroundQueue, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.bus = bus
         self.schedule = schedule
         self.deliver = deliver
-        state = PlatformBiometryState { [weak bus] reply in
+        state = PlatformVerificationState(nil) { [weak bus] reply in
             bus?.defaultDevice { device in
-                guard let device else { return reply(.none) }
+                guard let device else { return reply(PlatformBiometry.none) }
                 bus?.enrolledFingers(device: device) { reply(PlatformBiometry(kind: .fingerprint, isAvailable: !$0.isEmpty)) }
             }
         }
@@ -38,7 +38,9 @@ public final class FprintUserVerification: PlatformUserVerification {
 
     public static let scheduleOnBackgroundQueue: Schedule = PlatformBlockObservation.scheduleOnBackgroundQueue
 
-    public var biometry: PlatformBiometry { state.current }
+    public var biometry: PlatformBiometry { state.current ?? .none }
+
+    public var isAvailable: Bool { state.current?.isAvailable ?? true }
 
     public func verify(_ method: PlatformUserVerificationMethod, reason: String, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) -> PlatformObservation {
         let request = FprintRequest(bus: bus, schedule: schedule, deliver: deliver, completion: completion)

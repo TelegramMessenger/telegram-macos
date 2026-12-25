@@ -49,16 +49,18 @@ public protocol WindowsHelloHost: AnyObject {
 public final class WindowsUserVerification: PlatformUserVerification {
     private let host: WindowsHelloHost
     private let onMain: (@escaping () -> Void) -> Void
-    private let state: PlatformBiometryState
+    private let state: PlatformVerificationState<WindowsHelloState?>
     private let prompts = PlatformPromptQueue()
 
     public init(host: WindowsHelloHost, onMain: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.host = host
         self.onMain = onMain
-        state = PlatformBiometryState { reply in host.readState { reply($0.biometry) } }
+        state = PlatformVerificationState(nil) { reply in host.readState { reply($0) } }
     }
 
-    public var biometry: PlatformBiometry { state.current }
+    public var biometry: PlatformBiometry { state.current?.biometry ?? .none }
+
+    public var isAvailable: Bool { state.current.map { $0.availability == WindowsHelloAvailability.available.rawValue } ?? true }
 
     public func verify(_ method: PlatformUserVerificationMethod, reason: String, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) -> PlatformObservation {
         let message = String(String.UnicodeScalarView(reason.unicodeScalars.filter { $0.value != 0 }))
