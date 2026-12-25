@@ -132,11 +132,7 @@ extension ChatController {
                         }
                     })
                 case "mute":
-                    if item.isMuted, let thread, PeerMuteRules.unmuteNeedsOwnSetting(topic: thread.notificationSettings.muteState) {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: id, muteInterval: PeerMuteRules.Change.unmute.muteInterval).startStandalone()
-                    } else {
-                        _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: id).startStandalone()
-                    }
+                    _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: id).startStandalone()
                 case "close":
                     if let thread { _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: id, isClosed: !thread.isClosed).startStandalone() }
                 case "delete":

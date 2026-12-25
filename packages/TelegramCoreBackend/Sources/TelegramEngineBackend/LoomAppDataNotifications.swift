@@ -542,8 +542,8 @@ extension LoomAppDataNotifications {
         case .muteException(_, let seconds):
             _ = peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: PeerMuteRules.Change(seconds: seconds).muteInterval).start()
         case .muteExceptionUntil(_, let timestamp):
-            let interval = Int32(clamping: timestamp - Int(Date().timeIntervalSince1970))
-            if interval > 0 { _ = peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: interval).start() }
+            let change = PeerMuteRules.Change.until(Date(timeIntervalSince1970: TimeInterval(timestamp)))
+            if change != .unmute { _ = peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: change.muteInterval).start() }
         case .setExceptionStories(_, let inputMuted):
             sharedScreens?.exceptions.add(id)
             _ = peers.updatePeerStoriesMutedSetting(peerId: id, mute: inputMuted ? .muted : .unmuted).start()

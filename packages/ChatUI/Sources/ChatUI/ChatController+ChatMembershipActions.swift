@@ -1,3 +1,4 @@
+import InAppSettings
 import ChatCore
 import Foundation; import LoomUI; import PlatformServices
 import Postbox
@@ -35,11 +36,11 @@ extension ChatController {
             }
             let peerId = self.chatInteraction.presentation.peer?.associatedPeerId ?? self.chatLocation.peerId
             if isMuted == nil || isMuted == true {
-                _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: self.chatLocation.threadId).start()
+                _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: self.chatLocation.threadId).start()
             } else if let environment = InputDataUIHooks.shared.loomEnvironment(theme) {
                 LoomScreens.present("chat.notifications.mute", environment: environment, account: context, for: context.window, native: ["presentation": theme], onResult: { [weak self] result in
-                    guard let seconds = result.asInt, let interval = Int32(exactly: seconds) else { return }
-                    _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: self?.chatLocation.threadId, muteInterval: interval).start()
+                    guard let seconds = result.asInt else { return }
+                    _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: self?.chatLocation.threadId, muteInterval: PeerMuteRules.Change(seconds: seconds).muteInterval).start()
                 })
             }
         }

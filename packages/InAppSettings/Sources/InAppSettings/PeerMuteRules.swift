@@ -83,7 +83,22 @@ public enum PeerMuteRules {
         isMuted(topic: state(topic), chatMuted: isMuted(chat, byDefault: byDefault, serverNow: serverNow), serverNow: serverNow)
     }
 
-    public static func unmuteNeedsOwnSetting(topic: PeerMuteState?) -> Bool { state(topic) == .followDefault }
+    public static func unmuteWritesOwnSetting(topic: PeerMuteState?, chat: PeerMuteState?, byDefault: Bool, serverNow: Int32) -> Bool {
+        state(topic) == .followDefault && isMuted(topic: topic, chat: chat, byDefault: byDefault, serverNow: serverNow)
+    }
+
+    public static func toggle(_ engine: TelegramEngine, peerId: PeerId, threadId: Int64?) -> Signal<Void, NoError> {
+        guard let threadId else { return engine.peers.togglePeerMuted(peerId: peerId, threadId: nil) }
+        let difference = engine.account.network.globalTimeDifference
+        return engine.account.postbox.transaction { transaction -> Bool in
+            let topic = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self)?.notificationSettings.muteState
+            let chat = (transaction.getPeerNotificationSettings(id: peerId) as? TelegramPeerNotificationSettings)?.muteState
+            let byDefault = transaction.getPeer(peerId).map { !transaction.getGlobalNotificationSettings().defaultIncludePeer($0) } ?? false
+            return unmuteWritesOwnSetting(topic: topic, chat: chat, byDefault: byDefault, serverNow: serverNow(timeDifference: difference))
+        } |> mapToSignal { writesOwn -> Signal<Void, NoError> in
+            writesOwn ? engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: Change.unmute.muteInterval) : engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId)
+        }
+    }
 
     public static func allMuted(_ chats: [Bool]) -> Bool { !chats.contains(false) }
 
@@ -133,5 +148,12 @@ public enum PeerMuteRules {
         }
 
         public static func toggle(isMuted: Bool) -> Change { isMuted ? .unmute : .forever }
+
+        public static func until(_ date: Date, now: Date = Date()) -> Change {
+            let seconds = date.timeIntervalSince(now)
+            guard seconds.isFinite else { return .unmute }
+            let whole = Int64(max(0, min(seconds, 4e9)))
+            return whole > 0 ? .seconds(Int32(clamping: whole)) : .unmute
+        }
     }
 }

@@ -67,10 +67,26 @@ final class PeerMuteRulesTests: XCTestCase {
         for (topic, chat, byDefault, expected) in rows {
             XCTAssertEqual(PeerMuteRules.isMuted(topic: topic, chat: chat, byDefault: byDefault, serverNow: now), expected, "\(String(describing: topic)) in \(String(describing: chat)) default \(byDefault)")
         }
-        XCTAssertTrue(PeerMuteRules.unmuteNeedsOwnSetting(topic: .default))
-        XCTAssertTrue(PeerMuteRules.unmuteNeedsOwnSetting(topic: nil))
-        XCTAssertFalse(PeerMuteRules.unmuteNeedsOwnSetting(topic: running))
-        XCTAssertFalse(PeerMuteRules.unmuteNeedsOwnSetting(topic: .unmuted))
+    }
+
+    func testUnmuteWritesASettingOfItsOwnOnlyForATopicThatIsMutedThroughItsChat() {
+        let running = PeerMuteState.muted(until: now + 100), ended = PeerMuteState.muted(until: now - 100)
+        let rows: [(PeerMuteState?, PeerMuteState?, Bool, Bool)] = [
+            (.default, running, false, true), (nil, running, false, true), (.default, .default, true, true), (.default, ended, true, false),
+            (.default, .default, false, false), (running, .default, false, false), (.unmuted, running, false, false), (ended, running, false, false),
+        ]
+        for (topic, chat, byDefault, expected) in rows {
+            XCTAssertEqual(PeerMuteRules.unmuteWritesOwnSetting(topic: topic, chat: chat, byDefault: byDefault, serverNow: now), expected, "\(String(describing: topic)) in \(String(describing: chat)) \(byDefault)")
+        }
+    }
+
+    func testAMuteUntilADateIsAnIntervalFromNowAndAPastDateIsAnUnmute() {
+        let from = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(PeerMuteRules.Change.until(Date(timeIntervalSince1970: 4_600), now: from), .seconds(3_600))
+        XCTAssertEqual(PeerMuteRules.Change.until(from, now: from), .unmute)
+        XCTAssertEqual(PeerMuteRules.Change.until(Date(timeIntervalSince1970: 10), now: from), .unmute)
+        XCTAssertEqual(PeerMuteRules.Change.until(Date(timeIntervalSince1970: 1e15), now: from), .seconds(.max))
+        XCTAssertEqual(PeerMuteRules.Change.until(.distantFuture, now: from).muteInterval, Int32.max)
     }
 
     func testTheEngineTypeAnswersLikeTheCoreType() {
