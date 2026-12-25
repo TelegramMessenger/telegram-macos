@@ -15,6 +15,7 @@ import navigate
 import stickers
 import account
 import ui
+import "./entertainment.panel.shared.loom"
 
 state mode = "common"
 state bottomInset = 0
@@ -44,7 +45,7 @@ state isPremium = false from account.isPremium()
 
 func preciseDate(parts) = l10n("Time.PreciseDate_m\(parts.month)", str(parts.day), str(parts.year), shortTime(parts.hour, parts.minute))
 func restrictionText(ban) = ban == nil ? ""
-    : ban.personal && ban.untilDate != 0 && ban.untilDate != 2147483647 ? l10n("Channel.Persmission.Denied.SendGifs.Until", preciseDate(dateParts(ban.untilDate)))
+    : hasBanDeadline(ban.personal, ban.untilDate) ? l10n("Channel.Persmission.Denied.SendGifs.Until", preciseDate(dateParts(ban.untilDate)))
     : l10n(ban.personal ? "Channel.Persmission.Denied.SendGifs.Forever" : "Channel.Persmission.Denied.SendGifs.DefaultRestrictedText")
 func searching() = searchFocused || search != nil
 func recentTab() = ["id": "recent", "image": tab == "recent" ? "icon.gifPanelRecentActive" : "icon.gifPanelRecent", "label": l10n("Emoji.Recent")]
@@ -66,15 +67,12 @@ func isGridEntry(item) = item.type == nil ? item.grid != false : item.type == "p
 func gifRows(list) = chunk(filter(list, item => isGridEntry(item)), 3)
 func appendUnique(current, incoming) = current + filter(incoming, item => !any(current, old => old.id == item.id))
 func isSaved(id) = any(saved.items, item => item.id == id)
-func scrolled() = min(max(offset, 0), 46)
-func bandAlpha() = searching() ? 1 : 1 - scrolled() / 46
-func chrome() = color(.grayIcon, opacity: 0.1)
 func gifMenu(id) = mode != "common" ? [] : [
     isSaved(id)
         ? ["id": "remove", "title": l10n("Message.Context.RemoveGif"), "icon": "menu_remove_gif"]
         : ["id": "save", "title": l10n("Message.Context.SaveGif"), "icon": "menu_add_gif"],
-    ["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"],
-    ["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"],
+    sendSilentMenuItem(),
+    sendScheduleMenuItem(),
     ["id": "caption", "title": l10n("Gif.Keyboard.AddCaption"), "icon": "menu_bio"],
     ["id": "saveAs", "title": l10n("Chat.Context.SaveMedia"), "icon": "menu_save_as"]
 ]
@@ -297,92 +295,29 @@ component GifCell(cell, x, gapped) {
 component GifRow(cells) {
     let gapped = count(cells) * 116 < width
     ZStack(alignment: .topLeading) {
-        for cell, i in cells key cell.id {
+        for cell, i in slice(cells, 0, 3) key cell.id {
             GifCell(cell: cell, x: i * 116, gapped: gapped)
         }
     }.frame(height: 100).fillWidth().id("row." + cells[0].id)
 }
 
-component TabItem(item) {
-    let selected = tab == item.id
-    GifPanelTab(item: item, selected: selected)
-}
-
-component Tabs(footer) {
-    ZStack(alignment: .topLeading) {
+PickerPanelScreen(restriction: restrictionText(restriction), bottomInset: bottomInset, searching: searching(), offset: offset,
+                  menuPanel: menuPanel, searchFill: menuPanel ? "tintMenu" : "tint", emptySearch: search != nil && count(search.items) == 0,
+                  footerHeight: 45, headerHeight: 47, headerDivider: 46, viewportSearch: true) {
+    slot grid(footer) {
+        ScrollView(offset: $offset) {
+            PickerGridBody(live: live, top: searching() ? 0 : 46, bottom: footer ? 8 : 46 + bottomInset) {
+                List(spacing: 1) { for row in gifRows(items()) key row[0].id { GifRow(cells: row) } }
+            }
+        }.fillWidth().fillHeight().id("grid")
+    }
+    slot tabs(footer) {
         ScrollView(.horizontal, reveal: "tab." + tab, wheel: "horizontal") {
             Spacer().frame(width: 6, height: 36)
-            for item in tabs() key item.id {
-                TabItem(item: item)
-            }
+            for item in slice(tabs(), 0, 50) key item.id { GifPanelTab(item: item, selected: tab == item.id) }
             Spacer().frame(width: 6, height: 36)
         }.frame(height: 36).fillWidth().margin(top: 5)
-        if !menuPanel {
-            ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: footer ? 0 : 46)
-        }
-    }.frame(height: footer ? 45 : 47).fillWidth().id("tabs")
-}
-
-component SearchBand() {
-    let bordered = searching() && offset > 0
-    ZStack(alignment: .topLeading) {
-        if !menuPanel {
-            ColorFill(color: color(.card, opacity: 0.85)) {}.frame(height: 46).fillWidth().opacity(bordered ? 1 : 0)
-        }
-        PickerSearchPill(fill: menuPanel ? "tintMenu" : "tint") {
-            PickerSearchInput(text: $query, tint: "text|none", radius: 15).id("search").frame(height: 30).fillWidth()
-        }.frame(height: 30).fillWidth().margin(leading: 8, top: 8, trailing: 8)
-        ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: 45).opacity(bordered ? 1 : 0)
-    }.frame(height: 46).fillWidth().id("searchBand")
-}
-
-component Page(footer) {
-    ZStack(alignment: .topLeading) {
-        VStack(spacing: 0) {
-            Spacer().frame(height: footer && !searching() ? 0 : 46)
-            ScrollView(offset: $offset) {
-                Spacer().frame(height: searching() ? 0 : 46).fillWidth()
-                if live {
-                    List(spacing: 1) {
-                        for row in gifRows(items()) key row[0].id {
-                            GifRow(cells: row)
-                        }
-                    }
-                }
-                Spacer().frame(height: footer ? 8 : 46 + bottomInset).fillWidth()
-            }.fillWidth().fillHeight().id("grid")
-            if footer {
-                Tabs(footer: true)
-            }
-        }.fillWidth().fillHeight()
-        ScrollView {
-            SearchBand().margin(top: searching() ? 0 : -scrolled()).opacity(bandAlpha())
-        }.frame(height: 46).fillWidth().margin(top: searching() || footer ? 0 : 46)
-            .elastic("none").scrollIndicators(false).id("searchViewport")
-        if search != nil && count(search.items) == 0 {
-            ZStack(alignment: .topLeading) {
-                SearchStatus()
-            }.padding(top: 46, bottom: footer ? 37 : 56).fillWidth().fillHeight()
-        }
-        if !footer {
-            Tabs(footer: false).margin(top: searching() ? -46 : 0).animation(duration: 0.2, curve: "easeOut")
-        }
-    }.fillWidth().fillHeight()
-}
-
-component SearchStatus() {
-    GifSearchStatus(search: search, width: width)
-}
-
-ZStack(alignment: .topLeading) {
-    let restrictionNote = restrictionText(restriction)
-    if restrictionNote != "" {
-        Surface(role: "card") {
-            Label(restrictionNote, role: "secondary").textAlign(.center).padding(h: pageInset)
-        }.fillWidth().fillHeight().pressOpacity(1).onTap { }.id("restriction")
-    } else {
-        PickerPacksDock(tabbed: bottomInset > 0) {
-            slot page(footer) { Page(footer: footer) }
-        }
     }
-}.fillWidth().fillHeight()
+    slot search { PickerSearchInput(text: $query, tint: "text|none", radius: 15).id("search").frame(height: 30).fillWidth() }
+    slot emptyStatus { GifSearchStatus(search: search, width: width) }
+}
