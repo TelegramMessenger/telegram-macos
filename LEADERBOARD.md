@@ -37,8 +37,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14441 | Legend | 200 | 120 | 2615 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12248 | Legend | 741 | 113 | 1351 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14491 | Legend | 200 | 120 | 2665 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12273 | Legend | 742 | 113 | 1351 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
 | 5 | [@vedma1337](https://github.com/vedma1337) | 6012 | Legend | 154 | 39 | 1533 |
@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2687 | Legend | 162 | 41 | 452 |
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2651 | Legend | 62 | 24 | 57 |
 | 13 | [@amrual](https://github.com/amrual) | 2473 | Legend | 40 | 11 | 976 |
-| 14 | [@adirov](https://github.com/adirov) | 2369 | Legend | 36 | 22 | 228 |
+| 14 | [@adirov](https://github.com/adirov) | 2469 | Legend | 36 | 22 | 328 |
 | 15 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 16 | [@scarexx](https://github.com/scarexx) | 2198 | Legend | 76 | 23 | 154 |
 | 17 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
