@@ -63,16 +63,17 @@ public enum NativeBoundedInflate {
         }
         return BoundedInflate.decompress(data, format: boundedFormat, maximumOutputSize: maximumOutputSize)
         #else
-        let input = [UInt8](data)
-        var capacity = maximumOutputSize
-        if format == .gzip {
-            capacity = input.suffix(4).reversed().reduce(0) { $0 << 8 | Int($1) }
-            guard capacity <= maximumOutputSize else { return nil }
-        }
-        var output = [UInt8](repeating: 0, count: capacity + 1)
+        var output: UnsafeMutablePointer<UInt8>?
         var written = 0
-        guard telegram_zlib_inflate(input, input.count, &output, output.count, window, &written) == 1, written <= maximumOutputSize else { return nil }
-        return Data(output.prefix(written))
+        let ok = data.withContiguousStorageIfAvailable { buffer in
+            telegram_zlib_inflate_bounded(buffer.baseAddress, buffer.count, window, maximumOutputSize, &output, &written) == 1
+        } ?? {
+            let input = [UInt8](data)
+            return telegram_zlib_inflate_bounded(input, input.count, window, maximumOutputSize, &output, &written) == 1
+        }()
+        guard ok, written <= maximumOutputSize else { return nil }
+        guard written > 0, let bytes = output else { return Data() }
+        return Data(bytesNoCopy: bytes, count: written, deallocator: .free)
         #endif
     }
 }
