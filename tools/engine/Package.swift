@@ -26,7 +26,7 @@ func module(_ name: String, _ dependencies: [Target.Dependency] = [], resources:
 }
 
 let targets: [Target] = [
-    .target(name: "PortablePOSIX", path: "Sources/PortablePOSIX", publicHeadersPath: "include"),
+    .target(name: "PortablePOSIX", path: "Sources/PortablePOSIX", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
     .target(name: "ClientNative", path: "Sources/ClientNative", publicHeadersPath: "include", linkerSettings: [
         .unsafeFlags(["-L\(nativeLibrary)"]),
         .linkedLibrary("client_native"),
@@ -155,6 +155,9 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: targets.map { .library(name: $0.name, targets: [$0.name]) },
     dependencies: [.package(path: servicesPackage)],
-    targets: targets,
+    targets: targets + [
+        .testTarget(name: "EngineTests", dependencies: ["NetworkPrimitives", "PortableFoundation", "Postbox", "SwiftSignalKit", "TelegramCore", .product(name: "PlatformServices", package: "PlatformServices")],
+                    path: "Tests/EngineTests", swiftSettings: portable + [.unsafeFlags(["-Xfrontend", "-disable-cross-import-overlays"], .when(platforms: [.macOS]))]),
+    ],
     cxxLanguageStandard: .cxx20
 )

@@ -80,16 +80,16 @@ static void stop_watching(PTP_TIMER timer) {
     CloseThreadpoolTimer(timer);
 }
 
-static BOOL allow_containers(PACL current, DWORD rights, PACL *allowed) {
+static BOOL allow_containers(PACL current, DWORD rights, DWORD inheritance, PACL *allowed) {
     BYTE every_container[SECURITY_MAX_SID_SIZE];
     DWORD size = sizeof(every_container);
     if (!current || !CreateWellKnownSid(WinBuiltinAnyPackageSid, NULL, every_container, &size)) return FALSE;
     for (DWORD index = 0; index < current->AceCount; index++) {
         ACCESS_ALLOWED_ACE *entry = NULL;
         if (GetAce(current, index, (void **)&entry) && entry->Header.AceType == ACCESS_ALLOWED_ACE_TYPE && !(entry->Header.AceFlags & INHERIT_ONLY_ACE)
-            && (entry->Mask & rights) == rights && EqualSid(&entry->SidStart, every_container)) return FALSE;
+            && (entry->Header.AceFlags & inheritance) == inheritance && (entry->Mask & rights) == rights && EqualSid(&entry->SidStart, every_container)) return FALSE;
     }
-    EXPLICIT_ACCESSW access = { rights, GRANT_ACCESS, NO_INHERITANCE, { NULL, NO_MULTIPLE_TRUSTEE, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, (LPWSTR)every_container } };
+    EXPLICIT_ACCESSW access = { rights, GRANT_ACCESS, inheritance, { NULL, NO_MULTIPLE_TRUSTEE, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, (LPWSTR)every_container } };
     return SetEntriesInAclW(1, &access, current, allowed) == ERROR_SUCCESS;
 }
 
@@ -101,18 +101,18 @@ static void share_window_station(void) {
     DWORD size = 0;
     if (!station || !GetUserObjectInformationW(station, UOI_FLAGS, &flags, sizeof(flags), &size) || flags.dwFlags & WSF_VISIBLE) return;
     if (GetSecurityInfo(station, SE_WINDOW_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &current, NULL, &descriptor) != ERROR_SUCCESS) return;
-    if (allow_containers(current, WINSTA_READATTRIBUTES, &allowed)) {
+    if (allow_containers(current, WINSTA_READATTRIBUTES, NO_INHERITANCE, &allowed)) {
         SetSecurityInfo(station, SE_WINDOW_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, allowed, NULL);
         LocalFree(allowed);
     }
     LocalFree(descriptor);
 }
 
-static void share_file(wchar_t *path, DWORD rights) {
+static void share_file(wchar_t *path, DWORD rights, DWORD inheritance) {
     PSECURITY_DESCRIPTOR descriptor = NULL;
     PACL current = NULL, allowed = NULL;
     if (GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &current, NULL, &descriptor) != ERROR_SUCCESS) return;
-    if (allow_containers(current, rights, &allowed)) {
+    if (allow_containers(current, rights, inheritance, &allowed)) {
         SetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, allowed, NULL);
         LocalFree(allowed);
     }
@@ -127,6 +127,8 @@ static BOOL CALLBACK share_libraries(PINIT_ONCE once, void *program, void **cont
     while (folder && !wcschr(L"\\/", ((const wchar_t *)program)[folder - 1])) folder--;
     if (!folder || folder + 6 > capacity) return TRUE;
     wmemcpy(path, program, folder);
+    path[folder] = 0;
+    share_file(path, FILE_READ_ATTRIBUTES | SYNCHRONIZE, NO_INHERITANCE);
     wmemcpy(path + folder, L"*.dll", 6);
     HANDLE search = FindFirstFileW(path, &found);
     if (search == INVALID_HANDLE_VALUE) return TRUE;
@@ -134,7 +136,7 @@ static BOOL CALLBACK share_libraries(PINIT_ONCE once, void *program, void **cont
         size_t length = wcslen(found.cFileName) + 1;
         if (found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) || folder + length > capacity) continue;
         wmemcpy(path + folder, found.cFileName, length);
-        share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE);
+        share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
     } while (FindNextFileW(search, &found));
     FindClose(search);
     return TRUE;
@@ -145,6 +147,8 @@ static SRWLOCK profile_lock = SRWLOCK_INIT;
 
 static void wait_for_profiles(void) { AcquireSRWLockExclusive(&profile_lock); }
 
+static BOOL CALLBACK wait_at_exit(PINIT_ONCE once, void *parameter, void **context) { return atexit(wait_for_profiles) == 0; }
+
 static BOOL CALLBACK create_desktop(PINIT_ONCE once, void *parameter, void **context) {
     SECURITY_ATTRIBUTES access = { sizeof(access), NULL, FALSE };
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;0x81;;;AC)S:(ML;;NW;;;LW)", SDDL_REVISION_1,
@@ -154,7 +158,7 @@ static BOOL CALLBACK create_desktop(PINIT_ONCE once, void *parameter, void **con
     LocalFree(access.lpSecurityDescriptor);
     if (!desktop) return FALSE;
     share_window_station();
-    return atexit(wait_for_profiles) == 0;
+    return TRUE;
 }
 
 static PSID create_container(wchar_t *name, size_t capacity) {
@@ -168,13 +172,13 @@ static PSID create_container(wchar_t *name, size_t capacity) {
     return SUCCEEDED(result) ? identity : NULL;
 }
 
-static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE job, PROCESS_INFORMATION *helper) {
+static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE job, BOOL shows_window, PROCESS_INFORMATION *helper) {
     HANDLE inherited[] = { input, output };
     SECURITY_CAPABILITIES container = { 0 };
     DWORD no_children = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
     DWORD64 mitigations = PROCESS_CREATION_MITIGATION_POLICY_PROHIBIT_DYNAMIC_CODE_ALWAYS_ON | PROCESS_CREATION_MITIGATION_POLICY_EXTENSION_POINT_DISABLE_ALWAYS_ON
         | PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_REMOTE_ALWAYS_ON | PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON;
-    static INIT_ONCE desktop = INIT_ONCE_STATIC_INIT, libraries = INIT_ONCE_STATIC_INIT;
+    static INIT_ONCE desktop = INIT_ONCE_STATIC_INIT, libraries = INIT_ONCE_STATIC_INIT, profiles = INIT_ONCE_STATIC_INIT;
     STARTUPINFOEXW startup = { 0 };
     wchar_t name[64], root[MAX_PATH], environment[2 * MAX_PATH + 128];
     const size_t capacity = sizeof(environment) / sizeof(*environment);
@@ -182,17 +186,18 @@ static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE 
     if (!length || length >= MAX_PATH) return FALSE;
     int count = swprintf(environment, capacity, L"LOCALAPPDATA=%ls", root) + 1;
     count += swprintf(environment + count, capacity - count, L"SystemRoot=%ls", root) + 1;
-    count += swprintf(environment + count, capacity - count, L"%ls=%llu,%llu", channel_variable,
-                      (unsigned long long)(uintptr_t)input, (unsigned long long)(uintptr_t)output) + 1;
+    count += swprintf(environment + count, capacity - count, L"%ls=%llu,%llu,%d", channel_variable,
+                      (unsigned long long)(uintptr_t)input, (unsigned long long)(uintptr_t)output, shows_window) + 1;
     environment[count] = 0;
     SIZE_T size = 0;
     BOOL started = FALSE;
-    if (!InitOnceExecuteOnce(&desktop, create_desktop, NULL, NULL)) return FALSE;
+    if (!InitOnceExecuteOnce(&profiles, wait_at_exit, NULL, NULL)) return FALSE;
+    if (!shows_window && !InitOnceExecuteOnce(&desktop, create_desktop, NULL, NULL)) return FALSE;
     InitOnceExecuteOnce(&libraries, share_libraries, program, NULL);
-    share_file(program, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE);
+    share_file(program, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
     InitializeProcThreadAttributeList(NULL, 5, 0, &size);
     startup.StartupInfo.cb = sizeof(startup);
-    startup.StartupInfo.lpDesktop = desktop_name;
+    startup.StartupInfo.lpDesktop = shows_window ? NULL : desktop_name;
     startup.lpAttributeList = malloc(size);
     if (!startup.lpAttributeList || !InitializeProcThreadAttributeList(startup.lpAttributeList, 5, 0, &size)) goto finish;
     AcquireSRWLockShared(&profile_lock);
@@ -231,11 +236,12 @@ static wchar_t *wide_path(const char *path) {
 void isolated_process_share_file(const char *path) {
     wchar_t *file = wide_path(path);
     DWORD attributes = file ? GetFileAttributesW(file) : INVALID_FILE_ATTRIBUTES;
-    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) share_file(file, FILE_GENERIC_READ);
+    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        share_file(file, FILE_GENERIC_READ, attributes & FILE_ATTRIBUTE_DIRECTORY ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE);
     free(file);
 }
 
-isolated_process isolated_process_launch(const char *program, int32_t cpu_seconds) {
+static isolated_process launch(const char *program, int32_t cpu_seconds, BOOL shows_window) {
     isolated_process process = { 0, 0, 0, 0, ERROR_INVALID_PARAMETER };
     PTP_TIMER memory_watch = NULL;
     HANDLE child_input = NULL, child_output = NULL, input = NULL, output = NULL, job = NULL;
@@ -244,8 +250,9 @@ isolated_process isolated_process_launch(const char *program, int32_t cpu_second
     if (!path) return process;
     if (CreatePipe(&child_input, &output, NULL, 1 << 16) && CreatePipe(&input, &child_output, NULL, 1 << 16)
         && SetHandleInformation(child_input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) && SetHandleInformation(child_output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
-        && (job = create_job(cpu_seconds)) && (memory_watch = watch_memory(job)) && create_helper(path, child_input, child_output, job, &helper)) {
-        process = (isolated_process){ (intptr_t)helper.hProcess, (intptr_t)job, (intptr_t)input, (intptr_t)output, 0, (intptr_t)memory_watch };
+        && (job = create_job(cpu_seconds)) && (memory_watch = watch_memory(job)) && create_helper(path, child_input, child_output, job, shows_window, &helper)) {
+        process = (isolated_process){ (intptr_t)helper.hProcess, (intptr_t)job, (intptr_t)input, (intptr_t)output, 0, (intptr_t)memory_watch, shows_window };
+        if (shows_window) AllowSetForegroundWindow(helper.dwProcessId);
     } else {
         process.failure = GetLastError() ? (int32_t)GetLastError() : ERROR_ACCESS_DENIED;
         if (input) CloseHandle(input);
@@ -258,6 +265,10 @@ isolated_process isolated_process_launch(const char *program, int32_t cpu_second
     free(path);
     return process;
 }
+
+isolated_process isolated_process_launch(const char *program, int32_t cpu_seconds) { return launch(program, cpu_seconds, FALSE); }
+
+isolated_process isolated_process_launch_window(const char *program, int32_t cpu_seconds) { return launch(program, cpu_seconds, TRUE); }
 
 int32_t isolated_process_is_contained(isolated_process process) { return is_contained(handle_of(process.process), handle_of(process.job)); }
 
@@ -290,16 +301,17 @@ isolated_process isolated_process_enter(void) {
     isolated_process process = { 0, 0, 0, 0, ERROR_ACCESS_DENIED };
     wchar_t channel[64];
     unsigned long long input = 0, output = 0;
+    int shows_window = 0;
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     DWORD length = GetEnvironmentVariableW(channel_variable, channel, 64);
-    if (!length || length >= 64 || swscanf_s(channel, L"%llu,%llu", &input, &output) != 2) return process;
+    if (!length || length >= 64 || swscanf_s(channel, L"%llu,%llu,%d", &input, &output, &shows_window) != 3) return process;
     HANDLE handles[] = { (HANDLE)(uintptr_t)input, (HANDLE)(uintptr_t)output };
     for (int index = 0; index < 2; index++) {
         if (GetFileType(handles[index]) != FILE_TYPE_PIPE || !SetHandleInformation(handles[index], HANDLE_FLAG_INHERIT, 0)) return process;
     }
     if (!is_contained(GetCurrentProcess(), NULL)) return process;
-    process = (isolated_process){ (intptr_t)GetCurrentProcess(), 0, (int64_t)input, (int64_t)output, 0 };
+    process = (isolated_process){ (intptr_t)GetCurrentProcess(), 0, (int64_t)input, (int64_t)output, 0, 0, shows_window };
     return process;
 }
 

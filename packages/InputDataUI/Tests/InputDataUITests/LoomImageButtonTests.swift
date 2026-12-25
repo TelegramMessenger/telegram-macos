@@ -53,7 +53,7 @@ final class LoomImageButtonTests: XCTestCase {
     func testSearchBandCancelButtonTriggersOnCancel() throws {
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let band = try XCTUnwrap(LoomSearchBand(environment: environment))
-        band.view.frame = NSRect(x: 0, y: 0, width: 300, height: band.height); band.applyTheme()
+        band.view.frame = NSRect(x: 0, y: 0, width: 300, height: band.height); band.applyTheme(); band.view.handle("present", [.bool(true), .bool(false), .bool(false)])
         var cancelled = 0; band.onCancel = { cancelled += 1 }
         let cancel = try XCTUnwrap(band.view.element(id: "cancel")), editor = try XCTUnwrap(band.view.subviews.compactMap { $0 as? LoomView }.first)
         XCTAssertEqual(editor.frame.minX, 10); XCTAssertEqual(editor.frame.minY, 10); XCTAssertEqual(editor.frame.height, 30)

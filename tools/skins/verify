@@ -6,6 +6,7 @@ import os
 import platform
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -255,7 +256,145 @@ def screen_environment(file):
     return env
 
 
+def use_desktop_runner():
+    if os.environ.get("LOOM_DESKTOP_BIN"):
+        return True
+    return not platform.mac_ver()[0] and not os.environ.get("LOOM_BIN")
+
+
+def desktop_runner_path():
+    configured = os.environ.get("LOOM_DESKTOP_BIN")
+    if configured:
+        candidate = Path(configured)
+        return candidate if candidate.is_file() and os.access(candidate, os.X_OK) else None
+    for candidate in (
+        ROOT / "packages/Loom/Devkit/desktop/.build/release/LoomDesktop",
+        ROOT / "packages/Loom/Devkit/desktop/.build/debug/LoomDesktop",
+    ):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    found = shutil.which("LoomDesktop")
+    return Path(found) if found else None
+
+
+def desktop_prelude(file, profiles, root=None):
+    if profiles:
+        profile = Path(profiles[is_protected(file.stem)])
+        nested = profile / "prelude.loom"
+        return nested if nested.is_file() else profile
+    return (root or ROOT) / coverage["PRELUDE"]
+
+
+def desktop_environment(skin, screen):
+    env = environment(skin, screen)
+    env["LOOM_HEADLESS"] = "1"
+    return env
+
+
+def mock_scenarios(file):
+    mock_loom = file.with_suffix(".mock.loom")
+    if mock_loom.is_file():
+        try:
+            text = mock_loom.read_text(encoding="utf-8")
+        except OSError:
+            return ["default"]
+        names = list(dict.fromkeys(re.findall(r'^\s*scenario\s+"([^"]+)"', text, re.MULTILINE)))
+        return ["default", *[name for name in names if name != "default"]]
+    mock_json = file.with_suffix(".mock.json")
+    if mock_json.is_file():
+        try:
+            data = json.loads(mock_json.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return ["default"]
+        extra = []
+        if isinstance(data, dict) and isinstance(data.get("scenarios"), dict):
+            extra = sorted(str(name) for name in data["scenarios"])
+        elif isinstance(data, dict) and isinstance(data.get("scenarios"), list):
+            extra = [str(item.get("name")) for item in data["scenarios"] if isinstance(item, dict) and item.get("name")]
+        return ["default", *[name for name in dict.fromkeys(extra) if name != "default"]]
+    return ["default"]
+
+
+def filter_theme_issues(issues, theme):
+    expected = ("light", "day") if theme == "Day" else ("dark", "night")
+    return [issue for issue in issues if not isinstance(issue, dict) or issue.get("theme") in (None, *expected)]
+
+
+def parse_validation_issues(output):
+    text = output.strip()
+    if not text:
+        return None
+    decoder = json.JSONDecoder()
+    index = 0
+    while index < len(text):
+        pos = min((p for p in (text.find("[", index), text.find("{", index)) if p != -1), default=-1)
+        if pos == -1:
+            return None
+        try:
+            parsed, end = decoder.raw_decode(text, pos)
+        except ValueError:
+            index = pos + 1
+            continue
+        if text[end:].strip():
+            index = pos + 1
+            continue
+        if isinstance(parsed, list):
+            return parsed
+        if isinstance(parsed, dict) and isinstance(parsed.get("issues"), list):
+            return parsed["issues"]
+        return None
+    return None
+
+
+def desktop_theme_arg(theme, root=None):
+    themes = (root or ROOT) / "tools/loom/theme/themes.json"
+    return f"{themes}:{theme}" if themes.is_file() else theme
+
+
+def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
+    screen = file.stem
+    env = desktop_environment(skin, screen)
+    prelude = desktop_prelude(file, profiles, root)
+    failures = []
+    scenarios = mock_scenarios(file)
+    for scenario in scenarios:
+        scenario_args = [] if scenario == "default" else ["--scenario", scenario]
+        code, validate_out = run([runner, file, "--validate", "--prelude", prelude, *scenario_args], env)
+        if code:
+            failures.append(f"{skin}/{screen}: LoomDesktop --validate ({scenario}) failed\n{validate_out.strip()[-800:]}")
+            issues = None
+        else:
+            issues = parse_validation_issues(validate_out)
+            if issues is None:
+                failures.append(f"{skin}/{screen}: LoomDesktop --validate ({scenario}) returned unreadable output\n{validate_out.strip()[-400:]}")
+        for theme, suffix in (("Day", ""), ("Night", "-dark")):
+            stem = f"{screen}-{scenario}{suffix}"
+            png = folder / f"{stem}.png"
+            sidecar = png.with_suffix(".png.json")
+            code, output = run(
+                [runner, file, "--shot", png, "--tree", sidecar, "--theme", desktop_theme_arg(theme, root), "--prelude", prelude, *scenario_args],
+                env,
+            )
+            if code:
+                failures.append(f"{skin}/{screen}: LoomDesktop --shot ({stem}) failed\n{output.strip()[-800:]}")
+                continue
+            if not png.is_file() or png.stat().st_size == 0:
+                failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty image {png.name}")
+                continue
+            if issues is not None:
+                png.with_suffix(".png.layout").write_text(json.dumps(filter_theme_issues(issues, theme)))
+    return failures
+
+
 def check_test(file, skin, out, profiles):
+    if use_desktop_runner():
+        runner = desktop_runner_path()
+        if runner is None:
+            return [f"{skin}/{file.stem}: LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)"], {}
+        env = desktop_environment(skin, file.stem)
+        prelude = desktop_prelude(file, profiles)
+        code, output = run([runner, "--test", file, "--prelude", prelude], env)
+        return ([f"{skin}/{file.stem}: LoomDesktop test failed\n{output.strip()[-800:]}"] if code else []), {}
     env = screen_environment(file)
     code, output = run([env["LOOM_BIN"], "test", file, *screen_arguments(file, profiles)], env)
     return ([f"{file.stem}: loom test failed\n{output.strip()[-800:]}"] if code else []), {}
@@ -279,25 +418,36 @@ def base_shots(file, skin, reference, folder):
     previous = root / file.relative_to(ROOT)
     if not previous.is_file() or not any(previous.with_suffix(suffix).exists() for suffix in (".mock.json", ".mock.loom")):
         return []
+    folder.mkdir()
+    if use_desktop_runner():
+        runner = desktop_runner_path()
+        if runner is None:
+            return [f"{skin}/{file.stem}: LoomDesktop runner is unavailable for Git reference"]
+        return run_desktop_shots(runner, previous, skin, profiles, folder, root)
     env = screen_environment(file)
     env.update(LOOM_SHOT_TREE="1", LOOM_LAYOUT_RESOURCES=str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources"))
-    folder.mkdir()
     code, output = run([env["LOOM_BIN"], "shot", previous, *screen_arguments(previous, profiles, root), "--all", folder], env)
     return [f"{skin}/{file.stem}: Git reference failed {output.strip()[-500:]}"] if code else []
 
 
 def check_shots(file, skin, out, profiles, reference=None):
     screen = file.stem
-    env = screen_environment(file)
-    env["LOOM_SHOT_TREE"] = "1"
     failures = []
     shots = {}
     cache = tree_cache_directory()
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cache) as scratch:
-        code, output = run([env["LOOM_BIN"], "shot", file, *screen_arguments(file, profiles), "--all", scratch], env)
-        if code:
-            return [f"{screen}: loom shot failed\n{output.strip()[-800:]}"], shots
+        if use_desktop_runner():
+            runner = desktop_runner_path()
+            if runner is None:
+                return [f"{skin}/{screen}: LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)"], shots
+            failures.extend(run_desktop_shots(runner, file, skin, profiles, Path(scratch)))
+        else:
+            env = screen_environment(file)
+            env["LOOM_SHOT_TREE"] = "1"
+            code, output = run([env["LOOM_BIN"], "shot", file, *screen_arguments(file, profiles), "--all", scratch], env)
+            if code:
+                return [f"{screen}: loom shot failed\n{output.strip()[-800:]}"], shots
         prior = Path(scratch) / "before"
         if reference:
             failures.extend(base_shots(file, skin, reference, prior))
@@ -350,6 +500,8 @@ def prepare(skin, screens, scratch):
     if skin == "builtin":
         problems = runpy.run_path(str(ROOT / "skins/pack.py"))["test_contracts"]()
         return problems, {}, None if problems else {}
+    if use_desktop_runner() and not os.environ.get("LOOM_BIN"):
+        return [f"{skin}: named skins require LOOM_BIN profile export, which is not yet supported in LoomDesktop mode (use builtin skin)"], {}, None
     problems, report = compose(skin)
     if problems:
         return problems, report, None
@@ -419,7 +571,10 @@ def explain_pixels(before, after):
 def explain_trees(paths):
     if not all(path.exists() for path in paths):
         return " (semantic baseline unavailable)"
-    code, output = run([os.environ["LOOM_BIN"], "diff", *paths, "--json"], dict(os.environ, LOOM_DEVELOPER_CLI="1"))
+    loom_bin = os.environ.get("LOOM_BIN")
+    if not loom_bin:
+        return " (semantic diff unavailable without LOOM_BIN)"
+    code, output = run([loom_bin, "diff", *paths, "--json"], dict(os.environ, LOOM_DEVELOPER_CLI="1"))
     if code:
         return " (tree comparison failed)"
     changes = json.loads(output)["changes"]
@@ -430,10 +585,19 @@ def explain_trees(paths):
 
 def compare(skin, update, out, problems, report, shots, only=None):
     system = platform.mac_ver()[0].split(".")[0]
+    desktop = use_desktop_runner()
     path = golden_path(skin)
     if update:
+        if desktop:
+            return problems + [f"{skin}: --update is only supported on macOS; Linux LoomDesktop runs never overwrite macOS goldens"]
         if problems:
             return problems
+        if not system and path.exists():
+            try:
+                if json.loads(path.read_text()).get("macOS"):
+                    return problems + [f"{skin}: cannot overwrite macOS goldens from a non-macOS host"]
+            except (OSError, ValueError):
+                pass
         GOLDENS.mkdir(parents=True, exist_ok=True)
         recorded = shots
         if only is not None and path.exists():
@@ -445,6 +609,9 @@ def compare(skin, update, out, problems, report, shots, only=None):
             recorded.update(shots)
         path.write_text(json.dumps({"macOS": system, "chain": report.get("chain", []), "shots": recorded}, indent=2, sort_keys=True) + "\n")
         print(f"{skin}: recorded {len(shots)} golden shots in {path.relative_to(ROOT)}")
+        return problems
+    if desktop:
+        print(f"{skin}: skipping macOS golden comparison in LoomDesktop mode")
         return problems
     if not path.exists():
         return problems + [f"{skin}: no goldens; record them with tools/skins/verify {skin} --update and read the shots"]
@@ -525,7 +692,10 @@ def main():
             screens = {file: screens[file] for file in reached}
             only = {file.stem for file in reached}
             print(f"checking {len(reached)} core screens the change reaches: {', '.join(sorted(only))}")
-    if not os.environ.get("LOOM_BIN"):
+    if use_desktop_runner():
+        if desktop_runner_path() is None:
+            sys.exit("LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)")
+    elif not os.environ.get("LOOM_BIN"):
         code, output = run([LOOM, "--print-bin-path"], environment("builtin", ""))
         if code or not Path(output.strip()).is_file():
             sys.exit(output.strip() or "Cannot find the Loom compiler")

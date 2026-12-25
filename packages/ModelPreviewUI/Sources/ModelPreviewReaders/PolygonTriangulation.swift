@@ -1,17 +1,26 @@
 enum PolygonTriangulation {
     private static let maxEarCorners = 128
 
-    static func corners(_ points: [SIMD3<Float>]) -> [(Int, Int, Int)] {
+    @inline(__always)
+    static func triangles(_ points: [SIMD3<Float>], _ body: (Int, Int, Int) -> Void) {
+        if points.count > 3, let ears = ears(points) {
+            for (a, b, c) in ears { body(a, b, c) }
+        } else {
+            for index in 1 ..< max(1, points.count - 1) { body(0, index, index + 1) }
+        }
+    }
+
+    private static func ears(_ points: [SIMD3<Float>]) -> [(Int, Int, Int)]? {
         let count = points.count
-        guard count > 3, count <= maxEarCorners else { return fan(count) }
+        guard count <= maxEarCorners else { return nil }
         var normal = SIMD3<Float>.zero
         for index in 0 ..< count {
-            let a = points[index], b = points[(index + 1) % count]
+            let a = points[index], b = points[index + 1 == count ? 0 : index + 1]
             normal += SIMD3((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y))
         }
         if count == 4, dot(cross(points[1] - points[0], points[2] - points[0]), normal) > 0,
            dot(cross(points[2] - points[0], points[3] - points[0]), normal) > 0 {
-            return fan(count)
+            return nil
         }
         var remaining = Array(0 ..< count)
         var start = 0
@@ -39,15 +48,11 @@ enum PolygonTriangulation {
                 }
             }
             if !clipped {
-                return fan(count)
+                return nil
             }
         }
         result.append((remaining[0], remaining[1], remaining[2]))
         return result
-    }
-
-    private static func fan(_ count: Int) -> [(Int, Int, Int)] {
-        count < 3 ? [] : (1 ..< count - 1).map { (0, $0, $0 + 1) }
     }
 
     static func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {

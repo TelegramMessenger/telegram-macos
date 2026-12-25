@@ -16,8 +16,8 @@ public enum ImageDecodeOperation: UInt32, CaseIterable {
         }
         return IsolatedOperation(
             id: id, maximumRequestBytes: IsolatedFrame.maximumPayloadBytes, maximumReplyBytes: IsolatedFrame.maximumPayloadBytes,
-            timeLimit: ImageDecodeLimits.timeout, requestAttachments: IsolatedAttachmentCount(surfaces: self == .decodeShared ? 1 : 0),
-            replyAttachments: IsolatedAttachmentCount(surfaces: 1), validateRequest: ImageDecodeRequest.accepts,
+            timeLimit: ImageDecodeLimits.timeout, requestAttachments: self == .decodeShared ? ImageDecodeLimits.surfaceAttachments : .none,
+            replyAttachments: ImageDecodeLimits.surfaceAttachments, validateRequest: ImageDecodeRequest.accepts,
             validateReply: { reply, request in
                 guard let reply = ImageDecodeReply(reply), let request = ImageDecodeRequest(describing: request) else { return false }
                 return reply.answers(request)

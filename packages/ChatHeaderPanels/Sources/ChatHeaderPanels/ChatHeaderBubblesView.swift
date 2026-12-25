@@ -21,7 +21,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     public static let sideInset: CGFloat = 12
 
     public var leftSideInset: CGFloat {
-        let reserved = ChatComponentsHooks.detachedWindowReservedWidth(view.window)
+        let reserved = ChatComponentsHooks.detachedWindowReservedWidth(view.hostWindow)
         return reserved > 0 ? reserved : Self.sideInset
     }
 
@@ -391,7 +391,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         guard let menu = menuContextMenu?() else { return }
         if let event, event.kind == .mouseUp || event.kind == .mouseDown {
             LoomMenuHost.present(menu, event: event, for: menuAnchor)
-        } else if let window = view.window, let button = view.element(id: "cluster|menu") {
+        } else if let window = view.hostWindow, let button = view.element(id: "cluster|menu") {
             let rect = view.rect(of: button), point = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
             if let event = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) {
                 LoomMenuHost.present(menu, event: event, for: menuAnchor)

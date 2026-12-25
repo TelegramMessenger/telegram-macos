@@ -40,6 +40,9 @@ extension ChatHistoryMediaModeTests {
         chat.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(chat.view === chat.screenHost.view && chat.window === window && chat.view.frame == frame)
         XCTAssertTrue(chat.history.view.superview === chat.view && chat.history.view.nextResponder === chat.view && chat.responder === chat.inputView.responder)
+        XCTAssertTrue(chat.view.backgroundToken == "clear" && !chat.view.acceptsFocus && chat.view.layer?.masksToBounds == false)
+        if #available(macOS 14.0, *) { XCTAssertFalse(chat.view.clipsToBounds) }
+        XCTAssertTrue(chat.view.subviews.allSatisfy { $0.autoresizingMask.isEmpty || $0.frame == chat.view.bounds })
         let nativeAX = Platform.accessibilityTreeEnabled
         defer { Platform.accessibilityTreeEnabled = nativeAX }
         Platform.accessibilityTreeEnabled = false; XCTAssertNil(chat.view.accessibilityParent()); Platform.accessibilityTreeEnabled = nativeAX
@@ -49,6 +52,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.view.frame == NSRect(origin: frame.origin, size: size) && chat.screenHost.slots.viewportFrame == NSRect(origin: .zero, size: size) && chat.history.view.superview === chat.view)
 
         XCTAssertEqual(chat.history.view.frame, size.bounds)
+        XCTAssertTrue(chat.view.subviews.allSatisfy { $0.autoresizingMask.isEmpty || $0.frame == size.bounds })
         chat.view.setFrameSize(NSSize(width: 610, height: 400)); chat.updateLayout(transition: .animated(duration: 0.2, curve: .easeOut))
         XCTAssertTrue(chat.history.view.frame == NSRect(x: 0, y: 0, width: 610, height: 400) && chat.history.view.layer?.animationKeys()?.isEmpty == false)
         chat.view.setFrameSize(size); chat.updateLayout(transition: .immediate)
@@ -167,6 +171,7 @@ extension ChatHistoryMediaModeTests {
         update(state, animated: false)
         let first = keys()
         XCTAssertEqual(first.count, 2)
+        XCTAssertTrue(chat.view.subviews.allSatisfy { $0.autoresizingMask.isEmpty || $0.frame == chat.view.bounds })
         state.main = .addContact(block: true, autoArchived: true); update(state, animated: true)
         XCTAssertEqual(keys(), first)
         state.main = .report(autoArchived: true, status: nil); update(state, animated: true)

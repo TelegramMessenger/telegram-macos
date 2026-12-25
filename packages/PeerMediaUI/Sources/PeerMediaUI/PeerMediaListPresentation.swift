@@ -372,7 +372,7 @@ struct PeerMediaListChromeCache {
             "section": profile.map { hex($0.grayTextColor) } ?? .string("listGray"),
             "link": profile.map { hex($0.grayTextColor) } ?? .string("link"),
             "decimalSeparator": .string(NumberFormatter().decimalSeparator ?? "."),
-            "captionHeight": .double(Double(TextSystem.singleLineHeight(for: theme.fonts.normal(12.5)))),
+            "captionHeight": .double(Double(LoomCoreTextBackend.LabelLayout(.init("A", font: theme.fonts.normal(12.5))).size.height)),
             "border": profile.map { hex($0.borderColor) } ?? .string("separator"),
             "accent": profile.map { hex($0.accentColor) } ?? .string("accent"),
             "voiceBackground": hex(profile?.accentColor ?? colors.fileActivityBackground),

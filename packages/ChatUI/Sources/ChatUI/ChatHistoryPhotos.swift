@@ -128,7 +128,7 @@ final class ChatHistoryPhotos {
         let slot = live[String(parts[1])] ?? Live()
         let control = slot.control ?? ChatLoomInlineAvatarControl(item: item, owner: list.drawnRows, key: key, size: element.frame.size)
         control?.show(key)
-        control.map(ChatScreenSlots.sink)
+        control.map { Hosts.current.sink($0.view) }
         slot.control = control
         live[String(parts[1])] = slot
         if protected, let control { Hosts.current.protectFromCapture(control.view, true) }
@@ -148,7 +148,7 @@ final class ChatHistoryPhotos {
         case "photoPress":
             press = arguments.last?.isTruthy == true ? Platform.current.input.currentEvent : nil
         case "photoHold", "photoMenu":
-            guard let event = name == "photoHold" ? press : view.menuEvent, event.hostWindow === view.window, event.clickCount == 1 || name == "photoHold",
+            guard let event = name == "photoHold" ? press : view.menuInput, event.hostWindow === view.hostWindow, event.clickCount == 1 || name == "photoHold",
                   let menu = ChatAvatarContextMenu.photoContextMenu(row, peer: peer, setOpenProgress: { _ in })() else { break }
             view.showMenu(menu, event: event)
         default:

@@ -15,7 +15,6 @@ enum L {
         static var buttonOKUpdateApp: String { Localization.translate(key: "Alert.ButtonOK.UpdateApp", hash: 0x2731c5a995bf6428) }
         static var cancel: String { Localization.translate(key: "Alert.Cancel", hash: 0x3ba0fae77bb80253) }
         static var learnMore: String { Localization.translate(key: "Alert.LearnMore", hash: 0x65c4288f70c31604) }
-        static var ok: String { Localization.translate(key: "Alert.OK", hash: 0xf1b518821c25c9c1) }
         static var privateChannelAccessError: String { Localization.translate(key: "Alert.PrivateChannel.AccessError", hash: 0xbb4b9c5890ba0d33) }
         static var userDoesntExists: String { Localization.translate(key: "Alert.UserDoesntExists", hash: 0x75a594bfff672fec) }
         static var view: String { Localization.translate(key: "Alert.View", hash: 0xe773290e296b5270) }
@@ -99,7 +98,6 @@ enum L {
         static var contextClearHistory: String { Localization.translate(key: "ChatList.Context.ClearHistory", hash: 0xf943e17e1dbbab67) }
         static var contextDelete: String { Localization.translate(key: "ChatList.Context.Delete", hash: 0xfcb8261c09f653b4) }
         static var contextLeaveGroup: String { Localization.translate(key: "ChatList.Context.LeaveGroup", hash: 0x98ab713aa319f07e) }
-        static var popoverConfirm: String { Localization.translate(key: "ChatList.Popover.Confirm", hash: 0x4298295afd57db9e) }
     }
 
     enum chatListUI {
@@ -409,10 +407,6 @@ enum L {
 
     enum unscoped {
         static var unknownError: String { Localization.translate(key: "UnknownError", hash: 0xd3270e8817544a96) }
-    }
-
-    enum voiceOver {
-        static var commonStars: String { Localization.translate(key: "VoiceOver.Common.Stars", hash: 0xc152b814d0e17735) }
     }
 
     enum wallet {

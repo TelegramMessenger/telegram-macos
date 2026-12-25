@@ -567,6 +567,21 @@ final class LinkParsingTests: XCTestCase {
             ("tg://settings/chat", .chat),
             ("tg://settings/privacy/phone-number", .privacy(.phone)),
             ("tg://settings/privacy/active-websites", .privacy(.data_settings)),
+            ("tg://settings/privacy/last-seen", .privacy(.last_seen)),
+            ("tg://settings/privacy/last-seen/never", .privacy(.last_seen)),
+            ("tg://settings/privacy/voice/always", .privacy(.voice)),
+            ("tg://settings/privacy/invites", .privacy(.invites)),
+            ("tg://settings/privacy/2sv/change-email", .privacy(.two_step)),
+            ("tg://settings/privacy/login-email", .privacy(.email)),
+            ("tg://settings/login_email", .privacy(.email)),
+            ("tg://settings/profile-color/name/use-gift", .edit_profile(nil)),
+            ("tg://settings/profile-photo/use-emoji", .edit_profile(nil)),
+            ("tg://settings/emoji-status", .general),
+            ("tg://settings/unknown", .general),
+            ("tg://settings/unknown/page", .general),
+            ("tg://settings/", .general),
+            ("tg://settings?source=site", .general),
+            ("tg://settings/devices?source=site", .devices(nil)),
             ("tg://settings/auto_delete", .privacy(.auto_delete(nil))),
             ("tg://settings/folders/create", .folders(.new)),
             ("tg://settings/language/do-not-translate", .translation(.do_not_translate)),
@@ -583,7 +598,7 @@ final class LinkParsingTests: XCTestCase {
             guard case let .settings(_, section) = parse(url) else { return XCTFail("Expected settings: \(url)") }
             XCTAssertEqual(section, expected)
         }
-        guard case .nothing = parse("tg://settings/unknown") else { return XCTFail("Expected nothing") }
+        guard case .nothing = parse("tg://settingsunknown") else { return XCTFail("Expected nothing") }
     }
 
     func testCompanionAndAgentLinksOpenTheDictatorPromo() {

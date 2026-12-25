@@ -46,8 +46,9 @@ public struct PlatformPasskeyAssertion: Equatable {
 public struct PlatformPasskeyRegistrationRequest: Equatable {
     public let relyingParty, userName: String
     public let challenge, userID: Data
-    public init(relyingParty: String, challenge: Data, userName: String, userID: Data) {
-        (self.relyingParty, self.challenge, self.userName, self.userID) = (relyingParty, challenge, userName, userID)
+    public let algorithms: [Int]
+    public init(relyingParty: String, challenge: Data, userName: String, userID: Data, algorithms: [Int] = []) {
+        (self.relyingParty, self.challenge, self.userName, self.userID, self.algorithms) = (relyingParty, challenge, userName, userID, algorithms)
     }
 }
 

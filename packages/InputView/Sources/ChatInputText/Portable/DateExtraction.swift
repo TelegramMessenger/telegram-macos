@@ -36,6 +36,15 @@ private func stemmed(_ phrase: String) -> String {
     }.joined()
 }
 
+func wordsBeforeTime(_ formatter: DateFormatter, _ sample: Date) -> [String] {
+    let styled = [(DateFormatter.Style.long, DateFormatter.Style.none), (.none, .short), (.long, .short)].map { styles in
+        (formatter.dateStyle, formatter.timeStyle) = styles
+        return formatter.string(from: sample)
+    }
+    guard styled[2].hasPrefix(styled[0]), styled[2].hasSuffix(styled[1]) else { return [] }
+    return styled[2].dropFirst(styled[0].count).dropLast(styled[1].count).split { !$0.isLetter }.map { $0.lowercased() }
+}
+
 struct DateLexicon {
     fileprivate enum Amount { case digits, spelled, one }
     fileprivate var units: [String: RelativeUnit] = [:], numbers: [String: Double] = [:]
@@ -106,11 +115,7 @@ struct DateLexicon {
             var calendar = Calendar(identifier: .gregorian)
             let formatter = DateFormatter(), sample = Date(timeIntervalSince1970: 1_798_219_800)
             (calendar.locale, formatter.locale, formatter.timeZone, calendar.timeZone) = (locale, locale, TimeZone(secondsFromGMT: 0), TimeZone(secondsFromGMT: 0)!)
-            let styled = [(DateFormatter.Style.long, DateFormatter.Style.none), (.none, .short), (.long, .short)].map { styles in
-                (formatter.dateStyle, formatter.timeStyle) = styles
-                return formatter.string(from: sample)
-            }
-            if styled[2].hasPrefix(styled[0]), styled[2].hasSuffix(styled[1]) { at += styled[2].dropFirst(styled[0].count).dropLast(styled[1].count).split { !$0.isLetter }.map { $0.lowercased() } }
+            at += wordsBeforeTime(formatter, sample)
             formatter.dateFormat = "BBBB"
             periods += (0..<24).compactMap { hour in calendar.date(byAdding: .hour, value: hour, to: sample).flatMap { formatter.string(from: $0).lowercased().split { !$0.isLetter }.last.map(String.init) } }
             clocks += [formatter.amSymbol, formatter.pmSymbol].map { $0.lowercased() }

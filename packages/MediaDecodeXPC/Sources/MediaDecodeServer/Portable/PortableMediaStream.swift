@@ -39,12 +39,13 @@ final class PortableMediaStream {
         return UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, byte(7), byte(6), byte(5), byte(4), byte(3), byte(2), byte(1), byte(0)))
     }
     private var session: OpaquePointer?
-    private var refused = false
+    private var (refused, mayFitLater) = (false, false)
     private var minimumWorking: Int64 = 0
     private var webMBytes: Int?
     private let framesLock = NSLock()
     private var frames = Set<Int64>()
     private var lastFrame: Int64 = 0
+    private var pixels: [UInt8] = []
 
     init(size: Int64, kind: Kind, budget: MediaDecodeSurfaceBudget) {
         self.size = size
@@ -56,6 +57,7 @@ final class PortableMediaStream {
         lane.cancel()
         MDSessionClose(session)
         session = nil
+        pixels = []
         Self.contexts.remove(token)
         budget.releaseWorking(owner: owner)
     }
@@ -100,7 +102,7 @@ final class PortableMediaStream {
 
     private func reserve(_ bytes: Int64) -> Bool {
         guard bytes > 0, bytes <= 432 << 20, budget.resizeWorking(owner: owner, bytes: Int(max(minimumWorking, bytes)), outputHeadroom: Int(MDDecoderReservingOutputBytes())) else {
-            refused = true
+            (refused, mayFitLater) = (true, bytes + MDDecoderReservingOutputBytes() <= 432 << 20)
             return false
         }
         budget.materializeWorking(owner: owner)
@@ -176,7 +178,7 @@ final class PortableMediaStream {
         var frame = MDSessionFrame()
         let status = MDSessionRead(session, &frame)
         defer { MDSessionReleaseOutput(session) }
-        guard Int(status) == MDDecodeFrame else { return .init(Int(status) == MDDecodeEnd && picture == nil ? .ended : .rejected) }
+        guard Int(status) == MDDecodeFrame else { return .init(Int(status) == MDDecodeBackpressure && mayFitLater ? .busy : Int(status) == MDDecodeEnd && picture == nil ? .ended : .rejected) }
         guard MediaDecodeLimits.acceptsTime(value: frame.pts, timescale: Int64(frame.timescale)),
               frame.duration >= 0, MediaDecodeLimits.acceptsTime(value: frame.duration, timescale: Int64(frame.timescale)) else { return .init(.rejected) }
         if audio { return sound(session, frame) }
@@ -194,14 +196,29 @@ final class PortableMediaStream {
     private func surface(_ session: OpaquePointer, _ frame: MDSessionFrame) -> MediaPlaneBuffer? {
         let width = Int(frame.width), height = Int(frame.height), layout = frame.layout, sample = layout.tenBit ? 2 : 1
         guard MediaDecodeLimits.validDimensions(width: width, height: height) else { return nil }
-        var bytes: [UInt8] = []
+        let format = layout.alpha ? MediaPlaneBuffer.Format.videoRangeAlpha : frame.fullRange ? .fullRange : .videoRange
+        let count = MediaPlaneBuffer.byteCount(format, width: width, height: height)
+        if !layout.tenBit, pixels.count != count { pixels = [UInt8](repeating: 0, count: count) }
+        var bytes: [UInt8] = [], end = 0
         for plane in 0 ..< Int(layout.planeCount) {
             let row = (plane == 1 ? (width + 1) / 2 * 2 : width) * sample, rows = plane == 1 ? (height + 1) / 2 : height
+            let start = end
+            end += row / sample * rows
+            guard end <= count else { return nil }
+            if start == 0, !layout.tenBit {
+                guard MDSessionCopyPlane(session, Int32(plane), &pixels, row, end) else { return nil }
+                continue
+            }
             var part = [UInt8](repeating: 0, count: row * rows)
             guard MDSessionCopyPlane(session, Int32(plane), &part, row, part.count) else { return nil }
-            bytes += layout.tenBit ? stride(from: 0, to: part.count, by: 2).map { UInt8(min(255, Int(part[$0 + 1]) + Int(part[$0] >> 7))) } : part
+            if layout.tenBit {
+                bytes += stride(from: 0, to: part.count, by: 2).map { UInt8(min(255, Int(part[$0 + 1]) + Int(part[$0] >> 7))) }
+            } else {
+                pixels.replaceSubrange(start ..< end, with: part)
+            }
         }
-        let surface = MediaPlaneBuffer(format: layout.alpha ? .videoRangeAlpha : frame.fullRange ? .fullRange : .videoRange, width: width, height: height, bytes: bytes)
+        guard end == count else { return nil }
+        let surface = MediaPlaneBuffer(format: format, width: width, height: height, bytes: layout.tenBit ? bytes : pixels)
         surface?.color = MediaPlaneBuffer.Color(matrix: Int64(frame.colorMatrix), primaries: Int64(frame.colorPrimaries), transfer: Int64(frame.transferFunction))
         return surface
     }

@@ -1,5 +1,5 @@
 import XCTest
-import ChatModeTypes
+import MessageTypes
 import InputDataUI
 import Postbox
 import SwiftSignalKit

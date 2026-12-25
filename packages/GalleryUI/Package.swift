@@ -19,6 +19,7 @@ let galleryRules: Target = .target(
     dependencies: [
         .product(name: "HLSPlayback", package: "HLSPlayback"),
         .product(name: "LoomUI", package: "Loom"),
+        .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "SharedCore", package: "SharedCore"),
     ])
 let galleryRulesTests: Target = .testTarget(
@@ -124,7 +125,7 @@ if engine.isEmpty {
     ]
 } else {
     package.products = [.library(name: "GalleryRules", targets: ["GalleryRules"])]
-    package.dependencies = ["HLSPlayback", "Loom", "SharedCore"].map { .package(name: $0, path: "../" + $0) }
+    package.dependencies = ["HLSPlayback", "Loom", "PlatformServices", "SharedCore"].map { .package(name: $0, path: "../" + $0) }
         + [.package(name: "TelegramEngine", path: engine)]
     package.targets.first { $0.name == "GalleryUI" }?.dependencies = ["HLSPlayback", .product(name: "RangeSet", package: "TelegramEngine")]
 }

@@ -416,10 +416,9 @@ public final class MediaPlayerView: LoomHostView {
         set { self.surface.hasSentFramesToDisplay = newValue }
     }
 
-    public var preventsCapture: Bool {
-        get { self.surface.preventsCapture }
-        set { self.surface.preventsCapture = newValue }
-    }
+    #if os(macOS)
+    public var preventsCapture: Bool { get { surface.preventsCapture } set { surface.preventsCapture = newValue } }
+    #endif
 
     public func setVideoLayerGravity(_ gravity: VideoGravity) {
         self.surface.setVideoLayerGravity(gravity)

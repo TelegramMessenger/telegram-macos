@@ -149,5 +149,5 @@ public extension IsolatedOperation {
 }
 
 public extension IsolatedHelper {
-    static let mediaPlayback = IsolatedHelper(name: "MediaPlaybackHelper", operations: [.mediaPlayback])
+    static let mediaPlayback = IsolatedHelper(name: "MediaPlaybackHelper", operations: [.mediaPlayback, .mediaFiles])
 }

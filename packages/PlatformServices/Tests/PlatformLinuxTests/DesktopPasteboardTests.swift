@@ -75,6 +75,22 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.data(forType: .string), Data("ÿþ\né".utf8))
     }
 
+    func testUTF16ByteOrderMarkGivesTextAndHTMLTheSameUTF8Bytes() throws {
+        let value = "<b>Я👋A</b>"
+        for (marker, encoding) in [(Data([0xFF, 0xFE]), String.Encoding.utf16LittleEndian), (Data([0xFE, 0xFF]), .utf16BigEndian)] {
+            let bytes = marker + (try XCTUnwrap((value + "\0\0").data(using: encoding)))
+            clipboard.copyElsewhere(["text/plain": bytes, "text/html": bytes, "image/png": bytes])
+            for type in [PlatformPasteboardType.string, .html] {
+                XCTAssertEqual(pasteboard.string(forType: type), value)
+                XCTAssertEqual(pasteboard.data(forType: type), Data(value.utf8))
+            }
+            XCTAssertEqual(pasteboard.data(forType: .png), bytes)
+            clipboard.copyElsewhere(["text/html": marker + Data([65]), "text/html;charset=utf-8": Data(value.utf8)])
+            XCTAssertEqual(pasteboard.data(forType: .html), Data(value.utf8))
+            XCTAssertEqual(pasteboard.string(forType: .html), value)
+        }
+    }
+
     func testClipboardPrefersUTF8AndSkipsIncompleteUTF16() {
         clipboard.copyElsewhere(["text/plain;charset=utf-16le": Data([65, 0]), "UTF8_STRING": Data("B".utf8)])
         XCTAssertEqual(pasteboard.string(forType: .string), "B")

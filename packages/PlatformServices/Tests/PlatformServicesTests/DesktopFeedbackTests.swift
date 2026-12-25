@@ -59,10 +59,11 @@ final class DesktopFeedbackTests: XCTestCase {
         var systemURLs: [URL] = []
         var fileRequests: [(URL, Bool)] = []
         var dataSizes: [Int] = []
+        var repeatRequests: [(url: URL, repeats: Int)] = []
         var nextPlayback = Playback()
 
-        func makeFeedback(haptics: DesktopHapticsHost? = nil, maxSoundDataBytes: Int = DesktopFeedback<TestCursor>.defaultMaxSoundDataBytes) -> DesktopFeedback<TestCursor> {
-            DesktopFeedback(applyCursor: { self.applied.append($0) }, setCursorVisible: { self.visibility.append($0) }, soundHost: self, hapticsHost: haptics, localSoundsOnly: false, maxSoundDataBytes: maxSoundDataBytes)
+        func makeFeedback(haptics: DesktopHapticsHost? = nil, localSoundsOnly: Bool = false, maxSoundDataBytes: Int = DesktopFeedback<TestCursor>.defaultMaxSoundDataBytes) -> DesktopFeedback<TestCursor> {
+            DesktopFeedback(applyCursor: { self.applied.append($0) }, setCursorVisible: { self.visibility.append($0) }, soundHost: self, hapticsHost: haptics, localSoundsOnly: localSoundsOnly, maxSoundDataBytes: maxSoundDataBytes)
         }
 
         func isAudible(_ output: PlatformSoundOutput) -> Bool { audible.contains(output) }
@@ -71,6 +72,16 @@ final class DesktopFeedbackTests: XCTestCase {
         func makeSound(named name: String) -> PlatformSound? { name == "missing" ? nil : nextPlayback }
         func makeSound(fileURL: URL, byReference: Bool) -> PlatformSound? { fileRequests.append((fileURL, byReference)); return nextPlayback }
         func makeSound(data: Data) -> PlatformSound? { dataSizes.append(data.count); return nextPlayback }
+        func makeRepeatingSound(fileURL: URL, repeats: Int) -> PlatformSound? { repeatRequests.append((fileURL, repeats)); return nextPlayback }
+    }
+
+    private final class SilentHost: DesktopSoundHost {
+        func isAudible(_ output: PlatformSoundOutput) -> Bool { false }
+        func beep() {}
+        func playSystemSound(fileURL: URL) -> Bool { false }
+        func makeSound(named name: String) -> PlatformSound? { nil }
+        func makeSound(fileURL: URL, byReference: Bool) -> PlatformSound? { nil }
+        func makeSound(data: Data) -> PlatformSound? { nil }
     }
 
     func testEffectsFollowCurrentSystemRoute() {
@@ -209,5 +220,42 @@ final class DesktopFeedbackTests: XCTestCase {
         XCTAssertEqual(harness.fileRequests.count, 1)
         XCTAssertEqual(harness.fileRequests[0].0, localURL)
         XCTAssertTrue(harness.fileRequests[0].1)
+    }
+
+    func testRepeatingSoundsReachTheHostAndStopWhenReleased() throws {
+        let harness = Harness()
+        let sounds: PlatformSounds = harness.makeFeedback()
+        let ring = URL(fileURLWithPath: "/voip_ringback.caf")
+        for repeats in [-1, 0, 3, .min, .max] { XCTAssertNotNil(sounds.repeatingSound(contentsOf: ring, repeats: repeats)) }
+        XCTAssertEqual(harness.repeatRequests.map(\.repeats), [-1, 0, 3, -1, .max])
+        XCTAssertEqual(Set(harness.repeatRequests.map(\.url)), [ring])
+
+        let playback = Playback(volume: 2)
+        harness.nextPlayback = playback
+        var sound = sounds.repeatingSound(contentsOf: ring, repeats: -1)
+        XCTAssertEqual(sound?.volume, 1)
+        XCTAssertTrue(try XCTUnwrap(sound).play())
+        XCTAssertEqual([playback.playCalls, playback.stopCalls], [1, 0])
+        sound = nil
+        XCTAssertEqual([playback.playCalls, playback.stopCalls], [1, 1])
+
+        let effect = Playback()
+        harness.nextPlayback = effect
+        sounds.sound(contentsOf: ring, byReference: true)?.play()
+        XCTAssertEqual([effect.playCalls, effect.stopCalls], [1, 0])
+    }
+
+    func testRepeatingSoundsAcceptOnlyFilesThatOtherSoundsAccept() throws {
+        let harness = Harness()
+        let remote = try XCTUnwrap(URL(string: "https://example.com/ring.caf"))
+        let shared = try XCTUnwrap(URL(string: "file://server/ring.caf"))
+        XCTAssertNil(harness.makeFeedback().repeatingSound(contentsOf: remote, repeats: -1))
+        XCTAssertNil(harness.makeFeedback(localSoundsOnly: true).repeatingSound(contentsOf: shared, repeats: -1))
+        XCTAssertTrue(harness.repeatRequests.isEmpty)
+    }
+
+    func testAHostWithoutRepeatingSoundsStaysSilent() {
+        let sounds: PlatformSounds = DesktopFeedback<TestCursor>(applyCursor: { _ in }, setCursorVisible: { _ in }, soundHost: SilentHost(), hapticsHost: nil, localSoundsOnly: false, maxSoundDataBytes: 1)
+        XCTAssertNil(sounds.repeatingSound(contentsOf: URL(fileURLWithPath: "/ring.caf"), repeats: -1))
     }
 }

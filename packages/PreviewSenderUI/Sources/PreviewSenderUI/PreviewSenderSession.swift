@@ -396,7 +396,7 @@ final class PreviewSenderArchiveReadiness {
                     let name = url.lastPathComponent
                     let target = PlatformDownloadName(name, fallbackExtension: nil) ?? PlatformDownloadName(name.replacingOccurrences(of: ".", with: "_"), fallbackExtension: nil)
                     guard target?.copy(in: resource.path, using: { path in
-                        do { try manager.copyItem(atPath: url.path, toPath: path) } catch let error as CocoaError where error.code != .fileWriteFileExists {
+                        do { try Platform.current.regularFiles.isLink(url.path) ? manager.createSymbolicLink(atPath: path, withDestinationPath: url.followingLinks.path) : manager.copyItem(atPath: url.path, toPath: path) } catch let error as CocoaError where error.code != .fileWriteFileExists {
                             try? manager.removeItem(atPath: path)
                             throw error
                         }
@@ -2163,7 +2163,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
                     guard let self, !self.pendingActions.isClosed, !self.sent else { return }
                     insert(paste.state)
                     if !paste.attachments.isEmpty {
-                        self.receivePasteURLs(prepareTextAttachments(paste.attachments.compactMap(\.fileWrapper)), completion: { [weak self] urls in
+                        self.receivePasteURLs(prepareTextAttachments(paste.attachments.map { ($0.data, $0.filename) }), completion: { [weak self] urls in
                             if !urls.isEmpty {
                                 self?.insertAdditionUrls(urls, route: .addPaste)
                             } else {

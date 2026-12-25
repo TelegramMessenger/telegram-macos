@@ -192,7 +192,7 @@ open class LoomScreenModal: ModalPresentable {
         let pageView = page.view
         pageView.frame = contentFrame
         let content = previous.loomView ?? previous.view
-        func finish(_: Bool) {
+        func finish() {
             withExtendedLifetime(page) {
                 pageView.removeFromSuperview()
                 page.viewDidDisappear(animated)
@@ -203,24 +203,21 @@ open class LoomScreenModal: ModalPresentable {
         let motion = [Value.double(Double(width)), .bool(morphing)]
         if morphing {
             if !animated {
-                Hosts.current.fade(content, to: pushing ? 0 : 1, animated: false)
-                if !pushing { finish(true) }
+                content.alphaValue = pushing ? 0 : 1
+                if !pushing { finish() }
             } else if pushing {
                 LoomHostMotion.host.play("pagePush", motion, [.play("page.incoming", on: pageView.layer), .play("page.outgoing", on: content.layer)])
-                Hosts.current.fade(content, to: 0, animated: false)
+                content.alphaValue = 0
             } else {
-                Hosts.current.fade(content, to: 1, animated: false)
-                LoomHostMotion.host.play("pagePop", motion, [.hold("page.outgoing", on: pageView.layer), .play("page.incoming", on: content.layer)]) { finish(true) }
-                Hosts.current.fade(pageView, to: 0, animated: false)
+                content.alphaValue = 1
+                LoomHostMotion.host.play("pagePop", motion, [.hold("page.outgoing", on: pageView.layer), .play("page.incoming", on: content.layer)], completion: finish)
+                pageView.alphaValue = 0
             }
         } else {
-            if !pushing {
-                (animated ? ContainedViewLayoutTransition.animated(duration: 0.35, curve: .spring) : .immediate)
-                    .updateFrame(view: pageView, frame: contentFrame.offsetBy(dx: width, dy: 0), completion: finish)
-            }
+            if !pushing { pageView.frame.origin.x += width }
             if animated {
-                LoomHostMotion.host.play(pushing ? "pagePush" : "pagePop", motion, pushing ? [.play("page.incoming", on: pageView.layer), .play("page.outgoing", on: content.layer)] : [.play("page.incoming", on: content.layer)])
-            }
+                LoomHostMotion.host.play(pushing ? "pagePush" : "pagePop", motion, [.play("page.incoming", on: (pushing ? pageView : content).layer), .play("page.outgoing", on: (pushing ? content : pageView).layer)], completion: pushing ? nil : finish)
+            } else if !pushing { finish() }
         }
         if pushing ? (morphing || Self.morphs(previous)) : morphing { applyButtonState(force: true) }
         lastContentHeight = incoming.listHeight

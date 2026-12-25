@@ -12,6 +12,7 @@ final class MediaMovieExport {
     private let url: URL
     private let open: PlatformMovieOpener
     private let isCancelled: () -> Bool
+    var progress: (Double) -> Void = { _ in }
 
     init(_ url: URL, open: @escaping PlatformMovieOpener, isCancelled: @escaping () -> Bool) {
         (self.url, self.open, self.isCancelled) = (url, open, isCancelled)
@@ -61,7 +62,7 @@ final class MediaMovieExport {
         do {
             var next = try pictures.frame(at: range.start)
             let format = PlatformMovieFormat(width: next.width, height: next.height, look: next.look, soundRate: mix?.rate, videoKilobits: settings.videoBitRate.map { $0 / 1000 },
-                                             audioKilobits: mix == nil ? nil : settings.sound.bitRate.map { $0 / 1000 }, soundChannels: mix?.channels ?? 1)
+                                             audioKilobits: mix == nil ? nil : settings.sound.bitRate.map { $0 / 1000 }, soundChannels: mix?.channels ?? 1, expectedSeconds: range.duration.seconds)
             guard let opened = open(url, format) else { return false }
             writer = opened
             while let shown = time, shown < range.end {
@@ -69,6 +70,7 @@ final class MediaMovieExport {
                 if shown > range.start { next = try pictures.frame(at: shown) }
                 guard let stamp = (shown - range.start).time, write({ opened.append(next, at: stamp) }) else { return close(opened, at: nil, false) }
                 time = try pictures.time(after: shown)
+                progress(((time ?? range.end) - range.start).seconds / range.duration.seconds)
                 guard try write(mix, until: time ?? range.end, to: opened) else { return close(opened, at: nil, false) }
             }
             guard try write(mix, until: range.end, to: opened) else { return close(opened, at: nil, false) }

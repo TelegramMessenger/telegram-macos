@@ -1,5 +1,6 @@
 import Foundation
 import PeerPresenceRefresh
+import PlatformServices
 import TelegramCore
 import XCTest
 
@@ -49,20 +50,19 @@ final class PresenceRefreshClockTests: XCTestCase {
         XCTAssertEqual(userPresenceStringRefreshTimeout(recent, timeDifference: .min, relativeTo: .min), 4_294_967_296)
     }
 
+    #if os(macOS)
     func testReschedulingDoesNotAccumulatePendingTimerAllocations() {
         let manager = PeerPresenceStatusManager { XCTFail() }
         let online = TelegramUserPresence(status: .present(until: .max - 1), lastActivity: 0)
         manager.reset(presence: online, timeDifference: 0)
-        var before = malloc_statistics_t()
-        var after = malloc_statistics_t()
+        var before = malloc_statistics_t(), after = malloc_statistics_t()
         malloc_zone_statistics(nil, &before)
-        for offset in 0 ..< 512 {
-            manager.reset(presence: online, timeDifference: Int32(offset))
-        }
+        for offset: Int32 in 0 ..< 512 { manager.reset(presence: online, timeDifference: offset) }
         malloc_zone_statistics(nil, &after)
         XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 1024)
         withExtendedLifetime(manager) {}
     }
+    #endif
 
     func testCancellationAndReschedulingFromTheCallback() {
         let soon = TelegramUserPresence(status: .present(until: Int32(Date().timeIntervalSince1970) + 1), lastActivity: 0)

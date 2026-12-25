@@ -5,15 +5,18 @@ meta analytics = "peer_info.affiliate_program"
 meta ready = "source"
 requires account
 
+import account
 import app
 import peers
 import time
 import ui
 
-state data = ["ready": false, "commission": 102, "minCommission": 0, "duration": 3, "minDuration": 0, "hasProgram": false, "ending": false] 
+state data = ["ready": false, "commission": nil, "minCommission": 0, "duration": 3, "minDuration": 0, "hasProgram": false, "ending": false]
 state peerId = ""
 state source = nil from peers.starRefProgram(peerId)
 state clock = 0 from time.now(1000)
+state minimumConfig = nil from account.config("starref_min_commission_permille")
+state maximumConfig = nil from account.config("starref_max_commission_permille")
 state prepared = false
 state pending = nil
 state bar = ["title": "Affiliate.Start", "enabled": true]
@@ -21,10 +24,13 @@ state bar = ["title": "Affiliate.Start", "enabled": true]
 func lifetime() = 2147483647
 func durations() = [1, 3, 6, 12, 24, 36, lifetime()]
 func durationTitle(v) = v == lifetime() ? "∞" : v < 12 ? "\(v)m" : "\(floor(v / 12))y"
-func minPosition() = max(0, min(1000, ceil((data.minCommission - 10) * 1000 / 890)))
-func commission() = data.commission ?? (data.hasProgram ? minPosition() : 102)
-func percent() = floor((10 + commission() / 1000 * 890) / 10)
-func permille() = floor(10 + commission() * 890 / 1000)
+func lowest() = max(10, minimumConfig ?? 10)
+func highest() = max(lowest() + 10, maximumConfig ?? 800)
+func position(permille) = max(0, min(1000, ceil((permille - lowest()) * 1000 / (highest() - lowest()))))
+func minPosition() = position(data.minCommission)
+func commission() = data.commission ?? (data.hasProgram ? minPosition() : position(100))
+func permille() = floor(lowest() + commission() * (highest() - lowest()) / 1000)
+func percent() = floor(permille() / 10)
 func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(clock) ? source.program.endDate : nil
 func termText(months) = months < 12 ? l10nPlural("Timer.Months", months) : months == lifetime() ? l10n("AffiliateProgram.DurationLifetime") : l10nPlural("Timer.Years", floor(months / 12))
 func prepare(p) = ["ready": true, "minCommission": p == nil ? 0 : p.commission, "duration": p == nil ? 3 : p.months ?? lifetime(),
@@ -85,7 +91,7 @@ FormPage(ready: data.ready, sections: [
     ["footer": l10n("AffiliateSetup.ExistingPrograms.Footer"), "rows": [["kind": "link", "id": "view_existing", "title": l10n("AffiliateSetup.ExistingPrograms.Action")]]],
     ["hidden": !data.hasProgram || data.ending, "rows": [["kind": "action", "id": "end", "title": l10n("AffiliateSetup.EndAction"), "color": "red"]]]
 ]) {
-    slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: ["1%", "90%"], showValue: "\(percent())%") }
+    slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: ["\(lowest() / 10)%", "\(highest() / 10)%"], showValue: "\(percent())%") }
     slot section(s) {
         if s.id == "intro" {
             VStack(spacing: 10) {

@@ -581,11 +581,25 @@ test "reply field grows and leaves the suggestions their own area above the inpu
     handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 20, false, 34, 200])
     expect(state("composerLayout").value.fieldHeight == 50)
     handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "focused": true], 120, false, 34, 200])
-    expect(state("composerLayout").bar.h == 136 && state("composerLayout").context.h == suggestionsArea && state("composerLayout").relative.y == suggestionsArea)
-    expect(state("composerLayout").context.y + state("composerLayout").context.h == state("composerLayout").bar.y)
+    expect(state("composerLayout").bar.h == 136 && state("composerLayout").relative.y == suggestionsArea)
+    expect(state("composerLayout").value.contextY + suggestionsArea == state("composerLayout").bar.y)
     expect(state("composerLayout").value.fieldHeight == 136 && state("composerLayout").textHeight == 120)
     handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 500, false, 34, 200])
     expect(state("composerLayout").value.fieldHeight == 216)
+}
+
+test "the bar slides with the stage inside a page-wide host" {
+    handle("prepareField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "pageWidth": 900, "animated": true, "stageX": 268, "wide": true, "voice": true, "fieldEmpty": true, "ink": [:]]])
+    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "pageWidth": 900, "animated": true, "stageX": 268, "wide": true, "voice": true, "fieldEmpty": true, "ink": [:]], 20, true, 34, 200])
+    expect(state("composerLayout").host.x == 0 && state("composerLayout").host.w == 900)
+    expect(state("composerLayout").bar.x == 268 && state("composerLayout").bar.w == 363)
+    expect(state("composerLayout").value.shift == 268 && inputSlide(state("composerLayout").value) == 0.2)
+    handle("update", args: ["reply", state("composerLayout").value])
+    expect(element("reply.context").frame.width == 363 && element("reply.context").frame.height == suggestionsArea)
+    handle("showRecordings", args: [["storyInput:recording:1"]])
+    expect(element("storyInput:recording:1").frame.width == 363 && element("storyInput:recording:1").frame.height == 50)
+    handle("showRecordings", args: [[]])
+    expect(!element("storyInput:recording:1").exists)
 }
 
 test "live field deducts only visible controls and keeps its own padding" {

@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import InputDataUI
 import LoomCore
 import LoomUI
 
@@ -58,11 +59,6 @@ final class ChatScreenSlots {
         sync()
     }
 
-    static func sink(_ control: LoomNativeControl) {
-        control.view.wantsLayer = true
-        control.view.layer?.zPosition = -1
-    }
-
     func covers(_ point: CGPoint) -> Bool {
         rootView?.subviews.contains { view in
             (view is LoomView || contains(ObjectIdentifier(view))) && (view.layer?.zPosition ?? 0) >= 0 && view.hitTest(point) != nil
@@ -99,7 +95,7 @@ final class ChatScreenSlots {
         forget(control)
         mounted += 1
         if slot == .history {
-            Self.sink(control)
+            Hosts.current.sink(control.view)
         }
         let member = Member(id: "\(slot.media):\(mounted)", control: control, order: mounted, placement: placement, silent: silent)
         var list = members[slot] ?? []

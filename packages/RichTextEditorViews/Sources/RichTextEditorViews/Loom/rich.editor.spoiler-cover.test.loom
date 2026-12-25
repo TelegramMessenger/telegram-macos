@@ -9,15 +9,17 @@ test "Spoiler covers use words when provided and otherwise use the line rectangl
     expect(!element("spoiler-cover-1").exists)
 }
 
-test "Revealing retains the paint for the native fade and clears it on a repaint" {
+test "Revealing fades the kept paint, reports once and clears it on a repaint" {
     handle("updateCover", args: [[["x": 1, "y": 2, "width": 15, "height": 9]], []])
     expect(!state("revealed"))
     handle("dissolve")
     expect(state("revealed"))
-    expect(state("duration") == 0.3)
     expect(element("spoiler-cover-0").exists)
+    advance(290)
+    expectEvent("dissolved", count: 0)
     handle("dissolve")
-    expect(state("duration") == 0)
+    advance(20)
+    expectEvent("dissolved", count: 1)
     expect(element("spoiler-cover-0").exists)
     handle("updateCover", args: [[["x": 1, "y": 2, "width": 15, "height": 9]], []])
     expect(!element("spoiler-cover-0").exists)

@@ -84,7 +84,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
 
     func mediaArtwork(_ key: String) -> (view: LoomView, rect: CGRect, element: Element)? {
         guard let view, let artwork = view.element(id: key + ".artwork") ?? view.element(id: key),
-              artwork.kind == .media, InputContextLoomMedia.key(artwork.style.image) == key, artwork.isMounted else { return nil }
+              artwork.kind == .media, InputContextLoomMedia.key(artwork.style.image) == key, LoomElementBacking(artwork, in: view).isAttached else { return nil }
         let rect = view.rect(of: artwork)
         guard !rect.isEmpty, mediaViewport?.intersects(rect) == true else { return nil }
         return (view, rect, artwork)

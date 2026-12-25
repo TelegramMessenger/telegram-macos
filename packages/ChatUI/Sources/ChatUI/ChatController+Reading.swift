@@ -131,7 +131,7 @@ extension ChatController {
         let deleted = Set(context.engine.messages.synchronouslyIsMessageDeletedInteractively(ids: removed.map(\.message.id)))
         let rows = removed.filter { deleted.contains($0.message.id) || $0.message.isAutoremoved(at: now) || contents?.dissolvesOnRemoval($0.message.id) == true }.map(\.row)
         for row in rows where row.view == nil && !(row is ChatHistoryServiceRow) {
-            _ = list.drawnDustSnapshot(for: row)?.start { frame, image in
+            list.drawnDust(for: row) { frame, image in
                 guard let dust = ApplyDustAnimation(in: window, frame: frame, image: image, superview: dustLayerView) else { return false }
                 dustLayerView = dust
                 return true

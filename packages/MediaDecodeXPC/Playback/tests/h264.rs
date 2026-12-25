@@ -1,12 +1,16 @@
 use playback_h264::{Decoder, Picture};
 use re_mp4::{Mp4, StsdBoxContent};
 
-const CLIPS: [(&[u8], usize, u64); 5] = [
+const CLIPS: [(&[u8], usize, u64); 9] = [
     (include_bytes!("media/tone.mp4"), 120, 0xf33f04efdfc7dcc5),
     (include_bytes!("media/weighted.mp4"), 35, 0xc2f38989fde76c57),
     (include_bytes!("../../../../tools/tests/video-playback/fixtures/h264.mp4"), 30, 0xe9da891709cdf4c4),
     (include_bytes!("media/direct-quarter.mp4"), 13, 0xf8effad3fd99b0dc),
     (include_bytes!("media/direct-cavlc.mp4"), 13, 0x525811a817ac247e),
+    (include_bytes!("media/strong-matrix.mp4"), 13, 0x9e438d2b150e8bbd),
+    (include_bytes!("media/strong-matrix-cavlc.mp4"), 13, 0xe6eb08f7fdab6771),
+    (include_bytes!("media/raw-blocks.mp4"), 3, 0xd841b7accaf7e68c),
+    (include_bytes!("media/raw-blocks-cavlc-ipb.mp4"), 3, 0x53b3fb9e1ea752cb),
 ];
 
 unsafe extern "C" {

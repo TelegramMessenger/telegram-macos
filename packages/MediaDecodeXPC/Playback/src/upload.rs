@@ -1,7 +1,15 @@
-use crate::{put, start_reply, store::{Store, movie}, video::Video};
-use image::{DynamicImage, RgbaImage, codecs::jpeg::JpegEncoder};
+use crate::{pictures::fit, put, start_reply, store::{Store, movie}, video::Video};
+use image::{DynamicImage, RgbaImage, codecs::jpeg::JpegEncoder, imageops::{rotate90, rotate180, rotate270}};
 use re_mp4::StsdBoxContent;
 use std::ops::Range;
+
+pub struct Clip {
+    pub size: (u32, u32),
+    pub duration: u64,
+    pub has_sound: bool,
+    pub streamable: bool,
+    video: Video,
+}
 
 fn layout(store: &Store) -> Option<(Range<u64>, bool)> {
     let (mut offset, mut moov, mut data) = (0, None, None);
@@ -29,7 +37,7 @@ fn layout(store: &Store) -> Option<(Range<u64>, bool)> {
     None
 }
 
-pub fn inspect(store: &Store) -> Option<Vec<u8>> {
+pub fn open(store: &Store) -> Option<Clip> {
     let (data, streamable) = layout(store)?;
     let mp4 = movie(store, &mut Default::default(), &mut Vec::new())?;
     let movie = &mp4.moov.mvhd;
@@ -95,26 +103,39 @@ pub fn inspect(store: &Store) -> Option<Vec<u8>> {
             _ => return None,
         }
     }
-    let (mut width, mut height) = original?;
-    let mut video = Video::open(&mp4, 320, 1)?;
+    let original = original?;
+    let video = Video::open(&mp4, u32::MAX, 1)?;
     if video.duration.abs_diff(duration) > 100_000 {
         return None;
     }
-    let pixels = video.poster(store, (width, height))?;
-    let frame = DynamicImage::ImageRgba8(RgbaImage::from_raw(video.size.0, video.size.1, pixels)?);
-    let frame = match video.turn {
-        1 => frame.rotate90(),
-        2 => frame.rotate180(),
-        3 => frame.rotate270(),
-        _ => frame,
-    };
-    if video.turn % 2 == 1 {
-        std::mem::swap(&mut width, &mut height);
-    }
+    let size = if video.turn % 2 == 1 { (original.1, original.0) } else { original };
+    Some(Clip { size, duration, has_sound: mp4.moov.traks.len() == 2, streamable, video })
+}
+
+pub fn inspect(store: &Store) -> Option<Vec<u8>> {
+    let clip = open(store)?;
+    let facts = [clip.size.0.into(), clip.size.1.into(), clip.duration, clip.streamable.into()];
+    let frame = DynamicImage::ImageRgba8(clip.frame(store, (320, 320))?);
     let mut out = start_reply(48);
-    for field in [width.into(), height.into(), duration, streamable.into(), frame.width().into(), frame.height().into()] {
+    for field in facts.into_iter().chain([frame.width().into(), frame.height().into()]) {
         put(&mut out, field);
     }
     frame.to_rgb8().write_with_encoder(JpegEncoder::new_with_quality(&mut out, 80)).ok()?;
     (out.len() <= 56 + 128 * 1024).then_some(out)
+}
+
+impl Clip {
+    pub fn frame(mut self, store: &Store, limit: (u32, u32)) -> Option<RgbaImage> {
+        let (original, longest) = (self.video.size, self.size.0.max(self.size.1));
+        let edge = (limit.0 * longest / self.size.0).min(limit.1 * longest / self.size.1);
+        self.video.size = fit(original.0, original.1, edge);
+        let pixels = self.video.poster(store, original)?;
+        let frame = RgbaImage::from_raw(self.video.size.0, self.video.size.1, pixels)?;
+        Some(match self.video.turn {
+            1 => rotate90(&frame),
+            2 => rotate180(&frame),
+            3 => rotate270(&frame),
+            _ => frame,
+        })
+    }
 }

@@ -43,6 +43,8 @@ extension Array where Element == UInt8 {
 
     func scalar(at index: Int) -> Unicode.Scalar {
         guard index < count else { return "\n" }
+        let b = self[index]
+        if b < 0x80 { return Unicode.Scalar(b) }
         return String(decoding: self[index ..< Swift.min(index + 4, count)], as: UTF8.self).unicodeScalars.first ?? "\n"
     }
 
@@ -61,14 +63,37 @@ extension Array where Element == UInt8 {
         }
         let isHex = byte(index + 2).map { $0 | 0x20 } == UInt8(ascii: "x")
         let start = index + (isHex ? 3 : 2)
+        let maxDigits = isHex ? 7 : 8
         var end = start
-        while end < count, end - start < (isHex ? 7 : 8), isHex ? Character(Unicode.Scalar(self[end])).isHexDigit : self[end].isMarkdownDigit { end += 1 }
-        guard end > start, byte(end) == UInt8(ascii: ";"), let value = UInt32(String(decoding: self[start ..< end], as: UTF8.self), radix: isHex ? 16 : 10) else { return nil }
+        var value: UInt32 = 0
+        while end < count, end - start < maxDigits {
+            let b = self[end]
+            let digit: UInt32
+            if b &- 0x30 < 10 {
+                digit = UInt32(b - 0x30)
+            } else if isHex, (b | 0x20) &- 0x61 < 6 {
+                digit = UInt32((b | 0x20) - 0x61 + 10)
+            } else {
+                break
+            }
+            value = value * (isHex ? 16 : 10) + digit
+            end += 1
+        }
+        guard end > start, byte(end) == UInt8(ascii: ";") else { return nil }
         return (value == 0 ? "\u{fffd}" : Unicode.Scalar(value) ?? "\u{fffd}", end + 1)
     }
 
     func markdownUnescaped(_ range: Range<Int>) -> [UInt8] {
-        let decoded = markdownDecoded(range)
+        var hasAmp = false, hasSlash = false
+        var i = range.lowerBound
+        while i < range.upperBound {
+            let b = self[i]
+            if b == 0x26 { hasAmp = true } else if b == 0x5c { hasSlash = true }
+            i += 1
+        }
+        if !hasAmp && !hasSlash { return Array(self[range]) }
+        let decoded = hasAmp ? markdownDecoded(range) : Array(self[range])
+        guard hasSlash || hasAmp else { return decoded }
         var result: [UInt8] = []
         result.reserveCapacity(decoded.count)
         var index = 0
@@ -81,12 +106,13 @@ extension Array where Element == UInt8 {
     }
 
     func markdownDecoded(_ range: Range<Int>) -> [UInt8] {
+        guard self[range].contains(0x26) else { return Array(self[range]) }
         var result: [UInt8] = []
         result.reserveCapacity(range.count)
         var index = range.lowerBound
         while index < range.upperBound {
             if let reference = markdownReference(at: index), reference.end <= range.upperBound {
-                result.append(contentsOf: String(reference.value).utf8)
+                result.append(contentsOf: reference.value.utf8)
                 index = reference.end
             } else {
                 result.append(self[index])

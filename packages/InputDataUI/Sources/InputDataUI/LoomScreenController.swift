@@ -693,7 +693,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     var searchBand: LoomSearchBand?
     public var searchIsLoading = false { didSet { if oldValue != searchIsLoading { searchBand?.field.isLoading = searchIsLoading } } }
     var searchShown = false
-    var searchAnimationGeneration = 0
     var reportedQuery = ""
     var barButtons: [LoomBarButtonSpec]?
     public var barButtonMenu: ((String) -> Bool)?

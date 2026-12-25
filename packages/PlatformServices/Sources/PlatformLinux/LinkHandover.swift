@@ -1,0 +1,101 @@
+#if os(Linux)
+import Foundation
+
+#if canImport(Musl)
+private let packetSocket = SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK
+#else
+private let packetSocket = Int32(SOCK_SEQPACKET.rawValue | SOCK_CLOEXEC.rawValue | SOCK_NONBLOCK.rawValue)
+#endif
+
+public final class LinkHandover {
+    private let arrivals: DispatchSourceRead
+
+    public init?(folder: String, received: @escaping ([String]) -> Void) {
+        guard let place = HandoverSocket(folder: folder), place.listens() else { return nil }
+        let queue = DispatchQueue(label: "LinkHandover")
+        arrivals = DispatchSource.makeReadSource(fileDescriptor: place.socket.number, queue: queue)
+        arrivals.setEventHandler {
+            guard let client = place.nextClient() else {
+                usleep(100_000)
+                return
+            }
+            guard HandoverSocket.isSameUser(client) else { return }
+            let message = DispatchSource.makeReadSource(fileDescriptor: client.number, queue: queue)
+            message.setEventHandler {
+                message.cancel()
+                guard let bytes = try? client.read(upTo: HandoverSocket.limit + 1, for: 0), bytes.count <= HandoverSocket.limit else { return }
+                let links = bytes.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+                DispatchQueue.main.async {
+                    guard (try? client.read(upTo: 1, for: 0) == nil) == true else { return }
+                    received(links)
+                    _ = HandoverSocket.write([1], to: client)
+                }
+            }
+            message.resume()
+            queue.asyncAfter(deadline: .now() + 2) { message.cancel() }
+        }
+        arrivals.resume()
+    }
+
+    public static func send(_ links: [String], to folder: String, within seconds: TimeInterval = 2) -> Bool {
+        let message = [UInt8](("\0" + links.joined(separator: "\0")).utf8), end = ProcessInfo.processInfo.systemUptime + seconds
+        var left: TimeInterval { max(0, end - ProcessInfo.processInfo.systemUptime) }
+        while left > 0 {
+            if let place = HandoverSocket(folder: folder), place.connects(), HandoverSocket.isSameUser(place.socket), HandoverSocket.write(message, to: place.socket) {
+                do {
+                    while left > 0 {
+                        if try place.socket.read(upTo: 1, for: left) != nil { return true }
+                    }
+                } catch {}
+            }
+            usleep(20_000)
+        }
+        return false
+    }
+}
+
+final class HandoverSocket {
+    static let name = "links.socket", limit = 65536
+    let socket: LinuxDescriptor, folder: LinuxDescriptor
+    private let path: String
+
+    init?(folder: String) {
+        path = folder + "/" + Self.name
+        self.folder = LinuxDescriptor(open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC))
+        socket = LinuxDescriptor(Foundation.socket(AF_UNIX, packetSocket, 0))
+        guard self.folder.number >= 0, socket.number >= 0 else { return nil }
+    }
+
+    func listens() -> Bool {
+        unlink(path)
+        return bind(socket.number, address, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0 && listen(socket.number, 16) == 0
+    }
+
+    func connects() -> Bool { connect(socket.number, address, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0 }
+
+    func nextClient() -> LinuxDescriptor? {
+        let client = LinuxDescriptor(accept(socket.number, nil, nil))
+        return client.number >= 0 && fcntl(client.number, F_SETFD, FD_CLOEXEC) == 0 ? client : nil
+    }
+
+    static func isSameUser(_ socket: LinuxDescriptor) -> Bool {
+        var processUserGroup = [uid_t](repeating: .max, count: 3), size = socklen_t(12)
+        return getsockopt(socket.number, SOL_SOCKET, SO_PEERCRED, &processUserGroup, &size) == 0 && processUserGroup[1] == geteuid()
+    }
+
+    static func write(_ bytes: [UInt8], to socket: LinuxDescriptor) -> Bool { send(socket.number, bytes, bytes.count, Int32(MSG_NOSIGNAL)) == bytes.count }
+
+    private var address: [sockaddr] {
+        let name = [UInt8]("/proc/self/fd/\(folder.number)/\(Self.name)".utf8), bytes = name + [UInt8](repeating: 0, count: 110 - name.count)
+        let first = Self.part(sa_family_t(AF_UNIX), bytes[..<14])
+        return [first] + stride(from: 14, to: 110, by: 16).map {
+            Self.part(sa_family_t(littleEndian: sa_family_t(bytes[$0]) | sa_family_t(bytes[$0 + 1]) << 8), bytes[($0 + 2) ..< ($0 + 16)])
+        }
+    }
+
+    private static func part(_ family: sa_family_t, _ bytes: ArraySlice<UInt8>) -> sockaddr {
+        let c = bytes.map { CChar(truncatingIfNeeded: $0) }
+        return sockaddr(sa_family: family, sa_data: (c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13]))
+    }
+}
+#endif

@@ -24,6 +24,11 @@ final class MacScreens: PlatformScreens {
         return CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
     }
 
+    var showsCaptureIndicator: Bool {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
+        return windows.contains { $0[kCGWindowOwnerName as String] as? String == "Window Server" && $0[kCGWindowName as String] as? String == "StatusIndicator" }
+    }
+
     func windowDetails(_ id: CGWindowID) -> (pid: Int32, layer: Int, owner: String?, title: String?, topY: CGFloat,
                                             bounds: (left: CGFloat, bottom: CGFloat, width: CGFloat, height: CGFloat))? {
         guard let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first,

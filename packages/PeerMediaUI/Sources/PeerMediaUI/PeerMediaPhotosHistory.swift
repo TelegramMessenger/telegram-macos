@@ -357,8 +357,8 @@ final class PeerMediaPhotosHistory {
     }
 
     func drag(selected: Bool, in view: LoomView) {
-        guard chatInteraction.presentation.isSelecting, let event = Platform.current.input.nativeEvent, event.type == .leftMouseDragged, event.window === view.window else { return }
-        let point = view.convert(event.locationInWindow, from: nil)
+        guard chatInteraction.presentation.isSelecting, let event = Platform.current.input.currentEvent, event.kind == .mouseDragged, event.hostWindow === view.hostWindow else { return }
+        let point = view.point(event.locationInWindow, fromHost: nil)
         guard view.bounds.contains(point) else { return }
         var hit: MessageId?
         view.firstScroll()?.forEachDescendant { element in

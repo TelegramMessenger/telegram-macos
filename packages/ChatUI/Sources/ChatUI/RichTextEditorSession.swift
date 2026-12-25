@@ -764,7 +764,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     }
 
     private func showContextMenu(_ items: [ContextMenuItem], elementId: String, in view: LoomView) {
-        guard !items.isEmpty, let window = view.window else { return }
+        guard !items.isEmpty, let window = view.hostWindow else { return }
         let rect = view.element(id: elementId).map { view.rect(of: $0) } ?? NSRect(x: 0, y: 0, width: 30, height: 30)
         let event: PlatformInputEvent
         if let current = Platform.current.input.currentEvent, current.hostWindow === window,
