@@ -4,6 +4,11 @@ import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import ChatExport
+#if os(Windows)
+import WinSDK
+
+private let PATH_MAX = MAX_PATH
+#endif
 
 final class ChatExportRunTests: XCTestCase {
     private let own = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), ada = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
