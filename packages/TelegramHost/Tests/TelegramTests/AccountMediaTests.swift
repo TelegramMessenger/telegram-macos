@@ -57,7 +57,8 @@ final class AccountMediaTests: XCTestCase {
                 try bytes.write(to: file)
             }
             let opened = try StartFolder(root, warn: { _ in })
-            try storeSpeechModels(in: root)
+            ApiEnvironment.ownFolder = root
+            try storeSpeechModels()
             (shared, logger) = (StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: false), Logger.shared)
             let nowhere = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
             _ = outcome(updateProxySettingsInteractively(accountManager: shared.accountManager) { _ in ProxySettings(enabled: true, servers: [nowhere], activeServer: nowhere, useForCalls: false) })
@@ -76,6 +77,7 @@ final class AccountMediaTests: XCTestCase {
 
     override class func tearDown() {
         subscriptions.dispose()
+        ApiEnvironment.ownFolder = nil
         if let usual { Platform.install(usual) }
         MediaBox.migrationDelay = usualDelay
         temporaryMediaFolder = NSTemporaryDirectory()
