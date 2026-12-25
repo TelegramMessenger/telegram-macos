@@ -177,7 +177,6 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
         editor.usesCalibratedTextDrawing = true
         editor.attach(to: view)
         editor.undoManager?.levelsOfUndo = 50
-        for (key, path) in Self.checkingOptions { editor[keyPath: path] = UserDefaults.standard.bool(forKey: key + "TGGrowingTextView") }
         installHooks()
     }
 
@@ -185,16 +184,6 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
         let milliseconds = UserDefaults.standard.double(forKey: "NSTextInsertionPointBlinkPeriodOn")
         return milliseconds > 0 ? milliseconds / 1000 : 0.5
     }
-
-    private static let checkingOptions: [(String, ReferenceWritableKeyPath<LoomTextKitEditor, Bool>)] = [
-        ("ContinuousSpellCheckingEnabled", \.isContinuousSpellCheckingEnabled),
-        ("GrammarCheckingEnabled", \.isGrammarCheckingEnabled),
-        ("AutomaticSpellingCorrectionEnabled", \.isAutomaticSpellingCorrectionEnabled),
-        ("AutomaticQuoteSubstitutionEnabled", \.isAutomaticQuoteSubstitutionEnabled),
-        ("AutomaticDashSubstitutionEnabled", \.isAutomaticDashSubstitutionEnabled),
-        ("AutomaticLinkDetectionEnabled", \.isAutomaticLinkDetectionEnabled),
-        ("AutomaticDataDetectionEnabled", \.isAutomaticDataDetectionEnabled)
-    ]
 
     private func installHooks() {
         editor.pressHandler = { [weak self] event, _, native in
@@ -217,10 +206,6 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
         editor.menuConfigurator = { [weak self] in self?.configure($0) }
         editor.onProcessEditing = { [weak self] mask, range, _ in
             if mask.contains(.editedCharacters) || mask.contains(.editedAttributes) { self?.host?.editorDidProcessEditing(range) }
-        }
-        editor.onTextCheckingSettingsChange = { [weak self] in
-            guard let self else { return }
-            for (key, path) in Self.checkingOptions { UserDefaults.standard.set(editor[keyPath: path], forKey: key + "TGGrowingTextView") }
         }
     }
 

@@ -10,9 +10,9 @@ requires account
 
 import account
 import format
-import text
 import time
 import ui
+import amounts from "telegram:amounts"
 
 state game = nil from account.emojiGame()
 state funds = nil from account.ton()
@@ -27,6 +27,7 @@ state stake = ""
 state sent = false
 
 func tonLabel(nanotons) = nanotons == nil ? "" : formatUnits(nanotons, 9, 2, 0, ".", ",")
+func stakeText(label) = replace(label, ",", "")
 func loaded() = game != nil && funds != nil
 func balance() = loaded() && funds.available ? funds.balance : nil
 func minStake() = loaded() && configuredMin != nil ? truncated(configuredMin) : nil
@@ -37,8 +38,8 @@ func presetLabels() = loaded() ? map(presets ?? [100000000, 1000000000, 20000000
 
 func truncated(value) = value < 0 ? ceil(value) : floor(value)
 func parseStake(input) {
-    let value = text.double(input)
-    return value == nil || value == 0 ? nil : truncated(value * 1000000000)
+    let nanotons = amounts.typedNanotons(input)
+    return nanotons > 0 ? nanotons : nil
 }
 func charAt(s, i) = i < count(s) ? substring(s, i, i + 1) : ""
 func significant(c) = c != "" && c != "0" && c != "."
@@ -48,7 +49,7 @@ func trimCents(s) {
     return end >= count(s) ? s : substring(s, 0, end)
 }
 func usdLabel(input) {
-    let usd = (text.double(input) ?? 0) * (usdRate ?? 3)
+    let usd = (parseStake(input) ?? 0) / 1000000000.0 * (usdRate ?? 3)
     let value = abs(usd) < 0.01 ? "0" : format.double(usd)
     return value == nil ? nil : trimCents(value)
 }
@@ -84,7 +85,7 @@ on facesLoaded() { if faces > 1 { sticker = nextSticker(floor(clock / 6), sticke
 
 on change(name) {
     if name == "game" && game.previousStake != nil {
-        stake = tonLabel(game.previousStake)
+        stake = stakeText(tonLabel(game.previousStake))
     }
     if name == "clock" && faces > 1 {
         sticker = nextSticker(floor(clock / 6), sticker)
@@ -92,19 +93,20 @@ on change(name) {
 }
 
 on input(id, text) {
-    let a = parseStake(text)
+    stake = amounts.typedGrams(text, 9)
+    let a = amount()
     if belowMin(a) {
         ui.shake("stake")
         ui.toast(l10n("DiceRoll.MinStake", minLabel()))
-        stake = minLabel()
+        stake = stakeText(minLabel())
     } else if aboveMax(a) {
         ui.shake("stake")
         ui.toast(l10n("DiceRoll.MaxStake", maxLabel()))
-        stake = maxLabel()
+        stake = stakeText(maxLabel())
     }
 }
 
-on preset(label) { stake = label }
+on preset(label) { stake = stakeText(label) }
 
 on primary() {
     let a = amount()
@@ -181,7 +183,7 @@ FillScreen(bottom: 0) {
         Card(trailing: 0) {
             HStack(spacing: 10) {
                 TonGlyph().accessibility(role: "none")
-                AllowedInputField(placeholder: l10n("DiceRoll.EnterStakePlaceholder"), text: $stake, allow: "[0-9.]", id: "stake").fillWidth()
+                AllowedInputField(placeholder: l10n("DiceRoll.EnterStakePlaceholder"), text: $stake, allow: "[0-9.,]", id: "stake").fillWidth()
                     .onChange { emit("input", "stake", newValue) }.onTap { emit("primary") }
                 let usd = usdLabel(stake)
                 Label(text: usd == nil ? nil : "~" + usd, role: .callout, tone: .secondary).lineLimit(1).id("usd")

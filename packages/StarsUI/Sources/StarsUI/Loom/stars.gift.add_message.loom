@@ -13,6 +13,7 @@ import app
 import theme
 import ui
 import text
+import bubble from "./stars.gift.bubble.loom"
 import "./stars.gift.message.loom"
 import "telegram:giftcard"
 
@@ -46,12 +47,6 @@ state look = nil from app.theme()
 state accentInk = [0, 0, 1, 1] from theme.components(.accent)
 
 let inputInset = 10
-
-func messageBubblePath(w, h) {
-    let x = min(1, w / 38)
-    let y = min(1, h / 32)
-    return "M\(6*x) \(16*y) C\(6*x) \(7.163*y) \(13.163*x) 0 \(22*x) 0 L\(w - 16*x) 0 C\(w - 7.163*x) 0 \(w) \(7.163*y) \(w) \(16*y) L\(w) \(h - 16*y) C\(w) \(h - 7.163*y) \(w - 7.163*x) \(h) \(w - 16*x) \(h) L\(22*x) \(h) C\(18.65*x) \(h) \(15.43*x) \(h - 1.04*y) \(12.73*x) \(h - 2.959*y) C\(10.55*x) \(h - 0.986*y) \(6.81*x) \(h) \(1.5*x) \(h) L\(1.25*x) \(h) C\(4.24*x) \(h - 1.98*y) \(6*x) \(h - 5.16*y) \(6*x) \(h - 8.5*y) Z"
-}
 
 func paddedHeight(height) = max(height + 12, 36)
 func capsuleHeight(input) = paddedHeight(input.textHeight)
@@ -173,7 +168,7 @@ ZStack(alignment: .topLeading) {
                                 }
                                 let body = messageBody(draft)
                                 ZStack(alignment: .topLeading) {
-                                    GiftMessageBubble(body: body, messageBubblePath: messageBubblePath(body.bubbleWidth, body.bubbleHeight))
+                                    GiftMessageBubble(body: body, messageBubblePath: bubble.path(body.bubbleWidth, body.bubbleHeight))
                                     VStack(spacing: 0, alignment: .center) {
                                         GiftMessageText(body: body, draft: [...preview(), "messageAccessibility": body.accessibility])
                                     }.justify(.center).pixelCenter("pixel").frame(width: body.bubbleWidth - 6, height: body.bubbleHeight).offset(x: 6, y: 0)

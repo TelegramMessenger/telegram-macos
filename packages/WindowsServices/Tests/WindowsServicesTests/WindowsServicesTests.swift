@@ -12,11 +12,15 @@ final class WindowsServicesTests: XCTestCase {
     override func setUp() {
         previous = Platform.current
         Platform.installAudio(nil)
+        Platform.installSystemProxy(nil)
+        Platform.installCodeSigning(nil)
         Platform.install(Platform.headless())
     }
 
     override func tearDown() {
         Platform.installAudio(nil)
+        Platform.installSystemProxy(nil)
+        Platform.installCodeSigning(nil)
         previous.map(Platform.install)
     }
 
@@ -127,6 +131,106 @@ final class WindowsServicesTests: XCTestCase {
         output.stop()
         XCTAssertFalse(output.isRunning)
         output.close()
+    }
+
+    func testInstallWiresWindowsSystemProxyAndSurvivesWindowHost() {
+        XCTAssertTrue(Platform.current.systemProxy is NoopSystemProxy)
+        XCTAssertTrue(WindowsServices.install())
+        XCTAssertTrue(Platform.current.systemProxy is WindowsSystemProxy)
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === WindowsSystemProxy.system)
+
+        Platform.install(WindowHost(base: Platform.current))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === WindowsSystemProxy.system)
+
+        _ = Platform.current.systemProxy.currentSettings()
+    }
+
+    func testInstallUsesCustomSystemProxyAndDoesNotOverwriteWhenAlreadyInstalled() {
+        final class FakeHost: WindowsSystemProxyHost, @unchecked Sendable {
+            func currentUserProxyConfig() -> SystemProxySettings? {
+                SystemProxySettings(proxy: "socks=127.0.0.1:1080")
+            }
+            func autoProxy(for url: String, autoDetect: Bool, autoConfigURL: String?) -> WindowsWinHTTPProxyResult? {
+                nil
+            }
+        }
+
+        let custom = WindowsSystemProxy(host: FakeHost())
+        XCTAssertTrue(WindowsServices.install(options: WindowsServices.Options(systemProxy: custom)))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === custom)
+        XCTAssertEqual(Platform.current.systemProxy.currentSettings().proxy, "socks=127.0.0.1:1080")
+
+        let replacement = WindowsSystemProxy(host: FakeHost())
+        XCTAssertFalse(WindowsServices.install(options: WindowsServices.Options(systemProxy: replacement)))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === custom)
+    }
+
+    func testInstallWiresWindowsCodeSigningAndKeepsItUnderWindowHost() {
+        XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
+        XCTAssertTrue(WindowsServices.install())
+        XCTAssertTrue(Platform.current.codeSigning is WindowsCodeSigning)
+        let installedCodeSigning = Platform.current.codeSigning
+        Platform.install(WindowHost(base: Platform.current))
+        XCTAssertTrue(Platform.current.codeSigning is WindowsCodeSigning)
+        XCTAssertTrue(Platform.current.codeSigning === installedCodeSigning)
+        Platform.installCodeSigning(nil)
+        XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
+    }
+
+    func testCustomCodeSigningOptionIsInstalledAndKeptUnderWindowHost() {
+        let custom = UnsignedCode()
+        XCTAssertTrue(WindowsServices.install(options: WindowsServices.Options(codeSigning: custom)))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+        Platform.install(WindowHost(base: Platform.current))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+    }
+
+    func testRejectedInstallLeavesInstalledCodeSigningUntouched() {
+        let replacement = UnsignedCode()
+        XCTAssertTrue(WindowsServices.install())
+        let firstCodeSigning = Platform.current.codeSigning
+        XCTAssertTrue(firstCodeSigning is WindowsCodeSigning)
+        XCTAssertFalse(WindowsServices.install(options: WindowsServices.Options(codeSigning: replacement)))
+        XCTAssertTrue(Platform.current.codeSigning === firstCodeSigning)
+
+        let existing = UnsignedCode()
+        Platform.installCodeSigning(existing)
+        Platform.install(WindowHost(base: Platform.current))
+        XCTAssertFalse(WindowsServices.install())
+        XCTAssertTrue(Platform.current.codeSigning === existing)
+    }
+
+    func testLiveWindowsCodeSigningAfterInstallAndWindowHost() throws {
+        XCTAssertTrue(WindowsServices.install())
+        Platform.install(WindowHost(base: Platform.current))
+        let signing = Platform.current.codeSigning
+        XCTAssertTrue(signing is WindowsCodeSigning)
+        XCTAssertNil(signing.runningIdentity)
+
+        let certificate = try XCTUnwrap(Data(base64Encoded:
+            "MIIBWDCB/qADAgECAhQVTD4yDR9XVEldHN8iqDYwtLkUXTAKBggqhkjOPQQDAjASMRAwDgYDVQQDDAdGaXh0dXJlMB4XDTI2MTIyMzA3MzM1OVoXDTM2MTIyMDA3MzM1OVowEjEQMA4GA1UEAwwHRml4dHVyZTBZMBMG" +
+            "ByqGSM49AgEGCCqGSM49AwEHA0IABIByA6TO8vAkSGzbvZNqEVCZDN6xVapD/rBXJeTRUy9/LJyV7QG/y5WvNw+CA5WvD8JhY+mA3q0aNThAUw9VwzqjMjAwMB0GA1UdDgQWBBSE2BFMdSnDVjIiiHpnCHKPfZ3RBTAP" +
+            "BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQDZ/GhrEorthVCh2A1/yo7I8F1fbR5zrJ4evfBRDBwPrAIhAJhs4B6p7QVCGBDu6S40Blp/zEBgThLIa1ocC71/+PA2"))
+        let signature = try XCTUnwrap(Data(base64Encoded:
+            "MEYCIQDwSPTNIG7H6Z7Rb4YkQOlTsd/0vByFv+e8EOREUhqJpQIhAMzh/phzYrKeGVAd9X+T2ARvYIaoXffXCPn1+sEaOSzg"))
+        XCTAssertTrue(signing.verify(signature, of: Data("message".utf8), algorithm: .ecdsaSHA256, certificate: certificate))
+        XCTAssertFalse(signing.verify(signature, of: Data("massage".utf8), algorithm: .ecdsaSHA256, certificate: certificate))
+
+        let systemRoot = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
+        let candidates = [
+            "\(systemRoot)\\System32\\vcruntime140.dll",
+            "\(systemRoot)\\System32\\msvcp140.dll",
+            "\(systemRoot)\\System32\\mrt.exe",
+            "\(systemRoot)\\System32\\appverif.exe",
+        ]
+        guard let signedPath = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) else {
+            throw XCTSkip("No embedded-Authenticode system binary found")
+        }
+        let signedURL = URL(fileURLWithPath: signedPath)
+        let identity = try XCTUnwrap(signing.identity(ofBundleAt: signedURL))
+        XCTAssertEqual(identity.identifier.lowercased(), signedURL.lastPathComponent.lowercased())
+        XCTAssertFalse(identity.team.isEmpty)
+        XCTAssertEqual(identity.certificate.first, 0x30)
     }
 }
 

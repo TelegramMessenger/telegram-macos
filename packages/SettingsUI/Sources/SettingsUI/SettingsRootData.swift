@@ -147,7 +147,10 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     var catalog: [SettingsSearchableItem<Context>] = []
     private let context: Context
     private let settings: Promise<(AccountPrivacySettings?, (ProxySettings, ConnectionStatus), Bool)> = Promise()
-    private let twoStepConfiguration = Promise<TwoStepVeriticationAccessConfiguration?>(nil)
+    private let privacy = ValuePromise<AccountPrivacySettings?>(nil, ignoreRepeated: true)
+    private let privacyRequest = MetaDisposable()
+    private let twoStepConfiguration = ValuePromise<TwoStepVeriticationAccessConfiguration?>(nil, ignoreRepeated: true)
+    private let twoStepRequest = MetaDisposable()
     private let attachBots: ValuePromise<[AccountAttachBot]> = ValuePromise([], ignoreRepeated: true)
     private let lockdownState = ValuePromise(LockdownMode.isEnabled, ignoreRepeated: true)
     private let syncLocalizations = MetaDisposable()
@@ -159,6 +162,8 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     }
 
     deinit {
+        privacyRequest.dispose()
+        twoStepRequest.dispose()
         syncLocalizations.dispose()
         disposables.dispose()
         if let lockdownObserver {
@@ -167,34 +172,31 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     }
 
     public var privacySettings: Signal<AccountPrivacySettings?, NoError> {
-        return settings.get() |> map { $0.0 }
+        return privacy.get()
     }
 
     func start() {
         _ = context.webSessions
-        requestSettings()
+        combineSettings()
+        requestPrivacy()
         syncLocalizations.set(context.engine.localization.synchronizedLocalizationListState().start())
-        twoStepConfiguration.set(.single(nil) |> then(requestTwoStep()))
+        requestTwoStep()
         startBots()
         lockdownObserver = LockdownMode.observe { [lockdownState] in lockdownState.set($0) }
     }
 
     func refresh() {
-        twoStepConfiguration.set(requestTwoStep())
-        requestSettings()
+        requestTwoStep()
+        requestPrivacy()
         syncLocalizations.set(context.engine.localization.synchronizedLocalizationListState().start())
     }
 
     public func updatePrivacySettings(_ mutate: @escaping (inout AccountPrivacySettings) -> Void) {
-        _ = (settings.get() |> deliverOnMainQueue |> take(1)).startStandalone(next: { [weak self] privacy, proxy, value in
-            var privacy = privacy
-            if var current = privacy {
-                mutate(&current)
-                privacy = current
-            }
-            DispatchQueue.main.async {
-                self?.settings.set(.single((privacy, proxy, value)))
-            }
+        _ = (privacy.get() |> deliverOnMainQueue |> take(1)).startStandalone(next: { [weak self] in
+            guard let self, var current = $0 else { return }
+            mutate(&current)
+            self.privacyRequest.set(nil)
+            self.privacy.set(current)
         })
     }
 
@@ -220,13 +222,18 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
         return apply
     }
 
-    private func requestTwoStep() -> Signal<TwoStepVeriticationAccessConfiguration?, NoError> {
-        return context.engine.auth.twoStepVerificationConfiguration() |> map { .init(configuration: $0) }
+    private func requestTwoStep() {
+        twoStepRequest.set(context.engine.auth.twoStepVerificationConfiguration().start(next: { [twoStepConfiguration] in
+            twoStepConfiguration.set(.init(configuration: $0))
+        }))
     }
 
-    private func requestSettings() {
+    private func requestPrivacy() {
+        privacyRequest.set((context.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { [privacy] in privacy.set($0) }))
+    }
+
+    private func combineSettings() {
         let context = self.context
-        let privacySettings = context.engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)
         let proxySignal = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { view in
             view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
         }
@@ -234,7 +241,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
             if case let .set(_, _, hasSecureValues, _) = configuration { return hasSecureValues }
             return false
         }
-        settings.set(combineLatest(Signal<AccountPrivacySettings?, NoError>.single(nil) |> then(privacySettings), proxySignal |> mapToSignal { settings in
+        settings.set(combineLatest(privacy.get(), proxySignal |> mapToSignal { settings in
             context.account.network.connectionStatus |> map { (settings, $0) }
         }, passport))
     }

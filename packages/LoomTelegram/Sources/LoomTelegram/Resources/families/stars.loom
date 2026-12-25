@@ -1766,11 +1766,7 @@ component MarketPurchaseFrame() {
     ButtonFrame { content }.frame(height: 40).fillWidth().glass(radius: 20, tint: .accent, interactive: true)
 }
 component MarketLoadingPanel(inset) {
-    if inset == nil {
-        VStack(spacing: 10) { content }.fillWidth()
-    } else {
-        VStack(spacing: 10) { content }.fillWidth().padding(top: inset).background(.card)
-    }
+    VStack(spacing: 10) { content }.fillWidth().padding(top: inset ?? 0).background(inset == nil ? "clear" : "card")
 }
 component AuctionDetailLabel(label, hairline, width, height) {
     HStack(spacing: 0) {
@@ -1831,9 +1827,9 @@ component GiftNftLayout(integrated = false) {
 }
 component GiftNftTableFrame(integrated = false) {
     if integrated {
-        ZStack(alignment: .topLeading) { content }.background(.card).cornerRadius(8).border("#E8E8E8|#313D49", 1).clip()
+        ZStack(alignment: .topLeading) { content }.background(.card).cornerRadius(8).border("#E8E8E8|#313D49", 1).clip().fillWidth()
     } else {
-        TableFrame { content }
+        TableFrame { content }.fillWidth()
     }
 }
 component GiftNftChrome(integrated = false) {

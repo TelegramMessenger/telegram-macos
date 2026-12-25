@@ -20,6 +20,7 @@ import calls
 import rtmp
 import time
 import ui
+import "./calls.rtmp.shared.loom"
 
 state source = ""
 state credentials = nil from rtmp.groupCredentials(source)
@@ -194,6 +195,8 @@ on perform(id) {
 }
 on endCall() { emit("perform", "end") }
 
+on toggleKeyVisibility() { hideKey = !hideKey }
+
 on copyCredential(id) {
     if credentials != nil {
         ui.copy(rtmp.credential(credentials.reference, id), l10n("Context.Alert.Copied"))
@@ -220,7 +223,12 @@ on shortcutRecorded(names) {
 
 func shortcutMouse(text, mouse, index) = index >= count(mouse) ? text
     : shortcutMouse((text == "" ? "" : text + " + ") + "MOUSE" + str(mouse[index]) + (index < count(mouse) - 1 ? " + " : ""), mouse, index + 1)
-func shortcutText(shortcut) = shortcutMouse(shortcut.modifier + join(map(shortcut.keys, key => upper(key)), " + "), shortcut.mouse, 0)
+func shortcutText(shortcut) {
+    let system = shortcut.system != "⌘" && contains(shortcut.modifier, "⌘") ? shortcut.system : ""
+    let modifier = system == "" ? shortcut.modifier : replace(shortcut.modifier, "⌘", "")
+    let keys = modifier + join(map(shortcut.keys, key => upper(key)), " + ")
+    return shortcutMouse(system + (system != "" && keys != "" ? "+" : "") + keyLabel(keys), shortcut.mouse, 0)
+}
 
 on link(url) { ui.publish(["openPermissions"]) }
 
@@ -297,26 +305,6 @@ component ShortcutRow() {
         .accessibility(l10n("VoiceChat.Settings.PushToTalk"), value: call.shortcut != nil ? shortcutText(call.shortcut) : l10n("VoiceChat.Settings.PushToTalk.Undefined"))
 }
 
-component CredentialRow(id, title, value, canHide = false) {
-    let visibilityLabel = l10n(hideKey ? "VoiceOver.Common.Show" : "VoiceOver.Common.Hide")
-    StreamCredentialRow(id: id) {
-        VStack(spacing: 4, alignment: .leading) {
-            HStack(spacing: 3, alignment: .top) {
-                Label(title).lineLimit(1)
-                if canHide {
-                    ImageButton(image: hideKey ? "theme:Icon_Eye_On:accent" : "theme:Icon_Eye_Off:accent", scale: 1.03)
-                        .id("key-visibility").accessibility(visibilityLabel).onTap { hideKey = !hideKey }
-                }
-            }.frame(height: 16)
-            CodeText(value)
-        }.padding(v: 10).grow()
-        Spacer().frame(width: 6)
-        ImageButton(image: "icon.fastCopyLink", scale: 1.03).id(id + "-copy")
-            .accessibility(l10n("VoiceOver.Common.Copy") + ", " + title).onTap { emit("copyCredential", id) }.focusable(false)
-    }.accessibility(title, value: value).onTap { emit("copyCredential", id) }
-        .accessibilityAction(canHide ? visibilityLabel : "") { hideKey = !hideKey }
-}
-
 FormPage(ready: call.ready, sections: [
     ["hidden": !call.canManage, "rows": [
         ["kind": "input", "id": "title", "value": $title, "placeholder": l10n("VoiceChat.Settings.Title.Placeholder"), "limit": 40]]],
@@ -358,7 +346,7 @@ FormPage(ready: call.ready, sections: [
         } else if r.id == "server-url" {
             CredentialRow(id: "server-url", title: r.title, value: rtmp.credential(credentials.reference, "server-url"))
         } else {
-            CredentialRow(id: "stream-key", title: r.title, value: hideKey ? padStart("", floor(credentials.keyLength / 2), "*") : rtmp.credential(credentials.reference, "stream-key"), canHide: true)
+            CredentialRow(id: "stream-key", title: r.title, value: hideKey ? maskedStreamKey(credentials.keyLength) : rtmp.credential(credentials.reference, "stream-key"), hidden: hideKey, canHide: true)
         }
     }
     slot section(s) {

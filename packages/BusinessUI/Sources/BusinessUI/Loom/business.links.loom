@@ -7,6 +7,7 @@ import business
 import navigate
 import ui
 import entities from "telegram:entities"
+import "./business.shared.loom"
 
 state source = nil from business.links()
 state owner = nil from account.me()
@@ -18,9 +19,8 @@ state creating = false
 state removing = ""
 state renaming = ""
 
-func urlPrefix() = prefixConfig == nil ? "https://t.me/" : string(prefixConfig)
 func displayPrefix(p) = count(split(p, "://") ?? []) > 1 ? join(slice(split(p, "://"), 1, count(split(p, "://"))), "://") : p
-func derivedMe() = ["ready": owner != nil, "prefix": urlPrefix(), "displayPrefix": displayPrefix(urlPrefix()),
+func derivedMe() = ["ready": owner != nil, "prefix": businessUrlPrefix(prefixConfig), "displayPrefix": displayPrefix(businessUrlPrefix(prefixConfig)),
     "phone": owner == nil ? "" : owner.phone, "username": owner == nil ? "" : owner.username]
 func simpleLink(path) = "[\(me.displayPrefix)\(path)](\(me.prefix)\(path))"
 func info() = !me.ready || me.phone == "" ? "" : (me.username != "" ? l10n("Business.Links.CreateInfo.Full", simpleLink(me.username), simpleLink("+" + me.phone)) : l10n("Business.Links.CreateInfo.Phone", simpleLink("+" + me.phone)))

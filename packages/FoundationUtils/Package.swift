@@ -14,15 +14,18 @@ let package: Package
 if portableOnly {
 package = Package(
     name: "FoundationUtils",
-    products: [.library(name: "FastBlur", targets: ["FastBlur"]), .library(name: "FoundationUtils", targets: ["FoundationUtils"])],
-    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")] + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]),
+    products: [.library(name: "AppUpdates", targets: ["AppUpdates"]), .library(name: "FastBlur", targets: ["FastBlur"]), .library(name: "FoundationUtils", targets: ["FoundationUtils"])],
+    dependencies: [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformServices", path: "../PlatformServices")] + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]),
     targets: [
+        .target(name: "AppUpdates", dependencies: ["FoundationUtils", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "FastBlur"),
         .target(
             name: "FoundationUtils",
             dependencies: [.product(name: "PlatformServices", package: "PlatformServices")] + (engine.isEmpty ? [] : [.product(name: "SwiftSignalKit", package: "TelegramEngine")]),
             exclude: engine.isEmpty ? ["FileDownloadSignal.swift", "ResourcesQueue.swift"] : []),
         .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformWindows", package: "PlatformServices", condition: .when(platforms: [.windows]))]),
+        .executableTarget(name: "AppUpdatesProbe", dependencies: ["AppUpdates"]),
+        .testTarget(name: "AppUpdatesTests", dependencies: ["AppUpdates", "AppUpdatesProbe", "FoundationUtils", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "FastBlurTests", dependencies: ["FastBlur"]),
     ]
 )

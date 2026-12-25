@@ -18,7 +18,8 @@ func lastLine(f, line, width) {
 }
 
 func needsStampRow(f) {
-    let statusBottom = floor(f.size[1] / 2) + 2 + f.previewStatusHeight
+    let top = f.fileTop ?? 0
+    let statusBottom = top + floor((f.size[1] - top) / 2) + 2 + f.previewStatusHeight
     let stampTop = f.size[1] + f.m.rowTopOffset - 2 - f.stamp[1] - f.m.timestampBottomInset
     return f.below && statusBottom > stampTop
 }

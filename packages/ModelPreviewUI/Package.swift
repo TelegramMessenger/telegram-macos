@@ -114,6 +114,7 @@ let package = Package(
     products: [
         .library(name: "ModelPreviewMessages", targets: ["ModelPreviewMessages"]),
         .library(name: "ModelPreviewCore", targets: ["ModelPreviewCore"]),
+        .library(name: "ModelPreviewGLTF", targets: ["ModelPreviewGLTF"]),
     ] + uiProducts + macProducts,
     dependencies: [
         .package(name: "Loom", path: "../Loom"),

@@ -107,7 +107,7 @@ final class DesktopWorkspaceTests: XCTestCase {
 
         XCTAssertFalse(workspace.open(file))
         XCTAssertFalse(workspace.open(link))
-        XCTAssertFalse(workspace.openCapturePrivacySettings(for: .audio))
+        XCTAssertFalse(workspace.openSettingsPage(.microphone))
         XCTAssertFalse(workspace.openFile(file.path))
         workspace.activateFileViewerSelecting([file])
         XCTAssertNil(workspace.runningApplication(processIdentifier: 42))
@@ -128,7 +128,7 @@ final class DesktopWorkspaceTests: XCTestCase {
 
         XCTAssertEqual(base.calls, [
             "open:\(file.path)",
-            "privacy:audio",
+            "settings:microphone",
             "openFile:\(file.path)",
             "reveal:1",
             "pid:42",
@@ -203,8 +203,8 @@ private final class RecordingBaseWorkspace: PlatformWorkspace {
         calls.append("open:\(url.path)")
         return false
     }
-    func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool {
-        calls.append("privacy:\(device)")
+    func openSettingsPage(_ page: PlatformSettingsPage) -> Bool {
+        calls.append("settings:\(page)")
         return false
     }
     func open(_ urls: [URL], withApplicationAt application: URL) {}

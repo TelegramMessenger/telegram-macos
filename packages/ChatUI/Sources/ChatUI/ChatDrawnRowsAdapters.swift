@@ -45,9 +45,7 @@ private let installChatDrawnRowsHooksOnce: Void = {
         return ChatLoomDrawnWebpageMedia.add(media, rect: frame, token: token, to: &chrome)
     }
     hooks.addWebpage = ChatLoomDrawnWebpage.add(_:frame:message:host:scale:drawsPattern:to:)
-    hooks.webpageMediaControl = ChatLoomDrawnWebpage.mediaControl(argument:host:size:)
     hooks.webpageStickerFile = ChatLoomDrawnWebpage.stickerFile(argument:host:)
-    hooks.richTextMediaControl = ChatLoomDrawnRichText.mediaControl(argument:item:size:)
     hooks.isStaticStickerRow = { $0 is ChatCompactStickerItem }
     hooks.webpageLiveVideo = { layout, kind, index in
         switch kind {
@@ -184,13 +182,6 @@ extension ChatLoomDrawnRows {
         let created = ChatLoomDrawnRowActionsState()
         actionsStateStorage = created
         return created
-    }
-}
-
-extension ChatLoomDrawnCardState {
-    var list: ChatLoomHistoryList? {
-        get { listStorage as? ChatLoomHistoryList }
-        set { listStorage = newValue }
     }
 }
 

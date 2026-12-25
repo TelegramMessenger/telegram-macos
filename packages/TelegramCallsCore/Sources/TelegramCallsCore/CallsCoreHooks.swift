@@ -21,7 +21,6 @@ public struct CallsCoreHooks {
     public let activeWindow: () -> PlatformWindow?
     public let devicesContext: (any SharedAccountContextProtocol) -> DevicesContext
     public let notice: (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void
-    public let isCallVideoOptimized: () -> Bool
     public let makeVideoSource: (Signal<CallPicture, NoError>) -> AnyObject?
     public let streamPlayer: (any MediaPartsPlayer.Type)?
 
@@ -32,7 +31,6 @@ public struct CallsCoreHooks {
                 activeWindow: @escaping () -> PlatformWindow?,
                 devicesContext: @escaping (any SharedAccountContextProtocol) -> DevicesContext,
                 notice: @escaping (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void,
-                isCallVideoOptimized: @escaping () -> Bool = { true },
                 makeVideoSource: @escaping (Signal<CallPicture, NoError>) -> AnyObject? = { _ in nil },
                 streamPlayer: (any MediaPartsPlayer.Type)? = nil) {
         self.presentScreenCapturePicker = presentScreenCapturePicker
@@ -42,7 +40,6 @@ public struct CallsCoreHooks {
         self.activeWindow = activeWindow
         self.devicesContext = devicesContext
         self.notice = notice
-        self.isCallVideoOptimized = isCallVideoOptimized
         self.makeVideoSource = makeVideoSource
         self.streamPlayer = streamPlayer
     }
@@ -59,8 +56,4 @@ public struct CallsCoreHooks {
     public static func install(_ hooks: CallsCoreHooks) {
         self.value = hooks
     }
-}
-
-public func installCallsCoreHooks(_ hooks: CallsCoreHooks) {
-    CallsCoreHooks.install(hooks)
 }

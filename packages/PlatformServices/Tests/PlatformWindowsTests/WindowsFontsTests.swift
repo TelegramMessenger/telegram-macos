@@ -27,7 +27,7 @@ final class WindowsFontsTests: XCTestCase {
     func testTheFontsOfTheUserAndOfWindowsAreFound() throws {
         let collection = [font("First", advance: 200, "a"), font("Second", advance: 300, "a")], header = 12 + 4 * collection.count
         let faces = TestFont.collectionHeader(count: collection.count, size: collection[0].count) + collection.enumerated().flatMap { TestFont.moved($0.element, by: header + $0.offset * collection[0].count) }
-        let fonts = try fonts(["windows/Fonts/segoeui.ttf": font("Segoe UI", "ab"), "windows/Fonts/segoeuib.ttf": font("Segoe UI", style: "Bold", advance: 900, "a"),
+        let fonts: any PlatformFonts = try fonts(["windows/Fonts/segoeui.ttf": font("Segoe UI", "ab"), "windows/Fonts/segoeuib.ttf": font("Segoe UI", style: "Bold", advance: 900, "a"),
                                "windows/Fonts/both.TTC": faces, "user/Microsoft/Windows/Fonts/own.otf": font("Own", advance: 700, "a"), "windows/other.ttf": font("Other", advance: 100, "a")])
         XCTAssertEqual(fonts.typeface(named: nil, size: 10).width(of: "ab"), 10)
         XCTAssertEqual(fonts.typeface(named: "Own", size: 10).width(of: "a"), 7)
@@ -60,7 +60,7 @@ final class WindowsFontsTests: XCTestCase {
             font.add("a")
             return font.bytes()
         }
-        let fonts = try fonts(["windows/Fonts/system.ttf": outlined("Segoe UI"), "user/Microsoft/Windows/Fonts/own.ttf": outlined("Own Family"), "windows/Fonts/plain.ttf": font("Arial", "a")])
+        let fonts: any PlatformFonts = try fonts(["windows/Fonts/system.ttf": outlined("Segoe UI"), "user/Microsoft/Windows/Fonts/own.ttf": outlined("Own Family"), "windows/Fonts/plain.ttf": font("Arial", "a")])
         func name(_ font: PlatformPDFFont) -> String? { fonts.fontFile(for: font).map { ($0.path as NSString).lastPathComponent } }
         XCTAssertEqual(name(PlatformPDFFont(size: 12)), "system.ttf")
         XCTAssertEqual(name(PlatformPDFFont(name: "Own Family", size: 12)), "own.ttf")

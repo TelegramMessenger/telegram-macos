@@ -21,7 +21,7 @@ extension ChatHistoryMediaModeTests {
             #if canImport(AppKit)
             _ = try XCTUnwrap(mouse.window.firstResponder).tryToPerform(NSSelectorFromString("copy:"), with: nil)
             #else
-            mouse.window.makeKeyAndOrderFront(nil)  // a key goes to the key window only
+            mouse.window.makeKeyAndOrderFront(nil)
             mouse.window.sendEvent(UITestBootstrap.key(8, .command, characters: "c", in: mouse.window))
             #endif
             let deadline = Date(timeIntervalSinceNow: 2)

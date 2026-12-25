@@ -77,7 +77,7 @@ public enum OfflineAccountSeed {
     }
 
     private static func user(_ id: PeerId, _ firstName: String, _ lastName: String, storiesHidden: Bool? = nil) -> TelegramUser {
-        return TelegramUser(id: id, accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: storiesHidden, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        return TelegramUser(id: id, accessHash: .personal(id.toInt64()), firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: storiesHidden, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private static func file(_ item: Item, mimeType: String, size: Int, attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
@@ -229,7 +229,7 @@ public enum OfflineAccountSeed {
 
     private static func populateChannel(transaction: Transaction, timestamp: Int32) {
         let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_200))
-        let channel = TelegramChannel(id: channelId, accessHash: nil, title: "Lab Channel", username: nil, photo: [], creationDate: timestamp - 7200, version: 0,
+        let channel = TelegramChannel(id: channelId, accessHash: .personal(channelId.toInt64()), title: "Lab Channel", username: nil, photo: [], creationDate: timestamp - 7200, version: 0,
                                       participationStatus: .member, info: .broadcast(TelegramChannelBroadcastInfo(flags: [.hasDiscussionGroup])), flags: [],
                                       restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil,
                                       backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil,

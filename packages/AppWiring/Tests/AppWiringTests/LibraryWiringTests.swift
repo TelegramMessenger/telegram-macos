@@ -206,14 +206,14 @@ final class LibraryWiringTests: WiringTestCase {
     }
 
     func testConfettiPlaysOverTheWindowOfTheAccount() throws {
-        let play = FeatureSceneEffectsHooks.playConfettiProvider
-        defer { FeatureSceneEffectsHooks.playConfettiProvider = play }
-        var played: [(window: PlatformWindow, stars: Bool)] = []
-        FeatureSceneEffectsHooks.playConfettiProvider = { window, _, stars in played.append((window, stars)) }
+        let surface = try XCTUnwrap((window.contentHost as? LoomHostView)?.layer)
         let context = try account()
+        let before = surface.sublayers?.count ?? 0
         for args in [[], [.bool(false)], [.bool(true)]] as [[Value]] { try act("ui.confetti", args, from: context) }
-        XCTAssertEqual(played.map(\.stars), [false, false, true])
-        XCTAssertTrue(played.allSatisfy { $0.window === window })
+        let bursts = (surface.sublayers ?? []).dropFirst(before)
+        XCTAssertEqual(bursts.count, 3)
+        let largest = bursts.map { $0.sublayers?.map(\.bounds.width).max() ?? 0 }
+        XCTAssertGreaterThan(largest[2], max(largest[0], largest[1]))
     }
 
     func testAmountsAreFormattedAndAnImpossiblePrecisionIsRefused() {

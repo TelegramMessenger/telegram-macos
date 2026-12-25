@@ -37,43 +37,23 @@ public extension LinuxProcessShell {
     }
 }
 
-final class LinuxRunningApplication: PlatformRunningApplication {
-    private let pid: Int32
-    private let shell: LinuxProcessShell
-    private let startTime: UInt64
-    let localizedName: String?
-    let bundleIdentifier: String?
-
-    init?(pid: Int32, shell: LinuxProcessShell) {
-        guard pid > 0, let process = LinuxProcessStatus(pid, readFile: shell.readFile) else { return nil }
-        self.pid = pid
-        self.shell = shell
-        startTime = process.startTime
+enum LinuxRunningApplication {
+    static func make(pid: Int32, shell: LinuxProcessShell) -> PlatformRunningApplication? {
+        guard let (process, live) = DesktopRunningApplication.process(pid, read: { LinuxProcessStatus($0, readFile: shell.readFile) }, startTime: \.startTime) else { return nil }
         let command = shell.readFile("/proc/\(pid)/cmdline").map { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let executable = command?.split(separator: "/").last.map(String.init)
-        let entry = Self.desktopEntry(pid, executable, shell)
-        bundleIdentifier = entry?.id
-        localizedName = entry?.name ?? executable ?? process.name
-    }
-
-    var isCurrent: Bool { pid == shell.currentPID }
-    var isTerminated: Bool { LinuxProcessStatus(pid, readFile: shell.readFile)?.startTime != startTime }
-    var canActivate: Bool { target != nil }
-
-    private var target: LinuxActivationTarget? {
-        guard !isTerminated, let target = shell.activationTarget(for: pid) else { return nil }
-        switch target {
-        case .wayland(let token): return token.isEmpty ? nil : target
-        case .x11(let windowID): return windowID == 0 ? nil : target
-        }
-    }
-
-    func activate() {
-        switch target {
-        case .wayland(let token): shell.sendXdgActivationToken(token, to: pid)
-        case .x11(let windowID): shell.requestNetActiveWindow(windowID)
-        case nil: break
-        }
+        let entry = desktopEntry(pid, executable, shell)
+        let name = entry?.name ?? executable ?? process.name
+        return DesktopRunningApplication(pid: pid, currentPID: { shell.currentPID }, live: { live() != nil },
+                                         name: { name }, identifier: { entry?.id }, activation: {
+            switch shell.activationTarget(for: pid) {
+            case let .wayland(token)? where !token.isEmpty:
+                return { shell.sendXdgActivationToken(token, to: pid) }
+            case let .x11(windowID)? where windowID != 0:
+                return { shell.requestNetActiveWindow(windowID) }
+            default: return nil
+            }
+        })
     }
 
     private static func desktopEntry(_ pid: Int32, _ executable: String?, _ shell: LinuxProcessShell) -> (id: String, name: String?)? {

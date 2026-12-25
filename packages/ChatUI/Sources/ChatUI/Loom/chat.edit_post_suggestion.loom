@@ -13,6 +13,7 @@ import format
 import navigate
 import text
 import ui
+import amounts from "telegram:amounts"
 
 state mode = "new"
 state opening = [:]
@@ -76,12 +77,14 @@ func usdEstimate(value) {
     return value == nil ? nil : "~" + (point < 0 ? decimal : substring(decimal, 0, point) + suffix)
 }
 func amountLabel(withUnit) = isTon()
-    ? tonAmount(nanotons) + (withUnit ? " " + currency : "")
+    ? (withUnit ? tonAmount(nanotons) + " " + currency : replace(tonAmount(nanotons), ",", ""))
     : starsLabel(stars, starsNanos, withUnit)
 func minStars() = configuredMinStars ?? 5
 func maxStars() = configuredMaxStars ?? 10000
 func minTon() = max(1, floor((configuredMinNanotons ?? 1000000000) / 1000000000))
 func maxTon() = max(minTon(), floor((configuredMaxNanotons ?? 10000000000000) / 1000000000))
+func minimum() = isTon() ? minTon() * 1000000000 : minStars()
+func maximum() = isTon() ? maxTon() * 1000000000 : maxStars()
 func estimate() = usdEstimate(isTon()
     ? nanotons / 1000000000.0 * (configuredTon ?? 3)
     : (stars + starsNanos / 1000000000.0) * (configuredStars ?? 0.013))
@@ -123,17 +126,18 @@ on select(id, index) {
 }
 
 on input(raw) {
-    let digits = text.digits(raw)
-    if raw == digits || (digits != "" && !contains(raw, ".")) {
+    let typed = isTon() ? amounts.typedGrams(raw, 2) : text.digits(raw)
+    if isTon() || raw == typed || (typed != "" && !contains(raw, ".")) {
+        let entered = isTon() ? amounts.typedNanotons(typed) : text.number(typed) ?? 0
+        let value = min(entered ?? maximum(), maximum())
         changedPrice = true
-        let number = text.number(digits) ?? 0
         if isTon() {
-            nanotons = max(minTon(), min(number, maxTon())) * 1000000000
+            nanotons = value
         } else {
-            stars = max(minStars(), min(number, maxStars()))
+            stars = value
             starsNanos = 0
         }
-        amountText = str(isTon() ? nanotons / 1000000000 : stars)
+        amountText = typed == "" || (isTon() && entered == value) ? typed : amountLabel(false)
         button = ["title": offerTitle()]
     } else {
         emit("refresh")
@@ -149,7 +153,15 @@ on open(id) {
 on datePicked(seconds) { date = seconds }
 
 on primary() {
-    if !submitted && channel != nil && balance() != nil {
+    if changedPrice && amount() < minimum() {
+        if isTon() {
+            nanotons = minimum()
+        } else {
+            stars = minimum()
+        }
+        emit("refresh")
+        ui.shake("price")
+    } else if !submitted && channel != nil && balance() != nil {
         if insufficient() {
             if isTon() {
                 ui.open("ton.add_funds", ["tonAmount": amount() - balance()], "modal")

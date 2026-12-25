@@ -153,7 +153,7 @@ test "TON labels match the trimmed two digit currency format" {
     expect(tonLabel(8999999999999999) == "8,999,999.99")
 }
 
-test "typed stakes parse as nanotons like Double(String) and truncate toward zero" {
+test "typed stakes count to the last nanoton" {
     expect(parseStake("") == nil)
     expect(parseStake("0") == nil)
     expect(parseStake("0.0") == nil)
@@ -163,12 +163,14 @@ test "typed stakes parse as nanotons like Double(String) and truncate toward zer
     expect(parseStake("5.") == 5000000000)
     expect(parseStake("1.23") == 1230000000)
     expect(parseStake("3.333333333") == 3333333333)
-    expect(parseStake("0.0000000001") == 0)
+    expect(parseStake("2.01") == 2010000000)
+    expect(parseStake("0.0000000001") == nil)
 }
 
 test "the dollar estimate keeps two significant cents of the printed double" {
     expect(usdLabel("") == "0")
     expect(usdLabel("1.23") == "3.69")
+    expect(usdLabel("1,5") == "4.5")
     expect(usdLabel("3.333333333") == "9.99")
     expect(usdLabel("0.1") == "0.3")
     expect(usdLabel("10") == "30")
@@ -188,4 +190,29 @@ test "account configuration overrides the USD rate and can offer no presets" {
     handle("primary")
     expectCall("ui.open", count: 0)
     expectEvent("send", args: [1250000000], count: 1)
+}
+
+test "a stake typed with a comma is the same stake as with a point" {
+    set(funds: ["available": true, "balance": 90000000000], game: ["parameters": []], configuredMin: 100000000, configuredMax: 50000000000)
+    type("stake", "1")
+    type("stake", ",")
+    type("stake", "5")
+    expect(state("stake") == "1.5" && amount() == 1500000000)
+    expect(element("usd").text == "~4.5")
+    handle("primary")
+    expectEvent("send", args: [1500000000], count: 1)
+}
+
+test "a stake of a thousand and more goes into the field without its grouping comma" {
+    set(funds: ["available": true, "balance": 0], game: ["parameters": []], configuredMin: 1000000000000, configuredMax: 5000000000000, presets: [2500000000000])
+    tap("preset.2,500")
+    expect(state("stake") == "2500" && amount() == 2500000000000)
+    handle("input", args: ["stake", "9000"])
+    expect(state("stake") == "5000" && amount() == 5000000000000)
+    expectCall("ui.toast", args: ["Maximum stake is 5,000 TON"], count: 1)
+    handle("input", args: ["stake", "1"])
+    expect(state("stake") == "1000" && amount() == 1000000000000)
+    set(stake: "", game: ["parameters": [], "previousStake": 1250000000000])
+    handle("change", args: ["game"])
+    expect(state("stake") == "1250" && amount() == 1250000000000)
 }

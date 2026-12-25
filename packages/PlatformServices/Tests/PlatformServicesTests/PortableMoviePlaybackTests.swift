@@ -12,6 +12,7 @@ private final class Box<Value> {
 
 private final class FakeMovie: PlatformMediaDecoding {
     var frames = 15
+    var rate = 30
     var soundSeconds = 0.0
     var transform = AffineTransform()
     var isDamaged = false
@@ -20,26 +21,27 @@ private final class FakeMovie: PlatformMediaDecoding {
 
     private final class Pictures: PlatformMediaPictureReader {
         let frames: Int
+        let rate: Int
         let failsAfter: Int?
         let readers: Box<Int>
         var index = 0
 
         init(_ movie: FakeMovie) {
-            (frames, failsAfter, readers) = (movie.frames, movie.failsAfter, movie.readers)
+            (frames, rate, failsAfter, readers) = (movie.frames, movie.rate, movie.failsAfter, movie.readers)
             readers.change { $0 += 1 }
         }
 
         deinit { readers.change { $0 -= 1 } }
 
         func seek(to time: PlatformVideoTime) -> Bool {
-            index = min(frames - 1, Int(time.seconds * 30 + 0.001))
+            index = min(frames - 1, Int(time.seconds * Double(rate) + 0.001))
             return true
         }
 
         func read() -> PlatformMediaRead<PlatformMediaPicture> {
             if let failsAfter, index >= failsAfter { return .failed }
             guard index < frames, let frame = PlatformVideoFrame(width: 2, height: 2, planes: [UInt8(index), 0, 0, 0, 128, 128]),
-                  let time = PlatformVideoTime(ticks: Int64(index), timescale: 30) else { return .ended }
+                  let time = PlatformVideoTime(ticks: Int64(index), timescale: Int32(rate)) else { return .ended }
             index += 1
             return .next(PlatformMediaPicture(frame: frame, time: time))
         }
@@ -71,8 +73,8 @@ private final class FakeMovie: PlatformMediaDecoding {
     }
 
     func contents(of url: URL) -> PlatformMediaContents? {
-        guard !isDamaged, let start = PlatformVideoTime(ticks: 0, timescale: 30),
-              let duration = PlatformVideoTime(ticks: Int64(frames), timescale: 30) else { return nil }
+        guard !isDamaged, let start = PlatformVideoTime(ticks: 0, timescale: Int32(rate)),
+              let duration = PlatformVideoTime(ticks: Int64(frames), timescale: Int32(rate)) else { return nil }
         let picture = PlatformMediaContents.Picture(start: start, duration: duration, size: CGSize(width: 2, height: 2), transform: transform, frameRate: 30)
         let sound = soundSeconds > 0 ? PlatformMediaContents.Sound(start: start, duration: duration, sampleRate: 48000, channels: 2) : nil
         return PlatformMediaContents(duration: duration, picture: picture, sounds: sound.map { [$0] } ?? [])
@@ -84,9 +86,11 @@ private final class FakeMovie: PlatformMediaDecoding {
 
 private final class Screen: PlatformVideoSurface {
     let shown = Box<[Int]>([])
+    let times = Box<[TimeInterval]>([])
     let turn = Box(PlatformVideoFrame.Turn.none)
 
     func show(_ frame: PlatformVideoFrame) {
+        times.change { $0.append(PlatformClock.now) }
         shown.change { $0.append(Int(frame.planes[0])) }
         turn.change { $0 = frame.look.turn }
     }
@@ -98,21 +102,17 @@ private final class Speaker {
     let audio = HeadlessAudio()
     let heard = Box(0)
     let gain = Box<Float>(0)
-    private let timer: DispatchSourceTimer
+    private let timer = PlatformTimer(queue: DispatchQueue(label: "test.speaker"))
 
     init() {
-        timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "test.speaker"))
-        timer.schedule(deadline: .now(), repeating: 0.01, leeway: .milliseconds(1))
-        timer.setEventHandler { [audio, heard, gain] in
+        timer.onFire = { [audio, heard, gain] in
             guard let output = audio.outputs.last, output.isRunning else { return }
             _ = output.render(frames: 480)
             heard.change { $0 += output.filled / 4 }
             gain.change { $0 = output.gain }
         }
-        timer.resume()
+        timer.schedule(after: 0, repeating: 0.01)
     }
-
-    deinit { timer.cancel() }
 }
 
 private final class Run {
@@ -146,6 +146,20 @@ final class PortableMoviePlaybackTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.49)
         XCTAssertEqual(run.screen.shown.value, Array(0 ..< 15))
         XCTAssertEqual(run.playback.time, 0.5)
+    }
+
+    func testShowsEveryPictureOfAFastFilmOnTime() {
+        for soundSeconds in [0, 1.5] {
+            let movie = FakeMovie()
+            (movie.frames, movie.rate, movie.soundSeconds) = (90, 60, soundSeconds)
+            let run = Run(movie)
+            until { run.events.value.count == 1 }
+            run.playback.play()
+            until { run.events.value.count == 2 }
+            XCTAssertEqual(run.screen.shown.value, Array(0 ..< 90))
+            let late = zip(run.screen.shown.value, run.screen.times.value).dropFirst(30).map { $1 - Double($0) / 60 }.sorted()
+            XCTAssertLessThan(late[late.count * 9 / 10] - late[late.count / 10], 0.01, "with \(soundSeconds) s of sound")
+        }
     }
 
     func testPlaysSoundShorterThanThePicturesWithoutStoppingAtItsEnd() {

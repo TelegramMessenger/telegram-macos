@@ -55,7 +55,7 @@ public struct DocumentRasterFrame {
         guard validFormat(bits: bits, pixelBits: pixelBits, info: info), profile.count == (color == displayColor ? profileSize : 0),
               let size = metadata.rasterSize, size.width * pixelBits / 8 <= DocumentLimits.maximumPixelBytes / size.height,
               let encoded = DocumentPDFWire.encode(metadata) else { return nil }
-        var writer = DocumentWireWriter(data: magic)
+        var writer = DocumentWireWriter(magic: magic)
         for value in [encoded.count, bits, pixelBits, Int(info), color] {
             writer.integer(value)
         }

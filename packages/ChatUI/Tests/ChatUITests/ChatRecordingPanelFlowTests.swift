@@ -1,3 +1,6 @@
+#if canImport(AppKit)
+import LoomAppKit
+#endif
 import Foundation
 import InputDataUI
 import InputTextView
@@ -61,7 +64,13 @@ extension ChatHistoryMediaModeTests {
             let view = try XCTUnwrap(panel.overlayScreen?.presenter?.view), overlay = try XCTUnwrap(view.hostWindow)
             let disc = view.convert(view.rect(of: try XCTUnwrap(view.element(id: "overlay.disc"))), to: nil)
             let center = window.point(CGPoint(x: disc.midX, y: disc.midY), from: overlay)
+            #if canImport(AppKit)
+            let mouse = NSEvent.mouseLocation, target = window.convertPoint(toScreen: center)
+            window.setFrameOrigin(CGPoint(x: window.frame.minX + mouse.x - target.x + offset, y: window.frame.minY + mouse.y - target.y))
+            (window as? PointerWindow)?.pointer = window.convertPoint(fromScreen: mouse)
+            #else
             window.mouse(.mouseMoved, at: CGPoint(x: center.x - offset, y: center.y))
+            #endif
             try compose(width: 480)
         }
 

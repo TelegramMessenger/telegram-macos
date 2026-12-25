@@ -17,6 +17,7 @@ state modalSize = nil
 state photoWidth = 600
 state photoHeight = 450
 state allowsWholeImage = false
+state canCutOut = true
 state hasOutputMenu = false
 state processing = false
 state subject = nil
@@ -165,7 +166,7 @@ ZStack(alignment: .topLeading) {
         .opacity(subject != nil ? 0 : (processing ? 0.6 : 1))
         .animation(duration: 0.25, curve: "easeOut")
         .margin(leading: photoX(), top: photoY())
-    if subject == nil {
+    if canCutOut && subject == nil {
         HitArea(width: photoW(), height: photoH())
             .margin(leading: photoX(), top: photoY())
             .accessibility(l10n("EditImage.CutoutController.CutOutObject"), role: "button")
@@ -199,7 +200,7 @@ ZStack(alignment: .topLeading) {
             .accessibility(l10n("VoiceOver.Common.Undo"), role: "button")
             .id("undo")
             .onTap { emit("undo") }
-    } else {
+    } else if canCutOut {
         HStack {
             Spacer()
             CanvasHint(text: l10n("EditImage.CutoutController.Hint"))

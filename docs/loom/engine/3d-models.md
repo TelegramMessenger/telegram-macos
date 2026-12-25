@@ -77,7 +77,7 @@ Every decode rejects:
 
 ## Chat previews (`ModelPreviewScene`)
 
-The preview of a model in a chat and in the viewer is the document `model.scene.loom` on every platform. It holds the camera, the three lightings, the sky of physically based materials and the turntable.
+The preview of a model in a chat and in the viewer is the document `model.scene.loom` on every platform. It holds the camera, the three lightings, the sky of physically based materials and the turntable. A chat shows the picture above the file when the message has one file, the file is one of `supportedExtensions` and `ModelPreviewService` is there. The files of an album stay files.
 
 - **Picture in the bubble:** `ModelPreviewScene.picture` draws it with `SceneDriver3D` on the CPU, on any queue and without a window.
 - **Live view:** `LoomModelPreview` gives `ModelPreviewUI` a `LoomView` with the same document, so camera and lights are the same.

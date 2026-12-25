@@ -117,8 +117,8 @@ final class ChatListLoomRowsTests: XCTestCase {
         for title in ["", "General", "👩🏽‍🔬 Science", "方言", "e\u{301}cole"] {
             for color: Int32 in [0, 0x6FB9F0, 0x123456] {
                 let cached = cache.letterIcon(title: title, color: color)
-                let icon = ForumUI.makeLetterIconFile(title: title, iconColor: color)
-                let expected = ForumUI.makeIconFile(title: title, iconColor: color)
+                let icon = TopicIcon.letterFile(title: title, iconColor: color)
+                let expected = TopicIcon.file(title: title, iconColor: color)
                 XCTAssertEqual(cached.resourceId, expected.resource.id.stringRepresentation)
                 XCTAssertEqual(icon.resourceId, expected.resource.id.stringRepresentation)
                 XCTAssertEqual(icon.file.fileId.id, Int64(icon.resourceId.hashValue))
@@ -130,11 +130,11 @@ final class ChatListLoomRowsTests: XCTestCase {
                 XCTAssertEqual(sticker.playPolicy, .framesCount(1))
             }
         }
-        XCTAssertEqual(ForumUI.makeIconFile(title: "General", isGeneral: true).mimeType, "bundle/jpeg")
+        XCTAssertEqual(TopicIcon.file(title: "General", isGeneral: true).mimeType, "bundle/jpeg")
 
-        let first = ForumUI.makeLetterIconFile(title: "Tools", iconColor: 0x6FB9F0)
-        let other = ForumUI.makeLetterIconFile(title: "News", iconColor: 0x6FB9F0)
-        let updated = ForumUI.makeLetterIconFile(title: "Travel", iconColor: 0x6FB9F0)
+        let first = TopicIcon.letterFile(title: "Tools", iconColor: 0x6FB9F0)
+        let other = TopicIcon.letterFile(title: "News", iconColor: 0x6FB9F0)
+        let updated = TopicIcon.letterFile(title: "Travel", iconColor: 0x6FB9F0)
         let firstId = ChatListLoomRows.bundledTopicEmojiID(first.file)
         let otherId = ChatListLoomRows.bundledTopicEmojiID(other.file)
         XCTAssertEqual(firstId, ChatListLoomRows.bundledTopicEmojiID(updated.file))
@@ -144,7 +144,7 @@ final class ChatListLoomRowsTests: XCTestCase {
         var oldestId: String?
         var previous: (id: String, file: TelegramMediaFile)?
         for index in 0..<1040 {
-            let icon = ForumUI.makeLetterIconFile(title: String(try XCTUnwrap(UnicodeScalar(0x4E00 + index))), iconColor: 0x6FB9F0)
+            let icon = TopicIcon.letterFile(title: String(try XCTUnwrap(UnicodeScalar(0x4E00 + index))), iconColor: 0x6FB9F0)
             let id = ChatListLoomRows.bundledTopicEmojiID(icon.file)
             if let previous { XCTAssertTrue(ChatListLoomRows.RowImages.inlineSticker(for: previous.id)?.file === previous.file) } else { oldestId = id }
             previous = (id, icon.file)

@@ -1,0 +1,21 @@
+func maskedStreamKey(length) = padStart("", floor(length / 2), "*")
+
+component CredentialRow(id, title, value, hidden = true, canHide = false) {
+    let visibilityLabel = l10n(hidden ? "VoiceOver.Common.Show" : "VoiceOver.Common.Hide")
+    StreamCredentialRow(id: id) {
+        VStack(spacing: 4, alignment: .leading) {
+            HStack(spacing: 3, alignment: .top) {
+                Label(title).lineLimit(1)
+                if canHide {
+                    ImageButton(image: hidden ? "theme:Icon_Eye_On:accent" : "theme:Icon_Eye_Off:accent", scale: 1.03)
+                        .id("key-visibility").accessibility(visibilityLabel).onTap { emit("toggleKeyVisibility") }
+                }
+            }.frame(height: 16)
+            CodeText(value)
+        }.padding(v: 10).grow()
+        Spacer().frame(width: 6)
+        ImageButton(image: "icon.fastCopyLink", scale: 1.03).id(id + "-copy")
+            .accessibility(l10n("VoiceOver.Common.Copy") + ", " + title).onTap { emit("copyCredential", id) }.focusable(false)
+    }.accessibility(title, value: value).onTap { emit("copyCredential", id) }
+        .accessibilityAction(canHide ? visibilityLabel : "") { emit("toggleKeyVisibility") }
+}

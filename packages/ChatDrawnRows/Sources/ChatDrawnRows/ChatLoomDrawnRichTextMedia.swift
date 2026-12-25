@@ -102,14 +102,9 @@ extension ChatLoomDrawnRichText {
         guard let name = parameters.name else { return false }
         let rect = element.frame
         let id = element.id
-        let top = ChatLoomDrawnWebpageMedia.modelTop(parameters, file: file, height: rect.height)
-        if top > 0 {
-            let model = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: top - ChatFileLayoutParameters.modelPreviewSpacing)
-            guard chrome.element(.media(id + ".model", kind: "rt", argument: "model.\(index)", model)) else { return false }
-        }
         let thumb = file.previewRepresentations.first
         if let thumb {
-            let frame = CGRect(x: rect.minX, y: rect.minY + top, width: 70, height: 70)
+            let frame = CGRect(x: rect.minX, y: rect.minY, width: 70, height: 70)
             let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 8), imageSize: thumb.dimensions.size,
                                                      boundingSize: frame.size)
             let reference = FileMediaReference.message(message: MessageReference(parent), media: file)
@@ -122,15 +117,15 @@ extension ChatLoomDrawnRichText {
             image.extra["pc"] = .bool(parameters.isCopyProtected)
             guard chrome.element(image) else { return false }
         }
-        let center = floorToScreenPixels(System.backingScale, (rect.height - top) / 2)
+        let center = floorToScreenPixels(System.backingScale, rect.height / 2)
         let nameFrame = CGRect(origin: CGPoint(x: rect.minX + (thumb == nil ? 50 : 80),
-                                               y: rect.minY + top + (thumb == nil ? 1 : center - name.size.height - 2)),
+                                               y: rect.minY + (thumb == nil ? 1 : center - name.size.height - 2)),
                                size: name.size)
         let token = "rtName:\(ChatLoomDrawnWebpage.messageToken(parent)):\(index):\(host.presentation.scaleFactor):\(name.size.width):\(parameters.presentation.text.argb)"
         let nameSource = ChatLoomDrawnWebpageMedia.textNodeName(name, token: token)
         guard chrome.element(.source(id + ".name", nameSource, nameFrame, mode: "stretch")) else { return false }
         guard ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: parent, slot: "rt\(index)",
-                                                   rect: rect, top: top, id: id, approximate: true, to: &chrome) else { return false }
+                                                   rect: rect, id: id, approximate: true, to: &chrome) else { return false }
         chrome.anchor("richtext:file:\(index)", rect)
         if !parameters.isCopyProtected, let action = chrome.extras.parts.last, action.suffix == id + ".af" {
             let label = action.text

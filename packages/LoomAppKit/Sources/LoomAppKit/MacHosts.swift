@@ -122,28 +122,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
         host.appKitView?.layer?.masksToBounds = true
     }
 
-    private static var maskKey = 0
-
-    func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {
-        guard let layer = host.layer else { return }
-        let known = objc_getAssociatedObject(host, &Self.maskKey) as? SimpleLayer
-        guard let edge else {
-            if known != nil { layer.mask = nil }
-            objc_setAssociatedObject(host, &Self.maskKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-            return
-        }
-        let frame = CGRect(x: 0, y: edge.top, width: host.frame.width, height: max(0, host.frame.height - edge.top))
-        withoutLayerActions {
-            let mask = known ?? SimpleLayer()
-            if known == nil { objc_setAssociatedObject(host, &Self.maskKey, mask, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
-            mask.backgroundColor = PlatformColor.black.cgColor
-            mask.cornerRadius = edge.cornerRadius
-            mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            if mask.frame != frame { mask.frame = frame }
-            if layer.mask !== mask { layer.mask = mask }
-        }
-    }
-
     func layOut(_ host: LoomPlatformView) { host.layoutSubtreeIfNeeded() }
     func linkText(at hit: LoomPlatformView?) -> LoomPlatformView? {
         var anchor = hit

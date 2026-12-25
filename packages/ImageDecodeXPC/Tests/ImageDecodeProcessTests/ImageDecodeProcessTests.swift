@@ -21,29 +21,39 @@ final class CountingBackend: IsolatedBackend {
     }
 }
 
-final class ImageDecodeProcessTests: XCTestCase {
+class ImageDecodeProcessTestCase: XCTestCase {
     #if os(Windows)
-    fileprivate static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.imageDecode.name: IsolatedHelper.imageDecode.name])
+    private static var folder: URL?
+    static var programs: URL {
+        if let folder { return folder }
+        let made = try! IsolatedHelperFolder.make([IsolatedHelper.imageDecode.name: IsolatedHelper.imageDecode.name])
+        folder = made
+        return made
+    }
 
-    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    override class func tearDown() {
+        if let folder { IsolatedHelperFolder.remove(folder) }
+        folder = nil
+    }
     #else
-    fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
-    private static let red: [UInt8] = [255, 0, 0, 255], green: [UInt8] = [0, 255, 0, 255], blue: [UInt8] = [0, 0, 255, 255], white: [UInt8] = [255, 255, 255, 255]
-    private let backend = CountingBackend(programs: ImageDecodeProcessTests.programs)
+    static let red: [UInt8] = [255, 0, 0, 255], green: [UInt8] = [0, 255, 0, 255], blue: [UInt8] = [0, 0, 255, 255], white: [UInt8] = [255, 255, 255, 255], black: [UInt8] = [0, 0, 0, 255]
+    let backend = CountingBackend(programs: ImageDecodeProcessTestCase.programs)
+    var patience: TimeInterval { 6 }
     private var earlier: Set<HelperProcesses.ID> = []
 
     override func setUp() { earlier = Set(running()) }
 
-    private func makeClient(_ backend: IsolatedBackend? = nil) -> ImageDecodeClient {
+    func makeClient(_ backend: IsolatedBackend? = nil) -> ImageDecodeClient {
         let service = Platform.headless(isolatedHelpers: backend ?? self.backend).isolatedService(.imageDecode)
         return ImageDecodeClient(cachesResults: false) { service }
     }
 
-    private func decode(_ client: ImageDecodeClient, _ data: Data, _ options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeOutcome {
+    func decode(_ client: ImageDecodeClient, _ data: Data, _ options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeOutcome {
         let done = expectation(description: "answer")
         var outcome = ImageDecodeOutcome.unavailable
-        let task = client.decodeWithStatus(data, options: options, timeout: 6) {
+        let task = client.decodeWithStatus(data, options: options, timeout: patience) {
             outcome = $0
             done.fulfill()
         }
@@ -51,6 +61,17 @@ final class ImageDecodeProcessTests: XCTestCase {
         return withExtendedLifetime(task) { outcome }
     }
 
+    func pixel(_ raster: PlatformImage, _ x: Int, _ y: Int) throws -> [UInt8] {
+        let pixels = try XCTUnwrap(raster.pixels).premultipliedRGBA, index = pixels.startIndex + (y * raster.width + x) * 4
+        return Array(pixels[index ..< index + 4])
+    }
+
+    func running() -> [HelperProcesses.ID] {
+        HelperProcesses.running(IsolatedHelper.imageDecode.name).filter { !earlier.contains($0) }
+    }
+}
+
+final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
     private func decodeTogether(_ client: ImageDecodeClient, _ pictures: [Data]) -> [ImageDecodeResult?] {
         let done = expectation(description: "answers"), lock = NSLock()
         done.expectedFulfillmentCount = pictures.count
@@ -65,11 +86,6 @@ final class ImageDecodeProcessTests: XCTestCase {
         return withExtendedLifetime(tasks) { results }
     }
 
-    private func pixel(_ raster: PlatformImage, _ x: Int, _ y: Int) throws -> [UInt8] {
-        let pixels = try XCTUnwrap(raster.pixels).premultipliedRGBA, index = pixels.startIndex + (y * raster.width + x) * 4
-        return Array(pixels[index ..< index + 4])
-    }
-
     private func assertCorners(_ raster: PlatformImage?, _ message: String, _ expected: [[UInt8]] = [red, green, blue, white], within tolerance: Int = 3, line: UInt = #line) throws {
         let raster = try XCTUnwrap(raster, message, line: line)
         let found = try [(1, 1), (3, 1), (1, 3), (3, 3)].map { try pixel(raster, raster.width * $0 / 4, raster.height * $1 / 4) }
@@ -78,10 +94,6 @@ final class ImageDecodeProcessTests: XCTestCase {
 
     private func plainPNG(_ side: Int, _ color: [UInt8]) throws -> Data {
         try XCTUnwrap(PlatformPNG.encode(width: side, height: side, premultipliedRGBA: Array(repeatElement(color, count: side * side).joined())))
-    }
-
-    private func running() -> [HelperProcesses.ID] {
-        HelperProcesses.running(IsolatedHelper.imageDecode.name).filter { !earlier.contains($0) }
     }
 
     func testPicturesComeThroughTheClient() throws {

@@ -39,6 +39,10 @@ extension LoomCaptionSpans {
         for (range, format) in formats where range.length > 0 {
             if case .quote = format { quoted.insert(integersIn: range.location ..< min(NSMaxRange(range), text.length)) }
         }
+        return Self.splitQuoteRanges(in: text, quoted: quoted)
+    }
+
+    package static func splitQuoteRanges(in text: NSString, quoted: IndexSet) -> [NSRange] {
         var results: [NSRange] = []
         var rangeStart = 0
         func appendRange(until end: Int, trimLeadingNewline: Bool) {

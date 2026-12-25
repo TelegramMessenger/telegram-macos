@@ -22,6 +22,7 @@ final class PortableTextLayout: PlatformTextLayout {
     private var height: CGFloat
     var lineLimit = 0
     var truncatesTail = false
+    var onInvalidate: (() -> Void)?
 
     init(_ lines: LoomEditorText, size: CGSize, rules: PlatformTextLineRules) {
         (self.lines, height) = (lines, size.height)
@@ -42,7 +43,11 @@ final class PortableTextLayout: PlatformTextLayout {
     var text: NSMutableAttributedString { lines.text }
     var size: CGSize {
         get { CGSize(width: lines.width, height: height) }
-        set { (lines.width, height) = (newValue.width, newValue.height) }
+        set {
+            let wraps = lines.width != newValue.width
+            (lines.width, height) = (newValue.width, newValue.height)
+            if wraps { onInvalidate?() }
+        }
     }
     var linePadding: CGFloat {
         get { lines.padding }
@@ -57,7 +62,10 @@ final class PortableTextLayout: PlatformTextLayout {
     var lineCount: Int { lines.lines.count }
     var isComplete: Bool { true }
     var endsWithEmptyLine: Bool { lines.endsWithEmptyLine }
-    func invalidate() { lines.invalidate() }
+    func invalidate() {
+        lines.invalidate()
+        onInvalidate?()
+    }
     func complete() {}
     func covers(_ range: NSRange) -> Bool { range.length > 0 && NSMaxRange(range) <= text.length }
     func rect(of range: NSRange) -> CGRect { lines.segments(of: range).reduce(CGRect?.none) { $0?.union($1.bounds) ?? $1.bounds } ?? .zero }
@@ -76,6 +84,7 @@ final class PortableTextLayout: PlatformTextLayout {
 final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     private let editor: LoomTypesetEditor
     private let textLayout: PortableTextLayout
+    private var clicks = 0
 
     init(size: CGSize, attributes: [NSAttributedString.Key: Any], rules: PlatformTextLineRules) {
         editor = LoomTypesetEditor(attributes: [NSAttributedString.Key.foregroundColor: PlatformColor.black.ink].merging(attributes) { $1 })
@@ -101,6 +110,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         }
         view.onHostSecondaryPointer = { [weak self] event, point in self?.showMenu(event, at: point) ?? false }
         editor.pasteHandler = { [weak self] native in self?.paste(native) }
+        textLayout.onInvalidate = { [weak self] in self?.host?.editorLayoutInvalidated() }
         editor.onProcessEditing = { [weak self] in
             self?.host?.editorDidProcessEditing($0)
             self?.host?.editorLayoutInvalidated()
@@ -115,7 +125,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         let index = editor.index(at: point), hasMarkedText = editor.markedRange.location != NSNotFound
         if !hasMarkedText, !NSLocationInRange(index, editor.selection) { editor.select(NSRange(location: index, length: 0)) }
         let isEditable = editor.isEditable, selects = editor.selection.length > 0
-        let commands = PlatformTextCommand.Kind.allCases.compactMap { kind -> PlatformTextCommand? in
+        let commands = [PlatformTextCommand.Kind.cut, .copy, .paste, .selectAll].compactMap { kind -> PlatformTextCommand? in
             let name: String
             switch kind {
             case .cut where isEditable && selects: name = "cut:"
@@ -129,7 +139,24 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
             }
             return PlatformTextCommand(kind) { [weak self] in _ = self?.editor.performCommand(name) }
         }
-        return host.showEditorMenu(commands, event: PortableEvent(event))
+        var isShown = true
+        clicks += 1
+        editor.misspelling(at: point) { [weak self, clicks] word in
+            guard let self, clicks == self.clicks else { return }
+            isShown = self.host?.showEditorMenu(corrections(of: word) + commands + spellingSwitch, event: PortableEvent(event)) ?? false
+        }
+        return isShown
+    }
+
+    private func corrections(of word: LoomMisspelling?) -> [PlatformTextCommand] {
+        guard let word, editor.isEditable, let speller = LoomTypesetEditor.speller else { return [] }
+        return word.guesses.map { guess in PlatformTextCommand(.correction(guess)) { [weak self] in self?.editor.correct(word, with: guess) } }
+            + [PlatformTextCommand(.ignoreSpelling) { speller.ignore(word.word) }, PlatformTextCommand(.learnSpelling) { speller.learn(word.word) }]
+    }
+
+    private var spellingSwitch: [PlatformTextCommand] {
+        guard editor.isEditable, LoomTypesetEditor.speller != nil else { return [] }
+        return [PlatformTextCommand(.checkSpelling(isOn: editor.isContinuousSpellCheckingEnabled)) { [weak self] in _ = self?.editor.performCommand("toggleContinuousSpellChecking:") }]
     }
 
     private func paste(_ native: () -> Void) {
@@ -172,7 +199,6 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     var selectionColor = PlatformColor.clear { didSet { if selectionColor != oldValue { editor.selectionColor = selectionColor.cgColor } } }
 }
 
-#if !os(macOS)
 final class PortableTextStyles: PlatformTextStyles {
     private final class Shadow: LoomAttributeValue {
         let value: PlatformTextShadow
@@ -200,6 +226,12 @@ final class PortableTextStyles: PlatformTextStyles {
         return paragraph.attribute
     }
 
+    #if os(macOS)
+    private let native = Platform.current.textStyles
+    func font(_ font: AnyObject, bold: Bool?, italic: Bool?, weight: CGFloat?) -> AnyObject { native.font(font, bold: bold, italic: italic, weight: weight) }
+    func isColorGlyphFont(_ font: AnyObject) -> Bool { native.isColorGlyphFont(font) }
+    func metrics(of line: NSAttributedString) -> TextLineMetrics { native.metrics(of: line) }
+    #else
     func font(_ font: AnyObject, bold: Bool?, italic: Bool?, weight: CGFloat?) -> AnyObject {
         guard let font = font as? LoomFont else { return font }
         var face = font.face
@@ -214,10 +246,11 @@ final class PortableTextStyles: PlatformTextStyles {
         let font = line.length > 0 ? LoomFont.attribute(line.attribute(.font, at: 0, effectiveRange: nil)) : nil, metrics = LoomCoreTextBackend.line(line.string, font: font).metrics
         return TextLineMetrics(width: metrics.width, ascent: metrics.ascent, descent: metrics.descent, leading: metrics.leading)
     }
+    #endif
 
     func spacer(width: CGFloat, ascent: CGFloat, descent: CGFloat) -> AnyObject? { nil }
     func attachment(_ content: PlatformTextAttachment) -> AnyObject {
-        let picture = content.attachmentImage as? LoomPixelImage
+        let picture = content.attachmentImage.map { $0 as! LoomPixelImage }
         return LoomTextInlineAttachment(payload: content, picture: picture) { attributes in
             let bounds = content.attachmentBounds(for: attributes)
             guard picture == nil else { return bounds }
@@ -227,7 +260,6 @@ final class PortableTextStyles: PlatformTextStyles {
     }
     func attachment(in value: Any?) -> PlatformTextAttachment? { (value as? LoomTextInlineAttachment)?.payload as? PlatformTextAttachment }
 }
-#endif
 
 extension LoomFormattedText: @retroactive PlatformTextFlow {
     public func didReplaceText() {}

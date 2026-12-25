@@ -52,6 +52,12 @@ final class LinuxCaptureDevicesTests: XCTestCase {
 
     private var cameras: [String] { devices.cameras(includingMuxed: true).map { "\($0.uniqueID) = \($0.localizedName)" } }
 
+    private final class Surface: PlatformVideoSurface {
+        var frame: PlatformVideoFrame?
+        func show(_ frame: PlatformVideoFrame) { self.frame = frame }
+        func clear() { frame = nil }
+    }
+
     private final class Host: LinuxCameraHost {
         var opened = [String]()
         var selected = [UInt32?]()
@@ -126,6 +132,29 @@ final class LinuxCaptureDevicesTests: XCTestCase {
         XCTAssertEqual(host.nodes, [10])
         XCTAssertEqual(host.selected, [nil, 10, nil])
         XCTAssertEqual(host.closed, 1)
+    }
+
+    func testThePreviewOfACameraRunsOnItsNodeWhileItIsShown() throws {
+        let id = "\(usb)/camera", host = Host(), devices = devices, previous = Platform.current, surface = Surface()
+        try addNode(4, "Webcam", at: id)
+        host.useV4L2 = true
+        Platform.install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.video: .granted]), captureDevices: devices,
+                                           cameraSession: { devices.makeCameraSession(uniqueID: $0, permissions: $1, host: host) }))
+        Platform.makeCameraSurface = { surface }
+        defer {
+            Platform.makeCameraSurface = nil
+            Platform.install(previous)
+        }
+        XCTAssertNil(devices.cameraPreview(uniqueID: "/dev/video4", mirrored: true, fills: true))
+        let preview = try XCTUnwrap(devices.cameraPreview(uniqueID: id, mirrored: nil, fills: true))
+        XCTAssertTrue(host.nodes.isEmpty)
+        preview.setRunning(true)
+        XCTAssertEqual(host.nodes, [4])
+        host.send?(.frame(try XCTUnwrap(PlatformVideoFrame(width: 2, height: 1, planes: [21, 22, 90, 100])), timestampNanoseconds: 44))
+        XCTAssertEqual(surface.frame?.planes, [22, 21, 90, 100])
+        preview.setRunning(false)
+        XCTAssertEqual(host.closed, 1)
+        XCTAssertNil(surface.frame)
     }
 
     func testWithoutDevicesTheListsAreEmpty() throws {

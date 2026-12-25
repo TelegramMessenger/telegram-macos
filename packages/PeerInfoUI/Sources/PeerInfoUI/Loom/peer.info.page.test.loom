@@ -1105,6 +1105,21 @@ test "Edit rows shape raw titles and values, size the badge and reserve trust in
     expectCall("ui.publish", args: [["editTap", 2, "raw/"]], count: 1)
 }
 
+test "The icons of the editor stand inside the row, before its title" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 41, "viewportWidth": 296, "backingScale": 2,
+        "edit": ["key": "icons/", "width": 280, "session": 1, "cards": [["id": 1, "rows": [
+            ["id": "a0", "kind": "action", "index": 0, "editor": "administrators", "name": "Administrators", "label": "Administrators", "nameSize": 14, "nameInk": "text", "layoutWidth": 280, "tableWidth": 320, "leftInset": 14, "rightInset": 14, "outerInset": 20, "topInset": 12, "height": 41, "bgTop": 0, "bgBottom": 0]
+        ]]]]]])
+    expect(element("icons/action-icon:a0").frame.x - element("icons/row:a0").frame.x == 14)
+    expect(element("icons/action-icon:a0").frame.y - element("icons/row:a0").frame.y == 9)
+    expect(element("icons/action-icon:a0").frame.width == 24)
+    expect(element("icons/action-icon:a0").frame.height == 24)
+    expect(element("icons/action-title:a0").frame.x - element("icons/row:a0").frame.x == 48)
+    set(header: ["management": true])
+    expect(element("icons/action-icon:a0").frame.x - element("icons/row:a0").frame.x == 25)
+    expect(element("icons/action-icon:a0").frame.y - element("icons/row:a0").frame.y == 9)
+}
+
 test "The avatar ring accepts an explicit size and inherits the profile colors" {
     expect(headerRingSize([:]) == 120 && headerRingSize(["ring": 132]) == 132)
     expect(headerStoryPalette(["profileMain": "#336699ff", "profileFallback": "#336699cc"]).basic == ["#336699ff", "#336699cc"])

@@ -56,3 +56,16 @@ func sliderAmount(position, minimum, limit) {
     let index = floor(scaled)
     return index >= intervals ? limit : steps[index] + floor(singlePrecision((scaled - index) * (steps[index + 1] - steps[index])))
 }
+
+func typedGrams(raw, decimals) {
+    let kept = join(regexFindAll(raw, "[0-9.,]+", 4096) ?? [], "")
+    let whole = regexExtract(kept, "^[0-9]*") ?? ""
+    let fraction = join(regexFindAll(substring(kept, count(whole) + 1), "[0-9]+", 4096) ?? [], "")
+    return count(whole) == count(kept) ? whole : whole + "." + substring(fraction, 0, min(decimals, count(fraction)))
+}
+
+func typedNanotons(raw) {
+    let entry = trim(raw)
+    let parts = split(replace(entry, ",", "."), ".")
+    return regexMatches(entry, "^[0-9]*([.,][0-9]{0,9})?$") == true ? parseInt(parts[0] + padEnd(parts[1] ?? "", 9, "0")) : nil
+}

@@ -4,14 +4,12 @@ import PlatformServices
 import PlatformLinux
 #endif
 
-/// The passkeys of the Linux app: a security key, asked through the notices and the PIN question of the desktop. The texts are the app's own strings.
 public enum StartPasskeys {
     #if os(Linux)
     public static func make() -> PlatformPasskeys {
         LinuxPasskeys(text: text)
     }
 
-    /// Looked up when a notice is shown, not when the service is made: the strings of the app are not loaded yet when the services are installed.
     static func text(_ notice: LinuxPasskeyText) -> String {
         switch notice {
         case .title: return L.privacySettings.passkey

@@ -88,7 +88,7 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
     func translatePlainPreview(_ page: Any) -> (String, [Any]) { (page as? InstantPage).map(TranslateHooks.shared.richTextPlainPreview) ?? ("", []) }
     func translateObserveSettings(_ update: @escaping (String, String?, Bool, Any?, Value) -> Void) -> () -> Void {
         guard let id = translateAlwaysUsePeerId.map(PeerId.init) else { return {} }
-        return (TranslateHooks.shared.observeAIEditorSettings(context.engine, id) |> take(1) |> deliverOnMainQueue).start(next: { s in
+        return (ChatAIEditorSettings.observe(engine: context.engine, peerId: id) |> take(1) |> deliverOnMainQueue).start(next: { s in
             let kind = switch s?.kind { case .style: "style"; case .translate: "translate"; case .fix: "fix"; case nil: "" }
             let record: Value = switch s?.style {
             case let .standard(n): ["kind": "standard", "id": .string(n)]
@@ -99,16 +99,16 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
             update(kind, s?.language, s?.emojify == true, s?.style, record)
         }).dispose
     }
-    func translateClearSettings() { if let id = translateAlwaysUsePeerId.map(PeerId.init) { TranslateHooks.shared.clearAIEditorSettings(context.account.postbox, id) } }
+    func translateClearSettings() { if let id = translateAlwaysUsePeerId.map(PeerId.init) { ChatAIEditorSettings.save(nil, postbox: context.account.postbox, peerId: id) } }
     func translateCloudStyle(mode: String, language: String, emojify: Bool, ref: Any?) -> Any? {
         let r = ref as? TelegramComposeAIMessageMode.CloudStyle.Reference
-        let s: TranslateAIEditorSettings? = switch mode {
+        let s: ChatAIEditorSettings? = switch mode {
         case "translate": .init(kind: .translate, language: language, emojify: emojify, style: r)
         case "style": .init(kind: .style, emojify: emojify, style: r)
         case "fix": .init(kind: .fix)
         default: nil
         }
-        return s.flatMap(TranslateHooks.shared.aiEditorCloudStyle)
+        return s?.cloudStyle
     }
     func translateAlternative(text: String, from: String?, to: String, done: @escaping (String?, String?) -> Void) -> () -> Void {
         Translate.translateText(text: text, from: from, to: to).start(next: { done($0.detect, $0.result) }, error: { _ in done(nil, nil) }).dispose

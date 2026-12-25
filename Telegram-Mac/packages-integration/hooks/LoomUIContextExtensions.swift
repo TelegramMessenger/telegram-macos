@@ -62,7 +62,6 @@ extension AccountContext: AgentSettingsProviding {
 
 @available(macOS 10.15, *)
 extension WalletApproval: @retroactive LoomWalletApproval {}
-extension GiftResaleAssets: @retroactive LoomResaleAssets {}
 @available(macOS 10.15, *)
 extension WalletCollectibleAssets: @retroactive LoomCollectibleSlot {}
 @available(macOS 10.15, *)
@@ -75,13 +74,6 @@ extension WalletHomeLoomSession: @retroactive LoomWalletDashboard {}
 @available(macOS 10.15, *) extension WalletPhraseInput: @retroactive LoomWalletRecovery {}
 @available(macOS 10.15, *)
 extension WalletDestination: @retroactive LoomWalletDestination {}
-extension GiftPresentation: @retroactive LoomGiftDetails {}
-extension StarsScreenContext: @retroactive LoomBillingHost {}
-extension Star_TransactionPurpose.GiftDetails: @retroactive LoomReceivedGift {}
-extension StarReceipt: @retroactive LoomStarReceipt {}
-extension GiftAlbumAssets: @retroactive LoomGiftAlbumHost {}
-extension GiftOrder: @retroactive LoomGiftOrder {}
-extension PaymentSheet: @retroactive LoomPaymentHost {}
 
 extension AccountContext: LoomUIContextProviding, LoomWalletAccount {
     var loomUI: LoomUIEnvironment { telegramLoomUI }
@@ -180,34 +172,9 @@ extension AccountContext {
         }
         hooks.pickAutoremoveChats = { [weak self] timeout, apply in if let self { LoomScreens.present("share.modal", context: self, native: ["share": SettingsAutoremoveCallbackObject(self, currentValue: timeout, callback: apply)], window: self.window) } }
         hooks.walletProtection = PasscodeCredentialHooks.shared.walletProtection() |> map { $0.map { (enabled: $0.enabled, biometricsEnabled: $0.biometricsEnabled) } }
-        hooks.toneTooLarge = { [weak self] size, _ in if let self { SettingsNotices.show("info", ["toneSize", .int(size)], context: self) } }
-        hooks.notificationAuthorization = (AppActions.perform(.notificationAuthorizationStatus, self) ?? .single(.authorized)) |> map { String(describing: $0) }
         hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, AIAssistantLoomScreens.shortcutsBinding, AIAssistantLoomScreens.profileBinding, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor, AIAssistantLoomScreens.sidebarBinding)
-        hooks.passkeys = (PasskeysLoomScreens.initial, PasskeysLoomScreens.authorize)
-        hooks.privacyRule = (PrivacyRuleDraft.observe, PrivacyRuleDraft.select, PrivacyRuleDraft.exceptions, PrivacyRuleDraft.save)
-        hooks.privacy = (AccountPrivacySession.observe, AccountPrivacySession.open, AccountPrivacySession.refresh, AccountPrivacySession.timeout)
-        hooks.profile = .init(ProfileMedia.observe, ProfileMedia.perform, ProfileMedia.birthday)
-        hooks.themeCatalog = AppearanceAssets.observe
-        hooks.themeCommand = AppearanceAssets.perform
-        hooks.previewTheme = AppearanceThemeDraft.observe
-        hooks.applyTheme = AppearanceThemeDraft.apply
-        hooks.nightThemes = { [weak self] data in self.map { LoomThemeThumbnails.catalog(data, context: $0) } ?? .complete() }
-        hooks.nightTheme = LoomThemeThumbnails.preferredTheme
         hooks.solarTimes = nightSolarTimes
-        hooks.nightModeChanged = nightModeChanged
         hooks.locateNight = locateNightSchedule
-        hooks.settingsCatalog = { [weak self] recent in self.map { SettingsAgentSearch.catalog(context: $0, recent: recent) } ?? .complete() }
-        hooks.openSetting = { [weak self] id, index, call in
-            guard let self else { return call.reply() }
-            SettingsAgentSearch.openResult(context: self, id: id, index: index, call: call)
-        }
-        hooks.clearRecentSettings = { [weak self] in self?.engine.clearRecentSettingsSearchItems() }
-        hooks.themeDraft = { [manager = sharedContext.accountManager] call, title in
-            if let title { return AppearanceThemeDraft.upload(call, title: title) }
-            let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
-            let preview = SettingsHooks.shared.themePreviewPNG(palette, theme.wallpaper.wallpaper, theme.backgroundMode)
-            return (nil, palette.toString, preview, { cloud in updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedCloudTheme(cloud) } })
-        }
         func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.host() ?? $0.ownerScreen?.hostObject(name) as T?).map(read) } }
         func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
             { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
@@ -222,7 +189,6 @@ extension AccountContext {
             guard #available(macOS 10.15, *), let wallet = self?.walletContext else { return .single(nil) }
             return refreshedWalletBalance(wallet)
         }
-        hooks.choosePalette = AppearanceThemeDraft.choosePalette; hooks.messagePrivacy = MessageFeeExceptions.commit
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }
 }

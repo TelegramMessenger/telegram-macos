@@ -495,10 +495,10 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         let info = threadData.info
         if let topicIcon, topicIcon.sticker.file?.fileId.id == info.icon { return }
         let size = NSMakeSize(item.flags.dimension("photo"), item.flags.dimension("photo"))
-        let sticker: InlineStickerItemLayer? = info.icon.map { .init(account: item.context.account, inlinePacksContext: item.context.inlinePacksContext, emoji: .init(fileId: $0, file: nil, emoji: ""), size: size, playPolicy: .loop) }
-            ?? (TelegramUtilsHooks.shared.topicFile?(info.title, info.iconColor, item.threadId == 1)).map { .init(account: item.context.account, file: $0, size: size, playPolicy: .loop) }
+        let sticker: InlineStickerItemLayer = info.icon.map { .init(account: item.context.account, inlinePacksContext: item.context.inlinePacksContext, emoji: .init(fileId: $0, file: nil, emoji: ""), size: size, playPolicy: .loop) }
+            ?? .init(account: item.context.account, file: TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: item.threadId == 1), size: size, playPolicy: .loop)
         topicIconSerial += 1
-        topicIcon = sticker.map { ($0, "peerHeader:topicIcon:\(topicIconSerial)") }
+        topicIcon = (sticker, "peerHeader:topicIcon:\(topicIconSerial)")
     }
 
     func setOpenProgress(_ signal: Signal<Never, NoError>) {

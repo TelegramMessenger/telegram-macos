@@ -1,6 +1,5 @@
-#if !arch(arm64)
 import LoomCore; import LoomUI; import PlatformServices
-import Foundation
+import Foundation; import LottiePlayer
 
 final class WalletDiamondHeroView {
     let animationView = LottiePlayerView(frame: NSZeroRect)
@@ -47,4 +46,3 @@ final class WalletDiamondHeroView {
         animationView.set(LottieAnimation(compressed: data, key: .init(key: .bundle("wallet_diamond"), size: size), cachePurpose: .none, playPolicy: .onceEnd, maximumFps: 60))
     }
 }
-#endif

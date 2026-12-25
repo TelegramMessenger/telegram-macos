@@ -14,6 +14,7 @@ import messages
 import navigate
 import ui
 import format
+import "./payments.shared.loom"
 
 state active = true
 state width = 340
@@ -24,32 +25,9 @@ state peerId = nil
 state messageId = 0
 state receipt = nil from messages.receipt(active ? peerId : nil, messageId)
 
-func previewLine(text, weight, color) = map(app.linkRuns(text) ?? [["text": text]], run =>
-    run.link == nil ?
-        ["text": run.text, "weight": weight, "color": color] :
-        ["text": run.text, "weight": weight, "color": color, "link": run.link])
-
-func previewSpans() =
-    previewLine(invoiceTitle + "\n", "medium", "text") +
-    previewLine(invoiceDescription + "\n", "regular", "text") +
-    previewLine(receipt?.botTitle ?? "", "regular", "secondary")
-
-func shippingAddress(address) = join(filter(
-    [address.city ?? "", address.streetLine1 ?? "", address.streetLine2 ?? "", address.state ?? ""],
-    line => line != ""), ", ")
-
-func detail(id, title, value) = ["id": id, "title": title, "value": value]
-
-func receiptDetails(receipt) {
-    let fields = receipt.requested
-    let info = receipt.info
-    return [detail("checkout_payment_method", l10n("Checkout.PaymentMethod"), receipt.credentialsTitle)] +
-        (fields.address ? [detail("checkout_shipping_info", l10n("Checkout.ShippingAddress"), shippingAddress(info.address))] : []) +
-        (receipt.shipping != nil ? [detail("checkout_flex_shipping", l10n("Checkout.ShippingMethod"), receipt.shipping.title)] : []) +
-        (fields.name ? [detail("checkout_name", l10n("Checkout.Name"), info.name ?? "")] : []) +
-        (fields.email ? [detail("checkout_email", l10n("Checkout.Email"), info.email ?? "")] : []) +
-        (fields.phone ? [detail("checkout_phone_number", l10n("Checkout.Phone"), app.formatPhone(info.phone ?? ""))] : [])
-}
+func receiptDetails(receipt) = paymentDetails(receipt.requested, receipt.info, receipt.credentialsTitle, receipt.shipping != nil, receipt.shipping.title,
+    ["method": "checkout_payment_method", "address": "checkout_shipping_info", "shipping": "checkout_flex_shipping",
+     "name": "checkout_name", "email": "checkout_email", "phone": "checkout_phone_number"])
 
 on primary() {
     active = false
@@ -58,14 +36,6 @@ on primary() {
 on close() {
     active = false
     ui.done()
-}
-
-component ReceiptPrice(label, value, top, bottom = 7, total = false) {
-    HStack(alignment: .top, spacing: 0) {
-        Label(text: label, role: total ? "textMedium" : "text", tone: total ? "primary" : "secondary").lineLimit(1)
-        Spacer().frame(minWidth: 10)
-        Label(text: value, role: total ? "textMedium" : "text", tone: total ? "primary" : "secondary").textAlign(.trailing).frame(maxWidth: max(0, (width - 40) / 2 - 42))
-    }.padding(h: 16, top: top, bottom: bottom).fillWidth()
 }
 
 component ReceiptDetail(detail) {
@@ -80,18 +50,10 @@ component ReceiptDetail(detail) {
 
 Screen {
     if invoiceTitle != nil {
+        let side = max(0, (width - 40) / 2 - 42)
         SectionGap().frame(height: 10)
-        Card(trailing: 0) {
-            HStack(alignment: .top, spacing: 14) {
-                if photo != nil {
-                    let side = max(0, (width - 40) / 2 - 42)
-                    let photoWidth = photo.width ?? 200
-                    let photoHeight = photo.height ?? 200
-                    let scale = min(side / max(1, photoWidth), side / max(1, photoHeight))
-                    InvoicePhoto(image: photo.image, width: floor(photoWidth * scale), height: floor(photoHeight * scale)).clip().id("invoice_photo")
-                }
-                RichLabel(spans: previewSpans()).accessibility(role: "").selectable().onLink { navigate.url(url) }.id("preview")
-            }.padding(h: rowInset, v: 12).fillWidth()
+        InvoicePreviewCard(photo: photo, side: side, clipPhoto: true) {
+            RichLabel(spans: invoicePreviewSpans(invoiceTitle, invoiceDescription, receipt?.botTitle)).accessibility(role: "").selectable().onLink { navigate.url(url) }.id("preview")
         }
         SectionGap()
         if receipt == nil {
@@ -102,9 +64,9 @@ Screen {
             if count(prices) > 0 {
                 Card(trailing: 0) {
                     for price, i in prices key i {
-                        ReceiptPrice(label: price.label, value: format.currency(price.amount, receipt.currency), top: i == 0 && count(prices) > 1 ? 14 : 7).id("checkout_price_\(i)")
+                        PaymentPriceLine(label: price.label, value: format.currency(price.amount, receipt.currency), top: i == 0 && count(prices) > 1 ? 14 : 7, maxWidth: side, trailingAlign: true).id("checkout_price_\(i)")
                     }
-                    ReceiptPrice(label: l10n("Checkout.TotalAmount"), value: format.currency(sum(prices, "amount"), receipt.currency), top: 7, bottom: 14, total: true).id("checkout_total")
+                    PaymentPriceLine(label: l10n("Checkout.TotalAmount"), value: format.currency(sum(prices, "amount"), receipt.currency), top: 7, bottom: 14, total: true, maxWidth: side, trailingAlign: true).id("checkout_total")
                 }
                 SectionGap()
             }

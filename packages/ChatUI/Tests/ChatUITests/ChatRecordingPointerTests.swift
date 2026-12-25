@@ -13,7 +13,6 @@ import XCTest
 @testable import ChatUI
 @testable import MediaRecorder
 
-// The pointer of these two tests is read in the window's top-down space; the recording panel does that flip itself on the Mac and needs a shared way to ask the host before Linux can run them: named in `waitingTests` of Package.swift (branch recording-panel-pointer).
 extension ChatHistoryMediaModeTests {
     func testAShortPressSendsOnceAndTheClosedRecorderHearsNothing() throws {
         try recording { stage, counts in

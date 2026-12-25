@@ -45,7 +45,6 @@ final class ComposerMotionScene {
         }
     }
 
-    /// What the Mac test reads from the layer tree: the part is in the document and no ancestor hides it.
     func isDrawn(_ id: String) -> Bool {
         guard var element = document.view.element(id: id) else { return false }
         while !element.style.hidden {

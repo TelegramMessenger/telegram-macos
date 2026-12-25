@@ -21,3 +21,25 @@ func hexByte(component) = padStart(hex(max(0, min(255, round(component * 255))))
 func hexColor(components) = "#" + join(map(components, c => hexByte(c)), "")
 
 func filteredHex(value, filter) = hexColor(filtered(rgbComponents(value), filter))
+
+func hsb(components) {
+    let red = components[0]
+    let green = components[1]
+    let blue = components[2]
+    let top = max(red, max(green, blue))
+    let low = min(red, min(green, blue))
+    let chroma = top - low
+    let sector = chroma == 0 ? 0
+        : top == red ? (blue == low ? 1 - (top - green) / chroma : 5 + (top - blue) / chroma)
+        : top == green ? (blue == low ? 1 + (top - red) / chroma : 3 - (top - blue) / chroma)
+        : red == low ? 3 + (top - green) / chroma : 5 - (top - red) / chroma
+    return ["hue": sector / 6 * 360, "saturation": top == 0 ? 0 : chroma / top, "brightness": top]
+}
+
+func nameKey(components) {
+    let color = hsb(components)
+    let hue = color.hue
+    return "VoiceOver.Color." + (color.saturation < 0.15 ? (color.brightness < 0.25 ? "Black" : color.brightness > 0.85 ? "White" : "Gray")
+        : hue < 15 ? "Red" : hue < 42 ? "Orange" : hue < 70 ? "Yellow" : hue < 165 ? "Green" : hue < 195 ? "Cyan"
+        : hue < 250 ? "Blue" : hue < 290 ? "Violet" : hue < 345 ? "Pink" : "Red")
+}

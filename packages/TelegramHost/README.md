@@ -4,6 +4,7 @@ Telegram off the Mac: the repository's own packages and `.loom` documents, with 
 
 - `TelegramStart` is the start code that every platform shares. It opens the account database, installs the theme, the strings and the libraries of the documents, follows the chosen language and the night theme, shows the sign-in of `AuthUI` while nobody is signed in, and opens a screen by its id through `LoomScreens`. `AppLanguage`, `OpenAccounts` and `AccountPresence` in `TelegramContext` and `SignIn` in `AuthUI` are the same code that the Mac app runs. `AccountPresence` keeps the accounts connected and online, and `followServer` tells the start code about an ended session, a notice and new terms.
 - `TelegramDesktop` is the program for Linux and Windows, and for the comparison on macOS, called `Telegram`. It reads the arguments and shows the window of `TelegramStart` with `LoomHostProgram` of Loom's desktop kit, which also installs `PlatformLinux` or `PlatformWindows`. On Windows it has no console, and without one its messages go nowhere. `StartSound` plays the app's sound through the PulseAudio or PipeWire of the desktop.
+- `NotificationsCore` in `FeatureScreensUI` is the code that the Mac app runs too. It shows notifications by the same rules, with a reply field and "Mark as Read". A click on a notification brings the window forward, but doesn't open its chat yet.
 
 A screen needs no code here. It opens when its package is a dependency of [`AppWiring`](../AppWiring), the wiring that this program and the Mac app share: the hooks of the packages, the theme of the documents, the app data `app.*` and the functions `ui.*`, `navigate.*` and `account.*` whose packages compile for Linux. Storage, Premium, business, invite permissions, chat export and shared media come from there. What only this program needs is in `StartLibraries.swift`. A button whose page or function isn't here yet shows a message instead of doing nothing. The documents of `PeerMediaUI` need a chat or a profile to call them, so `--open` can't show them yet. After the sign-in `MainWindow` shows the chat list on the left and the opened page on the right, with the shell (`MainShellCore`) and the columns (`WindowColumns`) of the Mac app. The Calls tab lists the stored calls. A call that a person starts shows its bar above the chat, where it can be muted and ended; its window, and calls that come in, follow when `LoomPresentedWindow` has a presenter here. The settings list stays empty until its package is linked here. Pages that read their data through `app.*`, such as `settings.notifications` and `settings.sessions`, open too. A page with a Swift part of its own, such as `settings.privacy`, stops the program until that part of its package compiles on Linux.
 
@@ -25,13 +26,15 @@ One copy runs for each folder. A second start with a `tg:` link hands it to the 
 
 It connects through the SOCKS5 proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). The setting `usesSystemProxy` turns that off.
 
+Each start on Linux makes the program the one that opens `tg:` links of the desktop (`DesktopLinkHandler.registerUnlessTaken`): it writes a desktop file and the default for `x-scheme-handler/tg`, or names the `telegram.desktop` of an installed package. A link scheme that another program has stays with it.
+
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
 
 `Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` writes it with the values of the Mac app: a debug build is `DEBUG`, a release build `STABLE`.
 
 ## Build and run
 
-Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [the call library](../../core-xprojects/calls/README.md#build) need, with its submodules, and stage the engine once. The first build also builds the call library, in a few minutes, and on Linux FFmpeg and the helpers that read photos, films, sounds and documents and draw animations, and puts them beside the program. The helpers are always built as release, because a debug one needs several seconds for a photo. On Windows the helpers are still missing:
+Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [the call library](../../core-xprojects/calls/README.md#build) need, with its submodules, and stage the engine once. The first build also builds the call library and the 3D model helper. On Windows the build copies the Swift runtime DLLs from PATH so the isolated helper can load them. On Linux it also builds FFmpeg and the helpers for photos, video, audio, documents and animations. The helpers use the release configuration even in a debug build:
 
 ```sh
 python3 -B tools/engine/stage.py <folder>
@@ -53,7 +56,7 @@ PDF files get no preview outside the Mac yet, and a GIF can't be sent as a film:
 | `--production` | signs in on Telegram's real servers instead of the test servers |
 | `--day`, `--night` | ignores the appearance of the system |
 
-`TelegramStart` hands the animations of stickers and of the pages to `LottieRenderService` (`lottie:` names of bundled animations through `LocalAnimationLayers`, the pages of `AuthUI` through their own layers), and the avatars and photos of an account to `ImageDecodeService` (`StartContext.loomImages`). The program never draws an animation or decodes a picture itself: where a helper is missing or can't lock itself down, they stay empty, and the next one tries again.
+`TelegramStart` hands the animations of stickers and of the pages to `LottieRenderService` (`lottie:` names of bundled animations through `LocalAnimationLayers`, the pages of `AuthUI` through their own layers), the avatars and photos of an account to `ImageDecodeService` (`StartContext.loomImages`), and the 3D models of a chat to `ModelPreviewService` (`ModelPreviewStore`). The program never draws an animation, decodes a picture or reads a model itself. Where one of the first two is missing, or a helper can't lock itself down, the place stays empty and the next one tries again. Where `ModelPreviewService` is missing, a 3D file is a file like any other.
 
 The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md), such as `--size`, `--click`, `--shot` and `--tree`, work too. The tests use them to read what the window shows.
 

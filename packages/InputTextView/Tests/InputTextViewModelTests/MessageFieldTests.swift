@@ -8,6 +8,7 @@ import InputView
 import LoomCore
 import LoomNavigation
 import LoomSignalBridge
+import LoomSpelling
 import Localization
 import LoomUI
 import PlatformServices
@@ -165,6 +166,23 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertNotEqual(session.textFont(at: 0).face.weight, session.textFont(at: 4).face.weight)
     }
 
+    func testFormattingRightAfterSelectingFormatsTheSelection() {
+        session.typeText("one two")
+        XCTAssertTrue(press("a", .command))
+        session.inputApplyTransform(.attribute(.bold))
+        XCTAssertEqual(session.interactions.presentation.attributes, [.bold(0 ..< 7)])
+        XCTAssertEqual(session.interactions.presentation.selectionRange, 0 ..< 7)
+        XCTAssertEqual(session.string(), "one two")
+    }
+
+    func testFormattedTextInsertedRightAfterSelectingReplacesTheSelection() {
+        session.typeText("one two")
+        XCTAssertTrue(press("a", .command))
+        session.insertText(ChatTextInputState(inputText: "three", selectionRange: 5 ..< 5, attributes: [.bold(0 ..< 5)]).textInputState())
+        XCTAssertEqual(session.string(), "three")
+        XCTAssertEqual(session.interactions.presentation.attributes, [.bold(0 ..< 5)])
+    }
+
     func testAQuoteMakesRoomAndKeepsItsTextInside() {
         session.set(ChatTextInputState(inputText: "before\nquoted\nafter", selectionRange: 0 ..< 0, attributes: []))
         let plain = session.textRect(forCharacterRange: NSRange(location: 7, length: 1))
@@ -222,6 +240,74 @@ final class MessageFieldTests: XCTestCase {
         rows.first?.handler?()
         XCTAssertEqual(copied, ["one two"])
         XCTAssertEqual(session.string(), "")
+    }
+
+    func testARightClickCorrectsIgnoresAndLearnsAWrongWord() throws {
+        let setting = "ContinuousSpellCheckingEnabledTGGrowingTextView", saved = UserDefaults.standard.object(forKey: setting), presenter = LoomAppMenuHooks.customPresenter
+        var rows: [ContextMenuItem] = [], menus = 0, learned: [String] = [], late: [() -> Void] = [], waits = false
+        defer {
+            UserDefaults.standard.set(saved, forKey: setting)
+            LoomAppMenuHooks.customPresenter = presenter
+            LoomTypesetEditor.speller = nil
+        }
+        LoomAppMenuHooks.customPresenter = { menu, _ in
+            (rows, menus) = (menu.items, menus + 1)
+            return true
+        }
+        let words = try XCTUnwrap(LoomSpellingDictionary(affixes: Array("SET UTF-8\n".utf8), words: Array("3\nhello\nthe\nworld\n".utf8)))
+        let speller = LoomSpellingChecker(keep: { learned.append($0) }, work: { find, done in waits ? late.append { done(find()) } : done(find()) }) { script, done in done(script == .latin ? [words] : []) }
+        speller.onChange = LoomTypesetEditor.checkSpellingAgain
+        func shown(_ title: String) -> String { ContextMenuItem(title).title }
+        func choice(_ title: String) -> ContextMenuItem? { rows.first { $0.title == shown(title) } }
+        func checkWhileTyping() -> ContextMenuItem? { choice(L.generalSettings.spellingCheckWhileTyping) }
+        session.typeText("wrold ")
+        point(.secondaryDown, before: 2)
+        XCTAssertNil(checkWhileTyping())
+
+        LoomTypesetEditor.speller = speller
+        point(.secondaryDown, before: 2)
+        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        XCTAssertEqual(checkWhileTyping()?.state, .off)
+        checkWhileTyping()?.handler?()
+        point(.secondaryDown, before: 2)
+        XCTAssertEqual(rows.first?.title, "world")
+        XCTAssertEqual(checkWhileTyping()?.state, .on)
+
+        try setUpWithError()
+        session.typeText("wrold teh thx ")
+        (menus, waits) = (0, true)
+        point(.secondaryDown, before: 8)
+        point(.secondaryDown, before: 2)
+        XCTAssertEqual(menus, 0)
+        waits = false
+        late.forEach { $0() }
+        XCTAssertEqual(menus, 1)
+        XCTAssertEqual(rows.prefix(5).map(\.title), ["world", "", shown(L.richTextEditor.menuIgnoreSpelling), shown(L.richTextEditor.menuLearnSpelling), ""])
+        rows[0].handler?()
+        XCTAssertEqual(session.interactions.presentation.string, "world teh thx ")
+        point(.secondaryDown, before: 2)
+        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        point(.secondaryDown, before: 8)
+        choice(L.richTextEditor.menuIgnoreSpelling)?.handler?()
+        point(.secondaryDown, before: 12)
+        XCTAssertEqual(rows.first?.title, "the")
+        choice(L.richTextEditor.menuLearnSpelling)?.handler?()
+        XCTAssertEqual(learned, ["thx"])
+        for index in [8, 12] {
+            point(.secondaryDown, before: index)
+            XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        }
+        session.select(NSRange(location: 14, length: 0))
+        session.typeText("wrold ")
+        session.isEditable = false
+        point(.secondaryDown, before: 16)
+        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        XCTAssertNil(checkWhileTyping())
+        session.isEditable = true
+        point(.secondaryDown, before: 16)
+        XCTAssertEqual(rows.first?.title, "world")
+        checkWhileTyping()?.handler?()
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: setting))
     }
 
     func testAReadOnlyFieldKeepsItsText() {

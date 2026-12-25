@@ -5,7 +5,10 @@ import MediaDecodeXPC
 import PlatformServices
 
 public enum StartFilms {
-    public static func make() -> PlatformFilms { PortableFilms { FilmLayer() } }
+    public static func make() -> PlatformFilms {
+        Platform.makeCameraSurface = { FilmLayer() }
+        return PortableFilms { FilmLayer() }
+    }
 }
 
 final class FilmLayer: SimpleLayer, PlatformVideoSurface {

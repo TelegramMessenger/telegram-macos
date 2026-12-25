@@ -242,7 +242,7 @@ ZStack(alignment: .top) {
                                     Avatar(image: tabs[i].avatar, size: 30, shape: .circle)
                                 }.margin(leading: iconLeft(i, 30), top: iconTop(30))
                             } else if tabs[i].icon == "symbol" {
-                                TabBarSymbolIcon(symbol: tabs[i].symbol, selected: i == shown())
+                                ZStack { TabBarSymbolIcon(symbol: tabs[i].symbol, selected: i == shown()) }
                                     .margin(leading: iconLeft(i, 48), top: iconTop(32))
                             } else {
                                 Icon(name: i == shown() ? tabs[i].selectedImage : tabs[i].image).frame(width: tabs[i].iconWidth, height: tabs[i].iconHeight)

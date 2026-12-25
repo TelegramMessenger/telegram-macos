@@ -282,108 +282,48 @@ class MTAtomTokenizer {
         nextAtom: MTMathAtom?
     ) -> (isBreakBefore: Bool, isBreakAfter: Bool, penaltyBefore: Int, penaltyAfter: Int) {
 
-        // Apply punctuation rules
         let (punctBreakBefore, punctBreakAfter, punctPenaltyBefore, punctPenaltyAfter) = punctuationBreakRules(char)
 
-        var isBreakBefore = punctBreakBefore
-        var isBreakAfter = punctBreakAfter
-        var penaltyBefore = punctPenaltyBefore
-        var penaltyAfter = punctPenaltyAfter
-
-        // Apply word boundary logic
-        // Don't break in the middle of a word (but CJK characters CAN break between each other)
-        if let prevChar = prevChar {
-            if char.isLetter && prevChar.isLetter {
-                // Check if either character is CJK - CJK allows breaks between characters
-                let isCJKBreak = isCJKCharacter(char) || isCJKCharacter(prevChar)
-
-                if !isCJKBreak {
-                    // Both letters in same non-CJK script - middle of word, don't break
-                    isBreakBefore = false
-                    penaltyBefore = MTBreakPenalty.never
-                }
-                // else: At least one is CJK - allow break (keep punctBreakBefore value)
-            } else if prevChar == "'" || prevChar == "-" {
-                // Apostrophe or hyphen - part of word
-                isBreakBefore = false
-                penaltyBefore = MTBreakPenalty.never
-            }
-        } else if isFirstInAtom {
-            // First character - check against previous element
-            if let lastElement = prevElements.last {
-                switch lastElement.content {
-                case .text(let prevText):
-                    if let prevLastChar = prevText.last {
-                        if char.isLetter && prevLastChar.isLetter {
-                            // Check if either character is CJK
-                            let isCJKBreak = isCJKCharacter(char) || isCJKCharacter(prevLastChar)
-
-                            if !isCJKBreak {
-                                // Both non-CJK letters - don't break
-                                isBreakBefore = false
-                                penaltyBefore = MTBreakPenalty.never
-                            }
-                        } else if prevLastChar == "'" || prevLastChar == "-" {
-                            isBreakBefore = false
-                            penaltyBefore = MTBreakPenalty.never
-                        }
-                    }
-                case .display:
-                    // Check if previous element is a text-mode accent (e.g., "é")
-                    // Accents in text mode should not allow breaks after them if current is a letter
-                    if lastElement.originalAtom.type == .accent,
-                       isTextLetterAtom(lastElement.originalAtom),
-                       char.isLetter {
-                        isBreakBefore = false
-                        penaltyBefore = MTBreakPenalty.never
-                    }
-                default:
-                    break
-                }
-            }
+        func joinsLetters(_ neighbor: Character) -> Bool {
+            char.isLetter && neighbor.isLetter && !isCJKCharacter(char) && !isCJKCharacter(neighbor)
         }
 
-        if let nextChar = nextChar {
-            if char.isLetter && nextChar.isLetter {
-                // Check if either character is CJK
-                let isCJKBreak = isCJKCharacter(char) || isCJKCharacter(nextChar)
-
-                if !isCJKBreak {
-                    // Both non-CJK letters - middle of word, don't break
-                    isBreakAfter = false
-                    penaltyAfter = MTBreakPenalty.never
-                }
-            } else if nextChar == "'" || nextChar == "-" {
-                // Before apostrophe or hyphen - part of word
-                isBreakAfter = false
-                penaltyAfter = MTBreakPenalty.never
-            }
-        } else if isLastInAtom {
-            // Last character - check against next atom
-            if let nextAtom = nextAtom {
-                // Handle next accent atoms (e.g., "t" before "é" in "bactéries")
-                if nextAtom.type == .accent && isTextLetterAtom(nextAtom) {
-                    if char.isLetter {
-                        isBreakAfter = false
-                        penaltyAfter = MTBreakPenalty.never
-                    }
-                } else if nextAtom.fontStyle == .roman,
-                   let nextFirstChar = nextAtom.nucleus.first {
-                    if char.isLetter && nextFirstChar.isLetter {
-                        // Check if either character is CJK
-                        let isCJKBreak = isCJKCharacter(char) || isCJKCharacter(nextFirstChar)
-
-                        if !isCJKBreak {
-                            // Both non-CJK letters - don't break
-                            isBreakAfter = false
-                            penaltyAfter = MTBreakPenalty.never
-                        }
-                    }
-                }
-            }
+        func joinsWord(_ neighbor: Character) -> Bool {
+            joinsLetters(neighbor) || neighbor == "'" || neighbor == "-"
         }
 
-        return (isBreakBefore, isBreakAfter, penaltyBefore, penaltyAfter)
+        let joinsPrevious: Bool
+        if let prevChar {
+            joinsPrevious = joinsWord(prevChar)
+        } else if isFirstInAtom, let previous = prevElements.last {
+            switch previous.content {
+            case let .text(text):
+                joinsPrevious = text.last.map(joinsWord) ?? false
+            case .display:
+                joinsPrevious = char.isLetter && previous.originalAtom.type == .accent && isTextLetterAtom(previous.originalAtom)
+            default:
+                joinsPrevious = false
+            }
+        } else {
+            joinsPrevious = false
+        }
+
+        let joinsNext: Bool
+        if let nextChar {
+            joinsNext = joinsWord(nextChar)
+        } else if isLastInAtom, let nextAtom {
+            if nextAtom.type == .accent && isTextLetterAtom(nextAtom) {
+                joinsNext = char.isLetter
+            } else {
+                joinsNext = nextAtom.fontStyle == .roman && (nextAtom.nucleus.first.map(joinsLetters) ?? false)
+            }
+        } else {
+            joinsNext = false
+        }
+
+        return (punctBreakBefore && !joinsPrevious, punctBreakAfter && !joinsNext,
+                joinsPrevious ? MTBreakPenalty.never : punctPenaltyBefore,
+                joinsNext ? MTBreakPenalty.never : punctPenaltyAfter)
     }
 
     /// Determines if a character is a CJK (Chinese, Japanese, Korean) character

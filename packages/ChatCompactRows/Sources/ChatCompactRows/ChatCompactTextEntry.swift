@@ -3,6 +3,7 @@ import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import TelegramMedia
@@ -77,10 +78,16 @@ public enum ChatCompactTextEntry {
         public var draftGroups: [TypingDraftBlockGroup] = []
     }
 
+    private static let expandedMessages = Atomic<Set<MessageId>>(value: [])
+
+    public static func setExpanded(_ messageId: MessageId, _ value: Bool) {
+        _ = expandedMessages.modify { value ? $0.union([messageId]) : $0.subtracting([messageId]) }
+    }
+
     public static func richDocument(_ message: Message, entry: ChatHistoryEntry) -> RichDocument? {
         guard let attribute = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first else { return nil }
         let draft = message.attributes.first(where: { $0 is TypingDraftMessageAttribute }) as? TypingDraftMessageAttribute
-        let expanded = attribute.fullInstantPage.flatMap { ChatCompactRowsHooks.shared.isRichShowMoreExpanded(message.id) ? $0 : nil }
+        let expanded = expandedMessages.with({ $0.contains(message.id) }) ? attribute.fullInstantPage : nil
         if case let .complete(language)? = entry.additionalData.translate {
             if let translated = message.translationAttribute(toLang: language)?.instantPage {
                 return .init(page: translated, showsMore: false, streaming: draft != nil)

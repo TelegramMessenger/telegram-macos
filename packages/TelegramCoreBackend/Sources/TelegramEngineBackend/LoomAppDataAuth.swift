@@ -131,12 +131,6 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
     }
 
-    public static func stateAfterSendCodeTimeout(_ state: State) -> State {
-        var state = state
-        state.locked = false
-        return state
-    }
-
     public static func renderNeedsLoginToken(_ state: State) -> Bool {
         state.tokenAvailable && state.qrEnabled && state.tokenResult == nil
     }
@@ -1011,23 +1005,20 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         stepRequestDisposable.set(nil)
         updateState { $0.locked = true }
         let signal = sendAuthorizationCode(accountManager: accountManager, account: account, phoneNumber: phoneNumber, apiId: hooks.apiId, apiHash: hooks.apiHash, pushNotificationConfiguration: nil, firebaseSecretStream: .never(), syncContacts: false, forcedPasswordSetupNotice: { _ in nil })
-            |> mapError(Optional.init)
-            |> timeout(20, queue: Queue.mainQueue(), alternate: .fail(nil))
+            |> timeout(20, queue: Queue.mainQueue(), alternate: .fail(.timeout))
             |> deliverOnMainQueue
 
         actionDisposable.set(signal.start(next: { [weak self] result in
             self?.modifyState(Self.stateAfterSentCode)
             if case let .sentCode(nextAccount) = result { self?.account = nextAccount }
-        }, error: { [weak self] error in
-            guard let self else { return }
-            if let error {
-                self.updateState { $0.error = error; $0.locked = false }
-            } else {
-                self.modifyState(Self.stateAfterSendCodeTimeout)
-                self.publishPrompt("connectionError", value: phoneNumber)
-            }
-        }))
+        }, error: { [weak self] in self?.receiveSendCodeError($0, phoneNumber: phoneNumber) }))
         _ = engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: SystemLanguage.current.code).start()
+    }
+
+    func receiveSendCodeError(_ error: AuthorizationCodeRequestError, phoneNumber: String) {
+        let isUnreachable = error == .timeout
+        updateState { $0.error = isUnreachable ? nil : error; $0.locked = false }
+        if isUnreachable { publishPrompt("connectionError", value: phoneNumber) }
     }
 
     private func parsePasskeyData(_ passkeyDataString: String) -> PasskeyChallengeData? {

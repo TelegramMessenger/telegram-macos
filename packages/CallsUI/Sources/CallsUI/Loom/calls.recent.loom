@@ -11,6 +11,7 @@ meta barHeight = 0
 requires account
 
 import calls
+import dates from "telegram:dates"
 import scroll
 import account
 import ui
@@ -26,38 +27,11 @@ state boxMenu = ["image": "icon.chatActions", "label": "VoiceOver.Common.More"]
 let phoneMissed = 0
 let phoneBusy = 3
 
-func weekdayShort(weekday) = l10n(["Weekday.ShortSunday", "Weekday.ShortMonday", "Weekday.ShortTuesday", "Weekday.ShortWednesday", "Weekday.ShortThursday", "Weekday.ShortFriday", "Weekday.ShortSaturday"][weekday - 1])
-func numericDateSeparator(pattern) = contains(pattern, ".") ? "." : (contains(pattern, "/") ? "/" : (contains(pattern, "-") ? "-" : "."))
-func numericDate(p, locale) {
-    let pattern = datePattern("MdY", locale)
-    let sep = numericDateSeparator(pattern)
-    let yy = padStart(str(p.year % 100), 2, "0")
-    return contains(pattern, "M" + sep + "d")
-        ? str(p.month) + sep + str(p.day) + sep + yy
-        : str(p.day) + sep + padStart(str(p.month), 2, "0") + sep + yy
-}
-func clockTime(p, locale) {
-    let minutes = padStart(str(p.minute), 2, "0")
-    let hour12 = p.hour % 12 == 0 ? 12 : p.hour % 12
-    return uses12HourClock(locale)
-        ? str(hour12) + ":" + minutes + (p.hour < 12 ? " AM" : " PM")
-        : padStart(str(p.hour), 2, "0") + ":" + minutes
-}
-func daysInYear(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365
-func dayDiff(p, q) = p.dayOfYear - q.dayOfYear - (p.year == q.year ? 0 : p.year + 1 == q.year ? daysInYear(p.year) : 1000)
-func messageListDate(ts, now, locale, zone) {
-    let p = dateParts(ts, zone)
-    let n = dateParts(floor(now), zone)
-    let diff = dayDiff(p, n)
-    return diff == 0 ? clockTime(p, locale)
-        : diff < 0 && diff > -7 ? weekdayShort(p.weekday)
-        : numericDate(p, locale)
-}
 func callWhen(ts, now, locale, zone) {
     let p = dateParts(ts, zone)
     let n = dateParts(floor(now), zone)
-    let diff = dayDiff(p, n)
-    let time = clockTime(p, locale)
+    let diff = dates.dayDiff(p, n)
+    let time = dates.clock(p, dates.style(locale))
     return diff == 0 ? time
         : diff == -1 ? l10n("Time.YesterdayAt", time)
         : p.year == n.year ? l10n("Time.PreciseMediumDate_m" + str(p.month), str(p.day), time)
@@ -152,7 +126,7 @@ on deleteGroup(group) {
     }
 }
 on newCall() { if data.ready { calls.newConference() } }
-on boxMenu() { ui.menu("boxMenuAction", [["title": l10n("CallSettings.Title"), "id": "settings", "icon": "menu_settings"]]) }
+on boxMenu() { ui.menu("boxMenuAction", [["title": l10n("CallSettings.Title"), "id": "settings", "icon": "menu_gear"]]) }
 on boxMenuAction(id) { if id == "settings" { ui.open("calls.settings") } }
 on willDisappear() { pending = ""; time.cancelAwaits() }
 on callFailed(code) {
@@ -171,7 +145,7 @@ component CallRow(c, separator, groupLabel, missedLabel, outgoingLabel, incoming
     let display = callDisplay(c)
     CallListRow(id: c.id, call: c, avatar: c.avatar, title: display.title, failed: display.failed, outgoing: c.outgoing,
                 status: callStatus(c, display.failed, display.durationSeconds, groupLabel, missedLabel, outgoingLabel, incomingLabel),
-                date: messageListDate(c.timestamp, now, nil, nil), when: callWhen(c.timestamp, now, nil, nil), pending: pending == c.id, divider: separator,
+                date: dates.messageListDateIn(c.timestamp, now, nil, nil), when: callWhen(c.timestamp, now, nil, nil), pending: pending == c.id, divider: separator,
                 leftMark: display.leftMark, leftMarkWidth: display.leftMarkWidth, mark: display.mark, markWidth: display.markWidth,
                 trust: display.trust, deleteLabel: deleteLabel)
 }

@@ -16,7 +16,6 @@ import TelegramUtils
 import FoundationUtils; import Colors
 @testable import ChatUI
 
-// Needs the row pins of LoomDesktop's surface (rowPinRows reports the photos); moved here as it was.
 extension ChatHistoryMediaModeTests {
     func testMidRunSplitKeepsThePhotoWithTheNewestPartAndMovesItWithItsRows() throws {
         UITestBootstrap.install()

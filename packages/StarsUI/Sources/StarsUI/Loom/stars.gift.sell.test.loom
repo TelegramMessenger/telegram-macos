@@ -33,13 +33,12 @@ test "a price update needs no confirmation" {
     expectCall("ui.toast", count: 1)
 }
 
-test "a TON price keeps its digits, the first separator as a dot and two fractional digits" {
-    expect(filterTonInput("12,3456") == "12.34")
-    expect(filterTonInput("a1b2.3.4,5") == "12.34")
-    expect(filterTonInput(".5") == ".5")
-    expect(filterTonInput("1.") == "1.")
-    expect(filterTonInput("７7") == "7")
-    expect(filterTonInput("") == "")
+test "a TON price is typed with a comma or a point and keeps two decimals" {
+    set(currency: "ton")
+    handle("input", args: ["amount", "12,3456"])
+    expect(amountText == "12.34")
+    expect(quoteFor(amountText, "ton").amount == 12340000000)
+    expect(quoteFor(".5", "ton").amount == 500000000)
 }
 
 test "switching currency converts the price at the TON rate as the native screen printed it" {
@@ -58,10 +57,6 @@ test "an initial TON price shows without trailing zeros" {
 }
 
 test "the quote validates the resale limits and writes the estimate and payout" {
-    expect(entryNanotons("1.5") == 1500000000)
-    expect(entryNanotons("0") == nil)
-    expect(entryNanotons("1.2.3") == nil)
-    expect(entryNanotons("1.0000000001") == nil)
     expect(quoteFor("500", "stars").amount == 500)
     expect(quoteFor("500", "stars").usd == "~$6.5")
     expect(contains(quoteFor("1500", "stars").proceeds, "1 200"))

@@ -97,6 +97,12 @@ final class LoomModelPreviewTests: XCTestCase {
         }
     }
 
+    func testWhatIsBehindTheViewShowsAroundTheModel() throws {
+        let (view, _) = try liveView(isViewer: false)
+        XCTAssertEqual(view.view.backgroundToken, "clear")
+        XCTAssertEqual(value("backdrop", in: view), "#00000000")
+    }
+
     func testFirstRenderIsReportedOnceAndOnlyForTheShownModel() throws {
         let (view, model) = try liveView()
         var reports: [Int] = []
@@ -138,6 +144,16 @@ final class LoomModelPreviewTests: XCTestCase {
         XCTAssertEqual(interactions, [true, false, true, false, true, false])
         XCTAssertNotNil(input.dispatchLocal(event(.mouseDragged, 80, 80, in: view)))
         XCTAssertFalse(view.press(event(.mouseDown, 50, 50, in: view)))
+    }
+
+    func testAClickCountsWhenTheEndOfThePressGivesTheViewBack() throws {
+        let view = try liveView(isViewer: false).view
+        var clicks = 0
+        view.onClick = { clicks += 1 }
+        view.onInteraction = { [weak view] in if !$0 { view?.onClick = nil } }
+        XCTAssertTrue(view.press(event(.mouseDown, 50, 50, in: view)))
+        XCTAssertNil(input.dispatchLocal(event(.mouseUp, 50, 50, in: view)))
+        XCTAssertEqual(clicks, 1)
     }
 
     func testTheViewerZoomsAndResetsAndABubbleLeavesTheWheelToTheChat() throws {

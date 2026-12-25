@@ -129,12 +129,24 @@ public enum AppLibrary {
             screen.analyticsScreen = value
             Analytics.shared.screens.show(ObjectIdentifier(screen), screen: value)
         }
+        libraries.implementAction("app.shareImage") { args, call in
+            guard args.count == 4, let context = account(call), let window = window(call), let text = args[3].asString, text.utf8.count <= 4096 else { return }
+            _ = renderImage(args, call) { image in
+                guard let file = image.flatMap(writePNG) else { return }
+                AppHooks.shareQrCode(context, path: file.path, link: text, window: window)
+            }
+        }
         accountAction("ui.pickFolder") { context, args, call in
             guard let event = args.first?.asString else { return }
             FeatureFilePanelsHooks.selectFolder(for: context.window) { path in
                 guard !path.isEmpty else { return }
                 call.send(event, [.record(["path": .string(path)])])
             }
+        }
+        accountAction("app.pickQuickReaction") { context, args, call in
+            guard let id = args.first?.text, let anchor = (call.origin as? LoomView)?.popoverAnchor(id: id) else { return }
+            let picked: (TelegramMediaFile) -> Void = { call.send("reactionPicked", [$0.stickerText.map(Value.string) ?? .null, .int(Int($0.fileId.id))]) }
+            LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("reaction")], native: ["reactionCallback": picked])
         }
         accountAction("ui.pickCalendarDay") { context, args, call in
             guard args.count == 3, let view = call.origin as? LoomView, let anchor = view.element(id: args[1].text) else { return }
@@ -254,6 +266,18 @@ public enum AppLibrary {
             let origin = (call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peer)
             LoomScreens.open("statistics.message", context: context, state: ["peerId": .string(parts[1]), "postId": args[0], "isStory": .bool(parts[0] == "story")], native: ["analyticsContext": origin], presentation: .push)
         }
+        accountAction("navigate.forward") { context, args, call in
+            let parts = args.first?.text.split(separator: ":").map(String.init) ?? []
+            guard parts.count >= 3, let peer = Int64(parts[1]).map(PeerId.init) else { return }
+            let origin = (call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peer)
+            let lifetime = origin.beginPresentation()
+            defer { lifetime.end() }
+            if parts[0] == "message", parts.count == 4, let namespace = Int32(parts[2]), let id = Int32(parts[3]) {
+                context.pushChat(peer, focus: .init(messageId: MessageId(peerId: peer, namespace: namespace, id: id)), analyticsContext: origin)
+            } else if parts[0] == "story", parts.count == 3, let id = Int32(parts[2]) {
+                ChatUIHooks.shared.showSingleStory(context, .init(peerId: peer, id: id), nil, nil, origin)
+            }
+        }
         accountAction("navigate.giftStore") { context, args, call in
             guard let giftId = args.first.flatMap({ LoomAppData.integer($0) }), let window = window(call) else { return }
             _ = (context.engine.payments.cachedStarGifts() |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak window] gifts in
@@ -343,6 +367,7 @@ public enum AppLibrary {
             guard args.count == 3, let value = args[0].asDouble, value.isFinite, let precision = args[2].asInt, (0...9).contains(precision) else { return .null }
             return .string(formatFiatValue(value, currencySymbol: args[1].text, maxDecimalPositions: precision))
         }
+        libraries.implementAction("app.exportTheme") { args, _ in AppTheme.export(named: args.first?.asString) }
         libraries.implementAction("app.levelHaptic") { _, _ in Platform.current.haptics.perform(.levelChange, performanceTime: .default) }
         libraries.implement("format.currency") { args in
             guard args.count == 2, let amount = args[0].asInt else { return .null }

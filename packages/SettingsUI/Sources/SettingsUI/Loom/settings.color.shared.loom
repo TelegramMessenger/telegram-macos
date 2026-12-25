@@ -1,3 +1,5 @@
+import shades from "telegram:colors"
+
 func hexDigit(text, i) = indexOf("0123456789ABCDEF", upper(substring(text, i, i + 1)))
 func hexComponents(color) = map([1, 3, 5], i => (hexDigit(color, i) * 16 + hexDigit(color, i + 1)) / 255)
 
@@ -6,20 +8,4 @@ func colorLightness(color) {
     return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 }
 
-func hueOf(rgb, top, low) {
-    let chroma = top - low
-    let sector = chroma == 0 ? 0
-        : top == rgb[0] ? (rgb[2] == low ? 1 - (top - rgb[1]) / chroma : 5 + (top - rgb[2]) / chroma)
-        : top == rgb[1] ? (rgb[2] == low ? 1 + (top - rgb[0]) / chroma : 3 - (top - rgb[2]) / chroma)
-        : rgb[0] == low ? 3 + (top - rgb[1]) / chroma : 5 - (top - rgb[0]) / chroma
-    return sector / 6 * 360
-}
-func hueKey(color) {
-    let rgb = hexComponents(color)
-    let top = max(rgb[0], max(rgb[1], rgb[2]))
-    let low = min(rgb[0], min(rgb[1], rgb[2]))
-    let hue = hueOf(rgb, top, low)
-    return "VoiceOver.Color." + (top == 0 || (top - low) / top < 0.15 ? (top < 0.25 ? "Black" : top > 0.85 ? "White" : "Gray")
-        : hue < 15 ? "Red" : hue < 42 ? "Orange" : hue < 70 ? "Yellow" : hue < 165 ? "Green" : hue < 195 ? "Cyan"
-        : hue < 250 ? "Blue" : hue < 290 ? "Violet" : hue < 345 ? "Pink" : "Red")
-}
+func hueKey(color) = shades.nameKey(hexComponents(color))

@@ -131,17 +131,43 @@ public struct ContentFilter: Hashable, Codable {
                 var bytes = span.mutableBytes
                 var words = MutableSpan<UInt32>(mutating: &bytes)
                 let rowWords = bytesPerRow >> 2
+                let half = SIMD4<UInt32>(repeating: 512)
                 if isMono {
-                    Self.applyMonoAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords,
-                                          wB: UInt32(wBB), wG: UInt32(wGB), wR: UInt32(wRB))
+                    let wB = UInt32(wBB), wG = UInt32(wGB), wR = UInt32(wRB)
+                    let mB = SIMD4<UInt32>(repeating: wB), mG = SIMD4<UInt32>(repeating: wG), mR = SIMD4<UInt32>(repeating: wR)
+                    Self.applyAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords, simd: { b, g, r in
+                        let y = (b &* mB &+ g &* mG &+ r &* mR &+ half) &>> 10
+                        return y | (y &<< 8) | (y &<< 16)
+                    }, scalar: { b, g, r in
+                        let y = (b &* wB &+ g &* wG &+ r &* wR &+ 512) &>> 10
+                        return y | (y &<< 8) | (y &<< 16)
+                    })
                 } else if isDiag {
-                    Self.applyDiagAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords,
-                                          wB: UInt32(wBB), wG: UInt32(wGG), wR: UInt32(wRR))
+                    let wB = UInt32(wBB), wG = UInt32(wGG), wR = UInt32(wRR)
+                    let mB = SIMD4<UInt32>(repeating: wB), mG = SIMD4<UInt32>(repeating: wG), mR = SIMD4<UInt32>(repeating: wR)
+                    Self.applyAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords, simd: { b, g, r in
+                        ((b &* mB &+ half) &>> 10) | (((g &* mG &+ half) &>> 10) &<< 8) | (((r &* mR &+ half) &>> 10) &<< 16)
+                    }, scalar: { b, g, r in
+                        ((b &* wB &+ 512) &>> 10) | (((g &* wG &+ 512) &>> 10) &<< 8) | (((r &* wR &+ 512) &>> 10) &<< 16)
+                    })
                 } else {
-                    Self.applyMatrixAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords,
-                                            wBB: UInt32(wBB), wBG: UInt32(wBG), wBR: UInt32(wBR),
-                                            wGB: UInt32(wGB), wGG: UInt32(wGG), wGR: UInt32(wGR),
-                                            wRB: UInt32(wRB), wRG: UInt32(wRG), wRR: UInt32(wRR))
+                    let uBB = UInt32(wBB), uBG = UInt32(wBG), uBR = UInt32(wBR)
+                    let uGB = UInt32(wGB), uGG = UInt32(wGG), uGR = UInt32(wGR)
+                    let uRB = UInt32(wRB), uRG = UInt32(wRG), uRR = UInt32(wRR)
+                    let mBB = SIMD4<UInt32>(repeating: uBB), mBG = SIMD4<UInt32>(repeating: uBG), mBR = SIMD4<UInt32>(repeating: uBR)
+                    let mGB = SIMD4<UInt32>(repeating: uGB), mGG = SIMD4<UInt32>(repeating: uGG), mGR = SIMD4<UInt32>(repeating: uGR)
+                    let mRB = SIMD4<UInt32>(repeating: uRB), mRG = SIMD4<UInt32>(repeating: uRG), mRR = SIMD4<UInt32>(repeating: uRR)
+                    Self.applyAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords, simd: { b, g, r in
+                        let ob = (b &* mBB &+ g &* mGB &+ r &* mRB &+ half) &>> 10
+                        let og = (b &* mBG &+ g &* mGG &+ r &* mRG &+ half) &>> 10
+                        let or = (b &* mBR &+ g &* mGR &+ r &* mRR &+ half) &>> 10
+                        return ob | (og &<< 8) | (or &<< 16)
+                    }, scalar: { b, g, r in
+                        let ob = (b &* uBB &+ g &* uGB &+ r &* uRB &+ 512) &>> 10
+                        let og = (b &* uBG &+ g &* uGG &+ r &* uRG &+ 512) &>> 10
+                        let or = (b &* uBR &+ g &* uGR &+ r &* uRR &+ 512) &>> 10
+                        return ob | (og &<< 8) | (or &<< 16)
+                    })
                 }
             } else {
                 Self.applyPackedSpan(&span, rowCount: rowCount, rowWidth: rowWidth, bytesPerRow: bytesPerRow,
@@ -156,13 +182,12 @@ public struct ContentFilter: Hashable, Codable {
 
     #if compiler(>=6.4) && _endian(little)
     @available(macOS 26.0, *)
-    private static func applyMonoAligned(_ words: inout MutableSpan<UInt32>, rowCount: Int, rowWidth: Int, rowWords: Int, wB: UInt32, wG: UInt32, wR: UInt32) {
+    @inline(__always)
+    private static func applyAligned(_ words: inout MutableSpan<UInt32>, rowCount: Int, rowWidth: Int, rowWords: Int,
+                                     simd: (SIMD4<UInt32>, SIMD4<UInt32>, SIMD4<UInt32>) -> SIMD4<UInt32>,
+                                     scalar: (UInt32, UInt32, UInt32) -> UInt32) {
         let maskFF = SIMD4<UInt32>(repeating: 0xff)
         let maskA = SIMD4<UInt32>(repeating: 0xff00_0000)
-        let half = SIMD4<UInt32>(repeating: 512)
-        let mulB = SIMD4<UInt32>(repeating: wB)
-        let mulG = SIMD4<UInt32>(repeating: wG)
-        let mulR = SIMD4<UInt32>(repeating: wR)
         let fastEnd = rowWidth & ~3
         for row in 0 ..< rowCount {
             let base = row &* rowWords
@@ -172,11 +197,7 @@ public struct ContentFilter: Hashable, Codable {
                 let p0 = words[i], p1 = words[i &+ 1], p2 = words[i &+ 2], p3 = words[i &+ 3]
                 if ((p0 | p1 | p2 | p3) & 0x00ff_ffff) != 0 {
                     let p = SIMD4<UInt32>(p0, p1, p2, p3)
-                    let b = p & maskFF
-                    let g = (p &>> 8) & maskFF
-                    let r = (p &>> 16) & maskFF
-                    let y = (b &* mulB &+ g &* mulG &+ r &* mulR &+ half) &>> 10
-                    let out = (p & maskA) | y | (y &<< 8) | (y &<< 16)
+                    let out = (p & maskA) | simd(p & maskFF, (p &>> 8) & maskFF, (p &>> 16) & maskFF)
                     words[i] = out[0]; words[i &+ 1] = out[1]; words[i &+ 2] = out[2]; words[i &+ 3] = out[3]
                 }
                 col &+= 4
@@ -184,87 +205,7 @@ public struct ContentFilter: Hashable, Codable {
             while col < rowWidth {
                 let i = base &+ col
                 let p = words[i]
-                let y = ((p & 0xff) &* wB &+ ((p &>> 8) & 0xff) &* wG &+ ((p &>> 16) & 0xff) &* wR &+ 512) &>> 10
-                words[i] = (p & 0xff00_0000) | y | (y &<< 8) | (y &<< 16)
-                col &+= 1
-            }
-        }
-    }
-
-    @available(macOS 26.0, *)
-    private static func applyDiagAligned(_ words: inout MutableSpan<UInt32>, rowCount: Int, rowWidth: Int, rowWords: Int, wB: UInt32, wG: UInt32, wR: UInt32) {
-        let maskFF = SIMD4<UInt32>(repeating: 0xff)
-        let maskA = SIMD4<UInt32>(repeating: 0xff00_0000)
-        let half = SIMD4<UInt32>(repeating: 512)
-        let mulB = SIMD4<UInt32>(repeating: wB)
-        let mulG = SIMD4<UInt32>(repeating: wG)
-        let mulR = SIMD4<UInt32>(repeating: wR)
-        let fastEnd = rowWidth & ~3
-        for row in 0 ..< rowCount {
-            let base = row &* rowWords
-            var col = 0
-            while col < fastEnd {
-                let i = base &+ col
-                let p0 = words[i], p1 = words[i &+ 1], p2 = words[i &+ 2], p3 = words[i &+ 3]
-                if ((p0 | p1 | p2 | p3) & 0x00ff_ffff) != 0 {
-                    let p = SIMD4<UInt32>(p0, p1, p2, p3)
-                    let ob = ((p & maskFF) &* mulB &+ half) &>> 10
-                    let og = (((p &>> 8) & maskFF) &* mulG &+ half) &>> 10
-                    let or = (((p &>> 16) & maskFF) &* mulR &+ half) &>> 10
-                    let out = (p & maskA) | ob | (og &<< 8) | (or &<< 16)
-                    words[i] = out[0]; words[i &+ 1] = out[1]; words[i &+ 2] = out[2]; words[i &+ 3] = out[3]
-                }
-                col &+= 4
-            }
-            while col < rowWidth {
-                let i = base &+ col
-                let p = words[i]
-                let ob = ((p & 0xff) &* wB &+ 512) &>> 10
-                let og = (((p &>> 8) & 0xff) &* wG &+ 512) &>> 10
-                let or = (((p &>> 16) & 0xff) &* wR &+ 512) &>> 10
-                words[i] = (p & 0xff00_0000) | ob | (og &<< 8) | (or &<< 16)
-                col &+= 1
-            }
-        }
-    }
-
-    @available(macOS 26.0, *)
-    private static func applyMatrixAligned(_ words: inout MutableSpan<UInt32>, rowCount: Int, rowWidth: Int, rowWords: Int,
-                                           wBB: UInt32, wBG: UInt32, wBR: UInt32, wGB: UInt32, wGG: UInt32, wGR: UInt32, wRB: UInt32, wRG: UInt32, wRR: UInt32) {
-        let maskFF = SIMD4<UInt32>(repeating: 0xff)
-        let maskA = SIMD4<UInt32>(repeating: 0xff00_0000)
-        let half = SIMD4<UInt32>(repeating: 512)
-        let mBB = SIMD4<UInt32>(repeating: wBB), mBG = SIMD4<UInt32>(repeating: wBG), mBR = SIMD4<UInt32>(repeating: wBR)
-        let mGB = SIMD4<UInt32>(repeating: wGB), mGG = SIMD4<UInt32>(repeating: wGG), mGR = SIMD4<UInt32>(repeating: wGR)
-        let mRB = SIMD4<UInt32>(repeating: wRB), mRG = SIMD4<UInt32>(repeating: wRG), mRR = SIMD4<UInt32>(repeating: wRR)
-        let fastEnd = rowWidth & ~3
-        for row in 0 ..< rowCount {
-            let base = row &* rowWords
-            var col = 0
-            while col < fastEnd {
-                let i = base &+ col
-                let p0 = words[i], p1 = words[i &+ 1], p2 = words[i &+ 2], p3 = words[i &+ 3]
-                if ((p0 | p1 | p2 | p3) & 0x00ff_ffff) != 0 {
-                    let p = SIMD4<UInt32>(p0, p1, p2, p3)
-                    let b = p & maskFF
-                    let g = (p &>> 8) & maskFF
-                    let r = (p &>> 16) & maskFF
-                    let ob = (b &* mBB &+ g &* mGB &+ r &* mRB &+ half) &>> 10
-                    let og = (b &* mBG &+ g &* mGG &+ r &* mRG &+ half) &>> 10
-                    let or = (b &* mBR &+ g &* mGR &+ r &* mRR &+ half) &>> 10
-                    let out = (p & maskA) | ob | (og &<< 8) | (or &<< 16)
-                    words[i] = out[0]; words[i &+ 1] = out[1]; words[i &+ 2] = out[2]; words[i &+ 3] = out[3]
-                }
-                col &+= 4
-            }
-            while col < rowWidth {
-                let i = base &+ col
-                let p = words[i]
-                let b = p & 0xff, g = (p &>> 8) & 0xff, r = (p &>> 16) & 0xff
-                let ob = (b &* wBB &+ g &* wGB &+ r &* wRB &+ 512) &>> 10
-                let og = (b &* wBG &+ g &* wGG &+ r &* wRG &+ 512) &>> 10
-                let or = (b &* wBR &+ g &* wGR &+ r &* wRR &+ 512) &>> 10
-                words[i] = (p & 0xff00_0000) | ob | (og &<< 8) | (or &<< 16)
+                words[i] = (p & 0xff00_0000) | scalar(p & 0xff, (p &>> 8) & 0xff, (p &>> 16) & 0xff)
                 col &+= 1
             }
         }

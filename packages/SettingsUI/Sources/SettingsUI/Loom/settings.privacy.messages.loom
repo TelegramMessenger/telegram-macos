@@ -161,9 +161,11 @@ component MessageOptionsPage(sections: [PageSection]) {
             if selection != nil {
                 VStack(spacing: 0, alignment: .leading) {
                     inline for section, i in sections {
-                        SettingsSection(section: section, gap: 0, first: i == 0) {
-                            slot row(r) { slot row(r) {} }
-                        }.margin(top: section.hidden == true ? 0 : i == 0 ? 8 : i == 1 ? 0 : 6)
+                        VStack(spacing: 0, alignment: .leading) {
+                            SettingsSection(section: section, gap: 0, first: i == 0) {
+                                slot row(r) { slot row(r) {} }
+                            }
+                        }.fillWidth().margin(top: section.hidden == true ? 0 : i == 0 ? 8 : i == 1 ? 0 : 6)
                     }
                     content
                 }.fillWidth()
@@ -229,7 +231,7 @@ component MessageOptions() {
 if groupedCharges {
     ChromeFill {
         VStack(spacing: 0) {
-            MessageOptions().grow()
+            ZStack { MessageOptions() }.fillWidth().grow()
             if selection != nil {
                 let canEdit = contactsAvailable()
                 AlertActions(ok: l10n(canEdit ? "Modal.Save" : "Modal.Done"), confirm: canEdit ? ["text": l10n("Modal.Cancel"), "isThird": false] : nil)
