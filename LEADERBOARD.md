@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 1658 | Legend | 30 | 18 | – |
 | 24 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
 | 25 | [@shttrkk](https://github.com/shttrkk) | 1588 | Legend | 45 | 16 | 21 |
-| 26 | [@TinyFrontier](https://github.com/TinyFrontier) | 1496 | Legend | 23 | 15 | – |
+| 26 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 27 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 28 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 29 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
@@ -78,8 +78,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 40 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 41 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 42 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
-| 43 | [@vezmenov](https://github.com/vezmenov) | 866 | Legend | 24 | 6 | – |
+| 42 | [@vezmenov](https://github.com/vezmenov) | 904 | Legend | 25 | 6 | – |
+| 43 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 842 | Legend | 20 | 10 | 9 |
 | 45 | [@v0id-core](https://github.com/v0id-core) | 814 | Legend | 35 | 6 | 16 |
 | 46 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
