@@ -1,7 +1,8 @@
 import Foundation
 import XCTest
 import TelegramTheme
-import LoomUI; import PlatformServices
+import LoomUI
+import PlatformServices
 import SwiftSignalKit
 @testable import HostedRows
 
