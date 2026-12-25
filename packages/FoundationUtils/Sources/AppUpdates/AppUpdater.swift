@@ -117,7 +117,7 @@ public final class AppUpdater {
         let manager = FileManager.default, folder = installation.unpacked
         try? manager.removeItem(at: folder)
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        let contents = try UpdateArchive.unpack(installation.archive, into: folder, program: installation.program)
+        let contents = try UpdateArchive.unpack(installation.archive.lastPathComponent, into: folder, program: installation.program)
         installation.prepare(build: item.build, root: contents.root, files: contents.files)
         ready = item
         end(.ready(item))

@@ -33,7 +33,7 @@ enum UpdateArchive {
         return length == item.length && verifier.isValid
     }
 
-    static func unpack(_ archive: URL, into folder: URL, program: String) throws -> (root: URL, files: [String]) {
+    static func unpack(_ archive: String, into folder: URL, program: String) throws -> (root: URL, files: [String]) {
         let process = Process()
         #if os(Windows)
         let system = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
@@ -43,7 +43,7 @@ enum UpdateArchive {
         process.environment = ["PATH": "/usr/bin:/bin"]
         #endif
         process.currentDirectoryURL = folder
-        process.arguments = ["-x", "-f", archive.path]
+        process.arguments = ["-x", "-f", "../" + archive]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

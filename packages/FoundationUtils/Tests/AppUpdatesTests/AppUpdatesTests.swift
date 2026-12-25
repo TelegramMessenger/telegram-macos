@@ -95,15 +95,15 @@ final class AppUpdatesTests: XCTestCase {
         if let source { try manager.copyItem(at: source, to: root.appendingPathComponent(program)) }
         #if os(Windows)
         let archive = scratch.appendingPathComponent("\(UUID().uuidString).zip")
-        try tar(["-a", "-c", "-f", archive.path, "-C", folder.path, "Telegram-test"])
+        try tar(["-a", "-c", "-f", "../" + archive.lastPathComponent, "Telegram-test"], in: folder)
         #else
         let archive = scratch.appendingPathComponent("\(UUID().uuidString).tar.gz")
-        try tar(["-c", "-z", "-f", archive.path, "-C", folder.path, "Telegram-test"])
+        try tar(["-c", "-z", "-f", "../" + archive.lastPathComponent, "Telegram-test"], in: folder)
         #endif
         return try Data(contentsOf: archive)
     }
 
-    private func tar(_ arguments: [String]) throws {
+    private func tar(_ arguments: [String], in folder: URL) throws {
         let process = Process()
         #if os(Windows)
         process.executableURL = URL(fileURLWithPath: (ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows") + "\\System32\\tar.exe")
@@ -111,6 +111,7 @@ final class AppUpdatesTests: XCTestCase {
         process.executableURL = URL(fileURLWithPath: manager.isExecutableFile(atPath: "/usr/bin/tar") ? "/usr/bin/tar" : "/bin/tar")
         #endif
         process.arguments = arguments
+        process.currentDirectoryURL = folder
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)
@@ -319,7 +320,8 @@ final class AppUpdatesTests: XCTestCase {
     }
 
     private func update(to behaviour: String) throws -> [String] {
-        let probe = Bundle(for: AppUpdatesTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent(program)
+        let bundle = Bundle(for: AppUpdatesTests.self).bundleURL, places = [bundle, bundle.deletingLastPathComponent()].map { $0.appendingPathComponent(program) }
+        let probe = try XCTUnwrap(places.first { manager.fileExists(atPath: $0.path) })
         try write(["build": "100", "behaviour": "starts", "stays": "mine"], to: app)
         try manager.copyItem(at: probe, to: app.appendingPathComponent(program))
         let archive = try pack(["build": "101", "behaviour": behaviour], program: probe), feedFile = scratch.appendingPathComponent("feed")
