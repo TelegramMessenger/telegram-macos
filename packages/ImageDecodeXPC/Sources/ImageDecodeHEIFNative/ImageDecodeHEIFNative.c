@@ -1,6 +1,7 @@
 #include "ImageDecodeHEIFNative.h"
 
 #include <libavcodec/avcodec.h>
+#include <libavcodec/bsf.h>
 #include <libavutil/common.h>
 #include <libavutil/log.h>
 #include <libavutil/mem.h>
@@ -38,6 +39,18 @@ const AVCodec *avcodec_find_decoder(enum AVCodecID identifier) {
 }
 
 const AVCodec *avcodec_find_encoder(enum AVCodecID identifier) {
+    return NULL;
+}
+
+const AVBitStreamFilter *av_bsf_iterate(void **opaque) {
+    return NULL;
+}
+
+const AVBitStreamFilter *av_bsf_get_by_name(const char *name) {
+    return NULL;
+}
+
+const AVClass *ff_bsf_child_class_iterate(void **opaque) {
     return NULL;
 }
 
