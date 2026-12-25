@@ -4,6 +4,7 @@ import LoomAppKit
 #else
 import LoomNavigation
 import ThemeTestSupport
+import XCTest
 #endif
 import Foundation
 import InstantPageRendering
@@ -127,6 +128,7 @@ enum UITestBootstrap {
         Hosts.prepare()
         installTextQueries()
         LoomNavigation.LoomHostMotion.onNeedsFrame = { needsFrame = true }
+        XCTestObservationCenter.shared.addTestObserver(FrameRequests())
         #endif
         System.updateScaleFactor(2)
         System.liquidGlass = false
@@ -158,6 +160,10 @@ enum UITestBootstrap {
 
     #if !canImport(AppKit)
     static var needsFrame = false
+
+    private final class FrameRequests: NSObject, XCTestObservation {
+        func testCaseDidFinish(_ testCase: XCTestCase) { needsFrame = false }
+    }
 
     private static func installTextQueries() {
         guard let texts = LoomUIContext(theme: .light, localize: { $0 }).makeEnvironment() as? LoomSpanTextLayout else { preconditionFailure("The tests can't measure text") }
