@@ -118,8 +118,8 @@ if portableOnly {
     let ffmpeg = ["arm64", "x64"].map { root.appendingPathComponent("core-xprojects/ffmpeg/build/" + $0).path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavcodec/avcodec.h") }
     var tiles: [Target.Dependency] = []
     if let ffmpeg = ffmpeg {
-        let libraries = ["avcodec", "swresample", "avutil", "vpx", "opus", "dav1d"].map { LinkerSetting.linkedLibrary($0) }
-        let onLinux = ["openh264", "z", "stdc++", "m"].map { LinkerSetting.linkedLibrary($0, .when(platforms: [.linux])) }, onWindows = [LinkerSetting.linkedLibrary("bcrypt", .when(platforms: [.windows]))]
+        let libraries = ["avcodec", "avutil", "dav1d"].map { LinkerSetting.linkedLibrary($0) }
+        let onLinux = [LinkerSetting.linkedLibrary("m", .when(platforms: [.linux]))], onWindows = [LinkerSetting.linkedLibrary("bcrypt", .when(platforms: [.windows]))]
         package.targets += [
             .target(name: "ImageDecodeHEIFNative", cSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: [.unsafeFlags(["-L" + ffmpeg + "/lib"]), .unsafeFlags(["-Xlinker", "-Bsymbolic"], .when(platforms: [.linux]))] + libraries + onLinux + onWindows),
             .target(name: "ImageDecodeHEIFTiles", dependencies: ["ImageDecodeHEIF", "ImageDecodeHEIFNative"]),
@@ -136,9 +136,11 @@ if portableOnly {
         package.targets += [
             .target(name: "LoomMediaNative", cSettings: [.unsafeFlags(["-I" + root.appendingPathComponent("packages/Loom/Devkit/media/include").path])],
                     linkerSettings: [.unsafeFlags(["-L" + media]), .linkedLibrary("loom_media")] + ["ntdll", "userenv", "ws2_32", "dbghelp"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
-            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeHEIF", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg"] + tiles),
-            .testTarget(name: "ImageDecodeProcessTests", dependencies: ["ImageDecodeService", "ImageDecodeXPC", process, services, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + tiles),
+            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg"]),
+            .testTarget(name: "ImageDecodeProcessTests", dependencies: ["ImageDecodeService", "ImageDecodeXPC", process, services, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]),
         ]
+        package.targets.filter { $0.name == "ImageDecodeService" }.forEach { $0.dependencies += ["ImageDecodeHEIF"] + tiles }
+        package.targets.filter { $0.name == "ImageDecodeProcessTests" }.forEach { $0.dependencies += tiles }
     }
     #endif
 }

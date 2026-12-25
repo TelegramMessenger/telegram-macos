@@ -14,6 +14,33 @@ struct ImageDecodeHEIFDecoder {
     AVFrame *frame;
 };
 
+extern const AVCodec ff_hevc_decoder, ff_libdav1d_decoder;
+
+static const AVCodec *const codecs[] = {&ff_hevc_decoder, &ff_libdav1d_decoder};
+static const size_t codecCount = sizeof(codecs) / sizeof(*codecs);
+
+const AVCodec *av_codec_iterate(void **opaque) {
+    const uintptr_t next = (uintptr_t)*opaque;
+    if (next >= codecCount) {
+        return NULL;
+    }
+    *opaque = (void *)(next + 1);
+    return codecs[next];
+}
+
+const AVCodec *avcodec_find_decoder(enum AVCodecID identifier) {
+    for (size_t index = 0; index < codecCount; index++) {
+        if (codecs[index]->id == identifier) {
+            return codecs[index];
+        }
+    }
+    return NULL;
+}
+
+const AVCodec *avcodec_find_encoder(enum AVCodecID identifier) {
+    return NULL;
+}
+
 void image_decode_heif_close(ImageDecodeHEIFDecoder *decoder) {
     if (!decoder) {
         return;
@@ -26,8 +53,8 @@ void image_decode_heif_close(ImageDecodeHEIFDecoder *decoder) {
 
 ImageDecodeHEIFDecoder *image_decode_heif_open(bool av1, const uint8_t *configuration, size_t configurationSize, int64_t maximumPixels) {
     av_log_set_level(AV_LOG_QUIET);
-    const AVCodec *codec = avcodec_find_decoder_by_name(av1 ? "libdav1d" : "hevc");
-    if (!codec || configurationSize == 0 || configurationSize > 1 << 16) {
+    const AVCodec *codec = av1 ? &ff_libdav1d_decoder : &ff_hevc_decoder;
+    if (configurationSize == 0 || configurationSize > 1 << 16) {
         return NULL;
     }
     ImageDecodeHEIFDecoder *decoder = av_mallocz(sizeof(*decoder));

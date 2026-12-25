@@ -99,6 +99,15 @@ final class HEIFPictureTests: XCTestCase {
         XCTAssertNil(shown(HEIFWriter.tiles(columns: 32, rows: 33, width: 1024, height: 1056, side: 32).written()))
     }
 
+    func testThePictureAndItsTilesStayUnderTheLimits() {
+        XCTAssertEqual(shown(HEIFWriter.tiles(columns: 32, rows: 32, width: 1024, height: 1024, side: 32).written()), Shown(width: 1024, height: 1024))
+        XCTAssertEqual(shown(HEIFWriter.tiles(columns: 20, rows: 20, width: 10000, height: 10000, side: 500).written()), Shown(width: 10000, height: 10000))
+        XCTAssertNil(shown(HEIFWriter.tiles(columns: 20, rows: 20, width: 10001, height: 10000, side: 512).written()))
+        XCTAssertNil(shown(HEIFWriter.tiles(columns: 2, rows: 2, width: 8001, height: 8001, side: 8000).written()))
+        XCTAssertNil(shown(HEIFWriter.single(width: 65537, height: 1).written()))
+        XCTAssertNil(shown(HEIFWriter.single(width: 10001, height: 10000).written()))
+    }
+
     func testOnlyAnAlphaPictureOfTheSameSizeCountsAsAlpha() {
         var writer = HEIFWriter.single()
         writer.properties.append(HEIFWriter.auxiliary("urn:mpeg:hevc:2015:auxid:1"))
