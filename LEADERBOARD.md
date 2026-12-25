@@ -87,10 +87,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@KLFzx](https://github.com/KLFzx) | 799 | Legend | 17 | 7 | 3 |
 | 49 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 50 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 51 | [@waitmyhomie](https://github.com/waitmyhomie) | 754 | Legend | 21 | 3 | 147 |
-| 52 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 53 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
-| 54 | [@tkorsi](https://github.com/tkorsi) | 704 | Legend | 11 | 9 | 3 |
+| 51 | [@tkorsi](https://github.com/tkorsi) | 779 | Legend | 12 | 10 | 3 |
+| 52 | [@waitmyhomie](https://github.com/waitmyhomie) | 754 | Legend | 21 | 3 | 147 |
+| 53 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
+| 54 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 55 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 56 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
 | 57 | [@govbss-spec](https://github.com/govbss-spec) | 657 | Legend | 16 | 7 | 6 |
