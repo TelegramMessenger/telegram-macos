@@ -102,6 +102,49 @@ final class PlatformWebPTests: XCTestCase {
         XCTAssertEqual(digest(Data(encoded)), 0x201F_55A1_5915_92E2)
     }
 
+    func testAlphaOfNarrowAndRepeatingPictures() {
+        let shapes = [(1, 200), (2, 100), (3, 70), (200, 1), (5, 2), (4, 1), (40, 40), (300, 9)]
+        let digests = shapes.map { width, height -> [UInt64] in
+            [1, 2, 7, 61, 300].map { period in
+                var noise: UInt32 = 2_463_534_242, alpha = [UInt8]()
+                for index in 0 ..< width * height {
+                    noise ^= noise << 13
+                    noise ^= noise >> 17
+                    noise ^= noise << 5
+                    alpha.append(index < period || noise % 97 == 0 ? UInt8(noise >> 24) : alpha[index - period])
+                }
+                return digest(Data(WebPAlphaCoder.encode(alpha, width: width, height: height)))
+            }
+        }
+        XCTAssertEqual(digests, [
+            [0x62BD_8E18_C691_D4F7, 0xC321_2498_E415_2A24, 0xF586_830D_DE59_B17E, 0xAA0D_C6BE_F255_7577, 0xA75C_7293_A587_4DAF],
+            [0x3EE4_01FB_E9B9_F831, 0xC622_8172_9547_7448, 0x7217_90A0_C993_ECA2, 0xAA0D_C6BE_F255_7577, 0xA75C_7293_A587_4DAF],
+            [0xA03C_D7C2_90EC_58FE, 0x06DB_35FD_0E5B_F93F, 0x4CD4_A5B7_B9FB_9194, 0x7C7C_CABF_345D_D350, 0x1807_F875_87FA_FBEA],
+            [0xC8E8_C3CF_31CC_845A, 0x3F8B_F8A2_6D2A_3AD4, 0x66FC_2F45_CD6E_82AA, 0xAA0D_C6BE_F255_7577, 0xA75C_7293_A587_4DAF],
+            [0x120D_BB2D_71F2_6BE2, 0xCF8B_A739_2CE2_9A08, 0x3AA1_0C12_8912_D2EE, 0x49B8_4312_90FC_5D9F, 0x49B8_4312_90FC_5D9F],
+            [0xEDDE_1288_BBC9_8EE3, 0x02AD_A685_61C4_1727, 0x0350_4785_624D_D70A, 0x0350_4785_624D_D70A, 0x0350_4785_624D_D70A],
+            [0x62CE_E46A_E7A4_2576, 0x2EB9_B22F_A010_D3E0, 0x5594_E19F_1D8A_E1EF, 0xA455_79DC_7BE4_C25C, 0x1ABF_2148_90FC_5D8C],
+            [0xBAC4_CB61_9B5C_5E77, 0x11A7_119A_9F88_E68C, 0x19CA_BD6E_A175_5450, 0xD4AD_4119_9C43_3CDA, 0x95A4_EF40_A518_6252],
+        ])
+    }
+
+    func testLevelsKnowTheirLastPlaceAndTheirDetails() {
+        var noise: UInt32 = 2_463_534_242
+        for round in 0 ..< 2000 {
+            let levels = VP8Levels(VP8Block { _, _ in
+                noise ^= noise << 13
+                noise ^= noise >> 17
+                noise ^= noise << 5
+                return Int(noise >> 8) % 16 < round % 17 ? Int32(noise >> 20) - 2047 : 0
+            })
+            let used = (0 ..< 16).filter { levels.values[$0] != 0 }
+            XCTAssertEqual(levels.last, used.last ?? -1)
+            XCTAssertEqual(levels.hasValues, !used.isEmpty)
+            XCTAssertEqual(levels.detailCount, used.filter { $0 > 0 }.count)
+        }
+        XCTAssertFalse(VP8Levels.zero.hasValues)
+    }
+
     func testRefusesPicturesItCannotWrite() {
         let pixels = pixels(4, 4, .whole), short = PlatformPixels(premultipliedRGBA: pixels.premultipliedRGBA.dropLast())
         let foreign = PlatformPixels(premultipliedRGBA: pixels.premultipliedRGBA, colorSpace: .displayP3)

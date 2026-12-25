@@ -143,7 +143,7 @@ final class DateWithTimeTests: XCTestCase {
             ("9:30 am Freitag", "2026-12-25 09:30"), ("18:30 am Freitag", "2026-12-25 18:30"), ("18:30 am 25. Dezember", "2026-12-25 18:30"), ("18 Uhr am 25. Dezember", "2026-12-25 18:00"), ("5. Okt. 2027 um 9:05", "2027-10-05 09:05"),
         ], words: Self.de)
         XCTAssertEqual(found("Morgen um 18:30 ist Treffen", words: Self.de), ["Morgen um 18:30 = 2026-12-24 18:30"])
-        XCTAssertEqual(found("Morgen um 18 Uhr 30 Leute", words: Self.de), ["Morgen um 18 Uhr = 2026-12-24 18:00"])
+        XCTAssertEqual(found("Morgen um 18 Uhr 30 Leute", words: Self.de), [])
     }
 
     func testFrench() {
@@ -182,6 +182,102 @@ final class DateWithTimeTests: XCTestCase {
         check([("jutro o 18:30", "2026-12-24 18:30"), ("wczoraj o 9:00", "2026-12-22 09:00"), ("pojutrze o 9:00", "2026-12-25 09:00"), ("25 grudnia o 18:30", "2026-12-25 18:30"), ("piątek o 18:30", "2026-12-25 18:30")], words: try DateWords(language: "pl"))
     }
 
+    func testTheOwnDateFormatOfALanguage() throws {
+        for (language, cases, others) in [
+            ("vi", [("24 tháng 12 lúc 21:00", "2026-12-24 21:00"), ("5 tháng 3, 2028 lúc 9:05", "2028-03-05 09:05"), ("5 tháng 3 năm 2028 lúc 9:05", "2028-03-05 09:05"), ("24 tháng 12 18:30", "2026-12-24 18:30")], ["tháng 12 lúc 21:00", "tháng 3, 2028 lúc 9:00", "31 tháng 2 lúc 9:00", "24 tháng 13 lúc 9:00"]),
+            ("ko", [("12월 25일 18:30", "2026-12-25 18:30"), ("2028년 3월 5일 9:05", "2028-03-05 09:05"), ("12월 25일 오후 6:30", "2026-12-25 18:30")], ["12월 18:30", "13월 25일 18:30", "2월 30일 18:30"]),
+            ("ja", [("12月25日 18:30", "2026-12-25 18:30"), ("2028年3月5日 9:05", "2028-03-05 09:05"), ("18:30 12月25日", "2026-12-25 18:30")], ["12月 18:30", "13月25日 18:30", "2月30日 18:30", "112月25日 18:30", "明日 18:30 JSTに"]),
+            ("zh-hans", [("12月25日 18:30", "2026-12-25 18:30"), ("2028年3月5日 9:05", "2028-03-05 09:05")], ["12月 18:30", "2月30日 18:30"]),
+            ("zh-hant", [("12月25日 18:30", "2026-12-25 18:30"), ("2028年3月5日 9:05", "2028-03-05 09:05")], ["12月 18:30", "2月30日 18:30"]),
+            ("uz", [("25-dekabr soat 18:30", "2026-12-25 18:30"), ("5-mart, 2028 soat 9:05", "2028-03-05 09:05")], ["31-aprel soat 9:00"]),
+            ("he", [("25 בדצמבר בשעה 18:30", "2026-12-25 18:30"), ("5 במרץ 2028 בשעה 9:05", "2028-03-05 09:05")], ["31 באפריל בשעה 9:00"]),
+            ("hu", [("december 25. 18:30", "2026-12-25 18:30"), ("2028. március 5. 9:05", "2028-03-05 09:05")], ["április 31. 9:00"]),
+            ("kk", [("25 желтоқсан 18:30", "2026-12-25 18:30"), ("2028 ж. 5 наурыз 9:05", "2028-03-05 09:05")], ["31 сәуір 9:00"]),
+            ("lv", [("25. decembris 18:30", "2026-12-25 18:30"), ("2028. gada 5. marts 9:05", "2028-03-05 09:05")], ["31. aprīlis 9:00"]),
+            ("lt", [("gruodžio 25 d. 18:30", "2026-12-25 18:30"), ("2028 m. kovo 5 d. 9:05", "2028-03-05 09:05")], ["balandžio 31 d. 9:00"]),
+        ] {
+            let words = try DateWords(language: language)
+            check(cases, words: words)
+            for text in others { XCTAssertEqual(extractDatesWithTime(from: text, referenceDate: reference, words: words).map(\.range), [], text) }
+        }
+    }
+
+    func testTheWordBeforeTheTimeComesFromTheSystem() throws {
+        let words = try DateWords(language: "id")
+        check([("25 Desember pukul 18:30", "2026-12-25 18:30"), ("5 Maret 2028 pukul 09:05", "2028-03-05 09:05"), ("besok pukul 18.30", "2026-12-24 18:30"), ("besok pukul 9 pagi", "2026-12-24 09:00"), ("Jumat pukul 18:30", "2026-12-25 18:30")], words: words)
+        for text in ["besok pukul 9", "besok pukul 9.50", "besok sekitar 18:30"] { XCTAssertEqual(found(text, words: words), [], text) }
+    }
+
+    func testAWordForYesterdayAndTomorrowIsLeftAlone() throws {
+        let words = try DateWords(language: "hi")
+        for text in ["कल 18:30 बजे", "परसों 18:30"] { XCTAssertEqual(found(text, words: words), [], text) }
+        check([("आज 18:30", "2026-12-23 18:30"), ("25 दिसंबर 18:30", "2026-12-25 18:30")], words: words)
+        XCTAssertEqual(found("pasado mañana a las 9:00", words: Self.es), ["pasado mañana a las 9:00 = 2026-12-25 09:00"])
+    }
+
+    func testTheHalfOfTheDayBeforeTheTime() throws {
+        check([("25 December PM 6:30", "2026-12-25 18:30"), ("25 December, PM 6:30", "2026-12-25 18:30"), ("tomorrow am 9:30", "2026-12-24 09:30"), ("Tomorrow PM sync 10:30", "2026-12-24 10:30")])
+        check([("tomorrow pm at 6:30", "2026-12-24 18:30")], words: try DateWords(language: "en"))
+        check([("holnap du. 6:30", "2026-12-24 18:30"), ("holnap de. 12:30", "2026-12-24 00:30")], words: try DateWords(language: "hu"))
+        check([("yarın ÖS 6:30", "2026-12-24 18:30"), ("yarın ÖÖ 12:30", "2026-12-24 00:30")], words: try DateWords(language: "tr"))
+    }
+
+    func testAMIsAlsoAWord() throws {
+        for text in ["Tomorrow I am free at 12:30", "Friday I am busy at 12:30"] { XCTAssertEqual(found(text), [], text) }
+        for (language, cases, others) in [
+            ("de", [("Morgen am Bus 12:30", "2026-12-24 12:30"), ("Morgen am See 18:30", "2026-12-24 18:30"), ("12:30 am Freitag", "2026-12-25 12:30")], ["Treffen morgen 12:30 am Hauptbahnhof", "Morgen um 12 am See"]),
+            ("ro", [("mâine am la 12:30", "2026-12-24 12:30"), ("vineri am la 14:00", "2026-12-25 14:00"), ("mâine 12:30 am", "2026-12-24 00:30"), ("12:30 am vineri", "2026-12-25 00:30")], ["mâine 12:30 am dentist"]),
+            ("cy", [("25 Rhagfyr am 18:30", "2026-12-25 18:30")], ["yfory 12:30 am ginio"]),
+            ("hu", [("holnap de csak 12:30", "2026-12-24 12:30"), ("holnap de 12:30", "2026-12-24 12:30"), ("holnap 12:30 de.", "2026-12-24 00:30")], ["holnap 12:30 de nem biztos"]),
+        ] {
+            let words = try DateWords(language: language)
+            check(cases, words: words)
+            for text in others { XCTAssertEqual(found(text, words: words), [], text) }
+        }
+    }
+
+    func testAYearBeforeTheDateIsNotDropped() throws {
+        for (language, texts) in [
+            ("uz", ["2027-yil 25-dekabr 18:30"]), ("ja", ["2028年 3月5日 9:05", "2028年(令和10年)3月5日 9:05", "去年 12月25日 18:30"]), ("zh-hans", ["2028年 3月5日 9:05", "去年 12月25日 18:30"]),
+            ("hu", ["2028 március 5. 9:05", "2028-ban március 5. 9:05"]), ("ko", ["2028년도 3월 5일 9:05", "작년 12월 25일 18:30"]),
+        ] {
+            let words = try DateWords(language: language)
+            for text in texts { XCTAssertEqual(extractDatesWithTime(from: text, referenceDate: reference, words: words).map(\.range), [], text) }
+        }
+        XCTAssertEqual(found("december 25. Ma 18:30", words: try DateWords(language: "hu")), ["Ma 18:30 = 2026-12-23 18:30"])
+    }
+
+    func testANumberAfterTheHourCouldBeTheMinutes() throws {
+        for (language, cases, others) in [
+            ("fr", [("demain à 18 h 30", "2026-12-24 18:30"), ("demain à 18h30", "2026-12-24 18:30")], ["demain à 18 h 30 au café", "demain à 18 h 30 min", "demain à 18 h 30 personnes viennent"]),
+            ("ko", [("내일 오후 6시", "2026-12-24 18:00")], ["내일 오후 6시 30분", "내일 오후 6시 30분에 만나요", "내일 18시 30명"]),
+            ("ja", [("明日 18時", "2026-12-24 18:00")], ["明日 18時30分", "明日 18時 30分"]),
+            ("vi", [("ngày mai lúc 18 giờ 30", "2026-12-24 18:30")], ["ngày mai lúc 18 giờ 30 phút"]),
+            ("pt", [("amanhã às 18 horas", "2026-12-24 18:00")], ["amanhã às 18 horas e 30 minutos"]),
+            ("de", [("18 Uhr 25. Dezember", "2026-12-25 18:00")], ["morgen um 18 Uhr 5 im Café"]),
+        ] {
+            let words = try DateWords(language: language)
+            check(cases, words: words)
+            for text in others { XCTAssertEqual(extractDatesWithTime(from: text, referenceDate: reference, words: words).map(\.range), [], text) }
+        }
+    }
+
+    func testAnHourOfTheDayIsNotADuration() throws {
+        XCTAssertEqual(found("Завтра в 18 часов в 5 кабинете", words: try DateWords(language: "ru")), ["Завтра в 18 часов = 2026-12-24 18:00"])
+        let french = try DateWords(language: "fr")
+        XCTAssertEqual(found("Vendredi à 18 h à 5 euros", words: french), ["Vendredi à 18 h = 2026-12-25 18:00"])
+        for text in ["Demain à 20 h 30 au cinéma", "Demain à 18h 2 places pour le concert", "Demain à 18 h 30 min"] { XCTAssertEqual(found(text, words: french), [], text) }
+        XCTAssertEqual(found("Demain, départ dans 5 heures", words: french), ["dans 5 heures = 2026-12-23 17:00"])
+        XCTAssertEqual(found("12월 25일 오후 6시 30분에 만나요", words: try DateWords(language: "ko")), [])
+        let english = try DateWords(language: "en")
+        for text in ["in 5 hours", "Today I leave in 5 hours 2 friends come"] { XCTAssertEqual(found(text, words: english), ["in 5 hours = 2026-12-23 17:00"], text) }
+    }
+
+    func testCapitalLettersAfterTheTime() throws {
+        XCTAssertEqual(found("明日 18:30 JR新宿駅", words: try DateWords(language: "ja")), ["明日 18:30 = 2026-12-24 18:30"])
+        XCTAssertEqual(found("내일 18:30 CGV에서", words: try DateWords(language: "ko")), ["내일 18:30 = 2026-12-24 18:30"])
+    }
+
     func testWordsWithAnotherMeaningAreLeftAlone() {
         let texts = [
             (Self.de, ["Guten Morgen, 9:30 passt", "am Morgen um 9:30", "heute Morgen um 9 abends", "nächsten Freitag um 18:30", "jeden Freitag um 18 Uhr", "hier um 18:30", "hier 18 Uhr", "morgen um 9", "heute 3h Sport", "morgen um 24 Uhr", "31. April um 10:00", "morgen um 18:30 MEZ"]),
@@ -201,12 +297,12 @@ final class DateWithTimeTests: XCTestCase {
         XCTAssertEqual(found("tomorrow at 9 am 25 people", words: Self.fr), ["tomorrow at 9 am = 2026-12-24 09:00"])
     }
 
-    func testLongTextsAreFast() {
+    func testLongTextsAreFast() throws {
         let start = Date()
         for piece in ["tomorrow at ", "25 December ", "1.1.1.", "Friday, ", "18:30 ", "9        "] {
             _ = extractDatesWithTime(from: String(repeating: piece, count: 40_000 / piece.count), referenceDate: reference, words: Self.words)
         }
-        for (words, piece) in [(Self.de, "morgen um "), (Self.de, "18 Uhr "), (Self.fr, "le vendredi "), (Self.fr, "18h "), (Self.es, "mañana por la "), (Self.uk, "завтра о ")] {
+        for (words, piece) in [(Self.de, "morgen um "), (Self.de, "18 Uhr "), (Self.fr, "le vendredi "), (Self.fr, "18h "), (Self.es, "mañana por la "), (Self.uk, "завтра о "), (try DateWords(language: "ja"), "12月25日 "), (try DateWords(language: "hu"), "március 5. ")] {
             _ = extractDatesWithTime(from: String(repeating: piece, count: 40_000 / piece.count), referenceDate: reference, words: words)
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)

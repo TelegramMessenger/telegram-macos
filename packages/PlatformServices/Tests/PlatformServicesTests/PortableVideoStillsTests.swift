@@ -150,6 +150,22 @@ final class PortableVideoStillsTests: XCTestCase {
         XCTAssertEqual(answered, [0])
     }
 
+    func testAKeptCursorAsksTheNewCancelAndTheNewSkip() throws {
+        let session = try session(patterned())
+        let composition = try XCTUnwrap(session.composition(size: CGSize(width: 16, height: 8), transform: AffineTransform()))
+        let output = HeadlessPictures(), time = MediaTicks(index: 3, of: (1, 30))
+        let first = try XCTUnwrap(MediaPictures(composition, decoder, output, isCancelled: { true }))
+        XCTAssertThrowsError(try first.frame(at: time))
+        let second = try XCTUnwrap(MediaPictures(composition, decoder, output, isCancelled: { false }, after: first))
+        XCTAssertNotNil(second.firstCursor)
+        XCTAssertTrue(second.firstCursor === first.firstCursor)
+        XCTAssertNoThrow(try second.frame(at: time))
+        let quick = try XCTUnwrap(MediaPictures(composition, decoder, output, longestSkip: 0.25, after: second))
+        XCTAssertFalse(quick.firstCursor === second.firstCursor)
+        XCTAssertEqual(quick.firstCursor?.longestSkip, MediaTicks(edit: 0.25))
+        XCTAssertNoThrow(try quick.frame(at: time))
+    }
+
     func testOnlyAPortableSessionHasStills() throws {
         let session = try session(patterned())
         let composition = try XCTUnwrap(session.composition(size: CGSize(width: 16, height: 8), transform: AffineTransform()))

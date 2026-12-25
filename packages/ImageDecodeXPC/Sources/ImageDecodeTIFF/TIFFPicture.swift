@@ -187,7 +187,9 @@ public struct TIFFPicture {
         guard range.count > 4, file.bytes[range].starts(with: [0xff, 0xd8]) else { return nil }
         let marker: [UInt8] = [0xff, 0xd8, 0xff, 0xee, 0, 14, 0x41, 0x64, 0x6f, 0x62, 0x65, 0, 100, 0, 0, 0, 0, model == .ycc ? 1 : 0]
         let tables = directory.range(.jpegTables, in: file).map { file.bytes[$0.prefix(4096)].dropFirst(2).dropLast(2) } ?? []
-        var picture = marker + tables + file.bytes[range.dropFirst(2)]
+        var picture = marker
+        picture += tables
+        picture += file.bytes[range.dropFirst(2)]
         guard let header = ImageDecodeFileHeader(Data(picture)), header.width == cell.width, header.height <= cell.height else { return nil }
         header.hideBlocks(in: &picture, exceptFirstEXIF: false)
         return jpeg(picture, header.width, header.height)
@@ -229,7 +231,7 @@ public struct TIFFPicture {
     private func painter() -> TIFFPainter? {
         let levels = 1 << bits, range = directory.range(.profile, in: file)
         func profile(_ levels: Int) -> TIFFProfile? { range.flatMap { TIFFProfile(file.bytes[$0], levels: levels) } }
-        let scale = (0 ..< levels).map { UInt8(($0 * 510 + levels - 1) / (2 * (levels - 1))) }
+        let highest = levels - 1, scale = (0 ..< levels).map { level -> UInt8 in UInt8((level * 510 + highest) / (2 * highest)) }
         let blend: TIFFPainter.Blend = isPlanar || alpha == nil ? .opaque : alpha == .associated ? .associated : .unassociated
         let colors: TIFFPainter.Colors
         switch model {
