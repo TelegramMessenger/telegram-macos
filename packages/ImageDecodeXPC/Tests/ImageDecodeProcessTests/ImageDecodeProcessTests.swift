@@ -437,7 +437,6 @@ final class ImageDecodeProcessTests: XCTestCase {
         }
     }
 
-    #if os(Linux)
     func testNanoSVGIsUprightAndUsesTheRequestedCanvas() throws {
         let client = makeClient()
         let source = Data(#"<svg width="8" height="8"><path d="M0 0h8v2H0z"/></svg>"#.utf8)
@@ -522,19 +521,13 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
-    #endif
-
     func testRefusedAndDamagedPicturesAreNotRememberedAndTheHelperKeepsRunning() throws {
         let client = makeClient()
         let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
         let files = [PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
                      PictureSample.longPNG, PictureSample.largePNG, PictureSample.png + Data(count: 32 << 20)]
         var requests = files.map { ($0, ImageDecodeOptions()) }
-        #if os(Linux)
         requests += [ImageDecodeFormat.svg, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
-        #else
-        requests += [ImageDecodeFormat.svg, .svgNano, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
-        #endif
         requests += [PictureSample.png, PictureSample.jpeg].map { ($0, ImageDecodeOptions(format: .webP)) }
         requests += [(PictureSample.png, ImageDecodeOptions(frameIndex: 1)), (PictureSample.tiffPages, ImageDecodeOptions(frameIndex: 4)), (PictureSample.tiff, ImageDecodeOptions(format: .pluginPNG)), (PictureSample.png.dropLast(30), ImageDecodeOptions(incremental: true))]
         for (data, options) in requests {
