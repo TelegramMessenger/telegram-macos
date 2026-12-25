@@ -58,7 +58,7 @@ final class PreviewPointerWindow: Window {
         pointer = view.convert(point, to: nil)
         return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: pointer, modifierFlags: [], timestamp: 1, windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
     }
-    func click(_ view: NSView, at point: CGPoint, clicks: Int = 1) throws {
+    func clickNative(_ view: NSView, at point: CGPoint, clicks: Int = 1) throws {
         view.mouseDown(with: try mouseEvent(.leftMouseDown, in: view, at: point, clicks: clicks))
         view.mouseUp(with: try mouseEvent(.leftMouseUp, in: view, at: point, clicks: clicks))
     }

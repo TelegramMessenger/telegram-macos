@@ -96,7 +96,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(protBtn.accessibilityRole() == .button && protBtn.accessibilityLabel()?.hasSuffix(text) == true && (protBtn.accessibilityChildren() ?? []).isEmpty && protBtn.accessibilityPerformPress())
         let center = CGPoint(x: protSurf.bounds.midX, y: protSurf.bounds.midY)
         XCTAssertTrue(row.hitTest(protSurf.convert(center, to: row.superview)) === protSurf)
-        try window.click(protSurf, at: center)
+        try window.clickNative(protSurf, at: center)
         XCTAssertTrue(focused == 3 && opened == [source.id, source.id, source.id])
         rebind(row, item); XCTAssertTrue(previewReplySurface(in: row) != nil && surface.subviews.isEmpty)
     }
@@ -150,8 +150,8 @@ extension ChatHistoryMediaModeTests {
         let pt: (NSRange) throws -> CGPoint = { let r = try XCTUnwrap(previewLabel.rects(of: $0).first); return CGPoint(x: ink.minX + 2 + r.midX, y: ink.minY + 3 + r.midY) }
         let plain = try pt(NSRange(location: 0, length: 5)), link = try pt(NSRange(location: 20, length: 6))
         XCTAssertTrue(view.nativeParagraphLink(at: plain) == nil && view.nativeParagraphLink(at: link) != nil)
-        try window.click(view, at: link); XCTAssertEqual(opened.count, 1)
-        try window.click(view, at: plain, clicks: 2); XCTAssertEqual(view.selectedText, "Plain")
+        try window.clickNative(view, at: link); XCTAssertEqual(opened.count, 1)
+        try window.clickNative(view, at: plain, clicks: 2); XCTAssertEqual(view.selectedText, "Plain")
         var navCalls = 0; window.set(handler: { _ in navCalls += 1; return .invoked }, with: row, for: .RightArrow, priority: .medium)
         window.sendEvent(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.shift], timestamp: 2, windowNumber: window.windowNumber, context: nil, characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: false, keyCode: 124)))
         XCTAssertTrue(view.selectedText == "Plain " && navCalls == 0 && !view.handleTaking("key", [.string("left"), .list([])]))
