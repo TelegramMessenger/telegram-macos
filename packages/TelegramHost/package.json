@@ -1,0 +1,25 @@
+{
+  "script": "build.py",
+  "engine": "../../tools/engine/stage.py",
+  "programs": ["Telegram"],
+  "data": ["../../Telegram-Mac/*.lproj/Localizable.strings", "../Loom/Devkit/desktop/zoneinfo"],
+  "licenses": {
+    "LICENSE.txt": "../../LICENSE",
+    "LICENSE-Loom.txt": "../Loom/LICENSE",
+    "LICENSE-IBM-Plex.txt": "../Loom/Devkit/gpui/fonts/license.txt",
+    "LICENSE-ffmpeg-formats.txt": "../PlatformServices/LICENSE-ffmpeg.txt",
+    "LICENSE-libwebp.txt": "../PlatformServices/LICENSE-libwebp.txt",
+    "LICENSE-nanosvg.txt": "../Svg/LICENSE-nanosvg.txt",
+    "LICENSE-libphonenumber.txt": "../Strings/Sources/PhoneNumbers/LICENSE",
+    "LICENSE-FFmpeg.txt": "../../core-xprojects/ffmpeg/build/*/build/ffmpeg/COPYING.LGPLv2.1",
+    "LICENSE-Opus.txt": "../../core-xprojects/ffmpeg/build/*/build/opus/COPYING",
+    "LICENSE-libvpx.txt": "../../core-xprojects/ffmpeg/build/*/build/vpx/LICENSE",
+    "LICENSE-OpenH264.txt": "../../core-xprojects/ffmpeg/build/*/build/openh264/LICENSE",
+    "LICENSE-dav1d.txt": "../../core-xprojects/ffmpeg/build/*/build/dav1d/COPYING",
+    "LICENSE-WebRTC.txt": "../../submodules/tg_owt/LICENSE",
+    "LICENSE-tgcalls.txt": "../../submodules/tgcalls/LICENSE",
+    "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE"
+  },
+  "desktop": {"entry": "telegram.desktop", "icon": "../../Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png"},
+  "smoke": ["--open", "settings.general"]
+}

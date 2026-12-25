@@ -136,8 +136,7 @@ public final class DesktopInput: PlatformInput {
     private let host: DesktopInputHost
     private let shortcuts: DesktopShortcutMonitor?
     private let lock = NSLock()
-    private var localMonitors: [UInt64: (mask: UInt64, handler: LocalHandler)] = [:]
-    private var localOrder: [UInt64] = []
+    private var localMonitors: [(id: UInt64, mask: UInt64, handler: LocalHandler)] = []
     private var lastHardwareClickOrKey: TimeInterval?
     private var nextMonitorID: UInt64 = 1
 
@@ -200,14 +199,12 @@ public final class DesktopInput: PlatformInput {
         lock.lock()
         let id = nextMonitorID
         nextMonitorID &+= 1
-        localMonitors[id] = (mask, handler)
-        localOrder.append(id)
+        localMonitors.append((id, mask, handler))
         lock.unlock()
         return PlatformBlockObservation { [weak self] in
             guard let self = self else { return }
             self.lock.lock()
-            let removed = self.localMonitors.removeValue(forKey: id)
-            self.localOrder.removeAll { $0 == id }
+            let removed = self.localMonitors.firstIndex(where: { $0.id == id }).map { self.localMonitors.remove(at: $0) }
             self.lock.unlock()
             withExtendedLifetime(removed) {}
         }
@@ -226,7 +223,7 @@ public final class DesktopInput: PlatformInput {
         if isHardware, [.mouseUp, .rightMouseUp, .otherMouseUp, .keyDown].contains(event.kind) {
             lastHardwareClickOrKey = max(lastHardwareClickOrKey ?? 0, min(event.timestamp, PlatformClock.now))
         }
-        let monitors = localOrder.compactMap { localMonitors[$0] }
+        let monitors = localMonitors
         lock.unlock()
         var current: DesktopInputEvent? = event
         for monitor in monitors {

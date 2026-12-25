@@ -97,6 +97,10 @@ private final class TestKeychain {
 }
 
 extension TestKeychain: PlatformSecrets {
+    func services(prefix: String) throws -> [String] {
+        Array(Set(values.keys.map { $0.service }.filter { $0.hasPrefix(prefix) }))
+    }
+
     func accounts(service: String) throws -> [String] {
         _ = try record("read", service, "")
         return Array(Set(values.keys.filter { $0.service == service }.map { $0.account }))

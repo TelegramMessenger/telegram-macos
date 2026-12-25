@@ -150,7 +150,10 @@ final class LinuxAudioTests: XCTestCase {
 
     func testInstallGivesThePlatformTheSoundAndKeepsItsOtherServices() {
         let before = Platform.current
-        defer { Platform.install(before) }
+        defer {
+            Platform.installAudio(nil)
+            Platform.install(before)
+        }
         let platform = Platform.headless()
         Platform.install(platform)
         let pasteboard = platform.pasteboard

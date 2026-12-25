@@ -63,13 +63,13 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
         let marked = textView.markedRange()
 
         var accepted = 0
-        let observer = NotificationCenter.default.addObserver(forName: Platform.textSelectionDidChange, object: textView, queue: nil) { _ in
+        let observer = NotificationCenter.default.observe([Platform.textSelectionDidChange], object: textView) {
             guard accepted == 0 else { return }
             accepted += 1
             textView.setMarkedText(self.prediction, selectedRange: NSMakeRange(0, 0), replacementRange: marked)
             textView.unmarkText()
         }
-        defer { NotificationCenter.default.removeObserver(observer) }
+        defer { observer.cancel() }
 
         input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: typed), be: NSAttributedString(string: ""), wasRange: NSMakeRange((typed as NSString).length, 0), beRange: NSMakeRange(0, 0)))
 

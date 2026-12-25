@@ -111,7 +111,7 @@ public extension PlatformServicing {
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var mediaFiles: PlatformMediaFiles? { nil }
     var pictures: PlatformPictures { HeadlessPictures() }
-    var audio: PlatformAudio { UnavailableAudio() }
+    var audio: PlatformAudio { Platform.installedAudio ?? UnavailableAudio() }
     var callSound: PlatformCallSound { UnavailableCallSound() }
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { nil }
     var biometricsAvailable: Bool { false }
@@ -178,6 +178,7 @@ public enum Platform {
     }
     private static let lock = NSLock()
     private static var installed: PlatformServicing?
+    private static var output: PlatformAudio?
 
     public static var current: PlatformServicing {
         lock.withLock {
@@ -211,23 +212,25 @@ public enum Platform {
                                 videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
                                 geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
                                 captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
-                                modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil) -> PlatformServicing {
+                                modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys,
                          capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
                          mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
-                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing)
+                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing, films: films)
     }
 
     public static func install(_ services: PlatformServicing) {
         lock.withLock { installed = services }
     }
 
-    public static func installAudio(_ audio: PlatformAudio) -> Bool {
-        guard let platform = current as? HeadlessPlatform else { return false }
-        platform.audio = audio
-        return true
+    @discardableResult
+    public static func installAudio(_ audio: PlatformAudio?) -> Bool {
+        lock.withLock { output = audio }
+        return audio.map { current.audio === $0 } ?? true
     }
+
+    static var installedAudio: PlatformAudio? { lock.withLock { output } }
 }
 
 public protocol PlatformObservation: AnyObject {

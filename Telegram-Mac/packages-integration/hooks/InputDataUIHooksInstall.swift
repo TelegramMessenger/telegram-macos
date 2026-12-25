@@ -1,3 +1,4 @@
+import AppWiring
 import InputDataUI
 import Foundation; import InputTextView
 import TelegramCoreBackend

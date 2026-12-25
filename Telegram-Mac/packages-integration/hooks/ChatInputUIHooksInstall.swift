@@ -19,18 +19,11 @@ private func makeChatInputWalletHooks() -> Any? {
         }
         AppActions.register(.chatInputPresentWalletSend) { context, input in
             let (walletContext, recipient, handlers, origin, region) = input
-            let transferAnimation: WalletSendTransferAnimation? = handlers.transferAnimation.map { transferAnimation in
-                return { (id: String, source: WalletSendTransferAnimationSource?) -> Bool in
-                    return transferAnimation(id, source.flatMap { source in
-                        return source.flightDiamond.flatMap { diamond in source.window.map { ChatWalletTransferFlightSource(diamond: diamond, window: $0, center: source.center, width: source.width) } }
-                    })
-                }
-            }
             let presentation = origin.beginPresentation()
             let modal: ModalPresentable?
             switch recipient {
             case let .peer(peer):
-                modal = LoomScreens.modal("wallet.send", context: context, native: ["wallet": walletContext, "peer": peer, "animation": transferAnimation as Any, "willStart": handlers.transferAnimationWillStart as Any, "completed": handlers.completed])
+                modal = LoomScreens.modal("wallet.send", context: context, native: ["wallet": walletContext, "peer": peer, "animation": handlers.transferAnimation as Any, "willStart": handlers.transferAnimationWillStart as Any, "completed": handlers.completed])
             case let .address(address):
                 modal = LoomScreens.modal(WalletLoomScreens.transferScreen(address), context: context, state: ["initialAddress": .string(address)], native: ["wallet": walletContext])
             }
@@ -90,13 +83,13 @@ func installChatInputUIHooks() {
             }
         }
     }, isEntertainmentSidebarAvailable: { window in
-        matchesContext { $0.isEntertainmentSidebarAvailable(in: window) }
+        matchesContext { $0.context.window === window && $0.panes.offersEmoji }
     }, updateEntertainmentSidebar: { animated in
         appDelegate?.enumerateApplicationContexts { applicationContext in
-            applicationContext.focusEntertainmentSidebar(FastSettings.sidebarShown, animated: animated)
+            applicationContext.panes.focusEmoji(FastSettings.sidebarShown, animated: animated)
         }
     }, isEntertainmentSidebarVisible: { window in
-        matchesContext { $0.isEntertainmentSidebarVisible(in: window) }
+        matchesContext { $0.context.window === window && $0.panes.showsEmoji }
     })
     ChatInputUIHooks.install(hooks)
 }

@@ -28,7 +28,6 @@ final class WebsitePageTests: WebPageTestCase {
             self.request = request
             return (key: "page", cancel: { [unowned self] in login.append("cancel") }, close: { [unowned self] in login.append("close") })
         }
-        hooks.urlWithoutScheme = { url in url.host.map { ($0 + url.path, $0) } }
         BrowserHooks.install(hooks)
         libraries.implementAction("messages.authorizeLink") { [unowned self] values, _ in tokens.append(values.last?.text ?? "") }
     }

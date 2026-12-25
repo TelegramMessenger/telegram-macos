@@ -1,50 +1,54 @@
+import AppWiring
 import ChatListUI
+import FeatureNavigation
 import Foundation
-import InAppSettings
 import InputDataUI
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import TelegramContext
-import WindowChrome
 
 final class MainWindow {
+    let appearance: WindowAppearance
     let pages: LoomNavigationHost
-    private let shell: MainShellCore<StartContext>
-    private let columns: WindowColumns
+    private let shell: AppShell<StartContext>
+    private let panes: MainPanes<StartContext>
+    private let ordinaryEmpty: LoomScreenHost
+    private var empty: LoomScreenHost
 
-    init(_ context: StartContext, window: PortableWindow) {
-        let empty = LoomScreens.controller("widget.emptychat", context: context) as? LoomScreenHost ?? Self.blank()
-        let pages = LoomNavigationHost(empty, window), shell = MainShellCore(context)
-        let columns = WindowColumns(frame: window.root.bounds, list: { shell.root }, content: pages,
-                                    settings: .init(width: { FastSettings.leftColumnWidth }, setWidth: FastSettings.updateLeftColumnWidth,
-                                                    isNarrow: { FastSettings.isMinimisize }, setNarrow: { FastSettings.isMinimisize = $0 }), cursor: { _ in "resizeLeftRight" })
-        (self.pages, self.shell, self.columns) = (pages, shell, columns)
-        pages.backgroundColor = .clear
-        pages.pushInterceptor = { [weak window] page in window.map { LoomSkinHost.routePush(page, in: $0) } ?? false }
-        columns.emptyPage = { empty }
-        columns.canFold = { shell.isCanMinimisize() }
-        columns.didChange = { [weak context] in context?.layout = $0.legacy }
-        context.bindings = AccountContextBindings(rootNavigation: { pages }, mainController: { shell.root }, globalSearch: { query, peerId, cached in
-            shell.showChatList()
-            shell.globalSearch(query, peerId: peerId, cached: cached)
-        }, entertainment: { LoomScreenHost() }, switchSplitLayout: { [weak split = columns.split] state in
-            split?.state = state.loom
-            split?.needsLayout = true
-        }, needFullsize: { [weak split = columns.split] in split?.needFullsize() })
+    init(_ context: StartContext, window: PortableWindow, first: LaunchNavigation?) {
+        let empty = HiddenChatsCoordinator.emptyPage(context, isPrivate: false)
+        let pages = MainPanes<StartContext>.pages(empty, in: window), shell = AppShell(context)
+        let panes = MainPanes(context, frame: window.root.bounds, shell: shell, pages: pages, cursor: { _ in "resizeLeftRight" }), columns = panes.columns
+        let appearance = WindowAppearance(split: columns.split, pages: pages)
+        (self.appearance, self.pages, self.shell, self.panes, ordinaryEmpty, self.empty) = (appearance, pages, shell, panes, empty, empty)
+        columns.emptyPage = { [weak self] in self?.empty ?? empty }
+        panes.bind(turnWallpaper: appearance.turnWallpaper)
+        panes.installKeys(in: window)
+        var hooks = FeatureNavigationHooks.shared
+        hooks.isEmptyChatController = { $0 === empty }
+        FeatureNavigationHooks.install(hooks)
         window.rootController = pages
+        context.sharedContext.lock.installShortcut(in: context, for: self)
         columns.start()
         columns.split.layout()
         columns.split.view.frame = window.root.bounds
         window.root.addSubview(columns.split.view)
-        shell.showChatList()
+        context.panes = panes
+        panes.follow()
+        panes.prepare(first)
+        panes.open()
+        appearance.applyTheme()
+        DispatchQueue.main.async { shell.preloadNews() }
     }
 
-    private static func blank() -> LoomScreenHost {
-        let page = LoomScreenHost()
-        page.barHeight = 0
-        return page
+    func showEmptyPage(isPrivate: Bool) {
+        let previous = empty, context = shell.context
+        empty = isPrivate ? HiddenChatsCoordinator.emptyPage(context, isPrivate: true) : ordinaryEmpty
+        HiddenChatsCoordinator.replaceEmptyPage(previous, with: empty, in: pages, context: context)
     }
 
-    func close() { columns.split.view.removeFromSuperview() }
+    func hide(_ isHidden: Bool) { panes.columns.split.view.isHidden = isHidden }
+
+    func close() { panes.columns.split.view.removeFromSuperview() }
 }

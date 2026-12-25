@@ -17,7 +17,9 @@ extension ChatHistoryMediaModeTests {
 
     func testLinkButtonsAskBeforeTheyOpenTheirAddress() throws {
         var opened: [String?] = []
-        installChatHistoryTestHooks(webLink: { PreviewInAppLink(link: "\($0) \($1)") }, executeLink: { opened.append(($0 as? PreviewInAppLink)?.link) })
+        installChatHistoryTestHooks()
+        ChatHistoryLink.inAppLink = { url, _, _, _, _, _, _, _, confirm in PreviewInAppLink(link: "\(url) \(confirm)") }
+        ChatHistoryLink.executeLink = { link, _ in opened.append((link as? PreviewInAppLink)?.link) }
         try cardContext { _, peer, interaction in
             interaction.processRichTextButton(.init(title: "Open", titleWhenForwarded: nil, action: .url("https://example.com/page"), style: nil), in: cardMessage(chat: peer, media: []))
         }

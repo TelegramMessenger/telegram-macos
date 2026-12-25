@@ -1,4 +1,4 @@
-struct TIFFScaler {
+public struct TIFFScaler {
     private let source: (width: Int, height: Int)
     private let target: (width: Int, height: Int)
     private let widths: [Int]
@@ -6,9 +6,9 @@ struct TIFFScaler {
     private var row = 0
     private var rowsLeft = 0
     private var rowCount = 0
-    private(set) var pixels: [UInt8]
+    public private(set) var pixels: [UInt8]
 
-    init(from source: (width: Int, height: Int), to target: (width: Int, height: Int)) {
+    public init(from source: (width: Int, height: Int), to target: (width: Int, height: Int)) {
         (self.source, self.target) = (source, target)
         widths = (0 ..< target.width).map { ($0 + 1) * source.width / target.width - $0 * source.width / target.width }
         sums = source == target ? [] : [SIMD4<UInt64>](repeating: .zero, count: target.width)
@@ -22,7 +22,7 @@ struct TIFFScaler {
         rowsLeft = rowCount
     }
 
-    mutating func append(_ line: [UInt8]) {
+    public mutating func append(_ line: [UInt8]) {
         if source == target { return pixels.append(contentsOf: line) }
         var position = 0
         for column in 0 ..< target.width {
@@ -44,7 +44,7 @@ struct TIFFScaler {
         if row < target.height { startRow() }
     }
 
-    func enlarged(to size: (width: Int, height: Int)) -> [UInt8] {
+    public func enlarged(to size: (width: Int, height: Int)) -> [UInt8] {
         if size == target { return pixels }
         func steps(_ count: Int, _ length: Int) -> [(first: Int, second: Int, weight: Int)] {
             (0 ..< length).map {
@@ -68,7 +68,7 @@ struct TIFFScaler {
         }
         return result
     }
-    static func turned(_ pixels: [UInt8], width: Int, height: Int, orientation: Int) -> [UInt8] {
+    public static func turned(_ pixels: [UInt8], width: Int, height: Int, orientation: Int) -> [UInt8] {
         guard orientation > 1 else { return pixels }
         let swaps = orientation > 4, size = swaps ? (height, width) : (width, height)
         let mirrorsX = [2, 3, 7, 8].contains(orientation), mirrorsY = [3, 4, 6, 7].contains(orientation)

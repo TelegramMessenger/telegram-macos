@@ -426,10 +426,10 @@ on sent() {
     ui.done()
 }
 
-on key(name) {
+on fieldKey(name, id) {
     if name == "delete" && !isAddOption() && count(options) > 1 {
         let emptyIds = map(filter(options, o => o.text == ""), "id")
-        let target = contains(emptyIds, focusedField) ? focusedField : ""
+        let target = contains(emptyIds, id) ? id : ""
         if target != "" {
             let idx = findIndex(options, o => o.id == target)
             if idx >= 0 && count(options) > 1 {
@@ -481,7 +481,7 @@ component PollInputRow(id, value, entities, placeholder, limit, counter = true, 
                         RichFieldInput(placeholder: hint, value: value, options: ["entities": entities, "transforms": false, "linkHosts": [], "counter": counter], limit: limit, id: id, fill: fill)
                             .accessibility(a11y != "" ? a11y : placeholder)
                             .fillWidth()
-                            .onChange { emit("fieldInput", id, newValue.text, newValue.entities ?? entities) }
+                            .onChange { emit("fieldInput", id, newValue.text ?? newValue, newValue.entities ?? entities) }
                             .onTap { emit("submit", id) }
                     }
                 }

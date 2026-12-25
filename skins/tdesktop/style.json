@@ -282,13 +282,13 @@
   "composer": {"layout": "bar", "panels": "bar"},
   "tabBar": "hidden",
   "menu": {
-    "radius": 9,
+    "radius": 8,
     "padding": 5,
     "itemHeight": 37,
     "day": {"background": "#FFFFFF", "separator": "#F1F1F1", "text": "#000000", "icon": "#222222"},
     "night": {"background": "#17212B", "separator": "#232F39", "text": "#F5F5F5", "icon": "#E9E8E8"}
   },
-  "scrollbar": {"width": 4, "radius": 2, "inset": 3, "top": 6, "bottom": 6, "hoverWidth": 4, "hold": 1000, "fade": 150, "day": "#00000053", "night": "#FFFFFF53"},
+  "scrollbar": {"width": 4, "radius": 2, "inset": 3, "top": 3, "bottom": 3, "hoverWidth": 4, "hold": 1000, "fade": 150, "day": "#00000053", "night": "#FFFFFF53"},
   "wallpaper": {
     "day": {
       "colors": ["#DBDDBB", "#6BA587", "#D5D88D", "#88B884"],

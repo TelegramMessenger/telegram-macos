@@ -32,7 +32,6 @@ public final class PortableMovieWriter: PlatformMovieWriter {
     private let url: URL
     private let format: PlatformMovieFormat
     private let size: (width: Int, height: Int)
-    private let turn: AffineTransform
     private let sample: (PlatformVideoFrame, PlatformVideoTime) -> AnyObject
     private let pictures: PlatformH264Encoder
     private let sounds: PlatformAACEncoder?
@@ -84,12 +83,6 @@ public final class PortableMovieWriter: PlatformMovieWriter {
             sounds = nil
         }
         (self.url, self.format, self.size, self.pictures, sample) = (url, format, size, pictures, encoders.sample)
-        switch format.look.turn {
-        case .none: turn = AffineTransform()
-        case .quarter: turn = AffineTransform(m11: 0, m12: 1, m21: -1, m22: 0, tX: 0, tY: 0)
-        case .half: turn = AffineTransform(m11: -1, m12: 0, m21: 0, m22: -1, tX: 0, tY: 0)
-        case .threeQuarters: turn = AffineTransform(m11: 0, m12: -1, m21: 1, m22: 0, tX: 0, tY: 0)
-        }
         queue.setSpecific(key: queueKey, value: true)
     }
 
@@ -110,7 +103,7 @@ public final class PortableMovieWriter: PlatformMovieWriter {
             return nil
         }
         if let answer { return answer }
-        guard let upright = upright(frame), let buffer = pictures.prepareBuffer(from: sample(upright, time)),
+        guard let upright = frame.upright, let buffer = pictures.prepareBuffer(from: sample(upright, time)),
               pictures.encode(buffer, completion: { [weak self] in self?.take($0) }) else { return fail() }
         return .written
     }
@@ -196,11 +189,6 @@ public final class PortableMovieWriter: PlatformMovieWriter {
         frameLimit += 1
         self.stalled = nil
         return true
-    }
-
-    private func upright(_ frame: PlatformVideoFrame) -> PlatformVideoFrame? {
-        guard frame.look.turn != .none, let turned = frame.turned(by: turn) else { return frame.look.turn == .none ? frame : nil }
-        return PlatformVideoFrame(width: turned.width, height: turned.height, look: .init(matrix: frame.look.matrix, isFullRange: frame.look.isFullRange), planes: turned.planes)
     }
 
     private func take(_ output: PlatformH264Output) {

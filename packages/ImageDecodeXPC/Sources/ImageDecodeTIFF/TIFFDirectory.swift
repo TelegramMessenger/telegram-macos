@@ -28,6 +28,9 @@ struct TIFFDirectory {
         case extraSamples = 338
         case sampleFormat = 339
         case jpegTables = 347
+        case ycbcrCoefficients = 529
+        case ycbcrSubSampling = 530
+        case referenceBlackWhite = 532
         case profile = 34675
     }
 
@@ -46,7 +49,7 @@ struct TIFFDirectory {
         (self.next, size) = (next, 6 + count * 12)
         for entry in stride(from: offset + 2, to: offset + 2 + count * 12, by: 12) {
             guard let number = bytes.integer(at: entry, size: 2), let tag = Tag(rawValue: number), fields[tag] == nil, let type = bytes.integer(at: entry + 2, size: 2),
-                  let size = (tag == .xResolution || tag == .yResolution ? [5: 8] : [1: 1, 3: 2, 4: 4, 7: 1])[type], let count = bytes.integer(at: entry + 4, size: 4),
+                  let size = (tag == .xResolution || tag == .yResolution || tag == .ycbcrCoefficients || tag == .referenceBlackWhite ? [5: 8] : [1: 1, 3: 2, 4: 4, 7: 1])[type], let count = bytes.integer(at: entry + 4, size: 4),
                   let start = count <= 4 / size ? entry + 8 : bytes.integer(at: entry + 8, size: 4) else { continue }
             fields[tag] = Field(offset: start, count: count, size: size)
         }
@@ -64,6 +67,18 @@ struct TIFFDirectory {
     func ratio(_ tag: Tag, in bytes: TIFFBytes) -> Double? {
         guard let field = fields[tag], field.count > 0, let value = bytes.integer(at: field.offset, size: 4), let divisor = bytes.integer(at: field.offset + 4, size: 4), divisor > 0 else { return nil }
         return Double(value) / Double(divisor)
+    }
+
+    func ratios(_ tag: Tag, count: Int, in bytes: TIFFBytes) -> [Double]? {
+        guard let field = fields[tag], field.count == count, field.size == 8 else { return nil }
+        var result: [Double] = []
+        result.reserveCapacity(count)
+        for index in 0 ..< count {
+            let base = field.offset + index * 8
+            guard let value = bytes.integer(at: base, size: 4), let divisor = bytes.integer(at: base + 4, size: 4), divisor > 0 else { return nil }
+            result.append(Double(value) / Double(divisor))
+        }
+        return result
     }
 
     func range(_ tag: Tag, in bytes: TIFFBytes) -> Range<Int>? {

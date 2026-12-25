@@ -12,76 +12,74 @@ public final class ThemeIconStore<Image> {
         case chatDiceStakeInBubble_outgoing, chatDiceStakeOutBubble, chatDiceStakeOverlayBubble, chatNavigationBack, peerInfoAddMember, chatSearchUp
         case chatSearchUpDisabled, chatSearchDown, chatScrollUp, chatScrollDown, chatScrollDownActive
         case chatSendMessage, chatEntertainment, chatInlineDismiss, chatActiveReplyMarkup, chatDisabledReplyMarkup, chatSecretTimer
-        case chatDeleteMessagesActive, generalNext, generalSelect, chatVoiceRecording, chatVideoRecording, chatRecord
+        case chatDeleteMessagesActive, generalNext, generalSelect, chatVoiceRecording, chatVideoRecording
         case deleteItem, deleteItemDisabled, chatAttachCamera, chatAttachLocation, mediaEmptyShared, mediaEmptyFiles
         case mediaEmptyMusic, mediaEmptyLinks, stickersAddFeatured, stickersAddedFeatured, stickersRemove, peerMediaDownloadFileStart
-        case peerMediaDownloadFilePause, emojiRecentTab, emojiSmileTab, emojiNatureTab, emojiFoodTab, emojiSportTab
-        case emojiCarTab, emojiObjectsTab, emojiSymbolsTab, emojiFlagsTab, emojiRecentTabActive, emojiSmileTabActive
-        case emojiNatureTabActive, emojiFoodTabActive, emojiSportTabActive, emojiCarTabActive, emojiObjectsTabActive, emojiSymbolsTabActive
-        case emojiFlagsTabActive, chatSendingInFrame_incoming, chatSendingInHour_incoming, chatSendingInMin_incoming, chatSendingInFrame_outgoing, chatSendingInHour_outgoing
+        case peerMediaDownloadFilePause, emojiRecentTab, emojiSmileTab
+        case emojiRecentTabActive
+        case chatSendingInFrame_incoming, chatSendingInHour_incoming, chatSendingInMin_incoming, chatSendingInFrame_outgoing, chatSendingInHour_outgoing
         case chatSendingInMin_outgoing, chatSendingOutFrame, chatSendingOutHour, chatSendingOutMin, chatSendingOverlayFrame, chatSendingOverlayHour
-        case chatSendingOverlayMin, chatActionUrl, callInlineDecline, callInlineMuted, callInlineUnmuted
+        case chatSendingOverlayMin, callInlineDecline, callInlineMuted, callInlineUnmuted
         case chatFileThumb, chatFileThumbBubble_incoming, chatFileThumbBubble_outgoing, chatSecretThumb, chatSecretThumbSmall, chatMapPin
         case emptySearch, calendarBack, calendarNext, calendarBackDisabled, calendarNextDisabled, newChatCamera
-        case callOutgoing, recentDismiss, chatSearchCancel, callSettings, chatActionInfo, dismissPinned
+        case callOutgoing, recentDismiss, chatActionInfo
         case chatActionsActive, chatEntertainmentSticker, chatEmpty, stickerPackDelete, modalShare, modalClose
         case glass_close, chatListMention, chatListMentionActive, chatListMentionArchived, chatListMentionArchivedActive, chatListPollBadge
         case chatListPollBadgeActive, chatListPollBadgeArchived, chatListPollBadgeArchivedActive, chatMention, chatInstantView
-        case chatInstantViewBubble_incoming, chatInstantViewBubble_outgoing, instantViewShare, instantViewActions, instantViewActionsActive, instantViewSafari
+        case instantViewShare, instantViewActions, instantViewActionsActive, instantViewSafari
         case instantViewBack, groupStickerNotFound, settingsAskQuestion, settingsFaq, settingsStories, settingsGeneral
         case settingsLanguage, settingsNotifications, settingsSecurity, settingsStickers, settingsStorage, settingsSessions
         case settingsProxy, settingsAppearance, settingsPassport, settingsWallet, settingsUpdate, settingsFilters
-        case settingsPremium, settingsGiftPremium, settingsAskQuestionActive, settingsFaqActive, settingsStoriesActive, settingsGeneralActive
+        case settingsPremium, settingsAskQuestionActive, settingsFaqActive, settingsStoriesActive, settingsGeneralActive
         case settingsLanguageActive, settingsNotificationsActive, settingsSecurityActive, settingsStickersActive, settingsStorageActive, settingsSessionsActive
         case settingsProxyActive, settingsAppearanceActive, settingsPassportActive, settingsWalletActive, settingsUpdateActive, settingsFiltersActive
-        case settingsProfile, settingsBusiness, settingsBusinessActive, settingsStars, generalCheck, settingsLogout
-        case inputChannelMute, inputChannelUnmute, previewSenderDeleteFile, chatGroupToggleSelected, chatGroupToggleUnselected, successModalProgress
-        case transparentBackground, passcodeTouchId, passcodeLogin, twoStepVerificationCreateIntro, ivAudioPlay, ivAudioPause
+        case settingsProfile, settingsBusiness, settingsBusinessActive, settingsStars, generalCheck
+        case inputChannelMute, inputChannelUnmute, chatGroupToggleSelected, chatGroupToggleUnselected, successModalProgress
+        case transparentBackground, passcodeTouchId, passcodeLogin, ivAudioPlay, ivAudioPause
         case proxyEnable, proxyEnabled, proxyState, proxyDeleteListItem, proxyInfoListItem, proxyConnectedListItem
         case proxyAddProxy, proxyNextWaitingListItem, chatOverlayVoiceRecording, chatOverlayVideoRecording, chatOverlaySendRecording, chatOverlayLockArrowRecording
         case locationPin, locationMapPin, locationMapLocate, locationMapLocated, playerMusicPlaceholder, chatMusicPlaceholder
-        case searchSaved, archivedChats, chatSwiping_delete, chatSwiping_pin, galleryPrev, galleryNext
+        case searchSaved, chatSwiping_delete, galleryPrev, galleryNext
         case galleryMore, galleryShare, galleryFastSave, galleryRotate, galleryZoomIn, galleryZoomOut
         case videoPlayerPlay, videoPlayerPause, videoPlayerEnterFullScreen, videoPlayerExitFullScreen, videoPlayerPIPIn, videoPlayerPIPOut
         case videoPlayerRewind15Forward, videoPlayerRewind15Backward, videoPlayerVolume, videoPlayerVolumeOff, videoPlayerClose, streamingVideoDownload
         case videoCompactFetching, compactStreamingFetchingCancel, pollAddOption, resort, chatPollVoteUnselected, chatPollVoteUnselectedBubble_incoming
-        case chatPollVoteUnselectedBubble_outgoing, peerInfoAdmins, peerInfoRecentActions, peerInfoPermissions, peerInfoBanned, peerInfoMembers
-        case peerInfoStarsBalance, peerInfoBalance, peerInfoTonBalance, peerInfoBotUsername, appUpdate, logoutOptionAddAccount
+        case chatPollVoteUnselectedBubble_outgoing, peerInfoAdmins, peerInfoRecentActions, peerInfoMembers
+        case peerInfoStarsBalance, peerInfoBalance, peerInfoTonBalance, appUpdate, logoutOptionAddAccount
         case logoutOptionSetPasscode, logoutOptionClearCache, logoutOptionChangePhoneNumber, logoutOptionContactSupport, disableEmojiPrediction, scam
         case scamActive, fake, fakeActive, privacySettings_blocked, privacySettings_passcode, privacySettings_twoStep
-        case privacy_settings_autodelete, deletedAccount, verifyDialog, verifyDialogActive, verify_dialog_left, verify_dialog_active_left
-        case chatInputScheduled, appearanceAddPlatformTheme, wallet_qr, wallpaper_color_close, wallpaper_color_add, wallpaper_color_rotate
-        case wallpaper_color_play, login_qr_cap, login_qr_empty_cap, chat_failed_scroller, chat_failed_scroller_active, poll_selected
+        case privacy_settings_autodelete, deletedAccount, verifyDialog, verifyDialogActive
+        case chatInputScheduled, appearanceAddPlatformTheme, wallet_qr, wallpaper_color_close, wallpaper_color_add
+        case login_qr_cap, login_qr_empty_cap, poll_selected
         case poll_selection, poll_selected_correct, poll_selected_incorrect, poll_selected_incoming, poll_selection_incoming, poll_selected_correct_incoming
         case poll_selected_incorrect_incoming, poll_selected_outgoing, poll_selection_outgoing, poll_selected_correct_outgoing, poll_selected_incorrect_outgoing, poll_square_unselected
         case poll_square_unselected_incoming, poll_square_unselected_outgoing, poll_square_selected, poll_square_selected_incoming, poll_square_selected_outgoing, poll_square_selection
-        case poll_square_selection_incoming, poll_square_selection_outgoing, chat_filter_add, chat_filter_bots, chat_filter_channels, chat_filter_custom
-        case chat_filter_groups, chat_filter_muted, chat_filter_private_chats, chat_filter_unmuted, chat_filter_unread, chat_filter_non_contacts
+        case poll_square_selection_incoming, poll_square_selection_outgoing, chat_filter_add
         case chat_filter_bots_avatar, chat_filter_channels_avatar, chat_filter_muted_avatar, chat_filter_private_chats_avatar, chat_filter_read_avatar, chat_filter_large_groups_avatar
         case chat_filter_non_contacts_avatar, chat_filter_archive_avatar, chat_filter_new_chats, chat_filter_existing_chats, group_invite_via_link, tab_contacts
-        case tab_contacts_active, tab_calls, tab_calls_active, tab_chats, tab_chats_active, tab_settings
-        case tab_settings_active, profile_add_member, profile_call, profile_video_call, profile_leave, profile_message
+        case tab_contacts_active
+        case profile_add_member, profile_call, profile_video_call, profile_leave, profile_message
         case profile_more, profile_mute, profile_unmute, profile_search, profile_secret_chat, profile_edit_photo
         case profile_block, profile_report, profile_share, profile_stats, profile_unblock, profile_translate
-        case profile_join_channel, profile_boost, profile_archive, stats_boost_boost, stats_boost_giveaway, stats_boost_info
+        case profile_join_channel, profile_boost, profile_archive
         case chat_quiz_explanation, chat_quiz_explanation_bubble_incoming, chat_quiz_explanation_bubble_outgoing, stickers_add_featured, stickers_add_featured_unread, stickers_favorite
         case stickers_favorite_active, channel_info_promo, channel_info_promo_bubble_incoming, channel_info_promo_bubble_outgoing, chat_share_message, chat_goto_message
         case chat_swipe_reply, gif_trending, gif_trending_active, gif_recent, gif_recent_active, chat_list_thumb_play
         case channel_comments_bubble, channel_comments_bubble_next, channel_comments_overlay, chat_replies_avatar, chat_pinned_message, chat_pinned_message_bubble_incoming
-        case chat_pinned_message_bubble_outgoing, chat_pinned_message_overlay_bubble, profile_voice_chat, editor_draw, editor_delete, editor_crop
-        case fast_copy_link, profile_channel_type, profile_group_type, profile_group_topics, profile_group_welcome, profile_group_discussion
-        case profile_requests, profile_reactions, profile_channel_color, profile_channel_stats, profile_removed, profile_links
-        case destruct_clear_history, chat_gigagroup_info, playlist_next, playlist_prev, playlist_next_locked, playlist_prev_locked
+        case chat_pinned_message_bubble_outgoing, chat_pinned_message_overlay_bubble, profile_voice_chat
+        case fast_copy_link
+        case profile_channel_stats, profile_removed
+        case destruct_clear_history, playlist_next, playlist_prev, playlist_next_locked, playlist_prev_locked
         case playlist_order_normal, playlist_order_reversed, playlist_order_random, playlist_repeat_none, playlist_repeat_circle, playlist_repeat_one
         case empty_chat_system, empty_chat_dark, empty_chat_light, empty_chat_system_active, empty_chat_dark_active, empty_chat_light_active
         case empty_chat_stickers_none, empty_chat_stickers_mysets, empty_chat_stickers_allsets, empty_chat_stickers_none_active, empty_chat_stickers_mysets_active, empty_chat_stickers_allsets_active
         case widget_peers_favorite, widget_peers_recent, widget_peers_both, widget_peers_favorite_active, widget_peers_recent_active, widget_peers_both_active
         case reactions_badge, reactions_badge_active, reactions_badge_archive, reactions_badge_archive_active, reactions_show_more, chat_reactions_badge
         case gallery_pip_close, gallery_pip_muted, gallery_pip_unmuted, gallery_pip_out, gallery_pip_pause
-        case gallery_pip_play, notification_sound_add, premium_lock, premium_lock_gray, premium_plus, premium_account
-        case premium_account_active, premium_boarding_feature_next, premium_emoji_lock, account_add_account, account_set_status, account_change_status
-        case extend_content_lock, chatlist_forum_closed_topic, chatlist_forum_closed_topic_active, chatlist_arrow, chatlist_arrow_active, contact_set_photo
-        case contact_suggest_photo, general_delete, storage_music_play, storage_music_pause, storage_media_play, general_chevron_up
+        case gallery_pip_play, notification_sound_add, premium_lock, premium_lock_gray
+        case premium_boarding_feature_next, account_add_account, account_set_status, account_change_status
+        case chatlist_forum_closed_topic, chatlist_forum_closed_topic_active, chatlist_arrow, chatlist_arrow_active, contact_set_photo
+        case general_delete, storage_music_play, storage_music_pause, storage_media_play, general_chevron_up
         case general_chevron_down, account_settings_set_password, select_peer_create_channel, select_peer_create_group, msg_emoji_activities, msg_emoji_angry
         case msg_emoji_bath, msg_emoji_busy, msg_emoji_dislike, msg_emoji_food, msg_emoji_haha, msg_emoji_heart
         case msg_emoji_hi2, msg_emoji_home, msg_emoji_like, msg_emoji_neutral, msg_emoji_omg, msg_emoji_party

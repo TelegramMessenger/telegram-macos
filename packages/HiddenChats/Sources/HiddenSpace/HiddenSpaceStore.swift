@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public enum HiddenSpaceError: Error, Equatable {
     case phraseTooShort
@@ -6,7 +7,6 @@ public enum HiddenSpaceError: Error, Equatable {
     case noFreeSlot
     case slotChanged
     case headerUnavailable
-    case lockUnavailable
     case randomUnavailable
     case cipherFailed
     case kdfFailed
@@ -44,14 +44,14 @@ public final class HiddenSpaceSlot {
         plaintext.append(data)
         plaintext.append(try HiddenSpaceCrypto.randomData(count: bucket - plaintext.count))
         let sealed = try self.seal(plaintext, label: label)
-        try HiddenSpaceFiles.withExclusiveLock(at: self.lockURL) {
+        try PlatformFiles.withExclusiveLock(at: self.lockURL) {
             try HiddenSpaceStore.replaceFile(at: self.directory.appendingPathComponent(name, isDirectory: false), with: sealed)
         }
     }
 
     public func scrubFile(name: String) throws {
         let url = self.directory.appendingPathComponent(name, isDirectory: false)
-        try HiddenSpaceFiles.withExclusiveLock(at: self.lockURL) {
+        try PlatformFiles.withExclusiveLock(at: self.lockURL) {
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = (attributes[.size] as? NSNumber)?.intValue else {
                 return
             }
@@ -140,7 +140,7 @@ public final class HiddenSpaceSlot {
 
     private func readSealedBytes(name: String, label: String) -> [UInt8]? {
         let url = self.directory.appendingPathComponent(name, isDirectory: false)
-        guard let sealed = HiddenSpaceFiles.read(url) else {
+        guard let sealed = HiddenSpaceStore.contents(of: url) else {
             return nil
         }
         return self.openBytes(sealed, label: label)
@@ -268,7 +268,7 @@ public final class HiddenSpaceStore {
                 }
                 for name in names.sorted() where !name.hasPrefix(".") {
                     let url = directory.appendingPathComponent(name, isDirectory: false)
-                    guard let data = HiddenSpaceFiles.read(url) else {
+                    guard let data = HiddenSpaceStore.contents(of: url) else {
                         continue
                     }
                     try HiddenSpaceStore.replaceFile(at: url, with: data)
@@ -279,8 +279,17 @@ public final class HiddenSpaceStore {
         }
     }
 
+    static func contents(of url: URL) -> Data? {
+        return PlatformFiles.contents(url, maximumLength: 1 << 26).map { Data($0) }
+    }
+
     static func replaceFile(at url: URL, with data: Data) throws {
-        guard HiddenSpaceFiles.replace(url, with: data) else {
+        let unfinished = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent)-\(UUID().uuidString)", isDirectory: false)
+        guard PlatformFiles.create(unfinished, with: [UInt8](data)) else {
+            throw HiddenSpaceError.cipherFailed
+        }
+        guard PlatformFiles.move(unfinished, over: url) else {
+            PlatformFiles.remove(unfinished)
             throw HiddenSpaceError.cipherFailed
         }
     }
@@ -429,7 +438,7 @@ public final class HiddenSpaceStore {
     }
 
     func readHeader() -> HiddenSpaceHeader? {
-        guard let data = HiddenSpaceFiles.read(self.headerURL) else {
+        guard let data = HiddenSpaceStore.contents(of: self.headerURL) else {
             return nil
         }
         return HiddenSpaceHeader(bytes: data)
@@ -477,14 +486,14 @@ public final class HiddenSpaceStore {
     }
 
     private func withExclusiveLock<R>(_ body: () throws -> R) throws -> R {
-        return try HiddenSpaceFiles.withExclusiveLock(at: self.lockURL, body)
+        return try PlatformFiles.withExclusiveLock(at: self.lockURL, body)
     }
 
     private func writeHeader(_ header: HiddenSpaceHeader) throws {
-        guard HiddenSpaceFiles.replace(self.headerURL, with: header.bytes) else {
+        guard (try? HiddenSpaceStore.replaceFile(at: self.headerURL, with: header.bytes)) != nil else {
             throw HiddenSpaceError.headerUnavailable
         }
-        HiddenSpaceFiles.syncDirectory(self.directory)
+        _ = PlatformFiles.synchronize(self.directory)
     }
 
     private func isEmptyDirectory(_ url: URL) -> Bool {
@@ -507,7 +516,7 @@ public final class HiddenSpaceStore {
         let trash = self.directory.appendingPathComponent(".trash-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: trash, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         leftovers = trash
-        let kept = contents.filter { !HiddenSpaceFiles.move(url.appendingPathComponent($0), over: trash.appendingPathComponent($0)) }
+        let kept = contents.filter { !PlatformFiles.move(url.appendingPathComponent($0), over: trash.appendingPathComponent($0)) }
         guard kept.isEmpty else {
             throw HiddenSpaceError.slotChanged
         }

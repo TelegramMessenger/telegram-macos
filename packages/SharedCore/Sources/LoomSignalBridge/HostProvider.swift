@@ -62,7 +62,7 @@ public protocol HostProvider: AnyObject {
     func followPresses(on slot: LoomLayerSlot, accepts: @escaping (CGPoint) -> Bool, begin: @escaping (CGPoint) -> Bool, move: @escaping (CGPoint, Bool) -> Bool,
                        cancel: @escaping () -> Void, zoom: @escaping (Bool, Bool, CGFloat) -> Bool)
     func picture(_ image: LoomImage) -> PlatformImage
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow
     func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow
     #endif
@@ -120,7 +120,7 @@ public extension HostProvider {
 
     func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect? {
         guard let view = host as? PlatformHost, let window = view.hostWindow else { return nil }
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         guard let shown = layer.appKitLayer, let root = host.appKitView?.layer else { return nil }
         return window.convertToScreen(view.rect(LoomLayerSnapshot.frame(of: shown, relativeTo: root), toHost: nil))
         #else
@@ -159,7 +159,7 @@ public protocol HostProviding: AnyObject {
 }
 
 public enum Hosts {
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     private static let linked = (NSClassFromString("TGHostMac") as? HostProviding.Type)?.makeHosts()
     #else
     private static let linked: HostProvider? = PortableHosts()
@@ -173,7 +173,7 @@ public enum Hosts {
     }
 }
 
-#if os(macOS)
+#if os(macOS) && !LOOM_PORTABLE
 public func makeFloatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow { Hosts.current.floatingOverlay(frame: frame, title: title) }
 
 public extension AssistantContextResolver {
@@ -186,7 +186,7 @@ public extension AssistantContextResolver {
 public extension PlatformWindow {
     var openMenuFrames: [CGRect] {
         let hosts = contentHost?.subhosts ?? []
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         let menus = hosts.filter { ($0.subhosts.first as? LoomPlatformView)?.identifier == LoomMenuPanel.identifier }
         #else
         let menus = (hosts + hosts.flatMap(\.subhosts)).filter { $0.subhosts.first is LoomMenuPanel }

@@ -12,7 +12,9 @@ meta heightState = "height"
 meta width = width
 meta height = height
 
+import crop from "./imagecanvas.crop.loom"
 import ui
+import "./media.video.shared.loom"
 
 state width = 720
 state height = 600
@@ -38,7 +40,6 @@ func aspects() = [
     ["id": "16x9", "title": "16x9"]
 ]
 
-func rowWidth() = min(width - 32, 440)
 func wrapped(d) = d > 180 ? d - 360 : (d <= -180 ? d + 360 : d)
 func rotatedCrop(c) = c == nil ? nil : ["x": c.y, "y": 1 - c.x - c.w, "w": c.h, "h": c.w]
 func mirroredCrop(c) = c == nil ? nil : ["x": 1 - c.x - c.w, "y": c.y, "w": c.w, "h": c.h]
@@ -46,17 +47,15 @@ func mirroredCrop(c) = c == nil ? nil : ["x": 1 - c.x - c.w, "y": c.y, "w": c.w,
 func swapsSides() = degrees == 90 || degrees == -90
 func orientedWidth() = swapsSides() ? stillHeight : stillWidth
 func orientedHeight() = swapsSides() ? stillWidth : stillHeight
-func fitScale() = min(max(1, width - 48) / max(1, orientedWidth()), max(1, height - 129) / max(1, orientedHeight()))
-func fitWidth() = floor(orientedWidth() * fitScale())
-func fitHeight() = floor(orientedHeight() * fitScale())
+func fitSize() = videoFittedSize(width, height, 129, orientedWidth(), orientedHeight())
 func stillImage() = "videoCrop:still:\(degrees):\(mirrored ? 1 : 0)"
 
-func rect(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+func rect(x, y, w, h) = crop.rect(x, y, w, h)
 func selectedCrop() {
     let c = selection
     return c == nil ? nil : rect(c.w < 0 ? c.x + c.w : c.x, c.h < 0 ? c.y + c.h : c.y, abs(c.w), abs(c.h))
 }
-func ratio(a, W, H) = a == "original" ? H / W : (["square": 1, "2x3": 3 / 2, "3x5": 5 / 3, "3x4": 4 / 3, "4x5": 5 / 4, "5x7": 7 / 5, "9x16": 16 / 9, "16x9": 9 / 16][a] ?? 0)
+func ratio(a, W, H) = a == "original" ? H / W : (crop.ratios[a] ?? 0)
 func points(c, W, H) = c == nil ? rect(0, 0, W, H) : rect(c.x * W, c.y * H, c.w * W, c.h * H)
 func normalized(r, W, H) = W <= 0 || H <= 0 || (r.x == 0 && r.y == 0 && r.w == W && r.h == H) ? nil : rect(r.x / W, r.y / H, r.w / W, r.h / H)
 func minimumWidth(k) = k > 0 ? max(40, 40 / k) : 40
@@ -79,60 +78,52 @@ func current(W, H) = box != nil && box.W == W && box.H == H ? box.r : settle(poi
 func boxed(r, W, H) = ["r": r, "W": W, "H": H]
 func highlighted(r, W, H) = rect(max(1, r.x), max(1, r.y), min(r.w, W - 2), min(r.h, H - 2))
 
-func inside(px, py, x, y, w, h) = px >= x && px < x + w && py >= y && py < y + h
-func corner(px, py, h) = inside(px, py, h.x - 2, h.y - 2, 20, 20) ? "tl" : (inside(px, py, h.x + h.w - 20 + 2, h.y - 2, 20, 20) ? "tr" : (inside(px, py, h.x - 2, h.y + h.h - 20 + 2, 20, 20) ? "bl" : (inside(px, py, h.x + h.w - 20 + 2, h.y + h.h - 20 + 2, 20, 20) ? "br" : "")))
+func inside(px, py, x, y, w, h) = crop.inside(px, py, x, y, w, h)
 func edge(px, py, h) = inside(px, py, h.x - 2, h.y - 2, 14, h.h + 4) ? "l"
     : (inside(px, py, h.x + h.w - 12, h.y - 2, 14, h.h + 4) ? "r"
     : (inside(px, py, h.x - 2, h.y - 2, h.w + 4, 14) ? "t"
     : (inside(px, py, h.x - 2, h.y + h.h - 12, h.w + 4, 14) ? "b" : "")))
-func handle(px, py, h) = corner(px, py, h) != "" ? corner(px, py, h) : edge(px, py, h)
+func handle(px, py, h) = crop.corner(px, py, h) != "" ? crop.corner(px, py, h) : edge(px, py, h)
 func grabbed(px, py, r, W, H) = handle(px, py, highlighted(r, W, H)) != "" ? handle(px, py, highlighted(r, W, H)) : (inside(px, py, r.x, r.y, r.w, r.h) ? "move" : "none")
-func resized(c, r, cx, cy, W, H) = c == "tl" ? rect(cx, cy, (W - cx) - (W - (r.x + r.w)), (H - cy) - (H - (r.y + r.h)))
-    : (c == "tr" ? rect(r.x, cy, W - r.x - (W - cx), (H - cy) - (H - (r.y + r.h)))
-    : (c == "bl" ? rect(cx, r.y, (W - cx) - (W - (r.x + r.w)), H - r.y - (H - cy))
-    : (c == "br" ? rect(r.x, r.y, W - r.x - (W - cx), H - r.y - (H - cy))
-    : (c == "l" ? rect(cx, r.y, (W - cx) - (W - (r.x + r.w)), r.h)
+func resized(c, r, cx, cy, W, H) = c == "l" ? rect(cx, r.y, (W - cx) - (W - (r.x + r.w)), r.h)
     : (c == "r" ? rect(r.x, r.y, W - r.x - (W - cx), r.h)
     : (c == "t" ? rect(r.x, cy, r.w, (H - cy) - (H - (r.y + r.h)))
-    : rect(r.x, r.y, r.w, H - r.y - (H - cy))))))))
+    : (c == "b" ? rect(r.x, r.y, r.w, H - r.y - (H - cy))
+    : crop.resized(c, r, cx, cy, W, H))))
 func dragged(d, r, px, py, W, H) = d.mode == "move" ? rect(d.ox - (d.px - ceil(px)), d.oy - (d.py - ceil(py)), r.w, r.h) : resized(d.mode, r, min(max(0, ceil(px)), W), min(max(0, ceil(py)), H), W, H)
 
-on place(c) {
-    let W = fitWidth()
-    let H = fitHeight()
-    let r = settle(points(c, W, H), "", ratio(aspect, W, H), W, H)
+func commitCrop(r, W, H) {
     box = boxed(r, W, H)
     selection = normalized(r, W, H)
+}
+
+on place(c) {
+    let s = fitSize()
+    commitCrop(settle(points(c, s.width, s.height), "", ratio(aspect, s.width, s.height), s.width, s.height), s.width, s.height)
 }
 
 on cropDrag(dx, dy, ended, x, y) {
     if ended {
         drag = nil
     } else {
-        let W = fitWidth()
-        let H = fitHeight()
-        let r = current(W, H)
+        let s = fitSize()
+        let r = current(s.width, s.height)
         if drag == nil {
-            drag = ["mode": grabbed(ceil(x), ceil(y), r, W, H), "px": ceil(x), "py": ceil(y), "ox": r.x, "oy": r.y]
+            drag = ["mode": grabbed(ceil(x), ceil(y), r, s.width, s.height), "px": ceil(x), "py": ceil(y), "ox": r.x, "oy": r.y]
         }
         if drag.mode != "none" {
-            let k = ratio(aspect, W, H)
-            let next = settle(clamped(dragged(drag, r, x + dx, y + dy, W, H), k, W, H), drag.mode == "move" ? "" : drag.mode, k, W, H)
-            box = boxed(next, W, H)
-            selection = normalized(next, W, H)
+            let k = ratio(aspect, s.width, s.height)
+            commitCrop(settle(clamped(dragged(drag, r, x + dx, y + dy, s.width, s.height), k, s.width, s.height), drag.mode == "move" ? "" : drag.mode, k, s.width, s.height), s.width, s.height)
         }
     }
 }
 
 on cropDoubleTap(x, y) {
-    let W = fitWidth()
-    let H = fitHeight()
-    let r = current(W, H)
+    let s = fitSize()
+    let r = current(s.width, s.height)
     if inside(x, y, r.x, r.y, r.w, r.h) {
-        let k = ratio(aspect, W, H)
-        let next = settle(clamped(rect(0, 0, W, H), k, W, H), corner(ceil(x), ceil(y), highlighted(r, W, H)), k, W, H)
-        box = boxed(next, W, H)
-        selection = normalized(next, W, H)
+        let k = ratio(aspect, s.width, s.height)
+        commitCrop(settle(clamped(rect(0, 0, s.width, s.height), k, s.width, s.height), crop.corner(ceil(x), ceil(y), highlighted(r, s.width, s.height)), k, s.width, s.height), s.width, s.height)
     }
 }
 
@@ -182,21 +173,10 @@ on cancel() {
     }
 }
 
-component CropGlassIcon(id, image, label) {
-    CanvasAction(variant: .overlay, image: image)
-        .id(id)
-        .accessibility(label, role: "button")
-}
-
-component CropRoundIcon(id, image, label, kind) {
-    CanvasAction(variant: .tool, image: image, kind: kind)
-        .id(id)
-        .accessibility(label, role: "button")
-}
-
 component CropBox() {
-    let W = fitWidth()
-    let H = fitHeight()
+    let s = fitSize()
+    let W = s.width
+    let H = s.height
     let r = current(W, H)
     let hr = highlighted(r, W, H)
     ZStack(alignment: .topLeading) {
@@ -211,7 +191,7 @@ component CropBox() {
         .onDoubleTap { emit("cropDoubleTap", x, y) }
 }
 
-VStack(spacing: 0, alignment: .center) {
+VideoModalLayout(width: width) {
     ZStack {
         CropBox()
     }
@@ -226,28 +206,12 @@ VStack(spacing: 0, alignment: .center) {
         .accessibility(l10n("EditImageControl.Reset"), role: "button")
         .onTap { emit("reset") }
 
-    ZStack {
-        HStack(spacing: 0) {
-            CropRoundIcon(id: "cancel", image: "glyph:close", label: l10n("VoiceOver.Common.Cancel"), kind: "cancel")
-                .onTap { emit("cancel") }
-            Spacer()
-            CropRoundIcon(id: "done", image: "glyph:check", label: l10n("VoiceOver.Common.Done"), kind: "done")
-                .onTap { emit("done") }
-        }
-            .frame(width: rowWidth(), height: 40)
-
-        HStack(spacing: 10) {
-            CropGlassIcon(id: "rotate", image: "theme:Icon_EditVideoRotate:white", label: l10n("VoiceOver.Common.Rotate"))
-                .onTap { emit("rotate") }
-            CropGlassIcon(id: "mirror", image: mirrored ? "theme:Icon_EditVideoFlip:#2ea6ff" : "theme:Icon_EditVideoFlip:white", label: l10n("VoiceOver.Common.Flip"))
-                .onTap { emit("mirror") }
-            CropGlassIcon(id: "aspect", image: aspect != "none" ? "theme:Icon_EditVideoAspect:#2ea6ff" : "theme:Icon_EditVideoAspect:white", label: l10n("VoiceOver.Common.AspectRatio"))
-                .onTap { emit("aspectTap") }
-        }
-            .frame(height: 40)
+    slot actions {
+        VideoGlassIcon(id: "rotate", image: videoIcon("Icon_EditVideoRotate", false), label: l10n("VoiceOver.Common.Rotate"))
+            .onTap { emit("rotate") }
+        VideoGlassIcon(id: "mirror", image: videoIcon("Icon_EditVideoFlip", mirrored), label: l10n("VoiceOver.Common.Flip"))
+            .onTap { emit("mirror") }
+        VideoGlassIcon(id: "aspect", image: videoIcon("Icon_EditVideoAspect", aspect != "none"), label: l10n("VoiceOver.Common.AspectRatio"))
+            .onTap { emit("aspectTap") }
     }
-        .frame(width: rowWidth(), height: 40)
-        .margin(top: 16, bottom: 16)
 }
-    .fillWidth()
-    .fillHeight()

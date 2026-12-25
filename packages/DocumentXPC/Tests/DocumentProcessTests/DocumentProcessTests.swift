@@ -1,5 +1,8 @@
 import DocumentRecords
 import DocumentXPC
+#if os(Windows)
+import DocumentWindowsPDFNative
+#endif
 import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
@@ -819,12 +822,30 @@ final class DocumentProcessTests: XCTestCase {
         #if os(Windows)
         let fonts = ["C:\\Windows\\Fonts\\arial.ttf"]
         #else
-        let fonts = ["liberation/LiberationSans-Regular", "dejavu/DejaVuSans"].map { "/usr/share/fonts/truetype/\($0).ttf" }
+        let fonts = ["liberation/LiberationSans-Regular", "TTF/DejaVuSans", "truetype/liberation/LiberationSans-Regular",
+                     "truetype/liberation2/LiberationSans-Regular", "truetype/dejavu/DejaVuSans"].map { "/usr/share/fonts/\($0).ttf" }
         #endif
         let letter: [UInt8] = fonts.contains(where: FileManager.default.fileExists) ? [255, 0, 0, 255] : [0, 0, 0, 0]
         for helper in [IsolatedHelper.document, .documentFast] {
             let page = try XCTUnwrap(answer { self.client(self.service(helper)).renderPDFNatural(data: data, includeText: false, completion: $0) } as DocumentPDFPage?)
             XCTAssertEqual(try colors(page.raster, [(20, 10), (64, 4), (76, 4), (64, 14), (40, 30), (10, 30)]), [[0, 0, 255, 255], [0, 255, 0, 255], [0, 255, 0, 255], [0, 0, 0, 0], letter, [0, 0, 0, 0]], helper.name)
+        }
+    }
+
+    func testAnSVGPreviewHasTheShadowThePatternAndThePictureOfTheFile() throws {
+        let data = svg("""
+        <filter id="f" x="0" y="0" width="40" height="20" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feOffset in="SourceAlpha" dx="4" dy="4"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 .5 0"/><feBlend in="SourceGraphic"/></filter>
+        <pattern id="p" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="4" fill="lime"/></pattern>
+        <marker id="m" markerWidth="4" markerHeight="4" markerUnits="userSpaceOnUse"><rect width="4" height="4" fill="url(#p)"/></marker>
+        <g filter="url(#f)"><rect width="8" height="8" fill="red"/><path d="M0 12h1" marker-start="url(#m)"/></g><rect x="12" width="8" height="20" fill="url(#p)"/>
+        <image x="20" width="20" height="20" preserveAspectRatio="none" image-rendering="pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR42mP438Dwn4HhfwMAEvoD/mzdAJcAAAAASUVORK5CYII="/>
+        """)
+        let points: [(x: Int, y: Int)] = [(4, 4), (10, 10), (2, 10), (1, 14), (3, 14), (5, 18), (7, 18), (13, 5), (15, 5), (17, 15), (25, 5), (35, 15)]
+        let expected: [[UInt8]] = [[255, 0, 0, 255], [0, 0, 128, 128], [0, 0, 0, 0], [0, 255, 0, 255], [0, 0, 0, 0], [0, 0, 128, 128], [0, 0, 0, 0], [0, 255, 0, 255], [0, 0, 0, 0], [0, 255, 0, 255], [255, 128, 0, 255], [0, 0, 128, 128]]
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let page = try XCTUnwrap(answer { self.client(self.service(helper)).renderPDFNatural(data: data, includeText: false, completion: $0) } as DocumentPDFPage?)
+            XCTAssertEqual([page.raster.width, page.raster.height], [80, 40])
+            XCTAssertEqual(try colors(page.raster, points.map { ($0.x * 2, $0.y * 2) }), expected, helper.name)
         }
     }
 
@@ -1021,6 +1042,52 @@ final class DocumentProcessTests: XCTestCase {
         for channel in 0 ..< 4 {
             XCTAssertLessThanOrEqual(abs(Int(actual[channel]) - Int(expected[channel])), tolerance, "\(message) channel \(channel): \(actual) vs \(expected)", file: file, line: line)
         }
+    }
+
+    private func bitmap(width: Int, height: Int, topDown: Bool = false, _ pixel: (Int, Int) -> [UInt8]) -> [UInt8] {
+        func word(_ value: Int) -> [UInt8] { (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
+        var bytes = Array("BM".utf8) + word(54 + width * height * 4) + word(0) + word(54) + word(40) + word(width) + word(topDown ? -height : height)
+        bytes += [1, 0, 32, 0] + [UInt8](repeating: 0, count: 24)
+        for row in 0 ..< height {
+            for column in 0 ..< width {
+                bytes += pixel(column, topDown ? row : height - 1 - row)
+                bytes.append(0)
+            }
+        }
+        return bytes
+    }
+
+    private func shrunk(_ bytes: [UInt8], _ width: Int, _ height: Int) -> [UInt8]? {
+        var output = [UInt8](repeating: 0, count: width * height * 4)
+        return document_windows_pdf_bitmap_bgra(bytes, UInt32(bytes.count), Int32(width), Int32(height), &output) == 0 ? nil : output
+    }
+
+    func testAPageThatWindowsDrawsInTheScaleOfTheScreenGetsItsRequestedSize() {
+        let colors: [[UInt8]] = [[10, 20, 30], [250, 0, 5], [0, 255, 90], [70, 80, 90]]
+        let quarters: [UInt8] = colors.flatMap { color -> [UInt8] in color + [255] }
+        for topDown in [false, true] {
+            for (width, height) in [(2, 2), (4, 4), (6, 10)] {
+                let page = bitmap(width: width, height: height, topDown: topDown) { colors[$1 * 2 / height * 2 + $0 * 2 / width] }
+                XCTAssertEqual(shrunk(page, 2, 2), quarters, "\(width) x \(height)")
+            }
+            let thirds = bitmap(width: 3, height: 1, topDown: topDown) { column, _ in [UInt8(column * 90), 0, 0] }
+            XCTAssertEqual(shrunk(thirds, 2, 1), [30, 0, 0, 255, 150, 0, 0, 255])
+        }
+        let page = bitmap(width: 3, height: 3) { _, _ in [1, 2, 3] }
+        XCTAssertNil(shrunk(page, 4, 3))
+        XCTAssertNil(shrunk(page, 3, 4))
+        XCTAssertNil(shrunk(Array(page.dropLast()), 2, 2))
+        XCTAssertNil(shrunk(Array(page.prefix(53)), 2, 2))
+        XCTAssertNil(shrunk(Array(page.prefix(18)) + [1, 0, 0, 0x40] + page.dropFirst(22), 2, 2))
+    }
+
+    func testALargePDFPageGetsItsRequestedSize() throws {
+        let size = (width: 2600, height: 1700), service = service(), client = client(service)
+        let page = try XCTUnwrap(answer { client.renderPDFNatural(data: makePDF(pages: [(size.width, size.height, "1 0 0")]), completion: $0) } as DocumentPDFPage?)
+        XCTAssertEqual(page.imageSize, CGSize(width: size.width, height: size.height))
+        let raster = try XCTUnwrap(page.raster)
+        for color in try colors(raster, [(0, 0), (raster.width - 1, raster.height - 1)]) { assertColor(color, equals: [255, 0, 0, 255]) }
+        XCTAssertNil(poison)
     }
 
     func testWindowsPDFRendersReceivedAndNaturalPagesThroughBothPrograms() throws {

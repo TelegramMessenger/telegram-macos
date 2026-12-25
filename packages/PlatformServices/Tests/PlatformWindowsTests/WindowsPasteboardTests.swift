@@ -188,6 +188,30 @@ final class WindowsPasteboardTests: XCTestCase {
         }
     }
 
+    func testTheRestOfACopyNeverReplacesTheCopyOfAnotherProgram() {
+        let rich = PlatformPasteboardType("TelegramRichTextMessagePboardType")
+        let theirs = [WindowsClipboardEntry(format: .unicodeText, data: WindowsClipboardCodec.encodeUnicodeText("theirs"))]
+        for types: [PlatformPasteboardType] in [[.string], [.string, .concealed]] {
+            pasteboard.declareTypes(types)
+            XCTAssertTrue(pasteboard.setString("ours", forType: .string))
+            transport.setExternal(theirs)
+            pasteboard.addTypes([rich])
+            XCTAssertFalse(pasteboard.setData(Data([1]), forType: rich))
+            XCTAssertFalse(pasteboard.setData(nil, forType: .string))
+            XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+            XCTAssertTrue(pasteboard.setString("ours", forType: .string))
+            XCTAssertTrue(pasteboard.setData(Data([1]), forType: rich))
+            transport.setExternal(theirs)
+            XCTAssertFalse(pasteboard.setString("ours", forType: .string))
+            XCTAssertFalse(pasteboard.setString("s3cr3t!", forType: .concealed))
+            XCTAssertEqual(pasteboard.string(forType: .string), "theirs")
+            XCTAssertTrue(pasteboard.setString("s3cr3t!", forType: .string))
+            XCTAssertEqual(transport.availableFormats().prefix(2), [.unicodeText, .excludeFromMonitor])
+            XCTAssertTrue(pasteboard.copy("open"))
+            XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+        }
+    }
+
     func testMarkersThatAreAlreadyThereAreNotWrittenAgain() {
         pasteboard.declareTypes([.string, .concealed])
         XCTAssertTrue(pasteboard.setString("s3cr3t!", forType: .string))
@@ -251,10 +275,11 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertTrue(pasteboard.writeFileURLs([localA, localADuplicate, unc, device, stream, driveRoot, localB]))
         XCTAssertEqual(pasteboard.filePaths, [
             "C:\\Users\\Alice\\Report 1.pdf",
+            "\\\\server\\share\\secret.txt",
             "D:\\Media\\Фото.png",
         ])
         XCTAssertEqual(pasteboard.string(forType: .fileURL), "file:///C:/Users/Alice/Report%201.pdf")
-        XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL), [localA, localB])
+        XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL), [localA, try XCTUnwrap(URL(string: "file:////server/share/secret.txt")), localB])
         XCTAssertTrue(pasteboard.types.contains(.fileNames))
         XCTAssertTrue(pasteboard.types.contains(.fileURL))
 
@@ -265,7 +290,7 @@ final class WindowsPasteboardTests: XCTestCase {
             0, 0, 0, 0,
             0, 0, 0, 0,
         ]
-        for raw in ["\\\\evil\\share\\x.exe", "C:\\CON", "C:\\a\\..\\b.txt", "C:\\Safe\\note.txt", "C:\\Safe\\note.txt:ads"] {
+        for raw in ["\\\\.\\share\\x.exe", "C:\\CON", "C:\\a\\..\\b.txt", "C:\\Safe\\note.txt", "C:\\Safe\\note.txt:ads"] {
             ansiDrop.append(contentsOf: raw.utf8)
             ansiDrop.append(0)
         }
@@ -273,8 +298,34 @@ final class WindowsPasteboardTests: XCTestCase {
         transport.setExternal([WindowsClipboardEntry(format: .dropFiles, data: Data(ansiDrop))])
         XCTAssertEqual(pasteboard.filePaths, ["C:\\Safe\\note.txt"])
 
-        XCTAssertFalse(pasteboard.writeFileURLs([unc, device, driveRoot]))
+        XCTAssertFalse(pasteboard.writeFileURLs([device, driveRoot]))
         XCTAssertNil(pasteboard.filePaths)
+    }
+
+    func testFilesOnASharePassTheChecksOfLocalFiles() throws {
+        let taken = [#"\\server\share\東京 1.txt"#, #"\\server\C$\docs\a.txt"#, "\\\\server\\share\\\u{301}b"]
+        let refused = [#"\\server\share"#, #"\\server\share\"#, #"\\server\share\\a"#, #"\\server\share\NUL.txt"#, #"\\server\share\a.txt:hidden"#,
+                       #"\\server\share\a."#, #"\\server\share\a "#, #"\\server\share\..\a"#, #"\\server\share\a*"#, "\\\\server\\share\\a\u{7f}",
+                       #"\\server\PIPE\a"#, #"\\server\mailslot\a"#, #"\\.\share\a"#, #"\\?\share\a\b"#, #"\\\share\a\b"#]
+        var drop = Data(count: 20)
+        drop[0] = 20
+        drop[16] = 1
+        for path in refused + taken + [#"\\SERVER\c$\DOCS\a.txt"#, #"\\?\UNC\server\c$\docs\A.txt"#] {
+            drop.append(WindowsClipboardCodec.encodeUnicodeText(path))
+        }
+        transport.setExternal([WindowsClipboardEntry(format: .dropFiles, data: drop + Data(count: 2))])
+        XCTAssertEqual(pasteboard.filePaths?.map { Array($0.utf16) }, taken.map { Array($0.utf16) })
+        let urls = pasteboard.pasteboardItems.compactMap(\.fileURL)
+        XCTAssertEqual(urls.map(\.absoluteString), ["file:////server/share/%E6%9D%B1%E4%BA%AC%201.txt", "file:////server/C$/docs/a.txt", "file:////server/share/%CC%81b"])
+        for path in refused {
+            var parts = URLComponents()
+            parts.scheme = "file"
+            parts.host = ""
+            parts.path = path.replacingOccurrences(of: "\\", with: "/", options: .literal)
+            XCTAssertNil(parts.url.flatMap { WindowsClipboardCodec.encodeDropFiles([$0]) }, path)
+        }
+        XCTAssertTrue(pasteboard.writeFileURLs(urls))
+        XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL), urls)
     }
 
     func testFilesWhoseNamesDifferOnlyInUnicodeFormStayApart() throws {
@@ -357,7 +408,7 @@ final class WindowsPasteboardTests: XCTestCase {
         }
 
         let storage = Storage()
-        let image = PlatformImage(width: 4096, height: 4096, storage: storage)
+        let image = PlatformImage(width: 4096, height: 4097, storage: storage)
         XCTAssertTrue(pasteboard.copy("previous"))
         let count = pasteboard.changeCount
         XCTAssertFalse(pasteboard.copyImage(image))
@@ -370,6 +421,21 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertTrue(pasteboard.write(fileURLs: [file], images: [image]))
         XCTAssertEqual(transport.availableFormats(), [.dropFiles])
         XCTAssertEqual(storage.reads, 0)
+        XCTAssertFalse(pasteboard.copyImage(PlatformImage(width: 4096, height: 4096, storage: storage)))
+        XCTAssertGreaterThan(storage.reads, 0)
+    }
+
+    func testPicturesTooLargeForABitmapAreStillCopiedAsPNG() throws {
+        let file = try XCTUnwrap(URL(string: "file:///C:/example.png"))
+        for (width, height) in [(8193, 2), (2, 8193)] {
+            let pixels = PlatformPixels(premultipliedRGBA: Data(repeating: 255, count: width * height * 4))
+            let image = try XCTUnwrap(PlatformImage(width: width, height: height, pixels: pixels))
+            XCTAssertTrue(pasteboard.write(fileURLs: [file], images: [image]))
+            XCTAssertEqual(transport.availableFormats(), [.dropFiles, .png])
+            XCTAssertTrue(pasteboard.copyImage(image))
+            XCTAssertEqual(transport.availableFormats(), [.png])
+            XCTAssertEqual(pasteboard.data(forType: .png), PlatformPNG.encode(width: width, height: height, pixels: pixels))
+        }
     }
 
     func testDIBWritesBottomUpBGRAFromSlicedPixels() throws {

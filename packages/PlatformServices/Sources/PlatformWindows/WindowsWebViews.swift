@@ -2,7 +2,6 @@ import Foundation
 import PlatformServices
 
 public final class WindowsWebViews: PlatformWebViews {
-    private static let schemes: Set<String> = ["http", "https", "file", "about", "data", "blob", "javascript", "ws", "wss"]
     private let host: WindowsWebHost
 
     public init(host: WindowsWebHost) { self.host = host }
@@ -13,7 +12,7 @@ public final class WindowsWebViews: PlatformWebViews {
         return view
     }
 
-    public func canLoad(scheme: String) -> Bool { Self.schemes.contains(scheme.lowercased()) }
+    public func canLoad(scheme: String) -> Bool { DesktopWebView.canLoad(scheme: scheme) }
     public func clearCache() { host.clearCache() }
 }
 

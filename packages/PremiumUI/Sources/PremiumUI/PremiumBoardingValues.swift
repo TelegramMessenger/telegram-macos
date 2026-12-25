@@ -1,21 +1,10 @@
 import Foundation
-import InAppSettings
 import InputDataUI
 import PlatformServices
 import Postbox
 import TelegramCore
 import LoomCore
 import LoomUI
-
-extension PremiumValue {
-    public var isBusiness: Bool {
-        switch self {
-        case .business_location, .business_hours, .quick_replies, .greeting_message,
-             .away_message, .business_bots, .business_intro, .business_links: return true
-        default: return false
-        }
-    }
-}
 
 public enum PremiumBoardingEntryTag {
     case toggleAds

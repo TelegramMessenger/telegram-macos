@@ -1,6 +1,6 @@
-import AppKit
+import Foundation
 import InputDataUI
-import LoomAppKit
+import LoomSignalBridge
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -9,14 +9,8 @@ import XCTest
 @testable import FeatureScreensUI
 
 final class LocationMapControlTests: XCTestCase {
-    private final class MapSurface: NSView {
-        override func mouseDown(with _: NSEvent) {}
-        override func mouseDragged(with _: NSEvent) {}
-        override func mouseUp(with _: NSEvent) {}
-    }
-
     private final class FakeMap: PlatformMapView {
-        let surface = MapSurface()
+        let surface = TestMapSurface()
         var host: PlatformHost { surface }
         var style = PlatformMapStyle.standard, showsUserLocation = false, zooms: [Double] = []
         var focuses: [(coordinate: PlatformCoordinate?, span: Double, animated: Bool)] = [], points: [CGPoint] = []
@@ -30,7 +24,7 @@ final class LocationMapControlTests: XCTestCase {
     }
 
     private let map = FakeMap(), onMap = CGPoint(x: 40, y: 150), onPin = CGPoint(x: 180, y: 90), onButton = CGPoint(x: 330, y: 170), onRow = CGPoint(x: 180, y: 280)
-    private var previous: PlatformServicing!, window: Window?, screen: LoomScreenController?, control: LocationMapControl?, records: [Value] = []
+    private var previous: PlatformServicing!, window: FeatureTestWindow?, screen: LoomScreenController?, control: LocationMapControl?, records: [Value] = []
 
     override func setUp() {
         super.setUp()
@@ -46,7 +40,7 @@ final class LocationMapControlTests: XCTestCase {
     }
 
     private func open(mode: String = "normal", layer: String = "map") throws {
-        let size = NSSize(width: 360, height: 300)
+        let size = CGSize(width: 360, height: 300)
         let document = try LoomCompiler.compile("""
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
@@ -63,15 +57,14 @@ final class LocationMapControlTests: XCTestCase {
         })
         let screen = try XCTUnwrap(made as? LoomScreenController)
         screen.barHeight = 0
-        screen.loadViewIfNeeded(NSRect(origin: .zero, size: size))
+        screen.loadViewIfNeeded(CGRect(origin: .zero, size: size))
         XCTAssertNotNil(control)
         XCTAssertNil(map.surface.window)
-        let window = Window(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = screen.view
+        let window = FeatureTestWindow(size)
+        window.contentView?.addSubview(screen.view)
         (self.screen, self.window) = (screen, window)
         XCTAssertTrue(map.surface.window === window)
-        XCTAssertEqual(map.surface.frame.size, NSSize(width: 360, height: 200))
+        XCTAssertEqual(map.surface.frame.size, CGSize(width: 360, height: 200))
         settle()
     }
 
@@ -81,17 +74,14 @@ final class LocationMapControlTests: XCTestCase {
         wait(for: [delivered], timeout: 5)
     }
 
-    private func send(_ type: NSEvent.EventType, at point: CGPoint) throws {
-        let window = try XCTUnwrap(window), event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: 300 - point.y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        window.sendEvent(event)
-    }
+    private func send(_ kind: PlatformEventKind, at point: CGPoint) throws { try XCTUnwrap(window).send(kind, at: point) }
 
     private func press(_ start: CGPoint, dragTo end: CGPoint) throws -> [String] {
         records = []
-        try send(.leftMouseDown, at: start)
-        try send(.leftMouseDragged, at: CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2))
-        try send(.leftMouseDragged, at: end)
-        try send(.leftMouseUp, at: end)
+        try send(.mouseDown, at: start)
+        try send(.mouseDragged, at: CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2))
+        try send(.mouseDragged, at: end)
+        try send(.mouseUp, at: end)
         settle()
         return names
     }
@@ -111,19 +101,19 @@ final class LocationMapControlTests: XCTestCase {
         XCTAssertEqual(try press(onButton, dragTo: onMap), [])
         XCTAssertEqual(try press(onPin, dragTo: CGPoint(x: 120, y: 60)), ["drag"])
         XCTAssertEqual(try press(onMap, dragTo: onRow), ["drag"])
-        try send(.leftMouseDown, at: onMap)
-        try send(.leftMouseUp, at: onMap)
+        try send(.mouseDown, at: onMap)
+        try send(.mouseUp, at: onMap)
         XCTAssertEqual(try press(onRow, dragTo: onMap), [])
     }
 
     func testAPressOnAnExpandedMapCollapsesTheList() throws {
         try open(mode: "expanded")
         records = []
-        try send(.leftMouseDown, at: onRow)
-        try send(.leftMouseUp, at: onRow)
+        try send(.mouseDown, at: onRow)
+        try send(.mouseUp, at: onRow)
         settle()
         XCTAssertEqual(records, [])
-        try send(.leftMouseDown, at: onMap)
+        try send(.mouseDown, at: onMap)
         settle()
         XCTAssertEqual(records, [.record(["event": "collapse", "latitude": .double(10), "longitude": .double(20)])])
     }
@@ -133,10 +123,10 @@ final class LocationMapControlTests: XCTestCase {
         control.focus((nil, 0.5, false))
         control.focus((coordinate, 0.005, true))
         XCTAssertTrue(map.focuses.isEmpty)
-        map.surface.frame = NSRect(x: 0, y: 0, width: 360, height: 0)
+        map.surface.frame = CGRect(x: 0, y: 0, width: 360, height: 0)
         XCTAssertTrue(map.focuses.isEmpty)
-        map.surface.frame = NSRect(x: 0, y: 0, width: 360, height: 200)
-        map.surface.frame = NSRect(x: 0, y: 0, width: 360, height: 220)
+        map.surface.frame = CGRect(x: 0, y: 0, width: 360, height: 200)
+        map.surface.frame = CGRect(x: 0, y: 0, width: 360, height: 220)
         XCTAssertEqual(map.focuses.map(\.coordinate), [coordinate])
         XCTAssertEqual(map.focuses.map(\.span), [0.005])
         XCTAssertEqual(map.focuses.map(\.animated), [true])
@@ -148,8 +138,8 @@ final class LocationMapControlTests: XCTestCase {
         let coordinate = PlatformCoordinate(latitude: 1, longitude: 2)
         let control = try XCTUnwrap(LocationMapControl(map, focus: (coordinate, 0.005, false)) { _ in })
         XCTAssertTrue(map.focuses.isEmpty)
-        map.surface.frame = NSRect(x: 0, y: 0, width: 360, height: 200)
-        map.surface.frame = NSRect(x: 0, y: 0, width: 360, height: 220)
+        map.surface.frame = CGRect(x: 0, y: 0, width: 360, height: 200)
+        map.surface.frame = CGRect(x: 0, y: 0, width: 360, height: 220)
         withExtendedLifetime(control) {}
         XCTAssertEqual(map.focuses.map(\.coordinate), [coordinate])
         XCTAssertEqual(map.focuses.map(\.span), [0.005])
@@ -182,14 +172,13 @@ final class LocationMapControlTests: XCTestCase {
     func testAFoundLocationShowsTheUserAndClosingReleasesTheControl() throws {
         let headless = try XCTUnwrap(Platform.current.location as? HeadlessLocation)
         headless.result = .success(try XCTUnwrap(PlatformLocationFix(latitude: 1, longitude: 2, accuracy: 3, date: Date())))
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 360, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
+        let window = FeatureTestWindow(CGSize(width: 360, height: 300))
         window.contentView?.addSubview(map.surface)
         self.window = window
         weak var released: LocationMapControl?
         autoreleasepool {
             control = LocationMapControl(map) { [unowned self] in records.append($0) }
-            map.surface.frame = NSRect(x: 0, y: 100, width: 360, height: 200)
+            map.surface.frame = CGRect(x: 0, y: 100, width: 360, height: 200)
             released = control
             settle()
         }

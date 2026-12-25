@@ -1,4 +1,5 @@
+import DocumentIcons
 import ImageDecodeTransport
 import IsolatedProcess
 
-ProcessIsolatedHelper.run(.imageDecode, work: PortableImageDecodeService.answer)
+ProcessIsolatedHelper.run(.imageDecode, prepare: PortableImageDecodeService.prepare, work: PortableImageDecodeService.answer)

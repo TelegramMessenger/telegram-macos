@@ -148,7 +148,7 @@ final class ChatLoomAvatar {
         view = LoomView(document: document, context: context, frame: .zero, trust: .app, rendersInitially: false)
         view.acceptsFocus = false
         view.backgroundToken = "clear"
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         view.scalesHostLayerOnPress = true
         #endif
         view.hostedLayerFilter = { element in

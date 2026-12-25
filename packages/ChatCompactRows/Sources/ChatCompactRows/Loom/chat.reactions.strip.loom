@@ -2,6 +2,8 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+import reactionMotion from "./chat.reactions.motion.loom"
+
 state items = []
 state compact = false
 state hint = nil
@@ -112,10 +114,6 @@ state outputWidth = 0
 on widthFor(n, limit, more) {
     outputWidth = ((limit == nil ? n : min(n, limit)) + (limit != nil && more ? 1 : 0)) * stride()
 }
-func spring(t, frequency, damping) {
-    let omega = frequency * sqrt(1 - damping * damping)
-    return 1 - pow(2.718281828459045, -damping * frequency * t) * (cos(omega * t) + damping * frequency / omega * sin(omega * t))
-}
 func midX(rect) = rect[0] + rect[2] / 2
 func midY(rect) = rect[1] + rect[3] / 2
 func disk(x, y, d) = [x - d / 2, y - d / 2, d, d]
@@ -125,18 +123,8 @@ func launch(layout, x, y, bottom) {
     return ["bar": b, "tail": layout.tail, "hint": layout.hint,
         "x": min(max(x, b[0] + r), b[0] + b[2] - r), "y": min(y, bottom - 10) - 4]
 }
-func pillAt(t, source) {
-    let b = source.bar
-    let size = 10 + (b[3] - 10) * spring(t, 22, 0.8)
-    let y = source.y + (midY(b) - source.y) * spring(t, 17, 0.55)
-    let stretch = t < 0.1 ? 0 : spring(t - 0.1, 15, 0.72)
-    let left = source.x - size / 2 + (b[0] - source.x + b[3] / 2) * stretch
-    return [left, y - size / 2, size + (b[2] - b[3]) * stretch, size]
-}
-func pulledTail(t, b, target) {
-    let pull = spring(t, 16, 0.6)
-    return disk(midX(target), midY(b) + (midY(target) - midY(b)) * pull, 12 + (target[2] - 12) * min(1, pull))
-}
+func pillAt(t, source) = reactionMotion.pillAt(t, source.x, source.y, source.bar[0], midY(source.bar), source.bar[2], source.bar[3])
+func pulledTail(t, b, target) = reactionMotion.pulledTail(t, midY(b), midX(target), midY(target), target[2])
 func feather(b, text) {
     let width = b[2] + 24
     return ["rect": [b[0] - text[0] - 12, 0, width, text[3]], "edge": min(0.5, 24 / max(1, width)),
@@ -144,8 +132,8 @@ func feather(b, text) {
 }
 func revealTime(t, b, x) = t > 0.08 && b[0] <= x - 8 && b[0] + b[2] >= x + 8 ? t : nil
 func pop(t, start) {
-    let alpha = 1 - pow(1 - min(1, (t - start) / 0.18), 3)
-    return [alpha, 0.6 + 0.4 * alpha]
+    let alpha = reactionMotion.popAlpha(t, start)
+    return [alpha, reactionMotion.popScale(alpha)]
 }
 on beginAppearance(layout, x, y, bottom, centerXs) {
     origin = launch(layout, x, y, bottom)

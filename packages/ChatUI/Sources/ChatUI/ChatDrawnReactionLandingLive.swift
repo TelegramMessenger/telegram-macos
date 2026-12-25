@@ -122,7 +122,7 @@ extension ChatLoomHistoryList {
 
     func drawnReactionIcon(for item: HostedRowItem, value: MessageReaction.Reaction) -> LoomElementBacking? {
         guard let root = loomView, let key = drawnKey(for: item),
-              let element = drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)), element.rendered else { return nil }
+              let element = drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)), root.isRendered(element) else { return nil }
         return LoomElementBacking(element, in: root, withHosted: true)
     }
 }

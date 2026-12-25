@@ -1,4 +1,4 @@
-import ApiCredentials
+import AppWiring
 import ChatListUI
 import ColorPalette
 import InputDataUI
@@ -155,28 +155,12 @@ final class ApplicationServices {
         })
     }
 
-    func observeSharedAccounts(_ sharedContext: SharedAccountContext, systemDeviceModel: String, rootPath: String) {
+    func observeSharedAccounts(_ sharedContext: SharedAccountContext, rootPath: String) {
         observePushToTalk(sharedContext)
-        let deviceModel: Signal<String, NoError> = Signal { subscriber in
-            subscriber.putNext(ApiEnvironment.customDeviceModel ?? systemDeviceModel)
-            let observer = NotificationCenter.default.addObserver(forName: ApiEnvironment.deviceModelDidChange, object: nil, queue: nil, using: { _ in
-                subscriber.putNext(ApiEnvironment.customDeviceModel ?? systemDeviceModel)
-            })
-            return ActionDisposable {
-                NotificationCenter.default.removeObserver(observer)
-            }
-        }
-        subscriptions.add(combineLatest(sharedContext.activeAccounts, deviceModel).start(next: { accounts, deviceModel in
-            #if DEBUG
-            LaunchTimeline.mark("sharedContext.activeAccounts")
-            #endif
-            for (_, account, _) in accounts.accounts {
-                updateDeviceModel(account.network, deviceModel)
-            }
-            if let auth = accounts.currentAuth {
-                updateDeviceModel(auth.network, deviceModel)
-            }
-        }))
+        #if DEBUG
+        subscriptions.add(sharedContext.activeAccounts.start(next: { _ in LaunchTimeline.mark("sharedContext.activeAccounts") }))
+        #endif
+        subscriptions.add(followDeviceModel(sharedContext.activeAccounts, rename: renamed))
         let accounts = sharedContext.activeAccounts |> map { $0.accounts.map { $0.1 } }
         subscriptions.add((sharedAccountInfos(accountManager: sharedContext.accountManager, accounts: accounts) |> deliverOn(Queue())).start(next: { infos in
             storeAccountsData(rootPath: rootPath, accounts: infos)
@@ -243,19 +227,12 @@ final class ApplicationServices {
     #endif
 }
 
-private func updateDeviceModel(_ network: Network, _ deviceModel: String) {
-    guard class_getInstanceVariable(MTApiEnvironment.self, "_deviceModelName") != nil else {
-        return
-    }
-    network.context.updateApiEnvironment { current in
-        guard let current = current, current.deviceModel != deviceModel else {
-            return nil
-        }
-        let copy = current.withUpdatedLangPackCode(current.langPackCode)
-        copy.setValue(deviceModel, forKey: "deviceModelName")
-        let updated = copy.withUpdatedLangPackCode(copy.langPackCode)
-        return updated.deviceModel == deviceModel ? updated : nil
-    }
+private func renamed(_ environment: MTApiEnvironment, _ deviceModel: String) -> MTApiEnvironment? {
+    guard class_getInstanceVariable(MTApiEnvironment.self, "_deviceModelName") != nil else { return nil }
+    let copy = environment.withUpdatedLangPackCode(environment.langPackCode)
+    copy.setValue(deviceModel, forKey: "deviceModelName")
+    let updated = copy.withUpdatedLangPackCode(copy.langPackCode)
+    return updated.deviceModel == deviceModel ? updated : nil
 }
 
 private let plainCacheQuarantinePrefix = "lottie-animations-plain-"
