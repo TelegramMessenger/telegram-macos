@@ -104,9 +104,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 65 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 66 | [@DemidPT](https://github.com/DemidPT) | 604 | Legend | 12 | 7 | – |
 | 67 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 68 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
-| 69 | [@vexi1es](https://github.com/vexi1es) | 562 | Core | 14 | 4 | – |
-| 70 | [@Zebatuq](https://github.com/Zebatuq) | 558 | Core | 19 | 1 | – |
+| 68 | [@Zebatuq](https://github.com/Zebatuq) | 596 | Core | 20 | 1 | – |
+| 69 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
+| 70 | [@vexi1es](https://github.com/vexi1es) | 562 | Core | 14 | 4 | – |
 | 71 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 549 | Core | 15 | 3 | 3 |
 | 72 | [@niikmynick](https://github.com/niikmynick) | 535 | Core | 14 | 5 | – |
 | 73 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
