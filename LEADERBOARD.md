@@ -37,8 +37,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 9404 | Legend | 712 | 98 | 170 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 9395 | Legend | 136 | 100 | 118 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 9495 | Legend | 136 | 100 | 218 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9404 | Legend | 712 | 98 | 170 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7770 | Legend | 371 | 88 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7233 | Legend | 332 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
@@ -55,9 +55,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@Jevga22](https://github.com/Jevga22) | 1812 | Legend | 43 | 18 | 57 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 18 | [@fizicore](https://github.com/fizicore) | 1721 | Legend | 33 | 19 | 51 |
-| 19 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
-| 20 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
-| 21 | [@Breakdownx](https://github.com/Breakdownx) | 1500 | Legend | 38 | 18 | 18 |
+| 19 | [@Breakdownx](https://github.com/Breakdownx) | 1575 | Legend | 39 | 19 | 18 |
+| 20 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
+| 21 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
 | 22 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 23 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 24 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
@@ -77,8 +77,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 39 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 40 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
-| 41 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 42 | [@korolevpavel](https://github.com/korolevpavel) | 747 | Legend | 35 | 1 | 106 |
+| 41 | [@korolevpavel](https://github.com/korolevpavel) | 757 | Legend | 36 | 1 | 106 |
+| 42 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 43 | [@Zeosp](https://github.com/Zeosp) | 743 | Legend | 18 | 6 | 50 |
 | 44 | [@vezmenov](https://github.com/vezmenov) | 726 | Legend | 17 | 6 | – |
 | 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
