@@ -1,4 +1,5 @@
 // swift-tools-version:5.9
+import Foundation
 import PackageDescription
 
 let package = Package(
@@ -77,6 +78,7 @@ if portableOnly {
     package.dependencies.removeAll { $0.name == "PlatformMac" }
 #if os(Windows)
     let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"])
+    var link = [windowsStack]
     let isolation: Target.Dependency = .product(name: "IsolatedProcess", package: "PlatformIsolation")
     package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
     package.targets.first { $0.name == "LoomAppsBridge" }?.dependencies.append(isolation)
@@ -84,8 +86,16 @@ if portableOnly {
         host.dependencies.removeFirst()
         host.dependencies.append(isolation)
         host.exclude = ["Mac"]
+        let library = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
+        if FileManager.default.fileExists(atPath: library + "/loom_gpui.lib") {
+            package.dependencies.append(.package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"))
+            host.dependencies.append(.product(name: "LoomDesktopHost", package: "LoomDesktop"))
+            host.swiftSettings = [.define("LOOM_APP_WINDOW")]
+            let manifest = Context.packageDirectory + "/../Loom/Devkit/desktop/windows/LoomDesktop.exe.manifest"
+            link.append(.unsafeFlags(["-Xlinker", "/MANIFEST:EMBED", "-Xlinker", "/MANIFESTUAC:NO", "-Xlinker", "/MANIFESTINPUT:" + manifest]))
+        }
     }
-    package.targets.first { $0.name == "LoomAppHostCLI" }?.linkerSettings = [windowsStack]
+    package.targets.first { $0.name == "LoomAppHostCLI" }?.linkerSettings = link
     if let tests = package.targets.first(where: { $0.name == "LoomAppsTests" }) {
         tests.dependencies += ["LoomAppHostCLI", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]
         tests.exclude = ["LoomAppHostMenuTests.swift", "StandardIOTests.swift"]
