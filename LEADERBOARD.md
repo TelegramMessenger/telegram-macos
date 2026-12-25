@@ -63,7 +63,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 25 | [@shttrkk](https://github.com/shttrkk) | 1716 | Legend | 51 | 17 | 21 |
 | 26 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
-| 27 | [@prorok210](https://github.com/prorok210) | 1642 | Legend | 46 | 17 | – |
+| 27 | [@prorok210](https://github.com/prorok210) | 1667 | Legend | 47 | 17 | – |
 | 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1618 | Legend | 59 | 11 | 314 |
 | 29 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 30 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
