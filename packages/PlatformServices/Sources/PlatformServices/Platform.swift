@@ -94,7 +94,7 @@ public protocol PlatformServicing: AnyObject {
 }
 
 public extension PlatformServicing {
-    var systemProxy: PlatformSystemProxy { NoopSystemProxy() }
+    var systemProxy: PlatformSystemProxy { Platform.installedSystemProxy ?? NoopSystemProxy() }
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? {
         PortablePDF.document(of: text, layout: layout, fonts: fonts, files: regularFiles)
     }
@@ -179,6 +179,7 @@ public enum Platform {
     private static let lock = NSLock()
     private static var installed: PlatformServicing?
     private static var output: PlatformAudio?
+    private static var proxy: PlatformSystemProxy?
 
     public static var current: PlatformServicing {
         lock.withLock {
@@ -212,12 +213,13 @@ public enum Platform {
                                 videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
                                 geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
                                 captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
-                                modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil) -> PlatformServicing {
+                                modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
+                                systemProxy: PlatformSystemProxy? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys,
                          capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
                          mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
-                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing, films: films)
+                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing, films: films, systemProxy: systemProxy)
     }
 
     public static func install(_ services: PlatformServicing) {
@@ -231,6 +233,19 @@ public enum Platform {
     }
 
     static var installedAudio: PlatformAudio? { lock.withLock { output } }
+
+    @discardableResult
+    public static func installSystemProxy(_ systemProxy: PlatformSystemProxy?) -> Bool {
+        lock.withLock { proxy = systemProxy }
+        guard let systemProxy else { return true }
+        let active = current.systemProxy
+        if type(of: systemProxy) is AnyClass {
+            return (active as AnyObject) === (systemProxy as AnyObject)
+        }
+        return type(of: active) == type(of: systemProxy)
+    }
+
+    static var installedSystemProxy: PlatformSystemProxy? { lock.withLock { proxy } }
 }
 
 public protocol PlatformObservation: AnyObject {

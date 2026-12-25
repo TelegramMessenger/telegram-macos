@@ -405,4 +405,97 @@ final class SystemProxyFollowerTests: XCTestCase {
         for _ in 0 ..< 200 where queue.sync(execute: { service.asked.count }) < 2 { Thread.sleep(forTimeInterval: 0.01) }
         XCTAssertEqual(queue.sync { service.asked.count }, 2)
     }
+
+    func testPlatformInstallSystemProxyAndOverlay() {
+        final class Overlay: PlatformServicing {
+            let base: PlatformServicing
+            init(_ base: PlatformServicing = Platform.headless()) { self.base = base }
+            var workspace: PlatformWorkspace { base.workspace }
+            var accessibility: PlatformAccessibility { base.accessibility }
+            var pasteboard: PlatformPasteboard { base.pasteboard }
+            var screens: PlatformScreens { base.screens }
+            var cursor: PlatformCursor { base.cursor }
+            var haptics: PlatformHaptics { base.haptics }
+            var sounds: PlatformSounds { base.sounds }
+            var notifications: PlatformNotifications { base.notifications }
+            var mapSnapshots: PlatformMapSnapshots { base.mapSnapshots }
+            var filePanels: PlatformFilePanels { base.filePanels }
+            var sharing: PlatformSharing { base.sharing }
+            var mediaControls: PlatformMediaControls { base.mediaControls }
+            var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
+            var location: PlatformLocation { base.location }
+            var userVerification: PlatformUserVerification { base.userVerification }
+            var application: PlatformApplication { base.application }
+            var input: PlatformInput { base.input }
+            var glass: PlatformGlassFactory { base.glass }
+            var fonts: PlatformFonts { base.fonts }
+            var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
+            var compositor: PlatformCompositor { base.compositor }
+            func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
+        }
+
+        final class Overriding: PlatformServicing {
+            let base: PlatformServicing
+            let own: PlatformSystemProxy
+            init(_ base: PlatformServicing = Platform.headless(), own: PlatformSystemProxy) {
+                self.base = base
+                self.own = own
+            }
+            var systemProxy: PlatformSystemProxy { own }
+            var workspace: PlatformWorkspace { base.workspace }
+            var accessibility: PlatformAccessibility { base.accessibility }
+            var pasteboard: PlatformPasteboard { base.pasteboard }
+            var screens: PlatformScreens { base.screens }
+            var cursor: PlatformCursor { base.cursor }
+            var haptics: PlatformHaptics { base.haptics }
+            var sounds: PlatformSounds { base.sounds }
+            var notifications: PlatformNotifications { base.notifications }
+            var mapSnapshots: PlatformMapSnapshots { base.mapSnapshots }
+            var filePanels: PlatformFilePanels { base.filePanels }
+            var sharing: PlatformSharing { base.sharing }
+            var mediaControls: PlatformMediaControls { base.mediaControls }
+            var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
+            var location: PlatformLocation { base.location }
+            var userVerification: PlatformUserVerification { base.userVerification }
+            var application: PlatformApplication { base.application }
+            var input: PlatformInput { base.input }
+            var glass: PlatformGlassFactory { base.glass }
+            var fonts: PlatformFonts { base.fonts }
+            var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
+            var compositor: PlatformCompositor { base.compositor }
+            func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
+        }
+
+        let previous = Platform.current
+        defer {
+            Platform.installSystemProxy(nil)
+            Platform.install(previous)
+        }
+
+        Platform.installSystemProxy(nil)
+        Platform.install(Platform.headless())
+        XCTAssertTrue(Platform.current.systemProxy is NoopSystemProxy)
+
+        let installed = Service()
+        XCTAssertTrue(Platform.installSystemProxy(installed))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === installed)
+
+        Platform.install(Overlay(Platform.current))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === installed)
+
+        let own = Service()
+        Platform.install(Overriding(own: own))
+        XCTAssertFalse(Platform.installSystemProxy(installed))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === own)
+
+        Platform.install(Platform.headless())
+        let direct = Platform.headless(systemProxy: own)
+        XCTAssertTrue((direct.systemProxy as AnyObject) === own)
+
+        XCTAssertTrue(Platform.installSystemProxy(NoopSystemProxy()))
+        XCTAssertTrue(Platform.current.systemProxy is NoopSystemProxy)
+
+        XCTAssertTrue(Platform.installSystemProxy(nil))
+        XCTAssertTrue(Platform.current.systemProxy is NoopSystemProxy)
+    }
 }
