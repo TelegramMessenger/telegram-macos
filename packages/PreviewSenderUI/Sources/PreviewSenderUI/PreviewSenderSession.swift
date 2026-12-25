@@ -344,7 +344,7 @@ final class PreviewSenderCaptionControl: LoomHostProvider {
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        view.needsLayout = true
+        (view as? LoomView)?.needsLayout = true
     }
 }
 
@@ -1018,11 +1018,10 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     private func senderOptionsKey(_ urls: [URL]) -> [String] {
         urls.map { url -> String in
-            var info = stat()
-            guard stat(url.path, &info) == 0 else {
+            guard let version = Platform.current.regularFiles.version(ofFile: url.path) else {
                 return "\(url.path)|missing"
             }
-            return "\(url.path)|\(info.st_ino)|\(info.st_size)|\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)|\(info.st_ctimespec.tv_sec).\(info.st_ctimespec.tv_nsec)"
+            return "\(url.path)|\(version.size)|\(version.stamp)"
         }
     }
 
@@ -1566,11 +1565,11 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         guard chatSession.peer != nil, chatSession.slowMode?.hasLocked != true, chatSession.isNormalState else { return }
 
         let triggerEvent: PlatformInputEvent?
-        if let menuEvent = view.menuEvent {
+        if let menuEvent = view.menuInput {
             triggerEvent = menuEvent
         } else if let current = Platform.current.input.currentEvent, current.hostWindow === view.hostWindow, current.kind == .mouseDown || current.kind == .rightMouseDown {
             triggerEvent = current
-        } else if let window = view.window {
+        } else if let window = view.hostWindow {
             let point = view.convert(CGPoint(x: anchorControl.frame.midX, y: anchorControl.frame.midY), to: nil)
             triggerEvent = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window)
         } else { return }
@@ -1882,9 +1881,9 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     func returnKey(event: String, call: LoomCall) {
         guard AttachmentComposer.isFrontmost(hostModal),
-              let currentEvent = Platform.current.input.nativeEvent, FastSettings.checkSendingAbility(for: currentEvent),
+              let currentEvent = Platform.current.input.currentEvent, FastSettings.checkSendingAbility(for: currentEvent),
               isReady, !textView.hasMarkedText else { return }
-        call.send(event, [.string(currentEvent.modifierFlags.contains(.command) ? "cmdEnter" : "enter")])
+        call.send(event, [.string(currentEvent.modifiers.contains(.command) ? "cmdEnter" : "enter")])
     }
 
     func closeSent() {
