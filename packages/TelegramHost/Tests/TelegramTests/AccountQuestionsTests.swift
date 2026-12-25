@@ -4,6 +4,7 @@ import InputDataUI
 import LoomCore
 import LoomSignalBridge
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -91,6 +92,31 @@ final class AccountQuestionsTests: XCTestCase {
         defer { second.dispose() }
         XCTAssertEqual(entry(context)?.languageCode, "ru")
         XCTAssertEqual(requests.with { $0 }, ["ru"])
+    }
+
+    func testTheLocationPickerSendsThePlaceUnderItsPin() throws {
+        let context = try XCTUnwrap(Self.context, Self.problem), location = try XCTUnwrap(Platform.current.location as? HeadlessLocation), before = location.result
+        let place = try XCTUnwrap(PlatformCoordinate(latitude: 25.2, longitude: 55.27)), offset = CGPoint(x: 48, y: -36)
+        location.result = .success(try XCTUnwrap(PlatformLocationFix(latitude: place.latitude, longitude: place.longitude, accuracy: 40, date: Date())))
+        defer { location.result = before }
+        var sent: [TelegramMediaMap] = []
+        let select: (TelegramMediaMap) -> Void = { sent.append($0) }
+        LoomScreens.present("location.picker", context: context, state: ["destination": "select"], native: ["select": select], window: Self.window)
+        XCTAssertTrue(Self.wait { pages.last?.screenId == "location.picker" })
+        let view = try XCTUnwrap(pages.last?.loomView)
+        func picked() -> Value? { if case let .record(pick)? = view.runtime.value(of: "pick") { return pick["location"] == .null ? nil : pick["kind"] } else { return nil } }
+        XCTAssertTrue(Self.wait { picked() == "user" })
+        let map = view.convert(view.rect(of: try XCTUnwrap(view.element(id: "map"))), to: nil)
+        for (kind, share) in [(PlatformEventKind.mouseDown, 0.0), (.mouseDragged, 0.5), (.mouseDragged, 1), (.mouseUp, 1)] {
+            let point = CGPoint(x: map.midX + 60 + offset.x * share, y: map.midY - 60 + offset.y * share)
+            Self.window.sendEvent(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: Self.window, clickCount: 1, location: point))
+        }
+        XCTAssertTrue(Self.wait { picked() == "custom" })
+        XCTAssertTrue(view.handle("sendCurrent"))
+        XCTAssertTrue(Self.wait { !sent.isEmpty })
+        let wanted = try XCTUnwrap(DesktopMapCamera(place, span: 0.005, in: map.size).moved(by: offset, in: map.size).center)
+        XCTAssertEqual(try XCTUnwrap(sent.first).latitude, wanted.latitude, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(sent.first).longitude, wanted.longitude, accuracy: 1e-6)
     }
 
     func testTheNoticeAboutALimitedAccountComesAtMostEveryFiveMinutesAndOnlyInTheActiveWindow() {

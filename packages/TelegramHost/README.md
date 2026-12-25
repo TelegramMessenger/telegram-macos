@@ -50,9 +50,10 @@ PDF files get no preview outside the Mac yet, and a GIF can't be sent as a film:
 | `--sample <folder>` | in a Debug build, signs in to a made-up account with a few chats and no connection, the one that `TG_OFFLINE_SEED` opens on the Mac. Photos and files of its messages come from the folder, which may be empty. With `--open` the screen opens in this account |
 | `--peer <id>` | with `--sample`, the chat that `--open chat.screen` shows, by its peer id |
 | `--production` | signs in on Telegram's real servers instead of the test servers |
+| `--map-tiles <address>` | the location pages show tiles from this server, for example `https://tiles.example/{z}/{x}/{y}.png`. `{style}` becomes `map`, `satellite` or `hybrid`, `{look}` becomes `day` or `night`. The server sees the address of the computer and the places shown, the own position included, and a proxy set in Telegram isn't used for it. Without the option nothing is asked, and the map is an empty ground with the pin and the own position. On Windows the tiles stay empty until its picture helper exists |
 | `--day`, `--night` | ignores the appearance of the system |
 
-`TelegramStart` hands the animations of stickers and of the pages to `LottieRenderService` (`lottie:` names of bundled animations through `LocalAnimationLayers`, the pages of `AuthUI` through their own layers), and the avatars and photos of an account to `ImageDecodeService` (`StartContext.loomImages`). The program never draws an animation or decodes a picture itself: where a helper is missing or can't lock itself down, they stay empty, and the next one tries again.
+`TelegramStart` hands the animations of stickers and of the pages to `LottieRenderService` (`lottie:` names of bundled animations through `LocalAnimationLayers`, the pages of `AuthUI` through their own layers), and the avatars and photos of an account to `ImageDecodeService` (`StartContext.loomImages`), and the map tiles too. The program never draws an animation or decodes a picture itself: where a helper is missing or can't lock itself down, they stay empty, and the next one tries again.
 
 The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md), such as `--size`, `--click`, `--shot` and `--tree`, work too. The tests use them to read what the window shows.
 
