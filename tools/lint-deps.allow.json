@@ -380,6 +380,7 @@
   "StudioCore -> LoomDeveloperBridge": "Project files use descriptor-relative bounded reads and atomic writes for local developer tools",
   "StudioCore -> LoomTelegramAPI": "The preview account answers the read functions of plugins with fixture records",
   "StudioCore -> PlatformServices": "Drafts are read through the shared service that never follows a link, on every platform",
+  "ChatMessageRules -> ChatPermissions": "Who may write in a chat follows the shared rights of groups; ChatCore had this dependency",
   "ChatMessageRules -> TelegramLinks": "The start button of a bot follows the action of the link that opened the chat; ChatCore had this dependency",
   "ChatMessageRules -> TextDetection": "Links and phone numbers of a message come from the shared detector; ChatCore had this dependency",
   "FoundationUtils -> PlatformServices": "Reads the region and the clock of the system from SystemLanguage, because Locale.current is always en_001 on Windows and Linux",
