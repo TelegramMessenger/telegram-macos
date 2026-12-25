@@ -8,6 +8,12 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let pictureHelper = FileManager.default.fileExists(atPath: Context.packageDirectory + "/../../core-xprojects/loom-media/build/libloom_media.a")
 let packages = ["ApiCredentials", "AuthUI", "ImageDecodeXPC", "InputDataUI", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LocalAnimations", "LottiePlayer", "PlatformIsolation", "SettingsUI", "SharedCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "TelegramXPC"]
 
+#if os(Linux)
+let linux: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
+#else
+let linux: [Target.Dependency] = []
+#endif
+
 let package = Package(
     name: "TelegramHost",
     platforms: [.macOS(.v14)],
@@ -40,12 +46,13 @@ let package = Package(
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "WindowChrome", package: "LoomAppKit"),
-        ]),
+        ] + linux),
         .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LottieRenderService", package: "TelegramXPC")]
                           + (pictureHelper ? [.product(name: "ImageDecodeService", package: "ImageDecodeXPC")] : []),
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath=$ORIGIN", "-Xlinker", "-rpath=" + hostLibrary], .when(platforms: [.linux]))]),
         .testTarget(name: "TelegramTests", dependencies: [
             "TelegramLinux", "TelegramStart",
+            .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "IsolatedProcess", package: "PlatformIsolation"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),

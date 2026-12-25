@@ -5,10 +5,11 @@ state letters = []
 state width = 0
 state height = 0
 state backing = 1
+state fontSize = 90
 
 component Backdrop() {
     let label = join(slice(letters, 0, 2), "")
-    let font = ["size": 90, "weight": "bold", "design": "rounded"]
+    let font = ["size": fontSize, "weight": "bold", "design": "rounded"]
     let size = text.measure(label, font, nil, 1)
     let metrics = ["ink": text.ink(label, font) ?? [0, 0, 0, 0], "baseline": first(text.lines(label, font)).baseline ?? 0, "w": size[0], "h": size[1]]
     AvatarBackdrop(label: label, font: font, metrics: metrics, width: width, height: height, backing: backing)

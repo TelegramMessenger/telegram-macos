@@ -18,11 +18,6 @@ func installStarsUIHooks() {
         guard #available(macOS 10.15, *) else { return nil }
         return WalletContext.transferAddress(from: address)
     }
-    hooks.selectGiftPeers = { window, context, title, limit, blocks, additionTopItem, defaultSelected, savedStatus, morphSource, confirmation in
-        let mappedBlocks = blocks.map { PeerPickerBlock(separator: $0.separator, peerIds: $0.peerIds) }
-        let mappedTopItem = additionTopItem.map { PeerPickerTopAction(title: $0.title, color: $0.color, icon: $0.icon, callback: $0.callback) }
-        return LoomModalMorphContext.withSource(morphSource ?? LoomModalMorphContext.current) { LoomPeerPicker.present(window: window, context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots], blocks: mappedBlocks, defaultSelected: defaultSelected, topAction: mappedTopItem, isLookSavedMessage: false, savedStatus: savedStatus), limit: limit, confirmation: confirmation, selectedPeerIds: Set(defaultSelected)) }
-    }
     hooks.openPremiumLimitedGift = { context, gift, window in prem(with: LoomScreens.controller("premium.boarding", context: context, native: ["source": PremiumLogEventsSource.limitedGift(gift)]), for: window) }
     hooks.premiumValueIsBusiness = { perk in perk.isBusiness }
     #if APP_STORE

@@ -62,7 +62,7 @@ final class MediaMovieExport {
         do {
             var next = try pictures.frame(at: range.start)
             let format = PlatformMovieFormat(width: next.width, height: next.height, look: next.look, soundRate: mix?.rate, videoKilobits: settings.videoBitRate.map { $0 / 1000 },
-                                             audioKilobits: mix == nil ? nil : settings.sound.bitRate.map { $0 / 1000 }, soundChannels: mix?.channels ?? 1)
+                                             audioKilobits: mix == nil ? nil : settings.sound.bitRate.map { $0 / 1000 }, soundChannels: mix?.channels ?? 1, expectedSeconds: range.duration.seconds)
             guard let opened = open(url, format) else { return false }
             writer = opened
             while let shown = time, shown < range.end {

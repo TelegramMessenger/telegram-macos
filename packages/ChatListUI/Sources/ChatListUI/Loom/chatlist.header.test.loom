@@ -364,3 +364,8 @@ test "the topic menu offers scoped search for multiple topics" {
     expect(state("panels").search && state("panels").stake == 0 && state("panels").navigation == 59)
     expect(!element("header-back").exists && !element("forum-header-profile").exists)
 }
+
+test "the reason of a move decides its duration and curve" {
+    expect(moveSeconds("") == 0 && moveSeconds("settle") == 0.2 && moveSeconds("appear") == 0.4 && moveSeconds("dock") == 0.2)
+    expect(moveCurve("settle") == "easeOut" && moveCurve("appear") == "spring" && moveCurve("dock") == "easeInOut")
+}

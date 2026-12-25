@@ -10,23 +10,7 @@ import TelegramUtils
 
 public typealias BoostChannelSource = FeatureNavigation.BoostChannelSource
 
-public struct BoostHooks {
-    public var selectGiveawayRecipients: (PlatformWindow, any AccountContextProtocol, PeerId, String, Set<PeerId>, (() -> Void)?) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _ in .complete() }
-    public var selectGiveawayChannel: (PlatformWindow, any AccountContextProtocol, Bool, [PeerId], String) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
-    public init() {}
-    private static var _shared: BoostHooks?
-    public static let placeholder = BoostHooks()
-    public static var shared: BoostHooks {
-        if let value = _shared { return value }
-        assertionFailure("BoostHooks.install must be called before the boost screens are used")
-        return .placeholder
-    }
-
-    public static func install(_ hooks: BoostHooks) {
-        assert(Thread.isMainThread, "BoostHooks.install must be called on the main thread")
-        _shared = hooks
-    }
-
+public enum BoostHooks {
     public static func installFeatureInfoAction() {
         AppActions.register(.featureShowBoostInfo) { context, input in
             let (window, peer, boosts, myStatus, source, presentation) = input

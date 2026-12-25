@@ -132,15 +132,12 @@ public protocol DesktopShortcutMonitor: AnyObject {
 
 public final class DesktopInput: PlatformInput {
     private typealias LocalHandler = (PlatformInputEvent) -> PlatformInputEvent?
-    private typealias GlobalHandler = (PlatformInputEvent) -> Void
 
     private let host: DesktopInputHost
     private let shortcuts: DesktopShortcutMonitor?
     private let lock = NSLock()
     private var localMonitors: [UInt64: (mask: UInt64, handler: LocalHandler)] = [:]
     private var localOrder: [UInt64] = []
-    private var globalMonitors: [UInt64: (mask: UInt64, handler: GlobalHandler)] = [:]
-    private var globalOrder: [UInt64] = []
     private var lastHardwareClickOrKey: TimeInterval?
     private var nextMonitorID: UInt64 = 1
 
@@ -201,40 +198,22 @@ public final class DesktopInput: PlatformInput {
     public func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? {
         guard mask != 0 else { return nil }
         lock.lock()
-        let id = claimMonitorID()
+        let id = nextMonitorID
+        nextMonitorID &+= 1
         localMonitors[id] = (mask, handler)
         localOrder.append(id)
         lock.unlock()
-        return removeMonitorOnCancel(id: id, storage: \.localMonitors, order: \.localOrder)
-    }
-
-    public func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? {
-        guard mask != 0 else { return nil }
-        lock.lock()
-        let id = claimMonitorID()
-        globalMonitors[id] = (mask, handler)
-        globalOrder.append(id)
-        lock.unlock()
-        return removeMonitorOnCancel(id: id, storage: \.globalMonitors, order: \.globalOrder)
-    }
-
-    private func claimMonitorID() -> UInt64 {
-        let id = nextMonitorID
-        nextMonitorID &+= 1
-        if nextMonitorID == 0 { nextMonitorID = 1 }
-        return id
-    }
-
-    private func removeMonitorOnCancel<Handler>(id: UInt64, storage: ReferenceWritableKeyPath<DesktopInput, [UInt64: (mask: UInt64, handler: Handler)]>, order: ReferenceWritableKeyPath<DesktopInput, [UInt64]>) -> PlatformObservation {
-        PlatformBlockObservation { [weak self] in
+        return PlatformBlockObservation { [weak self] in
             guard let self = self else { return }
             self.lock.lock()
-            let removed = self[keyPath: storage].removeValue(forKey: id)
-            self[keyPath: order].removeAll { $0 == id }
+            let removed = self.localMonitors.removeValue(forKey: id)
+            self.localOrder.removeAll { $0 == id }
             self.lock.unlock()
             withExtendedLifetime(removed) {}
         }
     }
+
+    public func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
 
     public var hardwareClickOrKeyIdleTime: TimeInterval {
         lock.lock()
@@ -259,24 +238,9 @@ public final class DesktopInput: PlatformInput {
         return current
     }
 
-    public func dispatchGlobal(_ event: DesktopInputEvent) {
-        lock.lock()
-        let monitors = globalOrder.compactMap { globalMonitors[$0] }
-        lock.unlock()
-        for monitor in monitors where event.typeMask & monitor.mask != 0 {
-            monitor.handler(event)
-        }
-    }
-
     public var localMonitorCount: Int {
         lock.lock()
         defer { lock.unlock() }
         return localMonitors.count
-    }
-
-    public var globalMonitorCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return globalMonitors.count
     }
 }

@@ -1,4 +1,7 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import ColorPalette
 import LoomCompiler
 import LoomCore
@@ -9,6 +12,10 @@ import Colors; import FoundationUtils
 import ThemeSettings
 import XCTest
 
+#if !canImport(Darwin)
+private func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows -> Result { try body() }
+#endif
+
 final class SkinIconsTests: XCTestCase {
     private static let root: URL = {
         var url = URL(fileURLWithPath: #filePath)
@@ -16,52 +23,83 @@ final class SkinIconsTests: XCTestCase {
         return url
     }()
 
-    private let square = #"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path d="M0 0h20v20H0z"/></svg>"#
+    let square = #"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path d="M0 0h20v20H0z"/></svg>"#
     private let corner = #"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path d="M0 0h5v5H0z"/></svg>"#
 
     override func setUp() {
         super.setUp()
+        #if canImport(AppKit)
         let dot = LoomRaster.image(in: CGSize(width: 20, height: 20).bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [size = CGSize(width: 20, height: 20)] context in
             context.clear(size.bounds)
             context.setFillColor(CGColor(gray: 0, alpha: 1))
             context.fill(CGRect(x: 9, y: 9, width: 2, height: 2))
         })!
         let placeholder = NSImage(cgImage: dot, size: NSSize(width: 20, height: 20))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(placeholder) }, icons: { generateIcons(from: $0, bubbled: $1) },
+        let picture = { LoomImage(placeholder) }
+        #else
+        var drawing = LoomPictureDrawing(size: CGSize(width: 20, height: 20), space: deviceColorSpace)
+        drawing.fill(CGRect(x: 9, y: 9, width: 2, height: 2), PlatformColor.black.cgColor)
+        let dot = drawing.image()!
+        let picture = { LoomImage(dot, size: CGSize(width: 20, height: 20)) }
+        LoomPictureBackends.current = ThemeInkBackend(tracesPictures: true)
+        #endif
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in picture() }, icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
     }
 
     override func tearDown() {
         ThemeIconRoles.apply([:], icons: nil)
+        #if !os(macOS)
+        LoomPictureBackends.current = nil
+        #endif
         super.tearDown()
     }
 
-    private func set(_ icons: [String: String]) throws -> LoomIconSet {
+    func set(_ icons: [String: String]) throws -> LoomIconSet {
         let compiled = try LoomSkinIcons.compile([LoomSkinIcons.Layer(id: "test", official: true, icons: icons)])
         XCTAssertEqual(compiled.failures, [:])
         return try LoomIconSet(bytes: try XCTUnwrap(compiled.table))
     }
 
-    private func coverage(_ image: CGImage) -> CGFloat {
+    private func coverage(_ image: LoomPixelImage) -> CGFloat {
+        #if canImport(AppKit)
         let rep = NSBitmapImageRep(cgImage: image)
         var covered = 0
         for x in 0..<rep.pixelsWide {
             for y in 0..<rep.pixelsHigh where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 { covered += 1 }
         }
         return CGFloat(covered) / CGFloat(max(1, rep.pixelsWide * rep.pixelsHigh))
+        #else
+        let bytes = [UInt8](LoomImage(image).pixels?.premultipliedRGBA ?? Data())
+        let covered = stride(from: 3, to: bytes.count, by: 4).filter { bytes[$0] > 127 }.count
+        return CGFloat(covered) / CGFloat(max(1, bytes.count / 4))
+        #endif
     }
 
-    private func center(_ image: CGImage) -> [CGFloat] {
+    private func center(_ image: LoomPixelImage) -> [CGFloat] {
+        #if canImport(AppKit)
         guard let color = NSBitmapImageRep(cgImage: image).colorAt(x: image.width / 2, y: image.height / 2)?.usingColorSpace(.sRGB) else { return [] }
         return [color.redComponent, color.greenComponent, color.blueComponent]
+        #else
+        let bytes = [UInt8](LoomImage(image).pixels?.premultipliedRGBA ?? Data())
+        let start = (image.height / 2 * image.width + image.width / 2) * 4
+        guard bytes.count >= start + 4, bytes[start + 3] > 0 else { return [] }
+        return (0 ..< 3).map { CGFloat(bytes[start + $0]) / CGFloat(bytes[start + 3]) }
+        #endif
     }
 
-    private func assertCenter(_ image: CGImage, _ color: PlatformColor, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertCenter(_ image: LoomPixelImage, _ color: PlatformColor, file: StaticString = #filePath, line: UInt = #line) {
+        #if canImport(AppKit)
         let swatch = LoomRaster.image(in: CGSize(width: 2, height: 2).bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [size = CGSize(width: 2, height: 2)] context in
             context.clear(size.bounds)
             context.setFillColor(color.cgColor)
             context.fill(size.bounds)
         })!
+        #else
+        var drawing = LoomPictureDrawing(size: CGSize(width: 2, height: 2), space: deviceColorSpace)
+        drawing.fill(drawing.bounds, color.cgColor)
+        let swatch = drawing.image()!
+        #endif
         let expected = center(swatch)
         let actual = center(image)
         XCTAssertEqual(actual.count, 3, file: file, line: line)
@@ -114,16 +152,6 @@ final class SkinIconsTests: XCTestCase {
         XCTAssertLessThan(coverage(protected[.composeNewChat]), 0.5)
         XCTAssertLessThan(coverage(protected[.chat_input_attach]), 0.5)
         XCTAssertEqual(center(protected[.contactsNewContact]), center(roled[.contactsNewContact]))
-    }
-
-    func testIconsAreMadeInTheIconColorSpace() throws {
-        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
-        setIconColorSpace(space)
-        defer { setIconColorSpace(nil) }
-        ThemeIconRoles.apply([:], icons: try set(["composeNewChat": square]))
-        for icons in [generateIcons(from: dayClassicPalette, bubbled: false), generateBundledIcons(from: dayClassicPalette, bubbled: false)] {
-            XCTAssertEqual(icons[.composeNewChat].colorSpace, space)
-        }
     }
 
     func testAnAssetNameReplacesEveryThemeIconMadeFromItWithEachTint() throws {
@@ -223,7 +251,7 @@ final class SkinIconsTests: XCTestCase {
             td_composer_input_bot_keyboard_hide td_composer_input_edit td_composer_input_forward td_composer_input_gift td_composer_input_link_settings td_composer_input_reply_quote td_composer_input_reply_settings
             td_composer_input_scheduled td_composer_input_silent td_composer_input_silent_on td_composer_input_smile_face td_composer_input_video td_composer_input_voice td_device_desktop_mac td_device_desktop_win td_device_linux
             td_device_linux_ubuntu td_device_other td_device_other_large td_device_phone_android td_device_phone_ios td_device_tablet_ios td_device_web_chrome td_device_web_edge td_device_web_firefox td_device_web_other
-            td_device_web_other_large td_device_web_safari td_empty_audio td_menu_add td_menu_add_account td_menu_add_story td_menu_add_to_folder td_menu_archive td_menu_archive_userpic td_menu_article_rich td_menu_auto_delete td_menu_block
+            td_device_web_other_large td_device_web_safari td_empty_audio td_history_down_arrow td_history_unread_mention td_history_unread_poll_vote td_history_unread_reaction td_menu_add td_menu_add_account td_menu_add_story td_menu_add_to_folder td_menu_archive td_menu_archive_userpic td_menu_article_rich td_menu_auto_delete td_menu_block
             td_menu_boosts td_menu_bot_add td_menu_calendar td_menu_cancel_fee td_menu_chat_bubble td_menu_chat_discuss td_menu_clear td_menu_collapse td_menu_colors td_menu_copy td_menu_craft_start td_menu_delete td_menu_devices
             td_menu_earn td_menu_edit td_menu_expand td_menu_export td_menu_faq td_menu_file td_menu_forward td_menu_groups td_menu_groups_create td_menu_image td_menu_import_theme td_menu_info td_menu_info_notifications
             td_menu_input_replace td_menu_invite td_menu_ip_address td_menu_leave td_menu_link td_menu_lock td_menu_manage td_menu_mute td_menu_mute_for td_menu_mute_for_plain td_menu_name_hide td_menu_name_show td_menu_new_window

@@ -1,4 +1,5 @@
 import Foundation
+import InputDataUI
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -46,7 +47,10 @@ enum NewsPostStars {
 
     static func perform(_ action: String, context: any AccountContextProtocol, messageId: MessageId, sent: @escaping () -> Void) {
         if action == sheet {
-            AppActions.perform(.newsStarReactionsSheet, context, messageId)
+            _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { message in
+                guard let message = message?._asMessage() else { return }
+                LoomScreens.present("stars.reaction", context: context, native: ["message": message])
+            })
         } else {
             Platform.current.haptics.perform(.alignment, performanceTime: .default)
             AppActions.perform(.newsSendStarsReaction, context, (messageId, sent))

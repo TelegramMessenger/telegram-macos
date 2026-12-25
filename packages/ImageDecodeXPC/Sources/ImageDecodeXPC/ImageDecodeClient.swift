@@ -804,8 +804,12 @@ public final class ImageDecodeClient {
 
     private func retry(_ request: Request, after delay: TimeInterval) {
         guard delay > 0 else { return }
-        request.retryAfter = ProcessInfo.processInfo.systemUptime + delay
-        queue.asyncAfter(deadline: .now() + delay) { [weak self] in self?.schedulePump() }
+        let due = ProcessInfo.processInfo.systemUptime + delay
+        request.retryAfter = due
+        queue.asyncAfter(deadline: .now() + delay) { [weak self, weak request] in
+            if request?.retryAfter == due { request?.retryAfter = 0 }
+            self?.schedulePump()
+        }
     }
 
     private func finish(_ id: UUID, result: ImageDecodeResult?, terminal: Bool = false, failure: ImageDecodeOutcome = .unavailable) {

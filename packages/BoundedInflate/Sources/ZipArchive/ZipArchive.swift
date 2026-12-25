@@ -76,7 +76,7 @@ struct ZipSource {
 
     private static func contents(of directory: URL) -> [ZipSource] {
         var files: [ZipSource] = []
-        let names = FileManager.default.enumerator(atPath: directory.path)
+        let names = FileManager.default.enumerator(atPath: directory.path + "/.")
         while let name = names?.nextObject() as? String {
             let path = directory.appendingPathComponent(name).path
             guard !isLink(path), !isDirectory(path) else { continue }
