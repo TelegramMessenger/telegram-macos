@@ -78,7 +78,9 @@ final class MediaWideColorTests: XCTestCase {
                         if format == .videoRangeAlpha { part += bytes[alpha + lines.lowerBound ..< alpha + lines.upperBound] }
                         rows += try buffer(format, width, lines.count / width, part, primaries, 3).bgra(premultiplied: premultiplied)
                     }
-                    XCTAssertTrue(film.bgra(premultiplied: premultiplied) == rows, "\(format), primaries \(primaries), premultiplied \(premultiplied)")
+                    for processors in [1, 4] {
+                        XCTAssertTrue(film.bgra(premultiplied: premultiplied, processors: processors) == rows, "\(format), primaries \(primaries), premultiplied \(premultiplied), \(processors) processors")
+                    }
                 }
             }
         }

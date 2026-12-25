@@ -43,10 +43,10 @@ public final class MediaPlaneBuffer {
         return (red, blue, weights, gain)
     }
 
-    public func bgra(premultiplied: Bool = true) -> [UInt8] {
+    public func bgra(premultiplied: Bool = true, processors: Int = 1) -> [UInt8] {
         guard format != .bgra else { return bytes }
         let wide = color.primaries == 3 && format != .videoRangeAlpha ? MediaWideColor.of(transfer: color.transfer) : nil
-        let bands = Self.bands(width: width, height: height, processors: ProcessInfo.processInfo.activeProcessorCount)
+        let bands = Self.bands(width: width, height: height, processors: processors)
         func converted(_ rows: Range<Int>) -> [UInt8] { wide?.bgra(self, rows: rows) ?? matrixed(premultiplied, rows: rows) }
         guard bands.count > 1 else { return converted(0 ..< height) }
         var parts = [[UInt8]](repeating: [], count: bands.count)
