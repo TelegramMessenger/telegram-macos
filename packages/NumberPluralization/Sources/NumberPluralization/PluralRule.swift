@@ -4,11 +4,13 @@ public enum NumberPluralizationForm: String {
 
 enum PluralRule: String, CaseIterable {
     case one = "af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gsw ha haw hu ia ie io jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi"
-    case oneAndMillions = "ca es gl it"
+    case oneAndMillions = "ca es gl it lld scn vec"
     case zeroOrOne = "ak am as bh bho bn csw doi fa ff gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti wa zu"
-    case filipino = "fil tl"
-    case oneTwo = "iu naq se sma smi smj smn sms"
+    case filipino = "ceb fil tl"
+    case oneTwo = "iu naq sat se sma smi smj smn sms"
     case corniche = "kw"
+    case sorbian = "dsb hsb"
+    case samogitian = "sgs"
     case zeroOne = "ksh lag"
     case eastSlavic = "be ru uk"
     case southSlavic = "bs hr sh sr"
@@ -45,6 +47,8 @@ enum PluralRule: String, CaseIterable {
             if [2, 22, 42, 62, 82].contains(hundred) || n % 1_000 == 0 && (1_000...20_000 ~= thousand || [40_000, 60_000, 80_000].contains(thousand)) || n % 1_000_000 == 100_000 { return .two }
             if [3, 23, 43, 63, 83].contains(hundred) { return .few }
             return [1, 21, 41, 61, 81].contains(hundred) ? .many : .other
+        case .sorbian: return hundred == 1 ? .one : hundred == 2 ? .two : 3...4 ~= hundred ? .few : .other
+        case .samogitian: return ten == 1 && hundred != 11 ? .one : n == 2 ? .two : 2...9 ~= ten && !(11...19 ~= hundred) ? .few : .other
         case .tamazight: return 0...1 ~= n || 11...99 ~= n ? .one : .other
         case .tachelhit: return 0...1 ~= n ? .one : 2...10 ~= n ? .few : .other
         case .slovenian: return hundred == 1 ? .one : hundred == 2 ? .two : 3...4 ~= hundred ? .few : .other
