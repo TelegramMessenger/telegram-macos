@@ -682,6 +682,7 @@ fn masked<M: Matrix, const PAIRS: bool>(line: &mut [[u8; 4]], y: &[u8], u: &[u8]
     }
 }
 
+#[cfg(test)]
 pub(crate) fn convert_with_scratch(
     colour: &playback_vp9::Picture,
     alpha: Option<&playback_vp9::Picture>,

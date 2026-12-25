@@ -256,7 +256,7 @@ final class ModelPreviewSkeletonTests: XCTestCase {
 
     func testV2HeaderReservedAndUnknownVersionRejected() {
         var data = sampleSkinnedPayload().encoded()
-        data.replaceSubrange(4 ..< 8, with: littleEndianBytes(3))
+        data.replaceSubrange(4 ..< 8, with: littleEndianBytes(4))
         XCTAssertThrowsError(try ModelPreviewPayload.decode(data, limits: .standard))
 
         var reserved = sampleSkinnedPayload().encoded()

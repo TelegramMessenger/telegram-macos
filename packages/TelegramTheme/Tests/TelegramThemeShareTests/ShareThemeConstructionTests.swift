@@ -7,10 +7,9 @@ import ColorPalette
 import ThemeSettings
 import InAppSettings
 import Localization
-#if canImport(PlatformLoom)
+#if os(macOS)
+import LoomSignalBridge
 import PlatformLoom
-#endif
-#if canImport(PlatformMac)
 import PlatformMac
 #endif
 import PlatformServices

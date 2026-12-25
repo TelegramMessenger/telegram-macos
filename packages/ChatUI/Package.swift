@@ -98,7 +98,7 @@ let package = Package(
                 "ChatPeerRules",
                 "ChatPollRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "InteractiveDiamond", package: "SceneEffects"),
+                .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "InteractiveDiamond", package: "SceneEffects", condition: .when(platforms: [.macOS])),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomUI", package: "Loom"),

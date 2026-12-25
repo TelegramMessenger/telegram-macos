@@ -12,7 +12,6 @@ public final class ChatDictationEnhanceLoom {
     var onEnhance: (() -> Void)?
     var onStyles: ((PlatformInputEvent) -> Void)?
     public var anchor: ((PlatformHost) -> CGFloat?)?
-    private(set) var accentColor: PlatformColor = .accent
     private var pill = LoomRecord()
     var isWorking: Bool { pill["working"] == .bool(true) }
     private var flowing: Bool { pill["hideAfter"]?.asDouble != nil }
@@ -30,7 +29,6 @@ public final class ChatDictationEnhanceLoom {
                 onEnhance?()
             }
         }
-        updateLocalizationAndTheme(theme: theme)
     }
 
     var surfaceWindow: HandlerWindow? { screen.presenter?.view.handlerWindow }
@@ -60,12 +58,6 @@ public final class ChatDictationEnhanceLoom {
     }
 
     func containsWindowPoint(_ point: NSPoint) -> Bool { windowRect()?.contains(point) ?? false }
-
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {
-        guard let theme = theme as? TelegramPresentationTheme else { return }
-        accentColor = theme.colors.accent
-        push("theme")
-    }
 
     public func animateIn() { push("show") }
 

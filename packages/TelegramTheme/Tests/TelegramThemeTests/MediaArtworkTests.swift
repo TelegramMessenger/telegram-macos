@@ -1,5 +1,5 @@
 import Colors; import Foundation
-#if canImport(PlatformMac)
+#if os(macOS)
 import PlatformMac
 #endif
 import PlatformServices

@@ -76,7 +76,7 @@ SettingsPage(ready: ready == true, gap: 16, table: true, sections: [
         ["kind": "switch", "id": "statusBar", "title": l10n("GeneralSettings.StatusBarItem"), "on": statusBar],
         ["kind": "switch", "id": "previewChats", "title": l10n("GeneralSettings.PreviewChats.Text"), "on": previewChats]]],
     ["header": l10n("GeneralSettings.ShortcutsHeader"), "rows": [
-        ["kind": "value", "id": "shortcuts", "title": l10n("GeneralSettings.Shortcuts"), "value": "⌘ + ?"]]],
+        ["kind": "value", "id": "shortcuts", "title": l10n("GeneralSettings.Shortcuts"), "value": keyLabel("⌘ + ?")]]],
     ["header": l10n("GeneralSettings.AdvancedHeader"), "rows": [
         ["kind": "switch", "id": "rtf", "title": l10n("GeneralSettings.CopyRTF"), "on": rtf],
         ["kind": "switch", "id": "largePhotos", "title": l10n("GeneralSettings.SendLargePhotos"), "on": largePhotos]]],
@@ -87,7 +87,7 @@ SettingsPage(ready: ready == true, gap: 16, table: true, sections: [
         ["kind": "check", "id": "forceTouchReact", "title": l10n("GeneralSettings.ForceTouch.React"), "on": forceTouch == "react"]]],
     ["header": l10n("GeneralSettings.InputSettings"), "rows": [
         ["kind": "check", "id": "sendEnter", "title": l10n("GeneralSettings.SendByEnter"), "on": sending == "enter"],
-        ["kind": "check", "id": "sendCmdEnter", "title": l10n("GeneralSettings.SendByCmdEnter"), "on": sending == "cmd_enter"]]],
+        ["kind": "check", "id": "sendCmdEnter", "title": keyLabel(l10n("GeneralSettings.SendByCmdEnter")), "on": sending == "cmd_enter"]]],
     ["header": l10n("GeneralSettings.CallSettings.Header"), "rows": [
         ["kind": "link", "id": "calls", "title": l10n("GeneralSettings.CallSettings.Text")]]],
     ["gap": sectionGap, "rows": [

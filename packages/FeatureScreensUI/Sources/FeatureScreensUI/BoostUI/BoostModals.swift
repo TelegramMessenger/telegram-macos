@@ -10,6 +10,7 @@ import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -68,10 +69,12 @@ public enum BoostLoomScreens {
                 #endif
             },
             pickRecipients: { peerId, selected, random, call, done in
-                (BoostHooks.shared.selectGiveawayRecipients(call.window(in: context), context, peerId, L.giveaway.typeSpecificModalSelectUsers, selected, random ? { done([]) } : nil) |> deliverOnMainQueue).start(next: done)
+                let window = call.window(in: context)
+                let top = random ? PeerPickerTopAction(title: L.giveaway.starChooseRandomly, color: theme.colors.accent, icon: (TelegramVectorIcons.named("Icon_Giveaway_RandomResult") ?? LoomImage(size: .zero)).precomposed(theme.colors.accent)) { done([]); LoomPeerPicker.close(in: window) } : nil
+                return (LoomPeerPicker.present(window: window, context: context, title: L.giveaway.typeSpecificModalSelectUsers, source: .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, settings: [.remote, .excludeBots], topAction: top), limit: 10, selectedPeerIds: selected) |> deliverOnMainQueue).start(next: done)
             },
             pickChannel: { isGroup, excluded, call, done in
-                (BoostHooks.shared.selectGiveawayChannel(call.window(in: context), context, isGroup, excluded, L.giveaway.channelsAddSelectChannel) |> deliverOnMainQueue).start(next: done)
+                (LoomPeerPicker.present(window: call.window(in: context), context: context, title: L.giveaway.channelsAddSelectChannel, source: .chats(settings: isGroup ? [.channels, .groups] : [.channels], excludePeerIds: excluded), limit: 1) |> deliverOnMainQueue).start(next: done)
             },
             presentCheckout: { invoice, form, call, finish in
                 return LoomScreens.present("payments.checkout", context: context, native: ["source": invoice, "invoice": form], window: call.window(in: context), onResult: { finish($0 == "paid") }) != nil

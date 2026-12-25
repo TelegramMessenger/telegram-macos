@@ -12,8 +12,6 @@ public final class ChatInputRootGlassLoomHost {
         public var id: String { "glass.\(self)" }
     }
 
-    public typealias Motion = ChatInputDocumentMotion
-
     private weak var document: ChatInputDocumentHost?
     private(set) var tint: Value
     private(set) var appearance: String

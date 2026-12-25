@@ -16,12 +16,12 @@ if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
 package = Package(
     name: "InputView",
     products: ["ChatInputText", "InputView"].map { .library(name: $0, targets: [$0]) },
-    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "SharedCore", path: "../SharedCore")],
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore"), .package(name: "Strings", path: "../Strings")],
     targets: [
         .target(name: "ChatInputText", dependencies: loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore")]),
         .target(name: "InputView", dependencies: ["ChatInputText"] + loom + [sharedCore], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(name: "ChatInputTextTests", dependencies: ["ChatInputText", sharedCore] + loom, path: "Tests/InputViewTests",
-                    sources: ["ComposerDraftEqualityTests.swift", "ComposerRandomEditsTests.swift", "DatesInMessagesTests.swift", "JoinedTextTests.swift"]),
+        .testTarget(name: "InputViewTests", dependencies: ["InputView", "ChatInputText"] + loom + [sharedCore, .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings")], path: "Tests/InputViewTests",
+                    sources: ["ChatTextRecordsTests.swift", "ComposerAttributeRefreshTests.swift", "ComposerCodeBlockTests.swift", "ComposerDraftEqualityTests.swift", "ComposerInsertionTests.swift", "ComposerRandomEditsTests.swift", "DatesInMessagesTests.swift", "EditableClipboardRoutingTests.swift", "InputTextTokensTests.swift", "JoinedTextTests.swift", "PastedTokenClipboardTests.swift", "TextInputAttributeIdentityTests.swift", "TextLinkDetectionTests.swift", "Portable"]),
     ])
 } else if portableOnly {
 package = Package(name: "InputView", dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: [

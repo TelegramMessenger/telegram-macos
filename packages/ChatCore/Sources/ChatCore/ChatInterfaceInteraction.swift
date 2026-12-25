@@ -5,6 +5,7 @@ import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import ChatInputText
 import CurrencyFormat
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -1452,7 +1453,7 @@ public final class ChatInteraction {
                         strongSelf.openWebview(bot: bot, buttonText: button.title, url: hashUrl, simple: simple, inline: false)
                     }
                 case let .requestPeer(peerType, buttonId, maxQuantity):
-                    ChatNavigationHooks.shared.selectSpecificPeer(context, peerType, keyboardMessage.id, buttonId, maxQuantity)
+                    LoomPeerPicker.selectSpecificPeer(context: context, peerType: peerType, messageId: keyboardMessage.id, buttonId: buttonId, maxQuantity: maxQuantity)
                 case let .copyText(payload):
                     Platform.current.pasteboard.copy(payload)
                     LoomAppUI.toast(ChatPresentationDocument.actions.text("linkCopied"), for: context.window)

@@ -8,7 +8,7 @@ import TelegramTheme
 
 final class ChatListSearchFieldTests: XCTestCase {
     func testTheHeaderSlotIsTheLoomDrawnFieldAroundTheNativeEditor() {
-        let field = ChatListSearchField(frame: NSMakeRect(10, 0, 280, 30), searchTheme: nil, imageScale: System.backingScale)
+        let field = ChatListSearchField(frame: NSMakeRect(10, 0, 280, 30))
         XCTAssertTrue(field.searchView is LoomView)
         XCTAssertNil(field.loom.host)
         XCTAssertEqual(field.searchView.frame, NSMakeRect(10, 0, 280, 30))
@@ -17,7 +17,7 @@ final class ChatListSearchFieldTests: XCTestCase {
     }
 
     func testEmbeddingTheFieldPreservesTheQueryAndRestoresTheStyle() throws {
-        let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30), searchTheme: nil, imageScale: System.backingScale)
+        let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30))
         let view = field.loom
         let background = view.style.background
         field.setString("hello")
@@ -31,7 +31,7 @@ final class ChatListSearchFieldTests: XCTestCase {
     }
 
     func testTheFieldReportsQueryAndFocusThroughLoom() {
-        let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30), searchTheme: nil, imageScale: System.backingScale)
+        let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30))
         field.setString("hello")
         XCTAssertEqual(field.query, "hello")
         XCTAssertFalse(field.isEmpty)
@@ -46,7 +46,7 @@ final class ChatListSearchFieldTests: XCTestCase {
     func testDraggingOverARightToLeftQueryWithANumberSelectsWithoutAnException() throws {
         #if compiler(>=6.4)
         if #available(macOS 27.0, *) {
-            let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30), searchTheme: nil, imageScale: System.backingScale)
+            let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30))
             let input = field.loom.textInput
             input.string = "hi \u{648} 2026"
             input.layoutManager?.ensureLayout(for: input.textContainer!)
@@ -67,7 +67,7 @@ final class ChatListSearchFieldTests: XCTestCase {
     }
 
     func testTheBoxPlacementReachesTheChromeDocument() throws {
-        let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30), searchTheme: nil, imageScale: System.backingScale)
+        let field = ChatListSearchField(frame: NSMakeRect(0, 0, 280, 30))
         let chrome = try XCTUnwrap(field.searchView as? LoomView)
         field.place(3)
         XCTAssertEqual(chrome.runtime.value(of: "placement"), .double(3))

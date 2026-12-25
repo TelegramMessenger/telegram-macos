@@ -79,3 +79,11 @@ public final class WindowColumns: LoomSplitDelegate {
         return settings.isNarrow() || atEnd ? nil : cursor(.resizeLeftRight)
     }
 }
+
+extension SplitViewState {
+    public var loom: LoomSplitState { LoomSplitState(rawValue: rawValue) ?? .none }
+}
+
+extension LoomSplitState {
+    public var legacy: SplitViewState { SplitViewState(rawValue: rawValue) ?? .none }
+}

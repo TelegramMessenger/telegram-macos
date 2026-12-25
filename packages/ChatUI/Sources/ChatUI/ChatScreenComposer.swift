@@ -67,11 +67,11 @@ extension ChatControllerView {
         }
     }
 
-    func mountComposer(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
+    func mountComposer(_ screen: LoomRecord) {
         guard let inputRect = screen.rect("input") else { return }
-        inputView.updateFrame(inputRect, transition: transition)
-
-        inputContextHelper.updateLayout(transition)
+        let motion = screen["motion"] ?? .null
+        inputView.updateFrame(inputRect, motion: motion)
+        inputContextHelper.updateLayout(motion: motion)
 
         history.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: screen.number("scrollInset"), right: 0)
         loomHistoryList.pins.empty.update()

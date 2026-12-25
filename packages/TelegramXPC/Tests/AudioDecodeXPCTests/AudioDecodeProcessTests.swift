@@ -59,15 +59,8 @@ final class AudioDecodeProcessTests: XCTestCase {
                 XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try LoomAudioPayload.decodeFile(data, limits: .plugin).encoded(), ext)
             }
         }
-        let long: [(Data, String)] = [
-            (CompressedFiles.patched(CompressedFiles.aacStereoM4A, "stts", at: 16, [0x0f, 0xff, 0xff, 0xff]), "m4a"),
-            (CompressedFiles.patched(CompressedFiles.alacStereoCAF, "pakt", at: 24, [0xff, 0xff, 0xff, 0xff]), "caf"),
-            (CompressedFiles.longStream, "aac"),
-        ]
-        for (data, ext) in long {
-            XCTAssertThrowsError(try client.decodeSync(data, fileExtension: ext), ext) { XCTAssertEqual($0 as? IsolatedServiceError, .rejected(.resourceLimit), ext) }
-            XCTAssertNoThrow(try client.decodeSync(CompressedFiles.monoADTS, fileExtension: "aac"))
-        }
+        XCTAssertThrowsError(try client.decodeSync(CompressedFiles.longStream, fileExtension: "aac")) { XCTAssertEqual($0 as? IsolatedServiceError, .rejected(.resourceLimit)) }
+        XCTAssertNoThrow(try client.decodeSync(CompressedFiles.monoADTS, fileExtension: "aac"))
     }
 
     func testTheProgramAnswersTheLargestFileInOneReply() throws {

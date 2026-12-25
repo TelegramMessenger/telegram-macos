@@ -25,7 +25,7 @@ component ChatInputKeyboardPart(key, st) {
     let idp = key == "" ? "" : key + "."
     let kb = st.kb
     let content = kb.content
-    let motion = st.motion
+    let motion = st.motion ?? 0
     let revision = kb.revision ?? ""
     VStack(alignment: .leading, spacing: replyKeyboardButtonSpacing) {
         for entry, r in map(content.rows, buttons => ["buttons": buttons, "revision": revision]) key "\(entry.revision):\(r)" {

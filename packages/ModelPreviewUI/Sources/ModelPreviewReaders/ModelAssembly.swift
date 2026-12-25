@@ -27,11 +27,9 @@ struct ModelSkinWeights {
         for vertex in 0 ..< vertexCount {
             pairs.removeAll(keepingCapacity: true)
             for component in 0 ..< components {
-                if let pair = influence(vertex, component) {
-                    pairs.append(pair)
-                }
+                if let (joint, weight) = influence(vertex, component) { merge(joint, weight, into: &pairs) }
             }
-            let (indices, weights) = normalize(pairs)
+            let (indices, weights) = strongest(&pairs)
             for slot in 0 ..< 4 {
                 result.indices[vertex * 4 + slot] = indices[slot]
                 result.weights[vertex * 4 + slot] = weights[slot]
@@ -42,30 +40,34 @@ struct ModelSkinWeights {
 
     static func normalize(_ pairs: [(UInt16, Float)]) -> ([UInt16], [Float]) {
         var merged: [(UInt16, Float)] = []
-        merged.reserveCapacity(pairs.count)
-        for (joint, weight) in pairs {
-            guard weight.isFinite, weight > 0 else { continue }
-            if let existing = merged.firstIndex(where: { $0.0 == joint }) {
-                merged[existing].1 += weight
-            } else {
-                merged.append((joint, weight))
-            }
+        for (joint, weight) in pairs { merge(joint, weight, into: &merged) }
+        let (indices, weights) = strongest(&merged)
+        return (indices.indices.map { indices[$0] }, weights.indices.map { weights[$0] })
+    }
+
+    @inline(__always)
+    private static func merge(_ joint: UInt16, _ weight: Float, into pairs: inout [(UInt16, Float)]) {
+        guard weight.isFinite, weight > 0 else { return }
+        for index in pairs.indices where pairs[index].0 == joint {
+            pairs[index].1 += weight
+            return
         }
-        if merged.count > 4 {
-            merged.sort { $0.1 > $1.1 }
-            merged = Array(merged.prefix(4))
+        pairs.append((joint, weight))
+    }
+
+    @inline(__always)
+    private static func strongest(_ pairs: inout [(UInt16, Float)]) -> (SIMD4<UInt16>, SIMD4<Float>) {
+        if pairs.count > 4 {
+            pairs.sort { $0.1 > $1.1 }
+            pairs.removeLast(pairs.count - 4)
         }
-        let sum = merged.reduce(Float(0)) { $0 + $1.1 }
-        guard sum.isFinite, sum > 1e-6 else {
-            return ([0, 0, 0, 0], [1, 0, 0, 0])
+        var indices = SIMD4<UInt16>.zero, weights = SIMD4<Float>.zero, sum: Float = 0
+        for (slot, pair) in pairs.enumerated() {
+            (indices[slot], weights[slot]) = pair
+            sum += pair.1
         }
-        var indices: [UInt16] = [0, 0, 0, 0]
-        var weights: [Float] = [0, 0, 0, 0]
-        for (slot, pair) in merged.enumerated() {
-            indices[slot] = pair.0
-            weights[slot] = pair.1 / sum
-        }
-        return (indices, weights)
+        guard sum.isFinite, sum > 1e-6 else { return (.zero, SIMD4(1, 0, 0, 0)) }
+        return (indices, weights / sum)
     }
 }
 

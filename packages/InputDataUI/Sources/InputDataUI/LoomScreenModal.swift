@@ -222,7 +222,7 @@ open class LoomScreenModal: ModalPresentable {
         if pushing ? (morphing || Self.morphs(previous)) : morphing { applyButtonState(force: true) }
         lastContentHeight = incoming.listHeight
         updateSize(animated)
-        modal?.updateLocalizationAndTheme(theme: activeTheme)
+        modal?.updateChrome(refreshTheme: true)
         if usesActivePageChrome {
             appliedHeader = nil
             appliedRight = nil
@@ -322,7 +322,7 @@ open class LoomScreenModal: ModalPresentable {
             self.lastContentHeight = height
             self.updateSize(true)
         }
-        modal?.updateLocalizationAndTheme(theme: activeTheme)
+        modal?.updateChrome(refreshTheme: true)
         guard presentation == nil else { return }
         appliedAppearance = appAppearance
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
@@ -774,20 +774,20 @@ open class LoomScreenModal: ModalPresentable {
         if appliedTheme === theme, appliedLanguage === language { return }
         appliedTheme = theme
         appliedLanguage = language
-        screen.updateLocalizationAndTheme(theme: theme)
+        screen.applyAppearance(theme)
         let telegramTheme = theme as? TelegramPresentationTheme
         for page in pages {
             if page.usesDefaultBackModalHeader, let existing = page.leftModalHeader, let telegramTheme {
                 page.leftModalHeader = ModalHeaderData(title: existing.title, image: telegramTheme.icons[.chatNavigationBack], handler: existing.handler, isCloseButton: existing.isCloseButton, accessibilityLabel: existing.accessibilityLabel)
             }
-            page.updateLocalizationAndTheme(theme: theme)
+            page.applyAppearance(theme)
         }
         if installsDefaultCloseButton, let existing = leftModalHeader, let telegramTheme {
             leftModalHeader = ModalHeaderData(title: existing.title, image: telegramTheme.icons[.modalClose], handler: existing.handler, isCloseButton: existing.isCloseButton, accessibilityLabel: existing.accessibilityLabel)
         }
         appliedHeader = nil
         appliedRight = nil
-        modal?.updateLocalizationAndTheme(theme: theme)
+        modal?.updateChrome(refreshTheme: true)
         appliedButton = nil
         applyButtonState()
         applyHeaderState()
