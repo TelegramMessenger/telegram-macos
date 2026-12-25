@@ -17,17 +17,18 @@ final class ResourceRegistrationTests: XCTestCase {
 
     func testRegisteredResourcesDecodeAfterRepeatedRegistration() throws {
         registerTelegramMediaResources(); registerTelegramMediaResources()
-        let resources: [any TelegramMediaResource] = [
-            VideoLibraryMediaResource(decoder: PostboxDecoder(buffer: MemoryBuffer())),
-            LocalFileVideoMediaResource(randomId: 1, path: "/sample.mov"),
-            LocalFileGifMediaResource(randomId: 2, path: "/sample.gif"),
-            LottieSoundMediaResource(decoder: PostboxDecoder(buffer: MemoryBuffer())),
-            LocalFileArchiveMediaResource(randomId: 4, path: "/sample.zip"),
-            ExternalMusicAlbumArtResource(title: "Title", performer: "Performer", isThumbnail: true),
-            LocalBundleResource(name: "sample", ext: "png", resize: false),
+        let resources: [(any TelegramMediaResource, String)] = [
+            (VideoLibraryMediaResource(decoder: PostboxDecoder(buffer: MemoryBuffer())), "vi-"),
+            (LocalFileVideoMediaResource(randomId: -1, path: "/sample.mov"), "lmov--1"),
+            (LocalFileGifMediaResource(randomId: 2, path: "/sample.gif"), "lgif-2"),
+            (LottieSoundMediaResource(decoder: PostboxDecoder(buffer: MemoryBuffer())), "lottie-sound-0"),
+            (LocalFileArchiveMediaResource(randomId: 4, path: "/sample.zip"), "larchive-4"),
+            (ExternalMusicAlbumArtResource(title: "A/B", performer: "C/D", isThumbnail: true), "ext-album-art-thump-A_B-C_D"),
+            (LocalBundleResource(name: "sample", ext: "png", resize: false), "local-bundle-sample-png-nr"),
         ]
 
-        for resource in resources {
+        for (resource, key) in resources {
+            XCTAssertEqual(resource.id.stringRepresentation, key)
             let encoder = PostboxEncoder()
             encoder.encodeRootObject(resource)
             let decoder = PostboxDecoder(buffer: encoder.makeReadBufferAndReset())
@@ -35,6 +36,13 @@ final class ResourceRegistrationTests: XCTestCase {
             XCTAssertEqual(String(reflecting: type(of: decoded)), String(reflecting: type(of: resource)))
             XCTAssertEqual(decoded.id, resource.id)
         }
+    }
+
+    func testTopicAndInstantPageCacheKeys() {
+        let topic = ForumTopicIconResource(title: "Topic", bgColors: [], strokeColors: [], iconColor: 1)
+        XCTAssertEqual(topic.id.stringRepresentation, "forum-topic-icon-Topic-[]-[]")
+        let page = InstantPageExternalMediaResource(url: "https://example.org/a/b")
+        XCTAssertEqual(page.id.stringRepresentation, "instantpage-media-\(persistentHash32(page.url))")
     }
 
     func testLocalBundleResourceIdDistinguishesColorAndResize() {
