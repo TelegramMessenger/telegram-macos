@@ -100,7 +100,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 62 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 63 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
-| 64 | [@larrymandes](https://github.com/larrymandes) | 573 | Core | 30 | 2 | 29 |
+| 64 | [@larrymandes](https://github.com/larrymandes) | 588 | Core | 31 | 2 | 29 |
 | 65 | [@DemidPT](https://github.com/DemidPT) | 563 | Core | 10 | 7 | – |
 | 66 | [@vexi1es](https://github.com/vexi1es) | 562 | Core | 14 | 4 | – |
 | 67 | [@SrlDnk](https://github.com/SrlDnk) | 547 | Core | 18 | 4 | – |
