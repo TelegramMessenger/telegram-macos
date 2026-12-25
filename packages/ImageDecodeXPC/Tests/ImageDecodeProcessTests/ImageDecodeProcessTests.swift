@@ -241,9 +241,9 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
-    private func bitmap(_ bits: Int, _ rows: [UInt8], width: Int = 3, height: Int = 2, palette: [UInt8] = [], masks: [UInt32] = []) -> Data {
+    private func bitmap(_ bits: Int, _ rows: [UInt8], width: Int = 3, height: Int = 2, palette: [UInt8] = [], masks: [UInt32] = [], header: Int? = nil) -> Data {
         func word(_ value: Int) -> [UInt8] { (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
-        let info = masks.count == 4 ? 108 : 40
+        let info = header ?? (masks.count == 4 ? 108 : 40)
         let offset = 14 + info + (info == 40 ? masks.count * 4 : 0) + palette.count
         var data = Data([0x42, 0x4d])
         for field in [offset + rows.count, 0, offset, info, width, height, 1 + (bits << 16), masks.isEmpty ? 0 : 3, 0, 0, 0, palette.count / 4, 0] {
@@ -266,6 +266,7 @@ final class ImageDecodeProcessTests: XCTestCase {
         let samples = [
             bitmap(24, bottom + top), bitmap(24, top + bottom, height: -2),
             bitmap(32, bgrx, height: -2), bitmap(32, bgrx, height: -2, masks: masks),
+            bitmap(16, [31, 0, 224, 7, 0, 248, 8, 9, 255, 255, 0, 248, 224, 7, 6, 5], height: -2, masks: [31, 0x7e0, 0xf800]),
             bitmap(8, [3, 2, 1, 255, 0, 1, 2, 255], palette: palette),
             bitmap(4, [0x32, 0x1f, 0, 0, 0x01, 0x2f, 0, 0], palette: palette),
             bitmap(16, [255, 255, 31, 0, 224, 7, 0, 0, 0, 248, 224, 7, 31, 0, 0, 0], masks: [0xf800, 0x7e0, 31])
@@ -293,6 +294,55 @@ final class ImageDecodeProcessTests: XCTestCase {
         let mono = bitmap(1, [0x40, 0, 0, 0, 0xa0, 0, 0, 0], palette: Array(palette.prefix(8)))
         XCTAssertEqual(try pixel(XCTUnwrap(decode(client, mono).result?.raster), 2, 0), Self.green)
         XCTAssertEqual(try pixel(XCTUnwrap(decode(client, PictureSample.bmp).result?.raster), 1, 1), Self.red)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testBitmapColorMasks() throws {
+        let client = makeClient()
+        let rgb: [UInt32] = [255, 0xff00, 0xff0000]
+        let red: [UInt8] = [255, 0, 0, 0]
+        let cases: [(Data, [UInt8])] = [
+            (bitmap(16, [0x10, 0x42, 0, 0], width: 1, height: 1, masks: [0x7c00, 0x3e0, 31]), [132, 132, 132, 255]),
+            (bitmap(16, [15, 128, 0, 0], width: 1, height: 1, masks: [15, 240, 0xf00, 0xf000]), [136, 0, 0, 136]),
+            (bitmap(32, red, width: 1, height: 1, masks: rgb + [0xff000000], header: 40), Self.red),
+            (bitmap(32, red, width: 1, height: 1, masks: rgb + [0xff000000]), [0, 0, 0, 0]),
+            (bitmap(32, red, width: 1, height: 1, masks: rgb + [0xff000000], header: 124), [0, 0, 0, 0]),
+            (bitmap(32, red, width: 1, height: 1, masks: rgb + [0], header: 124), Self.red),
+            (bitmap(32, [2, 0, 0, 128, 253, 255, 255, 127], width: 2, height: 1, masks: [0xfffffffc, 2, 1]), [128, 255, 0, 255, 127, 0, 255, 255])
+        ]
+        for (file, expected) in cases {
+            XCTAssertEqual(Array(try XCTUnwrap(decode(client, file).result?.raster?.pixels?.premultipliedRGBA)), expected)
+        }
+        let file = bitmap(32, [0, 0, 48, 128], width: 1, height: 1, masks: [0x3ff00000, 0xffc00, 0x3ff, 0xc0000000], header: 124)
+        let done = expectation(description: "import")
+        DispatchQueue.global().async {
+            defer { done.fulfill() }
+            guard case let .decoded(image, type)? = isolatedImportFile(data: file, compress: true, client: client) else { return XCTFail("Expected a decoded bitmap") }
+            XCTAssertEqual(type, "com.microsoft.bmp")
+            XCTAssertEqual(image.pixels?.premultipliedRGBA, Data([1, 0, 0, 170]))
+        }
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testInvalidBitmapColorMasks() {
+        let client = makeClient()
+        let masks: [[UInt32]] = [[0, 2, 1], [5, 2, 8], [31, 16, 32], [65536, 2, 1], [1, 2, 4, 4], [1, 2, 4, 40], [1, 2, 4, 65536]]
+        let row: [UInt8] = [31, 0, 0, 0]
+        let good = bitmap(16, row, width: 1, height: -1, masks: [31, 0x7e0, 0xf800])
+        var overlap = good
+        overlap[10] = 65
+        var truncated = Data(good.prefix(65))
+        truncated[2] = 65
+        var invalid = masks.map { bitmap(16, row, width: 1, height: -1, masks: $0) }
+        invalid += [overlap, truncated, bitmap(24, row, width: 1, height: 1, masks: [1, 2, 4])]
+        for file in invalid {
+            for options in [ImageDecodeOptions(probeOnly: true), ImageDecodeOptions()] {
+                guard case .terminalFailure = decode(client, file, options) else { return XCTFail("Invalid masks accepted") }
+            }
+            XCTAssertFalse(client.isPayloadPoisoned(file))
+        }
+        XCTAssertEqual(decode(client, good).result?.raster?.pixels?.premultipliedRGBA, Data(Self.red))
         XCTAssertEqual(backend.launches, 1)
     }
 
@@ -414,6 +464,9 @@ final class ImageDecodeProcessTests: XCTestCase {
         let rle = compressedBitmap(8, [3, 1, 0, 1])
         XCTAssertNil(decode(client, rle).result)
         XCTAssertNil(decode(client, rle, ImageDecodeOptions(probeOnly: true)).result)
+        let masked = bitmap(16, [31, 0, 0, 0], width: 1, height: 1, masks: [31, 0x7e0, 0xf800])
+        XCTAssertNil(decode(client, masked).result)
+        XCTAssertNil(decode(client, masked, ImageDecodeOptions(probeOnly: true)).result)
         XCTAssertNotNil(decode(client, PictureSample.png).result?.raster)
         XCTAssertEqual(backend.launches, 1)
     }
