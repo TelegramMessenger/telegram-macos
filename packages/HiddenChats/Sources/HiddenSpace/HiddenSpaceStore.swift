@@ -363,7 +363,8 @@ public final class HiddenSpaceStore {
         let trash = self.directory.appendingPathComponent(".trash-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: trash, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         leftovers = trash
-        guard contents.allSatisfy({ PlatformFiles.move(url.appendingPathComponent($0), over: trash.appendingPathComponent($0)) }) else {
+        let kept = contents.filter { !PlatformFiles.move(url.appendingPathComponent($0), over: trash.appendingPathComponent($0)) }
+        guard kept.isEmpty else {
             throw HiddenSpaceError.slotChanged
         }
     }

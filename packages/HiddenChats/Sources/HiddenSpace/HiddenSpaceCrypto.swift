@@ -13,23 +13,56 @@ extension NSLock {
 final class HMACSHA256 {
     static let length = SHA256Digest.byteCount
 
-    private var mac: SHA256MAC
+    private static let blockLength = 64
 
-    init(key: [UInt8]) { self.mac = SHA256MAC(key: key) }
+    private var inner = SHA256Digest()
+    private var outer = SHA256Digest()
+
+    init(key: [UInt8]) {
+        var block: [UInt8]
+        if key.count > HMACSHA256.blockLength {
+            var keyDigest = SHA256Digest()
+            keyDigest.update(key)
+            block = keyDigest.finalizeAndWipe()
+        } else {
+            block = key
+        }
+        block.append(contentsOf: repeatElement(0, count: HMACSHA256.blockLength - block.count))
+        defer { SecretBytes.wipe(&block) }
+        for index in block.indices { block[index] ^= 0x36 }
+        self.inner.update(block)
+        for index in block.indices { block[index] ^= 0x36 ^ 0x5c }
+        self.outer.update(block)
+    }
 
     convenience init(key: SecretBytes) { self.init(key: key.withBytes { $0 }) }
 
-    func update(_ bytes: [UInt8]) { self.mac.update(bytes) }
+    deinit {
+        self.inner.wipe()
+        self.outer.wipe()
+    }
 
-    func update(_ secret: SecretBytes) { secret.withBytes { self.mac.update($0) } }
+    func update(_ bytes: [UInt8]) { self.inner.update(bytes) }
 
-    func update(bigEndian value: UInt32) { self.mac.update(HiddenSpaceCrypto.bigEndianBytes(value)) }
+    func update(_ secret: SecretBytes) { secret.withBytes { self.update($0) } }
 
-    func update(byte value: UInt8) { self.mac.update([value]) }
+    func update(bigEndian value: UInt32) { self.inner.update(HiddenSpaceCrypto.bigEndianBytes(value)) }
 
-    func finalize() -> SecretBytes { SecretBytes(taking: self.mac.finalize()) }
+    func update(byte value: UInt8) { self.inner.update([value]) }
 
-    func finalize(into bytes: inout [UInt8]) { bytes = self.mac.finalize() }
+    func finalize() -> SecretBytes {
+        var bytes = [UInt8]()
+        self.finalize(into: &bytes)
+        return SecretBytes(taking: bytes)
+    }
+
+    func finalize(into bytes: inout [UInt8]) {
+        var digest = self.inner.finalizeAndWipe()
+        self.outer.update(digest)
+        SecretBytes.wipe(&digest)
+        SecretBytes.wipe(&bytes)
+        bytes = self.outer.finalizeAndWipe()
+    }
 }
 
 enum HiddenSpaceCrypto {
