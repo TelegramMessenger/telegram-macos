@@ -82,8 +82,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 955 | Legend | 22 | 11 | 9 |
 | 45 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
-| 46 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
-| 47 | [@tkorsi](https://github.com/tkorsi) | 835 | Legend | 15 | 10 | 3 |
+| 46 | [@tkorsi](https://github.com/tkorsi) | 850 | Legend | 16 | 10 | 3 |
+| 47 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
 | 48 | [@TheStalin1](https://github.com/TheStalin1) | 828 | Legend | 74 | 3 | 48 |
 | 49 | [@ludislav](https://github.com/ludislav) | 827 | Legend | 26 | 5 | 30 |
 | 50 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
