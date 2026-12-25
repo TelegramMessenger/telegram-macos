@@ -128,10 +128,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 89 | [@jettsba](https://github.com/jettsba) | 216 | Regular | 7 | 1 | – |
 | 90 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 91 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
-| 92 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 93 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
-| 94 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 95 | [@SrlDnk](https://github.com/SrlDnk) | 166 | Regular | 10 | 0 | – |
+| 92 | [@SrlDnk](https://github.com/SrlDnk) | 181 | Regular | 11 | 0 | – |
+| 93 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
+| 94 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
+| 95 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 96 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 97 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
 | 98 | [@VolokhMike](https://github.com/VolokhMike) | 160 | Regular | 3 | 2 | – |
