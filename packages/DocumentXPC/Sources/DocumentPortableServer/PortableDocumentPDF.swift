@@ -34,11 +34,9 @@ final class PortableDocumentPDF: DocumentPicture {
     init?(_ data: Data) {
         #if os(Windows)
         guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes,
-              let count = UInt32(exactly: data.count),
-              let opened = data.withUnsafeBytes({ buffer -> OpaquePointer? in
-                  guard let base = buffer.bindMemory(to: UInt8.self).baseAddress else { return nil }
-                  return document_windows_pdf_open(base, count)
-              }) else { return nil }
+              let count = UInt32(exactly: data.count) else { return nil }
+        let bytes = [UInt8](data)
+        guard let opened = document_windows_pdf_open(bytes, count) else { return nil }
         let pages = Int(document_windows_pdf_page_count(opened))
         var width: Double = 0, height: Double = 0
         guard pages > 0, pages <= 100000, document_windows_pdf_page_size(opened, 0, &width, &height) != 0 else {
@@ -141,12 +139,9 @@ final class PortableDocumentPDF: DocumentPicture {
         let height = max(1, Int((size.height * factor).rounded()))
         guard DocumentLimits.validPixels(width: width, height: height, bytesPerRow: width * 4),
               let outputBytes = UInt32(exactly: width * height * 4) else { return nil }
-        var output = Data(count: Int(outputBytes))
-        let rendered = output.withUnsafeMutableBytes { buffer -> Int32 in
-            guard let base = buffer.bindMemory(to: UInt8.self).baseAddress else { return 0 }
-            return document_windows_pdf_render_bgra(handle, Int32(selectedPage), Int32(width), Int32(height), base, outputBytes)
-        }
-        return rendered != 0 ? (output, width, height) : nil
+        var output = [UInt8](repeating: 0, count: Int(outputBytes))
+        let rendered = document_windows_pdf_render_bgra(handle, Int32(selectedPage), Int32(width), Int32(height), &output, outputBytes)
+        return rendered != 0 ? (Data(output), width, height) : nil
         #else
         return nil
         #endif
