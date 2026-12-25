@@ -79,6 +79,18 @@ final class MessageFieldTests: XCTestCase {
         window.send(FieldEvent(kind, in: window, at: session.windowPoint(fromEditor: CGPoint(x: last ? rect.maxX : rect.minX, y: rect.midY)), clicks: clicks))
     }
 
+    func testAnObserverHearsTheEditsOfItsOwnFieldOnly() {
+        var changes = 0
+        let observation = session.observeTextChanges { changes += 1 }
+        InputEditingSession(size: CGSize(width: 300, height: 200)).typeText("other")
+        XCTAssertEqual(changes, 0)
+        session.typeText("x")
+        XCTAssertEqual(changes, 1)
+        observation.cancel()
+        session.typeText("y")
+        XCTAssertEqual(changes, 1)
+    }
+
     func testTypingSelectingAndDeletingKeepTheDraftInStep() {
         session.typeText("Hello world")
         XCTAssertEqual(session.interactions.presentation.string, "Hello world")
