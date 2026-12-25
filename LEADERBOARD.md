@@ -60,7 +60,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 22 | [@prorok210](https://github.com/prorok210) | 1877 | Legend | 51 | 20 | – |
 | 23 | [@Breakdownx](https://github.com/Breakdownx) | 1818 | Legend | 52 | 19 | 18 |
-| 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 1751 | Legend | 34 | 18 | – |
+| 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 1754 | Legend | 35 | 18 | – |
 | 25 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 26 | [@shttrkk](https://github.com/shttrkk) | 1716 | Legend | 51 | 17 | 21 |
 | 27 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
