@@ -1,12 +1,11 @@
-component ChatHeaderAvatarContent(v, storyLoading, storyRing) {
+component ChatHeaderAvatarContent(v, storyLoading) {
     Picture(name: v.image)
         .frame(width: v.side, height: v.side)
         .margin(leading: v.inset, top: v.inset)
         .animation(duration: v.ia ?? 0, curve: "easeOut")
         .id("avatar.image")
     if v.ring.on == true {
-        let ring = storyRing
-        ChatHeaderStoryRing(r: ring, loading: storyLoading)
+        StoryRing(count: v.ring.count, unseen: v.ring.unseen, active: v.ring.active, close: v.ring.close, live: v.ring.live, loading: storyLoading, size: v.side + 6)
             .transition(v.ring.appear == true ? "softGrow/0.2|fade/0.2" : "|fade/0.2")
             .id("avatar.ring")
     }

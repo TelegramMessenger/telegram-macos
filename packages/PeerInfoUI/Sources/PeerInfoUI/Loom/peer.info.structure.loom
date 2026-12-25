@@ -682,12 +682,8 @@ func headerTextInk(d) = [
 
 func headerStory(d) {
     let main = d.story.main
-    let secondary = d.story.secondary
-    return (d.story.count ?? 0) == 0 ? nil : [...d.story,
-        "lineWidth": 2.0, "seenWidth": 1.0, "rounded": d.flags.forum, "dark": d.palette.dark,
-        "profileMain": main == nil ? nil : headerHex(main),
-        "profileSecondary": secondary == nil ? nil : headerHex(secondary),
-        "profileFallback": main == nil ? nil : headerHex([main[0], main[1], main[2], 0.8])]
+    return (d.story.count ?? 0) == 0 ? nil : [...d.story, "rounded": d.flags.forum,
+        "colors": main == nil || d.story.monochrome ? nil : [headerHex(main), headerHex(d.story.secondary ?? [main[0], main[1], main[2], 0.8])]]
 }
 
 func headerRowModel(d) {

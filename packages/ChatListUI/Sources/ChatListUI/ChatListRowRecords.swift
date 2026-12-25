@@ -1031,7 +1031,7 @@ enum ChatListLoomRows {
         guard let row = legacyItem as? ChatListRowItem else { return nil }
         if row.isAutohidden { return autohiddenRecord(key: key) }
         let stories: [Value] = storyState?.items.map {
-            .record(["unseenCount": .int(Int($0.unseenCount)), "hasLiveItems": .bool($0.hasLiveItems)])
+            .record(["unseenCount": .int(Int($0.unseenCount)), "closeFriends": .bool($0.hasUnseenCloseFriends), "hasLiveItems": .bool($0.hasLiveItems)])
         } ?? []
         let compact = row.shouldHideContent
         var date = ""
