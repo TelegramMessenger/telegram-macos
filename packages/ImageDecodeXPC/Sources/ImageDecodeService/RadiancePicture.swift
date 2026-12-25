@@ -72,10 +72,8 @@ struct RadiancePicture {
         guard foundBlank, hasFormat, let resolution = readLine(maxLength: 128) else { return nil }
         let tokens = resolution.split(separator: " ", omittingEmptySubsequences: true)
         guard tokens.count == 4, tokens[0] == "-Y" || tokens[0] == "+Y", tokens[2] == "+X" || tokens[2] == "-X",
-              let parsedHeight = Int(tokens[1]), let parsedWidth = Int(tokens[3]) else { return nil }
-        let (pixelCount, pixelOverflow) = parsedWidth.multipliedReportingOverflow(by: parsedHeight)
-        guard !pixelOverflow, ImageDecodeLimits.validSource(width: parsedWidth, height: parsedHeight),
-              pixelCount <= PictureDecoder.maximumPixels, cursor < data.count else { return nil }
+              let parsedHeight = Int(tokens[1]), let parsedWidth = Int(tokens[3]),
+              PictureDecoder.validDimensions(width: parsedWidth, height: parsedHeight), cursor < data.count else { return nil }
         width = parsedWidth
         height = parsedHeight
         topDown = tokens[0] == "-Y"
@@ -86,21 +84,11 @@ struct RadiancePicture {
     }
 
     func decode(maximum requested: Int, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> PlatformImage? {
-        guard !isCancelled(), let maximum = ImageDecodeLimits.thumbnailMaximum(width: width, height: height, requested: requested) else { return nil }
-        let side = max(width, height)
-        let outputWidth = max(1, Int(Int64(width) * Int64(maximum) / Int64(side)))
-        let outputHeight = max(1, Int(Int64(height) * Int64(maximum) / Int64(side)))
-        guard ImageDecodeLimits.validOutput(width: outputWidth, height: outputHeight) else { return nil }
-        let (srcBytes, o1) = (width * height).multipliedReportingOverflow(by: 20)
-        let (dstBytes, o2) = (outputWidth * outputHeight).multipliedReportingOverflow(by: 4)
-        let (lineBytes, o3) = width.multipliedReportingOverflow(by: 4)
-        let (t1, o4) = data.count.addingReportingOverflow(srcBytes)
-        let (t2, o5) = t1.addingReportingOverflow(dstBytes)
-        let (total, o6) = t2.addingReportingOverflow(lineBytes)
-        guard !o1, !o2, !o3, !o4, !o5, !o6 else { return nil }
-        try workingSet.reserve(total)
-        guard let pixels = pixels(isCancelled: isCancelled), !isCancelled() else { return nil }
-        return PlatformImage(width: width, height: height, pixels: pixels)?.resized(width: outputWidth, height: outputHeight)
+        let (lineBytes, overflow) = width.multipliedReportingOverflow(by: 4)
+        guard !overflow else { return nil }
+        return try PictureDecoder.decodeThumbnail(width: width, height: height, dataBytes: data.count, extraBytes: lineBytes, requested: requested, workingSet: workingSet, isCancelled: isCancelled) {
+            pixels(isCancelled: isCancelled)
+        }
     }
 
     private func pixels(isCancelled: () -> Bool) -> PlatformPixels? {

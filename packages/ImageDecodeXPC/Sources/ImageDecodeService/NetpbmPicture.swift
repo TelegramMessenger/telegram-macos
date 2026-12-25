@@ -26,54 +26,23 @@ struct NetpbmPicture {
               Self.isSpace(header[2]) || header[2] == 0x23 else { return nil }
         kind = Int(header[1] - 0x30)
         var cursor = 2
-        func skip() -> Bool {
-            while cursor < header.count {
-                let byte = header[cursor]
-                if Self.isSpace(byte) {
-                    cursor += 1
-                } else if byte == 0x23 {
-                    cursor += 1
-                    while cursor < header.count && header[cursor] != 0x0a && header[cursor] != 0x0d { cursor += 1 }
-                } else {
-                    return true
-                }
-            }
-            return false
-        }
-        func readInt() -> Int? {
-            guard skip() else { return nil }
-            var value = 0
-            var digits = 0
-            while cursor < header.count {
-                let byte = header[cursor]
-                guard (0x30 ... 0x39).contains(byte) else { break }
-                let (times, ov1) = value.multipliedReportingOverflow(by: 10)
-                let (next, ov2) = times.addingReportingOverflow(Int(byte - 0x30))
-                guard !ov1, !ov2 else { return nil }
-                value = next
-                digits += 1
-                cursor += 1
-            }
-            return digits > 0 ? value : nil
-        }
-        guard let parsedWidth = readInt(), let parsedHeight = readInt() else { return nil }
-        let (pixelCount, pixelOverflow) = parsedWidth.multipliedReportingOverflow(by: parsedHeight)
-        guard !pixelOverflow, ImageDecodeLimits.validSource(width: parsedWidth, height: parsedHeight),
-              pixelCount <= PictureDecoder.maximumPixels else { return nil }
+        guard let parsedWidth = Self.nextSample(header, cursor: &cursor, maxval: .max),
+              let parsedHeight = Self.nextSample(header, cursor: &cursor, maxval: .max),
+              PictureDecoder.validDimensions(width: parsedWidth, height: parsedHeight) else { return nil }
         width = parsedWidth
         height = parsedHeight
         if kind == 1 || kind == 4 {
             maxval = 1
         } else {
-            guard let parsedMax = readInt(), (1 ... 65535).contains(parsedMax) else { return nil }
+            guard let parsedMax = Self.nextSample(header, cursor: &cursor, maxval: .max),
+                  (1 ... 65535).contains(parsedMax) else { return nil }
             maxval = parsedMax
         }
         if kind >= 4 {
             guard cursor < header.count, Self.isSpace(header[cursor]) else { return nil }
             cursor += 1
-            let remaining = data.count - cursor
             guard let required = Self.binaryByteCount(kind: kind, width: width, height: height, maxval: maxval),
-                  remaining >= required else { return nil }
+                  data.count - cursor >= required else { return nil }
         } else {
             guard cursor < data.count else { return nil }
         }
@@ -82,111 +51,69 @@ struct NetpbmPicture {
     }
 
     func decode(maximum requested: Int, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> PlatformImage? {
-        guard !isCancelled(), let maximum = ImageDecodeLimits.thumbnailMaximum(width: width, height: height, requested: requested) else { return nil }
-        let side = max(width, height)
-        let outputWidth = max(1, Int(Int64(width) * Int64(maximum) / Int64(side)))
-        let outputHeight = max(1, Int(Int64(height) * Int64(maximum) / Int64(side)))
-        guard ImageDecodeLimits.validOutput(width: outputWidth, height: outputHeight) else { return nil }
-        let (srcBytes, o1) = (width * height).multipliedReportingOverflow(by: 20)
-        let (dstBytes, o2) = (outputWidth * outputHeight).multipliedReportingOverflow(by: 4)
-        let (t1, o3) = data.count.addingReportingOverflow(srcBytes)
-        let (total, o4) = t1.addingReportingOverflow(dstBytes)
-        guard !o1, !o2, !o3, !o4 else { return nil }
-        try workingSet.reserve(total)
-        guard let pixels = pixels(isCancelled: isCancelled), !isCancelled() else { return nil }
-        return PlatformImage(width: width, height: height, pixels: pixels)?.resized(width: outputWidth, height: outputHeight)
+        try PictureDecoder.decodeThumbnail(width: width, height: height, dataBytes: data.count, requested: requested, workingSet: workingSet, isCancelled: isCancelled) {
+            pixels(isCancelled: isCancelled)
+        }
     }
 
     private func pixels(isCancelled: () -> Bool) -> PlatformPixels? {
         let bytes = [UInt8](data)
         var rgba = [UInt8](repeating: 255, count: width * height * 4)
         var cursor = dataOffset
-        switch kind {
-        case 1:
-            for y in 0 ..< height {
-                if isCancelled() { return nil }
-                for x in 0 ..< width {
-                    guard let bit = Self.nextBit(bytes, cursor: &cursor) else { return nil }
+        let rowBytes = (width + 7) / 8
+        let wide = maxval > 255
+        let stride = wide ? 2 : 1
+        func readBinary(_ at: Int) -> Int {
+            wide ? (Int(bytes[at]) << 8) | Int(bytes[at + 1]) : Int(bytes[at])
+        }
+        for y in 0 ..< height {
+            if isCancelled() { return nil }
+            for x in 0 ..< width {
+                let p = (y * width + x) * 4
+                let r: UInt8, g: UInt8, b: UInt8
+                switch kind {
+                case 1, 4:
+                    let bit: UInt8
+                    if kind == 1 {
+                        guard let next = Self.nextBit(bytes, cursor: &cursor) else { return nil }
+                        bit = next
+                    } else {
+                        bit = (bytes[dataOffset + y * rowBytes + x / 8] >> (7 - x % 8)) & 1
+                    }
                     let gray: UInt8 = bit == 0 ? 255 : 0
-                    let p = (y * width + x) * 4
-                    rgba[p] = gray
-                    rgba[p + 1] = gray
-                    rgba[p + 2] = gray
-                }
-            }
-        case 2:
-            for y in 0 ..< height {
-                if isCancelled() { return nil }
-                for x in 0 ..< width {
-                    guard let raw = Self.nextSample(bytes, cursor: &cursor, maxval: maxval) else { return nil }
+                    (r, g, b) = (gray, gray, gray)
+                case 2, 5:
+                    let raw: Int
+                    if kind == 2 {
+                        guard let next = Self.nextSample(bytes, cursor: &cursor, maxval: maxval) else { return nil }
+                        raw = next
+                    } else {
+                        raw = readBinary(cursor)
+                        guard raw <= maxval else { return nil }
+                        cursor += stride
+                    }
                     let gray = Self.scale(raw, maxval: maxval)
-                    let p = (y * width + x) * 4
-                    rgba[p] = gray
-                    rgba[p + 1] = gray
-                    rgba[p + 2] = gray
+                    (r, g, b) = (gray, gray, gray)
+                case 3, 6:
+                    let rv: Int, gv: Int, bv: Int
+                    if kind == 3 {
+                        guard let nr = Self.nextSample(bytes, cursor: &cursor, maxval: maxval),
+                              let ng = Self.nextSample(bytes, cursor: &cursor, maxval: maxval),
+                              let nb = Self.nextSample(bytes, cursor: &cursor, maxval: maxval) else { return nil }
+                        (rv, gv, bv) = (nr, ng, nb)
+                    } else {
+                        rv = readBinary(cursor)
+                        gv = readBinary(cursor + stride)
+                        bv = readBinary(cursor + stride * 2)
+                        guard rv <= maxval, gv <= maxval, bv <= maxval else { return nil }
+                        cursor += stride * 3
+                    }
+                    (r, g, b) = (Self.scale(rv, maxval: maxval), Self.scale(gv, maxval: maxval), Self.scale(bv, maxval: maxval))
+                default:
+                    return nil
                 }
+                (rgba[p], rgba[p + 1], rgba[p + 2]) = (r, g, b)
             }
-        case 3:
-            for y in 0 ..< height {
-                if isCancelled() { return nil }
-                for x in 0 ..< width {
-                    guard let r = Self.nextSample(bytes, cursor: &cursor, maxval: maxval),
-                          let g = Self.nextSample(bytes, cursor: &cursor, maxval: maxval),
-                          let b = Self.nextSample(bytes, cursor: &cursor, maxval: maxval) else { return nil }
-                    let p = (y * width + x) * 4
-                    rgba[p] = Self.scale(r, maxval: maxval)
-                    rgba[p + 1] = Self.scale(g, maxval: maxval)
-                    rgba[p + 2] = Self.scale(b, maxval: maxval)
-                }
-            }
-        case 4:
-            let rowBytes = (width + 7) / 8
-            for y in 0 ..< height {
-                if isCancelled() { return nil }
-                let row = dataOffset + y * rowBytes
-                for x in 0 ..< width {
-                    let bit = (bytes[row + x / 8] >> (7 - x % 8)) & 1
-                    let gray: UInt8 = bit == 0 ? 255 : 0
-                    let p = (y * width + x) * 4
-                    rgba[p] = gray
-                    rgba[p + 1] = gray
-                    rgba[p + 2] = gray
-                }
-            }
-        case 5:
-            let wide = maxval > 255
-            for y in 0 ..< height {
-                if isCancelled() { return nil }
-                for x in 0 ..< width {
-                    let raw = wide ? (Int(bytes[cursor]) << 8) | Int(bytes[cursor + 1]) : Int(bytes[cursor])
-                    guard raw <= maxval else { return nil }
-                    cursor += wide ? 2 : 1
-                    let gray = Self.scale(raw, maxval: maxval)
-                    let p = (y * width + x) * 4
-                    rgba[p] = gray
-                    rgba[p + 1] = gray
-                    rgba[p + 2] = gray
-                }
-            }
-        case 6:
-            let wide = maxval > 255
-            let stride = wide ? 2 : 1
-            for y in 0 ..< height {
-                if isCancelled() { return nil }
-                for x in 0 ..< width {
-                    let r = wide ? (Int(bytes[cursor]) << 8) | Int(bytes[cursor + 1]) : Int(bytes[cursor])
-                    let g = wide ? (Int(bytes[cursor + stride]) << 8) | Int(bytes[cursor + stride + 1]) : Int(bytes[cursor + 1])
-                    let b = wide ? (Int(bytes[cursor + stride * 2]) << 8) | Int(bytes[cursor + stride * 2 + 1]) : Int(bytes[cursor + 2])
-                    guard r <= maxval, g <= maxval, b <= maxval else { return nil }
-                    cursor += stride * 3
-                    let p = (y * width + x) * 4
-                    rgba[p] = Self.scale(r, maxval: maxval)
-                    rgba[p + 1] = Self.scale(g, maxval: maxval)
-                    rgba[p + 2] = Self.scale(b, maxval: maxval)
-                }
-            }
-        default:
-            return nil
         }
         return PlatformPixels(premultipliedRGBA: Data(rgba))
     }
