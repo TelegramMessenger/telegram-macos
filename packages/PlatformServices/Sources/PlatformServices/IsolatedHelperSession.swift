@@ -112,8 +112,8 @@ public struct IsolatedHelperSession {
         return answer(request, .reply, message: message)
     }
 
-    mutating func uncheckedReply(_ message: IsolatedMessage, to id: UInt64) -> IsolatedMessage? {
-        active[id].map { answer($0, .reply, message: message) }
+    mutating func uncheckedReply(_ message: IsolatedMessage, to id: UInt64) -> IsolatedFrame? {
+        active[id].map { frame($0, .reply, message: message) }
     }
 
     func progress(_ fraction: Double, of id: UInt64) -> IsolatedMessage? {
@@ -129,9 +129,14 @@ public struct IsolatedHelperSession {
 
     private mutating func answer(_ request: IsolatedHelperRequest, _ kind: IsolatedFrame.Kind, detail: UInt32 = 0,
                                  message: IsolatedMessage = IsolatedMessage(Data())) -> IsolatedMessage {
+        frame(request, kind, detail: detail, message: message).encodedMessage
+    }
+
+    private mutating func frame(_ request: IsolatedHelperRequest, _ kind: IsolatedFrame.Kind, detail: UInt32 = 0, message: IsolatedMessage) -> IsolatedFrame {
         active[request.id] = nil
-        let frame = IsolatedFrame(IsolatedFrame.Header(kind: kind, generation: generation, requestID: request.id, operation: request.operation, detail: detail), payload: message.data)
-        return IsolatedMessage(frame.encoded, attachments: message.attachments)
+        var frame = IsolatedFrame(IsolatedFrame.Header(kind: kind, generation: generation, requestID: request.id, operation: request.operation, detail: detail), payload: message.data)
+        frame.attachments = message.attachments
+        return frame
     }
 
     private mutating func nextFrame() throws -> IsolatedFrame? {

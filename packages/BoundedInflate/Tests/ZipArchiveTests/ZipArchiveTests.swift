@@ -99,6 +99,16 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertEqual(entries.map(\.data), [Data([7])])
     }
 
+    func testALinkToAFolderThatIsPickedItselfStoresTheFilesOfTheFolder() throws {
+        let picked = root.appendingPathComponent("name of the link")
+        _ = try (file("album/1.txt", Data([1])), file("album/deep/2.txt", Data([2])))
+        guard (try? FileManager.default.createSymbolicLink(at: picked, withDestinationURL: root.appendingPathComponent("album"))) != nil else { throw XCTSkip("Creating symbolic links is unavailable on this host") }
+        try ZipArchive.write([picked], to: zip)
+        let entries = try Archive(Data(contentsOf: zip)).entries.sorted { $0.name < $1.name }
+        XCTAssertEqual(entries.map(\.name), ["name of the link/1.txt", "name of the link/deep/2.txt"])
+        XCTAssertEqual(entries.map(\.data), [Data([1]), Data([2])])
+    }
+
     func testDatesAreLocalAndThoseThatDoNotFitAreClamped() throws {
         XCTAssertEqual(ZipWriter.dosTime(local(1980, 1, 1)), 0x0021_0000)
         XCTAssertEqual(ZipWriter.dosTime(local(2024, 2, 29, 23, 59, 59)), (44 << 9 | 2 << 5 | 29) << 16 | 23 << 11 | 59 << 5 | 29)

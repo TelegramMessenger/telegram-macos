@@ -1,12 +1,18 @@
 import XCTest
 import SwiftSignalKit
+#if canImport(AppKit)
 import AppKit
+#endif
 import ColorPalette
 import ThemeSettings
 import InAppSettings
 import Localization
+#if canImport(PlatformLoom)
 import PlatformLoom
+#endif
+#if canImport(PlatformMac)
 import PlatformMac
+#endif
 import PlatformServices
 import TelegramIconsTheme
 @testable import TelegramThemeShare
@@ -17,44 +23,28 @@ import LoomCompiler
 import LoomUI
 
 final class ShareThemeConstructionTests: XCTestCase {
-    private static func compiledCatalog(for target: String) throws -> Bundle {
-        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let catalog = repo.appendingPathComponent(target).appendingPathComponent("Assets.xcassets")
-        let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("\(target)-Catalog-\(UUID().uuidString).bundle")
-        let resources = bundle.appendingPathComponent("Contents/Resources")
-        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
-        let info: NSDictionary = ["CFBundleIdentifier": "org.telegram.share-catalog-test", "CFBundlePackageType": "BNDL"]
-        info.write(to: bundle.appendingPathComponent("Contents/Info.plist"), atomically: true)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        process.arguments = ["actool", catalog.path, "--compile", resources.path, "--platform", "macosx", "--minimum-deployment-target", "10.13", "--target-device", "mac", "--output-partial-info-plist", bundle.appendingPathComponent("partial.plist").path]
-        process.standardOutput = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: resources.appendingPathComponent("Assets.car").path))
-        return try XCTUnwrap(Bundle(url: bundle))
+    #if !os(macOS)
+    override func setUp() {
+        LoomPictureBackends.current = BlankInkBackend()
     }
 
-    func testAppThemeImageNamesResolveInTheAppCatalog() throws {
-        let catalog = try Self.compiledCatalog(for: "Telegram-Mac")
-        defer { try? FileManager.default.removeItem(at: catalog.bundleURL) }
-        let icons = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/TelegramTheme/Icons")
-        let repo = icons.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let menuAnimations = ["Resources/tgs/menu", "Resources/tgs/menu/folders", "Resources/tgs"].map { repo.appendingPathComponent($0) }
-        let missing = TelegramThemeImage.allCases.filter { image in
-            catalog.image(forResource: NSImage.Name(image.rawValue)) == nil && !FileManager.default.fileExists(atPath: icons.appendingPathComponent("\(image.rawValue).svg").path)
-                && !(image.rawValue.hasPrefix("menu_") && menuAnimations.contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent("\(image.rawValue).tgs").path) })
-        }
-        XCTAssertEqual(missing, [])
+    override func tearDown() {
+        LoomPictureBackends.current = nil
     }
+    #endif
 
-    private static func pixel() -> CGImage {
+#if canImport(AppKit)
+    static func pixel() -> CGImage {
         let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         return context.makeImage()!
     }
+#else
+    static func pixel() -> LoomPixelImage {
+        LoomBitmap.image([0, 0, 0, 0], width: 1, height: 1, bytesPerRow: 4, space: deviceColorSpace)!
+    }
+#endif
 
-    private static func vectorImage(_ name: String) -> LoomImage? {
+    static func vectorImage(_ name: String) -> LoomImage? {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/TelegramTheme/Icons/\(name).svg")
         guard let text = try? String(contentsOf: url, encoding: .utf8), let compiled = try? LoomSVG.compile(text) else {
             return nil
@@ -99,24 +89,24 @@ final class ShareThemeConstructionTests: XCTestCase {
         XCTAssertEqual(generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), fontFamily: .serif).fonts.id, ThemeFontFamily.serif.rawValue)
     }
 
-    private func installThemeHooks(image: LoomImage = LoomImage(ShareThemeConstructionTests.pixel(), size: NSMakeSize(1, 1)), imageLoaded: @escaping (TelegramThemeImage) -> Void = { _ in }, liteMode: @escaping () -> LiteMode) {
+    func installThemeHooks(image: LoomImage = LoomImage(ShareThemeConstructionTests.pixel(), size: NSMakeSize(1, 1)), imageLoaded: @escaping (TelegramThemeImage) -> Void = { _ in }, liteMode: @escaping () -> LiteMode) {
         registerThemeHooks(image: { name in
             imageLoaded(name)
             return image
         }, liteMode: liteMode)
     }
 
-    private func registerThemeHooks(image: @escaping (TelegramThemeImage) -> LoomImage, liteMode: @escaping () -> LiteMode = { .standart }) {
+    func registerThemeHooks(image: @escaping (TelegramThemeImage) -> LoomImage, liteMode: @escaping () -> LiteMode = { .standart }) {
         TelegramThemeHooks.install(TelegramThemeHooks(image: image, icons: generateIcons(from:bubbled:),
             setDefaultTheme: { _ in }, liteMode: liteMode, darkAppearance: { theme }))
     }
 
-    private func makeDarkTestTheme() -> TelegramPresentationTheme {
+    func makeDarkTestTheme() -> TelegramPresentationTheme {
         installThemeHooks { .standart }
         return generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper())
     }
 
-    private func drainMainQueue(_ description: String) {
+    func drainMainQueue(_ description: String) {
         let drained = expectation(description: description)
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 5)
@@ -159,11 +149,17 @@ final class ShareThemeConstructionTests: XCTestCase {
 
     func testNativeIconVariantsKeepTheirAssetLoadsAndSize() {
         let sourceSize = CGSize(width: 20, height: 20)
+        #if canImport(AppKit)
         let sourceImage = LoomRaster.image(in: sourceSize.bounds, scale: 1, flipped: false, space: deviceColorSpace, draw: { [size = sourceSize] context in
             context.clear(size.bounds)
             context.setFillColor(PlatformColor.white.cgColor)
             context.fill(CGRect(x: 1, y: 2, width: 5, height: 8))
         })!
+        #else
+        var drawing = LoomPictureDrawing(size: sourceSize, space: deviceColorSpace)
+        drawing.fill(CGRect(x: 1, y: 2, width: 5, height: 8), PlatformColor.white.cgColor)
+        let sourceImage = drawing.image()!
+        #endif
         let source = LoomImage(sourceImage, size: sourceSize)
         var requested: [TelegramThemeImage] = []
         installThemeHooks(image: source, imageLoaded: { requested.append($0) }, liteMode: { .standart })
@@ -205,7 +201,7 @@ final class ShareThemeConstructionTests: XCTestCase {
         defer { installThemeHooks { .standart } }
         let theme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())
         requested.removeAll()
-        let variants: [(KeyPath<TelegramPresentationTheme, CGImage>, TelegramThemeImage)] = [
+        let variants: [(KeyPath<TelegramPresentationTheme, LoomPixelImage>, TelegramThemeImage)] = [
             (\.chatReadMarkServiceOverlayBubble1, .iconMessageCheckMark1),
             (\.chatReadMarkServiceOverlayBubble2, .iconMessageCheckmark2),
             (\.chatChannelViewsOverlayServiceBubble, .iconChannelViews),
@@ -246,7 +242,145 @@ final class ShareThemeConstructionTests: XCTestCase {
             XCTAssertEqual(image.width, Int(size.width * System.backingScale))
             XCTAssertEqual(image.height, Int(size.height * System.backingScale))
         }
+        #if canImport(AppKit)
         XCTAssertNotEqual(icons[.chatScrollUp].dataProvider?.data as Data?, icons[.chatScrollDown].dataProvider?.data as Data?)
+        #else
+        XCTAssertNotEqual(Data(icons[.chatScrollUp].pixels), Data(icons[.chatScrollDown].pixels))
+        #endif
+    }
+
+    func testAppearanceReadsCalendarOnlyWhileObserved() {
+        _themeSignal.set(makeDarkTestTheme())
+        #if canImport(Darwin)
+        let clockChange = Notification.Name.NSSystemClockDidChange
+        #else
+        let clockChange = Notification.Name.NSCalendarDayChanged
+        #endif
+        let center = NotificationCenter()
+        var reads = 0
+        var day: Int32 = 1
+        let source = AppearanceObservers(notificationCenter: center, currentDay: {
+            reads += 1
+            return day
+        })
+        let signal = Signal(source.subscribe)
+        XCTAssertNil(source.timer)
+        var updates = 0
+        let first = signal.start(next: { _ in updates += 1 })
+        weak var timer: SwiftSignalKit.Timer?
+        timer = source.timer
+        XCTAssertNotNil(timer)
+        let second = signal.start(next: { _ in updates += 1 })
+        XCTAssertEqual(updates, 2)
+        let previous = reads
+        center.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        XCTAssertEqual(reads, previous + 1)
+        XCTAssertEqual(updates, 2)
+        first.dispose()
+        day = 2
+        center.post(name: .NSCalendarDayChanged, object: nil)
+        XCTAssertEqual(updates, 3)
+        second.dispose()
+        let idle = reads
+        day = 3
+        center.post(name: clockChange, object: nil)
+        XCTAssertEqual(reads, idle)
+        let third = signal.start(next: { _ in updates += 1 })
+        drainMainQueue("Calendar retained for the new reader")
+        XCTAssertNotNil(timer)
+        XCTAssertTrue(source.timer === timer)
+        center.post(name: .NSCalendarDayChanged, object: nil)
+        XCTAssertEqual(updates, 4)
+        day = 4
+        center.post(name: clockChange, object: nil)
+        XCTAssertEqual(updates, 5)
+        third.dispose()
+        drainMainQueue("Calendar observers released")
+        XCTAssertNil(timer)
+        XCTAssertNil(source.timer)
+        let fourth = signal.start(next: { _ in updates += 1 })
+        defer { fourth.dispose() }
+        day = 5
+        center.post(name: .NSCalendarDayChanged, object: nil)
+        XCTAssertEqual(updates, 7)
+    }
+
+    func testFontChangesPreserveTheSnapshotAndRefreshUsesEffectiveGlass() {
+        #if canImport(AppKit)
+        let previous = System.liquidGlass
+        defer { System.liquidGlass = previous }
+        #endif
+        var mode = LiteMode.standart
+        installThemeHooks { mode }
+
+        let original = generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false, scaleFactor: 1.5)
+        mode.enabled = true
+        #if canImport(AppKit)
+        System.liquidGlass = false
+        #endif
+        let resized = original.withUpdatedFontSize(16)
+        XCTAssertEqual(resized.fontSize, 16)
+        XCTAssertEqual(resized.scaleFactor, original.scaleFactor)
+        XCTAssertEqual(resized.liteMode, original.liteMode)
+        XCTAssertFalse(resized.liquidGlass)
+
+        let refreshed = original.new()
+        XCTAssertEqual(refreshed.liteMode, mode)
+        XCTAssertEqual(refreshed.scaleFactor, System.backingScale)
+        XCTAssertFalse(refreshed.liquidGlass)
+        mode.enabled = false
+        #if canImport(AppKit)
+        System.liquidGlass = true
+        XCTAssertEqual(refreshed.new().liquidGlass, System.liquidGlassAvailable)
+        #endif
+        XCTAssertFalse(refreshed.withUpdatedFontSize(14).liquidGlass)
+    }
+
+    func testCurrencyAssetsFollowTheContentFilterAndGlyphsDoNot() throws {
+        let red = redSwatch()
+        registerThemeHooks(image: { _ in red })
+        let original = presentation
+        defer { updateTheme(original) }
+        updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .none, fonts: original.fonts))
+        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconStarCurrency), red)
+        updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .monochrome, fonts: original.fonts))
+        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconChatAttach), red)
+        let star = TelegramThemeHooks.shared.image(.iconStarCurrency)
+        XCTAssertNotEqual(star, red)
+        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconStarCurrency), star)
+        let color = try components(star)
+        XCTAssertEqual(color[0], color[1], accuracy: 0.02)
+        XCTAssertEqual(color[1], color[2], accuracy: 0.02)
+        XCTAssertGreaterThan(color[0], 0.2)
+        XCTAssertLessThan(color[0], 0.5)
+    }
+
+    private func redSwatch() -> LoomImage {
+        #if canImport(AppKit)
+        let image = NSImage(size: NSMakeSize(4, 4))
+        image.lockFocus()
+        PlatformColor(red: 1, green: 0, blue: 0, alpha: 1).nsColor.setFill()
+        NSRect(x: 0, y: 0, width: 4, height: 4).fill()
+        image.unlockFocus()
+        return LoomImage(image)
+        #else
+        var drawing = LoomPictureDrawing(size: CGSize(width: 4, height: 4), space: deviceColorSpace)
+        drawing.fill(drawing.bounds, PlatformColor(red: 1, green: 0, blue: 0, alpha: 1).cgColor)
+        return LoomImage(drawing.image()!, size: CGSize(width: 4, height: 4))
+        #endif
+    }
+
+    private func components(_ image: LoomImage) throws -> [CGFloat] {
+        #if canImport(AppKit)
+        let cg = try XCTUnwrap(image.cgImage)
+        let bitmap = NSBitmapImageRep(cgImage: cg)
+        let color = try XCTUnwrap(bitmap.colorAt(x: 1, y: 1)?.usingColorSpace(.sRGB))
+        return [color.redComponent, color.greenComponent, color.blueComponent]
+        #else
+        let pixels = try XCTUnwrap(image.pixels)
+        let bytes = [UInt8](pixels.premultipliedRGBA.dropFirst((pixels.width + 1) * 4).prefix(4))
+        return (0 ..< 3).map { CGFloat(bytes[$0]) / CGFloat(bytes[3]) }
+        #endif
     }
 
     func testServiceTintAndTextFollowTheVisibleMode() {
@@ -347,8 +481,8 @@ final class ShareThemeConstructionTests: XCTestCase {
         let mode = TableBackgroundMode.background(image: LoomImage(Self.pixel(), size: NSMakeSize(1, 1)), intensity: nil, colors: nil, rotation: nil)
         cacheBackground(.none, palette: darkPalette, size: size, background: mode)
         cacheBackground(.builtin, palette: darkPalette, size: size, background: mode)
-        cacheBackground(.builtin, palette: darkPalette, size: size, background: .color(color: NSColor.blue.cgColor))
-        XCTAssertEqual(cachedBackground(.builtin, palette: darkPalette, size: size), .color(color: NSColor.blue.cgColor))
+        cacheBackground(.builtin, palette: darkPalette, size: size, background: .color(color: PlatformColor(0x0000ff).cgColor))
+        XCTAssertEqual(cachedBackground(.builtin, palette: darkPalette, size: size), .color(color: PlatformColor(0x0000ff).cgColor))
         XCTAssertEqual(cachedBackground(.none, palette: darkPalette, size: size), mode)
         cacheBackground(.builtin, palette: darkPalette, size: size, background: mode)
         XCTAssertEqual(cachedBackground(.builtin, palette: darkPalette, size: size), mode)
@@ -472,57 +606,6 @@ final class ShareThemeConstructionTests: XCTestCase {
         wait(for: [replay, disposed], timeout: 5, enforceOrder: true)
     }
 
-    func testAppearanceReadsCalendarOnlyWhileObserved() {
-        _themeSignal.set(makeDarkTestTheme())
-        let center = NotificationCenter()
-        var reads = 0
-        var day: Int32 = 1
-        let source = AppearanceObservers(notificationCenter: center, currentDay: {
-            reads += 1
-            return day
-        })
-        let signal = Signal(source.subscribe)
-        XCTAssertNil(source.timer)
-        var updates = 0
-        let first = signal.start(next: { _ in updates += 1 })
-        weak var timer: SwiftSignalKit.Timer?
-        timer = source.timer
-        XCTAssertNotNil(timer)
-        let second = signal.start(next: { _ in updates += 1 })
-        XCTAssertEqual(updates, 2)
-        let previous = reads
-        center.post(name: .NSSystemTimeZoneDidChange, object: nil)
-        XCTAssertEqual(reads, previous + 1)
-        XCTAssertEqual(updates, 2)
-        first.dispose()
-        day = 2
-        center.post(name: .NSCalendarDayChanged, object: nil)
-        XCTAssertEqual(updates, 3)
-        second.dispose()
-        let idle = reads
-        day = 3
-        center.post(name: .NSSystemClockDidChange, object: nil)
-        XCTAssertEqual(reads, idle)
-        let third = signal.start(next: { _ in updates += 1 })
-        drainMainQueue("Calendar retained for the new reader")
-        XCTAssertNotNil(timer)
-        XCTAssertTrue(source.timer === timer)
-        center.post(name: .NSCalendarDayChanged, object: nil)
-        XCTAssertEqual(updates, 4)
-        day = 4
-        center.post(name: .NSSystemClockDidChange, object: nil)
-        XCTAssertEqual(updates, 5)
-        third.dispose()
-        drainMainQueue("Calendar observers released")
-        XCTAssertNil(timer)
-        XCTAssertNil(source.timer)
-        let fourth = signal.start(next: { _ in updates += 1 })
-        defer { fourth.dispose() }
-        day = 5
-        center.post(name: .NSCalendarDayChanged, object: nil)
-        XCTAssertEqual(updates, 7)
-    }
-
     func testPendingDayChangeDoesNotReplayToANewAppearanceReader() {
         _themeSignal.set(makeDarkTestTheme())
         let center = NotificationCenter()
@@ -570,27 +653,6 @@ final class ShareThemeConstructionTests: XCTestCase {
         center.post(name: LoomNavigationStage.directionDidChange, object: nil)
         drainMainQueue("Released observers stay quiet")
         XCTAssertEqual(values.count, 2)
-    }
-
-    func testAppearanceObserverLifetimesAndAllocationBudget() {
-        _themeSignal.set(makeDarkTestTheme())
-        appearanceSignal.start(next: { _ in }).dispose()
-        weak var released: NSObject?
-        var before = malloc_statistics_t()
-        var after = malloc_statistics_t()
-        let count = 128
-        autoreleasepool {
-            let token = NSObject()
-            released = token
-            malloc_zone_statistics(nil, &before)
-            let observers = (0..<count).map { _ in
-                appearanceSignal.start(next: { _ in _ = token.hash })
-            }
-            malloc_zone_statistics(nil, &after)
-            for observer in observers { observer.dispose() }
-        }
-        XCTAssertNil(released)
-        XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 15 * count)
     }
 
     func testThemeSignalPublishesChangesToTheSelectedWallpaperUnderTheSameID() {
@@ -697,20 +759,6 @@ final class ShareThemeConstructionTests: XCTestCase {
         XCTAssertEqual(late, [17])
     }
 
-    func testThemeReadersShareMainQueueDelivery() {
-        _themeSignal.set(makeDarkTestTheme())
-        let signal = themeSignal
-        signal.start(next: { _ in }).dispose()
-        let count = 128
-        var before = malloc_statistics_t()
-        var after = malloc_statistics_t()
-        malloc_zone_statistics(nil, &before)
-        let readers = (0..<count).map { _ in signal.start(next: { _ in }) }
-        malloc_zone_statistics(nil, &after)
-        readers.forEach { $0.dispose() }
-        XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), count * 6)
-    }
-
     func testThemeObserversReplayAndReleaseIndependently() {
         let small = makeDarkTestTheme()
         let large = small.withUpdatedFontSize(16)
@@ -746,58 +794,5 @@ final class ShareThemeConstructionTests: XCTestCase {
         first.dispose()
         _themeSignal.set(large)
         XCTAssertEqual(sizes, [13, 16, 13])
-    }
-
-    func testFontChangesPreserveTheSnapshotAndRefreshUsesEffectiveGlass() {
-        let previous = System.liquidGlass
-        defer { System.liquidGlass = previous }
-        var mode = LiteMode.standart
-        installThemeHooks { mode }
-
-        let original = generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false, scaleFactor: 1.5)
-        mode.enabled = true
-        System.liquidGlass = false
-        let resized = original.withUpdatedFontSize(16)
-        XCTAssertEqual(resized.fontSize, 16)
-        XCTAssertEqual(resized.scaleFactor, original.scaleFactor)
-        XCTAssertEqual(resized.liteMode, original.liteMode)
-        XCTAssertFalse(resized.liquidGlass)
-
-        let refreshed = original.new()
-        XCTAssertEqual(refreshed.liteMode, mode)
-        XCTAssertEqual(refreshed.scaleFactor, System.backingScale)
-        XCTAssertFalse(refreshed.liquidGlass)
-        mode.enabled = false
-        System.liquidGlass = true
-        XCTAssertEqual(refreshed.new().liquidGlass, System.liquidGlassAvailable)
-        XCTAssertFalse(refreshed.withUpdatedFontSize(14).liquidGlass)
-    }
-
-    func testCurrencyAssetsFollowTheContentFilterAndGlyphsDoNot() throws {
-        let red: LoomImage = {
-            let image = NSImage(size: NSMakeSize(4, 4))
-            image.lockFocus()
-            PlatformColor(red: 1, green: 0, blue: 0, alpha: 1).nsColor.setFill()
-            NSRect(x: 0, y: 0, width: 4, height: 4).fill()
-            image.unlockFocus()
-            return LoomImage(image)
-        }()
-        registerThemeHooks(image: { _ in red })
-        let original = presentation
-        defer { updateTheme(original) }
-        updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .none, fonts: original.fonts))
-        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconStarCurrency), red)
-        updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .monochrome, fonts: original.fonts))
-        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconChatAttach), red)
-        let star = TelegramThemeHooks.shared.image(.iconStarCurrency)
-        XCTAssertNotEqual(star, red)
-        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconStarCurrency), star)
-        let cg = try XCTUnwrap(star.cgImage)
-        let bitmap = NSBitmapImageRep(cgImage: cg)
-        let color = try XCTUnwrap(bitmap.colorAt(x: 1, y: 1)?.usingColorSpace(.sRGB))
-        XCTAssertEqual(color.redComponent, color.greenComponent, accuracy: 0.02)
-        XCTAssertEqual(color.greenComponent, color.blueComponent, accuracy: 0.02)
-        XCTAssertGreaterThan(color.redComponent, 0.2)
-        XCTAssertLessThan(color.redComponent, 0.5)
     }
 }

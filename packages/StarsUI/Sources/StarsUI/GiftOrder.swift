@@ -84,7 +84,7 @@ public final class GiftOrder: LoomBoundLibrary {
             fields["preview"] = .bool(option.preview)
             fields["disallowsUnique"] = .bool(disallowedGifts.contains(.unique))
             fields["ribbonGlass"] = .bool(Platform.current.glass.enabled)
-            fields["decimalSeparator"] = .string(Locale.current.decimalSeparator ?? ".")
+            fields["decimalSeparator"] = .string(SystemLanguage.formats.decimalSeparator ?? ".")
         } else if let premiumOption = option.payment {
             let starOption = option.starProduct
             fields["kind"] = .string("premium")

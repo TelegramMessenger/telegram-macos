@@ -29,12 +29,14 @@
   "engine": [
     "AuthUI",
     "ChatExportUI",
+    "ChatHistoryModel",
     "ChatModeTypes",
     "DataUsageUI",
     "InAppSettings",
     "InputDataUI",
     "Localization",
     "LoomAppKit",
+    "PeerMediaUI",
     "PeerModerationUI",
     "PollResultsUI",
     "PremiumUI",
@@ -43,6 +45,7 @@
     "TelegramContext",
     "TelegramLinks",
     "TelegramMediaResources",
+    "TelegramTheme",
     "TelegramUtils",
     "ThemeSettings",
     "UniqueGiftBackground"

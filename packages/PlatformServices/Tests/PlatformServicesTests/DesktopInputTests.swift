@@ -77,6 +77,15 @@ final class DesktopInputTests: XCTestCase {
         XCTAssertEqual(input.typingLanguages, ["en", "ru"])
     }
 
+    func testTheKeyboardLocaleHasTheRegionOfTheSystem() {
+        let host = FakeHost()
+        host.keyboardLanguage = "ru"
+        let input: PlatformInput = DesktopInput(host: host)
+        XCTAssertEqual(input.keyboardLocale, SystemLanguage.formats.regionCode.map { "ru-" + $0 } ?? "ru")
+        host.keyboardLanguage = nil
+        XCTAssertEqual(input.keyboardLocale, "Unknown")
+    }
+
     func testEventNormalizesCoordinatesAndButtonCount() {
         let event = DesktopInputEvent(typeMask: keyDown, location: CGPoint(x: Double.nan, y: -Double.infinity), buttonCount: -3)
         XCTAssertEqual(event.locationInWindow, .zero)
