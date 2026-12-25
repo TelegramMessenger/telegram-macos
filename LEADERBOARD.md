@@ -111,9 +111,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 72 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 73 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 363 | Core | 11 | 3 | – |
 | 74 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 75 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
-| 76 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 77 | [@ballisarium](https://github.com/ballisarium) | 312 | Core | 12 | 1 | – |
+| 75 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
+| 76 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
+| 77 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 78 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 79 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 80 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
