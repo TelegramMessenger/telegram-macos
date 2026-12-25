@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 3380 | Legend | 60 | 33 | 221 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2539 | Legend | 150 | 41 | 452 |
-| 12 | [@Jevga22](https://github.com/Jevga22) | 2448 | Legend | 58 | 22 | 57 |
+| 12 | [@Jevga22](https://github.com/Jevga22) | 2523 | Legend | 59 | 23 | 57 |
 | 13 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 14 | [@adirov](https://github.com/adirov) | 2241 | Legend | 33 | 21 | 228 |
 | 15 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
