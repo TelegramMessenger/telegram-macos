@@ -70,7 +70,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 32 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 33 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
-| 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1328 | Legend | 30 | 12 | 31 |
+| 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1353 | Legend | 31 | 12 | 31 |
 | 35 | [@vezmenov](https://github.com/vezmenov) | 1320 | Legend | 41 | 7 | – |
 | 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1284 | Legend | 19 | 10 | 319 |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 1272 | Legend | 21 | 13 | 100 |
