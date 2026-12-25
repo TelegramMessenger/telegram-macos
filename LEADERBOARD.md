@@ -107,9 +107,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 68 | [@tkorsi](https://github.com/tkorsi) | 428 | Core | 6 | 6 | 3 |
 | 69 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 70 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 71 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 72 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 73 | [@amrual](https://github.com/amrual) | 364 | Core | 9 | 3 | – |
+| 71 | [@amrual](https://github.com/amrual) | 402 | Core | 10 | 3 | – |
+| 72 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
+| 73 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 74 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 363 | Core | 11 | 3 | – |
 | 75 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 76 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
