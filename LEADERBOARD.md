@@ -113,11 +113,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 75 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
 | 76 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
-| 77 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 78 | [@SrlDnk](https://github.com/SrlDnk) | 309 | Core | 14 | 1 | – |
-| 79 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 80 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 81 | [@amrual](https://github.com/amrual) | 276 | Regular | 7 | 2 | – |
+| 77 | [@amrual](https://github.com/amrual) | 326 | Core | 8 | 3 | – |
+| 78 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 79 | [@SrlDnk](https://github.com/SrlDnk) | 309 | Core | 14 | 1 | – |
+| 80 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
+| 81 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 82 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 83 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
 | 84 | [@jettsba](https://github.com/jettsba) | 264 | Regular | 9 | 1 | – |
