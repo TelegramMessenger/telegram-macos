@@ -75,7 +75,7 @@ final class StartLibrariesTests: XCTestCase {
     }
 
     func testAQuickReactionCanBeChosen() {
-        AppLibrary.install(libraries)
+        AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
         XCTAssertFalse(libraries.unimplemented.contains("app.pickQuickReaction"))
     }
 }
