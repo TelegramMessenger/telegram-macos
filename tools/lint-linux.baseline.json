@@ -1,5 +1,5 @@
 {
-  "total": 328,
+  "total": 329,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -31,6 +31,7 @@
     "InputDataUI",
     "InputView",
     "InstantPageRendering",
+    "InstantPageUI",
     "InviteLinksUI",
     "LinuxServices",
     "LiveCaptions",
@@ -132,7 +133,7 @@
     "InputTextView": ["CaptionText", "MessageSelection", "RichTextPasteCore"],
     "InputView": ["ChatInputText", "InputView"],
     "InstantPageRendering": ["InstantPageCore", "InstantPageRendering"],
-    "InstantPageUI": ["InstantPageDocument", "InstantPageState"],
+    "InstantPageUI": ["InstantPageDocument", "InstantPageState", "InstantPageUI"],
     "InviteLinksUI": ["InviteLinksUI"],
     "LinuxServices": ["LinuxGeocoderHelper", "LinuxServices"],
     "LiveCaptions": ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsStreams", "TinyASR"],
