@@ -1,5 +1,9 @@
 import XCTest
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+#endif
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -64,6 +68,7 @@ final class CanvasSelectionMenuTests: XCTestCase {
 
 }
 
+#if os(macOS)
 @available(macOS 12, *)
 final class CanvasEditMenuActionTests: AppKitTestCase {
     private let click = CGPoint(x: 31, y: 47)
@@ -150,3 +155,4 @@ final class CanvasEditMenuActionTests: AppKitTestCase {
         pick("share")
     }
 }
+#endif

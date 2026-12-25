@@ -4,9 +4,6 @@ import SwiftSignalKit
 import TelegramMedia
 import TelegramCore
 import Postbox
-#if canImport(AVFoundation)
-import TelegramMediaPlayer
-#endif
 import HLSPlayback
 
 typealias HLSPartTimingReader = (_ path: String, _ completion: @escaping (IsolatedMediaTiming?) -> Void) -> Void

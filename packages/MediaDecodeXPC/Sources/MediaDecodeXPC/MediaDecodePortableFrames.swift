@@ -78,7 +78,7 @@ public struct MediaDecodeFrames {
 
     func answers(_ kind: MediaDecodeCommand.Kind, surfaces: Int) -> Bool {
         if kind.takesFile, reply.status == .waiting || reply.status == .busy { return reply.answers(.open, surfaces: surfaces) }
-        if kind == .supply, reply.status == .facts { return reply.answers(.timing, surfaces: surfaces) || reply.answers(.metadata, surfaces: surfaces) }
+        if kind == .supply { return ([.supply, .timing, .metadata, .artwork] as [MediaDecodeCommand.Kind]).contains { reply.answers($0, surfaces: surfaces) } }
         return reply.answers(kind, surfaces: surfaces)
     }
 

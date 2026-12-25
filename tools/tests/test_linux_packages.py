@@ -155,9 +155,12 @@ class ListTests(unittest.TestCase):
             self.assertTrue((tool.ROOT / "packages" / name / "Package.swift").is_file(), name)
         for workflow_path in [".github/workflows/isolated-parsers-linux.yml", ".github/workflows/isolated-parsers-windows.yml"]:
             workflow = (tool.ROOT / workflow_path).read_text(encoding="utf-8")
-            self.assertEqual(set(names) - set(re.findall(r"- 'packages/([^/*]+)/\*\*'", workflow)), set(), workflow_path)
-            for path in ["tools/test-linux-packages", tool.LIST]:
-                self.assertIn(f"- '{path}'\n", workflow, workflow_path)
+            if re.search(r"^\s+pull_request:", workflow, re.M):
+                self.assertEqual(set(names) - set(re.findall(r"- 'packages/([^/*]+)/\*\*'", workflow)), set(), workflow_path)
+                for path in ["tools/test-linux-packages", tool.LIST]:
+                    self.assertIn(f"- '{path}'\n", workflow, workflow_path)
+            else:
+                self.assertRegex(workflow, re.compile(r"^\s+workflow_dispatch:", re.M), workflow_path)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,6 @@ import ImageDecodeXPC
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaPlayer
 import XCTest
 @testable import TelegramMedia
 

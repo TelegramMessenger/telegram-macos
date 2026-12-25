@@ -52,6 +52,18 @@ public struct SystemLanguage: Equatable {
         self.init(preferred: wanted + [messages], formats: value("LC_TIME"))
     }
 
+    public static func compare(_ first: String, _ second: String) -> ComparisonResult {
+        #if os(Windows) || os(Linux)
+        current.compare(first, second)
+        #else
+        first.localizedStandardCompare(second)
+        #endif
+    }
+
+    public func compare(_ first: String, _ second: String) -> ComparisonResult {
+        first.compare(second, options: [.caseInsensitive, .numeric, .widthInsensitive, .forcedOrdering], range: nil, locale: locale)
+    }
+
     private static func tag(_ name: String) -> String? {
         let parts = name.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
         let fields = (parts.first ?? "").prefix { $0 != "." }.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "_" || $0 == "-" }).map(String.init)

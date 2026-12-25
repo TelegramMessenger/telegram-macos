@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 @_silgen_name("OPENSSL_init_crypto")
@@ -9,7 +8,8 @@ private let OPENSSL_INIT_NO_ATEXIT: UInt64 = 0x00080000
 
 public enum SharedCore {
     public static func initializeOpenSSL() {
+        #if os(macOS)
         _ = OPENSSL_init_crypto(OPENSSL_INIT_NO_ATEXIT | OPENSSL_INIT_NO_LOAD_CONFIG, nil)
+        #endif
     }
 }
-#endif

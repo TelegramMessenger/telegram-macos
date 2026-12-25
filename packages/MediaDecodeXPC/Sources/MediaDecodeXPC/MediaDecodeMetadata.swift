@@ -8,9 +8,11 @@ public struct MediaDecodeMetadata: Equatable {
     public let hasVideo: Bool
     public let title: String?
     public let performer: String?
+    public let hasAudio: Bool
+    public let width, height: Double
 
-    public init(duration: Double, audioDuration: Double = 0, hasVideo: Bool = false, title: String? = nil, performer: String? = nil) {
-        self.duration = duration
+    public init(duration: Double, audioDuration: Double = 0, hasVideo: Bool = false, title: String? = nil, performer: String? = nil, hasAudio: Bool = false, size: (width: Double, height: Double) = (0, 0)) {
+        (self.duration, self.hasAudio, width, height) = (duration, hasAudio, size.width, size.height)
         self.audioDuration = audioDuration
         self.hasVideo = hasVideo
         self.title = title.flatMap { $0.isEmpty ? nil : $0 }
@@ -26,7 +28,7 @@ public struct MediaDecodeMetadata: Equatable {
               numbers[0] >= 0, numbers[1] >= 0, numbers[3] >= 0, numbers[4] >= 0,
               numbers[3] <= 32768, numbers[4] <= 32768, (0 ... 1000).contains(numbers[5]),
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]) else { return nil }
-        self.init(duration: numbers[0], audioDuration: numbers[1], hasVideo: values[7] == 1, title: title, performer: performer)
+        self.init(duration: numbers[0], audioDuration: numbers[1], hasVideo: values[7] == 1, title: title, performer: performer, hasAudio: values[8] == 1, size: (numbers[3], numbers[4]))
     }
 }
 

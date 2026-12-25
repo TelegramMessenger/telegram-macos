@@ -26,7 +26,7 @@ class LintPlatformGatesTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.root = self.directory.name
         subprocess.run(["git", "init", "-q", self.root], check=True)
-        self.write(lint.BASELINE, json.dumps({"files_total": 0, "types_total": 0, "files": [], "types": []}))
+        self.write(lint.BASELINE, json.dumps({"files_total": 0, "types_total": 0, "portables_total": 0, "files": [], "types": [], "portables": []}))
 
     def tearDown(self):
         self.directory.cleanup()
@@ -69,6 +69,20 @@ class LintPlatformGatesTests(unittest.TestCase):
             self.write(path, "#if os(macOS)\nstruct A {}\n#endif\n")
         self.assertEqual(self.run_lint("--ci")[0], 0)
 
+    def test_a_new_file_in_a_portable_folder_fails_and_a_link_is_not_counted(self):
+        self.write("packages/Feature/Sources/Feature/Portable/Step.swift", "struct Step {}\n")
+        self.write("packages/Feature/Package.swift", "path: \"Sources/Feature/Portable\"\n")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        lint.leaves_out_portable.cache_clear()
+        self.write("packages/Feature/Package.swift", "exclude: [\"Portable\"]\n")
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("Portable/Step.swift is new in a Portable folder", output)
+        os.remove(os.path.join(self.root, "packages/Feature/Sources/Feature/Portable/Step.swift"))
+        self.write("packages/PlatformMac/Sources/A/A.swift", "#if os(macOS)\nstruct A {}\n#endif\n")
+        os.symlink("../../../PlatformMac/Sources/A/A.swift", os.path.join(self.root, "packages/Feature/Sources/Feature/Link.swift"))
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
     def test_the_baseline_only_shrinks_and_an_exception_needs_a_reason(self):
         self.write(MAC, "#if os(macOS)\nstruct A {}\n#endif\n")
         self.assertEqual(self.run_lint("--update-baseline")[0], 1)
@@ -77,7 +91,7 @@ class LintPlatformGatesTests(unittest.TestCase):
         self.write(lint.ALLOWLIST, json.dumps({"allow": [{"path": MAC, "reason": "a system class"}]}))
         self.assertEqual(self.run_lint("--ci")[0], 0)
         os.remove(os.path.join(self.root, lint.ALLOWLIST))
-        self.write(lint.BASELINE, json.dumps({"files_total": 1, "types_total": 0, "files": [MAC], "types": []}))
+        self.write(lint.BASELINE, json.dumps({"files_total": 1, "types_total": 0, "portables_total": 0, "files": [MAC], "types": [], "portables": []}))
         self.assertEqual(self.run_lint("--ci")[0], 0)
         os.remove(os.path.join(self.root, MAC))
         self.assertEqual(self.run_lint("--update-baseline")[0], 0)

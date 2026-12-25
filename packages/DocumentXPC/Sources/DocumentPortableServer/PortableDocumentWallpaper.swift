@@ -1,4 +1,3 @@
-#if os(Linux) || os(Windows)
 import BoundedInflateNative
 import DocumentImportCore
 import DocumentMessages
@@ -30,13 +29,13 @@ enum PortableDocumentWallpaper {
             guard width * height * 4 <= min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - imageReplyOverhead) else { return .failure(.resourceLimit) }
             var slots: [SvgSlotImage] = []
             if let pattern = input.pattern {
-                guard let image = SvgImage(width: pattern.width, height: pattern.height, bytesPerRow: pattern.width * 4, pixels: swapRedBlue(Array(pattern.data))) else { return .failure(.malformedInput) }
+                guard let image = SvgImage(width: pattern.width, height: pattern.height, bytesPerRow: pattern.width * 4, pixels: PortableDocumentPicture.swapRedBlue(Array(pattern.data))) else { return .failure(.malformedInput) }
                 slots.append(SvgSlotImage(image, isPattern: true))
             }
             let raster = createSvgImageNanoAtScale(xml, input.size, slots, input.scale)
             guard !SvgWorkingMemoryLimitExceeded() else { return .failure(.resourceLimit) }
             guard let raster, raster.width == width, raster.height == height, raster.bytesPerRow == width * 4, raster.pixels.count == width * height * 4 else { return .failure(.malformedInput) }
-            let preview = DocumentImagePreview(data: Data(swapRedBlue(raster.pixels)), width: width, height: height, size: input.size)
+            let preview = DocumentImagePreview(data: Data(PortableDocumentPicture.swapRedBlue(raster.pixels)), width: width, height: height, size: input.size)
             result = DocumentWallpaperResult(image: preview, metadata: nil)
         } else {
             let values = svgSlotsDataFromSVG(xml, input.size)
@@ -53,11 +52,4 @@ enum PortableDocumentWallpaper {
         guard reply.count <= IsolatedMessage.maximumInlineBytes else { return .failure(.resourceLimit) }
         return .success(reply)
     }
-
-    private static func swapRedBlue(_ pixels: [UInt8]) -> [UInt8] {
-        var pixels = pixels
-        for i in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(i, i + 2) }
-        return pixels
-    }
 }
-#endif

@@ -115,11 +115,11 @@ final class LinuxServicesTests: XCTestCase {
     }
 
     func testHostsHandedToTheOptionsAreInstalled() {
-        let sharing = Sharing(), host = GlassHost()
+        let sharing = Sharing(), host = GlassHost(), input = Platform.headless().input
         var requests: [String] = []
-        let options = LinuxServices.Options(glass: (host, .glass), sharing: sharing, hyprland: { requests.append($0); return "ok" })
+        let options = LinuxServices.Options(glass: (host, .glass), sharing: sharing, hyprland: { requests.append($0); return "ok" }, input: input)
         let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: options)
-        XCTAssertTrue(platform.sharing is DesktopSharing)
+        XCTAssertTrue(platform.input === input && platform.sharing is DesktopSharing)
         XCTAssertTrue(platform.glass is LinuxGlassFactory)
         XCTAssertTrue(platform.glass.available)
         let shared = expectation(description: "shared")

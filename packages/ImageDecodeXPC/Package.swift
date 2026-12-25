@@ -41,7 +41,6 @@ let package = Package(
             .product(name: "PlatformServices", package: "PlatformServices"),
             "ImageDecodeTransport",
             .target(name: "ImageDecodeTransportNative", condition: mac),
-            .product(name: "BoundedMemory", package: "BoundedInflate"),
         ]),
         .target(name: "ImageDecodeWebPNative", cSettings: [
             .unsafeFlags(["-I" + root.appendingPathComponent("submodules/libwebp/SharedHeaders/libwebp/include").path]),
@@ -89,7 +88,7 @@ let package = Package(
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "MacPixels", package: "PlatformMac"),
-        ]),
+        ], exclude: ["ImageDecodePortableColorSpaceTests.swift"]),
     ]
 )
 

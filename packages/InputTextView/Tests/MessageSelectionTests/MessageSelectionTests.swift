@@ -5,6 +5,36 @@ import MessageSelection
 import PlatformServices
 import XCTest
 
+#if !canImport(CoreGraphics)
+private struct ShapedLine: PlatformTextLine {
+    private let line: LoomClusterLine
+
+    init(_ line: LoomClusterLine) {
+        self.line = line
+    }
+
+    var metrics: TextLineMetrics {
+        let bounds = line.typographicBounds
+        return TextLineMetrics(width: bounds.width, ascent: bounds.ascent, descent: bounds.descent, leading: bounds.leading)
+    }
+
+    var width: CGFloat { line.typographicBounds.width }
+    var trailingWhitespace: CGFloat { line.typographicBounds.trailingWhitespace }
+    var stringRange: NSRange { line.characterRange }
+    func offset(at index: Int) -> CGFloat { line.caret(at: index).primary }
+    func index(at position: CGPoint) -> Int { line.character(at: position) }
+
+    func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] {
+        var result: [(minX: CGFloat, maxX: CGFloat)] = []
+        for glyph in line.glyphs where !glyph.isToken && NSIntersectionRange(glyph.range, range).length > 0 {
+            let span = (minX: glyph.x, maxX: glyph.x + glyph.advance)
+            if let last = result.last, abs(last.maxX - span.minX) < 0.5 { result[result.count - 1].maxX = span.maxX } else { result.append(span) }
+        }
+        return result
+    }
+}
+#endif
+
 private struct FixedLine: PlatformTextLine {
     let stringRange: NSRange
     var metrics: TextLineMetrics { TextLineMetrics(width: width, ascent: 8, descent: 2, leading: 0) }
@@ -87,9 +117,9 @@ final class MessageSelectionTests: XCTestCase {
     }
 
     #if !canImport(CoreGraphics)
-    private func shaped(_ text: String, width: CGFloat) -> LaidOutLines<PortableTextLine> {
+    private func shaped(_ text: String, width: CGFloat) -> LaidOutLines<ShapedLine> {
         let shape = TextSystem.shapeAttributedParagraph(.init(text, font: .normal(13), color: LoomColor(red: 0, green: 0, blue: 0, alpha: 1)), width: width)
-        return LaidOutLines(shape.lines.map { PortableTextLine($0.line) }, origins: shape.glyphOrigins(), lineHeight: shape.lineHeight, length: text.utf16.count)
+        return LaidOutLines(shape.lines.map { ShapedLine($0.line) }, origins: shape.glyphOrigins(), lineHeight: shape.lineHeight, length: text.utf16.count)
     }
 
     func testRealLinesSelectWhatTheyShow() throws {
