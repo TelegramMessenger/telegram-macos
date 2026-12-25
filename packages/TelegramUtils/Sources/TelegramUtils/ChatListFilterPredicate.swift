@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -86,22 +87,16 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
         }
     case let .forum(peerId):
         let viewKey: PostboxViewKey = .messageHistoryThreadIndex(id: peerId, summaryComponents: ChatListEntrySummaryComponents(counterKinds: [.mention, .reaction, .pollVote]))
-        return account.postbox.combinedView(keys: [viewKey]) |> map { views in
+        let globalKey: PostboxViewKey = .preferences(keys: Set([PreferencesKeys.globalNotifications]))
+        return account.postbox.combinedView(keys: [viewKey, globalKey]) |> map { views in
             guard let view = views.views[viewKey] as? MessageHistoryThreadIndexView else { preconditionFailure() }
-            let defaultMuted: Bool
-            if case .muted = ((view.peerNotificationSettings as? TelegramPeerNotificationSettings) ?? .defaultSettings).muteState {
-                defaultMuted = true
-            } else {
-                defaultMuted = false
-            }
+            let global = ((views.views[globalKey] as? PreferencesView)?.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self) ?? .defaultSettings).effective
+            let serverNow = PeerMuteRules.serverNow(timeDifference: account.network.globalTimeDifference)
             let items: [EngineChatList.Item] = view.items.compactMap { item in
                 guard let peer = view.peer, let data = item.info.get(MessageHistoryThreadData.self) else { return nil }
-                let isMuted: Bool
-                switch data.notificationSettings.muteState {
-                case .muted: isMuted = true
-                case .unmuted: isMuted = false
-                case .default: isMuted = defaultMuted
-                }
+                let chatSettings = view.peerNotificationSettings as? TelegramPeerNotificationSettings
+                let isMuted = PeerMuteRules.isMuted(topic: data.notificationSettings.muteState, chat: chatSettings?.muteState,
+                                                     byDefault: PeerMuteRules.Defaults(global).isMuted(peer), serverNow: serverNow)
                 let readCounters = EnginePeerReadCounters(state: CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 1, maxOutgoingReadId: 1, maxKnownId: 1, count: data.incomingUnreadCount, markedUnread: false))]), isMuted: false)
                 return projectedChatListItem(
                     id: .forum(item.id),

@@ -132,8 +132,8 @@ extension ChatController {
                         }
                     })
                 case "mute":
-                    if item.isMuted, thread?.notificationSettings.muteState == .default {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: id, muteInterval: 0).startStandalone()
+                    if item.isMuted, let thread, PeerMuteRules.unmuteNeedsOwnSetting(topic: thread.notificationSettings.muteState) {
+                        _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: id, muteInterval: PeerMuteRules.Change.unmute.muteInterval).startStandalone()
                     } else {
                         _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: id).startStandalone()
                     }

@@ -1,6 +1,7 @@
 import Foundation
 import TelegramCore
 import HostedRows
+import InAppSettings
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -35,7 +36,13 @@ final class TopicInfoArguments<Context: AccountContextProtocol>: PeerInfoArgumen
     }
 
     override func toggleNotifications(_ currentlyMuted: Bool) {
-        toggleNotificationsDisposable.set(context.engine.peers.togglePeerMuted(peerId: peerId, threadId: (state as! TopicInfoState).threadId).start())
+        let threadId = (state as! TopicInfoState).threadId
+        if currentlyMuted, PeerMuteRules.unmuteNeedsOwnSetting(topic: threadData?.notificationSettings.muteState) {
+            // shown as muted only because its chat is: the engine's toggle would mute the topic for ever
+            toggleNotificationsDisposable.set(context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: PeerMuteRules.Change.unmute.muteInterval).start())
+        } else {
+            toggleNotificationsDisposable.set(context.engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId).start())
+        }
         notice("muted", [.bool(!currentlyMuted)])
     }
 }

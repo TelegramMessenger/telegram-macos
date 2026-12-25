@@ -873,8 +873,8 @@ public class ChatListRowItem: ChatListRow {
     
     public static func toggleMuted(context: any AccountContextProtocol, peerId: PeerId, isMuted: Bool, threadId: Int64?, threadData: MessageHistoryThreadData?) {
         if isMuted {
-            if let threadId, threadData?.notificationSettings.muteState == .default {
-                _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: 0).start()
+            if let threadId, let threadData, PeerMuteRules.unmuteNeedsOwnSetting(topic: threadData.notificationSettings.muteState) {
+                _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: PeerMuteRules.Change.unmute.muteInterval).start()
             } else {
                 _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId).start()
             }

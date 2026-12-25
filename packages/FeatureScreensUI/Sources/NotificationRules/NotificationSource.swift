@@ -33,7 +33,7 @@ public enum NotificationSource {
     }
     public func shouldNotify(_ message: Message, presentation: NotificationPresentation, accountPeerId: PeerId) -> Bool {
         if message.forwardInfo?.flags.contains(.isImported) == true { return false }
-        if presentation.muted || threadData?.notificationSettings.isMuted == true {
+        if presentation.isMuted(topic: threadData?.notificationSettings.muteState) {
             guard message.attributes.contains(where: { $0 is ConsumablePersonalMentionMessageAttribute }) else { return false }
         }
         return shouldNotify(message, accountPeerId: accountPeerId)

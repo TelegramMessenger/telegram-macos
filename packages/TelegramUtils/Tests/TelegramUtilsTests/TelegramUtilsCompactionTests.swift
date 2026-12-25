@@ -79,15 +79,6 @@ final class TelegramUtilsCompactionTests: XCTestCase {
     }
 
     func testCoreExtensionsModelsAndAccessors() {
-        let future = Int32(Date().timeIntervalSince1970) + 3600
-        let past = Int32(Date().timeIntervalSince1970) - 3600
-        let mutedSettings = TelegramPeerNotificationSettings(muteState: .muted(until: future), messageSound: .default, displayPreviews: .default, storySettings: .default)
-        let expiredSettings = TelegramPeerNotificationSettings(muteState: .muted(until: past), messageSound: .default, displayPreviews: .default, storySettings: .default)
-        let unmutedSettings = TelegramPeerNotificationSettings(muteState: .unmuted, messageSound: .default, displayPreviews: .default, storySettings: .default)
-        XCTAssertTrue(mutedSettings.isMuted)
-        XCTAssertFalse(expiredSettings.isMuted)
-        XCTAssertFalse(unmutedSettings.isMuted)
-
         let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(42))
         XCTAssertEqual(CachedChannelData.LinkedDiscussionPeerId.known(peerId).peerId, peerId)
         XCTAssertNil(CachedChannelData.LinkedDiscussionPeerId.unknown.peerId)

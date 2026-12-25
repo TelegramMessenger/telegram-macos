@@ -53,14 +53,15 @@ public final class NotificationListener {
             }
             return engine.stickers.resolveInlineStickers(fileIds: Array(fileIds)) |> mapToSignal { files in
                 return engine.account.postbox.transaction { transaction in
-                    let reactionSettings = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective.reactionSettings ?? PeerReactionNotificationSettings.default
+                    let global = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
+                    let reactionSettings = global.reactionSettings, mute = PeerMuteRules.Defaults(global), serverNow = PeerMuteRules.serverNow(timeDifference: account.network.globalTimeDifference)
                     var reactions:[ReactionTuple] = reactions.map { .init(reactionAuthor: $0, reaction: $1, message: $2, timestamp: $3) }.filter { reaction in
                         switch reactionSettings.messages {
                         case .nobody: return false
                         case .contacts: if !transaction.isPeerContact(peerId: reaction.reactionAuthor.id) { return false }
                         case .everyone: break
                         }
-                        if let notifications = transaction.getPeerNotificationSettings(id: reaction.message.id.peerId) as? TelegramPeerNotificationSettings, notifications.isMuted {
+                        if PeerMuteRules.isMuted(transaction.getPeerNotificationSettings(id: reaction.message.id.peerId), peer: transaction.getPeer(reaction.message.id.peerId), defaults: mute, serverNow: serverNow) {
                             return false
                         }
                         return true
@@ -130,7 +131,8 @@ public final class NotificationListener {
                                 case .reaction: presentation = reactionNotificationPresentation(settings: globalSettings.reactionSettings)
                                 case .messages:
                                     presentation = messageNotificationPresentation(
-                                        peer: message.peers[message.id.peerId], globalSettings: globalSettings, peerSettings: peerSettings
+                                        peer: message.peers[message.id.peerId], globalSettings: globalSettings, peerSettings: peerSettings,
+                                        serverNow: PeerMuteRules.serverNow(timeDifference: account.network.globalTimeDifference)
                                     )
                                 }
                                 result[source.key(for: message)] = presentation
