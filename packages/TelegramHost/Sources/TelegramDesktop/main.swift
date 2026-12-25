@@ -57,13 +57,16 @@ do {
     #else
     Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make()))
     #endif
+    var prepareClicks: (() -> Void)?
     var runPages: ((TelegramStart) throws -> Void)?
     #if DEBUG
     if let pages, sample != nil {
         if takeFlag("--press-pages") {
             for _ in 0..<20_000 { arguments += ["--wait", "0.05"] }
-            TelegramStart.prepareClicks(report) { point, secondary in
-                for kind: UInt32 in 0...2 { loom_host_send_mouse(kind, Float(point.x), Float(point.y), secondary, 1) }
+            prepareClicks = {
+                TelegramStart.prepareClicks(report) { point, secondary in
+                    for kind: UInt32 in 0...2 { loom_host_send_mouse(kind, Float(point.x), Float(point.y), secondary, 1) }
+                }
             }
         }
         runPages = { try $0.openEveryPage(of: URL(fileURLWithPath: pages)) }
@@ -73,6 +76,7 @@ do {
     #if os(Windows)
     WindowsTimeZone.repairCurrent()
     #endif
+    prepareClicks?()
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, mapTiles: mapTiles, links: links, warn: report)
     registerLinks()
     if let sample {

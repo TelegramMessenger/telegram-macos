@@ -127,6 +127,8 @@ class Program:
         waiting = list(self.pages)
         while waiting:
             done = self.start(waiting[:PRESSES] if "click" in waiting[0] else waiting)
+            if not done:
+                sys.exit("The program finished without opening a page")
             waiting = waiting[done:]
         return self
 
@@ -134,7 +136,7 @@ class Program:
         with tempfile.TemporaryDirectory(prefix="telegram-pages-", ignore_cleanup_errors=True) as folder:
             self.folder, folder = folder, Path(folder)
             (folder / "sample").mkdir()
-            (folder / "pages").write_text("".join(json.dumps(page) + "\n" for page in pages), encoding="utf-8")
+            (folder / "pages").write_text("".join(json.dumps(page) + "\n" for page in pages), encoding="utf-8", newline="\n")
             command = [self.path, "--root", folder / "root", "--sample", folder / "sample", "--pages", folder / "pages", f"--{self.theme}", "--shot", folder / "shot.png"]
             command += ["--press-pages"] if "click" in pages[0] else ["--wait", "1000000"]
             environment = {"SWIFT_BACKTRACE": "enable=no"} | {name: str(folder) for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")}
@@ -190,6 +192,12 @@ class Program:
                 page["actions"].add(mark[2])
             elif mark[1] == "closed":
                 page = None
+            elif mark[1] == "disconnected":
+                if page and opened > 1:
+                    return opened - 1
+                if page:
+                    page["end"] = "sample account closed"
+                return opened
             elif mark[1] == "end":
                 return opened
 

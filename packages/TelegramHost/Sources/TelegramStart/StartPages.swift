@@ -96,6 +96,10 @@ final class StartPages {
     }
 
     private func advance() {
+        if isReady, TelegramStart.press != nil, start.context == nil {
+            start.warn("page-disconnected")
+            exit(0)
+        }
         guard let context = start.context, !isLoading else { return }
         guard isReady else {
             isReady = true

@@ -34,6 +34,21 @@ def shown(name, count=2, silent=(), missing=()):
 
 
 class PagesTests(unittest.TestCase):
+    def test_the_host_gets_one_json_record_per_lf_on_every_platform(self):
+        requests = [{"id": name, "click": []} for name in "ab"]
+        def check(command, **kwargs):
+            data = Path(command[command.index("--pages") + 1]).read_bytes()
+            self.assertNotIn(b"\r", data)
+            self.assertEqual([json.loads(line) for line in data.splitlines()], requests)
+            raise StopIteration
+        with patch.object(pages.subprocess, "Popen", check), self.assertRaises(StopIteration):
+            pages.Program("Telegram", "day", requests, 1).start(requests)
+
+    def test_an_empty_batch_cannot_repeat_forever(self):
+        program = pages.Program("Telegram", "day", [{"id": "a"}], 1)
+        with patch.object(program, "start", side_effect=[0, 1]), self.assertRaises(SystemExit):
+            program.run()
+
     def test_clicks_on_the_same_page_are_separate_and_ignore_errors_before_the_press(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
         program = pages.Program("Telegram", "day", requests, 1)
@@ -42,6 +57,13 @@ class PagesTests(unittest.TestCase):
                                   "page-opens a", "page-press", "page-action copy", "error copying", "page-end"), requests)
         self.assertEqual(pages.answer(program.results["a", "More"]), "menu")
         self.assertEqual(pages.answer(program.results["a", "More", "Copy"]), "unanswered copy")
+
+    def test_losing_the_sample_account_retries_only_the_interrupted_press_once(self):
+        program, done = self.follow("page-opens a", "page-closed a", "page-opens b", "page-disconnected")
+        self.assertEqual(done, 1)
+        program, done = self.follow("page-opens b", "page-disconnected")
+        self.assertEqual(done, 1)
+        self.assertEqual(pages.answer(program.results["b"]), "sample account closed")
 
     def test_click_failure_precedence(self):
         result = {"end": "opened", "actions": set(), "log": ["Error reading"], "answer": "changed"}
