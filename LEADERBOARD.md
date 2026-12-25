@@ -37,24 +37,24 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 16350 | Legend | 211 | 125 | 3992 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 16438 | Legend | 213 | 126 | 3992 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13544 | Legend | 762 | 120 | 1818 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 5 | [@lincoln-study](https://github.com/lincoln-study) | 7021 | Legend | 120 | 70 | 830 |
-| 6 | [@vedma1337](https://github.com/vedma1337) | 6675 | Legend | 168 | 43 | 1631 |
+| 6 | [@vedma1337](https://github.com/vedma1337) | 6750 | Legend | 169 | 44 | 1631 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
-| 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
-| 9 | [@markovvii](https://github.com/markovvii) | 3756 | Legend | 68 | 36 | 221 |
+| 8 | [@markovvii](https://github.com/markovvii) | 3831 | Legend | 69 | 37 | 221 |
+| 9 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 10 | [@savvax](https://github.com/savvax) | 3528 | Legend | 71 | 33 | 146 |
 | 11 | [@amrual](https://github.com/amrual) | 3412 | Legend | 49 | 13 | 1678 |
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2804 | Legend | 66 | 25 | 57 |
 | 13 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
 | 14 | [@adirov](https://github.com/adirov) | 2645 | Legend | 40 | 23 | 328 |
-| 15 | [@scarexx](https://github.com/scarexx) | 2534 | Legend | 85 | 25 | 154 |
+| 15 | [@scarexx](https://github.com/scarexx) | 2572 | Legend | 86 | 25 | 154 |
 | 16 | [@prorok210](https://github.com/prorok210) | 2484 | Legend | 63 | 25 | 114 |
 | 17 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 18 | [@korolevpavel](https://github.com/korolevpavel) | 2318 | Legend | 120 | 6 | 141 |
+| 18 | [@korolevpavel](https://github.com/korolevpavel) | 2333 | Legend | 121 | 6 | 141 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2173 | Legend | 43 | 23 | 51 |
 | 20 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 21 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
@@ -108,12 +108,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 69 | [@DemidPT](https://github.com/DemidPT) | 604 | Legend | 12 | 7 | – |
 | 70 | [@vexi1es](https://github.com/vexi1es) | 600 | Legend | 15 | 4 | – |
 | 71 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
-| 72 | [@niikmynick](https://github.com/niikmynick) | 550 | Core | 15 | 5 | – |
+| 72 | [@niikmynick](https://github.com/niikmynick) | 565 | Core | 16 | 5 | – |
 | 73 | [@weeik28](https://github.com/weeik28) | 536 | Core | 25 | 3 | 37 |
 | 74 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 75 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
 | 76 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 77 | [@jettsba](https://github.com/jettsba) | 485 | Core | 18 | 1 | – |
+| 77 | [@jettsba](https://github.com/jettsba) | 500 | Core | 19 | 1 | – |
 | 78 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 79 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 80 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 450 | Core | 20 | 4 | 25 |
