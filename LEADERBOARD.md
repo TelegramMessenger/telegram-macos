@@ -131,7 +131,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 92 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 93 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 94 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 95 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 258 | Regular | 10 | 2 | – |
+| 95 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 268 | Regular | 11 | 2 | – |
 | 96 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 97 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 98 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
