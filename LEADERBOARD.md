@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10781 | Legend | 156 | 108 | 679 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10881 | Legend | 156 | 108 | 779 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10132 | Legend | 720 | 104 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7345 | Legend | 339 | 60 | 3431 |
@@ -122,13 +122,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 83 | [@gulldan](https://github.com/gulldan) | 301 | Core | 3 | 2 | 113 |
 | 84 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 85 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 86 | [@expl9dE](https://github.com/expl9dE) | 272 | Regular | 17 | 0 | 3 |
-| 87 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 88 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
-| 89 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
-| 90 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
-| 91 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
-| 92 | [@Zebatuq](https://github.com/Zebatuq) | 248 | Regular | 9 | 0 | – |
+| 86 | [@Zebatuq](https://github.com/Zebatuq) | 273 | Regular | 10 | 0 | – |
+| 87 | [@expl9dE](https://github.com/expl9dE) | 272 | Regular | 17 | 0 | 3 |
+| 88 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
+| 89 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
+| 90 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
+| 91 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
+| 92 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
 | 93 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 246 | Regular | 8 | 2 | – |
 | 94 | [@VolokhMike](https://github.com/VolokhMike) | 235 | Regular | 4 | 3 | – |
 | 95 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
