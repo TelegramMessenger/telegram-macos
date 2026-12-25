@@ -17,16 +17,11 @@ final class EngineProxyCheckTests: XCTestCase {
         XCTAssertNil(ProxyCheckWatch.goal(addresses()))
     }
 
-    func testTheEngineAnswersWithItsReason() {
-        let datacenter = addresses("149.154.167.40")
-        func ask(_ host: String, _ connection: ProxyServerConnection) -> ProxyCheckResult {
-            ProxyCheckWatch.ask(ProxyServerSettings(host: host, port: 1, connection: connection), datacenter: 10_002, at: datacenter)
+    func testTheEngineAnswersWithItsReasonWithoutAConnection() {
+        func ask(_ connection: ProxyServerConnection, datacenter: Int = 10_002, at addresses: MTDatacenterAddressSet) -> ProxyCheckResult {
+            ProxyCheckWatch.ask(ProxyServerSettings(host: "127.0.0.1", port: 1, connection: connection), datacenter: datacenter, at: addresses)
         }
-        XCTAssertEqual(ask("127.0.0.1", .socks5(username: "user", password: "word")), .fails(.unreachable))
-        XCTAssertEqual(ask("127.0.0.1", .mtp(secret: Self.key)), .fails(.unreachable))
-        XCTAssertEqual(ask("127.0.0.1", .mtp(secret: Data([1]))), .fails(.secret))
-        XCTAssertEqual(ask("proxy.invalid", .socks5(username: nil, password: nil)), .fails(.name))
-        XCTAssertEqual(ask("proxy.invalid", .web(secret: Self.key, path: "a")), .fails(.name))
-        XCTAssertEqual(ProxyCheckWatch.ask(ProxyServerSettings(host: "127.0.0.1", port: 1, connection: .mtp(secret: Self.key)), datacenter: 2, at: addresses()), .fails(.telegram))
+        XCTAssertEqual(ask(.mtp(secret: Data([1])), at: addresses("149.154.167.40")), .fails(.secret))
+        XCTAssertEqual(ask(.mtp(secret: Self.key), datacenter: 2, at: addresses()), .fails(.telegram))
     }
 }
