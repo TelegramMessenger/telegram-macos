@@ -81,8 +81,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@Zeosp](https://github.com/Zeosp) | 743 | Legend | 18 | 6 | 50 |
 | 43 | [@vezmenov](https://github.com/vezmenov) | 726 | Legend | 17 | 6 | – |
 | 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
-| 45 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 46 | [@apolovenckov](https://github.com/apolovenckov) | 670 | Legend | 33 | 1 | – |
+| 45 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
+| 46 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 47 | [@le-sanzhar](https://github.com/le-sanzhar) | 660 | Legend | 12 | 7 | 9 |
 | 48 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
 | 49 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
