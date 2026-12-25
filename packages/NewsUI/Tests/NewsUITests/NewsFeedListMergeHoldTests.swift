@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 @testable import NewsUI
 
@@ -60,6 +61,21 @@ final class NewsFeedListMergeHoldTests: XCTestCase {
         let after = try XCTUnwrap(reader.readingRow())
         XCTAssertEqual(after.id, reading.id)
         XCTAssertEqual(after.top, reading.top, accuracy: 0.5)
+    }
+
+    func testNewPostsWaitForAScrollOfAFastDisplay() throws {
+        let reader = try NewsFeedReader(rows: NewsFixtureRow.rows("old", count: 300), swipeArea: false)
+        reader.settle(at: 1400)
+        let start = PlatformClock.now
+        for frame in 1 ... 43 {
+            while PlatformClock.now - start < Double(frame) / 144 {}
+            reader.view.scroll(reader.scroll, toOffset: 1400 + 450 * CGFloat(PlatformClock.now - start), animated: false)
+            reader.step(1.0 / 144)
+        }
+        reader.list.merge(NewsFixtureRow.prepend("new", count: 60))
+        XCTAssertEqual(reader.list.count, 300, "450 points a second is still a scroll")
+        reader.frames(60)
+        XCTAssertEqual(reader.list.count, 360, "the posts come in after it")
     }
 
     func testAMergeThatAnchorsTheFeedDoesNotReadAsAFling() throws {

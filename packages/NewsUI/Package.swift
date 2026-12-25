@@ -114,4 +114,5 @@ if portableOnly && hasEngine {
         target.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
         target.linkerSettings = nil
     }
+    package.targets.first { $0.name == "NewsUITests" }?.linkerSettings = [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]
 }
