@@ -9,13 +9,13 @@ mkdir -p "$2" "$3"
 SOURCE_DIR="$(cd "$1" && pwd)" BUILD_DIR="$(cd "$2" && pwd)" PACKAGE_DIR="$(cd "$3" && pwd)"
 CARGO="${CARGO:-$(command -v cargo)}"
 RUST_TOOLS="$(dirname "$CARGO")"
-TARGET=x86_64-pc-windows-msvc
-SWIFT_TRIPLE=x86_64-unknown-windows-msvc
+. "$(dirname "$0")/visual-studio.sh"
+TARGET="${NOVA_TARGET:-$(windows_machine)-pc-windows-msvc}"
+SWIFT_TRIPLE="${TARGET%%-*}-unknown-windows-msvc"
 TARGET_DIR="${TELEGRAM_CARGO_CACHE_PATH:-$BUILD_DIR/cargo}/nova-engine"
 BUNDLE="$PACKAGE_DIR/NovaEngineFFI.artifactbundle"
 
-. "$(dirname "$0")/visual-studio.sh"
-find_visual_studio
+find_visual_studio "$TARGET"
 
 cd "$SOURCE_DIR"
 COMMIT="$(git rev-parse --short=12 HEAD)"

@@ -6,21 +6,23 @@ if [ $# -ne 2 ]; then
     exit 1
 fi
 TESTS="$(cd "$(dirname "$0")" && pwd)" SOURCE_DIR="$(cd "$1" && pwd)" PACKAGE_DIR="$(cd "$2" && pwd)"
+. "$TESTS/../nova-engine/visual-studio.sh"
+TARGET="$(windows_machine)-pc-windows-msvc"
 BUNDLE="$PACKAGE_DIR/NovaEngineFFI.artifactbundle"
-LIBRARY="$BUNDLE/x86_64-pc-windows-msvc"
+LIBRARY="$BUNDLE/$TARGET"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-. "$TESTS/../nova-engine/visual-studio.sh"
-find_visual_studio
+find_visual_studio "$TARGET"
 
 (cd "$PACKAGE_DIR" && sha256sum --quiet -c manifest.sha256)
-(cd "$SOURCE_DIR" && rustc --edition 2024 -O "$TESTS/beside.rs" -o "$WORK/beside.lib")
+(cd "$SOURCE_DIR" && rustc --edition 2024 -O --target "$TARGET" "$TESTS/beside.rs" -o "$WORK/beside.lib")
 cat > "$WORK/compile.bat" <<'BAT'
-@call "%VCVARS%" >nul 2>nul || (echo "%VCVARS%" failed & exit /b 1)
+@call "%VCVARSALL%" %ARCHITECTURE% >nul 2>nul || (echo "%VCVARSALL%" %ARCHITECTURE% failed & exit /b 1)
 @cl /nologo /std:c11 /W4 /WX /MD /I "%HEADERS%" "%TEST%" "%LIBRARY%" "%BESIDE%" kernel32.lib ntdll.lib userenv.lib ws2_32.lib dbghelp.lib /Fo:"%WORK%\c_api.obj" /Fe:"%WORK%\c_api.exe" /link /INCLUDE:beside_catches_its_panic
 BAT
-VCVARS="$(cygpath -w "$VISUAL_STUDIO/VC/Auxiliary/Build/vcvars64.bat")" \
+VCVARSALL="$(cygpath -w "$VISUAL_STUDIO/VC/Auxiliary/Build/vcvarsall.bat")" \
+    ARCHITECTURE="$VISUAL_CPP_TARGET" \
     HEADERS="$(cygpath -w "$BUNDLE/include")" \
     TEST="$(cygpath -w "$SOURCE_DIR/nova_embed_ffi/tests/c_api.c")" \
     LIBRARY="$(cygpath -w "$LIBRARY/nova_embed_ffi.lib")" \
