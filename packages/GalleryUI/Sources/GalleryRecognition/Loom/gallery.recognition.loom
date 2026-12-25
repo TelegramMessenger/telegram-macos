@@ -162,7 +162,6 @@ func overdampedRemaining(t) {
     return a * pow(2.718281828459045, slow * t) + (1 - a) * pow(2.718281828459045, fast * t)
 }
 
-// The chip grows from 0.9 on the curve of the Mac's spring, cut off at 0.5 s. The spring itself is not at rest by then (0.37 of its way is left), so the last sample is stretched to 1: the chip ends at its own size and does not jump when the keyframes end.
 func chipScales() = map(range(31), k => 0.9 + 0.1 * (1 - overdampedRemaining(k * 0.5 / 30)) / (1 - overdampedRemaining(0.5)))
 
 func bounceRemaining(t) {
