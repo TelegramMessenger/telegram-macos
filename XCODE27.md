@@ -7,16 +7,14 @@ fails with:
 error: The macOS deployment target 'MACOSX_DEPLOYMENT_TARGET' is set to 10.13, but the range of supported deployment target versions is 12.0 to 27.0.x.
 ```
 
-Make the three changes below to build locally. Do not commit them: the shipped app still supports 10.13.
-
-`scripts/xcode27.sh apply` makes all three changes. `scripts/xcode27.sh revert` undoes only those changes, keeping
-any other edits in the same files; run it before you stage any of these files.
+After checking out the submodules, run `bash scripts/xcode27.sh apply` before building
+the native libraries. The three changes below are for local builds only. Run
+`bash scripts/xcode27.sh revert` before staging the files to keep your other edits.
 
 ## 1. Set the minimum macOS version to 12.0
 
-Set **macOS Deployment Target** (`MACOSX_DEPLOYMENT_TARGET`) to **12.0** for every target in these projects
-(target → Build Settings → macOS Deployment Target), or replace every `MACOSX_DEPLOYMENT_TARGET = 10.x;` with
-`MACOSX_DEPLOYMENT_TARGET = 12.0;` in their `project.pbxproj`:
+The script raises deployment targets of 10.x and 11.x to 12.0 in the following projects.
+The embedded `FocusIntents` extension keeps its deployment target of 13.0.
 
 - `Telegram.xcodeproj` (Telegram, TelegramShare)
 - `core-xprojects/Sparkle2/Sparkle.xcodeproj`, which takes it from `submodules/Sparkle/Configurations/ConfigCommon.xcconfig`
