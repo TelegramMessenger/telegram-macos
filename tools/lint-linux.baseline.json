@@ -1,5 +1,5 @@
 {
-  "total": 319,
+  "total": 320,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -7,6 +7,7 @@
     "BoundedInflate",
     "BroadcastPlayback",
     "BusinessUI",
+    "CallVideoLayer",
     "ChannelSettingsUI",
     "ChatExportUI",
     "ChatHistoryModel",
@@ -89,7 +90,7 @@
     "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "UpdateDelta", "ZipArchive", "ZipDeflate", "Zlib"],
     "BroadcastPlayback": ["BroadcastPlayback"],
     "BusinessUI": ["BusinessUI"],
-    "CallVideoLayer": ["CallVideoCore"],
+    "CallVideoLayer": ["CallVideoCore", "CallVideoLayer"],
     "CallsMediaIsolation": ["CCallParts", "CallParts"],
     "ChannelSettingsUI": ["ChannelSettingsUI"],
     "ChatCompactRows": ["ChatCompactRules", "ReactionsLayout"],

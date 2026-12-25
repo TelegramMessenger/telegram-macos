@@ -4,7 +4,7 @@ import SwiftSignalKit
 import LoomCore
 import CallParts
 import CallVideoCore
-@testable import CallPictures
+@testable import CallVideoLayer
 
 final class CallVideoPicturesTests: XCTestCase {
     private func frame(_ width: Int, _ height: Int, value: UInt8, turns: Int = 0, cut: Int = 0) -> CallPicture {

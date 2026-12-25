@@ -1,3 +1,4 @@
+#if canImport(Darwin)
 import Foundation
 import LoomCore
 import PlatformMac
@@ -114,3 +115,4 @@ private final class CallPictureMaker {
         return Size(width: max(1, Int((frame.width * scale).rounded(.up))), height: max(1, Int((frame.height * scale).rounded(.up))))
     }
 }
+#endif

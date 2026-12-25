@@ -3,7 +3,6 @@
     "ApiCredentials",
     "BoundedInflate",
     "BroadcastPlayback",
-    "CallVideoLayer",
     "ChatHistoryPosition",
     "ColorPalette",
     "CurrencyFormat",
@@ -29,6 +28,7 @@
   ],
   "engine": [
     "AuthUI",
+    "CallVideoLayer",
     "DataUsageUI",
     "InAppSettings",
     "InputDataUI",

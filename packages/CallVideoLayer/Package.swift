@@ -11,56 +11,14 @@ let videoCoreTargets: [Target] = [
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-let onMac = true
 #else
 let portableOnly = true
-let onMac = false
 #endif
 
-let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? ""
-let hasPictures = !engine.isEmpty && FileManager.default.fileExists(atPath: here.appendingPathComponent("../Loom/Package.swift").standardized.path)
-let pictureDependencies: [Target.Dependency] = [
-    "CallVideoCore", .product(name: "LoomCore", package: "Loom"), .product(name: "CallParts", package: "CallsMediaIsolation"),
-    .product(name: "SwiftSignalKit", package: "TelegramEngine"),
-]
-let pictureTargets: [Target] = [
-    .target(name: "CallPictures", dependencies: pictureDependencies),
-    .testTarget(name: "CallPicturesTests", dependencies: ["CallPictures"] + pictureDependencies),
-]
+let onMac = TargetDependencyCondition.when(platforms: [.macOS])
+let offMac = TargetDependencyCondition.when(platforms: [.linux, .windows])
 
-let hasLayer = hasPictures && !onMac
-let layerDependencies: [Target.Dependency] = pictureDependencies + [
-    "CallPictures", platform, .product(name: "FoundationUtils", package: "FoundationUtils"),
-    .product(name: "LoomUI", package: "Loom"), .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomSignalBridge", package: "SharedCore"),
-    .product(name: "InputDataUI", package: "InputDataUI"),
-]
-let layerTargets: [Target] = [
-    .target(name: "CallVideoLayer", dependencies: layerDependencies, path: "Sources/",
-            exclude: ["Loom", "CallVideoCore", "CallPictures", "CallVideoPictures.swift", "MetalCallVideoView.swift", "MetalVideoRenderView.swift",
-                      "PrivateCallVideoLayer.swift", "CallScreenShaders.metal"],
-            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-    .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer"] + layerDependencies),
-]
-
-let package: Package
-if portableOnly {
-var dependencies: [Package.Dependency] = [.package(path: "../PlatformServices")]
-if hasPictures {
-    dependencies += [.package(name: "Loom", path: "../Loom"), .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"), .package(name: "TelegramEngine", path: engine)]
-}
-if hasLayer {
-    dependencies += [.package(name: "FoundationUtils", path: "../FoundationUtils"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "SharedCore", path: "../SharedCore"), .package(name: "InputDataUI", path: "../InputDataUI")]
-}
-package = Package(
-    name: "CallVideoLayer",
-    products: [.library(name: "CallVideoCore", targets: ["CallVideoCore"])] + (hasPictures ? [.library(name: "CallPictures", targets: ["CallPictures"])] : [])
-        + (hasLayer ? [.library(name: "CallVideoLayer", targets: ["CallVideoLayer"])] : []),
-    dependencies: dependencies,
-    targets: videoCoreTargets + (hasPictures ? pictureTargets : []) + (hasLayer ? layerTargets : [])
-)
-} else {
-package = Package(
+var package = Package(
     name: "CallVideoLayer",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -68,8 +26,8 @@ package = Package(
         .library(name: "CallVideoCore", targets: ["CallVideoCore"]),
     ],
     dependencies: [
-        .package(path: "../PlatformServices"),
-        .package(path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
@@ -78,25 +36,49 @@ package = Package(
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
         .package(name: "TelegramCallsCore", path: "../TelegramCallsCore"),
+        .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"),
+        .package(name: "FoundationUtils", path: "../FoundationUtils"),
         .package(name: "YuvConversion", path: "../../submodules/telegram-ios/submodules/YuvConversion"),
     ],
     targets: videoCoreTargets + [
         .target(
             name: "CallVideoLayer",
-            dependencies: ["CallVideoCore", platform, .product(name: "PlatformMac", package: "PlatformMac"),
+            dependencies: ["CallVideoCore", platform, .product(name: "PlatformMac", package: "PlatformMac", condition: onMac),
                            .product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
+                           .product(name: "LoomNavigation", package: "Loom", condition: offMac),
                            .product(name: "InputDataUI", package: "InputDataUI"),
-                           .product(name: "LoomAppKit", package: "LoomAppKit"),
+                           .product(name: "LoomAppKit", package: "LoomAppKit", condition: onMac),
                            .product(name: "SharedCore", package: "SharedCore"),
-                           .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
-                           .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),
-                           .product(name: "CallEngine", package: "TelegramCallsCore"),
-                           .product(name: "YuvConversion", package: "YuvConversion", condition: nil)],
+                           .product(name: "FoundationUtils", package: "FoundationUtils", condition: offMac),
+                           .product(name: "CallParts", package: "CallsMediaIsolation", condition: offMac),
+                           .product(name: "MetalEngine", package: "MetalEngine", condition: onMac),
+                           .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: onMac),
+                           .product(name: "CallEngine", package: "TelegramCallsCore", condition: onMac),
+                           .product(name: "YuvConversion", package: "YuvConversion", condition: onMac)],
             path: "Sources/",
-            exclude: ["Loom", "CallVideoCore", "CallPictures", "Portable"],
+            exclude: ["Loom", "CallVideoCore"],
             resources: [.copy("CallScreenShaders.metal")],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
     ]
 )
+
+if portableOnly {
+    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+    if engine.isEmpty || !FileManager.default.fileExists(atPath: here.appendingPathComponent("../Loom/Package.swift").standardized.path) {
+        package = Package(name: "CallVideoLayer", products: [.library(name: "CallVideoCore", targets: ["CallVideoCore"])],
+                          dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: videoCoreTargets)
+    } else {
+        let native = ["PlatformMac", "LoomAppKit", "MetalEngine", "TgVoipWebrtc", "TelegramCallsCore", "YuvConversion"]
+        let added: [Target.Dependency] = [.product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "SwiftSignalKit", package: "TelegramEngine")]
+        package.dependencies.removeAll { native.contains($0.name ?? "") }
+        package.dependencies.append(.package(name: "TelegramEngine", path: engine))
+        let layer = package.targets.first { $0.name == "CallVideoLayer" }!
+        layer.dependencies = layer.dependencies.filter {
+            if case let .productItem(_, owner, _, _) = $0 { return !native.contains(owner ?? "") }
+            return true
+        } + added
+        package.targets.append(.testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer"] + layer.dependencies))
+    }
 }
