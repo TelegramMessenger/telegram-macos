@@ -6,12 +6,46 @@ import Postbox
 import Localization
 import LoomCore
 import LoomUI
+#if !canImport(AppKit)
+import LoomSignalBridge
+import PlatformServices
+#endif
 @testable import CallVideoLayer
 @testable import PrivateCallScreen
 
+#if canImport(AppKit)
+typealias CallTestWindow = NSWindow
+typealias CallTestView = NSView
+#else
+typealias CallTestWindow = PortableWindow
+typealias CallTestView = LoomHostView
+#endif
+
+func hostCall(_ view: CallTestView?, size: CGSize) -> CallTestWindow {
+    #if canImport(AppKit)
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    #else
+    let window = PortableWindow(size: size)
+    view.map { window.root.addSubview($0) }
+    #endif
+    return window
+}
+
+func callTextSize(_ text: String) -> CGSize {
+    #if canImport(AppKit)
+    return LoomTextMetrics.hostSize(text, font: .init(size: 13, weight: "medium"))
+    #else
+    return CGSize(width: text.count * 7, height: 16)
+    #endif
+}
+
 class PeerCallTestCase: XCTestCase {
     let environment = LoomUIEnvironment {
-        LoomUIContext(theme: .light, localize: _NSLocalizedString)
+        var context = LoomUIContext(theme: .light, localize: _NSLocalizedString)
+        context.format = { Value.localized($0, $1) }
+        return context
     }
 
     override class func setUp() {
@@ -121,8 +155,12 @@ extension PeerCallPresenter {
         frame.size.bounds
     }
 
-    var subviews: [NSView] {
+    var subviews: [CallTestView] {
+        #if canImport(AppKit)
         guard let content = loomSurface?.view, content.window?.contentView === content else { return [] }
+        #else
+        guard let content = loomSurface?.view, content.window != nil else { return [] }
+        #endif
         return [content]
     }
 }

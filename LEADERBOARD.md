@@ -69,11 +69,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 31 | [@bozzhik](https://github.com/bozzhik) | 1167 | Legend | 22 | 11 | 103 |
 | 32 | [@korolevpavel](https://github.com/korolevpavel) | 1140 | Legend | 51 | 4 | 106 |
-| 33 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 34 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 35 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 36 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 37 | [@ZHURIk29](https://github.com/ZHURIk29) | 997 | Legend | 21 | 10 | 31 |
+| 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1072 | Legend | 22 | 11 | 31 |
+| 34 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 35 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 36 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
+| 37 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 38 | [@Pilot767](https://github.com/Pilot767) | 922 | Legend | 17 | 10 | – |
 | 39 | [@le-sanzhar](https://github.com/le-sanzhar) | 848 | Legend | 14 | 8 | 84 |
 | 40 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
@@ -112,8 +112,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 73 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 74 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 75 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 76 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
-| 77 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
+| 76 | [@vexi1es](https://github.com/vexi1es) | 361 | Core | 9 | 3 | – |
+| 77 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
 | 78 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 79 | [@SrlDnk](https://github.com/SrlDnk) | 309 | Core | 14 | 1 | – |
 | 80 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |

@@ -57,6 +57,7 @@
     "PeerModerationUI",
     "PollResultsUI",
     "PremiumUI",
+    "PrivateCallScreen",
     "RichTextEditorViews",
     "SharedCore",
     "StatisticsUI",

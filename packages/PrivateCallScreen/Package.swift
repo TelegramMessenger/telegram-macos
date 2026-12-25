@@ -23,6 +23,16 @@ let coreLibraries: [(path: String, name: String)] = [
 let coreXprojects = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects").standardized
 let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.appendingPathComponent($0.path).path, "-l\($0.name)"] }
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let macTests = ["CallVideoSourceDemandTests.swift", "CallWindowSourceTests.swift", "MetalCallVideoTests.swift", "PeerCallChromeLazyMacTests.swift",
+                "PeerCallFrameMacTests.swift", "PeerCallLoomAvatarMacTests.swift", "PeerCallScreenAccessibilityTests.swift", "TestImagesMac.swift"]
+let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "TelegramCallsCore", path: "../TelegramCallsCore"), .package(name: "LoomAppKit", path: "../LoomAppKit")]
+let macModules: [Target.Dependency] = portableOnly ? [] : [.product(name: "CallEngine", package: "TelegramCallsCore"), .product(name: "LoomAppKit", package: "LoomAppKit")]
+
 let package = Package(
     name: "PrivateCallScreen",
     platforms: [.macOS(.v10_13)],
@@ -41,10 +51,8 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "CallVideoLayer", path: "../CallVideoLayer"),
-        .package(name: "TelegramCallsCore", path: "../TelegramCallsCore"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
-        .package(name: "LoomAppKit", path: "../LoomAppKit"),
-    ],
+    ] + macPackages,
     targets: [
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
@@ -68,11 +76,10 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
-                .product(name: "CallEngine", package: "TelegramCallsCore"),
-                .product(name: "LoomAppKit", package: "LoomAppKit"),
-            ],
+            ] + macModules,
             path: "Tests/PrivateCallScreenTests",
-            linkerSettings: [
+            exclude: portableOnly ? macTests : [],
+            linkerSettings: portableOnly ? [] : [
                 .unsafeFlags(coreLinkerFlags),
                 .linkedFramework("VideoToolbox"),
                 .linkedFramework("CoreMedia"),

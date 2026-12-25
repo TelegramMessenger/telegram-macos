@@ -1,6 +1,8 @@
 import Foundation
 import IsolatedProcess
 import LoomAppsCore
+import LoomCompilerXPC
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 
@@ -22,9 +24,29 @@ final class WindowlessLoomAppHostSurface: LoomAppHostSurface {
     }
 }
 
+#if os(Linux)
+private extension LoomAppHost {
+    static func prepare() {
+        _ = LoomPluginLibraries.declarations()
+        _ = LoomPluginLibraries.plugin
+        _ = TelegramReadLibrary.declaration
+        _ = TimeZone.current
+    }
+}
+#endif
+
 public extension LoomAppHost {
     static func main() {
-        guard let (input, output, showsWindow) = IsolatedProgram.enter(),
+        #if os(Linux)
+        prepare()
+        #endif
+        let entered = IsolatedProgram.enter()
+        #if os(Windows)
+        let showsWindow = entered?.showsWindow == true
+        #else
+        let showsWindow = false
+        #endif
+        guard let input = entered?.input, let output = entered?.output,
               let channel = LoomAppChannel(duplicatingRead: input, write: output, label: "loomapps.host") else { exit(70) }
         Platform.install(Platform.headless())
         guard showsWindow else {

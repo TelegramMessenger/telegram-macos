@@ -1,5 +1,3 @@
-import AppKit
-import CallEngine
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -9,14 +7,10 @@ import XCTest
 @testable import PrivateCallScreen
 
 final class PeerCallFrameTests: PeerCallTestCase {
-    private let size = (width: 64, height: 32)
-    private let window: NSWindow = {
-        let window = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        return window
-    }()
+    let size = (width: 64, height: 32)
+    private var window: CallTestWindow?
 
-    private var planes: (y: [UInt8], u: [UInt8], v: [UInt8]) {
+    var planes: (y: [UInt8], u: [UInt8], v: [UInt8]) {
         let y = (0 ..< size.height).flatMap { row in
             (0 ..< size.width).map { column -> UInt8 in (row < 16 ? 40 : 160) + (column < 32 ? 0 : 60) }
         }
@@ -24,12 +18,12 @@ final class PeerCallFrameTests: PeerCallTestCase {
         return (y, chroma, chroma)
     }
 
-    private func frame(turns: Int = 0) -> CallVideoPictures.Frame {
+    func frame(turns: Int = 0) -> CallVideoPictures.Frame {
         let planes = planes
         return .init(pixels: .planes(.init(width: size.width, height: size.height, y: Data(planes.y), strideY: size.width, u: Data(planes.u), strideU: 32, v: Data(planes.v), strideV: 32)), turns: turns)
     }
 
-    private func wait(_ condition: () -> Bool) -> Bool {
+    func wait(_ condition: () -> Bool) -> Bool {
         let deadline = Date(timeIntervalSinceNow: 5)
         while !condition() {
             guard Date() < deadline else { return false }
@@ -38,55 +32,14 @@ final class PeerCallFrameTests: PeerCallTestCase {
         return true
     }
 
-    private func quadrants(_ image: PlatformImage) -> [Int] {
-        guard let bytes = image.pixels.map({ [UInt8]($0.premultipliedRGBA) }) else { return [] }
-        return [(1, 1), (3, 1), (1, 3), (3, 3)].map { x, y in Int(bytes[(image.height * y / 4 * image.width + image.width * x / 4) * 4]) }
-    }
-
-    private func drawn(_ view: LoomView) -> [Int] {
-        view.renderedImage(of: view.bounds, scale: 1).map { quadrants(PlatformImage($0)) } ?? []
-    }
-
-    private func surface(_ size: CGSize) throws -> (PeerCallSurface, LoomView) {
+    func surface(_ size: CGSize) throws -> (PeerCallSurface, LoomView) {
         let surface = try XCTUnwrap(PeerCallSurface(environment: environment))
-        window.setContentSize(size)
-        window.contentView = surface.view
+        window = hostCall(surface.view, size: size)
         surface.frame = CGRect(origin: .zero, size: size)
         return (surface, try XCTUnwrap(surface.loomView))
     }
 
-    private let arguments = Arguments(openSettings: {}, addMembers: { _ in })
-
-    func testTheDocumentTurnsAndMirrorsFramesLikeTheFrameRenderer() throws {
-        let planes = planes
-        let layout = CallVideoFrame.PixelLayout.biPlanar(y: .init(width: size.width, height: size.height), uv: .init(width: 32, height: 16))
-        for turns in 0 ..< 4 {
-            for mirror in [[], .horizontal, .vertical, [.horizontal, .vertical]] as [CallVideoFrame.MirrorDirection] {
-                let expected = try XCTUnwrap(CallVideoFrame(pixelLayout: layout, rotationAngle: .pi / 2 * Float(turns), mirrorDirection: mirror))
-                let reference = try XCTUnwrap(expected.render(.init(y: planes.y, strideY: size.width, u: planes.u, strideU: 32, v: planes.v, strideV: 32)))
-                let pipe = ValuePipe<CallVideoPictures.Frame>()
-                let video = CallVideoPictures(frames: pipe.signal())
-                pipe.putNext(frame(turns: turns))
-                XCTAssertTrue(wait { video.videoMetrics != nil })
-                video.videoMetrics = expected.metrics
-                let (surface, view) = try surface(turns.isMultiple(of: 2) ? CGSize(width: 640, height: 320) : CGSize(width: 320, height: 640))
-                var state = peerCallState(PeerCallState(), applying: makeExternal(.active(startTime: startedSecondsAgo(10), reception: 4, emoji: ""), remoteVideoState: .active))
-                state.mouseInside = false
-                surface.update(state, arguments: arguments, videos: [.init(view: video, isIncoming: true)])
-                view.updateNow()
-                let shown = quadrants(reference)
-                XCTAssertEqual(Set(shown).count, 4)
-                XCTAssertEqual(view.bounds.size, turns.isMultiple(of: 2) ? CGSize(width: 640, height: 320) : CGSize(width: 320, height: 640))
-                XCTAssertTrue(wait { drawn(view).elementsEqual(shown) { abs($0 - $1) <= 3 } }, "turns \(turns) mirror \(mirror.rawValue): \(drawn(view)) is not \(shown)")
-                pipe.putNext(.init(pixels: frame().pixels, turns: turns, isMirroredHorizontally: mirror.contains(.horizontal), isMirroredVertically: mirror.contains(.vertical)))
-                let (_, slot) = PictureCallVideo.make(video)
-                let group = MetalVideoMakeView(slot)
-                group.frame = view.bounds
-                group.updateNow()
-                XCTAssertTrue(wait { drawn(group).elementsEqual(shown) { abs($0 - $1) <= 3 } }, "group call: turns \(turns) mirror \(mirror.rawValue): \(drawn(group)) is not \(shown)")
-            }
-        }
-    }
+    let arguments = Arguments(openSettings: {}, addMembers: { _ in })
 
     func testAStreamMakesPicturesOnlyWhileItIsWatchedAndShowsTheNewestAfterAPause() {
         let pipe = ValuePipe<CallVideoPictures.Frame>()
@@ -125,33 +78,16 @@ final class PeerCallFrameTests: PeerCallTestCase {
         }
         render()
         XCTAssertNotNil(view.element(withId: "video_v1"))
+        #if canImport(AppKit)
         XCTAssertTrue(camera.isWatched)
+        #endif
         XCTAssertEqual(view.element(withId: "videoHandle")?.style.accessibilityLabel, L.voiceOver.commonExpand)
+        XCTAssertEqual(view.dragThreshold, 0)
         call.isOutgoingVideoPaused = true
         render()
         XCTAssertNil(view.element(withId: "video_v1"))
         XCTAssertNil(view.element(withId: "videoHandle"))
         XCTAssertTrue(wait { !camera.isWatched })
-    }
-
-    func testThePictureSpringsWithItsTileWhenTheVideosSwap() throws {
-        let videos = try [true, false].map { incoming in
-            let video = CallVideoPictures(frames: .never())
-            video.videoMetrics = try XCTUnwrap(CallVideoFrame(pixelLayout: .bgra(.init(width: 1280, height: 720)))).metrics
-            return PeerCallVideoFrames.Video(view: video, isIncoming: incoming)
-        }
-        let (surface, view) = try surface(CGSize(width: 720, height: 560))
-        let call = makeExternal(.active(startTime: startedSecondsAgo(10), reception: 4, emoji: ""), videoState: .active(true), remoteVideoState: .active)
-        surface.update(peerCallState(PeerCallState(), applying: call), arguments: arguments, videos: videos)
-        view.updateNow()
-        let slot = try XCTUnwrap(view.element(withId: "video_v2"))
-        let picture = try XCTUnwrap(slot.children.last?.renderObject as? CALayer)
-        XCTAssertEqual(picture.bounds.size, CGSize(width: 190, height: 106))
-        view.runtime.set("videosSwapped", .bool(true))
-        view.runtime.set("videoMove", .double(0.2))
-        view.updateNow()
-        XCTAssertEqual(picture.bounds.size, CGSize(width: 720, height: 560))
-        XCTAssertTrue((picture.animationKeys() ?? []).contains { (picture.animation(forKey: $0) as? CASpringAnimation)?.keyPath?.hasPrefix("bounds") == true }, "\(picture.animationKeys() ?? [])")
     }
 
     func testReplacementAndTerminationReleaseCaptionStreams() throws {

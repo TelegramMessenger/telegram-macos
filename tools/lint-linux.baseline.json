@@ -1,5 +1,5 @@
 {
-  "total": 334,
+  "total": 335,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -63,6 +63,7 @@
     "PlatformServices",
     "PollResultsUI",
     "PremiumUI",
+    "PrivateCallScreen",
     "RingBuffer",
     "SceneEffects",
     "SharedCore",
@@ -172,6 +173,7 @@
     "PollResultsUI": ["PollDraftRules", "PollResultsUI"],
     "PremiumUI": ["PremiumUI"],
     "PreviewSenderUI": ["PreviewSenderRules"],
+    "PrivateCallScreen": ["PrivateCallScreen"],
     "QrStudioUI": ["QrStudioModel"],
     "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry"],
     "RingBuffer": ["RingBuffer"],
