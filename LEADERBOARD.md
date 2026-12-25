@@ -78,7 +78,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 40 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
 | 41 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 42 | [@korolevpavel](https://github.com/korolevpavel) | 744 | Legend | 34 | 1 | 106 |
+| 42 | [@korolevpavel](https://github.com/korolevpavel) | 747 | Legend | 35 | 1 | 106 |
 | 43 | [@Zeosp](https://github.com/Zeosp) | 743 | Legend | 18 | 6 | 50 |
 | 44 | [@vezmenov](https://github.com/vezmenov) | 726 | Legend | 17 | 6 | – |
 | 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
