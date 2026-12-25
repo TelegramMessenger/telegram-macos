@@ -17,7 +17,7 @@ final class MediaPreviewRowItem: PreviewSenderItem {
     let renderingPreview: LoomPixelImage?
     let previewName: String?
     private let maxSingleHeight: CGFloat?
-    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, isSpoiler: Bool, payAmount: Int64?, renderingPreview: LoomPixelImage? = nil, maxSingleHeight: CGFloat? = nil, edit: @escaping () -> Void = {}, paint: @escaping () -> Void = {}, delete: (() -> Void)? = nil) {
+    init(_ initialSize: CGSize, media: Media, context: any AccountContextProtocol, isSpoiler: Bool, payAmount: Int64?, renderingPreview: LoomPixelImage? = nil, maxSingleHeight: CGFloat? = nil, edit: @escaping () -> Void = {}, paint: @escaping () -> Void = {}, delete: (() -> Void)? = nil) {
         self.renderingPreview = renderingPreview
         previewName = renderingPreview.map { _ in "previewRendering:" + UUID().uuidString }
         self.maxSingleHeight = maxSingleHeight

@@ -17,7 +17,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         let files = ["kept.txt", "edited.mp4"].map(folder.appendingPathComponent)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("kept".utf8).write(to: files[0])
-        let id = arc4random()
+        let id = UInt32.random(in: .min ... .max)
         let both = previewArchive(id: id, files: files), one = previewArchive(id: id, files: [files[0]])
         let render = ValuePipe<PendingVideoRenderEvent>()
         PendingVideoRenders.shared.add(path: files[1].path, info: PendingVideoRenderInfo(duration: 1, dimensions: .zero, hasAudio: false, frame: { nil }), rendering: render.signal())
@@ -63,7 +63,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
             try manager.createDirectory(at: folder ? file : file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data([UInt8(index)]).write(to: folder ? file.appendingPathComponent("inside") : file)
         }
-        let archive = previewArchive(id: arc4random(), files: files)
+        let archive = previewArchive(id: UInt32.random(in: .min ... .max), files: files)
         defer { for path in [root.path, archive.path] { try? manager.removeItem(atPath: path) } }
         var hooks = PreviewSenderChatHooks()
         hooks.archiveResourceReady = { _ in .single(true) }
