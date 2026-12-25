@@ -1,6 +1,8 @@
 {
   "libraries": {
-    "account.canAdd": {"value": true}
+    "account.canAdd": {"value": true},
+    "account.logoutWarning": {"value": {"balance": null}, "delayMs": 100},
+    "ui.confirm": {"value": false, "delayMs": 1000}
   },
   "scenarios": {
     "noAdd": {"libraries": {"account.canAdd": {"value": false}}}

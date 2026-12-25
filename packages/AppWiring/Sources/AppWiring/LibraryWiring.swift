@@ -61,7 +61,7 @@ public enum AppLibrary {
         return file
     }
 
-    public static func install(_ libraries: LoomLibraries) {
+    public static func install(_ libraries: LoomLibraries, walletBalance: @escaping (any AppAccountContext) -> Signal<Int64?, NoError>) {
         let account = AppCall.account, window = AppCall.stageWindow
         func accountAction(_ name: String, _ body: @escaping (any AppAccountContext, [Value], LoomCall) -> Void) {
             libraries.implementAction(name) { args, call in if let context = account(call) { body(context, args, call) } }
@@ -211,7 +211,7 @@ public enum AppLibrary {
                 FeatureFilePanelsHooks.savePanel(file: file.path, ext: "png", for: window, defaultName: fileName, completion: { _ in try? FileManager.default.removeItem(at: file) })
             }
         }
-        let pages: [(String, String, LoomScreenPresentation)] = [("navigate.passcode", "settings.passcode_settings", .push), ("navigate.storage", "storage.usage", .push), ("navigate.quickSwitcher", "quick.switcher", .automatic)]
+        let pages: [(String, String, LoomScreenPresentation)] = [("navigate.passcode", "settings.passcode_settings", .push), ("navigate.storage", "storage.usage", .push), ("navigate.quickSwitcher", "quick.switcher", .automatic), ("navigate.changePhone", "settings.phone.intro", .modal)]
         for (name, id, presentation) in pages { accountAction(name) { context, _, _ in LoomScreens.open(id, context: context, presentation: presentation) } }
         accountAction("navigate.addTon") { context, args, _ in
             guard let amount = args.first.flatMap({ LoomAppData.integer($0) }), amount > 0 else { return }
@@ -266,6 +266,20 @@ public enum AppLibrary {
             context.sharedContext.switchToAccount(id: AccountRecordId(rawValue: id), action: nil)
         }
         accountAction("navigate.addAccount") { context, _, _ in context.sharedContext.beginNewAuth(testingEnvironment: false) }
+        accountAction("account.add") { context, _, _ in context.sharedContext.beginNewAuth(testingEnvironment: Platform.current.input.currentEvent?.modifiers.contains(.command) == true) }
+        accountAction("account.logout") { context, _, _ in
+            _ = logoutFromAccount(id: context.account.id, accountManager: context.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start()
+            FastSettings.clear_uuid(context.account.id.int64)
+        }
+        accountSource("account.canAdd") { context, _, _, update in
+            let disposable = (context.sharedContext.activeAccountsWithInfo |> deliverOnMainQueue).start(next: { update(.bool($0.accounts.count < 3)) })
+            return { disposable.dispose() }
+        }
+        libraries.implementAsync("account.logoutWarning") { _, call in
+            guard let context = account(call) else { return call.reply(.null) }
+            let disposable = (walletBalance(context) |> take(1) |> deliverOnMainQueue).start(next: { call.reply(.record(["balance": $0.map { .int(Int($0)) } ?? .null])) }, completed: { call.reply(.null) })
+            call.onCancel { disposable.dispose() }
+        }
         accountAction("navigate.mediaLimit") { context, args, _ in showPremiumLimit(context: context, type: args.first == "savedGifs" ? .savedGifs : .faveStickers) }
         accountAction("navigate.accountsLimit") { context, args, _ in showPremiumLimit(context: context, type: .accounts(args.first?.asInt ?? normalAccountsLimit)) }
         accountAction("navigate.export") { context, _, _ in showFullExportModal(context: context) }

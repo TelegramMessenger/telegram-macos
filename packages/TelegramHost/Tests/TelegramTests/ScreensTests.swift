@@ -14,6 +14,7 @@ final class ScreensTests: XCTestCase {
     private static let program = "Telegram"
     #endif
 
+    private let signIn = "Log in to Telegram by QR Code"
     private var folder = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {
@@ -29,6 +30,7 @@ final class ScreensTests: XCTestCase {
         process.arguments = ["--root", folder.appendingPathComponent("root").path] + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
         process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
         process.standardError = output
+        try? FileManager.default.removeItem(at: tree)
         try process.run()
         let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
@@ -160,7 +162,7 @@ final class ScreensTests: XCTestCase {
 
     func testARowOpensItsPageOrSaysThatThePageIsNotInTheProgram() throws {
         let missing: Set = ["An error occurred. Please try again later.", "Saved Messages"]
-        for (row, expected) in [("clearCache", ["Storage Usage", "MAXIMUM CACHE SIZE"] as Set), ("changePhoneNumber", missing), ("setPasscode", missing)] {
+        for (row, expected) in [("clearCache", ["Storage Usage", "MAXIMUM CACHE SIZE"] as Set), ("setPasscode", missing)] {
             XCTAssertEqual(try texts(shown("--sample", folder.path, "--wait", "6", "--open", "settings.logout", "--tap", row, "--wait", "2")).intersection(expected), expected, row)
         }
     }
@@ -170,6 +172,39 @@ final class ScreensTests: XCTestCase {
             let page = try texts(run(["--day", "--sample", folder.path, "--wait", "9", "--open", "business.intro", "--tap", "sticker", "--wait", "4"] + key).elements)
             XCTAssertEqual(page.intersection(["Start Page", "Search"]), expected, "\(page)")
         }
+    }
+
+    private func logOutPage(tapping row: String, then steps: String..., shows text: String) throws -> Set<String> {
+        var page: Set<String> = [], log = ""
+        for seconds in ["3", "10", "30"] where !page.contains(where: { $0.hasPrefix(text) }) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent("root"))
+            let next = steps.isEmpty ? [] : steps + ["--wait", seconds]
+            let result = try run(["--day", "--wait", seconds, "--sample", folder.path, "--open", "settings.logout", "--tap", row, "--wait", seconds] + next)
+            XCTAssertTrue(result.status == 0 || (result.status == 1 && result.log.contains("cannot tap")), result.log)
+            (page, log) = (result.status == 0 ? texts(result.elements) : [], result.log)
+        }
+        XCTAssertTrue(page.contains { $0.hasPrefix(text) }, "\(page) \(log)")
+        return page
+    }
+
+    func testLoggingOutShowsTheSignInAlsoAfterARestart() throws {
+        XCTAssertFalse(try logOutPage(tapping: "modal.accept", then: "--key", "return", shows: signIn).contains("Saved Messages"))
+        XCTAssertFalse(try page(shows: signIn).contains("Saved Messages"))
+    }
+
+    func testCancellingKeepsTheAccount() throws {
+        let question = "Log out?", asked = try logOutPage(tapping: "modal.accept", shows: question)
+        XCTAssertTrue(asked.contains("Remember, logging out cancels all your Secret Chats."), "\(asked)")
+        XCTAssertFalse(try logOutPage(tapping: "modal.accept", then: "--key", "escape", shows: "Add another account").contains(question))
+        XCTAssertFalse(try page(shows: "Saved Messages").contains(signIn))
+    }
+
+    func testAddingAnAccountShowsTheSignIn() throws { _ = try logOutPage(tapping: "addAccount", shows: signIn) }
+
+    func testChangingTheNumberExplainsItAndPointsToThePhone() throws {
+        let intro = try logOutPage(tapping: "changePhoneNumber", shows: "You can change your Telegram number here.")
+        XCTAssertFalse(intro.contains("Log out"), "\(intro)")
+        _ = try logOutPage(tapping: "changePhoneNumber", then: "--tap", "next", shows: "You can only change your phone number using mobile Telegram apps.")
     }
 
     func testACardOpensOverTheChats() throws {
@@ -197,7 +232,7 @@ final class ScreensTests: XCTestCase {
     }
 
     func testWithoutAnAccountTheSignInIsShownAndLeadsToThePhoneNumber() throws {
-        XCTAssertTrue(try page(shows: "Log in to Telegram by QR Code").contains("Log in by phone number"))
+        XCTAssertTrue(try page(shows: signIn).contains("Log in by phone number"))
         XCTAssertFalse(try page("--tap", "cancel", "--wait", "3", shows: "Log in by QR Code").contains("Log in by phone number"))
     }
 
