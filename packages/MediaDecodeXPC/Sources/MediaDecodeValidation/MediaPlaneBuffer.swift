@@ -43,12 +43,30 @@ public final class MediaPlaneBuffer {
         return (red, blue, weights, gain)
     }
 
-    public func bgra(premultiplied: Bool = true) -> [UInt8] {
-        color.primaries == 3 && (format == .videoRange || format == .fullRange) ? MediaWideColor.of(transfer: color.transfer).bgra(self) : matrixed(premultiplied)
+    public func bgra(premultiplied: Bool = true, processors: Int = 1) -> [UInt8] {
+        guard format != .bgra else { return bytes }
+        let wide = color.primaries == 3 && format != .videoRangeAlpha ? MediaWideColor.of(transfer: color.transfer) : nil
+        let bands = Self.bands(width: width, height: height, processors: processors)
+        func converted(_ rows: Range<Int>) -> [UInt8] { wide?.bgra(self, rows: rows) ?? matrixed(premultiplied, rows: rows) }
+        guard bands.count > 1 else { return converted(0 ..< height) }
+        var parts = [[UInt8]](repeating: [], count: bands.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: bands.count) { index in
+            let part = converted(bands[index])
+            lock.withLock { parts[index] = part }
+        }
+        var result: [UInt8] = []
+        result.reserveCapacity(width * height * 4)
+        for part in parts { result += part }
+        return result
     }
 
-    private func matrixed(_ premultiplied: Bool) -> [UInt8] {
-        guard format != .bgra else { return bytes }
+    static func bands(width: Int, height: Int, processors: Int) -> [Range<Int>] {
+        let count = max(1, min(processors, 8, width * height / 262_144)), pairs = (height + 1) / 2
+        return (0 ..< count).map { pairs * $0 / count * 2 ..< min(height, pairs * ($0 + 1) / count * 2) }
+    }
+
+    private func matrixed(_ premultiplied: Bool, rows: Range<Int>) -> [UInt8] {
         let plan = Self.layout(format, width, height)
         let (red, blue, weights, gain) = conversion
         let green = 1 - weights.0 - weights.1
@@ -56,18 +74,20 @@ public final class MediaPlaneBuffer {
         let scale = fixed(gain.luma), offset = 32768 - Int(gain.base) * scale
         let factors = (red: fixed(red * gain.chroma), greenRed: fixed(red * weights.0 / green * gain.chroma), greenBlue: fixed(blue * weights.1 / green * gain.chroma), blue: fixed(blue * gain.chroma))
         let blends = format == .videoRangeAlpha
-        var result = [UInt8](repeating: 255, count: width * height * 4)
-        for y in 0 ..< height {
+        var result = [UInt8](repeating: 255, count: width * rows.count * 4)
+        let skipped = width * rows.lowerBound
+        for y in rows {
             var chroma = plan.chroma + y / 2 * plan.chromaRow, x = y * width
             let end = x + width
             while x < end {
                 let cb = Int(bytes[chroma]) - 128, cr = Int(bytes[chroma + 1]) - 128
                 let blue = offset + cb * factors.blue, green = offset - cb * factors.greenBlue - cr * factors.greenRed, red = offset + cr * factors.red
-                Self.put(Int(bytes[x]) * scale, blue, green, red, into: &result, at: x * 4)
-                if blends { Self.blend(Int(bytes[plan.alpha + x]), premultiplied, into: &result, at: x * 4) }
+                let target = (x - skipped) * 4
+                Self.put(Int(bytes[x]) * scale, blue, green, red, into: &result, at: target)
+                if blends { Self.blend(Int(bytes[plan.alpha + x]), premultiplied, into: &result, at: target) }
                 if x + 1 < end {
-                    Self.put(Int(bytes[x + 1]) * scale, blue, green, red, into: &result, at: x * 4 + 4)
-                    if blends { Self.blend(Int(bytes[plan.alpha + x + 1]), premultiplied, into: &result, at: x * 4 + 4) }
+                    Self.put(Int(bytes[x + 1]) * scale, blue, green, red, into: &result, at: target + 4)
+                    if blends { Self.blend(Int(bytes[plan.alpha + x + 1]), premultiplied, into: &result, at: target + 4) }
                 }
                 x += 2
                 chroma += 2
