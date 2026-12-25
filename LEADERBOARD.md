@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 14506 | Legend | 201 | 120 | 2665 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12355 | Legend | 744 | 114 | 1351 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12370 | Legend | 745 | 114 | 1351 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
 | 5 | [@vedma1337](https://github.com/vedma1337) | 6012 | Legend | 154 | 39 | 1533 |
@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@scarexx](https://github.com/scarexx) | 2198 | Legend | 76 | 23 | 154 |
 | 17 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
-| 19 | [@korolevpavel](https://github.com/korolevpavel) | 2053 | Legend | 104 | 6 | 106 |
+| 19 | [@korolevpavel](https://github.com/korolevpavel) | 2078 | Legend | 105 | 6 | 106 |
 | 20 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 21 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 22 | [@Breakdownx](https://github.com/Breakdownx) | 1808 | Legend | 51 | 19 | 18 |
