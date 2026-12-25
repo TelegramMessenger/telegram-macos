@@ -236,13 +236,13 @@ final class SystemProxyTests: XCTestCase {
     }
 
     func testAnHTTPProxyOfTheSystemCarriesTheConnection() throws {
-        let proxy = try XCTUnwrap(LocalPort(answer: Self.http))
-        defer { proxy.stop() }
         for hasKey in [false, true] {
+            let proxy = try XCTUnwrap(LocalPort(answer: Self.http))
+            defer { proxy.stop() }
             service.say(http(proxy))
-            let before = (tunnels(proxy), proxy.requests.count)
             connect(hasKey: hasKey)
-            XCTAssertTrue(waits { tunnels(proxy) > before.0 && proxy.requests.count > before.1 + 1 }, "has a key: \(hasKey)")
+            XCTAssertTrue(waits { tunnels(proxy) > 0 }, "has a key: \(hasKey)")
+            XCTAssertTrue(waits { proxy.requests.contains { bytes in !["CONNECT ", "POST "].contains { bytes.starts(with: Data($0.utf8)) } } }, "nothing went through the tunnel")
             let asked = service.questions
             service.say(.unavailable)
             network.move(to: 2)
@@ -259,7 +259,8 @@ final class SystemProxyTests: XCTestCase {
             defer { proxy.stop() }
             service.say(http(proxy))
             connect()
-            XCTAssertTrue(waits { proxy.connections > 2 }, status)
+            XCTAssertTrue(waits { tunnels(proxy) > 1 }, status)
+            Thread.sleep(forTimeInterval: 2)
             XCTAssertEqual(telegram.connections, 0, status)
             disconnect()
         }

@@ -404,6 +404,15 @@ final class SystemProxyFollowerTests: XCTestCase {
         XCTAssertEqual(heard.last?.route, .socks5(office))
     }
 
+    func testAReturningObserverWaitsAgainAfterADirectAnswer() {
+        observe()
+        reply(0, .direct)
+        observation?.cancel()
+        settle()
+        observe()
+        XCTAssertEqual(routes, [.waiting, .direct, .waiting])
+    }
+
     func testAReturningObserverStartsAfresh() {
         observe()
         on { network.report(1) }
