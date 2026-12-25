@@ -58,7 +58,6 @@ let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : [
 
 let macOnlyTestFiles: [String] = portableOnly ? [
     "DeveloperBubbleDropTests.swift",
-    "DeveloperManifestPreparationTests.swift",
     "DeveloperPanelUITests.swift",
     "DeveloperSessionTests.swift",
     "FailureTests.swift",
@@ -68,6 +67,7 @@ let macOnlyTestFiles: [String] = portableOnly ? [
 let assistantStudioTests: Target = .testTarget(name: "AssistantStudioTests", dependencies: [
     "AssistantStudio",
     "StudioCore",
+    .product(name: "LoomAssetCore", package: "Loom"),
     .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
