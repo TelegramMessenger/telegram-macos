@@ -33,6 +33,7 @@ public final class TelegramStart {
     private let navigation: LoomNavigationHost
     private let libraries: StartLibraries
     private let settings = StartSettings()
+    private let screenScale = StartScale(frame: .zero)
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
     private var signIn: SignIn?
@@ -49,8 +50,11 @@ public final class TelegramStart {
         self.warn = warn
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
         shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, links: links, openLinks: openLinks, warn: warn)
+        System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
         window = PortableWindow(size: size)
+        window.backingScaleFactor = System.backingScale
+        window.root.addSubview(screenScale)
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared.accountManager, window: window)
@@ -79,7 +83,8 @@ public final class TelegramStart {
         let observation = application.observeAppearance { changes.set(true) }
         subscriptions.add(ActionDisposable { observation.cancel() })
         subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: { fixed ?? (application.effectiveAppearance == .dark) }))
-        subscriptions.add((themeSettingsView(accountManager: shared.accountManager) |> deliverOnMainQueue).start(next: { telegramUpdateTheme(updateTheme(with: $0), animated: false) }))
+        let themes = resolvedThemeInputs(settings: themeSettingsView(accountManager: shared.accountManager), backingScale: screenScale.scale, systemColors: systemThemeColorsSignal())
+        subscriptions.add(themes.start(next: { telegramUpdateTheme(updateTheme(with: $0, resolvedSystemPalette: $0.palette, scaleFactor: $1), animated: false) }))
         subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [navigation, window] in window.root.backgroundColor = $0.presentation.colors.background.cgColor; navigation.applyAppearance($0.presentation) }))
     }
 

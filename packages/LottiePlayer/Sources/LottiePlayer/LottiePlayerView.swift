@@ -31,7 +31,7 @@ open class LottiePlayerView: LoomHostView {
         player.resize(newSize)
     }
 
-    public override func viewDidChangeBackingProperties() { player.updateBackingScale(Int(backingScaleFactor)) }
+    public override func viewDidChangeBackingProperties() { player.updateBackingScale(Int(backingScaleFactor.rounded(.up))) }
     #else
     public override func frameSizeDidChange(from previous: CGSize) {
         super.frameSizeDidChange(from: previous)
