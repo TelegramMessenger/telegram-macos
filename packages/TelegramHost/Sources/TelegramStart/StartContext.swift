@@ -16,7 +16,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     let folder: StartFolder
     var appEncryptionValue: AppEncryptionParameters { folder.key }
     var showUpgrade: (Float, Bool) -> Void = { _, _ in }
-    let systemProxy: SystemProxyFollower
+    let systemProxy: SystemProxyFollower?
     private let deviceName = MetaDisposable()
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { didSet { Queue.mainQueue().async { [weak self] in self?.refreshTray() } } }
     private lazy var tray = StartTray(self)

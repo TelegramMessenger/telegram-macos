@@ -7,6 +7,7 @@ import SwiftSignalKit
 import TelegramCore
 #if !SHARE
 import InAppSettings
+import PlatformServices
 #endif
 
 #if !SHARE
@@ -32,6 +33,7 @@ public protocol SharedAccountContextProtocol: AnyObject {
     func beginNewAuth(testingEnvironment: Bool)
     func openAccount(id: AccountRecordId)
     func switchToAccount(id: AccountRecordId, action: LaunchNavigation?)
+    var systemProxy: SystemProxyFollower? { get }
     var hasActiveCall: Bool { get }
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { get set }
     func endCurrentCall() -> Signal<Bool, NoError>
@@ -46,5 +48,6 @@ public extension SharedAccountContextProtocol {
     var lockStates: Signal<AppLockState, NoError> { .single(lockState) }
     var isPasscodeLocked: Signal<Bool, NoError> { lockStates |> map(\.isPasscodeLocked) |> distinctUntilChanged }
     func openAccount(id: AccountRecordId) { switchToAccount(id: id, action: nil) }
+    var systemProxy: SystemProxyFollower? { nil }
 }
 #endif

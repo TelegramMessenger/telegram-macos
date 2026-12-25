@@ -18,24 +18,37 @@ public enum PresentationCallConferenceState {
 public enum ScreenCaptureLaunchError {
 }
 
-public func getPrivateCallSessionData(_ account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId) -> Signal<PCallSession.InitialData, NoError> {
+public func getPrivateCallSessionData(_ account: Account, sharedContext: any SharedAccountContextProtocol, peerId: PeerId) -> Signal<PCallSession.InitialData, NoError> {
     return combineLatest(
         account.postbox.transaction { transaction -> Peer? in
             return transaction.getPeer(peerId)
         },
-        voiceCallSettings(accountManager),
-        accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { view in
-            view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
+        voiceCallSettings(sharedContext.accountManager),
+        sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> take(1) |> mapToSignal { view in
+            callProxy(view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings, system: sharedContext.systemProxy)
         }
     ) |> take(1) |> map { peer, voiceSettings, proxy in
-        let callProxy: ProxyServerSettings?
-        if proxy.useForCalls, let activeServer = proxy.effectiveActiveServer, case .socks5 = activeServer.connection {
-            callProxy = activeServer
-        } else {
-            callProxy = nil
-        }
-        return PCallSession.InitialData(peer: peer, voiceSettings: voiceSettings, proxyServerSettings: callProxy)
+        PCallSession.InitialData(peer: peer, voiceSettings: voiceSettings, proxyServerSettings: proxy)
     }
+}
+
+func callProxy(_ settings: ProxySettings, system: SystemProxyFollower?) -> Signal<ProxyServerSettings?, NoError> {
+    guard settings.useForCalls else { return .single(nil) }
+    if let server = settings.effectiveActiveServer {
+        guard case .socks5 = server.connection else { return .single(nil) }
+        return .single(server)
+    }
+    guard let system else { return .single(nil) }
+    return Signal { subscriber in
+        let observation = system.observe { status in
+            switch status.route {
+            case .waiting: break
+            case .direct, .http: subscriber.putNext(nil)
+            case let .socks5(endpoint): subscriber.putNext(ProxyServerSettings(host: endpoint.host, port: Int32(endpoint.port), connection: .socks5(username: nil, password: nil)))
+            }
+        }
+        return ActionDisposable { observation.cancel() }
+    } |> take(1)
 }
 
 public class PCallSession {
