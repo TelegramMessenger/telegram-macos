@@ -334,8 +334,6 @@ fn has_nested_pid_namespace(proc_status: &str) -> bool {
 fn detect_sandbox(flatpak_info_exists: bool, variable: impl Fn(&str) -> Option<String>, proc_status: Option<&str>) -> SandboxState {
     let non_empty = |name: &str| variable(name).is_some_and(|value| !value.is_empty());
     let nested_pid_ns = proc_status.is_some_and(has_nested_pid_namespace);
-    // Only Flatpak and Snap run apps in a separate PID namespace from a shared host audio daemon;
-    // plain Linux containers (e.g. Docker) can have >1 NSpid entry while sharing one PID namespace with PulseAudio.
     let sandboxed = flatpak_info_exists || non_empty("FLATPAK_ID") || non_empty("SNAP") || non_empty("SNAP_NAME");
     SandboxState { sandboxed, nested_pid_ns }
 }
@@ -351,8 +349,6 @@ impl<'a> ProcessIdentity<'a> {
         if let Some(me) = self_client {
             let is_pw_pulse = is_pipewire_pulse_client(&me.props);
             let sec_pid = prop_bytes(&me.props, c"pipewire.sec.pid");
-            // On pipewire-pulse, pipewire.sec.pid is the pipewire-pulse daemon PID shared by every PulseAudio client;
-            // only treat pipewire.sec.pid as per-process when the client is not mediated by pipewire-pulse.
             if !is_pw_pulse
                 && let Some(sec_pid) = sec_pid
             {
@@ -844,7 +840,6 @@ mod tests {
         let inputs = [
             sink_input(1, Some(10), &[]),
             sink_input(2, Some(11), &[]),
-            // Owning client declares a different PID, so spoofed sink_input props must be rejected.
             sink_input(7, Some(11), &[(c"application.process.id", b"4242\0")]),
             sink_input(3, Some(12), &[(c"application.process.id", b"4242\0")]),
             sink_input(4, None, &[(c"application.process.id", b"4242")]),
@@ -860,8 +855,6 @@ mod tests {
         let clients = [
             client(100, &[(c"pipewire.sec.pid", b"54321\0"), (c"application.process.id", b"2\0")]),
             client(101, &[(c"pipewire.sec.pid", b"54321\0"), (c"application.process.id", b"2\0")]),
-            // Spoofing app claims our namespace PID and even our host PID in application.process.id,
-            // but its server-attested pipewire.sec.pid differs or is missing.
             client(102, &[(c"pipewire.sec.pid", b"99999\0"), (c"application.process.id", b"2\0")]),
             client(103, &[(c"pipewire.sec.pid", b"99999\0"), (c"application.process.id", b"54321\0")]),
             client(104, &[(c"application.process.id", b"2\0")]),
@@ -873,25 +866,17 @@ mod tests {
             sink_input(4, Some(104), &[(c"application.process.id", b"2\0")]),
             sink_input(5, None, &[(c"pipewire.sec.pid", b"54321\0"), (c"application.process.id", b"2\0")]),
         ];
-        // Local PID is 2 (nested PID namespace), server-attested host PID is 54321.
         assert_eq!(select_own_sink_inputs(&inputs, &clients, 100, 2, NESTED_SANDBOX), BTreeSet::from([1]));
     }
 
     #[test]
     fn pipewire_pulse_shared_daemon_sec_pid_never_captures_other_apps_on_host() {
-        // Real pipewire-pulse sets client.api="pipewire-pulse" and pipewire.sec.pid=<pipewire-pulse daemon PID>
-        // on EVERY PulseAudio client. Matching on pipewire.sec.pid alone would capture every app on the desktop!
         let clients = [
             client(200, &[(c"client.api", b"pipewire-pulse\0"), (c"pipewire.sec.pid", b"1561\0"), (c"application.process.id", b"4242\0")]),
-            // Own playback via pipewire-pulse.
             client(201, &[(c"client.api", b"pipewire-pulse\0"), (c"pipewire.sec.pid", b"1561\0"), (c"application.process.id", b"4242\0")]),
-            // Own playback via native PipeWire / pipewire-alsa (direct SO_PEERCRED = our real host PID).
             client(202, &[(c"client.api", b"pipewire-alsa\0"), (c"pipewire.sec.pid", b"4242\0"), (c"application.process.id", b"4242\0")]),
-            // Spotify via pipewire-pulse shares daemon pipewire.sec.pid=1561, different PID.
             client(203, &[(c"client.api", b"pipewire-pulse\0"), (c"pipewire.sec.pid", b"1561\0"), (c"application.process.id", b"8888\0")]),
-            // Malicious native PipeWire client spoofs application.process.id=4242, but pipewire.sec.pid=9999.
             client(204, &[(c"client.api", b"pipewire-alsa\0"), (c"pipewire.sec.pid", b"9999\0"), (c"application.process.id", b"4242\0")]),
-            // Flatpak app whose sandbox PID happens to equal 4242 must be rejected by an unsandboxed host process.
             client(
                 205,
                 &[
@@ -927,7 +912,6 @@ mod tests {
                     (c"application.process.id", b"2\0"),
                 ],
             ),
-            // Own playback via pipewire-pulse inside the same Flatpak instance.
             client(
                 301,
                 &[
@@ -938,7 +922,6 @@ mod tests {
                     (c"application.process.id", b"2\0"),
                 ],
             ),
-            // Own playback via native pipewire-alsa inside the same Flatpak instance.
             client(
                 302,
                 &[
@@ -948,7 +931,6 @@ mod tests {
                     (c"application.process.id", b"2\0"),
                 ],
             ),
-            // Another Flatpak app that also has PID 2 inside its own PID namespace!
             client(
                 303,
                 &[
@@ -959,9 +941,7 @@ mod tests {
                     (c"application.process.id", b"2\0"),
                 ],
             ),
-            // Host app claiming PID 2 without a Flatpak instance_id.
             client(304, &[(c"client.api", b"pipewire-pulse\0"), (c"pipewire.sec.pid", b"1561\0"), (c"application.process.id", b"2\0")]),
-            // Helper process inside our own Flatpak instance with a different PID.
             client(
                 305,
                 &[
@@ -1021,7 +1001,6 @@ mod tests {
 
     #[test]
     fn sandboxed_process_refuses_capture_without_server_attested_identity() {
-        // Plain PulseAudio (no PipeWire identity properties).
         let plain_clients = [
             client(10, &[(c"application.process.id", b"2\0")]),
             client(11, &[(c"application.process.id", b"2\0")]),
@@ -1030,7 +1009,6 @@ mod tests {
         assert_eq!(select_own_sink_inputs(&plain_inputs, &plain_clients, 10, 2, SANDBOX), BTreeSet::new());
         assert_eq!(select_own_sink_inputs(&plain_inputs, &plain_clients, 10, 2, NESTED_SANDBOX), BTreeSet::new());
 
-        // PipeWire-pulse without Flatpak instance_id or Snap ID (only shared daemon pipewire.sec.pid).
         let pw_pulse_clients = [
             client(20, &[(c"client.api", b"pipewire-pulse\0"), (c"pipewire.sec.pid", b"1561\0"), (c"application.process.id", b"2\0")]),
             client(21, &[(c"client.api", b"pipewire-pulse\0"), (c"pipewire.sec.pid", b"1561\0"), (c"application.process.id", b"2\0")]),
@@ -1054,7 +1032,6 @@ mod tests {
         assert_eq!(detect_sandbox(false, |k| (k == "SNAP").then(|| "/snap/telegram".into()), None), SANDBOX);
         assert_eq!(detect_sandbox(false, |k| (k == "SNAP_NAME").then(|| "telegram-desktop".into()), None), SANDBOX);
         assert_eq!(detect_sandbox(false, |k| (k == "SNAP").then(|| String::new()), None), HOST);
-        // Plain Linux container (e.g. Docker) has >1 NSpid entry without Flatpak/Snap markers and shares a PID namespace with PulseAudio.
         let container = detect_sandbox(false, no_env, Some("Name:\tTelegram\nPid:\t42\nNSpid:\t4821\t42\n"));
         assert_eq!(container, SandboxState { sandboxed: false, nested_pid_ns: true });
         let container_clients = [
@@ -1064,7 +1041,6 @@ mod tests {
         ];
         let container_inputs = [sink_input(1, Some(11), &[]), sink_input(2, Some(12), &[])];
         assert_eq!(select_own_sink_inputs(&container_inputs, &container_clients, 10, 42, container), BTreeSet::from([1]));
-        // Snap inside a nested PID namespace still sets sandboxed=true and nested_pid_ns=true.
         assert_eq!(detect_sandbox(false, |k| (k == "SNAP").then(|| "/snap/tg".into()), Some("NSpid:\t1234\t2\n")), NESTED_SANDBOX);
     }
 
@@ -1144,7 +1120,6 @@ mod tests {
         let mut state = State { origin: Some(t0), ..Default::default() };
         state.streams.insert(1, InputStream::new(None, 0));
 
-        // Deliver a steady 440 Hz tone (level 0.25) over 6 seconds in irregular late bursts (15–42 ms gaps).
         let intervals_ms = [15u64, 28, 35, 12, 42, 18, 31, 24];
         let total_ms = 6_000u64;
         let mut sent_frames = 0usize;
@@ -1184,7 +1159,6 @@ mod tests {
         state.streams.insert(1, InputStream::new(None, 0));
         state.streams.insert(2, InputStream::new(None, 0));
 
-        // Feed 440 Hz on stream 1 and 700 Hz on stream 2 in alternating, jittery turns over 6 seconds.
         let total_ms = 6_000u64;
         let total_frames = (total_ms as usize) * 48;
         let mut sent_a = 0usize;
@@ -1231,7 +1205,6 @@ mod tests {
         let level_700 = tone_level(&recorded, 700.0);
         assert!((level_440 - 0.25).abs() < 0.005, "expected 440 Hz level ~0.25, got {level_440}");
         assert!((level_700 - 0.25).abs() < 0.005, "expected 700 Hz level ~0.25, got {level_700}");
-        // Verify exact sample alignment of the sum.
         for frame in 0..1_000 {
             let a = 0.25 * (std::f64::consts::TAU * 440.0 * (frame as f64) / f64::from(RATE)).sin() as f32;
             let b = 0.25 * (std::f64::consts::TAU * 700.0 * (frame as f64) / f64::from(RATE)).sin() as f32;
@@ -1244,7 +1217,7 @@ mod tests {
         let t0 = Instant::now();
         let mut state = State { origin: Some(t0), ..Default::default() };
         state.streams.insert(1, InputStream::new(None, 0));
-        state.streams.insert(2, InputStream::new(None, 0)); // stays corked / empty
+        state.streams.insert(2, InputStream::new(None, 0));
 
         let mut recorded = Vec::new();
         let mut buf = [0.0f32; 4_800 * CHANNELS];
@@ -1260,13 +1233,11 @@ mod tests {
                 recorded.extend_from_slice(&buf[..frames * CHANNELS]);
             }
         }
-        // Active stream 1 should have flowed continuously behind the 50 ms reserve without stalling or inserting silence.
         let frames_while_playing = recorded.len() / CHANNELS;
         assert!((44_000..=48_000).contains(&frames_while_playing), "got {frames_while_playing} frames");
         assert_eq!(count_silent_gaps(&recorded, 48), 0);
         assert!((tone_level(&recorded, 440.0) - 0.25).abs() < 0.01);
 
-        // Now remove both streams (moving remaining tail of stream 1 to draining) and verify 1 second of idle silence paces at 1.00x.
         if let Some(s1) = state.streams.remove(&1)
             && !s1.samples.is_empty()
         {
@@ -1485,7 +1456,6 @@ mod tests {
             let (seq, cmd) = protocol::read_command_message(&mut reader, protocol::MAX_VERSION).unwrap();
             assert_eq!(cmd, Command::GetSinkInputInfoList);
             seen_commands.push(cmd.tag());
-            // Interleave an async SubscribeEvent before replying to GetSinkInputInfoList.
             let event = SubscriptionEvent {
                 event_facility: SubscriptionEventFacility::SinkInput,
                 event_type: protocol::SubscriptionEventType::New,
