@@ -8,9 +8,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+PACKAGE = Path(__file__).resolve().parent
+sys.path.insert(0, str(PACKAGE))
 import mac
 
-PACKAGE = Path(__file__).resolve().parent
 ROOT = PACKAGE.parents[1]
 WINDOW = ROOT / "packages/Loom/Devkit/gpui"
 CALLS = ROOT / "core-xprojects/calls/calls.py"
