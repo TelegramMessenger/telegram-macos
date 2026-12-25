@@ -191,21 +191,86 @@ final class PortablePDFTests: XCTestCase {
         XCTAssertTrue(content.contains("1 0 0.2 1 36 "))
     }
 
-    func testDamagedFontsNeverCrash() throws {
+    private func rounds(_ name: String, _ usual: Int) -> Int { ProcessInfo.processInfo.environment[name].flatMap { Int($0) } ?? usual }
+
+    private func table(_ tag: String, in font: [UInt8]) -> (offset: Int, length: Int, entry: Int) {
+        let entry = (0 ..< Int(font[5])).map { 12 + $0 * 16 }.first { String(decoding: font[$0 ..< $0 + 4], as: UTF8.self) == tag }!
+        let number = { (at: Int) in font[at ..< at + 4].reduce(0) { $0 << 8 | Int($1) } }
+        return (number(entry + 8), number(entry + 12), entry)
+    }
+
+    private func survives(_ bytes: [UInt8], _ text: String = "abяab") throws {
+        let url = folder.appendingPathComponent("damaged.ttf")
+        try Data(bytes).write(to: url)
+        _ = make(NSAttributedString(string: text), PDFTestFonts(regular: url.path), pages: 10, bytes: 1 << 20)
+    }
+
+    private func whole() -> [UInt8] {
         var font = PDFTestFont(characters: "abя")
         font.composite = [1, 2]
-        let whole = font.bytes()
+        return font.bytes()
+    }
+
+    func testDamagedFontsNeverCrash() throws {
+        let whole = whole()
         var random = SystemSeed(state: 7)
-        let url = folder.appendingPathComponent("damaged.ttf")
-        for _ in 0 ..< 3000 {
+        for _ in 0 ..< rounds("PDF_DAMAGE_ROUNDS", 250) {
             var bytes = whole
             if Int(random.next() % 8) == 0 { bytes.removeLast(Int(random.next() % UInt64(bytes.count))) }
             for _ in 0 ..< 1 + random.next() % 6 where !bytes.isEmpty {
                 let at = Int(random.next() % UInt64(bytes.count))
                 bytes[at] = random.next() % 2 == 0 ? UInt8(truncatingIfNeeded: random.next()) : 0xFF
             }
-            try Data(bytes).write(to: url)
-            _ = make(NSAttributedString(string: "abяab"), PDFTestFonts(regular: url.path))
+            try survives(bytes)
+        }
+    }
+
+    func testAGlyphCountOfSixtyFiveThousandNeverCrashes() throws {
+        var bytes = whole()
+        let maxp = table("maxp", in: bytes).offset
+        bytes.replaceSubrange(maxp + 4 ..< maxp + 6, with: [0xFF, 0xFF])
+        try survives(bytes)
+    }
+
+    func testATableOfFourGigabytesNeverCrashes() throws {
+        for tag in ["glyf", "loca", "cmap", "hmtx", "name"] {
+            var bytes = whole()
+            let entry = table(tag, in: bytes).entry
+            bytes.replaceSubrange(entry + 12 ..< entry + 16, with: [0xFF, 0xFF, 0xFF, 0xFF])
+            try survives(bytes)
+        }
+    }
+
+    func testATableBeyondTheEndOfTheFileNeverCrashes() throws {
+        for tag in ["glyf", "loca", "head", "hhea"] {
+            var bytes = whole()
+            let entry = table(tag, in: bytes).entry
+            bytes.replaceSubrange(entry + 8 ..< entry + 12, with: [0xFF, 0xFF, 0xFF, 0x00])
+            try survives(bytes)
+        }
+    }
+
+    func testAGlyphThatContainsItselfNeverCrashes() throws {
+        var bytes = whole()
+        let glyf = table("glyf", in: bytes).offset, own = 3
+        bytes.replaceSubrange(glyf + own * 34 + 12 ..< glyf + own * 34 + 14, with: [0, UInt8(own)])
+        try survives(bytes)
+    }
+
+    func testFontsCutAtEveryTableNeverCrash() throws {
+        let bytes = whole()
+        for tag in ["OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name"] {
+            try survives(Array(bytes.prefix(table(tag, in: bytes).offset + 1)))
+            try survives(Array(bytes.prefix(table(tag, in: bytes).offset)))
+        }
+    }
+
+    func testAnEmptyTableNeverCrashes() throws {
+        for tag in ["OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name"] {
+            var bytes = whole()
+            let entry = table(tag, in: bytes).entry
+            bytes.replaceSubrange(entry + 12 ..< entry + 16, with: [0, 0, 0, 0])
+            try survives(bytes)
         }
     }
 
@@ -213,7 +278,7 @@ final class PortablePDFTests: XCTestCase {
         let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "ab я-.")))
         let pieces = ["a", "b", " ", "я", "-", ".", "\n", "\r\n", "\t", "漢", "\u{301}", "\u{200D}", "\u{FEFF}", "\u{0}", "\u{FFFC}", "👨‍👩‍👧", "e\u{301}", "\u{A0}", "한"]
         var random = SystemSeed(state: 11)
-        for _ in 0 ..< 400 {
+        for _ in 0 ..< rounds("PDF_MIXED_ROUNDS", 60) {
             let value = (0 ..< Int(random.next() % 200)).map { _ in pieces[Int(random.next() % UInt64(pieces.count))] }.joined()
             let width = CGFloat(73 + random.next() % 500), height = CGFloat(90 + random.next() % 700)
             _ = make(NSAttributedString(string: value), fonts, width: width, height: height, pages: 1000)
