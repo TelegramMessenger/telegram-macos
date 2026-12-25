@@ -39,7 +39,8 @@ public enum LinuxServices {
             geocoder: options.geocoder.map { LinuxGeocoder(endpoint: $0, transport: options.transport) },
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
             glass: options.glass.map { LinuxGlassFactory(host: $0.host, capability: $0.capability) },
-            captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning)
+            captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning,
+            screenSharing: LinuxX11ShareServer().map { LinuxX11ScreenSharing(system: $0) })
     }
 
     public static func services(_ options: Options = Options()) -> (IsolatedBackend) -> PlatformServicing { { base(isolatedHelpers: $0, options: options) } }

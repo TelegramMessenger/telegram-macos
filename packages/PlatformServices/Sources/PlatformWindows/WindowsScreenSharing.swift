@@ -17,10 +17,7 @@ public struct WindowsShareWindow: Equatable {
         guard window.handle != 0, window.processIdentifier > 0, window.processIdentifier != ownProcess, window.isTopLevel,
               window.isVisible, !window.isMinimized, !window.isCloaked, !bounds.isEmpty, isAppWindow || !(hasOwner || window.isToolWindow),
               !["", "Progman", "Button"].contains(className), answers() else { return nil }
-        let title = title()
-        guard title.contains(where: { !$0.isWhitespace }) else { return nil }
-        return PlatformShareSource(id: WindowsShareTarget.window(window.handle).id, kind: .window, title: title,
-                                   pixelWidth: bounds.width, pixelHeight: bounds.height)
+        return .window(Int(bitPattern: window.handle), title: title(), width: bounds.width, height: bounds.height)
     }
 }
 
@@ -28,24 +25,21 @@ public enum WindowsShareTarget: Equatable {
     case screen(displayDevice: Int)
     case window(UInt)
 
-    private static let screenPrefix = "desktop_capturer_screen_"
-    private static let windowPrefix = "desktop_capturer_window_"
-
     init?(id: String) {
-        if id.hasPrefix(Self.screenPrefix), let device = Int(id.dropFirst(Self.screenPrefix.count)), device >= 0 {
-            self = .screen(displayDevice: device)
-        } else if id.hasPrefix(Self.windowPrefix), let handle = Int(id.dropFirst(Self.windowPrefix.count)), handle != 0 {
-            self = .window(UInt(bitPattern: handle))
+        guard let number = id.split(separator: "_").last.flatMap({ Int($0) }) else { return nil }
+        if number >= 0, id == PlatformShareSource.identifier(.screen, number) {
+            self = .screen(displayDevice: number)
+        } else if number != 0, id == PlatformShareSource.identifier(.window, number) {
+            self = .window(UInt(bitPattern: number))
         } else {
             return nil
         }
-        guard self.id == id else { return nil }
     }
 
     var id: String {
         switch self {
-        case let .screen(device): return "\(Self.screenPrefix)\(device)"
-        case let .window(handle): return "\(Self.windowPrefix)\(Int(bitPattern: handle))"
+        case let .screen(device): return PlatformShareSource.identifier(.screen, device)
+        case let .window(handle): return PlatformShareSource.identifier(.window, Int(bitPattern: handle))
         }
     }
 }
@@ -59,7 +53,7 @@ public protocol WindowsShareHost: AnyObject {
     func capture(_ target: WindowsShareTarget, _ settings: PlatformSharePreviewSettings, receive: @escaping (PlatformCameraEvent) -> Void) -> PlatformObservation?
 }
 
-public final class WindowsScreenSharing: PlatformScreenSharing {
+public final class WindowsScreenSharing: PlatformListedScreenSharing {
     public typealias Surface = (content: AnyObject, frames: PlatformVideoSurface)
 
     private let host: WindowsShareHost
@@ -71,18 +65,9 @@ public final class WindowsScreenSharing: PlatformScreenSharing {
         (self.host, self.makeSurface, self.schedule) = (host, makeSurface, schedule)
     }
 
-    public func sources() -> [PlatformShareSource] { screens + windows }
+    public func currentSources() -> (screens: [PlatformShareSource], windows: [PlatformShareSource]) { (screens, windows) }
 
-    public func observeSources(_ handler: @escaping ([PlatformShareSource]) -> Void) -> PlatformObservation {
-        var known: [PlatformShareSource] = []
-        let watch = PlatformWatch(queue: .main, handler: handler)
-        watch.follow(schedule { [weak watch, self] in
-            guard let watch else { return }
-            known = Self.keepingPlaces(of: known, in: windows)
-            watch.refresh { $0(screens + known) }
-        })
-        return watch
-    }
+    public func repeatReading(_ read: @escaping () -> Void) -> PlatformObservation { schedule(read) }
 
     public func preview(of id: String, _ settings: PlatformSharePreviewSettings) -> PlatformSharePreview? {
         guard let target = WindowsShareTarget(id: id), let surface = makeSurface() else { return nil }
@@ -102,17 +87,9 @@ public final class WindowsScreenSharing: PlatformScreenSharing {
         let active = monitorsOfDisplayDevices.enumerated().compactMap { device, monitor in
             monitor.flatMap { $0.bounds.isEmpty ? nil : (device: device, monitor: $0) }
         }
-        let screens = WindowsDisplayLayout.ordered(active, by: \.monitor)
-        return screens.enumerated().map { index, screen in
-            PlatformShareSource(id: WindowsShareTarget.screen(displayDevice: screen.device).id, kind: .screen,
-                                title: screens.count > 1 ? "Screen \(index + 1)" : "Screen",
-                                pixelWidth: screen.monitor.bounds.width, pixelHeight: screen.monitor.bounds.height)
-        }
-    }
-
-    static func keepingPlaces(of known: [PlatformShareSource], in current: [PlatformShareSource]) -> [PlatformShareSource] {
-        let kept = known.compactMap { old in current.first { $0.id == old.id } }
-        return kept + current.filter { new in !known.contains { $0.id == new.id } }
+        return PlatformShareSource.screens(WindowsDisplayLayout.ordered(active, by: \.monitor).map {
+            (number: $0.device, width: $0.monitor.bounds.width, height: $0.monitor.bounds.height)
+        })
     }
 }
 

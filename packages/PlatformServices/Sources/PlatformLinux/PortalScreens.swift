@@ -64,7 +64,7 @@ public struct LinuxDisplayLayout: Equatable {
     }
 
     fileprivate init(_ monitors: [LinuxMonitor], logicalBounds: Bool) {
-        let active = Self.ordered(monitors.filter { !$0.geometry.isEmpty })
+        let active = Self.ordered(monitors.filter { !$0.geometry.isEmpty }, by: \.self)
         guard let primary = active.first else { screens = []; return }
         let ids = Self.displayIDs(active)
         let origins = logicalBounds ? nil : Self.origins(active)
@@ -144,11 +144,12 @@ public struct LinuxDisplayLayout: Equatable {
         return nil
     }
 
-    private static func ordered(_ monitors: [LinuxMonitor]) -> [LinuxMonitor] {
-        let sorted = monitors.sorted {
-            ($0.geometry.x, $0.geometry.y, $0.name) < ($1.geometry.x, $1.geometry.y, $1.name)
+    static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> LinuxMonitor) -> [Display] {
+        let sorted = displays.sorted {
+            let (a, b) = (monitor($0), monitor($1))
+            return (a.geometry.x, a.geometry.y, a.name) < (b.geometry.x, b.geometry.y, b.name)
         }
-        if let primary = sorted.firstIndex(where: { $0.isPrimary }) ?? sorted.firstIndex(where: { $0.geometry.x == 0 && $0.geometry.y == 0 }) {
+        if let primary = sorted.firstIndex(where: { monitor($0).isPrimary }) ?? sorted.firstIndex(where: { monitor($0).geometry.x == 0 && monitor($0).geometry.y == 0 }) {
             return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
         }
         return sorted
