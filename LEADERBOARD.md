@@ -135,7 +135,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 96 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 97 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 98 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
-| 99 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 239 | Regular | 9 | 1 | – |
+| 99 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 246 | Regular | 10 | 1 | – |
 | 100 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 101 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 102 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
