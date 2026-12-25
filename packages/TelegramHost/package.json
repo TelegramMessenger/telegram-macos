@@ -26,11 +26,13 @@
     "LICENSE-mimalloc.txt": "../../submodules/telegram-ios/third-party/lean-runtime/mimalloc/LICENSE",
     "LICENSE-OpenSSL.txt": "../../core-xprojects/calls/build/*/build/openssl/LICENSE.txt",
     "LICENSE-mozjpeg.txt": "../../submodules/telegram-ios/third-party/mozjpeg/mozjpeg/LICENSE.md",
-    "LICENSE-TDLib.txt": "../../submodules/telegram-ios/third-party/td/td/LICENSE_1_0.txt"
+    "LICENSE-TDLib.txt": "../../submodules/telegram-ios/third-party/td/td/LICENSE_1_0.txt",
+    "LICENSE-ICU.txt": "LICENSE-ICU.txt"
   },
   "libraries": {
     "libloom_gpui.so": ["LICENSE-Loom.txt", "LICENSE-IBM-Plex.txt"],
-    "libcall_engine.so": ["LICENSE-WebRTC.txt", "LICENSE-tgcalls.txt"]
+    "libcall_engine.so": ["LICENSE-WebRTC.txt", "LICENSE-tgcalls.txt"],
+    "lib_FoundationICU.so": ["LICENSE-ICU.txt"]
   },
   "rustCrates": ["engine:native", "../Loom/Devkit/gpui", "../Loom/Devkit/media", "../../submodules/tlottie"],
   "desktop": {"entry": "telegram.desktop", "icon": "../../Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png"},
