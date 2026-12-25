@@ -50,6 +50,7 @@ ZStack {
             VideoMessageFrame(shape: shape, side: 264, progress: fraction, tint: .accent, outside: true, blend: blend) { }.id("progress")
         }
     }
+    ZStack { }.frame(width: 0, height: 0).keyframes(opacity: [1, 0], duration: 0.3, curve: "default").accessibility(role: "none").id("resume-fade")
 }.frame(width: 300, height: 300).pixelCenter("round")
 
 on selectVideoShape(option) {
