@@ -67,9 +67,12 @@ final class StartLibraries {
 
     func unavailable() { LoomAppUI.info(_NSLocalizedString("Error.AnError"), for: window) }
 
-    func context() -> LoomUIContext {
+    func context() -> LoomUIContext { Self.context(functions) }
+
+    static func context(_ libraries: LoomLibraries) -> LoomUIContext {
         var context = LoomUIContext(theme: AppTheme.loomTheme(theme), localize: _NSLocalizedString)
-        context.libraries = functions
+        context.libraries = libraries
+        context.locale = SystemLanguage.formats
         context.copyText = { Platform.current.pasteboard.copy($0) }
         context.format = { Value.localized($0, $1) }
         return context

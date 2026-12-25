@@ -276,14 +276,19 @@ final class ChatInputRecordingPanel {
         return (fade["o"]?.asDouble ?? 0) > 0
     }
 
+    private var pointerInOverlay: NSPoint? {
+        guard let overlayWindow, overlayWindow.isAttached, let window = attachedWindow else { return nil }
+        return overlayWindow.point(window.pointerLocation, from: window)
+    }
+
     private func overlayMouseInside(_ name: String) -> Bool {
-        guard let point = overlayWindow?.pointerLocation, overlayWindow?.isAttached == true, overlayControlVisible(name), let rect = elementWindowRect(name, in: overlayScreen) else { return false }
+        guard let point = pointerInOverlay, overlayControlVisible(name), let rect = elementWindowRect(name, in: overlayScreen) else { return false }
         return rect.contains(point)
     }
 
     private var overlayPointer: [Value] {
-        guard let overlayWindow, overlayWindow.isAttached, let height = overlayWindow.contentHost?.bounds.height else { return [.null, .null] }
-        return [loomD(overlayWindow.pointerLocation.x), loomD(height - overlayWindow.pointerLocation.y)]
+        guard let content = overlayWindow?.contentHost, let point = pointerInOverlay.map({ content.point($0, fromHost: nil) }) else { return [.null, .null] }
+        return [loomD(point.x), loomD(point.y)]
     }
 
     @discardableResult
@@ -311,15 +316,14 @@ final class ChatInputRecordingPanel {
 
     func pushOverlay(_ motion: Value = .null) {
         guard let overlayScreen, let content = overlayWindow?.contentHost else { return }
-        let height = content.bounds.height
-        let center = sendButtonCenterInOverlaySpace
+        let center = content.point(sendButtonCenterInOverlaySpace, fromHost: nil)
         var anchor: CGFloat?
         if let columnAnchor, let overlayWindow, let window = attachedWindow {
-            anchor = height - overlayWindow.point(columnAnchor, from: window).y
+            anchor = content.point(overlayWindow.point(columnAnchor, from: window), fromHost: nil).y
         }
         let pointer = overlayPointer
         let value = OverlayFacts(
-            w: content.bounds.width, h: height, scale: System.backingScale, cx: center.x, cy: height - center.y, anchor: anchor, fade: controlsFade,
+            w: content.bounds.width, h: content.bounds.height, scale: System.backingScale, cx: center.x, cy: center.y, anchor: anchor, fade: controlsFade,
             mx: pointer[0], my: pointer[1], m: motion,
             state: state.rawValue, more: FastSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
             flat: chatInteraction.context.isLite(.blur), ready: didUpdateSendButtonCenter, paused: isPaused, transcribing: isTranscribing, handedOff: overlayHandedOff,
@@ -466,9 +470,9 @@ final class ChatInputRecordingPanel {
     }
 
     private func handleDrag() {
-        guard let parent else { return }
-        let location = parent.pointerLocation
-        dragged(dx: startMouseLocation.x - location.x, dy: location.y - startMouseLocation.y)
+        guard let parent, let content = overlayWindow?.contentHost else { return }
+        let start = content.point(startMouseLocation, fromHost: nil), location = content.point(parent.pointerLocation, fromHost: nil)
+        dragged(dx: start.x - location.x, dy: start.y - location.y)
     }
 
     func dragged(dx: CGFloat, dy: CGFloat) {
