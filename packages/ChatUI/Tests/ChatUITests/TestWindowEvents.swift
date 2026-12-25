@@ -1,0 +1,88 @@
+import Foundation
+import LoomCore
+import LoomSignalBridge
+import LoomUI
+import PlatformServices
+import XCTest
+#if canImport(AppKit)
+import LoomAppKit
+#endif
+
+extension TestWindow {
+    static func hosting(_ view: LoomPlatformView) -> TestWindow {
+        let window = UITestBootstrap.pointerWindow(size: view.bounds.size)
+        window.show(view)
+        return window
+    }
+
+    static func focused(_ frame: CGRect) -> TestWindow {
+        #if canImport(AppKit)
+        final class FocusedWindow: Window {
+            override var isKeyWindow: Bool { isVisible }
+        }
+        let window = FocusedWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window._canBecomeKey = true
+        #else
+        let window = PortableWindow(size: frame.size)
+        #endif
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
+    func show(_ view: LoomPlatformView) {
+        #if canImport(AppKit)
+        contentView = view
+        #else
+        root.addSubview(view)
+        #endif
+    }
+
+    func click(_ view: LoomPlatformView, at point: CGPoint, clicks: Int = 1) {
+        #if canImport(AppKit)
+        let place = view.convert(point, to: nil)
+        (self as? PointerWindow)?.pointer = place
+        view.mouseDown(with: mouseEvent(.mouseDown, at: place, clicks: clicks).native()!)
+        view.mouseUp(with: mouseEvent(.mouseUp, at: place, clicks: clicks).native()!)
+        #else
+        if let view = view as? LoomView { (0 ..< clicks).forEach { _ in view.click(at: point) }; return }
+        for kind in [PlatformEventKind.mouseDown, .mouseUp] { mouse(kind, at: view.convert(point, to: nil), clicks: clicks) }
+        #endif
+    }
+
+    func announceKey(_ isKey: Bool) {
+        let event: PlatformApplicationEvent = isKey ? .windowDidBecomeKey : .windowDidResignKey
+        NotificationCenter.default.post(name: Platform.current.application.notification(event), object: self)
+    }
+}
+
+extension LoomView {
+    func pressForScreenReader(_ label: String? = nil) throws {
+        #if canImport(AppKit)
+        let elements = accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement } ?? []
+        let button = try XCTUnwrap(elements.first { $0.accessibilityRole() == .button && (label == nil || $0.accessibilityLabel() == label) })
+        XCTAssertTrue(button.accessibilityPerformPress())
+        #else
+        var button: Element?
+        runtime.root.forEachDescendant { if button == nil, $0.style.accessibilityRole == "button", label == nil || $0.style.accessibilityLabel == label { button = $0 } }
+        let frame = rect(of: try XCTUnwrap(button))
+        XCTAssertTrue(click(at: CGPoint(x: frame.midX, y: frame.midY)))
+        #endif
+    }
+}
+
+enum TestWheel {
+    static func event(_ delta: CGFloat, phase: PlatformScrollPhase = .none, momentum: PlatformScrollPhase = .none) -> PlatformInputEvent {
+        #if canImport(AppKit)
+        let phases: [PlatformScrollPhase: Int64] = [.began: 1, .active: 2, .ended: 4, .cancelled: 8]
+        let momentums: [PlatformScrollPhase: Int64] = [.began: 1, .active: 2, .ended: 3]
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(delta), wheel2: 0, wheel3: 0)!
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phases[phase] ?? 0)
+        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentums[momentum] ?? 0)
+        return NSEvent(cgEvent: event)!
+        #else
+        return DesktopInputEvent(typeMask: PlatformEventKind.scroll.mask, kind: .scroll, scrollingDeltaY: delta, hasPreciseScrollingDeltas: true, location: .zero, scrollPhase: phase, momentumScrollPhase: momentum)
+        #endif
+    }
+}

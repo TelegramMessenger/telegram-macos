@@ -3,6 +3,7 @@ import Foundation
 import InputDataUI
 import LoomCompiler
 import LoomCore
+import LoomNavigation
 import LoomSignalBridge
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
@@ -17,6 +18,8 @@ extension TestWindow {
         #if canImport(AppKit)
         displayIfNeeded()
         #else
+        LoomNavigation.LoomHostMotion.advance(to: LoomNavigation.LoomHostMotion.now())
+        root.advanceShownScrolling()
         root.layoutSubtreeIfNeeded()
         #endif
     }
@@ -37,6 +40,15 @@ extension TestWindow {
         #endif
     }
 }
+
+#if !canImport(AppKit)
+private extension LoomHostView {
+    func advanceShownScrolling() {
+        (self as? LoomView)?.advanceScrolling()
+        subviews.forEach { $0.advanceShownScrolling() }
+    }
+}
+#endif
 
 final class AssistantContents: ChatCustomContentsProtocol {
     let kind: ChatCustomContentsKind
