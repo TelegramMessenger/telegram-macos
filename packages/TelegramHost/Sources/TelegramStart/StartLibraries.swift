@@ -47,6 +47,10 @@ final class StartLibraries {
                             formatDistance: stringForDistance(distance:), compareNames: SystemLanguage.compare, detectExternalURL: { candidate in
                                 detectedTextLinks(in: candidate).first { $0.range == NSRange(location: 0, length: candidate.utf16.count) }?.text
                             }, backend: backend)
+        libraries.implementSource("device.systemName") { _, _, update in
+            update(.string(Platform.current.application.deviceModelName))
+            return {}
+        }
         return libraries
     }
 

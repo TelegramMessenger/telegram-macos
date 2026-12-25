@@ -257,19 +257,6 @@ let telegramLoomLibraries: LoomLibraries = {
         }
         LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("reaction")], native: ["reactionCallback": picked])
     }
-    libraries.implementAction("app.presentModal") { args, call in
-        guard let (screen, id, state) = call.page(args), let context = account(call) else { return }
-        let source: LoomModalSource = args.count > 2 && !args[2].text.isEmpty ? (call.origin as? LoomView).map { .element(args[2].text, in: $0) } ?? .automatic : .automatic
-        var result = Value.null
-        let closed: (() -> Void)? = args.count > 3 ? { call.send(args[3].text, [result]) } : nil
-        if LoomScreens.present(id, context: context, state: state, source: source, window: window(call), trust: screen.trust, onResult: closed == nil ? nil : { result = $0 }, onClose: closed) == nil { closed?() }
-    }
-    libraries.implementAction("app.closeModal") { args, call in
-        guard let screen = call.ownerScreen else { return }
-        if args.first == .bool(true), let modal = screen.hostModal as? LoomScreenModal {
-            modal.closeDirectly(animationType: .noMorph)
-        } else { screen.finish(.null) }
-    }
     libraries.implementAsync("app.previewLocation") { args, call in
         guard let context = account(call), let address = args.first?.asString, !address.isEmpty, address.utf8.count <= 1024 else { return call.reply(.bool(false)) }
         let signal = LocationNavigation.preview(context, address: address)
